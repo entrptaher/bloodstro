@@ -1,0 +1,22 @@
+---
+import Base from "../../layouts/Base.bstro"
+import PostCard from "../../components/PostCard.bstro"
+import NotFound from "../404.bstro"
+pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
+    let posts = site.lib.posts.all_posts()?
+    let out: Vec<bloodstro.rt.StaticPath> = []
+    for t in site.lib.posts.tag_counts(posts) { out.push(bloodstro.rt.StaticPath.of("tag", t.0)) }
+    out
+}
+let tag = ctx.param("tag")
+let all = site.lib.posts.all_posts()?
+let posts = site.lib.posts.with_tag(all, tag)
+let count = posts.len()
+if count == 0 { ctx.set_status(404) }
+---
+{count == 0 && <NotFound />}
+{count > 0 && <Base title={"Tag: $tag"} description={"Posts tagged $tag."}>
+  <h1>Tag: {tag}</h1>
+  <p>{count} {if count == 1 { "post" } else { "posts" }}</p>
+  {posts.map { p => <PostCard id={p.id.clone()} title={p.data.title.clone()} description={p.data.description.clone()} pub_date={p.data.pubDate.clone()} tags={p.data.tags.clone()} minutes={site.lib.posts.reading_time(p.raw)} /> }}
+</Base>}

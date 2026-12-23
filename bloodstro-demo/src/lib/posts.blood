@@ -105,3 +105,19 @@ pub fn slice(posts: Vec<bloodstro.content.Entry<Fm>>, from: u64, to: u64) -> Vec
 pub fn page_count(total: u64) -> u64 {
     (total + PER_PAGE - 1) / PER_PAGE
 }
+
+pub fn with_tag(posts: Vec<bloodstro.content.Entry<Fm>>, tag: str) -> Vec<bloodstro.content.Entry<Fm>> {
+    let out: Vec<bloodstro.content.Entry<Fm>> = []
+    for p in posts {
+        if p.data.tags.contains(tag) { out.push(p.clone()) }
+    }
+    out
+}
+
+pub fn find(posts: Vec<bloodstro.content.Entry<Fm>>, id: str) -> Vec<bloodstro.content.Entry<Fm>> {
+    let out: Vec<bloodstro.content.Entry<Fm>> = []
+    for p in posts {
+        if p.id == id { out.push(p.clone()) }
+    }
+    out
+}
