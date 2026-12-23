@@ -82,7 +82,17 @@
           "message": 5
         }
       }
-    ]
+    ],
+    "configuration": {
+      "title": "Bloodstro",
+      "properties": {
+        "bloodstro.path": {
+          "type": "string",
+          "default": "bloodstro",
+          "description": "Path to the bloodstro binary used for `bloodstro check` diagnostics."
+        }
+      }
+    }
   },
   "scripts": {
     "test": "bash test.sh",
@@ -92,5 +102,12 @@
     "@vscode/vsce": "^3.0.0",
     "tm-grammars": "^1.0.0",
     "vscode-tmgrammar-test": "^0.1.3"
+  },
+  "main": "./src/client.js",
+  "activationEvents": [
+    "onLanguage:bloodstro"
+  ],
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
   }
 }

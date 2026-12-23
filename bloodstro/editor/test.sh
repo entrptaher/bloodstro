@@ -7,4 +7,4 @@ G="-g syntaxes/bloodstro.tmLanguage.json -g syntaxes/blood.tmLanguage.json -g no
 echo "== grammar snapshots"
 npx vscode-tmgrammar-snap -s text.html.bloodstro $G 'test/snap/*.bstro'
 echo "== unit tests (diagnostics adapter, LSP, extension manifest)"
-node --test test/unit/
+node --test --test-timeout=120000 test/unit/

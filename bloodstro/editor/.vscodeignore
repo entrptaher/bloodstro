@@ -1,0 +1,7 @@
+test/**
+test.sh
+.gitignore
+.cache/**
+package-lock.json
+PROGRESS.md
+*.vsix
