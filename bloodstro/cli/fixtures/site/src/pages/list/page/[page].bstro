@@ -1,0 +1,9 @@
+---
+import Layout from "../../../layouts/Base.bstro"
+pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> {
+    bloodstro.rt.paginate_paths_from(7, 3, 2)
+}
+let items = ["a","b","c","d","e","f","g"]
+let pg = bloodstro.rt.paginate(items.len(), 3, std.num.parse_u64(ctx.param("page")) ?? 1, "/list")
+---
+<Layout title="List"><h1>Page {pg.current} of {pg.last}</h1><ul>{items[pg.start..pg.end].map { i => <li>{i}</li> }}</ul><a href={pg.prev_url}>prev</a></Layout>

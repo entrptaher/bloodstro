@@ -7,10 +7,11 @@ BIN=${BLOODSTRO:-$HERE/../out/bloodstro}
 PORT=${PORT:-4399}
 B=http://127.0.0.1:$PORT
 cd "$HERE/site" || exit 2
+if curl -s -o /dev/null $B/ ; then echo "FAIL port $PORT already in use"; exit 2; fi
 "$BIN" build >/tmp/e2e-build.log 2>&1 || { cat /tmp/e2e-build.log; echo "FAIL build"; exit 1; }
 "$BIN" preview --port $PORT >/tmp/e2e-preview.log 2>&1 &
 PID=$!
-cleanup() { kill $PID 2>/dev/null; pkill -f "bin/site.*--port $PORT" 2>/dev/null; }
+cleanup() { kill $PID 2>/dev/null; pkill -f "bin/site.*--port $PORT" 2>/dev/null; pkill -f "dist/server --client .* --port $PORT" 2>/dev/null; }
 trap cleanup EXIT
 for i in $(seq 50); do curl -s -o /dev/null $B/about && break; sleep 0.1; done
 FAILS=0; N=0
@@ -58,6 +59,10 @@ has "middleware after on ssr page" "$(hdrs $B/docs)" "X-Powered-By: bloodstro"
 has "ctx path+locals" "$(body /about)" "/about r0"
 has "static file public/" "$(body /hello.txt)" "hi"
 has "trailing slash ignore" "$(hdrs $B/about/)" "200 OK"
+# pagination
+has "paginate page 1" "$(body /list)" '<h1>Page 1 of 3</h1><ul><li>a</li><li>b</li><li>c</li></ul><a href="/list/page/2">next</a>'
+has "paginate page 3" "$(body /list/page/3)" '<h1>Page 3 of 3</h1><ul><li>g</li></ul><a href="/list/page/2">prev</a>'
+eq "paginate out of range 404" "$(status $B/list/page/4)" 404
 # markdown, MDX, content collections
 has "md page" "$(body /readme)" '<h1 id="readme">Readme</h1>'
 has "md code highlight" "$(body /readme)" 'tok-keyword'

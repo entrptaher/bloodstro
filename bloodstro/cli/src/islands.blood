@@ -117,9 +117,29 @@ pub fn build_islands(root: str, fw: str) -> Vec<(str, str)> needs { std.sys.Fs, 
     }
     ws.push_str("]\n}\n")
     write_if_changed(std.path.join(ws_dir, "workspace.blood"), ws.to_str() ?? "")?
+    // digest of everything an island wasm depends on: runtime sources + the island source
+    let rt_digest = std.bytes.Bytes.new()
+    for f in list_files(client_src)? {
+        if !f.ends_with(".blood") || f.ends_with("_tests.blood") { continue }
+        rt_digest.push_str(hash_hex_of(std.sys.Fs.read(std.path.join(client_src, f))?.view_of()))
+    }
+    let keep: Vec<str> = [lname.clone()]
     for f in files {
         let name = island_stem(f)
         let id = snake(name)
+        let itext = try { std.sys.Fs.read_text(std.path.join(std.path.join(root, "src/islands"), f))? } catch { std.Malformed { .. } => "", _ => ? }
+        let dig = hash_hex_of(std.bytes.of_str("${rt_digest.to_str() ?? ""}$itext"))
+        let stamp = std.path.join(ws_dir, "$id.stamp")
+        let prev = if std.sys.Fs.exists(stamp)? { try { std.sys.Fs.read_text(stamp)? } catch { _ => "" } } else { "" }
+        let parts = prev.trim().split(" ")
+        if parts.len() == 2 && parts[0] == dig {
+            let cached = parts[1].clone()
+            if std.sys.Fs.exists(std.path.join(assets, cached.clone()))? {
+                out.push((name.clone(), "/_bs/$cached"))
+                keep.push(cached.clone())
+                continue
+            }
+        }
         let tmp = std.path.join(assets, "$name.tmp.wasm")
         let o = run_cmd("blood", blood_args(ws_dir, ["build", "$id/wasm", "--target", "wasm32-unknown-unknown", "--emit", "cdylib", "--opt", "z", "-o", tmp.clone()]), ws_dir, false)?
         if !exit_ok(o) {
@@ -141,6 +161,14 @@ pub fn build_islands(root: str, fw: str) -> Vec<(str, str)> needs { std.sys.Fs, 
         std.sys.Fs.remove(tmp)?
         if std.sys.Fs.exists(opt)? { std.sys.Fs.remove(opt)? }
         out.push((name.clone(), "/_bs/$fname"))
+        keep.push(fname.clone())
+        std.sys.Fs.write(stamp, std.bytes.of_str("$dig $fname"))?
+    }
+    // drop stale fingerprinted outputs from earlier builds
+    for f in list_files(assets)? {
+        if f.ends_with(".wasm") || (f.ends_with(".js") && f.starts_with("bloodstro-islands.")) {
+            if !keep.contains(f.clone()) { std.sys.Fs.remove(std.path.join(assets, f.clone()))? }
+        }
     }
     out
 }
