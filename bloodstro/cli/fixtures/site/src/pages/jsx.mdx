@@ -1,0 +1,14 @@
+---
+title: "JSX style"
+---
+export const items = ["alpha", "beta"]
+
+Paragraph before.
+
+<ul class="js">
+  {items.map((item) => <li>{item}</li>)}
+</ul>
+
+<div id="raw"><span>inline html</span></div>
+
+{items.map(i => <b>{i}</b>)}

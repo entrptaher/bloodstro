@@ -76,6 +76,14 @@ mv src/content /tmp/e2e-content-hidden
 has "content store: no disk read per request" "$(body /live/second)" 'second</em> note'
 has "content store: frontmatter decoded" "$(body /live/first)" '<h1>First note</h1>'
 mv /tmp/e2e-content-hidden src/content
+# MDX: JS closures and lowercase HTML (#1, #2)
+J=$(body /jsx)
+has "mdx js closure (x) =>" "$J" '<li>alpha</li><li>beta</li>'
+has "mdx html block passes through" "$J" '<ul class="js">'
+has "mdx html block closes" "$J" '</ul>'
+has "mdx inline html" "$J" '<div id="raw"><span>inline html</span></div>'
+has "mdx js closure x =>" "$J" '<b>alpha</b><b>beta</b>'
+lacks "mdx html not escaped" "$J" '&lt;ul'
 # pagination
 has "paginate page 1" "$(body /list)" '<h1>Page 1 of 3</h1><ul><li>a</li><li>b</li><li>c</li></ul><a href="/list/page/2">next</a>'
 has "paginate page 3" "$(body /list/page/3)" '<h1>Page 3 of 3</h1><ul><li>g</li></ul><a href="/list/page/2">prev</a>'

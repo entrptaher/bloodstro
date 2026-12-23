@@ -57,7 +57,7 @@ fn collection_fn(root: str, idx: u64, dir: str) -> str needs { std.sys.Fs } fail
         let minutes: u64 = 1
         let excerpt = ""
         if is_mdx {
-            let m = bloodstro.content.mdx_compile(path, src, opts)?
+            let m = bloodstro.content.mdx_compile(path, src, mdx_options())?
             bstro = m.bstro.clone()
             headings = m.headings.clone()
             words = m.words

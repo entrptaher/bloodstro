@@ -743,6 +743,16 @@ fn fully_wrapped(t: str, open: u8, close: u8) -> bool {
     close_of(t, 0) == t.len() - 1
 }
 
+/// Binder of a JS-style closure: `(item)` and `item` give `item`; `(a, b)` stays a tuple pattern.
+fn closure_binder(raw: str) -> str {
+    let b = raw.trim()
+    if fully_wrapped(b, '(', ')') {
+        let inner = sub(b, 1, b.len() - 1).trim()
+        if !inner.contains(",") { return inner }
+    }
+    b
+}
+
 /// Code containing markup literals, written as statements that print the markup.
 fn gen_markup_code(mut g: Gen, code: str, nodes: Vec<Node>, pos: u64) fails { CompileError } {
     let t = code.trim()
@@ -803,11 +813,31 @@ fn gen_markup_code(mut g: Gen, code: str, nodes: Vec<Node>, pos: u64) fails { Co
             return
         }
     }
+    // JS-style `recv.map((x) => <li/>)` and `recv.map(x => <li/>)`: same as `recv.map { x => <li/> }`
+    if find_top(t, ".map(", false) is .Some(mi) {
+        let open = mi + 4
+        let close = close_of(t, open)
+        if close == t.len() - 1 {
+            let recv = sub(t, 0, mi).trim()
+            let inner = sub(t, open + 1, close)
+            let arrow = find_top(inner, "=>", false)
+            let .Some(ai) = arrow else { fail gerr(g, pos, "`.map(...)` needs a closure: `.map((item) => <li>{item}</li>)`") }
+            let binder = closure_binder(sub(inner, 0, ai))
+            let body = sub(inner, ai + 2, inner.len()).trim()
+            emit_line(mut g, "for $binder in ($recv) {", pos)
+            g.depth += 1
+            gen_block_body(mut g, body, nodes, pos)?
+            flush(mut g)
+            g.depth -= 1
+            emit_line(mut g, "}", pos)
+            return
+        }
+    }
     if fully_wrapped(t, '{', '}') {
         gen_block_body(mut g, sub(t, 1, t.len() - 1), nodes, pos)?
         return
     }
-    fail gerr(g, pos, "markup is only supported as `cond && <b/>`, `if ... { <b/> } else { <c/> }`, `match`, or `list.map { x => <li/> }` inside `{}`; found: ${unsentinel(t)}")
+    fail gerr(g, pos, "markup is only supported as `cond && <b/>`, `if ... { <b/> } else { <c/> }`, `match`, or `list.map { x => <li/> }` or `list.map((x) => <li/>)` inside `{}`; found: ${unsentinel(t)}")
 }
 
 /// Body of a block or closure: statements, then the markup expression.

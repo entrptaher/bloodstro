@@ -1,0 +1,15 @@
+namespace bloodstro.cli
+
+fn compile_ok(src: str) -> str {
+    try { compile_component("src/pages/t.bstro", src)?.blood } catch { _ => "COMPILE ERROR" }
+}
+
+test "js closures with parentheses map like brace closures" {
+    let a = compile_ok("---\nlet xs: Vec<str> = []\n---\n<ul>{xs.map((x) => <li>{x}</li>)}</ul>")
+    assert !a.contains("COMPILE ERROR")
+    assert a.contains("for x in (xs) {")
+    let b = compile_ok("---\nlet xs: Vec<str> = []\n---\n<ul>{xs.map(x => <li>{x}</li>)}</ul>")
+    assert b.contains("for x in (xs) {")
+    let c = compile_ok("---\nlet xs: Vec<str> = []\n---\n<ul>{xs.map { x => <li>{x}</li> }}</ul>")
+    assert c.contains("for x in (xs) {")
+}
