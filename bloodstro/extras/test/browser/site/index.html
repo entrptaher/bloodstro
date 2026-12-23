@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Home</title>
+<link rel="stylesheet" href="/css/home.css">
+<script>window.__homeRuns=(window.__homeRuns||0)+1</script>
+</head><body>
+<nav>
+<a id="to-a" href="/a.html">A</a>
+<a id="to-b" href="/b.html#sec">B with hash</a>
+<a id="slow" href="/slow.html?delay=700">slow</a>
+<a id="reload" href="/a.html" data-bs-reload>reload</a>
+<a id="blank" href="/a.html" target="_blank">blank</a>
+<a id="dl" href="/a.html" download>dl</a>
+<a id="ext" href="http://127.0.0.1:1/x">ext</a>
+<a id="txt" href="/file.txt">txt</a>
+<a id="missing" href="/nope.html">missing</a>
+<a id="self-hash" href="#bottom">bottom</a>
+</nav>
+<h1>Home page</h1>
+<input id="field" data-bs-persist="field" placeholder="type">
+<form id="fget" action="/search.html" method="get"><input name="q" value="blood"><button>go</button></form>
+<form id="fpost" action="/post" method="post"><input name="n" value="7"><button>post</button></form>
+<div style="height:3000px"></div><p id="bottom">bottom</p>
+<script>window.__marker = window.__marker || "alive"</script>
+</body></html>
