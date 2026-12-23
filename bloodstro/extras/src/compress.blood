@@ -308,7 +308,7 @@ fn match_len(d: [u8], a: u64, b: u64, limit: u64) -> u64 {
 
 pub struct BrotliOptions {
     /// Hash-chain probes per position (higher = smaller output, slower).
-    pub chain: u64 = 1
+    pub chain: u64 = 64
     /// Meta-block size in input bytes (max 16 MiB).
     pub block: u64 = 1048576
 }
