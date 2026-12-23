@@ -35,3 +35,4 @@
 - [extras] The router cannot be tested with Blood's own test runner; browser tests use a Python http.server fixture site, not a Blood server (`extras/test/browser/run.py`).
 - [core] `http.App` layers are not `Shareable` and layers can only be provided at `main`, so threads cannot share one app across reactors; the server serves from N processes on one port (SO_REUSEPORT) instead, workers started via `sh` and stopped by polling the parent pid.
 - [core] Blood has no mutable global, so typed content entries cannot be cached across requests; the build-time store keeps rendered HTML as string literals and decodes frontmatter JSON into T per call.
+- editor: VS Code client (src/client.js) packaged but not exercised in a real VS Code; no formatter; check diagnostics only on open/save
