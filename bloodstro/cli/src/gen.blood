@@ -215,7 +215,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>) -> 
     // component sources
     for u in units {
         let name = "site/c/${mangle(sub(ns_for(u.file), 7, ns_for(u.file).len()))}.blood"
-        gen_files.push((name.clone(), "${header_comment()}${u.compiled.blood}\n"))
+        gen_files.push((name.clone(), "${header_comment()}${redirect_collection_calls(u.compiled.blood)}\n"))
         maps.push((name, u.file.clone(), u.compiled.map.clone()))
     }
     // user Blood code
@@ -229,7 +229,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>) -> 
         let text = try { std.sys.Fs.read_text(full)? } catch { std.Malformed { .. } => "", _ => ? }
         let ub = user_blood(text, rel)
         let name = "site/u/${mangle(sub(rel, 0, rel.len() - 6))}.blood"
-        gen_files.push((name.clone(), ub.0.clone()))
+        gen_files.push((name.clone(), redirect_collection_calls(ub.0)))
         let m: Vec<u64> = []
         let lines = text.split("\n").len()
         for k in 0..lines + 1 { m.push(if k + 1 > ub.2 { k + 1 - ub.2 } else { 1 }) }
@@ -253,6 +253,15 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>) -> 
         maps.push(("site/u/bloodstro_config.blood", "bloodstro.config.blood", m))
     }
 
+    // build-time content store
+    try {
+        gen_files.push(("site/content_store.blood", generate_content_store(root)?))
+    } catch {
+        bloodstro.content.ContentError { path, line, message, .. } => {
+            errors.push(CompileError { file: path, line, col: 1, message })
+        },
+        _ => ?,
+    }
     // assets per page
     std.sys.Fs.make_dir_all(assets_dir)?
     let asset_names: Vec<str> = []

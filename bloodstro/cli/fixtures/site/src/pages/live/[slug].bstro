@@ -1,0 +1,10 @@
+---
+import Layout from "../../layouts/Base.bstro"
+@derive(std.Json)
+pub struct Note { title: str, date: str }
+let slug = ctx.param("slug")
+let notes: Vec<bloodstro.content.Entry<Note>> = bloodstro.content.collection<Note>("src/content/notes")?
+let note: Vec<bloodstro.content.Entry<Note>> = []
+for n in notes { if n.slug == slug { note.push(n.clone()) } }
+---
+<Layout title={slug}>{note.map { n => <article><h1>{n.data.title}</h1><div set:html={n.body_html}></div></article> }}</Layout>

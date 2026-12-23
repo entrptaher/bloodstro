@@ -216,3 +216,17 @@ test "path join" {
     assert path_join("", "b") == "b"
     assert path_join("a", "") == "a"
 }
+
+/// `./src/content/blog/` becomes `src/content/blog`: the key the build-time content store uses.
+pub fn norm_dir(dir: str) -> str {
+    let d = dir.clone()
+    while d.starts_with("./") { d = d[2..d.len()].clone() }
+    while d.len() > 1 && d.ends_with("/") { d = d[0..d.len() - 1].clone() }
+    d
+}
+
+test "norm dir" {
+    assert norm_dir("./src/content/blog/") == "src/content/blog"
+    assert norm_dir("src/content/a") == "src/content/a"
+    assert norm_dir("/") == "/"
+}

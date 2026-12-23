@@ -1,0 +1,125 @@
+namespace bloodstro.cli
+
+// Build-time content store. Every directory `src/content/<name>` is read and rendered while the
+// project is generated, and `site/content_store.blood` holds the entries as string literals in the
+// server binary. `bloodstro.content.collection<T>("src/content/<name>")` calls in the site are
+// redirected to `site.content_store.collection<T>`, so an on-demand page neither reads nor renders
+// markdown per request (frontmatter is decoded into `T`, the rendered HTML is a static literal).
+
+/// Name of the generated namespace.
+pub const STORE_NS: str = "site.content_store"
+
+/// First-level directories under `<root>/src/content`, sorted.
+fn content_dirs(root: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let base = std.path.join(root, "src/content")
+    let out: Vec<str> = []
+    if !std.sys.Fs.exists(base)? { return out }
+    for e in std.sys.Fs.list(base)? {
+        if e.kind is std.sys.FileKind.Dir && !e.name.starts_with(".") && !e.name.starts_with("_") { out.push(e.name.clone()) }
+    }
+    out.sort()
+    out
+}
+
+fn push_heading(mut b: std.bytes.Bytes, h: bloodstro.content.Heading) {
+    b.push_str("bloodstro.content.Heading { depth: ${h.depth}, slug: ${blood_str(h.slug)}, text: ${blood_str(h.text)} }")
+}
+
+/// Source of one `fn c<N><T: std.Json>() -> Vec<Entry<T>>` for the collection in `dir` (relative to root).
+fn collection_fn(root: str, idx: u64, dir: str) -> str needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
+    let abs = std.path.join(root, dir)
+    let opts = bloodstro.content.MarkdownOptions.default()
+    let files = bloodstro.content.list_content_files(abs)?
+    let b = std.bytes.Bytes.with_capacity(65536)
+    b.push_str("fn c$idx<T: std.Json>() -> Vec<bloodstro.content.Entry<T>> fails { bloodstro.content.ContentError } {\n")
+    b.push_str("    let v: Vec<bloodstro.content.Entry<T>> = Vec.with_capacity(${files.len()})\n")
+    for rel in files {
+        let path = std.path.join(dir, rel)
+        let full = std.path.join(abs, rel)
+        let src = try { std.sys.Fs.read_text(full)? } catch {
+            std.sys.IoError { .. } => fail bloodstro.content.ContentError { path: full.clone(), message: "cannot read file" },
+            std.Malformed { .. } => fail bloodstro.content.ContentError { path: full.clone(), message: "file is not valid UTF-8" },
+        }
+        let st = try { std.sys.Fs.stat(full)? } catch {
+            std.sys.IoError { .. } => fail bloodstro.content.ContentError { path: full.clone(), message: "cannot stat file" },
+        }
+        let mtime: u64 = if st.modified.ns > 0 { st.modified.ns.to_u64() } else { 0 }
+        let is_mdx = rel.ends_with(".mdx")
+        let sp = bloodstro.content.split_frontmatter(path, src)?
+        let json = bloodstro.content.yaml_to_json(path, sp.yaml, 2)?
+        let info = bloodstro.content.frontmatter_info(json)
+        if info.draft { continue }
+        let id = if info.slug.is_empty() { bloodstro.content.entry_id(rel) } else { info.slug.clone() }
+        let html = ""
+        let bstro = ""
+        let headings: Vec<bloodstro.content.Heading> = []
+        let words: u64 = 0
+        let minutes: u64 = 1
+        let excerpt = ""
+        if is_mdx {
+            let m = bloodstro.content.mdx_compile(path, src, opts)?
+            bstro = m.bstro.clone()
+            headings = m.headings.clone()
+            words = m.words
+            minutes = m.reading_minutes
+        } else {
+            let r = bloodstro.content.render_markdown(sp.body, opts)
+            html = r.html.clone()
+            headings = r.headings.clone()
+            words = r.words
+            minutes = r.reading_minutes
+            excerpt = r.excerpt.clone()
+        }
+        b.push_str("    v.push(bloodstro.content.Entry {\n")
+        b.push_str("        id: ${blood_str(id)}, slug: ${blood_str(id)}, path: ${blood_str(path)},\n")
+        b.push_str("        data: bloodstro.content.decode_frontmatter_at<T>(${blood_str(path)}, ${blood_str(json)}, ${blood_str(sp.yaml)}, 2)?,\n")
+        b.push_str("        body_html: ${blood_str(html)}, bstro: ${blood_str(bstro)},\n")
+        b.push_str("        headings: [")
+        let first = true
+        for h in headings {
+            if !first { b.push_str(", ") }
+            first = false
+            push_heading(mut b, h)
+        }
+        b.push_str("],\n")
+        b.push_str("        raw: ${blood_str(sp.body)}, mtime: $mtime, size: ${src.len()}, draft: false, date: ${blood_str(info.date)},\n")
+        b.push_str("        words: $words, reading_minutes: $minutes, excerpt: ${blood_str(excerpt)}, kind: ${blood_str(if is_mdx { "mdx" } else { "md" })}, rendered_fresh: false,\n")
+        b.push_str("    })\n")
+    }
+    b.push_str("    v\n}\n")
+    b.to_str() ?? ""
+}
+
+/// Text of `site/content_store.blood`.
+pub fn generate_content_store(root: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, bloodstro.content.ContentError } {
+    let dirs = content_dirs(root)?
+    let b = std.bytes.Bytes.with_capacity(65536)
+    b.push_str("// Generated by bloodstro. Do not edit: changes are overwritten on the next build.\n")
+    b.push_str("namespace $STORE_NS\n\n")
+    b.push_str("/// Same as `bloodstro.content.collection`, answered from entries rendered when the site was built.\n")
+    b.push_str("/// Directories outside `src/content/<name>` are read from disk.\n")
+    b.push_str("pub fn collection<T: std.Json>(dir: str) -> Vec<bloodstro.content.Entry<T>> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {\n")
+    b.push_str("    let key = bloodstro.rt.norm_dir(dir)\n")
+    b.push_str("    match key {\n")
+    for i in 0..dirs.len() {
+        b.push_str("        ${blood_str("src/content/${dirs[i]}")} => c$i<T>()?,\n")
+    }
+    b.push_str("        _ => bloodstro.content.collection<T>(dir)?,\n")
+    b.push_str("    }\n}\n\n")
+    for i in 0..dirs.len() {
+        b.push_str(collection_fn(root, i, "src/content/${dirs[i]}")?)
+        b.push_str("\n")
+    }
+    b.to_str() ?? ""
+}
+
+/// Points `bloodstro.content.collection<` calls in site code at the build-time store.
+pub fn redirect_collection_calls(text: str) -> str {
+    if !text.contains("bloodstro.content.collection<") { return text.clone() }
+    text.replace("bloodstro.content.collection<", "$STORE_NS.collection<")
+}
+
+test "collection calls are redirected" {
+    assert redirect_collection_calls("let a = bloodstro.content.collection<Fm>(\"x\")?") == "let a = site.content_store.collection<Fm>(\"x\")?"
+    assert redirect_collection_calls("nothing") == "nothing"
+}
