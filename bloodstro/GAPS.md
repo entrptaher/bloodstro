@@ -33,3 +33,5 @@
 - [extras] `str` helpers that take one `str` and return `str` make `fn f(s: str) -> str` helpers borrow-tied to `s`; callers must `.clone()` slices before passing them (lowered via `.clone()` throughout extras). Tests that `catch { _ => [] }` need a typed binding, so tests use small result structs.
 - [extras] Blood test bodies cannot return early while holding a `TempDir` (linear); tests use `defer std.r#test.TempDir.close_quiet(move t)`.
 - [extras] The router cannot be tested with Blood's own test runner; browser tests use a Python http.server fixture site, not a Blood server (`extras/test/browser/run.py`).
+- [core] `http.App` layers are not `Shareable` and layers can only be provided at `main`, so threads cannot share one app across reactors; the server serves from N processes on one port (SO_REUSEPORT) instead, workers started via `sh` and stopped by polling the parent pid.
+- [core] Blood has no mutable global, so typed content entries cannot be cached across requests; the build-time store keeps rendered HTML as string literals and decodes frontmatter JSON into T per call.

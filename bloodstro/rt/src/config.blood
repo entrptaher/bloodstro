@@ -55,6 +55,10 @@ pub struct RunOpts {
     pub out: str = "dist/client"
     /// Identity of this build, sent over the dev reload channel.
     pub build_id: str = "0"
+    /// `--shards N`: reactor threads sharing the port (SO_REUSEPORT). 0 picks the CPU count (1 under `--dev`).
+    pub shards: u64 = 0
+    /// `--worker PID`: this process is an extra shard started by process PID and exits when it is gone.
+    pub worker_of: u64 = 0
 }
 
 /// Parses `--prerender --dev --static --port N --host H --client DIR --out DIR --build-id ID`.
@@ -82,6 +86,14 @@ pub fn RunOpts.parse(args: Vec<str>) -> RunOpts {
             },
             "--out" => {
                 o.out = next
+                i += 1
+            },
+            "--worker" => {
+                o.worker_of = std.num.parse_u64(next) ?? 0
+                i += 1
+            },
+            "--shards" => {
+                o.shards = std.num.parse_u64(next) ?? 0
                 i += 1
             },
             "--build-id" => {

@@ -230,3 +230,11 @@ test "norm dir" {
     assert norm_dir("src/content/a") == "src/content/a"
     assert norm_dir("/") == "/"
 }
+
+/// Logical CPUs (counted from `/proc/cpuinfo`), at least 1 and at most 8: the default number of server processes.
+pub fn cpu_count() -> u64 needs { std.sys.Fs } {
+    let text = try { std.sys.Fs.read_text("/proc/cpuinfo")? } catch { _ => return 1 }
+    let n: u64 = 0
+    for l in text.split("\n") { if l.starts_with("processor") { n += 1 } }
+    if n < 1 { 1 } else if n > 8 { 8 } else { n }
+}

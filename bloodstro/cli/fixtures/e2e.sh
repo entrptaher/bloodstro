@@ -135,6 +135,8 @@ has "html revalidates" "$H" "must-revalidate"
 for f in index.html about/index.html index.html.br index.html.gz; do
   if [ -f dist/client/$f ]; then ok "dist/client/$f" ok; else ok "dist/client/$f" no missing; fi
 done
+# multi-process serving: workers share the port (SO_REUSEPORT)
+eq "server runs several processes" "$([ $(pgrep -fc "dist/server --client .* --port $PORT") -gt 1 ] && echo many || echo one)" many
 # signals: killing the CLI stops its server child (#7)
 for SIG in TERM INT; do
   P2=$((4390 + $(echo $SIG | wc -c)))
@@ -145,7 +147,7 @@ for SIG in TERM INT; do
   kill -$SIG $CP
   for i in $(seq 50); do kill -0 $CP 2>/dev/null || break; sleep 0.1; done
   wait $CP 2>/dev/null
-  sleep 0.3
+  sleep 1.5
   eq "SIG$SIG: CLI exited" "$(kill -0 $CP 2>/dev/null && echo alive || echo gone)" gone
   eq "SIG$SIG: server child stopped" "$(pgrep -f "dist/server --client .* --port $P2" >/dev/null && echo alive || echo gone)" gone
   eq "SIG$SIG: port released" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$P2/about)" 000
