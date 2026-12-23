@@ -1,0 +1,197 @@
+namespace bloodstro.extras.img
+
+/// Photo-like RGB image: smooth gradients, a few sinusoid-ish bands and noise.
+fn photo(w: u32, h: u32) -> image.Image {
+    let px: Vec<u8> = Vec.with_capacity(w.to_u64() * h.to_u64() * 4)
+    let seed: u64 = 7
+    for y in 0..h {
+        for x in 0..w {
+            seed = (seed * 1103515245 + 12345) & 0x7fffffff
+            let n = ((seed >> 16) & 15).to_u32()
+            let band = ((x / 7 + y / 5) % 32) * 2
+            px.push(((x * 255 / w + band + n) & 255).to_u8())
+            px.push(((y * 255 / h + n) & 255).to_u8())
+            px.push((((x + y) * 255 / (w + h) + band / 2 + n) & 255).to_u8())
+            px.push(255)
+        }
+    }
+    image.Image { w: w, h: h, pixels: px }
+}
+
+fn photo_png(w: u32, h: u32) -> Vec<u8> {
+    image.png_encode(photo(w, h)) catch { _ => [] }
+}
+
+struct R { b: Vec<u8>, w: u32, h: u32, f: Fmt }
+struct P { tw: u32, th: u32, ws: Vec<u32>, ok: bool }
+struct H { html: str, vs: Vec<Variant> }
+
+fn rr(src: [u8], w: u32, h: u32, f: Fmt, o: Options) -> R {
+    let (b, rw, rh, rf) = render(src, w, h, f, o) catch { _ => return R { b: [], w: 0, h: 0, f: .Auto } }
+    R { b: b, w: rw, h: rh, f: rf }
+}
+
+fn pl(sw: u32, sh: u32, o: Options) -> P {
+    let (a, b, c) = plan(sw, sh, o) catch { _ => return P { tw: 0, th: 0, ws: [], ok: false } }
+    P { tw: a, th: b, ws: c, ok: true }
+}
+
+fn hi(op: Optimizer, src: [u8], stem: str, o: Options) -> H needs { std.sys.Fs } {
+    let (a, b) = op.img(src, stem, o) catch { _ => return H { html: "", vs: [] } }
+    H { html: a, vs: b }
+}
+
+fn rd(path: str) -> Vec<u8> needs { std.sys.Fs } {
+    std.sys.Fs.read(path) catch { _ => [] }
+}
+
+fn pic(op: Optimizer, src: [u8], o: Options) -> H needs { std.sys.Fs } {
+    let fm: Vec<Fmt> = [.Webp]
+    let (a, b) = op.picture(src, "p", o, fm, .Jpeg) catch { _ => return H { html: "", vs: [] } }
+    H { html: a, vs: b }
+}
+
+fn dims(b: [u8]) -> (u32, u32) {
+    let hd = image.inspect(b, image.Caps.default()) catch { _ => return (0, 0) }
+    (hd.w, hd.h)
+}
+
+test "render sizes, formats and magic bytes" {
+    let src = photo_png(800, 600)
+    let o = Options {}
+    let j = rr(src, 200, 150, .Jpeg, o)
+    assert j.f == .Jpeg && j.w == 200 && j.h == 150
+    assert j.b[0] == 0xff && j.b[1] == 0xd8
+    let p = rr(src, 200, 150, .Png, o)
+    assert p.b[1] == 'P' && p.b[2] == 'N' && p.b[3] == 'G'
+    let w = rr(src, 200, 150, .Webp, o)
+    assert w.b[0] == 'R' && w.b[1] == 'I' && w.b[8] == 'W' && w.b[9] == 'E'
+    assert dims(j.b) == (200, 150)
+    assert dims(p.b) == (200, 150)
+    assert dims(w.b) == (200, 150)
+    // lossy JPEG beats lossless on photo-like content
+    assert j.b.len() < p.b.len()
+}
+
+test "auto picks the smallest candidate" {
+    let src = photo_png(400, 300)
+    let a = rr(src, 400, 300, .Auto, Options {})
+    let j = rr(src, 400, 300, .Jpeg, Options {})
+    let p = rr(src, 400, 300, .Png, Options {})
+    let w = rr(src, 400, 300, .Webp, Options {})
+    let mn = j.b.len()
+    if p.b.len() < mn { mn = p.b.len() }
+    if w.b.len() < mn { mn = w.b.len() }
+    assert a.b.len() == mn
+    assert a.f != .Auto
+}
+
+test "fit modes produce exact boxes" {
+    let src = photo_png(800, 400)
+    let modes: Vec<Fit> = [.Cover, .Contain, .Fill, .Inside]
+    for m in modes {
+        let r = rr(src, 100, 100, .Png, Options { fit: m })
+        assert r.w == 100 && r.h == 100
+        assert dims(r.b) == (100, 100)
+    }
+    // contain pads with the matte: corner pixel is the background
+    let r = rr(src, 100, 100, .Png, Options { fit: .Contain, background: 0x102030 })
+    let im = image.decode(r.b, image.Caps.default()) catch { _ => image.Image { w: 0, h: 0, pixels: [] } }
+    assert im.pixels[0] == 0x10 && im.pixels[1] == 0x20 && im.pixels[2] == 0x30
+}
+
+test "plan: no upscale, dedupe, density widths, aspect" {
+    let a = pl(800, 600, Options { width: .Some(200) })
+    assert a.tw == 200 && a.th == 150 && a.ws == [200]
+    let b = pl(800, 600, Options { width: .Some(400), densities: [1, 2, 3] })
+    assert b.tw == 400 && b.th == 300 && b.ws == [400, 800]
+    let c = pl(800, 600, Options { widths: [1600, 100, 800, 100, 400] })
+    assert c.tw == 800 && c.th == 600 && c.ws == [100, 400, 800]
+    let d = pl(800, 600, Options { width: .Some(2000) })
+    assert d.tw == 800 && d.th == 600
+    let e = pl(800, 600, Options { height: .Some(300) })
+    assert e.tw == 400 && e.th == 300
+    // a 4:1 box on a 800x600 source is limited by width, a 1:2 box by height
+    let f = pl(800, 600, Options { width: .Some(100), height: .Some(200) })
+    assert f.tw == 100 && f.th == 200
+    let g = pl(800, 600, Options { width: .Some(500), height: .Some(1000) })
+    assert g.tw == 300 && g.th == 600
+    assert !pl(800, 600, Options { width: .Some(0) }).ok
+    assert !pl(800, 600, Options { quality: 0 }).ok
+}
+
+test "img tag, srcset, files, hashed names and disk cache" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsimg")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let root = t.path()
+        let op = Optimizer { out_dir: std.path.join(root, "out"), cache_dir: std.path.join(root, "cache") }
+        let src = photo_png(800, 600)
+        let o = Options { widths: [200, 400], alt: "A \"photo\" <1>", format: .Jpeg, class: "hero" }
+        let r1 = hi(op, src, "My Photo.v2", o)
+        let vs = r1.vs
+        assert vs.len() == 2
+        assert vs[0].width == 200 && vs[0].height == 150 && vs[1].width == 400 && vs[1].height == 300
+        assert !vs[0].cache_hit && !vs[1].cache_hit
+        assert vs[0].url.starts_with("/_bs/img/My-Photo-v2-")
+        assert vs[0].file_name.ends_with("-200x150.jpg")
+        assert r1.html.starts_with("<img src=\"${vs[1].url}\" srcset=\"${vs[0].url} 200w, ${vs[1].url} 400w\" sizes=\"(max-width: 400px) 100vw, 400px\"")
+        assert r1.html.contains(" alt=\"A &quot;photo&quot; &lt;1&gt;\" width=\"400\" height=\"300\" class=\"hero\" loading=\"lazy\" decoding=\"async\">")
+        let b0 = rd(std.path.join(op.out_dir, vs[0].file_name))
+        assert b0.len() == vs[0].bytes
+        assert dims(b0) == (200, 150)
+        // second run hits the cache and yields identical names
+        let r2 = hi(op, src, "My Photo.v2", o)
+        assert r2.vs[0].cache_hit && r2.vs[1].cache_hit
+        assert r2.html == r1.html
+        // different quality => different name and a cache miss
+        let r3 = hi(op, src, "My Photo.v2", Options { widths: [200], format: .Jpeg, quality: 40 })
+        assert !r3.vs[0].cache_hit
+        assert r3.vs[0].file_name != vs[0].file_name
+        assert r3.vs[0].bytes < vs[0].bytes
+    }
+}
+
+test "priority image and picture element" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bspic")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let root = t.path()
+        let op = Optimizer { out_dir: std.path.join(root, "out"), cache_dir: std.path.join(root, "cache") }
+        let src = photo_png(640, 480)
+        let o = Options { width: .Some(320), priority: true, alt: "x" }
+        let pr = pic(op, src, o)
+        let html = pr.html
+        let vs = pr.vs
+        assert vs.len() == 2
+        assert html.starts_with("<picture><source type=\"image/webp\" srcset=\"/_bs/img/p-")
+        assert html.contains(".webp 320w\"><img src=\"/_bs/img/p-")
+        assert html.contains("loading=\"eager\" decoding=\"async\" fetchpriority=\"high\"></picture>")
+        assert html.contains("width=\"320\" height=\"240\"")
+    }
+}
+
+test "garbage input fails cleanly" {
+    let r = rr([1, 2, 3, 4], 10, 10, .Png, Options {})
+    assert r.w == 0 && r.b.is_empty()
+}
+
+fn now_ns() -> u64 needs { std.sys.Clock } { std.sys.Clock.wall().ns.to_u64() }
+
+// Measurement (run with --show-output): sizes and encode times for a 1600x1067 synthetic photo.
+test "measure" {
+    provide { std.sys.Host } {
+        let src = photo_png(1600, 1067)
+        let line = "source png ${src.len()} bytes\n"
+        let rows: Vec<str> = []
+        let fmts: Vec<Fmt> = [.Jpeg, .Webp, .Png, .Auto]
+        for f in fmts {
+            let t0 = now_ns()
+            let r = rr(src, 800, 533, f, Options {})
+            let ms = (now_ns() - t0) / 1000000
+            rows.push("800x533 ${f.ext()} (${r.f.ext()}): ${r.b.len()} bytes, ${ms} ms")
+        }
+        std.sys.Stdio.eprintln(line)
+        for r in rows { std.sys.Stdio.eprintln(r) }
+    }
+}

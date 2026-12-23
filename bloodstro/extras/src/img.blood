@@ -1,0 +1,426 @@
+namespace bloodstro.extras.img
+
+// Image optimization (Astro `astro:assets` Image/Picture equivalent) on pkg/image.
+//
+// Decoders: PNG, JPEG, GIF (first frame), WebP, BMP, QOI, PPM.   Encoders used here: JPEG (lossy, 4:2:0,
+// quality 1..100), PNG, WebP (lossless VP8L only; pkg/image has no lossy WebP encoder), QOI, GIF-free.
+// AVIF is not available in pkg/image (see GAPS.md). EXIF orientation is not applied (pkg/image contract).
+
+/// Output formats.
+@derive(Eq, Show, Copy)
+pub enum Fmt { Auto, Jpeg, Png, Webp, Qoi }
+
+/// How a requested width x height box is filled (Astro `fit`).
+@derive(Eq, Show, Copy)
+pub enum Fit { Cover, Contain, Fill, Inside }
+
+pub enum Error {
+    Decode
+    Encode
+    Io
+    BadOptions { why: str }
+}
+
+pub fn Error.show(e: Error) -> str {
+    match e {
+        .Decode => "image decode failed",
+        .Encode => "image encode failed",
+        .Io => "image file i/o failed",
+        .BadOptions { why } => "bad image options: ${why}",
+    }
+}
+
+pub struct Options {
+    /// Requested width / height of the default `src`; either may be unset (aspect ratio is kept).
+    pub width: Option<u32> = .None
+    pub height: Option<u32> = .None
+    pub format: Fmt = .Auto
+    /// JPEG quality 1..=100 (ignored by lossless formats).
+    pub quality: u32 = 80
+    pub fit: Fit = .Cover
+    /// Extra srcset widths (CSS px of the image file). Never upscaled past the source width.
+    pub widths: Vec<u32> = []
+    /// Pixel densities, multiplied with `width` (e.g. [1, 2]); ignored when `widths` is set.
+    pub densities: Vec<u32> = []
+    /// `sizes` attribute; when empty and a srcset exists, `(max-width: Wpx) 100vw, Wpx` is used.
+    pub sizes: str = ""
+    pub alt: str = ""
+    pub class: str = ""
+    /// `lazy` (default) or `eager`.
+    pub loading: str = "lazy"
+    pub decoding: str = "async"
+    /// true: loading=eager, fetchpriority=high (LCP image).
+    pub priority: bool = false
+    /// Matte for JPEG output and `Contain` padding: 0xRRGGBB.
+    pub background: u32 = 0xffffff
+}
+
+pub struct Variant {
+    pub url: str
+    pub file_name: str
+    pub width: u32
+    pub height: u32
+    pub format: Fmt
+    pub bytes: u64
+    pub cache_hit: bool
+}
+
+/// Where files go. `out_dir` is the served directory (e.g. `dist/client/_bs/img`), `url_prefix` its URL
+/// (`/_bs/img/`), `cache_dir` the persistent encode cache (e.g. `.bloodstro/cache/img`).
+pub struct Optimizer {
+    pub out_dir: str
+    pub url_prefix: str = "/_bs/img/"
+    pub cache_dir: str
+}
+
+pub fn Fmt.ext(f: Fmt) -> str {
+    match f {
+        .Jpeg => "jpg",
+        .Png => "png",
+        .Webp => "webp",
+        .Qoi => "qoi",
+        .Auto => "bin",
+    }
+}
+
+pub fn Fmt.mime(f: Fmt) -> str {
+    match f {
+        .Jpeg => "image/jpeg",
+        .Png => "image/png",
+        .Webp => "image/webp",
+        .Qoi => "image/qoi",
+        .Auto => "application/octet-stream",
+    }
+}
+
+/// Parses `jpeg|jpg|png|webp|qoi|auto`.
+pub fn parse_format(s: str) -> Option<Fmt> {
+    let l = bloodstro.extras.util.lower(s.clone())
+    if l == "jpeg" || l == "jpg" { return .Some(.Jpeg) }
+    if l == "png" { return .Some(.Png) }
+    if l == "webp" { return .Some(.Webp) }
+    if l == "qoi" { return .Some(.Qoi) }
+    if l == "auto" { return .Some(.Auto) }
+    .None
+}
+
+fn fmt_of_ext(e: str) -> Fmt {
+    if e == "jpg" { .Jpeg } else if e == "png" { .Png } else if e == "webp" { .Webp } else { .Qoi }
+}
+
+fn is_opaque(img: image.Image) -> bool {
+    let i: u64 = 3
+    let n = img.pixels.len()
+    while i < n {
+        if img.pixels[i] != 255 { return false }
+        i += 4
+    }
+    true
+}
+
+// ------------------------------------------------------------------ pixels
+
+/// Resizes `src` and applies `fit` for a `tw` x `th` output.
+fn fit_pixels(src: image.Image, tw: u32, th: u32, fit: Fit, bg: u32) -> image.Image fails { image.Error } {
+    let sw = src.w
+    let sh = src.h
+    if tw == sw && th == sh { return image.Image { w: sw, h: sh, pixels: src.pixels.clone() } }
+    if fit == .Fill || fit == .Inside {
+        return image.resize(src, tw, th)?
+    }
+    // scale factors in 1/65536 units to stay in integers
+    let sx = tw.to_u64() * 65536 / sw.to_u64()
+    let sy = th.to_u64() * 65536 / sh.to_u64()
+    if fit == .Cover {
+        let s = if sx > sy { sx } else { sy }
+        let rw = ((sw.to_u64() * s + 65535) / 65536)
+        let rh = ((sh.to_u64() * s + 65535) / 65536)
+        if rw < tw.to_u64() { rw = tw.to_u64() }
+        if rh < th.to_u64() { rh = th.to_u64() }
+        let big = image.resize(src, rw.to_u32(), rh.to_u32())?
+        let x0 = (rw - tw.to_u64()) / 2
+        let y0 = (rh - th.to_u64()) / 2
+        let px: Vec<u8> = Vec.with_capacity(tw.to_u64() * th.to_u64() * 4)
+        for y in 0..th.to_u64() {
+            let row = ((y0 + y) * rw + x0) * 4
+            for k in 0..tw.to_u64() * 4 { px.push(big.pixels[row + k]) }
+        }
+        return image.Image { w: tw, h: th, pixels: px }
+    }
+    // Contain: fit inside the box, pad with the matte (transparent when bg has no meaning for the encoder)
+    let s = if sx < sy { sx } else { sy }
+    let rw = (sw.to_u64() * s / 65536)
+    let rh = (sh.to_u64() * s / 65536)
+    if rw < 1 { rw = 1 }
+    if rh < 1 { rh = 1 }
+    if rw > tw.to_u64() { rw = tw.to_u64() }
+    if rh > th.to_u64() { rh = th.to_u64() }
+    let small = image.resize(src, rw.to_u32(), rh.to_u32())?
+    let px: Vec<u8> = Vec.with_capacity(tw.to_u64() * th.to_u64() * 4)
+    let br = ((bg >> 16) & 255).to_u8()
+    let bgc = ((bg >> 8) & 255).to_u8()
+    let bb = (bg & 255).to_u8()
+    for _ in 0..tw.to_u64() * th.to_u64() {
+        px.push(br)
+        px.push(bgc)
+        px.push(bb)
+        px.push(255)
+    }
+    let x0 = (tw.to_u64() - rw) / 2
+    let y0 = (th.to_u64() - rh) / 2
+    for y in 0..rh {
+        for k in 0..rw * 4 {
+            px[((y0 + y) * tw.to_u64() + x0) * 4 + k] = small.pixels[y * rw * 4 + k]
+        }
+    }
+    image.Image { w: tw, h: th, pixels: px }
+}
+
+fn encode_as(img: image.Image, f: Fmt, quality: u32, bg: u32) -> Vec<u8> fails { image.Error } {
+    match f {
+        .Jpeg => {
+            let flat = image.flatten_rgba(img, bg)?
+            image.jpeg_encode_420(flat, quality)?
+        }
+        .Png => image.png_encode(img)?,
+        .Webp => image.webp_encode(img)?,
+        .Qoi => image.qoi_encode(img)?,
+        .Auto => image.png_encode(img)?,
+    }
+}
+
+/// Smallest of JPEG (opaque only), lossless WebP and PNG. Returns (bytes, chosen).
+fn encode_auto(img: image.Image, quality: u32, bg: u32) -> (Vec<u8>, Fmt) fails { image.Error } {
+    let best = image.webp_encode(img)?
+    let pick: Fmt = .Webp
+    let png = image.png_encode(img)?
+    if png.len() < best.len() {
+        best = png
+        pick = .Png
+    }
+    if is_opaque(img) {
+        let jp = encode_as(img, .Jpeg, quality, bg)?
+        if jp.len() < best.len() {
+            best = jp
+            pick = .Jpeg
+        }
+    }
+    (best, pick)
+}
+
+/// Pure transform: decode, resize/fit, encode. No files. Returns (bytes, width, height, format).
+pub fn render(src: [u8], tw: u32, th: u32, f: Fmt, o: Options) -> (Vec<u8>, u32, u32, Fmt) fails { Error } {
+    let img = image.decode(src, image.Caps.default()) catch { _ => fail Error.Decode }
+    let out = fit_pixels(img, tw, th, o.fit, o.background) catch { _ => fail Error.Encode }
+    if f == .Auto {
+        let (b, pick) = encode_auto(out, o.quality, o.background) catch { _ => fail Error.Encode }
+        return (b, out.w, out.h, pick)
+    }
+    let b = encode_as(out, f, o.quality, o.background) catch { _ => fail Error.Encode }
+    (b, out.w, out.h, f)
+}
+
+// ------------------------------------------------------------------ naming and cache
+
+fn param_key(src_hash: str, tw: u32, th: u32, f: Fmt, o: Options) -> str {
+    let fit = match o.fit { .Cover => "c", .Contain => "o", .Fill => "f", .Inside => "i" }
+    let s = "v1|${src_hash}|${tw}x${th}|${f.ext()}|q${o.quality}|${fit}|${o.background}"
+    bloodstro.extras.util.blake3_hex(std.bytes.of_str(s), 24)
+}
+
+fn safe_stem(stem: str) -> str {
+    let out: Vec<u8> = []
+    for i in 0..stem.len() {
+        let c = stem.byte(i)
+        if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' {
+            out.push(c)
+        } else if c == '.' || c == ' ' {
+            out.push('-')
+        }
+    }
+    if out.is_empty() { return "image" }
+    std.text.from_utf8(out) ?? "image"
+}
+
+fn write_if_missing(path: str, bytes: Vec<u8>) -> bool needs { std.sys.Fs } {
+    let have = try { std.sys.Fs.exists(path)? } catch { _ => false }
+    if have { return true }
+    try { std.sys.Fs.write(path, bytes)? } catch { _ => return false }
+    true
+}
+
+/// Produces one file. `stem` is the source file's base name. Output name:
+/// `<stem>-<10 hex of blake3(output)>-<w>x<h>.<ext>`. The encode cache is keyed by (source hash, size,
+/// format, quality, fit, matte, encoder version) so identical requests never re-encode, across builds.
+pub fn Optimizer.transform(o: Optimizer, src: [u8], stem: str, tw: u32, th: u32, f: Fmt, opts: Options) -> Variant needs { std.sys.Fs } fails { Error } {
+    let src_hash = bloodstro.extras.util.blake3_hex(src, 24)
+    let key = param_key(src_hash, tw, th, f, opts)
+    let cached_ext: str = ""
+    let bytes: Vec<u8> = []
+    let hit = false
+    let exts: Vec<str> = ["jpg", "png", "webp", "qoi"]
+    for e in exts {
+        let p = std.path.join(o.cache_dir, "${key}.${e}")
+        let have = try { std.sys.Fs.exists(p)? } catch { _ => false }
+        if have {
+            let b = try { std.sys.Fs.read(p)? } catch { _ => continue }
+            bytes = b
+            cached_ext = e.clone()
+            hit = true
+            break
+        }
+    }
+    let w = tw
+    let h = th
+    let fmt = f
+    if hit {
+        fmt = fmt_of_ext(cached_ext)
+        let hd = image.inspect(bytes, image.Caps.default()) catch { _ => fail Error.Decode }
+        w = hd.w
+        h = hd.h
+    } else {
+        let (b, rw, rh, rf) = render(src, tw, th, f, opts)?
+        bytes = b
+        w = rw
+        h = rh
+        fmt = rf
+        try { std.sys.Fs.make_dir_all(o.cache_dir)? } catch { _ => fail Error.Io }
+        if !write_if_missing(std.path.join(o.cache_dir, "${key}.${fmt.ext()}"), bytes.clone()) { fail Error.Io }
+    }
+    let digest = bloodstro.extras.util.blake3_hex(bytes, 10)
+    let name = "${safe_stem(stem)}-${digest}-${w}x${h}.${fmt.ext()}"
+    try { std.sys.Fs.make_dir_all(o.out_dir)? } catch { _ => fail Error.Io }
+    let n = bytes.len()
+    if !write_if_missing(std.path.join(o.out_dir, name), bytes) { fail Error.Io }
+    Variant { url: "${o.url_prefix}${name}", file_name: name, width: w, height: h, format: fmt, bytes: n, cache_hit: hit }
+}
+
+// ------------------------------------------------------------------ HTML
+
+fn esc(s: str) -> str {
+    s.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")
+}
+
+fn round_div(a: u64, b: u64) -> u64 { (a * 2 + b) / (b * 2) }
+
+/// Target (w, h) of the default image and the list of srcset widths for a source of `sw` x `sh`.
+fn plan(sw: u32, sh: u32, o: Options) -> (u32, u32, Vec<u32>) fails { Error } {
+    if sw == 0 || sh == 0 { fail Error.Decode }
+    let tw: u64 = sw.to_u64()
+    let th: u64 = sh.to_u64()
+    if o.width is .Some(w) {
+        if w == 0 { fail Error.BadOptions { why: "width is 0" } }
+        tw = w.to_u64()
+        if o.height is .Some(h) {
+            if h == 0 { fail Error.BadOptions { why: "height is 0" } }
+            th = h.to_u64()
+        } else { th = round_div(sh.to_u64() * tw, sw.to_u64()) }
+    } else if o.height is .Some(h) {
+        if h == 0 { fail Error.BadOptions { why: "height is 0" } }
+        th = h.to_u64()
+        tw = round_div(sw.to_u64() * th, sh.to_u64())
+    }
+    if o.quality < 1 || o.quality > 100 { fail Error.BadOptions { why: "quality must be 1..=100" } }
+    // never upscale: the largest box with this aspect ratio that fits inside the source
+    let mw: u64 = sw.to_u64()
+    let by_h = sh.to_u64() * tw / th
+    if by_h < mw { mw = by_h }
+    if mw < 1 { mw = 1 }
+    let widths: Vec<u32> = []
+    let cands: Vec<u64> = []
+    if !o.widths.is_empty() {
+        for x in o.widths { cands.push(x.to_u64()) }
+    } else if !o.densities.is_empty() {
+        for d in o.densities { cands.push(tw * d.to_u64()) }
+    } else {
+        cands.push(tw)
+    }
+    for c in cands {
+        if c == 0 { continue }
+        let cw = c
+        if cw > mw { cw = mw }
+        let dup = false
+        for x in widths { if x.to_u64() == cw { dup = true } }
+        if !dup { widths.push(cw.to_u32()) }
+    }
+    widths.sort()
+    if tw > mw {
+        th = round_div(th * mw, tw)
+        tw = mw
+    }
+    (tw.to_u32(), th.to_u32(), widths)
+}
+
+/// Height for variant width `w` given the default (tw, th) box.
+fn height_for(w: u32, tw: u32, th: u32, sw: u32, sh: u32, o: Options) -> u32 {
+    let h = if o.width is .Some(_) && o.height is .Some(_) { round_div(w.to_u64() * th.to_u64(), tw.to_u64()) } else { round_div(w.to_u64() * sh.to_u64(), sw.to_u64()) }
+    if h < 1 { 1 } else { h.to_u32() }
+}
+
+/// All srcset variants for `o`, smallest first. The last one is the default `src`.
+pub fn Optimizer.variants(op: Optimizer, src: [u8], stem: str, o: Options, f: Fmt) -> Vec<Variant> needs { std.sys.Fs } fails { Error } {
+    let hd = image.inspect(src, image.Caps.default()) catch { _ => fail Error.Decode }
+    let (tw, th, widths) = plan(hd.w, hd.h, o)?
+    let out: Vec<Variant> = []
+    for w in widths {
+        let h = height_for(w, tw, th, hd.w, hd.h, o)
+        out.push(op.transform(src, stem, w, h, f, o)?)
+    }
+    out
+}
+
+fn srcset_of(vs: Vec<Variant>) -> str {
+    let parts: Vec<str> = []
+    for v in vs { parts.push("${v.url} ${v.width}w") }
+    std.text.join(parts, ", ")
+}
+
+fn sizes_of(o: Options, vs: Vec<Variant>) -> str {
+    if !o.sizes.is_empty() { return o.sizes.clone() }
+    let w = vs[vs.len() - 1].width
+    "(max-width: ${w}px) 100vw, ${w}px"
+}
+
+fn img_attrs(o: Options, v: Variant, vs: Vec<Variant>, with_src: bool) -> str {
+    let s: str = ""
+    if with_src { s.push(" src=\"${esc(v.url)}\"") }
+    if vs.len() > 1 {
+        s.push(" srcset=\"${esc(srcset_of(vs))}\" sizes=\"${esc(sizes_of(o, vs))}\"")
+    }
+    s.push(" alt=\"${esc(o.alt)}\" width=\"${v.width}\" height=\"${v.height}\"")
+    if !o.class.is_empty() { s.push(" class=\"${esc(o.class)}\"") }
+    if o.priority {
+        s.push(" loading=\"eager\" decoding=\"async\" fetchpriority=\"high\"")
+    } else {
+        s.push(" loading=\"${esc(o.loading)}\" decoding=\"${esc(o.decoding)}\"")
+    }
+    s
+}
+
+/// `<img>` with src, srcset (when several widths), sizes, alt, width, height, loading, decoding.
+/// Returns the HTML and the variants written.
+pub fn Optimizer.img(op: Optimizer, src: [u8], stem: str, o: Options) -> (str, Vec<Variant>) needs { std.sys.Fs } fails { Error } {
+    let vs = op.variants(src, stem, o, o.format)?
+    let v = vs[vs.len() - 1].clone()
+    ("<img${img_attrs(o, v, vs, true)}>", vs)
+}
+
+/// `<picture>` with one `<source type=...>` per format in `formats` (most preferred first) and an `<img>`
+/// fallback in `fallback` format (typically Jpeg or Png).
+pub fn Optimizer.picture(op: Optimizer, src: [u8], stem: str, o: Options, formats: Vec<Fmt>, fallback: Fmt) -> (str, Vec<Variant>) needs { std.sys.Fs } fails { Error } {
+    let all: Vec<Variant> = []
+    let html: str = "<picture>"
+    for f in formats {
+        let vs = op.variants(src, stem, o, f)?
+        let v = vs[vs.len() - 1].clone()
+        html.push("<source type=\"${v.format.mime()}\" srcset=\"${esc(srcset_of(vs))}\"")
+        if vs.len() > 1 { html.push(" sizes=\"${esc(sizes_of(o, vs))}\"") }
+        html.push(">")
+        for x in vs { all.push(x.clone()) }
+    }
+    let fb = op.variants(src, stem, o, fallback)?
+    let v = fb[fb.len() - 1].clone()
+    html.push("<img${img_attrs(o, v, fb, true)}></picture>")
+    for x in fb { all.push(x.clone()) }
+    (html, all)
+}
