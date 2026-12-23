@@ -61,3 +61,50 @@ test "corpus (only when BS_CORPUS is set)" {
         }
     }
 }
+
+fn now_ns() -> u64 needs { std.sys.Clock } { std.sys.Clock.wall().ns.to_u64() }
+
+// Measurement (run with --show-output): throughput of gzip/brotli/minify on 1 MiB of HTML-like text.
+test "measure" {
+    provide { std.sys.Host } {
+        let s = sample(1048576)
+        let html = std.text.from_utf8(s.clone()) ?? ""
+        let t0 = now_ns()
+        let g = gzip(s, 9)
+        let t1 = now_ns()
+        let b = brotli(s)
+        let t2 = now_ns()
+        let m = bloodstro.extras.minify.minify(html)
+        let t3 = now_ns()
+        assert g.len() < s.len() / 5 && b.len() < s.len() / 5 && m.len() <= html.len()
+        std.sys.Stdio.eprintln("1 MiB html-like: gzip-9 ${g.len()} B in ${(t1 - t0) / 1000000} ms; brotli ${b.len()} B in ${(t2 - t1) / 1000000} ms; minify ${m.len()} B in ${(t3 - t2) / 1000000} ms")
+    }
+}
+
+test "precompress_dir writes verified .gz/.br and skips tiny and incompressible" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bspc")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let root = std.r#test.TempDir.join(t, "dist")?
+        std.sys.Fs.make_dir_all(std.path.join(root, "_bs"))?
+        let big = sample(20000)
+        std.sys.Fs.write(std.path.join(root, "index.html"), big.clone())?
+        std.sys.Fs.write(std.path.join(root, "_bs/app.js"), big.clone())?
+        std.sys.Fs.write(std.path.join(root, "tiny.css"), std.bytes.of_str("a{}"))?
+        std.sys.Fs.write(std.path.join(root, "pic.png"), big.clone())?
+        let st = precompress_dir(root, 256)
+        assert st.files == 2
+        assert st.raw_bytes == big.len() * 2
+        assert st.gzip_bytes < st.raw_bytes / 3 && st.brotli_bytes < st.raw_bytes / 3
+        assert std.sys.Fs.exists(std.path.join(root, "index.html.br"))?
+        assert std.sys.Fs.exists(std.path.join(root, "_bs/app.js.gz"))?
+        assert !std.sys.Fs.exists(std.path.join(root, "tiny.css.gz"))?
+        assert !std.sys.Fs.exists(std.path.join(root, "pic.png.br"))?
+        let br = std.sys.Fs.read(std.path.join(root, "index.html.br"))?
+        let back = brotli.decompress(br, 1000000) catch { _ => [] }
+        assert back == big
+        // re-running does not compress the .gz/.br files themselves
+        let st2 = precompress_dir(root, 256)
+        assert st2.files == 2
+    }
+}

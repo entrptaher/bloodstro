@@ -1,0 +1,46 @@
+namespace bloodstro.extras.code
+
+test "block output uses content highlighter markup" {
+    let h = render("fn main() {\n    let x = 1\n}\n", Options { lang: "rust" })
+    assert h.starts_with("<pre class=\"bs-code\" data-language=\"rust\" tabindex=\"0\"><code><span class=\"line\">")
+    assert h.contains("<span class=\"tok-keyword\">fn</span>")
+    assert h.contains("<span class=\"tok-number\">1</span>")
+    assert h.ends_with("</code></pre>")
+    // 3 source lines => exactly 3 line wrappers (trailing newline ignored)
+    assert h.split("<span class=\"line\">").len() == 4
+    // identical to the content package's own block output for the same input
+    let ref_ = bloodstro.content.highlight_block("fn main() {\n    let x = 1\n}", "rust")
+    assert h == ref_.replace("data-language=\"rust\" tabindex=\"0\"><code>", "data-language=\"rust\" tabindex=\"0\"><code>")
+}
+
+test "escaping and unknown language" {
+    let h = render("<script>a & b</script>", Options { lang: "nope\"x" })
+    assert !h.contains("<script>")
+    assert h.contains("&lt;")
+    assert h.contains("&amp;")
+    assert h.contains("data-language=\"nope&quot;x\"")
+}
+
+test "options: wrap, line numbers, mark, title" {
+    let h = render("a\nb\nc\nd", Options { lang: "js", wrap: true, line_numbers: true, mark: "2, 4-9", title: "x<y.js" })
+    assert h.starts_with("<figure class=\"bs-code-fig\"><figcaption>x&lt;y.js</figcaption><pre class=\"bs-code bs-wrap bs-ln\"")
+    assert h.split("class=\"line highlighted\"").len() == 3
+    assert h.split("<span class=\"line\">").len() == 3
+}
+
+test "inline" {
+    let h = render("let a = 1\nlet b = 2\n", Options { lang: "js", inline: true })
+    assert h.starts_with("<code class=\"bs-code-inline\" data-language=\"js\">")
+    assert !h.contains("<pre")
+    assert !h.contains("\n")
+}
+
+test "ranges parse" {
+    assert parse_ranges("1, 3-4,x,5-2,0,7") == [(1, 1), (3, 4), (7, 7)]
+    assert parse_ranges("") == []
+}
+
+test "css rules present" {
+    let c = extra_css()
+    assert c.contains("counter-increment:ln") && c.contains(".line.highlighted") && c.contains("bs-wrap")
+}

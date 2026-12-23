@@ -191,6 +191,7 @@ test "measure" {
             let ms = (now_ns() - t0) / 1000000
             rows.push("800x533 ${f.ext()} (${r.f.ext()}): ${r.b.len()} bytes, ${ms} ms")
         }
+        assert rows.len() == 4
         std.sys.Stdio.eprintln(line)
         for r in rows { std.sys.Stdio.eprintln(r) }
     }

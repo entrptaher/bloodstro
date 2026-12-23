@@ -1,0 +1,97 @@
+namespace bloodstro.extras.code
+
+// Astro `<Code />` equivalent on top of bloodstro.content's build-time highlighter (used read-only).
+// Output is the same `pre.bs-code > code > span.line > span.tok-*` markup, so `highlight_css()` from
+// bloodstro.content styles it; `extra_css()` adds the rules for the options below.
+
+pub struct Options {
+    /// Language name accepted by pkg/syntax (blood, rust, js, ts, jsx, tsx, python, sh, json, c, cpp, sql, diff).
+    /// Unknown names render as plain, unclassed text.
+    pub lang: str = "plaintext"
+    /// Soft-wrap long lines (`white-space: pre-wrap`).
+    pub wrap: bool = false
+    /// Inline `<code>` instead of a block `<pre>`; newlines collapse to spaces.
+    pub inline: bool = false
+    /// Show 1-based line numbers (CSS counters, not selectable text).
+    pub line_numbers: bool = false
+    /// Lines to emphasize: `"2,4-6"` (1-based, inclusive).
+    pub mark: str = ""
+    /// Optional caption; wraps the block in `<figure class="bs-code-fig"><figcaption>`.
+    pub title: str = ""
+}
+
+/// Parses `"2,4-6"` into inclusive (lo, hi) ranges. Malformed pieces are skipped.
+pub fn parse_ranges(s: str) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    let parts = s.split(",")
+    for p in parts {
+        let t = p.trim()
+        if t.is_empty() { continue }
+        let dash = t.find("-") catch { _ => std.u64.MAX }
+        if dash == std.u64.MAX {
+            let n = std.num.parse_u64(t) catch { _ => 0 }
+            if n > 0 { out.push((n, n)) }
+        } else {
+            let lo = std.num.parse_u64(t[0..dash].trim()) catch { _ => 0 }
+            let hi = std.num.parse_u64(t[dash + 1..t.len()].trim()) catch { _ => 0 }
+            if lo > 0 && hi >= lo { out.push((lo, hi)) }
+        }
+    }
+    out
+}
+
+fn in_ranges(r: Vec<(u64, u64)>, n: u64) -> bool {
+    for x in r { if n >= x.0 && n <= x.1 { return true } }
+    false
+}
+
+/// Highlights `src`. A trailing newline in `src` does not add an empty last line.
+pub fn render(src: str, o: Options) -> str {
+    let code = src.clone()
+    if code.ends_with("\n") { code = code[0..code.len() - 1].clone() }
+    let lang = if o.lang.is_empty() { "plaintext" } else { o.lang.clone() }
+    let bytes = std.bytes.Bytes.with_capacity(code.len() * 3 + 64)
+    bloodstro.content.highlight_into(mut bytes, code, lang)
+    let marked = parse_ranges(o.mark)
+    let body: str = bytes.to_str() ?? ""
+    if o.inline {
+        // one line wrapper per source line; join with spaces and drop the wrappers' block semantics
+        let lines = body.split("\n")
+        let parts: Vec<str> = []
+        for l in lines { parts.push(l.clone()) }
+        return "<code class=\"bs-code-inline\" data-language=\"${esc(lang)}\">${std.text.join(parts, " ")}</code>"
+    }
+    let rows: Vec<str> = []
+    let lines = body.split("\n")
+    for i in 0..lines.len() {
+        let l = lines[i].clone()
+        if in_ranges(marked, i + 1) && l.starts_with("<span class=\"line\">") {
+            l = "<span class=\"line highlighted\">${l[19..l.len()]}"
+        }
+        rows.push(l)
+    }
+    let cls = "bs-code"
+    if o.wrap { cls.push(" bs-wrap") }
+    if o.line_numbers { cls.push(" bs-ln") }
+    let pre = "<pre class=\"${cls}\" data-language=\"${esc(lang)}\" tabindex=\"0\"><code>${std.text.join(rows, "\n")}</code></pre>"
+    if o.title.is_empty() { return pre }
+    "<figure class=\"bs-code-fig\"><figcaption>${esc(o.title)}</figcaption>${pre}</figure>"
+}
+
+fn esc(s: str) -> str {
+    s.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")
+}
+
+/// Rules for wrap, line numbers, marked lines, inline code and captions. Append after
+/// `bloodstro.content.highlight_css()`.
+pub fn extra_css() -> str {
+    r"pre.bs-wrap{white-space:pre-wrap;word-break:break-word}
+pre.bs-ln code{counter-reset:ln}
+pre.bs-ln .line::before{counter-increment:ln;content:counter(ln);display:inline-block;width:2.5ch;margin-right:1.25ch;text-align:right;color:var(--bs-comment,#6e7781);user-select:none}
+pre.bs-code .line.highlighted{background:var(--bs-mark,rgba(255,213,0,.18));box-shadow:inset 3px 0 0 var(--bs-mark-bar,#d4a72c)}
+code.bs-code-inline{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875em;background:var(--bs-code-bg,#f6f8fa);padding:.1em .35em;border-radius:4px}
+figure.bs-code-fig{margin:1em 0}
+figure.bs-code-fig figcaption{font:600 .8em ui-monospace,monospace;padding:.4em 1rem;background:var(--bs-code-bg,#f6f8fa);border-bottom:1px solid rgba(128,128,128,.25);border-radius:6px 6px 0 0}
+figure.bs-code-fig pre.bs-code{margin:0;border-radius:0 0 6px 6px}
+"
+}
