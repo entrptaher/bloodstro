@@ -121,3 +121,18 @@ pub fn find(posts: Vec<bloodstro.content.Entry<Fm>>, id: str) -> Vec<bloodstro.c
     }
     out
 }
+
+/// Table of contents entries: depth 2 and 3 headings.
+pub fn toc(hs: Vec<bloodstro.content.Heading>) -> Vec<bloodstro.content.Heading> {
+    let out: Vec<bloodstro.content.Heading> = []
+    for h in hs {
+        if h.depth == 2 || h.depth == 3 { out.push(h.clone()) }
+    }
+    out
+}
+
+/// `/blog/my-post` gives `my-post`.
+pub fn slug_of_path(path: str) -> str {
+    let i = path.rfind("/") ?? 0
+    path[i + 1..path.len()].clone()
+}

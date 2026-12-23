@@ -1,0 +1,32 @@
+---
+layout: ../../layouts/Post.astro
+title: "Callouts in MDX: Components Inside Prose"
+description: "MDX lets a post import a component and use it between paragraphs, which is useful for notes and warnings."
+pubDate: 2025-05-06
+tags: ["mdx", "content"]
+---
+import Callout from "../../components/Callout.astro";
+
+Plain Markdown is enough for most writing. Occasionally a post needs a structured aside that Markdown has no syntax for. MDX covers that case by letting you import a component and use it like a tag.
+
+<Callout type="info" title="What MDX is">
+MDX is Markdown with JSX-style component tags. The component is rendered at build time, so it adds no JavaScript to the page.
+</Callout>
+
+## Writing a callout
+
+Import once at the top of the file, then place the tag anywhere in the body. Content inside the tag is still parsed as Markdown, including **bold text** and `inline code`.
+
+<Callout type="warning" title="Watch the blank lines">
+Leave a blank line between the tag and nested Markdown, or the parser may treat the contents as raw text.
+</Callout>
+
+## Why not use it everywhere
+
+MDX ties content to a component library. Posts become harder to move to another tool. Reserve it for the few places where plain Markdown cannot express the idea.
+
+```jsx
+<Callout type="tip" title="Short and clear">
+  Keep callouts to a sentence or two.
+</Callout>
+```

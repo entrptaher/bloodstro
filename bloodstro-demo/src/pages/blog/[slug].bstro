@@ -1,6 +1,5 @@
 ---
-import Base from "../../layouts/Base.bstro"
-import TagList from "../../components/TagList.bstro"
+import Article from "../../components/Article.bstro"
 import NotFound from "../404.bstro"
 pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
     let out: Vec<bloodstro.rt.StaticPath> = []
@@ -12,25 +11,6 @@ pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } f
 let found = site.lib.posts.find(site.lib.posts.all_posts()?, ctx.param("slug"))
 let has = found.len() > 0 && found[0].kind == "md"
 if !has { ctx.set_status(404) }
-let code_css = bloodstro.content.highlight_css()
 ---
 {!has && <NotFound />}
-{has && found.map { post => <Base title={post.data.title.clone()} description={post.data.description.clone()} kind="article">
-  <Fragment slot="head"><style set:html={code_css.clone()}></style></Fragment>
-  <article>
-    <h1>{post.data.title}</h1>
-    <p class="meta"><time datetime={site.lib.posts.iso_datetime(post.data.pubDate)}>{site.lib.posts.fmt_date(post.data.pubDate)}</time> · {site.lib.posts.reading_time(post.raw)} min read</p>
-    <TagList tags={post.data.tags.clone()} />
-    <nav class="toc" aria-label="Table of contents">
-      <strong>Contents</strong>
-      <ul>{post.headings.map { h => <li class={"d${h.depth}"}><a href={"#${h.slug}"}>{h.text}</a></li> }}</ul>
-    </nav>
-    <div class="prose" set:html={post.body_html.clone()}></div>
-  </article>
-</Base> }}
-<style>
-  .meta { color:var(--muted); font-size:.9rem; }
-  .toc { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:.75rem 1rem; margin:1rem 0; }
-  .toc ul { list-style:none; margin:.25rem 0 0; padding:0; }
-  .toc .d3 { padding-left:1rem; }
-</style>
+{has && found.map { post => <Article title={post.data.title.clone()} description={post.data.description.clone()} pub_date={post.data.pubDate.clone()} tags={post.data.tags.clone()} minutes={site.lib.posts.reading_time(post.raw)} headings={site.lib.posts.toc(post.headings)}><Fragment set:html={post.body_html.clone()} /></Article> }}

@@ -1,0 +1,35 @@
+---
+layout: ../../layouts/Post.astro
+title: "Mixing Components and Data in MDX"
+description: "Using exported values and components together in a single MDX post."
+pubDate: 2025-05-20
+tags: ["mdx", "javascript"]
+---
+import Callout from "../../components/Callout.astro";
+
+export const checklist = ["Write the content", "Import the component", "Build and verify"];
+
+This second MDX post shows a component next to ordinary data defined in the same file. The checklist below is an exported constant, rendered with an expression.
+
+<ul>
+  {checklist.map { item => <li>{item}</li> }}
+</ul>
+
+<Callout type="tip" title="Verify the output">
+Build the site and open the page source. A callout should appear as plain HTML with no script attached.
+</Callout>
+
+## When to prefer data files
+
+If the same list appears in several posts, move it to a shared module and import it. Duplication in content is how facts drift out of date.
+
+### Code samples still work
+
+```ts
+import { getCollection } from "astro:content";
+const posts = await getCollection("blog");
+```
+
+## Wrapping up
+
+MDX is a sharp tool. Used sparingly, it gives posts structure that Markdown alone cannot. Used everywhere, it makes content a codebase.
