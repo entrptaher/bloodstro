@@ -84,6 +84,8 @@ has "mdx html block closes" "$J" '</ul>'
 has "mdx inline html" "$J" '<div id="raw"><span>inline html</span></div>'
 has "mdx js closure x =>" "$J" '<b>alpha</b><b>beta</b>'
 lacks "mdx html not escaped" "$J" '&lt;ul'
+eq "redirect dynamic status" "$(status $B/legacy/one)" 301
+has "redirect dynamic location" "$(hdrs $B/legacy/one)" "Location: /blog/one"
 # props that borrow need no .clone() (#5)
 PR=$(body /props)
 has "borrowed prop auto-clone 1" "$PR" 'data-id="p1"'
@@ -141,6 +143,8 @@ eq "--output static: exit ok" "$?" 0
 eq "--output static: no server binary" "$([ -e $SD/dist/server ] && echo yes || echo no)" no
 eq "--output static: files in dist/" "$([ -e $SD/dist/index.html ] && echo yes || echo no)" yes
 eq "--output static: pages prerendered by default" "$([ -e $SD/dist/dyn/index.html ] && echo yes || echo no)" yes
+has "static redirect page for each target path" "$(cat $SD/dist/legacy/one/index.html $SD/dist/legacy/two/index.html 2>&1)" 'url=/blog/two'
+has "static redirect page canonical" "$(cat $SD/dist/legacy/one/index.html 2>&1)" '<link rel="canonical" href="/blog/one">'
 rm -rf $SD/dist
 (cd $SD && BLOODSTRO_OUTPUT=static "$BIN" build >/tmp/e2e-static-build2.log 2>&1)
 eq "BLOODSTRO_OUTPUT=static: no server binary" "$([ -e $SD/dist/server ] && echo yes || echo no)" no

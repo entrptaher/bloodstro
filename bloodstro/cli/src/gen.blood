@@ -395,6 +395,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     // prerender paths
     out_line(mut r, "pub fn prerender_paths(cfg: bloodstro.rt.Config) -> Vec<str> $NEEDS ${FAILS} {")
     out_line(mut r, "    let p: Vec<str> = []")
+    let redirect_targets: Vec<(str, str, str)> = []
     for pi in 0..pages.len() {
         let pg = pages[pi]
         let ds = page_pattern_with_base(base, pg.pattern)
@@ -420,6 +421,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             }
             if (method_mask(src_text) & 129) == 0 { pre = false }
         }
+        if has_paths && pg.pattern.contains("[") { redirect_targets.push((pat_nobase.clone(), ns.clone(), q.clone())) }
         if !pre { continue }
         if pg.pattern.contains("[") {
             if has_paths {
@@ -433,6 +435,22 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         }
     }
     out_line(mut r, "    for rd in cfg.redirects { if bloodstro.rt.is_static_pattern(rd.from) { p.push(rd.from.clone()) } }")
+    if !cfg.server {
+        // `/posts/[slug]` -> `/blog/[slug]`: one meta-refresh page per path of the target route
+        out_line(mut r, "    for rd in cfg.redirects {")
+        out_line(mut r, "        if bloodstro.rt.is_static_pattern(rd.from) { continue }")
+        out_line(mut r, "        match rd.to {")
+        for i in 0..redirect_targets.len() {
+            let t = redirect_targets[i]
+            out_line(mut r, "            ${blood_str(t.0)} => {")
+            out_line(mut r, "                let rsp$i: Vec<bloodstro.rt.StaticPath> = ${t.1}.get_static_paths()${t.2}")
+            out_line(mut r, "                for x in bloodstro.rt.expand_paths(rd.from, rsp$i) { p.push(x.clone()) }")
+            out_line(mut r, "            },")
+        }
+        out_line(mut r, "            _ => std.sys.Stdio.eprintln(\"redirect $${rd.from} -> $${rd.to}: the target is not a route with `get_static_paths`, so no static redirect pages are written\"),")
+        out_line(mut r, "        }")
+        out_line(mut r, "    }")
+    }
     out_line(mut r, "    p")
     out_line(mut r, "}")
     out_line(mut r, "")
