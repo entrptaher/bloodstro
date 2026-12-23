@@ -1,0 +1,9 @@
+---
+let year: u64 = 2025
+---
+<footer>
+  <p>&copy; {year} Field Notes. <a href="/rss.xml">RSS</a> · <a href="/sitemap.xml">Sitemap</a></p>
+</footer>
+<style>
+  footer { max-width:var(--max); margin:0 auto; padding:1rem; border-top:1px solid var(--border); color:var(--muted); font-size:.875rem; }
+</style>

@@ -1,0 +1,17 @@
+---
+import TagList from "./TagList.bstro"
+struct Props { id: str, title: str, description: str, pub_date: str, tags: Vec<str>, minutes: u64 }
+let { id, title, description, pub_date, tags, minutes } = props
+let date_text = site.lib.posts.fmt_date(pub_date)
+---
+<article>
+  <h3><a href={"/blog/$id"}>{title}</a></h3>
+  <p class="meta"><time datetime={site.lib.posts.iso_datetime(pub_date)}>{date_text}</time> · {minutes} min read</p>
+  <p>{description}</p>
+  <TagList tags={tags.clone()} />
+</article>
+<style>
+  article { padding:1rem; margin:1rem 0; background:var(--card); border:1px solid var(--border); border-radius:8px; }
+  h3 { margin:0 0 .25rem; }
+  .meta { color:var(--muted); font-size:.85rem; margin:0; }
+</style>
