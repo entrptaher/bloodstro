@@ -187,7 +187,23 @@ fn pump_log(root: str, pos: u64) -> u64 needs { std.sys.Fs, std.sys.Stdio } {
 }
 
 /// `bloodstro dev`.
-fn cmd_dev(root: str, port: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+fn cmd_dev(root: str, port: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let w = std.sys.Signals.open([std.sys.Signal.Int, std.sys.Signal.Term, std.sys.Signal.Hup])?
+    let code = try { dev_loop(root, port, output, w)? } catch {
+        std.sys.IoError { path, .. } => {
+            std.sys.Stdio.eprintln("error: I/O failure at $path")
+            1
+        },
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("error: a file is not valid UTF-8")
+            1
+        },
+    }
+    w.close()?
+    code
+}
+
+fn dev_loop(root: str, port: str, output: str, w: std.sys.SignalWatcher) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
     let fw = framework_home()
     let port_text: str = if port.is_empty() { "4321" } else { port.clone() }
     let sig: u64 = 0
@@ -219,13 +235,15 @@ fn cmd_dev(root: str, port: str, output: str) -> u8 needs { std.sys.Fs, std.sys.
             }
         }
         logpos = pump_log(root, logpos)
-        std.time.sleep(std.time.Duration { ns: 150_000_000 })
+        // SIGINT/SIGTERM/SIGHUP stop the server child before this process leaves
+        if std.sys.Signals.wait(w, .Some(150_000_000u64))? is .Some(_) { running = false }
     }
+    stop_server(pid)
     0
 }
 
 /// `bloodstro preview`.
-fn cmd_preview(root: str, port: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+fn cmd_preview(root: str, port: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
     let dist = std.path.join(root, "dist")
     if !std.sys.Fs.exists(dist)? {
         std.sys.Stdio.eprintln("no dist/ yet: run `bloodstro build` first")
@@ -252,8 +270,64 @@ fn cmd_preview(root: str, port: str) -> u8 needs { std.sys.Fs, std.sys.Process, 
         args.push("--port")
         args.push(port.clone())
     }
-    let o = run_cmd(bin, args, root, true)?
-    if exit_ok(o) { 0 } else { 1 }
+    let w = std.sys.Signals.open([std.sys.Signal.Int, std.sys.Signal.Term, std.sys.Signal.Hup])?
+    let code = try { supervise(root, bin, args, w)? } catch {
+        std.sys.IoError { path, .. } => {
+            std.sys.Stdio.eprintln("error: I/O failure at $path")
+            1
+        },
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("error: malformed child status")
+            1
+        },
+    }
+    w.close()?
+    code
+}
+
+/// Runs `bin args` under a small `sh` supervisor that forwards SIGTERM to it. The supervisor runs in
+/// the background (its pid goes to `<status>.pid`); this process waits for the status file, and when
+/// SIGINT/SIGTERM/SIGHUP reaches the CLI it sends SIGTERM to the supervisor, which stops the server,
+/// so killing `bloodstro preview` never leaves the server holding its port. Returns the server's exit code
+/// (or 128 + signal number when stopped by a signal).
+fn supervise(root: str, bin: str, args: Vec<str>, w: std.sys.SignalWatcher) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let dir = std.path.join(root, ".bloodstro")
+    std.sys.Fs.make_dir_all(dir.clone())?
+    let status = std.path.join(dir, "child.status")
+    if std.sys.Fs.exists(status.clone())? { std.sys.Fs.remove(status.clone())? }
+    let script = "ST=\"$$1\"; shift; ( \"$$@\" & c=$$!; echo $$c > \"$$ST.child\"; trap 'kill -TERM $$c 2>/dev/null' TERM INT HUP; wait $$c; s=$$?; wait $$c 2>/dev/null; echo $$s > \"$$ST\" ) </dev/null & echo $$! > \"$$ST.pid\""
+    let sh_args: Vec<str> = ["-c", script, "sh", status.clone(), bin.clone()]
+    for a in args { sh_args.push(a.clone()) }
+    let o = run_cmd("/bin/sh", sh_args, root, true)?
+    if !exit_ok(o) { return 1 }
+    let sup = std.num.parse_u64(std.sys.Fs.read_text(std.path.join(dir, "child.status.pid"))?.trim()) ?? 0
+    let stopped: u8 = 0
+    let waited: u64 = 0
+    while true {
+        if std.sys.Fs.exists(status.clone())? {
+            if stopped != 0 { return stopped }
+            return (std.num.parse_u64(std.sys.Fs.read_text(status.clone())?.trim()) ?? 1).to_u8()
+        }
+        let sig = std.sys.Signals.wait(w, .Some(100_000_000u64))?
+        if sig is .Some(s) {
+            if stopped == 0 {
+                stopped = if s is std.sys.Signal.Int { 130 } else if s is std.sys.Signal.Hup { 129 } else { 143 }
+                std.sys.Process.kill(sup, 15) catch { _ => {} }
+                waited = 0
+            }
+        }
+        if stopped != 0 {
+            waited += 1
+            if waited > 40 {
+                // the server ignored SIGTERM for 4 s: stop it for good
+                let child = std.num.parse_u64((std.sys.Fs.read_text(std.path.join(dir, "child.status.child")) ?? "0").trim()) ?? 0
+                if child != 0 { std.sys.Process.kill(child, 9) catch { _ => {} } }
+                std.sys.Process.kill(sup, 9) catch { _ => {} }
+                return stopped
+            }
+        }
+    }
+    0
 }
 
 pub fn main() -> u8 {

@@ -135,6 +135,21 @@ has "html revalidates" "$H" "must-revalidate"
 for f in index.html about/index.html index.html.br index.html.gz; do
   if [ -f dist/client/$f ]; then ok "dist/client/$f" ok; else ok "dist/client/$f" no missing; fi
 done
+# signals: killing the CLI stops its server child (#7)
+for SIG in TERM INT; do
+  P2=$((4390 + $(echo $SIG | wc -c)))
+  "$BIN" preview --port $P2 >/tmp/e2e-sig.log 2>&1 &
+  CP=$!
+  for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:$P2/about && break; sleep 0.1; done
+  eq "preview up before SIG$SIG" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$P2/about)" 200
+  kill -$SIG $CP
+  for i in $(seq 50); do kill -0 $CP 2>/dev/null || break; sleep 0.1; done
+  wait $CP 2>/dev/null
+  sleep 0.3
+  eq "SIG$SIG: CLI exited" "$(kill -0 $CP 2>/dev/null && echo alive || echo gone)" gone
+  eq "SIG$SIG: server child stopped" "$(pgrep -f "dist/server --client .* --port $P2" >/dev/null && echo alive || echo gone)" gone
+  eq "SIG$SIG: port released" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$P2/about)" 000
+done
 # --output flag and BLOODSTRO_OUTPUT (#3): the fixture config says .Server
 SD=/tmp/e2e-static-site
 rm -rf $SD; mkdir -p $SD; rsync -a --exclude dist --exclude .bloodstro "$HERE/site/" $SD/
