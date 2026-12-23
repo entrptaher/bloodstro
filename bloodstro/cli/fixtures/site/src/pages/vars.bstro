@@ -1,0 +1,6 @@
+---
+import Layout from "../layouts/Base.bstro"
+let color = "tomato"
+let n: u64 = 5
+---
+<Layout title="Vars"><p class="v">v</p><style define:vars={{ color: color, n: n }}>.v { color: var(--color) }</style><style is:global>.g{margin:1px}</style></Layout>

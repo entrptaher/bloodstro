@@ -1,0 +1,10 @@
+---
+export prerender = false
+import Base from "../layouts/Base.bstro"
+import Search from "../islands/Search.bstro"
+---
+<Base title="Search" description="Search all Field Notes posts.">
+  <h1>Search</h1>
+  <p>Type to filter posts by title, description, or tag.</p>
+  <Search client:idle />
+</Base>

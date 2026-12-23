@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# usage: scripts/build.sh [static|server]
+#   static: `bloodstro build` (output: .Static), result in dist/
+#   server: builds a staged copy (.ssr/) with `output: .Server` and `export prerender = false` in every
+#           .bstro page (FRAMEWORK_BUGS.md #3, #4), then copies the result to dist/ (dist/server + dist/client).
+set -eu
+export PATH="$HOME/.blood/bin:$PATH"
+BS=${BLOODSTRO:-/home/ubuntu/dev/bloodstro/cli/out/bloodstro}
+cd "$(dirname "$0")/.."
+mode=${1:-static}
+scripts/sync-mdx.sh
+if [ "$mode" = static ]; then
+  exec "$BS" build
+fi
+mkdir -p .ssr
+rsync -a --delete --exclude dist --exclude .bloodstro --exclude .ssr src public .ssr/
+sed 's/output: \.Static/output: .Server/' bloodstro.config.blood > .ssr/bloodstro.config.blood
+find .ssr/src/pages -name '*.bstro' | while read -r f; do
+  awk 'BEGIN{n=0} {print} $0=="---" && n==0 {n=1; print "export prerender = false"; next}' "$f" > "$f.tmp"
+  # the first `---` line opens the frontmatter; insert after it
+  mv "$f.tmp" "$f"
+done
+(cd .ssr && "$BS" build)
+rm -rf dist
+cp -a .ssr/dist dist

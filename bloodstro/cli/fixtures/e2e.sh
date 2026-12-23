@@ -59,6 +59,9 @@ has "middleware after on ssr page" "$(hdrs $B/docs)" "X-Powered-By: bloodstro"
 has "ctx path+locals" "$(body /about)" "/about r0"
 has "static file public/" "$(body /hello.txt)" "hi"
 has "trailing slash ignore" "$(hdrs $B/about/)" "200 OK"
+has "define:vars style" "$(body /vars)" ':root{--color:tomato;--n:5;}'
+has "scoped rule on element" "$(body /vars)" '<p class="v bs-'
+lacks "no scope class on head" "$(body /vars)" '<head class='
 # pagination
 has "paginate page 1" "$(body /list)" '<h1>Page 1 of 3</h1><ul><li>a</li><li>b</li><li>c</li></ul><a href="/list/page/2">next</a>'
 has "paginate page 3" "$(body /list/page/3)" '<h1>Page 3 of 3</h1><ul><li>g</li></ul><a href="/list/page/2">prev</a>'

@@ -1,0 +1,138 @@
+namespace site.lib.posts
+
+pub const PER_PAGE: u64 = 5
+
+@derive(std.Json)
+pub struct Fm {
+    title: str
+    description: str
+    pubDate: str
+    tags: Vec<str>
+}
+
+/// All posts, newest first, ties by id.
+pub fn all_posts() -> Vec<bloodstro.content.Entry<Fm>> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
+    let posts: Vec<bloodstro.content.Entry<Fm>> = bloodstro.content.collection<Fm>("src/content/blog")?
+    bloodstro.content.sort_by_date(mut posts, true)
+    posts
+}
+
+/// `current("/blog/x", "/blog")` is `.Some("page")` when `href` is the current page or a parent section.
+pub fn current(path: str, href: str) -> Option<str> {
+    if path == href || (href != "/" && path.starts_with(href)) { .Some("page") } else { .None }
+}
+
+priv fn month_name(m: u64) -> str {
+    match m {
+        1 => "January", 2 => "February", 3 => "March", 4 => "April", 5 => "May", 6 => "June",
+        7 => "July", 8 => "August", 9 => "September", 10 => "October", 11 => "November", _ => "December",
+    }
+}
+
+/// `2025-05-06` becomes `May 6, 2025`.
+pub fn fmt_date(iso: str) -> str {
+    let y = iso[0..4]
+    let m = std.num.parse_u64(iso[5..7]) ?? 1
+    let d = std.num.parse_u64(iso[8..10]) ?? 1
+    "${month_name(m)} $d, $y"
+}
+
+/// `2025-05-06` becomes `2025-05-06T00:00:00.000Z`.
+pub fn iso_datetime(iso: str) -> str {
+    "${iso[0..10]}T00:00:00.000Z"
+}
+
+/// Words/200 rounded up, at least 1; frontmatter, fenced code and import lines are not counted
+/// (same rule as the Astro twin's `readingTime`).
+pub fn reading_time(raw: str) -> u64 {
+    let words: u64 = 0
+    let in_code = false
+    for line in raw.split("\n") {
+        let t = line.trim()
+        if t.starts_with("```") { in_code = !in_code; continue }
+        if in_code || line.starts_with("import ") { continue }
+        for w in t.split(" ") {
+            if !w.is_empty() { words += 1 }
+        }
+    }
+    let m = (words + 199) / 200
+    if m < 1 { 1 } else { m }
+}
+
+/// `(tag, count)` sorted by count descending then name.
+pub fn tag_counts(posts: Vec<bloodstro.content.Entry<Fm>>) -> Vec<(str, u64)> {
+    let out: Vec<(str, u64)> = []
+    for p in posts {
+        for t in p.data.tags {
+            let found = false
+            for i in 0..out.len() {
+                if out[i].0 == t { out[i].1 += 1; found = true }
+            }
+            if !found { out.push((t.clone(), 1)) }
+        }
+    }
+    // insertion sort: count desc, then name asc
+    for i in 1..out.len() {
+        let j = i
+        while j > 0 && (out[j - 1].1 < out[j].1 || (out[j - 1].1 == out[j].1 && out[j - 1].0 > out[j].0)) {
+            let tmp = out[j - 1].clone()
+            out[j - 1] = out[j].clone()
+            out[j] = tmp
+            j -= 1
+        }
+    }
+    out
+}
+
+/// First `n` posts.
+pub fn take(posts: Vec<bloodstro.content.Entry<Fm>>, n: u64) -> Vec<bloodstro.content.Entry<Fm>> {
+    let out: Vec<bloodstro.content.Entry<Fm>> = []
+    for i in 0..posts.len() {
+        if i < n { out.push(posts[i].clone()) }
+    }
+    out
+}
+
+/// Posts `[from, to)`.
+pub fn slice(posts: Vec<bloodstro.content.Entry<Fm>>, from: u64, to: u64) -> Vec<bloodstro.content.Entry<Fm>> {
+    let out: Vec<bloodstro.content.Entry<Fm>> = []
+    for i in 0..posts.len() {
+        if i >= from && i < to { out.push(posts[i].clone()) }
+    }
+    out
+}
+
+pub fn page_count(total: u64) -> u64 {
+    (total + PER_PAGE - 1) / PER_PAGE
+}
+
+pub fn with_tag(posts: Vec<bloodstro.content.Entry<Fm>>, tag: str) -> Vec<bloodstro.content.Entry<Fm>> {
+    let out: Vec<bloodstro.content.Entry<Fm>> = []
+    for p in posts {
+        if p.data.tags.contains(tag) { out.push(p.clone()) }
+    }
+    out
+}
+
+pub fn find(posts: Vec<bloodstro.content.Entry<Fm>>, id: str) -> Vec<bloodstro.content.Entry<Fm>> {
+    let out: Vec<bloodstro.content.Entry<Fm>> = []
+    for p in posts {
+        if p.id == id { out.push(p.clone()) }
+    }
+    out
+}
+
+/// Table of contents entries: depth 2 and 3 headings.
+pub fn toc(hs: Vec<bloodstro.content.Heading>) -> Vec<bloodstro.content.Heading> {
+    let out: Vec<bloodstro.content.Heading> = []
+    for h in hs {
+        if h.depth == 2 || h.depth == 3 { out.push(h.clone()) }
+    }
+    out
+}
+
+/// `/blog/my-post` gives `my-post`.
+pub fn slug_of_path(path: str) -> str {
+    let i = path.rfind("/") ?? 0
+    path[i + 1..path.len()].clone()
+}

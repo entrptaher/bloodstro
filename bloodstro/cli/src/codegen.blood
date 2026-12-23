@@ -332,7 +332,12 @@ fn attr_text_value(a: Attr) -> str {
 }
 
 /// Writes the class attribute of an element: static and dynamic parts plus the scope class.
+fn unscoped_tag(t: str) -> bool {
+    t == "html" || t == "head" || t == "meta" || t == "title" || t == "link" || t == "base" || t == "script" || t == "style"
+}
+
 fn gen_class_attr(mut g: Gen, n: Node) fails { CompileError } {
+    let scope: str = if unscoped_tag(n.tag) { "" } else { g.scope.clone() }
     let cls = n.attr("class")
     let list = n.attr("class:list")
     let dynamic = false
@@ -340,8 +345,8 @@ fn gen_class_attr(mut g: Gen, n: Node) fails { CompileError } {
     if list is .Some(_) { dynamic = true }
     if !dynamic {
         let text = if cls is .Some(c) { if c.kind == A_STATIC { c.value.clone() } else { "" } } else { "" }
-        let merged: str = if !g.scope.is_empty() {
-            if text.trim().is_empty() { g.scope.clone() } else { "${text.trim()} ${g.scope}" }
+        let merged: str = if !scope.is_empty() {
+            if text.trim().is_empty() { scope.clone() } else { "${text.trim()} $scope" }
         } else { text.trim().clone() }
         if !merged.is_empty() { raw(mut g, " class=\"${html_escape_text(merged)}\"", n.pos) }
         return
@@ -356,7 +361,7 @@ fn gen_class_attr(mut g: Gen, n: Node) fails { CompileError } {
         }
     }
     if list is .Some(l) { gen_class_list(mut g, cl, l)? }
-    if !g.scope.is_empty() { emit_line(mut g, "$cl.add(${blood_str(g.scope)})", n.pos) }
+    if !scope.is_empty() { emit_line(mut g, "$cl.add(${blood_str(scope)})", n.pos) }
     emit_line(mut g, "$cl.write(mut ${g.cur})", n.pos)
 }
 

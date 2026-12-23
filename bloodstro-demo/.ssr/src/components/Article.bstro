@@ -1,0 +1,27 @@
+---
+import Base from "../layouts/Base.bstro"
+import TagList from "./TagList.bstro"
+struct Props { title: str, description: str, pub_date: str, tags: Vec<str>, minutes: u64, headings: Vec<bloodstro.content.Heading> }
+let { title, description, pub_date, tags, minutes, headings } = props
+let code_css = bloodstro.content.highlight_css()
+let date_text = site.lib.posts.fmt_date(pub_date)
+---
+<Base title={title.clone()} description={description.clone()} kind="article">
+  <Fragment slot="head"><style set:html={code_css.clone()}></style></Fragment>
+  <article>
+    <h1>{title}</h1>
+    <p class="meta"><time datetime={site.lib.posts.iso_datetime(pub_date)}>{date_text}</time> · {minutes} min read</p>
+    <TagList tags={tags.clone()} />
+    <nav class="toc" aria-label="Table of contents">
+      <strong>Contents</strong>
+      <ul>{headings.map { h => <li class={"d${h.depth}"}><a href={"#${h.slug}"}>{h.text}</a></li> }}</ul>
+    </nav>
+    <div class="prose"><slot /></div>
+  </article>
+</Base>
+<style>
+  .meta { color:var(--muted); font-size:.9rem; }
+  .toc { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:.75rem 1rem; margin:1rem 0; }
+  .toc ul { list-style:none; margin:.25rem 0 0; padding:0; }
+  .toc .d3 { padding-left:1rem; }
+</style>

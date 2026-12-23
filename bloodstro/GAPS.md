@@ -23,3 +23,7 @@
 - [islands] Python Playwright is used for browser tests (no Node needed): `python3 -m venv .venv && .venv/bin/pip install playwright && .venv/bin/playwright install --with-deps chromium`; esbuild (via npx or $ESBUILD) is the only Node tool and only minifies the loader.
 - [islands] Correction to the --lto line above: `--lto=full` is a usage error for wasm32 builds and `--lto=thin --opt=z` builds but comes out larger (counter 41.5 KB vs 36.1 KB after wasm-opt); the build script uses `--opt z` plus wasm-opt -Oz.
 - [islands] Second correction: `--lto=thin` produces a byte-identical 41,541-byte counter module to no LTO (so it does nothing for wasm32); only `--lto=full` is rejected. wasm-opt -Oz then gives 36,127 bytes.
+- [core] `blood test` at the workspace root is refused while `extras` is a member whose package.lock lacks `image` ("dep has no locked entry"); core runs `cli/scripts/test.sh` (private copy without extras).
+- [core] `pkill -f <pattern>` in a tool shell matches its own command line and kills the shell; the e2e script cleans up by narrow patterns, and `bloodstro preview` leaves its `dist/server` child alive when only the parent is killed.
+- [core] Island wasm output differs byte-for-byte between identical builds (same size, different hash), so the cli keys its wasm cache on a digest of island + client sources, not on the compiler's output.
+- [core] define:vars on `<style>` writes custom properties on `:root` (global), not on the element as Astro does.

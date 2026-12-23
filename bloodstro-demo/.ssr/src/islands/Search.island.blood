@@ -1,0 +1,95 @@
+namespace search
+
+const INPUT: u32 = 1
+const LOADED: u32 = 2
+const FAILED: u32 = 3
+const TYPED_BEFORE: u32 = 4
+
+/// One searchable post: what is shown and the lowercase text searched.
+pub struct Post {
+    title: str
+    url: str
+    desc: str
+    hay: str
+}
+
+/// Server markup this island adopts (see Search.bstro). Fetches `/api/posts.json` (array of
+/// `{slug, title, description, tags[]}`), filters on each keystroke and lists hits as links.
+pub struct Search {
+    posts: Vec<Post>
+    loaded: bool
+    query: str
+    shown: Vec<bsclient.Node>
+    q: bsclient.Node
+    results: bsclient.Node
+}
+
+pub fn parse_posts(body: str) -> Option<Vec<Post>> {
+    let .Some(list) = bsclient.json_elems(body) else { return .None }
+    let out: Vec<Post> = []
+    for e in list {
+        let title = bsclient.json_str_or(e, "title", "")
+        let slug = bsclient.json_str_or(e, "slug", "")
+        let desc = bsclient.json_str_or(e, "description", "")
+        let text = title.clone()
+        text.push(" ")
+        text.push(desc)
+        for t in bsclient.json_elems(bsclient.json_get(e, "tags") ?? "") ?? [] {
+            text.push(" ")
+            text.push(bsclient.json_str(t) ?? "")
+        }
+        out.push(Post { title: title.clone(), url: "/blog/${slug}", desc: desc.clone(), hay: std.text.lower(text) })
+    }
+    .Some(out)
+}
+
+priv fn refresh(mut isl: Search, mut ctx: bsclient.Ctx) {
+    for n in isl.shown { ctx.remove(n) }
+    isl.shown.clear()
+    let q = std.text.lower(isl.query.trim())
+    if !isl.loaded || q.is_empty() { return }
+    for p in isl.posts {
+        if !p.hay.contains(q) { continue }
+        let li = ctx.create("li")
+        let a = ctx.create("a")
+        ctx.set_attr(a, "href", p.url)
+        ctx.set_text(a, p.title)
+        ctx.append(li, a)
+        ctx.append(li, ctx.create_text(" - ${p.desc}"))
+        ctx.append(isl.results, li)
+        isl.shown.push(li)
+    }
+}
+
+impl bsclient.Island for Search {
+    fn init(props: str) -> Self {
+        Search { posts: [], loaded: false, query: "", shown: [], q: bsclient.Node.none(), results: bsclient.Node.none() }
+    }
+
+    fn view(mut isl: Self, mut ctx: bsclient.Ctx) {
+        let form = ctx.el(bsclient.root(), "div", "form")
+        isl.q = ctx.el(form, "input", "q")
+        isl.results = ctx.el(form, "ul", "results")
+        ctx.on(isl.q, "input", INPUT)
+        ctx.read_value(isl.q, TYPED_BEFORE)
+        ctx.fetch("/api/posts.json", LOADED, FAILED)
+    }
+
+    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: str) {
+        if token == INPUT || token == TYPED_BEFORE {
+            if token == TYPED_BEFORE && !isl.query.is_empty() { return }
+            isl.query = payload.clone()
+        } else if token == LOADED {
+            match parse_posts(payload) {
+                .Some(p) => { isl.posts = p; isl.loaded = true },
+                .None => { return },
+            }
+        } else {
+            return
+        }
+        refresh(mut isl, mut ctx)
+    }
+
+    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: str) {
+    }
+}

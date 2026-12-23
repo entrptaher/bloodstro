@@ -5,8 +5,8 @@ fn sample(n: u64) -> Vec<u8> {
     let words: Vec<str> = ["<div class=\"card\">", "Hello", " world ", "blood", "</div>\n", "island", "astro", "the quick brown fox "]
     let x: u64 = 12345
     while out.len() < n {
-        x = (x * 6364136223846793005 + 1442695040888963407) & 0xffffffffffff
-        let w = words[(x >> 20) % 8]
+        x = (x * 1103515245 + 12345) & 0x7fffffff
+        let w = words[(x >> 12) % 8]
         for i in 0..w.len() { out.push(w.byte(i)) }
     }
     out
@@ -17,22 +17,47 @@ test "brotli round trip via pkg/brotli on text, empty, tiny, random" {
     let rnd: Vec<u8> = []
     let x: u64 = 99
     for _ in 0..70000 {
-        x = (x * 6364136223846793005 + 1442695040888963407) & 0xffffffffffff
-        rnd.push(((x >> 24) & 255).to_u8())
+        x = (x * 1103515245 + 12345) & 0x7fffffff
+        rnd.push(((x >> 16) & 255).to_u8())
     }
     cases.push(rnd)
+    let bad: Vec<u8> = [1, 2, 3]
     for c in cases {
         let z = brotli(c)
-        let back = brotli.decompress(z, 100000000) catch { _ => [1, 2, 3] }
+        let back = brotli.decompress(z, 100000000) catch { _ => bad }
         assert back == c
     }
 }
 
 test "gzip round trip and header" {
     let s = sample(20000)
+    let bad: Vec<u8> = [1]
     let z = gzip(s, 6)
     assert z[0] == 0x1f && z[1] == 0x8b && z[2] == 8
     assert z.len() < s.len() / 3
-    let d = std.compress.gzip.decompress(z, 1000000) catch { _ => [1] }
+    let d = std.compress.gzip.decompress(z, 1000000) catch { _ => bad }
     assert d == s
+}
+
+// Corpus run: BS_CORPUS=<dir with files> BS_CORPUS_OUT=<dir>. Writes <name>.br / <name>.gz / <name>.min for each
+// file so the shell harness (scripts/corpus.sh) can verify with the reference `brotli`, `gzip` and Chromium.
+test "corpus (only when BS_CORPUS is set)" {
+    provide { std.sys.Host } {
+        let src = std.sys.Env.var("BS_CORPUS") ?? ""
+        let dst = std.sys.Env.var("BS_CORPUS_OUT") ?? ""
+        if src.is_empty() || dst.is_empty() { return }
+        let ents = try { std.sys.Fs.list(src)? } catch { _ => return }
+        std.sys.Fs.make_dir_all(dst) catch { _ => return }
+        for e in ents {
+            let p = std.path.join(src, e.name)
+            let b = try { std.sys.Fs.read(p)? } catch { _ => continue }
+            let q = std.path.join(dst, e.name)
+            std.sys.Fs.write("${q}.br", brotli(b)) catch { _ => assert false }
+            std.sys.Fs.write("${q}.gz", gzip(b, 9)) catch { _ => assert false }
+            if e.name.ends_with(".html") {
+                let t = try { std.sys.Fs.read_text(p)? } catch { _ => continue }
+                std.sys.write_text("${q}.min", bloodstro.extras.minify.minify(t)) catch { _ => assert false }
+            }
+        }
+    }
 }

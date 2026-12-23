@@ -1,0 +1,13 @@
+---
+export prerender = false
+import Base from "../../layouts/Base.bstro"
+import PostCard from "../../components/PostCard.bstro"
+let posts = site.lib.posts.all_posts()?
+let pages = site.lib.posts.page_count(posts.len())
+let shown = site.lib.posts.take(posts, site.lib.posts.PER_PAGE)
+---
+<Base title="Blog" description="All Field Notes posts, newest first.">
+  <h1>Blog</h1>
+  {shown.map { p => <PostCard id={p.id.clone()} title={p.data.title.clone()} description={p.data.description.clone()} pub_date={p.data.pubDate.clone()} tags={p.data.tags.clone()} minutes={site.lib.posts.reading_time(p.raw)} /> }}
+  <nav aria-label="Pagination"><span>Page 1 of {pages}</span> <a rel="next" href="/blog/page/2">Next &rarr;</a></nav>
+</Base>
