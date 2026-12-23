@@ -5,7 +5,7 @@ pub struct Cfg {
     pub server: bool = false
     pub base: str = ""
     pub has_config: bool = false
-    pub inline_limit: u64 = 4096
+    pub inline_limit: u64 = 0
 }
 
 /// The text after `key:` on its line (first match), trimmed.
@@ -44,6 +44,8 @@ pub fn parse_cfg(text: str) -> Cfg {
         let b = sub(base, 1, base.len() - 1)
         c.base = if b == "/" { "" } else { b }
     }
+    let il = field_value(text, "inline_limit")
+    if !il.is_empty() { c.inline_limit = std.num.parse_u64(trim_both(il.replace(",", ""))) ?? 0 }
     c
 }
 

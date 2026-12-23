@@ -34,8 +34,9 @@ pub struct Config {
     pub redirects: Vec<Redirect> = []
     pub port: u16 = 4321
     pub host: str = "127.0.0.1"
-    /// Stylesheets at most this many bytes are inlined into `<head>` (Astro's `auto`).
-    pub inline_limit: u64 = 4096
+    /// Stylesheets at most this many bytes are inlined into `<head>`. Default 0: every page links one
+    /// merged, minified, fingerprinted `/_bs/<hash>.css` (immutable cache). Read by the CLI from the config text.
+    pub inline_limit: u64 = 0
 }
 
 /// Command line of a built site binary.

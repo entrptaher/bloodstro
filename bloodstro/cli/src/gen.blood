@@ -288,7 +288,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         for c in css { all_css.push_str(c) }
         let all_js = std.bytes.Bytes.new()
         for j in pre_js { all_js.push_str(j); all_js.push_str("\n") }
-        for j in js { all_js.push_str(j); all_js.push_str("\n") }
+        for j in js { if !pre_js.contains(j) { all_js.push_str(j); all_js.push_str("\n") } }
         let head = std.bytes.Bytes.new()
         if all_css.len() > 0 {
             if all_css.len() <= cfg.inline_limit {

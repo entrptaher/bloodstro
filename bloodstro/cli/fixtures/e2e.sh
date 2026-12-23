@@ -34,8 +34,12 @@ has "class:list" "$H" 'class="card active'
 has "set:html" "$H" "<div><em>trusted</em></div>"
 has "set:html Fragment" "$H" "<i>frag</i>"
 has "is:inline script kept" "$H" "<script>window.x = 1</script>"
-has "scoped css" "$H" ".card:hover:where(.bs-"
-has "global css import" "$H" "body{margin:0}"
+CSSURL=$(echo "$H" | grep -o '/_bs/[0-9a-f]*\.css' | head -1)
+has "css is one linked stylesheet, not inline" "$H" '<link rel="stylesheet" href="/_bs/'
+lacks "no inline style block" "$H" '<style>'
+has "stylesheet immutable" "$(hdrs $B$CSSURL)" "immutable"
+has "scoped css" "$(body $CSSURL)" ".card:hover:where(.bs-"
+has "global css import" "$(body $CSSURL)" "body{margin:0}"
 JS=$(echo "$H" | grep -o '/_bs/[0-9a-f]*\.js' | head -1)
 has "hoisted script linked" "$H" 'src="/_bs/'
 eq "hoisted script body" "$(body "$JS")" 'console.log("base script")'
