@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang='en'>
+<head>
+  <meta charset="utf-8" />
+  <style>
+    .a { color: red }
+  </style>
+  <script>
+    const o = { k: 1 }
+  </script>
+</head>
+<body class:list={["x", { on: true }]}>
+  <Fragment set:text={"a < b"} />
+  <p>{ if_ok(1) } &copy; {"}"}</p>
+</body>
+</html>

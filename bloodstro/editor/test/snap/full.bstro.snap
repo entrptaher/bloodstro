@@ -1,7 +1,8 @@
 >---
 #^^^ text.html.bloodstro meta.frontmatter.bloodstro punctuation.definition.frontmatter.begin.bloodstro
 >import Layout from "../layouts/Base.bstro"
-#^^^^^^^ text.html.bloodstro meta.frontmatter.bloodstro meta.embedded.block.blood
+#^^^^^^ text.html.bloodstro meta.frontmatter.bloodstro meta.embedded.block.blood keyword.control.import.bloodstro
+#      ^ text.html.bloodstro meta.frontmatter.bloodstro meta.embedded.block.blood
 #       ^^^^^^ text.html.bloodstro meta.frontmatter.bloodstro meta.embedded.block.blood entity.name.type.blood
 #             ^ text.html.bloodstro meta.frontmatter.bloodstro meta.embedded.block.blood
 #              ^^^^ text.html.bloodstro meta.frontmatter.bloodstro meta.embedded.block.blood keyword.other.blood
@@ -10,7 +11,8 @@
 #                    ^^^^^^^^^^^^^^^^^^^^^ text.html.bloodstro meta.frontmatter.bloodstro meta.embedded.block.blood string.quoted.double.blood
 #                                         ^ text.html.bloodstro meta.frontmatter.bloodstro meta.embedded.block.blood string.quoted.double.blood
 >import Counter from "../islands/Counter.bstro"
-#^^^^^^^ text.html.bloodstro meta.frontmatter.bloodstro meta.embedded.block.blood
+#^^^^^^ text.html.bloodstro meta.frontmatter.bloodstro meta.embedded.block.blood keyword.control.import.bloodstro
+#      ^ text.html.bloodstro meta.frontmatter.bloodstro meta.embedded.block.blood
 #       ^^^^^^^ text.html.bloodstro meta.frontmatter.bloodstro meta.embedded.block.blood entity.name.type.blood
 #              ^ text.html.bloodstro meta.frontmatter.bloodstro meta.embedded.block.blood
 #               ^^^^ text.html.bloodstro meta.frontmatter.bloodstro meta.embedded.block.blood keyword.other.blood
@@ -48,7 +50,8 @@
 #                           ^^^ text.html.bloodstro meta.frontmatter.bloodstro meta.embedded.block.blood
 #                              ^^^^^^^^^^^^^^^^^^^ text.html.bloodstro meta.frontmatter.bloodstro meta.embedded.block.blood comment.line.double-slash.blood
 >export prerender = false
-#^^^^^^^^^^^^^^^^^ text.html.bloodstro meta.frontmatter.bloodstro meta.embedded.block.blood
+#^^^^^^ text.html.bloodstro meta.frontmatter.bloodstro meta.embedded.block.blood keyword.control.import.bloodstro
+#      ^^^^^^^^^^^ text.html.bloodstro meta.frontmatter.bloodstro meta.embedded.block.blood
 #                 ^ text.html.bloodstro meta.frontmatter.bloodstro meta.embedded.block.blood keyword.operator.blood
 #                  ^ text.html.bloodstro meta.frontmatter.bloodstro meta.embedded.block.blood
 #                   ^^^^^ text.html.bloodstro meta.frontmatter.bloodstro meta.embedded.block.blood constant.language.blood
@@ -65,7 +68,7 @@
 #               ^^^ text.html.bloodstro comment.block.html.bloodstro punctuation.definition.comment.end.html
 ><Layout title={title} class:list={["a", {b: flag}]}>
 #^ text.html.bloodstro meta.tag.open.bloodstro punctuation.definition.tag.begin.html
-# ^^^^^^ text.html.bloodstro meta.tag.open.bloodstro
+# ^^^^^^ text.html.bloodstro meta.tag.open.bloodstro entity.name.type.component.bloodstro
 #       ^ text.html.bloodstro meta.tag.open.bloodstro
 #        ^^^^^ text.html.bloodstro meta.tag.open.bloodstro entity.other.attribute-name.html
 #             ^ text.html.bloodstro meta.tag.open.bloodstro punctuation.separator.key-value.html
@@ -92,7 +95,7 @@
 >  <h1 id="top" hidden data-n=3>{title} &amp; more</h1>
 #^^ text.html.bloodstro
 #  ^ text.html.bloodstro meta.tag.open.bloodstro punctuation.definition.tag.begin.html
-#   ^^ text.html.bloodstro meta.tag.open.bloodstro
+#   ^^ text.html.bloodstro meta.tag.open.bloodstro entity.name.tag.html
 #     ^ text.html.bloodstro meta.tag.open.bloodstro
 #      ^^ text.html.bloodstro meta.tag.open.bloodstro entity.other.attribute-name.html
 #        ^ text.html.bloodstro meta.tag.open.bloodstro punctuation.separator.key-value.html
@@ -113,12 +116,12 @@
 #                                       ^^^^^ text.html.bloodstro constant.character.entity.html.bloodstro
 #                                            ^^^^^ text.html.bloodstro
 #                                                 ^^ text.html.bloodstro meta.tag.close.bloodstro punctuation.definition.tag.begin.html
-#                                                   ^^ text.html.bloodstro meta.tag.close.bloodstro
+#                                                   ^^ text.html.bloodstro meta.tag.close.bloodstro entity.name.tag.html
 #                                                     ^ text.html.bloodstro meta.tag.close.bloodstro punctuation.definition.tag.end.html
 >  <ul>{items.map { i => <li>{i}</li> }}</ul>
 #^^ text.html.bloodstro
 #  ^ text.html.bloodstro meta.tag.open.bloodstro punctuation.definition.tag.begin.html
-#   ^^ text.html.bloodstro meta.tag.open.bloodstro
+#   ^^ text.html.bloodstro meta.tag.open.bloodstro entity.name.tag.html
 #     ^ text.html.bloodstro meta.tag.open.bloodstro punctuation.definition.tag.end.html
 #      ^ text.html.bloodstro meta.embedded.expression.bloodstro punctuation.section.embedded.begin.bloodstro
 #       ^^^^^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood
@@ -129,19 +132,19 @@
 #                     ^^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood keyword.operator.blood
 #                       ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood meta.tag.open.bloodstro
 #                        ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood meta.tag.open.bloodstro punctuation.definition.tag.begin.html
-#                         ^^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood meta.tag.open.bloodstro
+#                         ^^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood meta.tag.open.bloodstro entity.name.tag.html
 #                           ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood meta.tag.open.bloodstro punctuation.definition.tag.end.html
 #                            ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood
 #                             ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood
 #                              ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood
 #                               ^^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood meta.tag.close.bloodstro punctuation.definition.tag.begin.html
-#                                 ^^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood meta.tag.close.bloodstro
+#                                 ^^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood meta.tag.close.bloodstro entity.name.tag.html
 #                                   ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood meta.tag.close.bloodstro punctuation.definition.tag.end.html
 #                                    ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood
 #                                     ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood
 #                                      ^ text.html.bloodstro meta.embedded.expression.bloodstro punctuation.section.embedded.end.bloodstro
 #                                       ^^ text.html.bloodstro meta.tag.close.bloodstro punctuation.definition.tag.begin.html
-#                                         ^^ text.html.bloodstro meta.tag.close.bloodstro
+#                                         ^^ text.html.bloodstro meta.tag.close.bloodstro entity.name.tag.html
 #                                           ^ text.html.bloodstro meta.tag.close.bloodstro punctuation.definition.tag.end.html
 >  {cond && <p>shown</p>}
 #^^ text.html.bloodstro
@@ -150,17 +153,17 @@
 #        ^^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood keyword.operator.blood
 #          ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood meta.tag.open.bloodstro
 #           ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood meta.tag.open.bloodstro punctuation.definition.tag.begin.html
-#            ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood meta.tag.open.bloodstro
+#            ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood meta.tag.open.bloodstro entity.name.tag.html
 #             ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood meta.tag.open.bloodstro punctuation.definition.tag.end.html
 #              ^^^^^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood
 #                   ^^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood meta.tag.close.bloodstro punctuation.definition.tag.begin.html
-#                     ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood meta.tag.close.bloodstro
+#                     ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood meta.tag.close.bloodstro entity.name.tag.html
 #                      ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood meta.tag.close.bloodstro punctuation.definition.tag.end.html
 #                       ^ text.html.bloodstro meta.embedded.expression.bloodstro punctuation.section.embedded.end.bloodstro
 >  <Counter client:visible start={0} />
 #^^ text.html.bloodstro
 #  ^ text.html.bloodstro meta.tag.open.bloodstro punctuation.definition.tag.begin.html
-#   ^^^^^^^ text.html.bloodstro meta.tag.open.bloodstro
+#   ^^^^^^^ text.html.bloodstro meta.tag.open.bloodstro entity.name.type.component.bloodstro
 #          ^ text.html.bloodstro meta.tag.open.bloodstro
 #           ^^^^^^ text.html.bloodstro meta.tag.open.bloodstro meta.attribute.directive.client.bloodstro keyword.control.directive.client.bloodstro
 #                 ^ text.html.bloodstro meta.tag.open.bloodstro meta.attribute.directive.client.bloodstro punctuation.separator.directive.bloodstro
@@ -176,7 +179,7 @@
 >  <Fragment set:html={trusted} />
 #^^ text.html.bloodstro
 #  ^ text.html.bloodstro meta.tag.open.bloodstro punctuation.definition.tag.begin.html
-#   ^^^^^^^^ text.html.bloodstro meta.tag.open.bloodstro
+#   ^^^^^^^^ text.html.bloodstro meta.tag.open.bloodstro entity.name.tag.fragment.bloodstro
 #           ^ text.html.bloodstro meta.tag.open.bloodstro
 #            ^^^ text.html.bloodstro meta.tag.open.bloodstro meta.attribute.directive.set.bloodstro keyword.control.directive.set.bloodstro
 #               ^ text.html.bloodstro meta.tag.open.bloodstro meta.attribute.directive.set.bloodstro punctuation.separator.directive.bloodstro
@@ -190,7 +193,7 @@
 >  <slot name="x" />
 #^^ text.html.bloodstro
 #  ^ text.html.bloodstro meta.tag.open.bloodstro punctuation.definition.tag.begin.html
-#   ^^^^ text.html.bloodstro meta.tag.open.bloodstro
+#   ^^^^ text.html.bloodstro meta.tag.open.bloodstro entity.name.tag.slot.bloodstro
 #       ^ text.html.bloodstro meta.tag.open.bloodstro
 #        ^^^^ text.html.bloodstro meta.tag.open.bloodstro entity.other.attribute-name.html
 #            ^ text.html.bloodstro meta.tag.open.bloodstro punctuation.separator.key-value.html
@@ -208,7 +211,7 @@
 >  <Ui.Button client:media="(max-width: 600px)" />
 #^^ text.html.bloodstro
 #  ^ text.html.bloodstro meta.tag.open.bloodstro punctuation.definition.tag.begin.html
-#   ^^^^^^^^^ text.html.bloodstro meta.tag.open.bloodstro
+#   ^^^^^^^^^ text.html.bloodstro meta.tag.open.bloodstro entity.name.type.component.bloodstro
 #            ^ text.html.bloodstro meta.tag.open.bloodstro
 #             ^^^^^^ text.html.bloodstro meta.tag.open.bloodstro meta.attribute.directive.client.bloodstro keyword.control.directive.client.bloodstro
 #                   ^ text.html.bloodstro meta.tag.open.bloodstro meta.attribute.directive.client.bloodstro punctuation.separator.directive.bloodstro
@@ -307,6 +310,6 @@
 #                                        ^ text.html.bloodstro meta.tag.script.bloodstro punctuation.definition.tag.end.html
 ></Layout>
 #^^ text.html.bloodstro meta.tag.close.bloodstro punctuation.definition.tag.begin.html
-#  ^^^^^^ text.html.bloodstro meta.tag.close.bloodstro
+#  ^^^^^^ text.html.bloodstro meta.tag.close.bloodstro entity.name.type.component.bloodstro
 #        ^ text.html.bloodstro meta.tag.close.bloodstro punctuation.definition.tag.end.html
 >

@@ -1,0 +1,154 @@
+><!doctype html>
+#^^ text.html.bloodstro meta.tag.metadata.doctype.html.bloodstro punctuation.definition.tag.begin.html
+#  ^^^^^^^ text.html.bloodstro meta.tag.metadata.doctype.html.bloodstro entity.name.tag.doctype.html
+#         ^^^^^ text.html.bloodstro meta.tag.metadata.doctype.html.bloodstro
+#              ^ text.html.bloodstro meta.tag.metadata.doctype.html.bloodstro punctuation.definition.tag.end.html
+><html lang='en'>
+#^ text.html.bloodstro meta.tag.open.bloodstro punctuation.definition.tag.begin.html
+# ^^^^ text.html.bloodstro meta.tag.open.bloodstro entity.name.tag.html
+#     ^ text.html.bloodstro meta.tag.open.bloodstro
+#      ^^^^ text.html.bloodstro meta.tag.open.bloodstro entity.other.attribute-name.html
+#          ^ text.html.bloodstro meta.tag.open.bloodstro punctuation.separator.key-value.html
+#           ^ text.html.bloodstro meta.tag.open.bloodstro string.quoted.single.html punctuation.definition.string.begin.html
+#            ^^ text.html.bloodstro meta.tag.open.bloodstro string.quoted.single.html
+#              ^ text.html.bloodstro meta.tag.open.bloodstro string.quoted.single.html punctuation.definition.string.end.html
+#               ^ text.html.bloodstro meta.tag.open.bloodstro punctuation.definition.tag.end.html
+><head>
+#^ text.html.bloodstro meta.tag.open.bloodstro punctuation.definition.tag.begin.html
+# ^^^^ text.html.bloodstro meta.tag.open.bloodstro entity.name.tag.html
+#     ^ text.html.bloodstro meta.tag.open.bloodstro punctuation.definition.tag.end.html
+>  <meta charset="utf-8" />
+#^^ text.html.bloodstro
+#  ^ text.html.bloodstro meta.tag.open.bloodstro punctuation.definition.tag.begin.html
+#   ^^^^ text.html.bloodstro meta.tag.open.bloodstro entity.name.tag.html
+#       ^ text.html.bloodstro meta.tag.open.bloodstro
+#        ^^^^^^^ text.html.bloodstro meta.tag.open.bloodstro entity.other.attribute-name.html
+#               ^ text.html.bloodstro meta.tag.open.bloodstro punctuation.separator.key-value.html
+#                ^ text.html.bloodstro meta.tag.open.bloodstro string.quoted.double.html punctuation.definition.string.begin.html
+#                 ^^^^^ text.html.bloodstro meta.tag.open.bloodstro string.quoted.double.html
+#                      ^ text.html.bloodstro meta.tag.open.bloodstro string.quoted.double.html punctuation.definition.string.end.html
+#                       ^ text.html.bloodstro meta.tag.open.bloodstro
+#                        ^^ text.html.bloodstro meta.tag.open.bloodstro punctuation.definition.tag.end.html
+>  <style>
+#^^ text.html.bloodstro
+#  ^ text.html.bloodstro meta.tag.style.bloodstro punctuation.definition.tag.begin.html
+#   ^^^^^ text.html.bloodstro meta.tag.style.bloodstro entity.name.tag.html
+#        ^ text.html.bloodstro meta.tag.style.bloodstro punctuation.definition.tag.end.html
+>    .a { color: red }
+#^^^^ text.html.bloodstro meta.tag.style.bloodstro meta.embedded.block.css source.css
+#    ^ text.html.bloodstro meta.tag.style.bloodstro meta.embedded.block.css source.css meta.selector.css entity.other.attribute-name.class.css punctuation.definition.entity.css
+#     ^ text.html.bloodstro meta.tag.style.bloodstro meta.embedded.block.css source.css meta.selector.css entity.other.attribute-name.class.css
+#      ^ text.html.bloodstro meta.tag.style.bloodstro meta.embedded.block.css source.css
+#       ^ text.html.bloodstro meta.tag.style.bloodstro meta.embedded.block.css source.css meta.property-list.css punctuation.section.property-list.begin.bracket.curly.css
+#        ^ text.html.bloodstro meta.tag.style.bloodstro meta.embedded.block.css source.css meta.property-list.css
+#         ^^^^^ text.html.bloodstro meta.tag.style.bloodstro meta.embedded.block.css source.css meta.property-list.css meta.property-name.css support.type.property-name.css
+#              ^ text.html.bloodstro meta.tag.style.bloodstro meta.embedded.block.css source.css meta.property-list.css punctuation.separator.key-value.css
+#               ^ text.html.bloodstro meta.tag.style.bloodstro meta.embedded.block.css source.css meta.property-list.css
+#                ^^^ text.html.bloodstro meta.tag.style.bloodstro meta.embedded.block.css source.css meta.property-list.css meta.property-value.css support.constant.color.w3c-standard-color-name.css
+#                   ^ text.html.bloodstro meta.tag.style.bloodstro meta.embedded.block.css source.css meta.property-list.css
+#                    ^ text.html.bloodstro meta.tag.style.bloodstro meta.embedded.block.css source.css meta.property-list.css punctuation.section.property-list.end.bracket.curly.css
+>  </style>
+#^^ text.html.bloodstro meta.tag.style.bloodstro meta.embedded.block.css source.css
+#  ^^ text.html.bloodstro meta.tag.style.bloodstro punctuation.definition.tag.begin.html
+#    ^^^^^ text.html.bloodstro meta.tag.style.bloodstro entity.name.tag.html
+#         ^ text.html.bloodstro meta.tag.style.bloodstro punctuation.definition.tag.end.html
+>  <script>
+#^^ text.html.bloodstro
+#  ^ text.html.bloodstro meta.tag.script.bloodstro punctuation.definition.tag.begin.html
+#   ^^^^^^ text.html.bloodstro meta.tag.script.bloodstro entity.name.tag.html
+#         ^ text.html.bloodstro meta.tag.script.bloodstro punctuation.definition.tag.end.html
+>    const o = { k: 1 }
+#^^^^ text.html.bloodstro meta.tag.script.bloodstro meta.embedded.block.js source.js
+#    ^^^^^ text.html.bloodstro meta.tag.script.bloodstro meta.embedded.block.js source.js meta.var.expr.js storage.type.js
+#         ^ text.html.bloodstro meta.tag.script.bloodstro meta.embedded.block.js source.js meta.var.expr.js
+#          ^ text.html.bloodstro meta.tag.script.bloodstro meta.embedded.block.js source.js meta.var.expr.js meta.var-single-variable.expr.js meta.definition.variable.js variable.other.constant.js
+#           ^ text.html.bloodstro meta.tag.script.bloodstro meta.embedded.block.js source.js meta.var.expr.js meta.var-single-variable.expr.js
+#            ^ text.html.bloodstro meta.tag.script.bloodstro meta.embedded.block.js source.js meta.var.expr.js keyword.operator.assignment.js
+#             ^ text.html.bloodstro meta.tag.script.bloodstro meta.embedded.block.js source.js meta.var.expr.js
+#              ^ text.html.bloodstro meta.tag.script.bloodstro meta.embedded.block.js source.js meta.var.expr.js meta.objectliteral.js punctuation.definition.block.js
+#               ^ text.html.bloodstro meta.tag.script.bloodstro meta.embedded.block.js source.js meta.var.expr.js meta.objectliteral.js
+#                ^ text.html.bloodstro meta.tag.script.bloodstro meta.embedded.block.js source.js meta.var.expr.js meta.objectliteral.js meta.object.member.js meta.object-literal.key.js
+#                 ^ text.html.bloodstro meta.tag.script.bloodstro meta.embedded.block.js source.js meta.var.expr.js meta.objectliteral.js meta.object.member.js meta.object-literal.key.js punctuation.separator.key-value.js
+#                  ^ text.html.bloodstro meta.tag.script.bloodstro meta.embedded.block.js source.js meta.var.expr.js meta.objectliteral.js meta.object.member.js
+#                   ^ text.html.bloodstro meta.tag.script.bloodstro meta.embedded.block.js source.js meta.var.expr.js meta.objectliteral.js meta.object.member.js constant.numeric.decimal.js
+#                    ^ text.html.bloodstro meta.tag.script.bloodstro meta.embedded.block.js source.js meta.var.expr.js meta.objectliteral.js meta.object.member.js
+#                     ^ text.html.bloodstro meta.tag.script.bloodstro meta.embedded.block.js source.js meta.var.expr.js meta.objectliteral.js punctuation.definition.block.js
+>  </script>
+#^^ text.html.bloodstro meta.tag.script.bloodstro meta.embedded.block.js source.js
+#  ^^ text.html.bloodstro meta.tag.script.bloodstro punctuation.definition.tag.begin.html
+#    ^^^^^^ text.html.bloodstro meta.tag.script.bloodstro entity.name.tag.html
+#          ^ text.html.bloodstro meta.tag.script.bloodstro punctuation.definition.tag.end.html
+></head>
+#^^ text.html.bloodstro meta.tag.close.bloodstro punctuation.definition.tag.begin.html
+#  ^^^^ text.html.bloodstro meta.tag.close.bloodstro entity.name.tag.html
+#      ^ text.html.bloodstro meta.tag.close.bloodstro punctuation.definition.tag.end.html
+><body class:list={["x", { on: true }]}>
+#^ text.html.bloodstro meta.tag.open.bloodstro punctuation.definition.tag.begin.html
+# ^^^^ text.html.bloodstro meta.tag.open.bloodstro entity.name.tag.html
+#     ^ text.html.bloodstro meta.tag.open.bloodstro
+#      ^^^^^ text.html.bloodstro meta.tag.open.bloodstro meta.attribute.directive.class.bloodstro keyword.control.directive.class.bloodstro
+#           ^ text.html.bloodstro meta.tag.open.bloodstro meta.attribute.directive.class.bloodstro punctuation.separator.directive.bloodstro
+#            ^^^^ text.html.bloodstro meta.tag.open.bloodstro meta.attribute.directive.class.bloodstro entity.other.attribute-name.directive.class.bloodstro
+#                ^ text.html.bloodstro meta.tag.open.bloodstro punctuation.separator.key-value.html
+#                 ^ text.html.bloodstro meta.tag.open.bloodstro meta.embedded.expression.bloodstro punctuation.section.embedded.begin.bloodstro
+#                  ^ text.html.bloodstro meta.tag.open.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood
+#                   ^ text.html.bloodstro meta.tag.open.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood string.quoted.double.blood
+#                    ^ text.html.bloodstro meta.tag.open.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood string.quoted.double.blood
+#                     ^ text.html.bloodstro meta.tag.open.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood string.quoted.double.blood
+#                      ^^ text.html.bloodstro meta.tag.open.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood
+#                        ^ text.html.bloodstro meta.tag.open.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood
+#                         ^^^^^ text.html.bloodstro meta.tag.open.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood
+#                              ^^^^ text.html.bloodstro meta.tag.open.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood constant.language.blood
+#                                  ^ text.html.bloodstro meta.tag.open.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood
+#                                   ^ text.html.bloodstro meta.tag.open.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood
+#                                    ^ text.html.bloodstro meta.tag.open.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood
+#                                     ^ text.html.bloodstro meta.tag.open.bloodstro meta.embedded.expression.bloodstro punctuation.section.embedded.end.bloodstro
+#                                      ^ text.html.bloodstro meta.tag.open.bloodstro punctuation.definition.tag.end.html
+>  <Fragment set:text={"a < b"} />
+#^^ text.html.bloodstro
+#  ^ text.html.bloodstro meta.tag.open.bloodstro punctuation.definition.tag.begin.html
+#   ^^^^^^^^ text.html.bloodstro meta.tag.open.bloodstro entity.name.tag.fragment.bloodstro
+#           ^ text.html.bloodstro meta.tag.open.bloodstro
+#            ^^^ text.html.bloodstro meta.tag.open.bloodstro meta.attribute.directive.set.bloodstro keyword.control.directive.set.bloodstro
+#               ^ text.html.bloodstro meta.tag.open.bloodstro meta.attribute.directive.set.bloodstro punctuation.separator.directive.bloodstro
+#                ^^^^ text.html.bloodstro meta.tag.open.bloodstro meta.attribute.directive.set.bloodstro entity.other.attribute-name.directive.set.bloodstro
+#                    ^ text.html.bloodstro meta.tag.open.bloodstro punctuation.separator.key-value.html
+#                     ^ text.html.bloodstro meta.tag.open.bloodstro meta.embedded.expression.bloodstro punctuation.section.embedded.begin.bloodstro
+#                      ^ text.html.bloodstro meta.tag.open.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood string.quoted.double.blood
+#                       ^^^^^ text.html.bloodstro meta.tag.open.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood string.quoted.double.blood
+#                            ^ text.html.bloodstro meta.tag.open.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood string.quoted.double.blood
+#                             ^ text.html.bloodstro meta.tag.open.bloodstro meta.embedded.expression.bloodstro punctuation.section.embedded.end.bloodstro
+#                              ^ text.html.bloodstro meta.tag.open.bloodstro
+#                               ^^ text.html.bloodstro meta.tag.open.bloodstro punctuation.definition.tag.end.html
+>  <p>{ if_ok(1) } &copy; {"}"}</p>
+#^^ text.html.bloodstro
+#  ^ text.html.bloodstro meta.tag.open.bloodstro punctuation.definition.tag.begin.html
+#   ^ text.html.bloodstro meta.tag.open.bloodstro entity.name.tag.html
+#    ^ text.html.bloodstro meta.tag.open.bloodstro punctuation.definition.tag.end.html
+#     ^ text.html.bloodstro meta.embedded.expression.bloodstro punctuation.section.embedded.begin.bloodstro
+#      ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood
+#       ^^^^^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood entity.name.function.blood
+#            ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood
+#             ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood constant.numeric.blood
+#              ^^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood
+#                ^ text.html.bloodstro meta.embedded.expression.bloodstro punctuation.section.embedded.end.bloodstro
+#                 ^ text.html.bloodstro
+#                  ^^^^^^ text.html.bloodstro constant.character.entity.html.bloodstro
+#                        ^ text.html.bloodstro
+#                         ^ text.html.bloodstro meta.embedded.expression.bloodstro punctuation.section.embedded.begin.bloodstro
+#                          ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood string.quoted.double.blood
+#                           ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood string.quoted.double.blood
+#                            ^ text.html.bloodstro meta.embedded.expression.bloodstro meta.embedded.expression.blood string.quoted.double.blood
+#                             ^ text.html.bloodstro meta.embedded.expression.bloodstro punctuation.section.embedded.end.bloodstro
+#                              ^^ text.html.bloodstro meta.tag.close.bloodstro punctuation.definition.tag.begin.html
+#                                ^ text.html.bloodstro meta.tag.close.bloodstro entity.name.tag.html
+#                                 ^ text.html.bloodstro meta.tag.close.bloodstro punctuation.definition.tag.end.html
+></body>
+#^^ text.html.bloodstro meta.tag.close.bloodstro punctuation.definition.tag.begin.html
+#  ^^^^ text.html.bloodstro meta.tag.close.bloodstro entity.name.tag.html
+#      ^ text.html.bloodstro meta.tag.close.bloodstro punctuation.definition.tag.end.html
+></html>
+#^^ text.html.bloodstro meta.tag.close.bloodstro punctuation.definition.tag.begin.html
+#  ^^^^ text.html.bloodstro meta.tag.close.bloodstro entity.name.tag.html
+#      ^ text.html.bloodstro meta.tag.close.bloodstro punctuation.definition.tag.end.html
+>

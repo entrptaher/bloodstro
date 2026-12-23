@@ -1,0 +1,16 @@
+{
+  "Frontmatter": { "prefix": "---", "body": ["---", "$0", "---"], "description": "Frontmatter fence" },
+  "Props struct": { "prefix": "props", "body": ["struct Props { ${1:title}: ${2:str} }", "let { ${1:title} } = props"], "description": "Props struct and destructure" },
+  "Import component": { "prefix": "import", "body": "import ${1:Name} from \"${2:../components/Name.bstro}\"", "description": "Import a component" },
+  "Component": { "prefix": "comp", "body": ["---", "struct Props { ${1:title}: ${2:str} }", "let { ${1:title} } = props", "---", "<div>{${1:title}}</div>", "<style>", "\t$0", "</style>"], "description": "New component skeleton" },
+  "Island (client:visible)": { "prefix": "island", "body": "<${1:Counter} client:${2|load,idle,visible,media,only|} $0/>", "description": "Hydrated island" },
+  "Slot": { "prefix": "slot", "body": "<slot${1: name=\"${2:name}\"} />", "description": "Slot" },
+  "Map loop": { "prefix": "map", "body": "{${1:items}.map { ${2:i} => <${3:li}>{${2:i}}</${3:li}> }}", "description": "Render a list" },
+  "Conditional": { "prefix": "if", "body": "{${1:cond} && <${2:p}>$0</${2:p}>}", "description": "Conditional markup" },
+  "class:list": { "prefix": "classlist", "body": "class:list={[\"${1:base}\", {${2:active}: ${3:flag}}]}", "description": "class:list directive" },
+  "set:html": { "prefix": "sethtml", "body": "<Fragment set:html={${1:trusted}} />", "description": "Unescaped HTML (trusted only)" },
+  "define:vars": { "prefix": "definevars", "body": "<style define:vars={{ ${1:color}: ${1:color} }}>\n\t$0\n</style>", "description": "CSS variables from frontmatter" },
+  "Global style": { "prefix": "styleglobal", "body": "<style is:global>\n\t$0\n</style>", "description": "Unscoped style" },
+  "Inline script": { "prefix": "scriptinline", "body": "<script is:inline>\n\t$0\n</script>", "description": "Unbundled script" },
+  "Script": { "prefix": "script", "body": "<script>\n\t$0\n</script>", "description": "Bundled hoisted script" }
+}
