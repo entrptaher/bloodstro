@@ -1,0 +1,18 @@
+namespace site.lib.posts
+
+pub const PER_PAGE: u64 = 5
+
+@derive(std.Json)
+pub struct Fm {
+    title: str
+    description: str
+    pubDate: str
+    tags: Vec<str>
+}
+
+/// All posts, newest first, ties by id.
+pub fn all_posts() -> Vec<bloodstro.content.Entry<Fm>> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
+    let posts: Vec<bloodstro.content.Entry<Fm>> = bloodstro.content.collection<Fm>("src/content/blog")?
+    bloodstro.content.sort_by_date(mut posts, true)
+    posts
+}

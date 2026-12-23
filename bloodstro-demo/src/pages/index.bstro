@@ -1,0 +1,8 @@
+---
+import Base from "../layouts/Base.bstro"
+let posts = site.lib.posts.all_posts()?
+---
+<Base title="Field Notes">
+  <h1>Field Notes</h1>
+  <ul>{posts.map { p => <li>{p.id} {p.data.pubDate}</li> }}</ul>
+</Base>
