@@ -62,6 +62,14 @@ has "trailing slash ignore" "$(hdrs $B/about/)" "200 OK"
 has "define:vars style" "$(body /vars)" ':root{--color:tomato;--n:5;}'
 has "scoped rule on element" "$(body /vars)" '<p class="v bs-'
 lacks "no scope class on head" "$(body /vars)" '<head class='
+# on-demand by default under output: .Server (#4), endpoint opt-out (#8)
+has "server default: page renders on demand" "$(body '/dyn?q=hi')" "dyn q=hi"
+has "server default: prerender=true is a file" "$(body '/stat?q=hi')" "stat q=none"
+eq "server default: no file for on-demand page" "$([ -e dist/client/dyn/index.html ] && echo file || echo none)" none
+eq "prerender=true page written" "$([ -e dist/client/stat/index.html ] && echo file || echo none)" file
+eq "endpoint prerender=false runs per request" "$(body '/api/live.json?q=z')" "live z"
+eq "endpoint prerender=false: no file" "$([ -e dist/client/api/live.json ] && echo file || echo none)" none
+eq "endpoint prerender=true written" "$([ -e dist/client/api/posts.json ] && echo file || echo none)" file
 # pagination
 has "paginate page 1" "$(body /list)" '<h1>Page 1 of 3</h1><ul><li>a</li><li>b</li><li>c</li></ul><a href="/list/page/2">next</a>'
 has "paginate page 3" "$(body /list/page/3)" '<h1>Page 3 of 3</h1><ul><li>g</li></ul><a href="/list/page/2">prev</a>'

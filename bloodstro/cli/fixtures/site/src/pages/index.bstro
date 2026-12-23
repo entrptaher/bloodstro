@@ -1,4 +1,5 @@
 ---
+export prerender = true
 import Layout from "../layouts/Base.bstro"
 import Card from "../components/Card.bstro"
 let items: Vec<str> = ["a<b", "c&d"]

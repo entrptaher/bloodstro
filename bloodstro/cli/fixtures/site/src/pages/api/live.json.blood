@@ -1,0 +1,8 @@
+namespace site.api.live
+
+pub const prerender: bool = false
+
+pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response {
+    let q = ctx.query_param("q") ?? "none"
+    http.Response.text(200, "live $q")
+}

@@ -161,3 +161,23 @@ pub fn declared_namespace(text: str) -> Option<str> {
 pub fn has_fn(text: str, name: str) -> bool {
     text.contains("fn $name(") || text.contains("fn $name (")
 }
+
+/// `pub const prerender: bool = true|false` in an endpoint file; `None` when absent.
+pub fn endpoint_prerender(text: str) -> Option<bool> {
+    for l in text.split("\n") {
+        let t = l.trim()
+        let rest: str = if t.starts_with("pub const prerender") { sub(t, 19, t.len()) } else if t.starts_with("const prerender") { sub(t, 15, t.len()) } else { continue }
+        let eq = index_from(rest, "=", 0)
+        if eq >= rest.len() { continue }
+        let v = sub(rest, eq + 1, rest.len()).trim()
+        if v.starts_with("true") { return .Some(true) }
+        if v.starts_with("false") { return .Some(false) }
+    }
+    .None
+}
+
+test "endpoint prerender flag" {
+    assert endpoint_prerender("pub fn get() {}") is .None
+    assert endpoint_prerender("namespace a\npub const prerender: bool = false\n") is .Some(false)
+    assert endpoint_prerender("const prerender = true // x") is .Some(true)
+}

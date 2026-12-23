@@ -1,5 +1,7 @@
 namespace site.api.posts
 
+pub const prerender: bool = true
+
 pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response {
     let v: Vec<str> = ["one", "two"]
     http.Response.json(200, v)

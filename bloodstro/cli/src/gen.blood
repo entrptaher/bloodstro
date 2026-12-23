@@ -325,9 +325,12 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>) -> 
             m
         } else { 1 }
         let pre = true
-        if pg.kind != PK_ENDPOINT {
+        if pg.kind == PK_ENDPOINT {
+            let etext = try { std.sys.Fs.read_text(std.path.join(root, pg.file))? } catch { std.Malformed { .. } => "", _ => ? }
+            pre = if endpoint_prerender(etext) is .Some(x) { x } else { !cfg.server }
+        } else {
             let ui = find_unit(units, pg.file).unwrap_or(0)
-            if units[ui].compiled.prerender is .Some(p) { pre = p } else { pre = !cfg.server || true }
+            if units[ui].compiled.prerender is .Some(p) { pre = p } else { pre = !cfg.server }
         }
         let has_paths = if pg.kind != PK_ENDPOINT { units[find_unit(units, pg.file).unwrap_or(0)].compiled.has_static_paths } else { false }
         let kind: u8 = if pg.kind == PK_ENDPOINT { 1 } else { 0 }
@@ -386,7 +389,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>) -> 
         let pg = pages[pi]
         let ds = page_pattern_with_base(base, pg.pattern)
         let pat_nobase = pg.pattern.clone()
-        let pre = true
+        let pre = !cfg.server
         let has_paths = false
         let ns = ""
         let q = ""
@@ -400,6 +403,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>) -> 
             for e in ep { if e.0 == pi { ns = e.1.clone(); has_paths = true } }
             let src_text = try { std.sys.Fs.read_text(std.path.join(root, pg.file))? } catch { std.Malformed { .. } => "", _ => ? }
             has_paths = has_fn(src_text, "get_static_paths")
+            if endpoint_prerender(src_text) is .Some(x) { pre = x }
             if has_paths {
                 let at = index_from(src_text, "fn get_static_paths", 0)
                 if sub(src_text, at, sig_end(src_text, at)).contains("fails") { q = "?" }
@@ -495,7 +499,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>) -> 
         out_line(mut r, "fn r_$pi(st: bloodstro.rt.State, mut ctx: bloodstro.rt.Ctx) -> http.Response $NEEDS {")
         out_line(mut r, "    ctx.head.push(st.heads[$pi])")
         if pg.pattern == "/404" { out_line(mut r, "    ctx.status = 404") }
-        if units[ui].compiled.has_static_paths && !(units[ui].compiled.prerender is .Some(false)) {
+        if units[ui].compiled.has_static_paths && (units[ui].compiled.prerender ?? !cfg.server) {
             out_line(mut r, "    if !st.opts.prerender && !st.opts.dev { return st.not_found_ctx(ctx) }")
         }
         out_line(mut r, "    let out = http.HtmlBuf.with_capacity(16384)")

@@ -1,4 +1,5 @@
 ---
+export prerender = true
 import Layout from "../layouts/Base.bstro"
 ---
 <Layout title="About"><h1>About</h1><p>{ctx.path} {ctx.local("rid")}</p></Layout>

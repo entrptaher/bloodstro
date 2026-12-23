@@ -1,0 +1,6 @@
+---
+import Layout from "../layouts/Base.bstro"
+export prerender = true
+let q = ctx.query_param("q") ?? "none"
+---
+<Layout title="Stat"><h1>stat q={q}</h1></Layout>

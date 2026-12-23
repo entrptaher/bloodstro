@@ -1,0 +1,5 @@
+---
+import Layout from "../layouts/Base.bstro"
+let q = ctx.query_param("q") ?? "none"
+---
+<Layout title="Dyn"><h1>dyn q={q}</h1></Layout>
