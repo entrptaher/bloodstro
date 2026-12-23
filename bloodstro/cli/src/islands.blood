@@ -124,6 +124,10 @@ pub fn build_islands(root: str, fw: str) -> Vec<(str, str)> needs { std.sys.Fs, 
         rt_digest.push_str(hash_hex_of(std.sys.Fs.read(std.path.join(client_src, f))?.view_of()))
     }
     let keep: Vec<str> = [lname.clone()]
+    // shared across projects: final wasm bytes by digest of (client runtime + island source)
+    let shared = std.path.join(std.path.join(store_dir(), ".."), "islands-cache")
+    std.sys.Fs.make_dir_all(shared.clone())?
+    let todo: Vec<(str, str, str)> = []
     for f in files {
         let name = island_stem(f)
         let id = snake(name)
@@ -140,29 +144,51 @@ pub fn build_islands(root: str, fw: str) -> Vec<(str, str)> needs { std.sys.Fs, 
                 continue
             }
         }
-        let tmp = std.path.join(assets, "$name.tmp.wasm")
-        let o = run_cmd("blood", blood_args(ws_dir, ["build", "$id/wasm", "--target", "wasm32-unknown-unknown", "--emit", "cdylib", "--opt", "z", "-o", tmp.clone()]), ws_dir, false)?
-        if !exit_ok(o) {
-            std.sys.Stdio.eprintln("island $name failed to build:\n${o.stdout}")
+        let sh_file = std.path.join(shared.clone(), "$dig.wasm")
+        if std.sys.Fs.exists(sh_file.clone())? {
+            let bytes = std.sys.Fs.read(sh_file)?
+            let fname = "$name.${sub(hash_hex_of(bytes.view_of()), 0, 10)}.wasm"
+            std.sys.Fs.write(std.path.join(assets, fname.clone()), bytes)?
+            out.push((name.clone(), "/_bs/$fname"))
+            keep.push(fname.clone())
+            std.sys.Fs.write(stamp, std.bytes.of_str("$dig $fname"))?
             continue
         }
-        // wasm-opt shrinks modules by ~8%; skipped when the tool is missing
-        let opt = std.path.join(assets, "$name.opt.wasm")
-        let used = tmp.clone()
-        let oo: Option<std.sys.Output> = try { .Some(run_cmd("wasm-opt", ["-Oz", "--all-features", "--strip-debug", "--strip-producers", tmp.clone(), "-o", opt.clone()], ws_dir, false)?) } catch { _ => .None }
-        match oo {
-            .Some(r) => { if exit_ok(r) { used = opt.clone() } },
-            .None => {},
+        todo.push((name.clone(), id.clone(), dig.clone()))
+    }
+    if todo.len() > 0 {
+        // every missing island builds at the same time: one shell, one background job each
+        let script = std.bytes.Bytes.new()
+        for t in todo {
+            let tmp = std.path.join(assets, "${t.0}.tmp.wasm")
+            let opt = std.path.join(assets, "${t.0}.opt.wasm")
+            let log = std.path.join(assets, "${t.0}.log")
+            let bargs = blood_args("$ws_dir/${t.1}", ["build", "${t.1}/wasm", "--target", "wasm32-unknown-unknown", "--emit", "cdylib", "--opt", "z", "-o", tmp.clone()])
+            script.push_str("( blood")
+            for a in bargs { script.push_str(" '${a}'") }
+            script.push_str(" > '$log' 2>&1 && { wasm-opt -Oz --all-features --strip-debug --strip-producers '$tmp' -o '$opt' >/dev/null 2>&1 || cp '$tmp' '$opt'; } ) &\n")
         }
-        let bytes = std.sys.Fs.read(used)?
-        let hex = hash_hex_of(bytes.view_of())
-        let fname = "$name.${sub(hex, 0, 10)}.wasm"
-        std.sys.Fs.write(std.path.join(assets, fname.clone()), bytes)?
-        std.sys.Fs.remove(tmp)?
-        if std.sys.Fs.exists(opt)? { std.sys.Fs.remove(opt)? }
-        out.push((name.clone(), "/_bs/$fname"))
-        keep.push(fname.clone())
-        std.sys.Fs.write(stamp, std.bytes.of_str("$dig $fname"))?
+        script.push_str("wait\n")
+        let o = run_cmd("/bin/sh", ["-c", script.to_str() ?? "", "sh"], ws_dir, false)?
+        if !exit_ok(o) { std.sys.Stdio.eprintln("island build shell failed") }
+        for t in todo {
+            let tmp = std.path.join(assets, "${t.0}.tmp.wasm")
+            let opt = std.path.join(assets, "${t.0}.opt.wasm")
+            let log = std.path.join(assets, "${t.0}.log")
+            if !std.sys.Fs.exists(opt.clone())? {
+                std.sys.Stdio.eprintln("island ${t.0} failed to build:\n${try { std.sys.Fs.read_text(log.clone())? } catch { _ => "" }}")
+                continue
+            }
+            let bytes = std.sys.Fs.read(opt.clone())?
+            let hex = hash_hex_of(bytes.view_of())
+            let fname = "${t.0}.${sub(hex, 0, 10)}.wasm"
+            std.sys.Fs.write(std.path.join(shared.clone(), "${t.2}.wasm"), bytes.clone())?
+            std.sys.Fs.write(std.path.join(assets, fname.clone()), bytes)?
+            for x in [tmp, opt, log] { if std.sys.Fs.exists(x.clone())? { std.sys.Fs.remove(x)? } }
+            out.push((t.0.clone(), "/_bs/$fname"))
+            keep.push(fname.clone())
+            std.sys.Fs.write(std.path.join(ws_dir, "${t.1}.stamp"), std.bytes.of_str("${t.2} $fname"))?
+        }
     }
     // drop stale fingerprinted outputs from earlier builds
     for f in list_files(assets)? {

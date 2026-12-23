@@ -1,0 +1,96 @@
+{
+  "name": "bloodstro",
+  "displayName": "Bloodstro",
+  "description": "Bloodstro .bstro support: syntax highlighting, snippets, diagnostics, completion",
+  "version": "0.1.0",
+  "publisher": "bloodstro",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://example.invalid/bloodstro.git"
+  },
+  "engines": {
+    "vscode": "^1.70.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "bloodstro",
+        "aliases": [
+          "Bloodstro",
+          "bstro"
+        ],
+        "extensions": [
+          ".bstro"
+        ],
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "blood",
+        "aliases": [
+          "Blood"
+        ],
+        "extensions": [
+          ".blood"
+        ],
+        "configuration": "./blood-language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "bloodstro",
+        "scopeName": "text.html.bloodstro",
+        "path": "./syntaxes/bloodstro.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.blood": "blood",
+          "meta.embedded.expression.blood": "blood",
+          "source.css": "css",
+          "source.js": "javascript"
+        }
+      },
+      {
+        "language": "blood",
+        "scopeName": "source.blood",
+        "path": "./syntaxes/blood.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "bloodstro",
+        "path": "./snippets/bloodstro.code-snippets.json"
+      }
+    ],
+    "problemMatchers": [
+      {
+        "name": "bloodstro",
+        "owner": "bloodstro",
+        "fileLocation": [
+          "relative",
+          "${workspaceFolder}"
+        ],
+        "severity": "error",
+        "pattern": {
+          "regexp": "^(.+\\.(?:bstro|blood|md|mdx)):(\\d+):(\\d+): (error|warning): (.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "message": 5
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "test": "bash test.sh",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^3.0.0",
+    "tm-grammars": "^1.0.0",
+    "vscode-tmgrammar-test": "^0.1.3"
+  }
+}

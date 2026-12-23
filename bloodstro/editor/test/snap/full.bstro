@@ -1,0 +1,24 @@
+---
+import Layout from "../layouts/Base.bstro"
+import Counter from "../islands/Counter.bstro"
+struct Props { title: str, items: Vec<str> }
+let { title, items } = props
+let now = std.sys.Clock.now() // run every render
+export prerender = false
+---
+<!doctype html>
+<!-- a comment -->
+<Layout title={title} class:list={["a", {b: flag}]}>
+  <h1 id="top" hidden data-n=3>{title} &amp; more</h1>
+  <ul>{items.map { i => <li>{i}</li> }}</ul>
+  {cond && <p>shown</p>}
+  <Counter client:visible start={0} />
+  <Fragment set:html={trusted} />
+  <slot name="x" />
+  <></>
+  <Ui.Button client:media="(max-width: 600px)" />
+  <style define:vars={{ color: color }}>h1 { color: var(--color) }</style>
+  <style is:global>body { margin: 0 }</style>
+  <script is:inline>window.x = 1</script>
+  <script>console.log("bundled")</script>
+</Layout>

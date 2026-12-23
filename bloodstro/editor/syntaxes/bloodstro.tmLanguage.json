@@ -1,0 +1,498 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Bloodstro",
+  "scopeName": "text.html.bloodstro",
+  "fileTypes": [
+    "bstro"
+  ],
+  "patterns": [
+    {
+      "include": "#frontmatter"
+    },
+    {
+      "include": "#template"
+    }
+  ],
+  "repository": {
+    "frontmatter": {
+      "comment": "Fence `---` alone on the first line, closed by a line that is only `---` (matches cli/src/parse.blood split_frontmatter).",
+      "begin": "\\A[ \\t]*(---)[ \\t]*$",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.frontmatter.begin.bloodstro"
+        }
+      },
+      "end": "^[ \\t]*(---)[ \\t]*$",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.frontmatter.end.bloodstro"
+        }
+      },
+      "name": "meta.frontmatter.bloodstro",
+      "contentName": "meta.embedded.block.blood",
+      "patterns": [
+        {
+          "include": "source.blood"
+        }
+      ]
+    },
+    "template": {
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#doctype"
+        },
+        {
+          "include": "#style-tag"
+        },
+        {
+          "include": "#script-tag"
+        },
+        {
+          "include": "#tag-close"
+        },
+        {
+          "include": "#tag-open"
+        },
+        {
+          "include": "#expression"
+        },
+        {
+          "include": "#entity"
+        }
+      ]
+    },
+    "comment": {
+      "begin": "<!--",
+      "end": "-->",
+      "name": "comment.block.html.bloodstro",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.comment.begin.html"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.comment.end.html"
+        }
+      }
+    },
+    "doctype": {
+      "match": "(<!)((?i:doctype))\\b[^>]*(>)",
+      "name": "meta.tag.metadata.doctype.html.bloodstro",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.html"
+        },
+        "2": {
+          "name": "entity.name.tag.doctype.html"
+        },
+        "3": {
+          "name": "punctuation.definition.tag.end.html"
+        }
+      }
+    },
+    "entity": {
+      "match": "&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#[xX][0-9a-fA-F]+);",
+      "name": "constant.character.entity.html.bloodstro"
+    },
+    "expression": {
+      "comment": "`{expr}` in text or attribute position: Blood code. Markup literals may appear inside.",
+      "begin": "\\{",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.embedded.begin.bloodstro"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.embedded.end.bloodstro"
+        }
+      },
+      "name": "meta.embedded.expression.bloodstro",
+      "contentName": "meta.embedded.expression.blood",
+      "patterns": [
+        {
+          "include": "#expression-body"
+        }
+      ]
+    },
+    "expression-body": {
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#tag-close"
+        },
+        {
+          "include": "#tag-open-in-expression"
+        },
+        {
+          "include": "#nested-braces"
+        },
+        {
+          "include": "source.blood"
+        }
+      ]
+    },
+    "nested-braces": {
+      "begin": "\\{",
+      "end": "\\}",
+      "patterns": [
+        {
+          "include": "#expression-body"
+        }
+      ]
+    },
+    "tag-close": {
+      "match": "(</)([A-Za-z_][\\w.:-]*)?[ \\t]*(>)",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.html"
+        },
+        "2": {
+          "patterns": [
+            {
+              "include": "#tag-name"
+            }
+          ]
+        },
+        "3": {
+          "name": "punctuation.definition.tag.end.html"
+        }
+      },
+      "name": "meta.tag.close.bloodstro"
+    },
+    "tag-name": {
+      "patterns": [
+        {
+          "match": "^Fragment$",
+          "name": "entity.name.tag.fragment.bloodstro"
+        },
+        {
+          "match": "^slot$",
+          "name": "entity.name.tag.slot.bloodstro"
+        },
+        {
+          "match": "^[A-Z][\\w.]*$|^[A-Za-z_]\\w*\\.[\\w.]+$",
+          "name": "entity.name.type.component.bloodstro"
+        },
+        {
+          "match": "^[A-Za-z_][\\w:-]*$",
+          "name": "entity.name.tag.html"
+        }
+      ]
+    },
+    "tag-open": {
+      "begin": "(<)([A-Za-z_][\\w.:-]*)?(?=[\\s/>]|$)",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.html"
+        },
+        "2": {
+          "patterns": [
+            {
+              "include": "#tag-name"
+            }
+          ]
+        }
+      },
+      "end": "(/?>)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.end.html"
+        }
+      },
+      "name": "meta.tag.open.bloodstro",
+      "patterns": [
+        {
+          "include": "#attributes"
+        }
+      ]
+    },
+    "style-tag": {
+      "begin": "(<)(style)(?=[\\s/>]|$)",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.html"
+        },
+        "2": {
+          "name": "entity.name.tag.html"
+        }
+      },
+      "end": "(</)(style)[ \\t]*(>)|(?<=/>)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.html"
+        },
+        "2": {
+          "name": "entity.name.tag.html"
+        },
+        "3": {
+          "name": "punctuation.definition.tag.end.html"
+        }
+      },
+      "name": "meta.tag.style.bloodstro",
+      "patterns": [
+        {
+          "begin": "\\G",
+          "end": "(/>)|(>)",
+          "endCaptures": {
+            "1": {
+              "name": "punctuation.definition.tag.end.html"
+            },
+            "2": {
+              "name": "punctuation.definition.tag.end.html"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#attributes"
+            }
+          ]
+        },
+        {
+          "begin": "(?<=>)(?!</style)",
+          "end": "(?=</style[\\s>])",
+          "name": "meta.embedded.block.css",
+          "contentName": "source.css",
+          "patterns": [
+            {
+              "include": "source.css"
+            }
+          ]
+        }
+      ]
+    },
+    "script-tag": {
+      "begin": "(<)(script)(?=[\\s/>]|$)",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.html"
+        },
+        "2": {
+          "name": "entity.name.tag.html"
+        }
+      },
+      "end": "(</)(script)[ \\t]*(>)|(?<=/>)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.html"
+        },
+        "2": {
+          "name": "entity.name.tag.html"
+        },
+        "3": {
+          "name": "punctuation.definition.tag.end.html"
+        }
+      },
+      "name": "meta.tag.script.bloodstro",
+      "patterns": [
+        {
+          "begin": "\\G",
+          "end": "(/>)|(>)",
+          "endCaptures": {
+            "1": {
+              "name": "punctuation.definition.tag.end.html"
+            },
+            "2": {
+              "name": "punctuation.definition.tag.end.html"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#attributes"
+            }
+          ]
+        },
+        {
+          "begin": "(?<=>)(?!</script)",
+          "end": "(?=</script[\\s>])",
+          "name": "meta.embedded.block.js",
+          "contentName": "source.js",
+          "patterns": [
+            {
+              "include": "source.js"
+            }
+          ]
+        }
+      ]
+    },
+    "attributes": {
+      "patterns": [
+        {
+          "include": "#directive"
+        },
+        {
+          "include": "#attribute-assignment"
+        },
+        {
+          "include": "#attribute-name"
+        }
+      ]
+    },
+    "directive": {
+      "comment": "client:*, set:html|text, class:list, define:vars, is:global|inline|raw",
+      "patterns": [
+        {
+          "match": "\\b(client)(:)(load|idle|visible|media|only)(?![\\w-])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.directive.client.bloodstro"
+            },
+            "2": {
+              "name": "punctuation.separator.directive.bloodstro"
+            },
+            "3": {
+              "name": "entity.other.attribute-name.directive.client.bloodstro"
+            }
+          },
+          "name": "meta.attribute.directive.client.bloodstro"
+        },
+        {
+          "match": "\\b(set)(:)(html|text)(?![\\w-])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.directive.set.bloodstro"
+            },
+            "2": {
+              "name": "punctuation.separator.directive.bloodstro"
+            },
+            "3": {
+              "name": "entity.other.attribute-name.directive.set.bloodstro"
+            }
+          },
+          "name": "meta.attribute.directive.set.bloodstro"
+        },
+        {
+          "match": "\\b(class)(:)(list)(?![\\w-])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.directive.class.bloodstro"
+            },
+            "2": {
+              "name": "punctuation.separator.directive.bloodstro"
+            },
+            "3": {
+              "name": "entity.other.attribute-name.directive.class.bloodstro"
+            }
+          },
+          "name": "meta.attribute.directive.class.bloodstro"
+        },
+        {
+          "match": "\\b(define)(:)(vars)(?![\\w-])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.directive.define.bloodstro"
+            },
+            "2": {
+              "name": "punctuation.separator.directive.bloodstro"
+            },
+            "3": {
+              "name": "entity.other.attribute-name.directive.define.bloodstro"
+            }
+          },
+          "name": "meta.attribute.directive.define.bloodstro"
+        },
+        {
+          "match": "\\b(is)(:)(global|inline|raw)(?![\\w-])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.directive.is.bloodstro"
+            },
+            "2": {
+              "name": "punctuation.separator.directive.bloodstro"
+            },
+            "3": {
+              "name": "entity.other.attribute-name.directive.is.bloodstro"
+            }
+          },
+          "name": "meta.attribute.directive.is.bloodstro"
+        }
+      ]
+    },
+    "attribute-name": {
+      "match": "[^\\s=\"'<>/{}]+",
+      "name": "entity.other.attribute-name.html"
+    },
+    "attribute-assignment": {
+      "begin": "(=)[ \\t]*",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.separator.key-value.html"
+        }
+      },
+      "end": "(?<=[\"'}])|(?=\\s|/?>|$)",
+      "patterns": [
+        {
+          "begin": "\"",
+          "end": "\"",
+          "name": "string.quoted.double.html",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.html"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.html"
+            }
+          }
+        },
+        {
+          "begin": "'",
+          "end": "'",
+          "name": "string.quoted.single.html",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.html"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.html"
+            }
+          }
+        },
+        {
+          "include": "#expression"
+        },
+        {
+          "match": "[^\\s\"'<>{}=]+(?:/(?!>)[^\\s\"'<>{}=]*)*",
+          "name": "string.unquoted.html"
+        }
+      ]
+    },
+    "tag-open-in-expression": {
+      "begin": "(?:(?<=[(,{=?:\\[;&|>])|(?<=\\belse)|(?<=\\breturn)|^)[ \\t]*(<)(?=[A-Za-z>])([A-Za-z_][\\w.:-]*)?(?=[\\s/>]|$)",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.html"
+        },
+        "2": {
+          "patterns": [
+            {
+              "include": "#tag-name"
+            }
+          ]
+        }
+      },
+      "end": "(/?>)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.end.html"
+        }
+      },
+      "name": "meta.tag.open.bloodstro",
+      "patterns": [
+        {
+          "include": "#attributes"
+        }
+      ]
+    }
+  }
+}
