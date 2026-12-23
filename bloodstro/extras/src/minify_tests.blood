@@ -1,0 +1,49 @@
+namespace bloodstro.extras.minify
+
+test "collapses text, drops block-edge whitespace, keeps inline space" {
+    let h = "<!DOCTYPE html>\n<html>\n  <head>\n    <title>  Hi  </title>\n  </head>\n  <body>\n    <div>\n      <p>Hello   <b>big</b>\n  <i>world</i> !</p>\n    </div>\n  </body>\n</html>\n"
+    let m = minify(h)
+    assert m == "<!DOCTYPE html><html><head><title>Hi</title></head><body><div><p>Hello <b>big</b> <i>world</i> !</p></div></body></html>"
+    assert text_signature(h) == text_signature(m)
+}
+
+test "pre textarea script style kept" {
+    let h = "<div>  <pre>  a\n   b  <b> x </b></pre>  <textarea>\n  t  </textarea> <script>\n  let a  =  1;\n</script><style>\n a  { b: c }\n</style></div>"
+    let m = minify(h)
+    assert m.contains("<pre>  a\n   b  <b> x </b></pre>")
+    assert m.contains("<textarea>\n  t  </textarea>")
+    assert m.contains("<script>let a  =  1;</script>")
+    assert m.contains("<style>a  { b: c }</style>")
+    assert text_signature(h) == text_signature(m)
+}
+
+test "comments removed, conditional kept, attributes untouched" {
+    let h = "<p title=\"a   >  b\" class='x  y'>one <!-- gone --> two</p><!--[if IE]><p>ie</p><![endif]-->"
+    let m = minify(h)
+    assert m == "<p title=\"a   >  b\" class='x  y'>one two</p><!--[if IE]><p>ie</p><![endif]-->"
+}
+
+test "inline neighbours keep one space, entities and nbsp untouched" {
+    let h = "<p><a href=\"/x\">a</a>   <a href=\"/y\">b</a>&nbsp;  c &lt; d <span> e </span></p>"
+    let m = minify(h)
+    assert m == "<p><a href=\"/x\">a</a> <a href=\"/y\">b</a>&nbsp; c &lt; d <span> e </span></p>"
+    assert text_signature(h) == text_signature(m)
+}
+
+test "literal less-than and unterminated input do not panic" {
+    assert minify("a < b") == "a < b"
+    assert minify("<p>x <b") == "<p>x <b"
+    assert minify("") == ""
+    assert minify("   ") == ""
+}
+
+test "signature detects a real change" {
+    assert text_signature("<p>a b</p>") != text_signature("<p>ab</p>")
+    assert text_signature("<pre>a  b</pre>") != text_signature("<pre>a b</pre>")
+}
+
+test "idempotent" {
+    let h = "<div> <p> a  b </p>\n<span>x</span> <span>y</span></div>"
+    let m = minify(h)
+    assert minify(m) == m
+}

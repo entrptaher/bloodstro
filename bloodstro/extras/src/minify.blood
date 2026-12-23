@@ -1,0 +1,242 @@
+namespace bloodstro.extras.minify
+
+// HTML whitespace minifier. It only changes whitespace in text nodes and drops comments:
+//  - runs of ASCII whitespace in text collapse to one space,
+//  - whitespace at the edge of a block-level tag (or the document edge) is dropped,
+//  - the content of <pre>, <textarea>, <script>, <style> and attribute values are copied byte for byte
+//    (script/style bodies lose only their leading/trailing whitespace),
+//  - comments are removed except conditional comments (`<!--[if`) and `<!--!` keepers.
+// Whitespace between two inline nodes survives as one space, so rendered text is unchanged.
+
+fn is_ws(c: u8) -> bool { c == ' ' || c == '\n' || c == '\t' || c == '\r' || c == 12 }
+
+fn is_alpha(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') }
+
+fn is_block(name: str) -> bool {
+    let names: Vec<str> = [
+        "html", "head", "body", "title", "meta", "link", "base", "noscript", "template",
+        "div", "p", "ul", "ol", "li", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6",
+        "section", "article", "header", "footer", "nav", "main", "aside", "address", "hgroup",
+        "table", "caption", "colgroup", "col", "thead", "tbody", "tfoot", "tr", "td", "th",
+        "form", "fieldset", "legend", "figure", "figcaption", "blockquote", "pre", "hr", "br",
+        "details", "summary", "dialog", "menu", "option", "optgroup", "datalist", "!doctype",
+    ]
+    for n in names { if n == name { return true } }
+    false
+}
+
+/// Index of `needle` (lower-case ASCII) in `s` at or after `from`, ignoring ASCII case; `s.len()` if absent.
+fn find_ci(s: str, needle: str, from: u64) -> u64 {
+    let n = needle.len()
+    let len = s.len()
+    if n == 0 || len < n { return len }
+    let i = from
+    while i + n <= len {
+        let ok = true
+        for k in 0..n {
+            let c = s.byte(i + k)
+            if c >= 'A' && c <= 'Z' { c = c + 32 }
+            if c != needle.byte(k) { ok = false; break }
+        }
+        if ok { return i }
+        i += 1
+    }
+    len
+}
+
+/// Offset of the `>` ending the tag that starts at `start` (`<`), honoring quoted attribute values.
+/// Returns `s.len()` when unterminated.
+fn tag_end(s: str, start: u64) -> u64 {
+    let i = start + 1
+    let q: u8 = 0
+    while i < s.len() {
+        let c = s.byte(i)
+        if q != 0 { if c == q { q = 0 } } else if c == '"' || c == '\'' { q = c } else if c == '>' { return i }
+        i += 1
+    }
+    s.len()
+}
+
+fn lower_name(s: str, a: u64, b: u64) -> str { bloodstro.extras.util.lower(s[a..b].clone()) }
+
+/// Collapses ASCII whitespace runs to one space.
+fn collapse(t: str) -> str {
+    let out: Vec<u8> = Vec.with_capacity(t.len())
+    let prev_ws = false
+    for i in 0..t.len() {
+        let c = t.byte(i)
+        if is_ws(c) {
+            if !prev_ws { out.push(' ') }
+            prev_ws = true
+        } else {
+            out.push(c)
+            prev_ws = false
+        }
+    }
+    std.text.from_utf8(out) ?? t.clone()
+}
+
+pub struct Options {
+    pub remove_comments: bool = true
+}
+
+/// Minifies `html`. See the module comment for the exact rules.
+pub fn minify(html: str) -> str { minify_with(html, Options {}) }
+
+pub fn minify_with(html: str, o: Options) -> str {
+    let out: str = ""
+    let n = html.len()
+    let i: u64 = 0
+    let pending = false
+    let at_block = true
+    while i < n {
+        let c = html.byte(i)
+        if c != '<' {
+            // text up to the next '<'
+            let j = i
+            while j < n && html.byte(j) != '<' { j += 1 }
+            let norm = collapse(html[i..j].clone())
+            i = j
+            let lead = norm.starts_with(" ")
+            let trail = norm.len() > 1 && norm.ends_with(" ")
+            let core = norm.trim()
+            if core.is_empty() {
+                if lead && !at_block { pending = true }
+            } else {
+                if (lead || pending) && !at_block { out.push(" ") }
+                out.push(core)
+                at_block = false
+                pending = trail
+            }
+            continue
+        }
+        // '<'
+        if i + 1 >= n { out.push("<"); break }
+        let d = html.byte(i + 1)
+        if html[i..n].starts_with("<!--") {
+            let e = html.find_from("-->", i + 4) catch { _ => n }
+            let stop = if e == n { n } else { e + 3 }
+            let keep = html[i..n].starts_with("<!--[if") || html[i..n].starts_with("<!--!") || html[i..n].starts_with("<!--<![endif")
+            if keep || !o.remove_comments {
+                if pending { out.push(" "); pending = false }
+                out.push(html[i..stop])
+            }
+            i = stop
+            continue
+        }
+        if !(is_alpha(d) || d == '/' || d == '!') {
+            // a literal '<' in text
+            if pending { out.push(" "); pending = false }
+            out.push("<")
+            at_block = false
+            i += 1
+            continue
+        }
+        let end = tag_end(html, i)
+        let stop = if end >= n { n } else { end + 1 }
+        let closing = d == '/'
+        let ns = if closing { i + 2 } else { i + 1 }
+        let ne = ns
+        while ne < stop && !is_ws(html.byte(ne)) && html.byte(ne) != '>' && html.byte(ne) != '/' { ne += 1 }
+        let name = lower_name(html, ns, ne)
+        let raw = html[i..stop]
+        if !closing && (name == "script" || name == "style") && end < n {
+            let cl = find_ci(html, "</${name}", stop)
+            out.push(raw)
+            out.push(html[stop..cl].trim())
+            let ce = if cl < n { tag_end(html, cl) } else { n }
+            let cstop = if ce >= n { n } else { ce + 1 }
+            out.push(html[cl..cstop])
+            i = cstop
+            continue
+        }
+        if !closing && (name == "pre" || name == "textarea") && end < n {
+            if name == "textarea" && pending { out.push(" "); pending = false }
+            pending = false
+            let cl = find_ci(html, "</${name}", stop)
+            out.push(raw)
+            out.push(html[stop..cl])
+            let ce = if cl < n { tag_end(html, cl) } else { n }
+            let cstop = if ce >= n { n } else { ce + 1 }
+            out.push(html[cl..cstop])
+            at_block = name == "pre"
+            i = cstop
+            continue
+        }
+        if is_block(name) {
+            pending = false
+            out.push(raw)
+            at_block = true
+        } else {
+            if pending { out.push(" "); pending = false }
+            out.push(raw)
+            at_block = false
+        }
+        i = stop
+    }
+    out
+}
+
+/// Rendered-text signature used to verify the minifier. Text nodes in order, outside script, style and
+/// comments, with ASCII whitespace collapsed; block-level tags become `|` (whitespace around `|` removed,
+/// `|` runs merged); inline tags vanish; `pre`/`textarea` bodies are kept exactly (space, newline and tab
+/// are mapped to control bytes so they survive collapsing). Equal signatures mean equal rendered text.
+pub fn text_signature(html: str) -> str {
+    let out: str = ""
+    let n = html.len()
+    let i: u64 = 0
+    while i < n {
+        let c = html.byte(i)
+        if c != '<' {
+            let j = i
+            while j < n && html.byte(j) != '<' { j += 1 }
+            out.push(html[i..j])
+            i = j
+            continue
+        }
+        if html[i..n].starts_with("<!--") {
+            let e = html.find_from("-->", i + 4) catch { _ => n }
+            i = if e == n { n } else { e + 3 }
+            continue
+        }
+        if i + 1 < n && !(is_alpha(html.byte(i + 1)) || html.byte(i + 1) == '/' || html.byte(i + 1) == '!') {
+            out.push("<")
+            i += 1
+            continue
+        }
+        let end = tag_end(html, i)
+        let stop = if end >= n { n } else { end + 1 }
+        let closing = i + 1 < n && html.byte(i + 1) == '/'
+        let ns = if closing { i + 2 } else { i + 1 }
+        let ne = ns
+        while ne < stop && !is_ws(html.byte(ne)) && html.byte(ne) != '>' && html.byte(ne) != '/' { ne += 1 }
+        let name = lower_name(html, ns, ne)
+        if !closing && (name == "script" || name == "style") {
+            let cl = find_ci(html, "</${name}", stop)
+            let ce = if cl < n { tag_end(html, cl) } else { n }
+            i = if ce >= n { n } else { ce + 1 }
+            continue
+        }
+        if !closing && (name == "pre" || name == "textarea") {
+            let cl = find_ci(html, "</${name}", stop)
+            out.push("|\u{2}")
+            let body = html[stop..cl].clone()
+            out.push(body.replace(" ", "\u{3}").replace("\n", "\u{4}").replace("\t", "\u{5}"))
+            out.push("\u{2}|")
+            let ce = if cl < n { tag_end(html, cl) } else { n }
+            i = if ce >= n { n } else { ce + 1 }
+            continue
+        }
+        if is_block(name) { out.push("|") }
+        i = stop
+    }
+    // collapse whitespace, then remove spaces touching '|', then collapse '|' runs
+    let t = collapse(out)
+    let cur = t
+    while true {
+        let nx = cur.replace(" |", "|").replace("| ", "|").replace("||", "|")
+        if nx == cur { break }
+        cur = nx
+    }
+    cur.trim().clone()
+}

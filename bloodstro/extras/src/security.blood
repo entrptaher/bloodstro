@@ -1,0 +1,220 @@
+namespace bloodstro.extras.security
+
+// Content-Security-Policy builder with script/style hashes, a security-header preset, ETag helpers.
+
+/// Hash algorithm for CSP source hashes (Astro `security.csp.algorithm`).
+@derive(Eq, Copy)
+pub enum Algo { Sha256, Sha384, Sha512 }
+
+/// `'sha256-<base64>'` source expression for `content`.
+pub fn hash_source(content: str, algo: Algo) -> str {
+    let b = std.bytes.of_str(content)
+    let name = "sha256"
+    let b64: str = ""
+    match algo {
+        .Sha256 => { b64 = std.enc.base64_str(std.crypto.sha256(b)[0..32], .Standard) }
+        .Sha384 => {
+            name = "sha384"
+            b64 = std.enc.base64_str(std.crypto.sha384(b)[0..48], .Standard)
+        }
+        .Sha512 => {
+            name = "sha512"
+            b64 = std.enc.base64_str(std.crypto.sha512(b)[0..64], .Standard)
+        }
+    }
+    "'${name}-${b64}'"
+}
+
+/// A CSP under construction. Directive order is insertion order; sources are de-duplicated.
+pub struct Csp {
+    pub algo: Algo = .Sha256
+    pub names: Vec<str> = []
+    pub sources: Vec<Vec<str>> = []
+}
+
+pub fn Csp.new() -> Csp { Csp {} }
+
+/// A conservative starting policy: `default-src 'self'`, no objects, no base-uri hijack, no framing.
+pub fn Csp.strict() -> Csp {
+    let c = Csp {}
+    c.add("default-src", "'self'")
+    c.add("object-src", "'none'")
+    c.add("base-uri", "'self'")
+    c.add("frame-ancestors", "'self'")
+    c.add("form-action", "'self'")
+    c
+}
+
+fn Csp.index_of(c: Csp, name: str) -> Option<u64> {
+    for i in 0..c.names.len() {
+        if c.names[i] == name { return .Some(i) }
+    }
+    .None
+}
+
+/// Adds `source` to directive `name` (creating it). Duplicates are ignored.
+/// A directive whose only source is `'none'` loses it when another source is added.
+pub fn Csp.add(mut c: Csp, name: str, source: str) {
+    let n = bloodstro.extras.util.lower(name)
+    if c.index_of(n) is .Some(i) {
+        for s in c.sources[i] { if s == source { return } }
+        if source != "'none'" {
+            let kept: Vec<str> = []
+            for s in c.sources[i] { if s != "'none'" { kept.push(s.clone()) } }
+            c.sources[i] = kept
+        }
+        c.sources[i].push(source.clone())
+    } else {
+        c.names.push(n)
+        c.sources.push([source.clone()])
+    }
+}
+
+/// Adds the hash of an inline script body to `script-src`.
+pub fn Csp.script_hash(mut c: Csp, body: str) {
+    if c.index_of("script-src").is_none() { c.add("script-src", "'self'") }
+    c.add("script-src", hash_source(body, c.algo))
+}
+
+/// Adds the hash of an inline style body to `style-src`.
+pub fn Csp.style_hash(mut c: Csp, body: str) {
+    if c.index_of("style-src").is_none() { c.add("style-src", "'self'") }
+    c.add("style-src", hash_source(body, c.algo))
+}
+
+/// Adds `'nonce-<n>'` to `script-src` (the caller supplies a fresh random nonce per response).
+pub fn Csp.script_nonce(mut c: Csp, nonce: str) {
+    if c.index_of("script-src").is_none() { c.add("script-src", "'self'") }
+    c.add("script-src", "'nonce-${nonce}'")
+}
+
+/// Hashes every inline `<script>` (no `src`) and `<style>` body in `html`; returns how many were added.
+/// Scripts of non-executable types (`application/json`, `application/ld+json`, `importmap` is executable-ish
+/// and is hashed) are skipped, as they never need a CSP source.
+pub fn Csp.hash_inline(mut c: Csp, html: str) -> u64 {
+    let added: u64 = 0
+    let tags: Vec<str> = ["script", "style"]
+    for tag in tags {
+        let open = "<${tag}"
+        let close = "</${tag}>"
+        let pos: u64 = 0
+        while true {
+            let a = html.find_from(open, pos) catch { _ => std.u64.MAX }
+            if a == std.u64.MAX { break }
+            let after = a + open.len()
+            if after >= html.len() { break }
+            let ch = html.byte(after)
+            if !(ch == ' ' || ch == '>' || ch == '\n' || ch == '\t' || ch == '/') {
+                pos = after
+                continue
+            }
+            let gt = html.find_from(">", after) catch { _ => std.u64.MAX }
+            if gt == std.u64.MAX { break }
+            let attrs = html[after..gt]
+            let e = html.find_from(close, gt) catch { _ => std.u64.MAX }
+            if e == std.u64.MAX { break }
+            let body = html[gt + 1..e]
+            pos = e + close.len()
+            if tag == "script" {
+                if attrs.contains("src=") { continue }
+                if attrs.contains("application/json") || attrs.contains("ld+json") { continue }
+            }
+            if body.is_empty() { continue }
+            if tag == "script" { c.script_hash(body) } else { c.style_hash(body) }
+            added += 1
+        }
+    }
+    added
+}
+
+/// The header value, e.g. `default-src 'self'; script-src 'self' 'sha256-...'`.
+pub fn Csp.header_value(c: Csp) -> str {
+    let parts: Vec<str> = []
+    for i in 0..c.names.len() {
+        if c.sources[i].is_empty() { parts.push(c.names[i].clone()) } else {
+            parts.push("${c.names[i]} ${std.text.join(c.sources[i], " ")}")
+        }
+    }
+    std.text.join(parts, "; ")
+}
+
+/// `<meta http-equiv="content-security-policy" content="...">` for static output (no server headers).
+/// `frame-ancestors`, `report-uri` and `sandbox` are ignored by browsers in meta tags and are dropped here.
+pub fn Csp.meta_tag(c: Csp) -> str {
+    let parts: Vec<str> = []
+    for i in 0..c.names.len() {
+        let n = c.names[i]
+        if n == "frame-ancestors" || n == "report-uri" || n == "sandbox" { continue }
+        if c.sources[i].is_empty() { parts.push(n.clone()) } else { parts.push("${n} ${std.text.join(c.sources[i], " ")}") }
+    }
+    let v = std.text.join(parts, "; ")
+    let esc = v.replace("&", "&amp;").replace("\"", "&quot;")
+    "<meta http-equiv=\"content-security-policy\" content=\"${esc}\">"
+}
+
+/// Options for `security_headers`.
+pub struct HeaderOptions {
+    /// `max-age` in seconds for Strict-Transport-Security; 0 omits the header (use on http dev servers).
+    pub hsts_max_age: u64 = 31536000
+    pub hsts_subdomains: bool = true
+    pub hsts_preload: bool = false
+    /// `DENY` or `SAMEORIGIN`; empty omits X-Frame-Options.
+    pub frame_options: str = "SAMEORIGIN"
+    pub referrer_policy: str = "strict-origin-when-cross-origin"
+    pub permissions_policy: str = "camera=(), microphone=(), geolocation=(), interest-cohort=()"
+    pub coop: str = "same-origin"
+    pub corp: str = "same-origin"
+    pub csp: Option<Csp> = .None
+}
+
+/// The header preset (name, value) core should add to every HTML response.
+pub fn security_headers(o: HeaderOptions) -> Vec<(str, str)> {
+    let h: Vec<(str, str)> = []
+    h.push(("X-Content-Type-Options", "nosniff"))
+    if !o.frame_options.is_empty() { h.push(("X-Frame-Options", o.frame_options.clone())) }
+    if !o.referrer_policy.is_empty() { h.push(("Referrer-Policy", o.referrer_policy.clone())) }
+    if !o.permissions_policy.is_empty() { h.push(("Permissions-Policy", o.permissions_policy.clone())) }
+    if !o.coop.is_empty() { h.push(("Cross-Origin-Opener-Policy", o.coop.clone())) }
+    if !o.corp.is_empty() { h.push(("Cross-Origin-Resource-Policy", o.corp.clone())) }
+    if o.hsts_max_age > 0 {
+        let v = "max-age=${o.hsts_max_age}"
+        if o.hsts_subdomains { v.push("; includeSubDomains") }
+        if o.hsts_preload { v.push("; preload") }
+        h.push(("Strict-Transport-Security", v))
+    }
+    if o.csp is .Some(c) { h.push(("Content-Security-Policy", c.header_value())) }
+    h
+}
+
+// ---------------------------------------------------------------- ETag
+
+/// Strong ETag `"<n hex of blake3>"` for a body.
+pub fn etag(body: [u8]) -> str { "\"${bloodstro.extras.util.blake3_hex(body, 20)}\"" }
+
+/// Weak ETag `W/"..."` (use when the body is re-encoded per request).
+pub fn etag_weak(body: [u8]) -> str { "W/${etag(body)}" }
+
+fn strip_weak(s: str) -> str {
+    let t = s.trim()
+    if t.starts_with("W/") { t[2..t.len()].trim() } else { t }
+}
+
+/// True when the `If-None-Match` header value matches `tag` (weak comparison, `*`, comma lists), so the
+/// server can answer 304.
+pub fn if_none_match(header: str, tag: str) -> bool {
+    let want = strip_weak(tag)
+    // Entity tags may not contain commas in practice; split on ',' and compare trimmed values.
+    let parts = header.split(",")
+    for p in parts {
+        let t = p.trim()
+        if t == "*" { return true }
+        if !t.is_empty() && strip_weak(t) == want { return true }
+    }
+    false
+}
+
+/// `Cache-Control` value for a path: fingerprinted assets (`/_bs/`) are immutable for a year, everything
+/// else revalidates.
+pub fn cache_control(path: str) -> str {
+    if path.starts_with("/_bs/") { "public, max-age=31536000, immutable" } else { "public, max-age=0, must-revalidate" }
+}

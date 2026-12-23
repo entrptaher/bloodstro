@@ -1,0 +1,73 @@
+namespace bloodstro.extras.security
+
+test "hash sources match openssl" {
+    assert hash_source("console.log(\"hi\")", .Sha256) == "'sha256-TMFma7PHrBUjZEUKY/MwBLuX3/HrQe2+A1FmjMS7ppA='"
+    assert hash_source("console.log(\"hi\")", .Sha384) == "'sha384-UkC5dS3w3Z72fdoNJ9vvtcZFfbBrbv1yKcHycarj74QlKDwW586JnpOlEAXBJ77t'"
+    assert hash_source("a{color:red}", .Sha256) == "'sha256-6hWWMOcF+mJesSJGYhmK2lkIIEw9Xc5XKGLPVzh8yxs='"
+}
+
+test "csp build, dedupe, none" {
+    let c = Csp.strict()
+    c.add("script-src", "'self'")
+    c.add("script-src", "'self'")
+    c.add("img-src", "'none'")
+    c.add("img-src", "data:")
+    assert c.header_value() == "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'; script-src 'self'; img-src data:"
+}
+
+test "hash inline scripts and styles from html" {
+    let c = Csp.new()
+    let html = "<html><head><style>a{color:red}</style><script src=\"/x.js\"></script><script type=\"application/ld+json\">{}</script><script>console.log(\"hi\")</script></head></html>"
+    assert c.hash_inline(html) == 2
+    assert c.header_value() == "script-src 'self' 'sha256-TMFma7PHrBUjZEUKY/MwBLuX3/HrQe2+A1FmjMS7ppA='; style-src 'self' 'sha256-6hWWMOcF+mJesSJGYhmK2lkIIEw9Xc5XKGLPVzh8yxs='"
+}
+
+test "meta tag drops frame-ancestors and escapes" {
+    let c = Csp.strict()
+    let m = c.meta_tag()
+    assert m.starts_with("<meta http-equiv=\"content-security-policy\" content=\"default-src 'self'; object-src 'none'")
+    assert !m.contains("frame-ancestors")
+}
+
+test "nonce" {
+    let c = Csp.new()
+    c.script_nonce("abc123")
+    assert c.header_value() == "script-src 'self' 'nonce-abc123'"
+}
+
+test "security header preset" {
+    let h = security_headers(HeaderOptions {})
+    let found: u64 = 0
+    for kv in h {
+        if kv.0 == "Strict-Transport-Security" { assert kv.1 == "max-age=31536000; includeSubDomains"; found += 1 }
+        if kv.0 == "X-Content-Type-Options" { assert kv.1 == "nosniff"; found += 1 }
+    }
+    assert found == 2
+    let dev = security_headers(HeaderOptions { hsts_max_age: 0, csp: .Some(Csp.strict()) })
+    let hs = false
+    let cs = false
+    for kv in dev {
+        if kv.0 == "Strict-Transport-Security" { hs = true }
+        if kv.0 == "Content-Security-Policy" { cs = true }
+    }
+    assert !hs && cs
+}
+
+test "etag strong weak and if-none-match" {
+    let b = std.bytes.of_str("hello world")
+    let t = etag(b)
+    assert t.len() == 22
+    assert t == etag(b)
+    assert t != etag(std.bytes.of_str("hello worle"))
+    assert etag_weak(b) == "W/${t}"
+    assert if_none_match(t, t)
+    assert if_none_match("\"zzz\", W/${t}", t)
+    assert if_none_match("*", t)
+    assert !if_none_match("\"zzz\"", t)
+    assert !if_none_match("", t)
+}
+
+test "cache control" {
+    assert cache_control("/_bs/abc.js") == "public, max-age=31536000, immutable"
+    assert cache_control("/index.html") == "public, max-age=0, must-revalidate"
+}
