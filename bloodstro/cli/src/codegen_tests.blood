@@ -13,3 +13,14 @@ test "js closures with parentheses map like brace closures" {
     let c = compile_ok("---\nlet xs: Vec<str> = []\n---\n<ul>{xs.map { x => <li>{x}</li> }}</ul>")
     assert c.contains("for x in (xs) {")
 }
+
+test "prop expressions that name places are cloned" {
+    assert auto_clone("p.data.tags") == "p.data.tags.clone()"
+    assert auto_clone(" title ") == "title.clone()"
+    assert auto_clone("xs[0].name") == "xs[0].name.clone()"
+    assert auto_clone("p.id.clone()") == "p.id.clone()"
+    assert auto_clone("count + 1") == "count + 1"
+    assert auto_clone("fmt(p.id)") == "fmt(p.id)"
+    assert auto_clone("42") == "42"
+    assert auto_clone("true") == "true"
+}

@@ -1,0 +1,5 @@
+---
+struct Props { id: str, tags: Vec<str>, n: u64 }
+let { id, tags, n } = props
+---
+<p class="tags" data-id={id}>{n}:{tags.map { t => <i>{t}</i> }}</p>

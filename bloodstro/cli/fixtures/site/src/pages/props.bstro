@@ -1,0 +1,7 @@
+---
+import Layout from "../layouts/Base.bstro"
+import Tags from "../components/Tags.bstro"
+pub struct Post { id: str, tags: Vec<str>, n: u64 }
+let posts: Vec<Post> = [Post { id: "p1", tags: ["x", "y"], n: 1 }, Post { id: "p2", tags: ["z"], n: 2 }]
+---
+<Layout title="Props">{posts.map { p => <Tags id={p.id} tags={p.tags} n={p.n} /> }}</Layout>

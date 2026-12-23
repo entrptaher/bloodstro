@@ -84,6 +84,11 @@ has "mdx html block closes" "$J" '</ul>'
 has "mdx inline html" "$J" '<div id="raw"><span>inline html</span></div>'
 has "mdx js closure x =>" "$J" '<b>alpha</b><b>beta</b>'
 lacks "mdx html not escaped" "$J" '&lt;ul'
+# props that borrow need no .clone() (#5)
+PR=$(body /props)
+has "borrowed prop auto-clone 1" "$PR" 'data-id="p1"'
+has "borrowed prop auto-clone 1b" "$PR" '1:<i>x</i><i>y</i></p>'
+has "borrowed prop auto-clone 2" "$PR" '2:<i>z</i></p>'
 # pagination
 has "paginate page 1" "$(body /list)" '<h1>Page 1 of 3</h1><ul><li>a</li><li>b</li><li>c</li></ul><a href="/list/page/2">next</a>'
 has "paginate page 3" "$(body /list/page/3)" '<h1>Page 3 of 3</h1><ul><li>g</li></ul><a href="/list/page/2">prev</a>'

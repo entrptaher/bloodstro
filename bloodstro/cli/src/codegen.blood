@@ -670,7 +670,7 @@ fn gen_component(mut g: Gen, n: Node) fails { CompileError } {
             continue
         }
         if a.name.contains(":") { fail gerr(g, a.pos, "directive `${a.name}` is not supported on components") }
-        let value: str = if a.kind == A_STATIC { blood_str(a.value) } else if a.kind == A_BOOL { "true" } else { a.value.clone() }
+        let value: str = if a.kind == A_STATIC { blood_str(a.value) } else if a.kind == A_BOOL { "true" } else { auto_clone(a.value) }
         if !first { fields.push_str(", ") }
         first = false
         fields.push_str("${field_name(a.name)}: $value")
@@ -741,6 +741,22 @@ fn gen_expr(mut g: Gen, n: Node) fails { CompileError } {
 fn fully_wrapped(t: str, open: u8, close: u8) -> bool {
     if t.len() < 2 || t.byte(0) != open || t.byte(t.len() - 1) != close { return false }
     close_of(t, 0) == t.len() - 1
+}
+
+/// A prop expression that names a place (`x`, `p.data.tags`, `xs[0]`) is cloned, so passing a field of a
+/// borrowed closure parameter or reusing a local afterwards needs no `.clone()` from the author.
+/// Calls, literals and arithmetic are values already and stay as written.
+pub fn auto_clone(expr: str) -> str {
+    let t = expr.trim()
+    if t.is_empty() || t == "true" || t == "false" || t == "none" { return t }
+    let c0 = t.byte(0)
+    if !(is_alpha(c0) || c0 == '_') { return t }
+    for i in 0..t.len() {
+        let c = t.byte(i)
+        if !(is_ident_char(c) || c == '.' || c == '[' || c == ']') { return t }
+    }
+    if t.ends_with(".clone") { return t }
+    "$t.clone()"
 }
 
 /// Binder of a JS-style closure: `(item)` and `item` give `item`; `(a, b)` stays a tuple pattern.
