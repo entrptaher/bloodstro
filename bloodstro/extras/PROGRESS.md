@@ -15,5 +15,5 @@ Lint: `bash scripts/standalone.sh lint extras` (warnings are intentional `catch 
 | precompress_dir | done | compress_tests "precompress_dir…" |
 | image optimizer (`src/img.blood`) | done (no AVIF, lossless webp only) | `…test extras/src/img_tests.blood`; `-k measure --show-output` for numbers |
 | Code wrapper | done | `…test extras/src/code_tests.blood` |
-| client router JS | done | `test/browser/run.sh` (13 router scenarios, size gate < 3072 B gzip) |
-| prefetch JS | done | `test/browser/run.sh` (8 prefetch scenarios incl. Save-Data) |
+| client router JS | done | `test/browser/run.sh` (14 router scenarios, size gate < 3072 B gzip) |
+| prefetch JS | done | `test/browser/run.sh` (7 prefetch scenarios incl. Save-Data) |
