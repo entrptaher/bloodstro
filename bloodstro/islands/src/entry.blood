@@ -1,0 +1,27 @@
+namespace bloodstro.islands
+
+/// Source of `exports.blood` for an island's wasm entry package: the five `bs_*` exports the loader
+/// calls, each wrapping `bsclient.mount/dispatch/update_props/unmount` for island type `ty`
+/// (a qualified name such as `counter.Counter` that implements `bsclient.Island`). `entry_ns` is the
+/// namespace of the generated file. The cli writes this next to `entry_package` output and runs
+/// `blood build <dir> --target wasm32-unknown-unknown --emit cdylib --opt z`.
+pub fn entry_exports(entry_ns: str, ty: str) -> str {
+    let b = std.bytes.Bytes.new()
+    b.push_str("namespace ${entry_ns}\n\n")
+    b.push_str("@export(\"bs_abi\")\npub fn abi() -> u32 { bsclient.ABI_VERSION }\n\n")
+    b.push_str("@export(\"bs_mount\")\npub fn mount(props: [u8], mode: u32) -> u64 {\n")
+    b.push_str("    provide { bsclient.Sys } { bsclient.mount<${ty}>(bsclient.text(props), mode) }\n}\n\n")
+    b.push_str("@export(\"bs_event\")\npub fn event(h: u64, token: u32, payload: [u8]) {\n")
+    b.push_str("    provide { bsclient.Sys } { bsclient.dispatch<${ty}>(h, token, bsclient.text(payload)) }\n}\n\n")
+    b.push_str("@export(\"bs_props\")\npub fn props(h: u64, p: [u8]) {\n")
+    b.push_str("    provide { bsclient.Sys } { bsclient.update_props<${ty}>(h, bsclient.text(p)) }\n}\n\n")
+    b.push_str("@export(\"bs_unmount\")\npub fn unmount(h: u64) { bsclient.unmount<${ty}>(h) }\n")
+    b.to_str() ?? ""
+}
+
+/// Source of the wasm entry package's `package.blood`: depends on the client runtime and on the
+/// package `island_pkg` that holds the island, declares the `bs_*` symbols and allows the wasm
+/// linker to leave the `env.bs_flush` import undefined.
+pub fn entry_package(name: str, island_pkg: str) -> str {
+    "Package {\n    name: \"${name}\"\n    version: \"0.1.0\"\n    deps: [\n        Dep { name: \"bloodstro.islands.client\", allow_ffi: true }\n        Dep { name: \"${island_pkg}\" }\n    ]\n    ffi: Ffi { symbols: [\"bs_*\"], common: Link { ld_flags: [\"--allow-undefined\"] } }\n}\n"
+}

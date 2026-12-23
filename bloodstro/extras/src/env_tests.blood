@@ -1,0 +1,79 @@
+namespace bloodstro.extras.env
+
+test "dotenv parsing" {
+    let t = "# c\nA=1\nexport B = two words # tail\nC=\"x\\ny\"\nD='$$A lit'\nE=$${A}-$$B\nA=9\n\n bad key=1\n"
+    let v = parse_dotenv(t, [("Z", "zed")])
+    assert lookup_pair("A", v, []) == "9"
+    assert lookup_pair("B", v, []) == "two words"
+    assert lookup_pair("C", v, []) == "x\ny"
+    assert lookup_pair("D", v, []) == "$$A lit"
+    assert lookup_pair("E", v, []) == "1-two words"
+    assert v.len() == 5
+}
+
+test "validation names the key" {
+    let fields: Vec<Field> = [
+        Field { name: "PORT", kind: .Int, min: .Some(1.0), max: .Some(65535.0), default: .Some("3000") },
+        Field.str("API_URL"),
+        Field { name: "DEBUG", kind: .Bool, optional: true },
+        Field { name: "MODE", kind: .Enum, values: ["dev", "prod"] },
+        Field { name: "SECRET", access: "secret", min_length: .Some(8) },
+        Field { name: "SITE_NAME", context: "client", default: .Some("Field \"Notes\"") },
+        Field { name: "RATIO", kind: .Num, optional: true },
+    ]
+    let in1: Vec<(str, str)> = [("API_URL", "https://x"), ("MODE", "dev"), ("SECRET", "12345678"), ("RATIO", "0.5"), ("DEBUG", "true")]
+    let ok = validate(fields, in1)
+    assert ok.1.len() == 0
+    assert ok.0.get_int("PORT") == .Some(3000)
+    assert ok.0.get_bool("DEBUG") == .Some(true)
+    assert ok.0.get_num("RATIO") == .Some(0.5)
+    assert ok.0.get_str("MODE") == .Some("dev")
+    assert ok.0.client_module() == "export const SITE_NAME = \"Field \\\"Notes\\\"\";\n"
+    assert ok.0.secret_names().len() == 1
+
+    let in2: Vec<(str, str)> = [("PORT", "99999"), ("MODE", "stage"), ("SECRET", "short"), ("RATIO", "abc"), ("DEBUG", "yes")]
+    let bad = validate(fields, in2)
+    let msgs = format_errors(bad.1)
+    assert msgs.contains("env `PORT`: must be <= 65535")
+    assert msgs.contains("env `API_URL`: is required but missing")
+    assert msgs.contains("env `MODE`: expected one of [dev, prod], got `stage`")
+    assert msgs.contains("env `SECRET`: must be at least 8 characters")
+    assert msgs.contains("env `RATIO`: expected a number, got `abc`")
+    assert msgs.contains("env `DEBUG`: expected `true` or `false`")
+    assert bad.1.len() == 6
+}
+
+test "schema errors" {
+    let e = check_schema([
+        Field { name: "A", context: "client", access: "secret" },
+        Field { name: "A" },
+        Field { name: "9x" },
+        Field { name: "B", kind: .Int, default: .Some("nope") },
+        Field { name: "C", kind: .Enum },
+    ])
+    let m = format_errors(e)
+    assert m.contains("env `A`: a secret cannot have context \"client\"")
+    assert m.contains("env `A`: defined twice")
+    assert m.contains("env `9x`: name must match")
+    assert m.contains("env `B`: invalid default")
+    assert m.contains("env `C`: enum field needs")
+}
+
+test "files layered and process env wins" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsenv")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let d = t.path()
+        std.sys.Fs.write(std.path.join(d, ".env"), std.bytes.of_str("A=1\nB=base\nPATH_KEY=file\n"))?
+        std.sys.Fs.write(std.path.join(d, ".env.production"), std.bytes.of_str("B=prod\n"))?
+        std.sys.Fs.write(std.path.join(d, ".env.local"), std.bytes.of_str("A=local\n"))?
+        let v = load_files(d, "production")
+        assert lookup_pair("A", v, []) == "local"
+        assert lookup_pair("B", v, []) == "prod"
+        let v2 = load_files(d, "development")
+        assert lookup_pair("B", v2, []) == "base"
+        let r = load([Field.str("A"), Field { name: "HOME", optional: true }], d, "production")
+        assert r.0.get_str("A") == .Some("local")
+        assert r.0.get_str("HOME").is_some()
+    }
+}

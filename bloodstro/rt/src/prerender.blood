@@ -1,0 +1,124 @@
+namespace bloodstro.rt
+
+/// A route that could not be prerendered.
+pub struct PrerenderError {
+    pub path: str
+    pub status: u16
+    pub message: str
+}
+
+/// Relative output file for URL path `p` (query-less, base already removed):
+/// `/` is `index.html`, `/about` and `/about/` are `about/index.html`, `/404` is `404.html`,
+/// paths with an extension (`/rss.xml`) keep their name.
+pub fn out_file(p: str) -> str {
+    let t = if p.starts_with("/") { p[1..p.len()].clone() } else { p.clone() }
+    if t.is_empty() { return "index.html" }
+    let t2: str = if t.ends_with("/") { t[0..t.len() - 1].clone() } else { t }
+    if t2 == "404" { return "404.html" }
+    if ext_of(t2) != "" { return t2 }
+    "$t2/index.html"
+}
+
+/// The page Astro writes for a redirect in static builds: a meta refresh with a canonical link.
+pub fn meta_refresh_html(from: str, to: str) -> str {
+    let b = http.HtmlBuf.new()
+    b.raw("<!doctype html><title>Redirecting to: ")
+    b.text(to)
+    b.raw("</title><meta http-equiv=\"refresh\" content=\"0;url=")
+    b.text(to)
+    b.raw("\"><meta name=\"robots\" content=\"noindex\"><link rel=\"canonical\" href=\"")
+    b.text(to)
+    b.raw("\"><body><a href=\"")
+    b.text(to)
+    b.raw("\">Redirecting from <code>")
+    b.text(from)
+    b.raw("</code> to <code>")
+    b.text(to)
+    b.raw("</code></a></body>")
+    b.finish().into_str()
+}
+
+/// Request paths for a route pattern with parameters filled from `paths`.
+pub fn expand_paths(pattern: str, paths: Vec<StaticPath>) -> Vec<str> {
+    let out: Vec<str> = []
+    for sp in paths { out.push(fill_pattern(pattern, sp.params)) }
+    out
+}
+
+/// True when the pattern has no parameters.
+pub fn is_static_pattern(pattern: str) -> bool {
+    !pattern.contains("[")
+}
+
+fn body_bytes(r: http.Response) -> Vec<u8> {
+    match r.body {
+        .Text(t) => std.bytes.of_str(t),
+        .Bytes(b) => b.clone(),
+        _ => [],
+    }
+}
+
+/// Requests every path from the application and writes the results under `out_dir`. Returns the
+/// number of files written. Fails the build on a non-200 answer (except redirects, written as
+/// meta refresh pages, and `/404`).
+pub fn prerender_all(base: str, out_dir: str, paths: Vec<str>) -> u64 needs { http.App, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, PrerenderError } {
+    let written: u64 = 0
+    for p in paths {
+        let target = join_base(base, p)
+        let r = http.call(.Get, target)
+        let rel_url: str = p.clone()
+        let is_404 = rel_url == "/404" || rel_url == "/404/"
+        if r.status >= 300 && r.status < 400 {
+            let loc = r.header("Location") ?? "/"
+            let html = meta_refresh_html(target, loc)
+            let file = path_join(out_dir, out_file(rel_url))
+            write_file(file, std.bytes.of_str(html))?
+            written += 1
+            std.sys.Stdio.eprintln("  redirect $target -> $loc")
+            continue
+        }
+        if r.status != 200 && !(is_404 && r.status == 404) {
+            fail PrerenderError { path: target, status: r.status, message: "route answered ${r.status} while prerendering" }
+        }
+        let file = path_join(out_dir, out_file(rel_url))
+        let bytes = body_bytes(r)
+        write_file(file, bytes.clone())?
+        written += 1
+        std.sys.Stdio.eprintln("  ${r.status} $target -> ${out_file(rel_url)} (${bytes.len()} bytes)")
+    }
+    written
+}
+
+/// Creates parent directories and writes `bytes` atomically.
+pub fn write_file(path: str, bytes: Vec<u8>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let slash = last_index_of(path, '/')
+    if slash is .Some(i) {
+        if i > 0 { std.sys.Fs.make_dir_all(path[0..i].clone())? }
+    }
+    std.sys.Fs.write_atomic(path, bytes.view_of())?
+}
+
+test "output files for urls" {
+    assert out_file("/") == "index.html"
+    assert out_file("/about") == "about/index.html"
+    assert out_file("/about/") == "about/index.html"
+    assert out_file("/blog/page/2") == "blog/page/2/index.html"
+    assert out_file("/404") == "404.html"
+    assert out_file("/rss.xml") == "rss.xml"
+    assert out_file("/api/posts.json") == "api/posts.json"
+}
+
+test "redirect pages escape and point at the target" {
+    let h = meta_refresh_html("/old", "/new?a=1&b=\"x\"")
+    assert h.contains("content=\"0;url=/new?a=1&amp;b=&quot;x&quot;\"")
+    assert h.contains("<link rel=\"canonical\"")
+}
+
+test "static paths expand" {
+    let p = expand_paths("/blog/[slug]", [StaticPath.of("slug", "a"), StaticPath.of("slug", "b")])
+    assert p.len() == 2
+    assert p[0] == "/blog/a"
+    assert p[1] == "/blog/b"
+    assert is_static_pattern("/about")
+    assert !is_static_pattern("/a/[x]")
+}

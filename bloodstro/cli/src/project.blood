@@ -1,0 +1,163 @@
+namespace bloodstro.cli
+
+/// Build-time settings read from `bloodstro.config.blood`.
+pub struct Cfg {
+    pub server: bool = false
+    pub base: str = ""
+    pub has_config: bool = false
+    pub inline_limit: u64 = 4096
+}
+
+/// The text after `key:` on its line (first match), trimmed.
+fn field_value(text: str, key: str) -> str {
+    let i: u64 = 0
+    while i < text.len() {
+        let at = index_from(text, key, i)
+        if at >= text.len() { return "" }
+        let before_ok = at == 0 || !is_ident_char(text.byte(at - 1))
+        let k = at + key.len()
+        let j = k
+        while j < text.len() && (text.byte(j) == ' ') { j += 1 }
+        if before_ok && j < text.len() && text.byte(j) == ':' {
+            let e = index_from(text, "\n", j)
+            let rest = sub(text, j + 1, e).trim()
+            let c = index_from(rest, ",", 0)
+            // cut a trailing comma but keep commas inside strings
+            if rest.starts_with("\"") {
+                let q = index_from(rest, "\"", 1)
+                return sub(rest, 0, q + 1)
+            }
+            return sub(rest, 0, c).trim().clone()
+        }
+        i = at + key.len()
+    }
+    ""
+}
+
+pub fn parse_cfg(text: str) -> Cfg {
+    let c = Cfg {}
+    c.has_config = true
+    let out = field_value(text, "output")
+    if out.starts_with(".Server") || out.starts_with("bloodstro.rt.OutputMode.Server") { c.server = true }
+    let base = field_value(text, "base")
+    if base.starts_with("\"") && base.ends_with("\"") && base.len() >= 2 {
+        let b = sub(base, 1, base.len() - 1)
+        c.base = if b == "/" { "" } else { b }
+    }
+    c
+}
+
+/// One entry of `src/pages`.
+pub struct PageFile {
+    pub file: str
+    pub pattern: str
+    /// 0 `.bstro`, 1 `.md`, 2 `.mdx`, 3 endpoint (`.blood`)
+    pub kind: u8
+}
+
+pub const PK_BSTRO: u8 = 0
+pub const PK_MD: u8 = 1
+pub const PK_MDX: u8 = 2
+pub const PK_ENDPOINT: u8 = 3
+
+/// Route pattern for a file path relative to `src/pages` (`blog/[slug].bstro` gives `/blog/[slug]`).
+pub fn route_pattern(rel: str) -> str {
+    let stem: str = if rel.ends_with(".bstro") {
+        sub(rel, 0, rel.len() - 6)
+    } else if rel.ends_with(".mdx") {
+        sub(rel, 0, rel.len() - 4)
+    } else if rel.ends_with(".md") {
+        sub(rel, 0, rel.len() - 3)
+    } else if rel.ends_with(".blood") {
+        sub(rel, 0, rel.len() - 6)
+    } else { rel.clone() }
+    let segs = stem.split("/")
+    let out = std.bytes.Bytes.new()
+    for i in 0..segs.len() {
+        let s = segs[i]
+        if s == "index" && i + 1 == segs.len() { continue }
+        out.push_byte('/')
+        out.push_str(s)
+    }
+    let r = out.to_str() ?? "/"
+    if r.is_empty() { "/" } else { r }
+}
+
+pub fn page_kind(rel: str) -> Option<u8> {
+    if rel.ends_with(".bstro") { return .Some(PK_BSTRO) }
+    if rel.ends_with(".mdx") { return .Some(PK_MDX) }
+    if rel.ends_with(".md") { return .Some(PK_MD) }
+    if rel.ends_with(".blood") { return .Some(PK_ENDPOINT) }
+    .None
+}
+
+/// True when any path segment starts with `_` (Astro convention for non-route files).
+pub fn is_private_path(rel: str) -> bool {
+    for s in rel.split("/") {
+        if s.starts_with("_") { return true }
+    }
+    false
+}
+
+/// Recursively lists regular files under `root`; relative, sorted.
+pub fn list_files(root: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<str> = []
+    list_into(root, "", mut out)?
+    out.sort()
+    out
+}
+
+fn list_into(root: str, rel: str, mut out: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dir = if rel.is_empty() { root.clone() } else { std.path.join(root, rel) }
+    let entries = std.sys.Fs.list(dir)?
+    for e in entries {
+        if e.name.starts_with(".") { continue }
+        let r = if rel.is_empty() { e.name.clone() } else { "$rel/${e.name}" }
+        match e.kind {
+            .File => out.push(r),
+            .Dir => list_into(root, r, mut out)?,
+            _ => {},
+        }
+    }
+}
+
+/// Writes `text` to `path` unless the file already holds exactly that, so unchanged files keep
+/// their modification time and the incremental build sees no change.
+pub fn write_if_changed(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if std.sys.Fs.exists(path)? {
+        let old = try { std.sys.Fs.read_text(path)? } catch { std.Malformed { .. } => "\u{0}", _ => ? }
+        if old == text { return }
+    }
+    ensure_parent(path)?
+    std.sys.write_text(path, text)?
+}
+
+pub fn write_bytes_if_changed(path: str, bytes: Vec<u8>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if std.sys.Fs.exists(path)? {
+        let old = std.sys.Fs.read(path)?
+        if old == bytes { return }
+    }
+    ensure_parent(path)?
+    std.sys.Fs.write(path, bytes)?
+}
+
+pub fn ensure_parent(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let p = std.path.parent(path) ?? ""
+    if !p.is_empty() { std.sys.Fs.make_dir_all(p)? }
+}
+
+/// Namespace declared by a Blood file, if any.
+pub fn declared_namespace(text: str) -> Option<str> {
+    for l in text.split("\n") {
+        let t = l.trim()
+        if t.starts_with("namespace ") {
+            return .Some(sub(t, 10, t.len()).trim().clone())
+        }
+        if !t.is_empty() && !t.starts_with("//") { return .None }
+    }
+    .None
+}
+
+pub fn has_fn(text: str, name: str) -> bool {
+    text.contains("fn $name(") || text.contains("fn $name (")
+}

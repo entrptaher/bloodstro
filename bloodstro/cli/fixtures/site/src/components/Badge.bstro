@@ -1,0 +1,5 @@
+---
+struct Props { label: str = "" }
+let { label } = props
+---
+<span class="badge">{label}</span>

@@ -1,0 +1,57 @@
+namespace bloodstro.islands
+
+/// When the browser starts an island. `Media` carries the CSS media query.
+pub enum Directive {
+    Load
+    Idle
+    Visible
+    Only
+    Media { query: str }
+}
+
+/// Parses `client:load`, `client:idle`, `client:visible`, `client:only` and
+/// `client:media=(query)` (the `client:` prefix and the quotes around the query are optional;
+/// `media:(query)` also works). Returns `.None` for anything else.
+pub fn parse_directive(s: str) -> Option<Directive> {
+    let d: view str = s.trim()
+    let name: view str = if d.starts_with("client:") { d[7..] } else { d }
+    if name == "load" { return .Some(Directive.Load) }
+    if name == "idle" { return .Some(Directive.Idle) }
+    if name == "visible" { return .Some(Directive.Visible) }
+    if name == "only" { return .Some(Directive.Only) }
+    if name.starts_with("media") {
+        let rest = name[5..].trim()
+        if rest.len() < 2 { return .None }
+        let sep: u8 = rest.byte(0)
+        if sep != '=' && sep != ':' { return .None }
+        let q = unquote(rest[1..].trim())
+        if q.is_empty() { return .None }
+        return .Some(Directive.Media { query: q.to_owned() })
+    }
+    .None
+}
+
+/// Whether `s` names a directive `parse_directive` accepts (for compile-time checks in the cli).
+pub fn is_valid_directive(s: str) -> bool {
+    parse_directive(s) is .Some(_)
+}
+
+/// The `client` attribute value the loader switches on.
+pub fn Directive.keyword(d: Directive) -> str {
+    match d {
+        .Load => "load",
+        .Idle => "idle",
+        .Visible => "visible",
+        .Only => "only",
+        .Media { .. } => "media",
+    }
+}
+
+priv fn unquote(s: str) -> view str {
+    if s.len() >= 2 {
+        let a: u8 = s.byte(0)
+        let b: u8 = s.byte(s.len() - 1)
+        if (a == '"' && b == '"') || (a == '\'' && b == '\'') { return s[1..s.len() - 1] }
+    }
+    s
+}

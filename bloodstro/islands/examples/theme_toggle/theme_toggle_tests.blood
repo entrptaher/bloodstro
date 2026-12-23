@@ -1,0 +1,73 @@
+namespace theme_toggle
+
+priv fn ssr(label: str) -> bsclient.MemDoc {
+    let d = bsclient.MemDoc.new()
+    let btn = d.add(0, "button", "btn", "")
+    d.add(btn, "span", "label", label)
+    d
+}
+
+priv fn label(p: bsclient.Page<ThemeToggle>) -> str { p.doc.text_of(p.doc.find("label")) }
+priv fn html_theme(p: bsclient.Page<ThemeToggle>) -> str { p.doc.attr(1, "data-theme") ?? "" }
+
+test "no saved theme and no dark preference keeps the default" {
+    let page = bsclient.Page.mount<ThemeToggle>(ssr("light"), "{}", false)
+    assert page.doc.created == 0
+    assert html_theme(page) == "light"
+    assert !page.doc.has_class(1, "dark")
+    assert label(page) == "light"
+}
+
+test "prefers-color-scheme dark applies when nothing is saved" {
+    let d = ssr("light")
+    d.matching.push("(prefers-color-scheme: dark)")
+    let page = bsclient.Page.mount<ThemeToggle>(d, "{}", false)
+    assert html_theme(page) == "dark"
+    assert page.doc.has_class(1, "dark")
+    assert label(page) == "dark"
+    assert page.doc.attr(page.doc.find("btn"), "aria-pressed") is .Some("true")
+}
+
+test "a saved theme wins over the media query" {
+    let d = ssr("light")
+    d.matching.push("(prefers-color-scheme: dark)")
+    d.storage.push(("theme", "light"))
+    let page = bsclient.Page.mount<ThemeToggle>(d, "{}", false)
+    assert html_theme(page) == "light"
+}
+
+test "click toggles, persists and updates only the label and html" {
+    let page = bsclient.Page.mount<ThemeToggle>(ssr("light"), "{\"key\":\"t2\"}", false)
+    assert page.fire_named("btn", "click", "")
+    assert html_theme(page) == "dark"
+    assert page.doc.has_class(1, "dark")
+    assert page.doc.stored("t2") is .Some("dark")
+    assert page.doc.stored("theme") is .None
+    assert label(page) == "dark"
+    assert page.fire_named("btn", "click", "")
+    assert page.doc.stored("t2") is .Some("light")
+    assert !page.doc.has_class(1, "dark")
+    assert page.doc.attr(page.doc.find("btn"), "aria-pressed") is .Some("false")
+}
+
+test "a click on the inner span reaches the button listener" {
+    let page = bsclient.Page.mount<ThemeToggle>(ssr("light"), "{}", false)
+    assert page.fire(page.doc.find("label"), "click", "")
+    assert html_theme(page) == "dark"
+}
+
+test "garbage in storage is treated as light" {
+    let d = ssr("light")
+    d.storage.push(("theme", "<script>"))
+    let page = bsclient.Page.mount<ThemeToggle>(d, "{}", false)
+    assert html_theme(page) == "light"
+}
+
+test "client:only creates the button and span" {
+    let page = bsclient.Page.mount<ThemeToggle>(bsclient.MemDoc.new(), "{\"default\":\"dark\"}", true)
+    let btn = page.doc.children(0)[0]
+    assert page.doc.text_of(btn) == "Theme: dark"
+    assert page.doc.attr(btn, "type") is .Some("button")
+    page.fire(btn, "click", "")
+    assert html_theme(page) == "light"
+}

@@ -1,0 +1,188 @@
+# bloodstro.content
+
+Markdown, frontmatter, content collections, MDX conversion, RSS and sitemap for Bloodstro.
+Package `bloodstro.content`, namespace `bloodstro.content`. Deps: `md`, `yaml`, `syntax` (all pure
+Blood, no capabilities). Test dep: `xml`. Collections need `std.sys.Fs`.
+
+Run the tests (55+ tests): `scripts/standalone.sh test` (copies the package to `/tmp/bs-content-ws`
+so it works without the sibling workspace members), or `blood test` from the workspace.
+
+## API
+
+Markdown (`markdown.blood`)
+- `render_markdown(src, MarkdownOptions) -> Rendered { html, headings, words, reading_minutes, excerpt }`
+- `markdown_to_html(src) -> str`
+- `MarkdownOptions { smartypants, highlight, heading_ids, footnotes, external_links, allow_html }`
+  (defaults: true, true, true, true, **false**, **false**)
+- `render_markdown_shared(src, opts, mut Slugger)`: unique heading ids across several calls
+- `Heading { depth, slug, text }` (same shape as Astro's `headings`), `heading_slug(text)`, `Slugger`
+- `make_excerpt(inner_html)`
+
+Highlighting (`highlight.blood`)
+- `highlight_block(code, lang) -> str`, `highlight_into(mut Bytes, code, lang)`, `highlight_css() -> str`,
+  `is_known_language(name)`, `tone_class(Tone)`
+
+Frontmatter (`frontmatter.blood`)
+- `split_frontmatter(path, src) -> Split { yaml, body, body_line, has_frontmatter }`
+- `yaml_to_json(path, yaml_text, first_line) -> str`
+- `decode_frontmatter<T>(path, json)`, `decode_frontmatter_at<T>(path, json, yaml, first_line)`,
+  `parse_document<T>(path, src) -> (T, Split)`, `frontmatter_info(json)`
+- `ContentError { path, field, line, message }` with `.format()`
+
+Collections (`collection.blood`)
+- `collection<T>(dir) -> Vec<Entry<T>>`, `collection_with<T>(dir, mut Loader)`,
+  `get_entry<T>(dir, id, mut Loader) -> Option<Entry<T>>`, `load_entry<T>`,
+  `list_content_files(dir)`, `sort_by_date(mut entries, newest_first)`, `entry_id(rel_path)`
+- `Entry<T> { id, slug, path, data, body_html, bstro, headings, raw, mtime, size, draft, date, words,
+  reading_minutes, excerpt, kind, rendered_fresh }`
+- `Loader { opts, include_drafts, cache }`, `Cache.memory()`, `Cache.on_disk(dir)`, `cache.save()`,
+  `cache.is_fresh(path, mtime, size)`, counters `hits`, `misses`, `discarded`
+- `content_hash(text, salt)`
+
+MDX (`mdx.blood`)
+- `mdx_to_bstro(src) -> str fails { ContentError }`
+- `mdx_compile(path, src, opts) -> MdxResult { bstro, headings, frontmatter_json, layout, words, reading_minutes }`
+
+Feeds (`feeds.blood`)
+- `rss(Site, Vec<RssItem>) -> str fails { ContentError }`, `rss_with_path(site, items, feed_path)`
+- `sitemap(Site, Vec<SitemapUrl>) -> str fails { ContentError }`
+- `iso_to_rfc822(iso)`, `iso_to_epoch(iso)`, `absolute_url(site_url, link)`, `encode_url`, `cdata`
+
+All of these `fails { ContentError }` helpers are intended to be called with `?` from generated code.
+
+## Markdown behavior
+
+`pkg/md` (GFM flavor) parses and renders; `markdown.blood` then makes one pass over the HTML.
+Output was compared byte for byte with Astro 7.5.3's own processor (satteri) on the 12 demo
+posts and on stress documents (nested lists, quotes, apostrophes, tables, footnotes, reference
+links, entities): `scripts/parity.sh` reports SAME for all, with code blocks and `<img>` masked
+because highlighter markup and image handling differ by design.
+
+| Feature | Notes |
+|---|---|
+| CommonMark + GFM | tables (`style="text-align: x"`), `<del>`, task lists (`contains-task-list`, `task-list-item`), extended autolinks |
+| Heading ids and TOC | GitHub slugger rules (`-1`, `-2` suffixes), `Rendered.headings` |
+| Smartypants | curly quotes, `--` en dash, `---` em dash, `...` ellipsis, elisions (`'tis`, `'90s`). Code is untouched. Same output as Astro's default |
+| Footnotes | `[^id]` / `[^id]: text` rendered like `remark-gfm` (`user-content-fn-*`, backrefs, `section.footnotes`); added to `headings` as `footnote-label`, as Astro does |
+| External links | `external_links: true` adds `target="_blank" rel="noopener noreferrer"` to absolute http(s) links. Off by default (Astro has no such default) |
+| Raw HTML | **Escaped by default.** Astro passes raw HTML through. Set `allow_html: true` to match Astro for trusted content. Dangerous URL schemes (`javascript:`) are refused in both modes by `pkg/md` unless `allow_html` |
+| Void tags | `<br>`, `<hr>`, `<img ...>` (HTML5, like Astro) |
+| Reading time | words / 200 rounded up, at least 1 (words include code) |
+| Excerpt | plain text of the first paragraph, cut at a word boundary near 160 characters |
+
+## Syntax highlighting
+
+Fenced code is lexed at build time with `pkg/syntax` (Blood, Rust, JS/TS/JSX/TSX, Python, Shell,
+JSON, C/C++, SQL, Diff; other languages render as unclassed text). Output mirrors Shiki's shape but
+with CSS classes instead of inline colors:
+
+```html
+<pre class="bs-code" data-language="rust" tabindex="0"><code><span class="line"><span class="tok-keyword">fn</span> <span class="tok-function">main</span>...</span>
+<span class="line">...</span></code></pre>
+```
+
+Classes: `tok-keyword tok-string tok-comment tok-number tok-type tok-function tok-property
+tok-parameter tok-variable tok-constant tok-operator tok-punctuation tok-addition tok-deletion
+tok-info`. `highlight_css()` returns a ready theme stylesheet: GitHub light by default, dark via
+`prefers-color-scheme` or `[data-theme=dark]`, and every color is a `--bs-*` custom property
+(`--bs-code-bg --bs-code-fg --bs-keyword --bs-string --bs-comment --bs-number --bs-type
+--bs-function --bs-variable --bs-parameter --bs-punct --bs-info`) so a site can retheme without
+touching the markup. Write it into the global stylesheet once.
+
+## Frontmatter
+
+YAML via `pkg/yaml`, converted to JSON and decoded by `@derive(std.Json)` into the user's struct:
+
+```blood
+@derive(std.Json)
+pub struct Post { title: str, pubDate: str, tags: Vec<str> = [], @std.Json(default: true) description: Option<str> }
+let posts: Vec<bloodstro.content.Entry<Post>> = bloodstro.content.collection<Post>("src/content/blog")?
+```
+
+Schema errors name file, field and line, for example
+`content/blog/x.md:1: frontmatter field `title`: required field is missing (expected str)` and
+`p.md:3: frontmatter field `views`: expected u64, found Token.Str`. Invalid YAML reports the file line.
+`std.Json` supplies the schema: field defaults, `Option`, `@std.Json(rename: ..)`.
+
+## Collections
+
+- Files: `.md`, `.mdx`, `.markdown` under the directory, recursive, sorted by path. Names starting
+  with `_` or `.` are skipped (also directories), like the usual Astro glob `**/[^_]*.{md,mdx}`.
+- `id` and `slug`: path without extension, each segment slugged with the heading slugger, trailing
+  `/index` dropped (`guides/Getting Started.md` becomes `guides/getting-started`,
+  `guides/index.md` becomes `guides`). A frontmatter `slug:` replaces both.
+- Drafts (`draft: true`) are dropped unless `loader.include_drafts`.
+- `date` is read from `date`, `pubDate` or `publishDate`; `sort_by_date` sorts ISO strings, ties by id.
+- `get_entry` tries `id.md`, `id.mdx`, `id/index.md`, `id/index.mdx`, then scans for a `slug`.
+- `Entry.mtime` (ns since epoch) and `Entry.size` come from `stat`.
+
+### Incremental builds and the cache
+
+Every file is read, then the body is hashed (two seeded xxh64 passes, 128 bits) together with the
+render options. A record with the same hash supplies `body_html`, `headings`, `words`, `excerpt` and
+the converted `.bstro`, so nothing is re-rendered (`Entry.rendered_fresh == false`,
+`cache.hits += 1`). Changing any render option invalidates everything. `Cache.on_disk(dir)` loads
+`dir/content-cache.json` and `cache.save()` writes it; a corrupt or old-version file is discarded
+(`cache.discarded`). `cache.is_fresh(path, mtime, size)` lets a build tool skip whole pages whose
+source did not change without reading them. Frontmatter is always re-parsed and re-validated
+(cheap, and the schema may have changed).
+
+## MDX to .bstro
+
+`mdx_to_bstro(src)` returns `.bstro` source:
+
+- `import X from '../x.astro'` lines move to the `.bstro` frontmatter block (quotes normalized,
+  `.astro` becomes `.bstro`). `export const a = 1` lines become `let a = 1` (the expression must
+  be Blood).
+- The frontmatter block gets `let frontmatter_json: str = r#"{...}"#` and one `let fm_<key>` per
+  scalar key (`fm_title: str`, `fm_views: i64`, `fm_draft: bool`).
+- A `layout: ../layouts/Post.astro` key adds `import MdLayout from "../layouts/Post.bstro"` and wraps
+  the body in `<MdLayout frontmatter_json={frontmatter_json} title={fm_title} description={fm_description}>`
+  (`title` and `description` only when present).
+- Markdown is rendered to HTML at conversion time. Component tags (capitalized or dotted names, props
+  with strings, `{expr}`, multi-line tags) pass through verbatim, with their markdown children
+  rendered between them. `<Callout kind="x">Short *inline*</Callout>` on one line keeps its child inline.
+  `{expr}` in prose and inline `<Badge/>` tags pass through verbatim; `\{` gives a literal brace.
+- Literal `{` and `}` in generated HTML (including code blocks) are emitted as `{"{"}` and `{"}"}` so the
+  `.bstro` parser keeps them as text.
+- Fixture: `fixtures/Callout.bstro` and `fixtures/post.mdx`; the conversion is tested in `src/mdx_tests.blood`.
+
+The satteri MDX engine in Astro 7 also wraps nested markdown children in `<p>` when they sit on
+their own lines; this converter does the same.
+
+## RSS and sitemap
+
+`rss` writes RSS 2.0 with `atom:link rel=self`, `guid isPermaLink`, `pubDate` in RFC 822 GMT (offsets
+applied), categories and `content:encoded` in CDATA (`]]>` split safely). `sitemap` writes a `urlset`
+0.9 with `lastmod`, `changefreq` and `priority` validated. Text is XML-escaped and control
+characters are dropped. URLs are resolved against `Site.url` and percent-encoded. Invalid dates fail with
+`ContentError` naming the item. Validation: the tests scan the XML with `pkg/xml`;
+`scripts/xmllint_feeds.sh` also runs `xmllint --noout` (install `libxml2-utils`) on generated files.
+
+## Benchmark
+
+1,000 synthetic posts, 3.6 MB of markdown (3.6 KB each: 4 sections with lists, tasks, footnotes,
+autolinks and smart punctuation, a table, three highlighted code blocks, a quote), 493,000 words,
+10.7 MB of HTML out. Machine: Intel Core (Haswell, no TSX) 6 vCPU, 11 GB RAM, Linux, blood 0.0.19
+native release build, single thread. Median of five runs, ranges in parentheses:
+
+| Stage | Time |
+|---|---|
+| `pkg/md` only (read + split frontmatter + GFM to HTML) | 21 ms (18-47) |
+| Full cold pipeline (frontmatter YAML + JSON decode, md, heading ids, smartypants, footnotes, highlighting, hash) | **121 ms** (104-164) |
+| Warm, same process (1000 cache hits) | 16 ms (15-22) |
+| Warm, new process, loading the 1000-record disk cache | 43 ms (41-44) |
+| One file edited, rest cached | 25 ms (24-30) |
+
+That is about 0.12 ms per file cold. For reference, Astro 7.5.3's markdown processor
+(`@astrojs/markdown-satteri` with Shiki, node 26, same 1,000 bodies, render only, grammars warmed, init 70 ms
+excluded) took 2,284 ms (2,222-2,588), producing 10.78 MB of HTML. The comparison is not like for like:
+Shiki is a TextMate engine with inline-colored output, `pkg/syntax` is a line lexer with CSS classes.
+
+Reproduce: `bench/run.sh` (builds the benchmark in a throwaway workspace and runs it),
+`node bench/astro_md.mjs` for the Astro number (reads the files `run.sh` wrote to `/tmp/bs-bench-posts`).
+
+## Known limits
+
+See `../GAPS.md`. Highlighter languages are the 10 in `pkg/syntax`; TOML frontmatter is not wired; MDX
+expressions are Blood, not JavaScript; `mdx_to_bstro` has no JS `export function` support.

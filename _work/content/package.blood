@@ -1,0 +1,11 @@
+Package {
+    name: "bloodstro.content"
+    version: "0.1.0"
+    src: "src"
+    deps: [
+        Dep { name: "md", source: .Blood }
+        Dep { name: "yaml", source: .Blood }
+        Dep { name: "syntax", source: .Blood }
+        Dep { name: "xml", source: .Blood }
+    ]
+}

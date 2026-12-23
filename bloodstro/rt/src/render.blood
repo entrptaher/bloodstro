@@ -1,0 +1,429 @@
+namespace bloodstro.rt
+
+/// Values a template can print with `{expr}`: text is HTML-escaped, numbers and booleans are
+/// printed, `SafeHtml` is markup that was already escaped, `Option<T>` prints nothing for `None`.
+pub trait Render {
+    fn render_to(v: Self, mut out: http.HtmlBuf)
+}
+
+impl Render for str {
+    fn render_to(v: str, mut out: http.HtmlBuf) { out.text(v) }
+}
+impl Render for u64 {
+    fn render_to(v: u64, mut out: http.HtmlBuf) { out.u64(v) }
+}
+impl Render for u32 {
+    fn render_to(v: u32, mut out: http.HtmlBuf) { out.u64(v.to_u64()) }
+}
+impl Render for u16 {
+    fn render_to(v: u16, mut out: http.HtmlBuf) { out.u64(v.to_u64()) }
+}
+impl Render for u8 {
+    fn render_to(v: u8, mut out: http.HtmlBuf) { out.u64(v.to_u64()) }
+}
+impl Render for i64 {
+    fn render_to(v: i64, mut out: http.HtmlBuf) { out.i64(v) }
+}
+impl Render for i32 {
+    fn render_to(v: i32, mut out: http.HtmlBuf) { out.i64(v.to_i64()) }
+}
+impl Render for f64 {
+    fn render_to(v: f64, mut out: http.HtmlBuf) { out.text(std.text.show(v)) }
+}
+impl Render for bool {
+    fn render_to(v: bool, mut out: http.HtmlBuf) { out.raw(if v { "true" } else { "false" }) }
+}
+impl Render for http.SafeHtml {
+    fn render_to(v: http.SafeHtml, mut out: http.HtmlBuf) { out.safe(v) }
+}
+impl<T: Render> Render for Option<T> {
+    fn render_to(v: Option<T>, mut out: http.HtmlBuf) {
+        if v is .Some(x) { Render.render_to(x, mut out) }
+    }
+}
+
+/// `{expr}`: prints `v` escaped according to its type.
+pub fn emit<T: Render>(mut out: http.HtmlBuf, v: T) {
+    Render.render_to(v, mut out)
+}
+
+/// Values accepted by `set:html` and `{...}` in raw position: `str` and `SafeHtml` are written
+/// as is (the one unescaped path); `Option` prints nothing for `None`.
+pub trait RawHtml {
+    fn raw_to(v: Self, mut out: http.HtmlBuf)
+}
+impl RawHtml for str {
+    fn raw_to(v: str, mut out: http.HtmlBuf) { out.raw(v) }
+}
+impl RawHtml for http.SafeHtml {
+    fn raw_to(v: http.SafeHtml, mut out: http.HtmlBuf) { out.safe(v) }
+}
+impl<T: RawHtml> RawHtml for Option<T> {
+    fn raw_to(v: Option<T>, mut out: http.HtmlBuf) {
+        if v is .Some(x) { RawHtml.raw_to(x, mut out) }
+    }
+}
+
+/// `set:html={v}`: writes `v` verbatim.
+pub fn emit_raw<T: RawHtml>(mut out: http.HtmlBuf, v: T) {
+    RawHtml.raw_to(v, mut out)
+}
+
+/// Text form of a value for attributes and JSON (`str`, numbers, bool).
+pub trait Display {
+    fn display(v: Self) -> str
+}
+impl Display for str {
+    fn display(v: str) -> str { v.clone() }
+}
+impl Display for u64 {
+    fn display(v: u64) -> str { "$v" }
+}
+impl Display for u32 {
+    fn display(v: u32) -> str { "$v" }
+}
+impl Display for u16 {
+    fn display(v: u16) -> str { "$v" }
+}
+impl Display for u8 {
+    fn display(v: u8) -> str { "$v" }
+}
+impl Display for i64 {
+    fn display(v: i64) -> str { "$v" }
+}
+impl Display for i32 {
+    fn display(v: i32) -> str { "$v" }
+}
+impl Display for f64 {
+    fn display(v: f64) -> str { std.text.show(v) }
+}
+impl Display for bool {
+    fn display(v: bool) -> str { if v { "true" } else { "false" } }
+}
+impl Display for http.SafeHtml {
+    fn display(v: http.SafeHtml) -> str { v.as_str().clone() }
+}
+
+pub fn display<T: Display>(v: T) -> str {
+    Display.display(v)
+}
+
+/// ` name="value"` with the value escaped for a double-quoted attribute.
+pub fn attr<T: Display>(mut out: http.HtmlBuf, name: str, v: T) {
+    out.raw(" ")
+    out.raw(name)
+    out.raw("=\"")
+    out.text(Display.display(v))
+    out.raw("\"")
+}
+
+/// ` name="value"` for a `str` without copying.
+pub fn attr_str(mut out: http.HtmlBuf, name: str, v: str) {
+    out.raw(" ")
+    out.raw(name)
+    out.raw("=\"")
+    out.text(v)
+    out.raw("\"")
+}
+
+/// A boolean attribute: ` name` when true, nothing otherwise.
+pub fn attr_bool(mut out: http.HtmlBuf, name: str, v: bool) {
+    if v {
+        out.raw(" ")
+        out.raw(name)
+    }
+}
+
+/// Builder for `class:list`.
+pub struct ClassList {
+    pub text: str = ""
+}
+
+pub fn ClassList.new() -> ClassList {
+    ClassList { text: "" }
+}
+
+/// Adds a class name (may hold several space separated names); empty strings are ignored.
+pub fn ClassList.add(mut c: ClassList, name: str) {
+    let n = name.trim()
+    if n.is_empty() { return }
+    if !c.text.is_empty() { c.text.push(" ") }
+    c.text.push(n)
+}
+
+/// Adds `name` when `cond` holds (the `{ name: cond }` form).
+pub fn ClassList.add_if(mut c: ClassList, name: str, cond: bool) {
+    if cond { c.add(name) }
+}
+
+/// Writes ` class="..."` (omitted when empty).
+pub fn ClassList.write(c: ClassList, mut out: http.HtmlBuf) {
+    if c.text.is_empty() { return }
+    out.raw(" class=\"")
+    out.text(c.text)
+    out.raw("\"")
+}
+
+/// Writes ` style="..."` from `name: value` pairs separated by `;`.
+pub fn style_attr(mut out: http.HtmlBuf, css: str) {
+    if css.is_empty() { return }
+    out.raw(" style=\"")
+    out.text(css)
+    out.raw("\"")
+}
+
+/// Rendered slot content passed to a component. Slot bodies are rendered eagerly by the caller
+/// (closures cannot be stored in Blood), so a slot is a string of already escaped markup.
+pub struct Slots {
+    pub names: Vec<str>
+    pub bodies: Vec<str>
+}
+
+pub fn Slots.new() -> Slots {
+    Slots { names: [], bodies: [] }
+}
+
+/// Sets slot `name` (`"default"` for the unnamed slot). Appends when the slot already has content.
+pub fn Slots.put(mut s: Slots, name: str, move html: str) {
+    for i in 0..s.names.len() {
+        if s.names[i] == name {
+            s.bodies[i].push(html)
+            return
+        }
+    }
+    s.names.push(name.clone())
+    s.bodies.push(html)
+}
+
+/// Whether slot `name` has content.
+pub fn Slots.has(s: Slots, name: str) -> bool {
+    for i in 0..s.names.len() {
+        if s.names[i] == name { return !s.bodies[i].is_empty() }
+    }
+    false
+}
+
+/// Content of slot `name`, or `""`.
+pub fn Slots.get(s: Slots, name: str) -> view str from { s } {
+    for i in 0..s.names.len() {
+        if s.names[i] == name { return s.bodies[i] }
+    }
+    ""
+}
+
+/// `<slot name="x" />`: writes the slot content as markup.
+pub fn Slots.write(s: Slots, name: str, mut out: http.HtmlBuf) {
+    for i in 0..s.names.len() {
+        if s.names[i] == name {
+            out.raw(s.bodies[i])
+            return
+        }
+    }
+}
+
+/// JSON text of a prop value for island hydration.
+pub fn json_str(v: str) -> str {
+    let b = std.bytes.Bytes.with_capacity(v.len() + 2)
+    std.json.push_str_with(mut b, v, std.json.PutStrOptions {})
+    try { b.to_str()? } catch { std.Malformed { .. } => "\"\"" }
+}
+
+test "emit escapes text and prints numbers" {
+    let b = http.HtmlBuf.new()
+    emit(mut b, "a<b&\"c\"")
+    emit(mut b, 42u64)
+    emit(mut b, true)
+    let o: Option<str> = .Some("x>")
+    emit(mut b, o)
+    let n: Option<str> = .None
+    emit(mut b, n)
+    assert b.finish().as_str() == "a&lt;b&amp;&quot;c&quot;42truex&gt;"
+}
+
+test "raw emits unescaped" {
+    let b = http.HtmlBuf.new()
+    emit_raw(mut b, "<b>x</b>")
+    assert b.finish().as_str() == "<b>x</b>"
+}
+
+test "attributes escape and boolean attrs" {
+    let b = http.HtmlBuf.new()
+    attr_str(mut b, "title", "a\"b")
+    attr_bool(mut b, "disabled", true)
+    attr_bool(mut b, "hidden", false)
+    attr(mut b, "n", 7u64)
+    assert b.finish().as_str() == " title=\"a&quot;b\" disabled n=\"7\""
+}
+
+test "class list joins and conditions" {
+    let c = ClassList.new()
+    c.add("a")
+    c.add_if("b", false)
+    c.add_if("c d", true)
+    c.add("")
+    let b = http.HtmlBuf.new()
+    c.write(mut b)
+    assert b.finish().as_str() == " class=\"a c d\""
+}
+
+test "slots default and named" {
+    let s = Slots.new()
+    s.put("default", "<p>hi</p>")
+    s.put("head", "<title>x</title>")
+    assert s.has("default")
+    assert !s.has("foot")
+    let b = http.HtmlBuf.new()
+    s.write("head", mut b)
+    s.write("foot", mut b)
+    assert b.finish().as_str() == "<title>x</title>"
+    assert s.get("default") == "<p>hi</p>"
+}
+
+/// Values accepted as dynamic attribute values (`name={expr}`): text is escaped, `true` prints the bare
+/// attribute, `false` and `None` print nothing, numbers are printed.
+pub trait AttrValue {
+    fn write_attr(v: Self, name: str, mut out: http.HtmlBuf)
+}
+impl AttrValue for str {
+    fn write_attr(v: str, name: str, mut out: http.HtmlBuf) { attr_str(mut out, name, v) }
+}
+impl AttrValue for bool {
+    fn write_attr(v: bool, name: str, mut out: http.HtmlBuf) { attr_bool(mut out, name, v) }
+}
+impl AttrValue for u64 {
+    fn write_attr(v: u64, name: str, mut out: http.HtmlBuf) { attr(mut out, name, v) }
+}
+impl AttrValue for u32 {
+    fn write_attr(v: u32, name: str, mut out: http.HtmlBuf) { attr(mut out, name, v) }
+}
+impl AttrValue for i64 {
+    fn write_attr(v: i64, name: str, mut out: http.HtmlBuf) { attr(mut out, name, v) }
+}
+impl AttrValue for i32 {
+    fn write_attr(v: i32, name: str, mut out: http.HtmlBuf) { attr(mut out, name, v) }
+}
+impl AttrValue for f64 {
+    fn write_attr(v: f64, name: str, mut out: http.HtmlBuf) { attr(mut out, name, v) }
+}
+impl<T: AttrValue> AttrValue for Option<T> {
+    fn write_attr(v: Option<T>, name: str, mut out: http.HtmlBuf) {
+        if v is .Some(x) { AttrValue.write_attr(x, name, mut out) }
+    }
+}
+
+/// `name={expr}` on an element.
+pub fn attr_dyn<T: AttrValue>(mut out: http.HtmlBuf, name: str, v: T) {
+    AttrValue.write_attr(v, name, mut out)
+}
+
+/// Values that can be written as JSON (island props, `define:vars`).
+pub trait JsonVal {
+    fn write_json(v: Self, mut b: std.bytes.Bytes)
+}
+impl JsonVal for str {
+    fn write_json(v: str, mut b: std.bytes.Bytes) { std.json.push_str_with(mut b, v, std.json.PutStrOptions {}) }
+}
+impl JsonVal for bool {
+    fn write_json(v: bool, mut b: std.bytes.Bytes) { b.push_str(if v { "true" } else { "false" }) }
+}
+impl JsonVal for u64 {
+    fn write_json(v: u64, mut b: std.bytes.Bytes) { b.push_u64(v) }
+}
+impl JsonVal for u32 {
+    fn write_json(v: u32, mut b: std.bytes.Bytes) { b.push_u64(v.to_u64()) }
+}
+impl JsonVal for u16 {
+    fn write_json(v: u16, mut b: std.bytes.Bytes) { b.push_u64(v.to_u64()) }
+}
+impl JsonVal for u8 {
+    fn write_json(v: u8, mut b: std.bytes.Bytes) { b.push_u64(v.to_u64()) }
+}
+impl JsonVal for i64 {
+    fn write_json(v: i64, mut b: std.bytes.Bytes) { b.push_i64(v) }
+}
+impl JsonVal for i32 {
+    fn write_json(v: i32, mut b: std.bytes.Bytes) { b.push_i64(v.to_i64()) }
+}
+impl JsonVal for f64 {
+    fn write_json(v: f64, mut b: std.bytes.Bytes) { b.push_str(std.text.show(v)) }
+}
+impl<T: JsonVal> JsonVal for Option<T> {
+    fn write_json(v: Option<T>, mut b: std.bytes.Bytes) {
+        if v is .Some(x) { JsonVal.write_json(x, mut b) } else { b.push_str("null") }
+    }
+}
+impl<T: JsonVal> JsonVal for Vec<T> {
+    fn write_json(v: Vec<T>, mut b: std.bytes.Bytes) {
+        b.push_str("[")
+        for i in 0..v.len() {
+            if i > 0 { b.push_str(",") }
+            JsonVal.write_json(v[i], mut b)
+        }
+        b.push_str("]")
+    }
+}
+
+/// A JSON object built field by field (island props, `define:vars`).
+pub struct JsonObj {
+    pub bytes: std.bytes.Bytes
+    pub count: u64 = 0
+}
+
+pub fn JsonObj.new() -> JsonObj {
+    let b = std.bytes.Bytes.with_capacity(64)
+    b.push_str("{")
+    JsonObj { bytes: b }
+}
+
+pub fn JsonObj.put<T: JsonVal>(mut o: JsonObj, key: str, v: T) {
+    if o.count > 0 { o.bytes.push_str(",") }
+    o.count += 1
+    std.json.push_str_with(mut o.bytes, key, std.json.PutStrOptions {})
+    o.bytes.push_str(":")
+    JsonVal.write_json(v, mut o.bytes)
+}
+
+/// The finished `{...}` text.
+pub fn JsonObj.finish(move o: JsonObj) -> str {
+    o.bytes.push_str("}")
+    try { o.bytes.to_str()? } catch { std.Malformed { .. } => "{}" }
+}
+
+test "dynamic attributes by type" {
+    let b = http.HtmlBuf.new()
+    attr_dyn(mut b, "title", "a\"b")
+    attr_dyn(mut b, "disabled", true)
+    attr_dyn(mut b, "hidden", false)
+    attr_dyn(mut b, "tabindex", 3u64)
+    let none: Option<str> = .None
+    attr_dyn(mut b, "x", none)
+    let some: Option<str> = .Some("y")
+    attr_dyn(mut b, "data-y", some)
+    assert b.finish().as_str() == " title=\"a&quot;b\" disabled tabindex=\"3\" data-y=\"y\""
+}
+
+test "json objects" {
+    let o = JsonObj.new()
+    o.put("name", "a\"b")
+    o.put("n", 5u64)
+    o.put("on", true)
+    let tags: Vec<str> = ["x", "y"]
+    o.put("tags", tags)
+    let none: Option<i64> = .None
+    o.put("z", none)
+    assert o.finish() == "{\"name\":\"a\\\"b\",\"n\":5,\"on\":true,\"tags\":[\"x\",\"y\"],\"z\":null}"
+}
+
+/// Adds an already formatted JSON number or literal.
+pub fn JsonObj.put_raw(mut o: JsonObj, key: str, raw_json: str) {
+    if o.count > 0 { o.bytes.push_str(",") }
+    o.count += 1
+    std.json.push_str_with(mut o.bytes, key, std.json.PutStrOptions {})
+    o.bytes.push_str(":")
+    o.bytes.push_str(raw_json)
+}
+
+/// Writes JSON text inside inline `<script>` (`define:vars`): `<` is escaped so `</script>` cannot appear.
+pub fn emit_json_field(mut out: http.HtmlBuf, json: str) {
+    out.raw(json.replace("<", "\\u003c"))
+}

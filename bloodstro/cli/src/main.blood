@@ -1,0 +1,275 @@
+namespace bloodstro.cli
+
+const VERSION: str = "0.1.0"
+
+const USAGE: str = """
+bloodstro $VERSION: an Astro-style framework in Blood
+
+usage: bloodstro <command> [dir] [options]
+
+commands:
+  new <dir>       create a starter project
+  build [dir]     compile, prerender and write dist/
+  dev [dir]       rebuild on change, restart, reload the browser (--port N)
+  preview [dir]   serve the build output (--port N)
+  check [dir]     compile and type-check without building
+"""
+
+fn ms_since(t0: u64) -> u64 needs { std.sys.Clock } {
+    (std.sys.Clock.now() - t0) / 1_000_000
+}
+
+fn show_errors(errors: Vec<CompileError>) needs { std.sys.Stdio } {
+    for e in errors {
+        std.sys.Stdio.eprintln(e.show_text())
+    }
+    std.sys.Stdio.eprintln("${errors.len()} error(s)")
+}
+
+/// First non-option argument after the command, or `.`.
+fn dir_arg(args: Vec<str>) -> str {
+    let i: u64 = 1
+    while i < args.len() {
+        let a = args[i].clone()
+        if a.starts_with("--") {
+            if a == "--port" || a == "--host" { i += 1 }
+        } else {
+            return a
+        }
+        i += 1
+    }
+    "."
+}
+
+fn opt_value(args: Vec<str>, name: str) -> str {
+    for i in 0..args.len() {
+        if args[i] == name && i + 1 < args.len() { return args[i + 1].clone() }
+    }
+    ""
+}
+
+fn abs_dir(p: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.path.resolve(p)?
+}
+
+/// `bloodstro build`.
+fn cmd_build(root: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let t0 = std.sys.Clock.now()
+    let fw = framework_home()
+    let res = prepare(root, fw, false)?
+    if res.errors.len() > 0 {
+        show_errors(res.errors)
+        return 1
+    }
+    let t_gen = ms_since(t0)
+    let t1 = std.sys.Clock.now()
+    let bin = build_binary(root, res.cfg.server)?
+    let .Some(binary) = bin else { return 1 }
+    let t_build = ms_since(t1)
+    let dist = std.path.join(root, "dist")
+    if std.sys.Fs.exists(dist)? { std.sys.Fs.remove_tree(dist)? }
+    let out_dir = if res.cfg.server { std.path.join(dist, "client") } else { dist.clone() }
+    std.sys.Fs.make_dir_all(out_dir)?
+    let t2 = std.sys.Clock.now()
+    let n_public = copy_tree(std.path.join(root, "public"), out_dir)?
+    let n_assets = copy_tree(std.path.join(root, ".bloodstro/assets"), out_dir)?
+    let args: Vec<str> = ["--prerender", "--out", out_dir.clone(), "--client", out_dir.clone()]
+    let o = run_cmd(binary.clone(), args, root, true)?
+    if !exit_ok(o) {
+        std.sys.Stdio.eprintln("prerender failed")
+        return 1
+    }
+    let t_pre = ms_since(t2)
+    let t3 = std.sys.Clock.now()
+    let cs = precompress(out_dir)?
+    let t_comp = ms_since(t3)
+    if res.cfg.server {
+        std.sys.Fs.copy_file(binary, std.path.join(dist, "server"))?
+    }
+    let total = ms_since(t0)
+    std.sys.Stdio.eprintln("")
+    std.sys.Stdio.eprintln("build complete in $total ms")
+    std.sys.Stdio.eprintln("  generate+compile .bstro  $t_gen ms  (${res.routes} routes)")
+    std.sys.Stdio.eprintln("  blood build              $t_build ms")
+    std.sys.Stdio.eprintln("  prerender                $t_pre ms  ($n_public public files, $n_assets bundles)")
+    std.sys.Stdio.eprintln("  precompress              $t_comp ms  (${cs.files} files, gzip ${cs.gz_bytes}/${cs.raw_bytes} bytes, brotli ${cs.br_files} files ${cs.br_bytes} bytes)")
+    std.sys.Stdio.eprintln("  output: ${if res.cfg.server { "dist/client + dist/server" } else { "dist/" }}")
+    0
+}
+
+/// Generates the gen project including island assets.
+fn prepare(root: str, fw: str, dev: bool) -> GenResult needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    let isl = build_islands(root, fw)?
+    generate(root, fw, dev, isl)?
+}
+
+/// `bloodstro check`.
+fn cmd_check(root: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let t0 = std.sys.Clock.now()
+    let res = prepare(root, framework_home(), false)?
+    if res.errors.len() > 0 {
+        show_errors(res.errors)
+        return 1
+    }
+    if !check_generated(root)? { return 1 }
+    std.sys.Stdio.eprintln("check passed: ${res.routes} routes, ${ms_since(t0)} ms")
+    0
+}
+
+fn log_path(root: str) -> str {
+    std.path.join(root, ".bloodstro/dev-server.log")
+}
+
+/// Starts `bin` in the background and returns its pid.
+fn spawn_server(root: str, bin: str, port: str, build_id: str) -> u64 needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+    let client = std.path.join(root, ".bloodstro/assets")
+    let log = log_path(root)
+    let script = "cd '$root' && '$bin' --dev --port $port --build-id $build_id --client '$client' >> '$log' 2>&1 & echo $$!"
+    let o = run_cmd("/bin/sh", ["-c", script], root, false)?
+    std.num.parse_u64(o.stdout.trim()) ?? 0
+}
+
+fn stop_server(pid: u64) needs { std.sys.Process } {
+    if pid == 0 { return }
+    std.sys.Process.kill(pid, 15) catch { _ => {} }
+}
+
+/// Cheap change detector: hashes names, sizes and modification times under the watched paths.
+fn tree_signature(root: str) -> u64 needs { std.sys.Fs } {
+    let h = std.hash.Fnv64.new()
+    for dir in ["src", "public", "islands"] {
+        let files = list_files(std.path.join(root, dir)) catch { _ => [] }
+        for f in files {
+            let full = std.path.join(std.path.join(root, dir), f)
+            let st = std.sys.Fs.stat(full) catch { _ => continue }
+            h.update(std.bytes.of_str(full))
+            h.update(std.bytes.of_str("${st.len}:${st.modified.ns}"))
+        }
+    }
+    let cfg = std.path.join(root, "bloodstro.config.blood")
+    if std.sys.Fs.exists(cfg) ?? false {
+        let st = std.sys.Fs.stat(cfg) catch { _ => return h.finish() }
+        h.update(std.bytes.of_str("cfg:${st.len}:${st.modified.ns}"))
+    }
+    h.finish()
+}
+
+/// Echoes new lines of the server log.
+fn pump_log(root: str, pos: u64) -> u64 needs { std.sys.Fs, std.sys.Stdio } {
+    let p = log_path(root)
+    let st = std.sys.Fs.stat(p) catch { _ => return pos }
+    if st.len <= pos { return st.len }
+    let bytes = std.sys.Fs.read(p) catch { _ => return pos }
+    let text = std.text.from_utf8_lossy(bytes.view_of()[pos..bytes.len()])
+    std.sys.Stdio.eprintln(text.trim())
+    st.len
+}
+
+/// `bloodstro dev`.
+fn cmd_dev(root: str, port: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let fw = framework_home()
+    let port_text: str = if port.is_empty() { "4321" } else { port.clone() }
+    let sig: u64 = 0
+    let pid: u64 = 0
+    let build_no: u64 = 0
+    let logpos: u64 = 0
+    if std.sys.Fs.exists(log_path(root))? { std.sys.Fs.remove(log_path(root))? }
+    std.sys.Stdio.eprintln("bloodstro dev: watching $root (Ctrl-C to stop)")
+    let running = true
+    while running {
+        let now_sig = tree_signature(root)
+        if now_sig != sig {
+            let first = sig == 0
+            sig = now_sig
+            let t0 = std.sys.Clock.now()
+            let res = prepare(root, fw, true)?
+            if res.errors.len() > 0 {
+                show_errors(res.errors)
+            } else {
+                let built = build_binary(root, false)?
+                if built is .Some(bin) {
+                    copy_tree(std.path.join(root, "public"), std.path.join(root, ".bloodstro/assets"))?
+                    build_no += 1
+                    stop_server(pid)
+                    let id = "${std.sys.Clock.wall().ns.to_u64()}-$build_no"
+                    pid = spawn_server(root, bin, port_text, id)?
+                    std.sys.Stdio.eprintln("${if first { "started" } else { "rebuilt" }} in ${ms_since(t0)} ms: http://127.0.0.1:$port_text (pid $pid)")
+                }
+            }
+        }
+        logpos = pump_log(root, logpos)
+        std.time.sleep(std.time.Duration { ns: 150_000_000 })
+    }
+    0
+}
+
+/// `bloodstro preview`.
+fn cmd_preview(root: str, port: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let dist = std.path.join(root, "dist")
+    if !std.sys.Fs.exists(dist)? {
+        std.sys.Stdio.eprintln("no dist/ yet: run `bloodstro build` first")
+        return 1
+    }
+    let server = std.path.join(dist, "server")
+    let args: Vec<str> = []
+    let bin = ""
+    if std.sys.Fs.exists(server)? {
+        bin = server
+        args.push("--client")
+        args.push(std.path.join(dist, "client"))
+    } else {
+        bin = std.path.join(root, ".bloodstro/bin/site")
+        if !std.sys.Fs.exists(bin)? {
+            std.sys.Stdio.eprintln("missing .bloodstro/bin/site: run `bloodstro build` first")
+            return 1
+        }
+        args.push("--static")
+        args.push("--client")
+        args.push(dist.clone())
+    }
+    if !port.is_empty() {
+        args.push("--port")
+        args.push(port.clone())
+    }
+    let o = run_cmd(bin, args, root, true)?
+    if exit_ok(o) { 0 } else { 1 }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.is_empty() || args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
+            std.sys.Stdio.eprintln(USAGE)
+            return if args.is_empty() { 1 } else { 0 }
+        }
+        if args[0] == "--version" || args[0] == "version" {
+            std.sys.Stdio.eprintln("bloodstro $VERSION")
+            return 0
+        }
+        let cmd = args[0].clone()
+        let dir = dir_arg(args)
+        try {
+            if cmd == "new" { return cmd_new(dir)? }
+            let root = abs_dir(dir)?
+            match cmd {
+                "build" => cmd_build(root)?,
+                "dev" => cmd_dev(root, opt_value(args, "--port"))?,
+                "preview" => cmd_preview(root, opt_value(args, "--port"))?,
+                "check" => cmd_check(root)?,
+                _ => {
+                    std.sys.Stdio.eprintln("unknown command `$cmd`\n$USAGE")
+                    2
+                },
+            }
+        } catch {
+            std.sys.IoError { path, .. } => {
+                std.sys.Stdio.eprintln("error: I/O failure at $path")
+                1
+            },
+            std.Malformed { .. } => {
+                std.sys.Stdio.eprintln("error: a file is not valid UTF-8")
+                1
+            },
+        }
+    }
+}

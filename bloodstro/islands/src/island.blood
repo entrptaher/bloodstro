@@ -1,0 +1,55 @@
+namespace bloodstro.islands
+
+/// The custom element every island renders into. The loader defines it in the browser.
+pub const TAG: str = "bloodstro-island"
+
+/// Opens `<bloodstro-island>` for component `name` and writes `ssr_html` (the server-rendered
+/// markup, trusted: the caller produced it by rendering the component) inside it. Pair with
+/// `close`. `directive` is `client:load|idle|visible|only` or `client:media=(query)`.
+///
+/// Attributes written: `component` (manifest key), `client` (directive keyword), `media` (query,
+/// for `client:media`), `props` (the JSON, HTML-attribute escaped), and `ssr` (everything but
+/// `client:only`). For `client:only` the server markup is a placeholder the browser replaces.
+/// An unknown directive writes `client="invalid"` plus an `error` attribute: the server markup
+/// still renders and the loader leaves the element alone. `is_valid_directive` lets the compiler
+/// reject it earlier.
+pub fn open(mut out: http.HtmlBuf, name: str, directive: str, props_json: str, ssr_html: str) {
+    let .Some(d) = parse_directive(directive) else {
+        out.raw("<bloodstro-island component=\"")
+        out.text(name)
+        out.raw("\" client=\"invalid\" error=\"unknown directive: ")
+        out.text(directive)
+        out.raw("\">")
+        out.raw(ssr_html)
+        return
+    }
+    out.raw("<bloodstro-island component=\"")
+    out.text(name)
+    out.raw("\" client=\"")
+    out.raw(d.keyword())
+    out.raw("\"")
+    match d {
+        .Media { query } => {
+            out.raw(" media=\"")
+            out.text(query)
+            out.raw("\"")
+        },
+        _ => {},
+    }
+    out.raw(" props=\"")
+    out.text(if props_json.is_empty() { "{}" } else { props_json })
+    out.raw("\"")
+    if !(d is .Only) { out.raw(" ssr") }
+    out.raw(">")
+    out.raw(ssr_html)
+}
+
+/// Same as `open`, with the server markup as a `SafeHtml` (what `HtmlBuf.finish` returns).
+pub fn open_safe(mut out: http.HtmlBuf, name: str, directive: str, props_json: str, ssr_html: http.SafeHtml) {
+    open(mut out, name, directive, props_json, ssr_html.as_str())
+}
+
+/// Closes the element `open` started. Always balanced with `open`, including for an unknown directive.
+pub fn close(mut out: http.HtmlBuf) {
+    out.raw("</bloodstro-island>")
+}

@@ -1,0 +1,6 @@
+---
+struct Props { href: str = "#", class: str = "", flag: bool = false }
+let { href, class, flag } = props
+---
+<a href={href} class:list={["card", class, {active: flag}]} data-x={flag}><slot /></a>
+<style>.card { padding: 4px } .card:hover { color: red }</style>

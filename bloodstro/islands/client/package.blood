@@ -1,0 +1,8 @@
+/// Client runtime for Bloodstro islands compiled to wasm32-unknown-unknown: the DOM import surface,
+/// the island trait and the exports every island package forwards to. `src` stays local to this
+/// directory so the SSR package (`bloodstro.islands`, native) never links wasm imports.
+Package {
+    name: "bloodstro.islands.client"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["bs_*"] }
+}

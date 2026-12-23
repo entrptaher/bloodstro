@@ -1,0 +1,83 @@
+namespace bloodstro.islands
+
+/// Writes the page's island loader: a JSON script with the URLs of the components in `used` and a
+/// module script for the loader. Writes nothing when `used` is empty, so a page without islands
+/// ships no island JavaScript. A name missing from the manifest is left out, and the loader
+/// reports it in the console when that island activates.
+pub fn loader_tag(mut out: http.HtmlBuf, m: Manifest, used: Vec<str>) {
+    if used.is_empty() { return }
+    let b = std.bytes.Bytes.new()
+    islands_object(mut b, m.entries.view_of(), used)
+    out.raw("<script type=\"application/json\" id=\"bs-islands\">")
+    out.raw(b.to_str() ?? "{}")
+    out.raw("</script><script type=\"module\" src=\"")
+    out.text(m.loader)
+    out.raw("\"></script>")
+}
+
+/// The distinct component names of the `<bloodstro-island ... component="X">` elements in `html`,
+/// in order of first appearance.
+pub fn components_in(html: str) -> Vec<str> {
+    let found: Vec<str> = []
+    let from: u64 = 0
+    loop () {
+        let at = html.find_from("<bloodstro-island ", from) catch { std.NotFound { .. } => html.len() }
+        if at >= html.len() { break }
+        let end = html.find_from(">", at) catch { std.NotFound { .. } => html.len() }
+        let tag: str = html[at..end].clone()
+        let key = " component=\""
+        let k = tag.find(key) catch { std.NotFound { .. } => tag.len() }
+        if k < tag.len() {
+            let v0 = k + key.len()
+            let v1 = tag.find_from("\"", v0) catch { std.NotFound { .. } => tag.len() }
+            if v1 < tag.len() {
+                let raw: str = tag[v0..v1].clone()
+                let name = unescape(raw)
+                if !found.contains(name) { found.push(name) }
+            }
+        }
+        from = end
+        continue()
+    }
+    found
+}
+
+/// Adds the loader to a finished page: before the last `</body>`, else at the end. A page with no
+/// island is returned unchanged.
+pub fn inject_loader(html: str, m: Manifest) -> str {
+    let used = components_in(html)
+    if used.is_empty() { return html.clone() }
+    let tag = http.HtmlBuf.new()
+    loader_tag(mut tag, m, used)
+    let text = tag.finish().into_str()
+    let at = last_index(html, "</body>")
+    let out = std.bytes.Bytes.with_capacity(html.len() + text.len())
+    if at < html.len() {
+        out.push_str(html[0..at])
+        out.push_str(text)
+        out.push_str(html[at..])
+    } else {
+        out.push_str(html)
+        out.push_str(text)
+    }
+    out.to_str() ?? html.clone()
+}
+
+priv fn last_index(s: str, needle: str) -> u64 {
+    let last = s.len()
+    let from: u64 = 0
+    loop () {
+        let at = s.find_from(needle, from) catch { std.NotFound { .. } => s.len() }
+        if at >= s.len() { break }
+        last = at
+        from = at + 1
+        continue()
+    }
+    last
+}
+
+/// Reverses the attribute escaping `HtmlBuf.text` applies (component names are plain, this keeps
+/// the round trip exact).
+priv fn unescape(s: str) -> str {
+    s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
+}

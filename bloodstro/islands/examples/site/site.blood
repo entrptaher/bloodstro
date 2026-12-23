@@ -1,0 +1,145 @@
+namespace site
+
+priv const R_HOME: u32 = 0
+priv const R_ISLANDS: u32 = 1
+priv const R_ASSET: u32 = 2
+priv const R_POSTS: u32 = 3
+priv const R_BELOW: u32 = 4
+
+priv const POSTS_JSON: str = """
+[
+ {"title":"Hello Blood","slug":"hello-blood","description":"First post about the Blood language","tags":["blood","intro"],"date":"2025-01-02"},
+ {"title":"Islands in wasm","slug":"islands-in-wasm","description":"Partial hydration with tiny modules","tags":["wasm","islands"],"date":"2025-02-03"},
+ {"title":"Static sites, fast","slug":"static-sites","description":"Why builds should take milliseconds","tags":["perf"],"date":"2025-03-04"},
+ {"title":"Cooking with types","slug":"cooking","description":"Nothing about blood. Pasta.","tags":["food"],"date":"2025-04-05"}
+]
+"""
+
+priv fn manifest() -> bloodstro.islands.Manifest {
+    let m = bloodstro.islands.Manifest.new("/_bs/bloodstro-islands.js")
+    m.add("Counter", "/_bs/counter.wasm")
+    m.add("ThemeToggle", "/_bs/theme_toggle.wasm")
+    m.add("Search", "/_bs/search.wasm")
+    m
+}
+
+/// Server markup of Counter, the same a `.bstro` component would write.
+priv fn counter_html(n: i64) -> str {
+    let b = http.HtmlBuf.new()
+    b.raw("<button type=\"button\" data-bs=\"dec\" aria-label=\"decrement\">-</button> ")
+    b.raw("<output data-bs=\"count\" aria-live=\"polite\">")
+    b.i64(n)
+    b.raw("</output> <button type=\"button\" data-bs=\"inc\" aria-label=\"increment\">+</button> ")
+    b.raw("<button type=\"button\" data-bs=\"reset\">reset</button>")
+    b.finish().into_str()
+}
+
+priv fn counter(mut out: http.HtmlBuf, directive: str, start: i64) {
+    let props = "{\"start\":${start}}"
+    let inner = if directive == "client:only" { "<p>loading counter</p>" } else { counter_html(start) }
+    bloodstro.islands.open(mut out, "Counter", directive, props, inner)
+    bloodstro.islands.close(mut out)
+}
+
+priv const SEARCH_HTML: str = "<form role=\"search\" data-bs=\"form\"><input type=\"search\" data-bs=\"q\" placeholder=\"Search posts\"><p data-bs=\"status\" aria-live=\"polite\">Loading...</p><ul data-bs=\"results\"></ul></form>"
+
+priv fn head(mut b: http.HtmlBuf, title: str) {
+    b.raw("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>")
+    b.text(title)
+    b.raw("</title><style>.spacer{height:3000px}.dark{background:#111;color:#eee}</style></head><body><h1>")
+    b.text(title)
+    b.raw("</h1>")
+}
+
+/// load (ThemeToggle), idle (Search) and only (Counter): all above the fold.
+priv fn islands_page() -> str {
+    let b = http.HtmlBuf.new()
+    head(mut b, "Islands")
+    b.raw("<section id=\"theme\">")
+    bloodstro.islands.open(mut b, "ThemeToggle", "client:load", "{\"default\":\"light\"}",
+        "<button type=\"button\" data-bs=\"btn\" aria-pressed=\"false\">Theme: <span data-bs=\"label\">light</span></button>")
+    bloodstro.islands.close(mut b)
+    b.raw("</section><section id=\"search\">")
+    bloodstro.islands.open(mut b, "Search", "client:idle", "{\"src\":\"/api/posts.json\"}", SEARCH_HTML)
+    bloodstro.islands.close(mut b)
+    b.raw("</section><section id=\"only\">")
+    counter(mut b, "client:only", 3)
+    b.raw("</section></body></html>")
+    bloodstro.islands.inject_loader(b.finish().into_str(), manifest())
+}
+
+/// visible (Counter, below the fold) and media (Search, only at 1400px and wider).
+priv fn below_page() -> str {
+    let b = http.HtmlBuf.new()
+    head(mut b, "Below the fold")
+    b.raw("<section id=\"media\">")
+    bloodstro.islands.open(mut b, "Search", "client:media=(min-width: 1400px)", "{}", SEARCH_HTML)
+    bloodstro.islands.close(mut b)
+    b.raw("</section><div class=\"spacer\"></div><section id=\"visible\">")
+    counter(mut b, "client:visible", 10)
+    b.raw("</section></body></html>")
+    bloodstro.islands.inject_loader(b.finish().into_str(), manifest())
+}
+
+priv fn home_page() -> str {
+    let b = http.HtmlBuf.new()
+    b.raw("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Plain</title></head><body><h1>No islands here</h1><p>Zero client JavaScript.</p></body></html>")
+    bloodstro.islands.inject_loader(b.finish().into_str(), manifest())
+}
+
+priv fn content_type(name: str) -> str {
+    if name.ends_with(".wasm") { "application/wasm" }
+    else if name.ends_with(".js") { "text/javascript; charset=utf-8" }
+    else { "application/octet-stream" }
+}
+
+/// A file name that cannot leave the asset directory.
+priv fn safe_name(name: str) -> bool {
+    if name.is_empty() || name.len() > 64 { return false }
+    for i in 0..name.len() {
+        let c: u8 = name.byte(i)
+        let ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-'
+        if !ok { return false }
+    }
+    !name.starts_with(".")
+}
+
+priv fn asset(name: str) -> http.Response needs { std.sys.Fs, std.sys.Env } {
+    if !safe_name(name) { return http.Response.text(404, "not found\n") }
+    let root = std.sys.Env.var("BS_ROOT") ?? "static"
+    let bytes = try { std.sys.Fs.read(std.path.join(root, name))? }
+    match bytes {
+        .Ok(b) => http.Response.bytes(200, b).with_content_type(content_type(name)).with_header("cache-control", "no-cache"),
+        .Err(_) => http.Response.text(404, "not found\n"),
+    }
+}
+
+layer Site: http.App needs { std.sys.Fs, std.sys.Env } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/", R_HOME)?
+        b.add(.Get, "/islands", R_ISLANDS)?
+        b.add(.Get, "/below", R_BELOW)?
+        b.add(.Get, "/_bs/{name}", R_ASSET)?
+        b.add(.Get, "/api/posts.json", R_POSTS)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(answer) { return answer }
+        match req.route_id {
+            R_HOME => http.Response.ok(home_page()).with_content_type("text/html; charset=utf-8"),
+            R_ISLANDS => http.Response.ok(islands_page()).with_content_type("text/html; charset=utf-8"),
+            R_BELOW => http.Response.ok(below_page()).with_content_type("text/html; charset=utf-8"),
+            R_ASSET => asset(req.param(0) ?? ""),
+            R_POSTS => http.Response.ok(POSTS_JSON.clone()).with_content_type("application/json"),
+            _ => http.Response.text(404, "not found\n"),
+        }
+    }
+}
+
+pub fn main() fails { std.sys.IoError, http.RouteConflict } {
+    provide { std.sys.Host, Site } {
+        let port: u16 = ((try { std.num.parse_u64(std.sys.Env.var("BS_PORT") ?? "8123")? }).ok() ?? 8123).to_u16()
+        std.sys.Stdio.eprintln("bloodstro islands test site on http://127.0.0.1:${port}")
+        http.serve(port)?
+    }
+}

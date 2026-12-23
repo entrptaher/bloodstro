@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Builds the fixture site and checks every routing/rendering feature over HTTP. Exits non-zero on failure.
+set -u
+export PATH=$HOME/.blood/bin:$PATH
+HERE=$(cd "$(dirname "$0")" && pwd)
+BIN=${BLOODSTRO:-$HERE/../out/bloodstro}
+PORT=${PORT:-4399}
+B=http://127.0.0.1:$PORT
+cd "$HERE/site" || exit 2
+"$BIN" build >/tmp/e2e-build.log 2>&1 || { cat /tmp/e2e-build.log; echo "FAIL build"; exit 1; }
+"$BIN" preview --port $PORT >/tmp/e2e-preview.log 2>&1 &
+PID=$!
+cleanup() { kill $PID 2>/dev/null; pkill -f "bin/site.*--port $PORT" 2>/dev/null; }
+trap cleanup EXIT
+for i in $(seq 50); do curl -s -o /dev/null $B/about && break; sleep 0.1; done
+FAILS=0; N=0
+ok() { N=$((N+1)); if [ "$2" = ok ]; then echo "ok   $1"; else echo "FAIL $1: $3"; FAILS=$((FAILS+1)); fi; }
+body() { curl -s "$B$1"; }
+hdrs() { curl -sI "$@"; }
+status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+has() { case "$2" in *"$3"*) ok "$1" ok;; *) ok "$1" no "missing '$3' in: ${2:0:300}";; esac; }
+lacks() { case "$2" in *"$3"*) ok "$1" no "unexpected '$3'";; *) ok "$1" ok;; esac; }
+eq() { if [ "$2" = "$3" ]; then ok "$1" ok; else ok "$1" no "got '$2' want '$3'"; fi; }
+
+H=$(body /)
+has "index: escape" "$H" "<li>a&lt;b</li><li>c&amp;d</li>"
+has "index: expr cond true" "$H" '<p id="shown">shown</p>'
+lacks "index: expr cond false" "$H" 'hidden'
+has "index: named slot" "$H" "<nav>nav</nav></header>"
+has "index: default slot" "$H" "<h1>Hello 3</h1>"
+has "index: slot fallback" "$H" "default footer"
+has "class:list" "$H" 'class="card active'
+has "set:html" "$H" "<div><em>trusted</em></div>"
+has "set:html Fragment" "$H" "<i>frag</i>"
+has "is:inline script kept" "$H" "<script>window.x = 1</script>"
+has "scoped css" "$H" ".card:hover:where(.bs-"
+has "global css import" "$H" "body{margin:0}"
+JS=$(echo "$H" | grep -o '/_bs/[0-9a-f]*\.js' | head -1)
+has "hoisted script linked" "$H" 'src="/_bs/'
+eq "hoisted script body" "$(body "$JS")" 'console.log("base script")'
+has "slug route one" "$(body /blog/one)" "Post one"
+has "slug route two" "$(body /blog/two)" "Post two"
+eq "slug not in getStaticPaths 404" "$(status $B/blog/three)" 404
+has "rest route" "$(body /files/a/b/c)" "file a/b/c"
+has "ssr query" "$(body '/docs?q=hi')" "q=hi"
+has "ssr default" "$(body /docs)" "q=none"
+eq "endpoint GET" "$(body /api/posts.json)" '["one","two"]'
+eq "endpoint POST" "$(curl -s -X POST $B/api/posts.json)" "created x"
+eq "redirect pattern status" "$(status $B/posts/x/y)" 301
+has "redirect pattern location" "$(hdrs $B/posts/x/y)" "Location: /blog/x/y"
+eq "redirect 302" "$(status $B/old)" 302
+has "redirect 302 location" "$(hdrs $B/old)" "Location: /about"
+eq "404 status" "$(status $B/nope)" 404
+has "404 custom page" "$(body /nope)" "Custom 404"
+eq "middleware early 403" "$(status $B/blocked)" 403
+has "middleware after on early" "$(hdrs $B/blocked)" "X-Powered-By: bloodstro"
+has "middleware after on ssr page" "$(hdrs $B/docs)" "X-Powered-By: bloodstro"
+has "ctx path+locals" "$(body /about)" "/about r0"
+has "static file public/" "$(body /hello.txt)" "hi"
+has "trailing slash ignore" "$(hdrs $B/about/)" "200 OK"
+# markdown, MDX, content collections
+has "md page" "$(body /readme)" '<h1 id="readme">Readme</h1>'
+has "md code highlight" "$(body /readme)" 'tok-keyword'
+has "mdx component+expr" "$(body /post)" '<span class="badge">new</span>'
+has "mdx frontmatter binding" "$(body /post)" 'MDX with a Callout.'
+has "mdx slot markdown" "$(body /post)" '<div class="callout-body"><p>This is <strong>markdown</strong> inside.</p></div>'
+has "mdx export expr" "$(body /post)" 'The answer is 42.'
+has "collection page 1" "$(body /notes/first)" '<h1>First note</h1>'
+has "collection page 2" "$(body /notes/second)" 'second</em> note'
+eq "collection unknown slug 404" "$(status $B/notes/third)" 404
+# islands
+C=$(body /counter)
+has "island element" "$C" '<bloodstro-island component="Counter" client="visible"'
+has "island ssr html" "$C" 'data-bs="count" aria-live="polite">3</output>'
+has "island loader on island page" "$C" 'bloodstro-islands.'
+lacks "no loader on plain page" "$(body /about)" 'bloodstro-island'
+WASM=$(echo "$C" | grep -o '/_bs/Counter\.[0-9a-f]*\.wasm' | head -1)
+has "wasm content-type" "$(hdrs $B$WASM)" 'Content-Type: application/wasm'
+has "wasm immutable" "$(hdrs $B$WASM)" 'immutable'
+has "wasm br" "$(hdrs -H 'Accept-Encoding: br' $B$WASM)" 'Content-Encoding: br'
+eq "wasm magic" "$(curl -s $B$WASM | head -c4 | od -An -tx1 | tr -d ' \n')" 0061736d
+CHROME=$(command -v chromium chromium-browser google-chrome 2>/dev/null | head -1)
+[ -z "$CHROME" ] && CHROME=$(ls /home/ubuntu/.cache/ms-playwright/chromium-*/chrome-linux*/chrome 2>/dev/null | head -1)
+if [ -n "$CHROME" ]; then
+  DOM=$("$CHROME" --headless=new --no-sandbox --disable-gpu --virtual-time-budget=4000 --dump-dom $B/counter 2>/dev/null)
+  has "island hydrates in chromium" "$DOM" 'hydrated'
+else echo "skip chromium hydration (no browser)"; fi
+H=$(hdrs $B/about)
+ET=$(echo "$H" | grep -i '^etag' | cut -d' ' -f2 | tr -d '\r')
+has "ETag present" "$H" "ETag:"
+eq "304 on If-None-Match" "$(status -H "If-None-Match: $ET" $B/about)" 304
+has "HEAD ok" "$H" "200 OK"
+has "br negotiation" "$(hdrs -H 'Accept-Encoding: br' $B/about)" "Content-Encoding: br"
+has "gzip negotiation" "$(hdrs -H 'Accept-Encoding: gzip' $B/about)" "Content-Encoding: gzip"
+eq "gzip roundtrip" "$(curl -s --compressed -H 'Accept-Encoding: gzip' $B/about | md5sum)" "$(curl -s $B/about | md5sum)"
+has "immutable /_bs/" "$(hdrs $B$JS)" "immutable"
+has "html revalidates" "$H" "must-revalidate"
+for f in index.html about/index.html index.html.br index.html.gz; do
+  if [ -f dist/client/$f ]; then ok "dist/client/$f" ok; else ok "dist/client/$f" no missing; fi
+done
+echo "$N checks, $FAILS failed"
+[ $FAILS -eq 0 ]

@@ -1,0 +1,153 @@
+namespace bloodstro.cli
+
+/// Island sources live in `src/islands/<Name>.island.blood`: a Blood file with a `namespace` line and a
+/// `pub struct <Name>` that implements `bsclient.Island`. Its server markup is the sibling `<Name>.bstro`.
+pub const ISLAND_SUFFIX: str = ".island.blood"
+
+/// `Counter` for `Counter.island.blood`.
+pub fn island_stem(file: str) -> str {
+    let start: u64 = 0
+    for i in 0..file.len() { if file.byte(i) == '/' { start = i + 1 } }
+    sub(file, start, file.len() - ISLAND_SUFFIX.len())
+}
+
+/// The `namespace` named on the first `namespace` line of `text`.
+pub fn island_namespace(text: str) -> str {
+    for l in text.split("\n") {
+        let t = l.trim()
+        if t.starts_with("namespace ") { return sub(t, 10, t.len()).trim().clone() }
+    }
+    ""
+}
+
+fn snake(name: str) -> str {
+    let b = std.bytes.Bytes.new()
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if c >= 'A' && c <= 'Z' {
+            if i > 0 { b.push_byte('_') }
+            b.push_byte(c + 32)
+        } else if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') {
+            b.push_byte(c)
+        } else {
+            b.push_byte('_')
+        }
+    }
+    b.to_str() ?? ""
+}
+
+/// Text of the wasm entry package's `package.blood` (same as `bloodstro.islands.entry_package`).
+pub fn entry_package_text(name: str, island_pkg: str) -> str {
+    "Package {\n    name: \"${name}\"\n    version: \"0.1.0\"\n    deps: [\n        Dep { name: \"bloodstro.islands.client\", allow_ffi: true }\n        Dep { name: \"${island_pkg}\" }\n    ]\n    ffi: Ffi { symbols: [\"bs_*\"], common: Link { ld_flags: [\"--allow-undefined\"] } }\n}\n"
+}
+
+/// Text of the entry package's `exports.blood` (same as `bloodstro.islands.entry_exports`).
+pub fn entry_exports_text(entry_ns: str, ty: str) -> str {
+    let b = std.bytes.Bytes.new()
+    b.push_str("namespace ${entry_ns}\n\n")
+    b.push_str("@export(\"bs_abi\")\npub fn abi() -> u32 { bsclient.ABI_VERSION }\n\n")
+    b.push_str("@export(\"bs_mount\")\npub fn mount(props: [u8], mode: u32) -> u64 {\n")
+    b.push_str("    provide { bsclient.Sys } { bsclient.mount<${ty}>(bsclient.text(props), mode) }\n}\n\n")
+    b.push_str("@export(\"bs_event\")\npub fn event(h: u64, token: u32, payload: [u8]) {\n")
+    b.push_str("    provide { bsclient.Sys } { bsclient.dispatch<${ty}>(h, token, bsclient.text(payload)) }\n}\n\n")
+    b.push_str("@export(\"bs_props\")\npub fn props(h: u64, p: [u8]) {\n")
+    b.push_str("    provide { bsclient.Sys } { bsclient.update_props<${ty}>(h, bsclient.text(p)) }\n}\n\n")
+    b.push_str("@export(\"bs_unmount\")\npub fn unmount(h: u64) { bsclient.unmount<${ty}>(h) }\n")
+    b.to_str() ?? ""
+}
+
+fn island_files(root: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dir = std.path.join(root, "src/islands")
+    let out: Vec<str> = []
+    if !std.sys.Fs.exists(dir)? { return out }
+    for f in list_files(dir)? {
+        if f.ends_with(ISLAND_SUFFIX) { out.push(f.clone()) }
+    }
+    out
+}
+
+/// Builds every island to a fingerprinted wasm file in `.bloodstro/assets/_bs`, copies the loader, and
+/// returns (component name, url). Nothing is written when the site has no islands.
+pub fn build_islands(root: str, fw: str) -> Vec<(str, str)> needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let out: Vec<(str, str)> = []
+    let files = island_files(root)?
+    if files.len() == 0 { return out }
+    let assets = std.path.join(root, ".bloodstro/assets/_bs")
+    std.sys.Fs.make_dir_all(assets)?
+    let min = std.path.join(fw, "islands/assets/bloodstro-islands.min.js")
+    let plain = std.path.join(fw, "islands/assets/bloodstro-islands.js")
+    let src = if std.sys.Fs.exists(min)? { min } else { plain }
+    let loader = std.sys.Fs.read(src)?
+    let lname = "bloodstro-islands.${sub(hash_hex_of(loader.view_of()), 0, 10)}.js"
+    std.sys.Fs.write(std.path.join(assets, lname.clone()), loader)?
+    out.push(("__loader", "/_bs/$lname"))
+
+    // private workspace holding the client runtime and one logic + entry package pair per island
+    let ws_dir = std.path.join(root, ".bloodstro/isl")
+    let members: Vec<str> = ["client"]
+    let client_src = std.path.join(fw, "islands/client")
+    write_if_changed(std.path.join(ws_dir, "client/package.blood"), (try { std.sys.Fs.read_text(std.path.join(client_src, "package.blood"))? } catch { std.Malformed { .. } => "", _ => ? }))?
+    for f in list_files(client_src)? {
+        if !f.ends_with(".blood") || f.ends_with("_tests.blood") || f == "package.blood" { continue }
+        write_bytes_if_changed(std.path.join(ws_dir, "client/$f"), std.sys.Fs.read(std.path.join(client_src, f))?)?
+    }
+    for f in files {
+        let name = island_stem(f)
+        let text = try { std.sys.Fs.read_text(std.path.join(std.path.join(root, "src/islands"), f))? } catch { std.Malformed { .. } => "", _ => ? }
+        let ns = island_namespace(text)
+        if ns.is_empty() {
+            std.sys.Stdio.eprintln("error: src/islands/$f has no `namespace` line")
+            continue
+        }
+        let id = snake(name)
+        members.push(id.clone())
+        members.push("$id/wasm")
+        write_if_changed(std.path.join(ws_dir, "$id/$id.blood"), text)?
+        write_if_changed(std.path.join(ws_dir, "$id/package.blood"), "Package {\n    name: \"isl.$id\"\n    version: \"0.1.0\"\n    deps: [Dep { name: \"bloodstro.islands.client\", allow_ffi: true }]\n}\n")?
+        write_if_changed(std.path.join(ws_dir, "$id/wasm/package.blood"), entry_package_text("isl.$id.wasm", "isl.$id"))?
+        write_if_changed(std.path.join(ws_dir, "$id/wasm/exports.blood"), entry_exports_text("isl_${id}_wasm", "$ns.$name"))?
+    }
+    let ws = std.bytes.Bytes.new()
+    ws.push_str("Workspace {\n    members: [")
+    let first = true
+    for m in members {
+        if !first { ws.push_str(", ") }
+        first = false
+        ws.push_str("\"$m\"")
+    }
+    ws.push_str("]\n}\n")
+    write_if_changed(std.path.join(ws_dir, "workspace.blood"), ws.to_str() ?? "")?
+    for f in files {
+        let name = island_stem(f)
+        let id = snake(name)
+        let tmp = std.path.join(assets, "$name.tmp.wasm")
+        let o = run_cmd("blood", blood_args(ws_dir, ["build", "$id/wasm", "--target", "wasm32-unknown-unknown", "--emit", "cdylib", "--opt", "z", "-o", tmp.clone()]), ws_dir, false)?
+        if !exit_ok(o) {
+            std.sys.Stdio.eprintln("island $name failed to build:\n${o.stdout}")
+            continue
+        }
+        // wasm-opt shrinks modules by ~8%; skipped when the tool is missing
+        let opt = std.path.join(assets, "$name.opt.wasm")
+        let used = tmp.clone()
+        let oo: Option<std.sys.Output> = try { .Some(run_cmd("wasm-opt", ["-Oz", "--all-features", "--strip-debug", "--strip-producers", tmp.clone(), "-o", opt.clone()], ws_dir, false)?) } catch { _ => .None }
+        match oo {
+            .Some(r) => { if exit_ok(r) { used = opt.clone() } },
+            .None => {},
+        }
+        let bytes = std.sys.Fs.read(used)?
+        let hex = hash_hex_of(bytes.view_of())
+        let fname = "$name.${sub(hex, 0, 10)}.wasm"
+        std.sys.Fs.write(std.path.join(assets, fname.clone()), bytes)?
+        std.sys.Fs.remove(tmp)?
+        if std.sys.Fs.exists(opt)? { std.sys.Fs.remove(opt)? }
+        out.push((name.clone(), "/_bs/$fname"))
+    }
+    out
+}
+
+fn hash_hex_of(bytes: [u8]) -> str {
+    let h = std.hash.xxh64(bytes, 0)
+    let b = std.bytes.Bytes.new()
+    b.push_hex(h, 16, std.enc.Case.Lower)
+    b.to_str() ?? ""
+}

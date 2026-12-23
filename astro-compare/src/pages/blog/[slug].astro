@@ -1,0 +1,31 @@
+---
+import { render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import TagList from '../../components/TagList.astro';
+import { allPosts, fmtDate, readingTime } from '../../lib/posts';
+export async function getStaticPaths() {
+  return (await allPosts()).map((p) => ({ params: { slug: p.id } }));
+}
+const post = (await allPosts()).find((p) => p.id === Astro.params.slug);
+if (!post) return Astro.rewrite('/404');
+const { Content, headings } = await render(post);
+const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
+---
+<Base title={post.data.title} description={post.data.description} type="article">
+  <article>
+    <h1>{post.data.title}</h1>
+    <p class="meta"><time datetime={post.data.pubDate.toISOString()}>{fmtDate(post.data.pubDate)}</time> · {readingTime(post.body)} min read</p>
+    <TagList tags={post.data.tags} />
+    <nav class="toc" aria-label="Table of contents">
+      <strong>Contents</strong>
+      <ul>{toc.map((h) => <li class={`d${h.depth}`}><a href={`#${h.slug}`}>{h.text}</a></li>)}</ul>
+    </nav>
+    <div class="prose"><Content /></div>
+  </article>
+</Base>
+<style>
+  .meta { color:var(--muted); font-size:.9rem; }
+  .toc { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:.75rem 1rem; margin:1rem 0; }
+  .toc ul { list-style:none; margin:.25rem 0 0; padding:0; }
+  .toc .d3 { padding-left:1rem; }
+</style>

@@ -1,0 +1,10 @@
+namespace site.config
+
+pub fn config() -> bloodstro.rt.Config {
+    bloodstro.rt.Config {
+        site: "https://fixture.test"
+        output: .Server
+        trailing_slash: .Ignore
+        redirects: [bloodstro.rt.Redirect { from: "/posts/[...rest]", to: "/blog/[rest]" }, bloodstro.rt.Redirect { from: "/old", to: "/about", status: 302 }]
+    }
+}

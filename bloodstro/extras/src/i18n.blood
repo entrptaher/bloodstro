@@ -1,0 +1,393 @@
+namespace bloodstro.extras.i18n
+
+/// One configured locale: the URL path segment and the language codes it answers to
+/// (Astro `locales: ["en", { path: "spanish", codes: ["es", "es-AR"] }]`).
+pub struct Locale {
+    pub path: str
+    pub codes: Vec<str> = []
+}
+
+/// `fallback: { fr: "en" }`.
+pub struct Fallback {
+    pub locale: str
+    pub to: str
+}
+
+/// `domains: { fr: "https://fr.example.com" }` (locale code or path, origin).
+pub struct Domain {
+    pub locale: str
+    pub origin: str
+}
+
+/// Mirrors Astro's `i18n` config. `trailing_slash` is `"ignore"`, `"always"` or `"never"`.
+pub struct I18n {
+    pub default_locale: str
+    pub locales: Vec<Locale>
+    pub prefix_default_locale: bool = false
+    pub redirect_to_default_locale: bool = true
+    pub fallback: Vec<Fallback> = []
+    /// `fallbackType: "rewrite"` (serve fallback content under the original URL) instead of `"redirect"`.
+    pub fallback_rewrite: bool = false
+    pub domains: Vec<Domain> = []
+    pub base: str = ""
+    pub trailing_slash: str = "ignore"
+}
+
+/// Options for the URL helpers (`GetLocaleOptions` in Astro).
+pub struct UrlOptions {
+    /// Replace `_` with `-` and lower-case the locale before lookup (Astro `normalizeLocale`, default true).
+    pub normalize_locale: bool = true
+    pub prepend_with_base: bool = true
+}
+
+/// What `fallback_for` tells the router to do.
+@derive(Eq)
+pub enum FallbackAction {
+    None
+    Redirect { to: str }
+    Rewrite { to: str }
+}
+
+/// Outcome of `route_check`.
+@derive(Eq)
+pub enum Routing {
+    Pass
+    Redirect { to: str, status: u16 }
+    NotFound
+}
+
+/// Builds a config from plain locale codes (path equals code).
+pub fn I18n.new(default_locale: str, codes: Vec<str>) -> I18n {
+    let locales: Vec<Locale> = []
+    for c in codes { locales.push(Locale { path: c.clone(), codes: [c.clone()] }) }
+    I18n { default_locale: default_locale.clone(), locales }
+}
+
+/// Adds a locale whose path differs from its codes.
+pub fn I18n.add_locale(mut i: I18n, path: str, codes: Vec<str>) {
+    i.locales.push(Locale { path: path.clone(), codes: codes.clone() })
+}
+
+priv fn norm(s: str, on: bool) -> str {
+    if !on { return s.clone() }
+    bloodstro.extras.util.lower(s.replace("_", "-"))
+}
+
+/// Path segment for a locale given as path or code (`getPathByLocale`). `None` when unknown.
+pub fn I18n.path_by_locale(i: I18n, locale: str) -> Option<str> {
+    let want = bloodstro.extras.util.lower(locale)
+    for l in i.locales {
+        if bloodstro.extras.util.lower(l.path) == want { return .Some(l.path.clone()) }
+        for c in l.codes {
+            if bloodstro.extras.util.lower(c) == want { return .Some(l.path.clone()) }
+        }
+    }
+    .None
+}
+
+/// First language code of the locale served at `path_segment` (`getLocaleByPath`).
+pub fn I18n.locale_by_path(i: I18n, path_segment: str) -> Option<str> {
+    for l in i.locales {
+        if l.path == path_segment {
+            if l.codes.len() > 0 { return .Some(l.codes[0].clone()) }
+            return .Some(l.path.clone())
+        }
+    }
+    .None
+}
+
+/// True when `locale` (path or code) is configured.
+pub fn I18n.has_locale(i: I18n, locale: str) -> bool {
+    i.path_by_locale(locale) is .Some(_)
+}
+
+/// Strips `base` from the front of `path` (`/docs/fr/x` becomes `/fr/x`).
+pub fn I18n.strip_base(i: I18n, path: str) -> str {
+    if i.base.is_empty() { return path.clone() }
+    if path == i.base { return "/" }
+    let pre = "${i.base}/"
+    if path.starts_with(pre) { return path[i.base.len()..path.len()].clone() }
+    path.clone()
+}
+
+/// Splits `path` into the locale path segment (empty when none) and the remainder (starts with `/`).
+pub fn I18n.split_path(i: I18n, path: str) -> (str, str) {
+    let p = i.strip_base(path)
+    let segs = bloodstro.extras.util.split_nonempty(p, "/")
+    if segs.len() == 0 { return ("", "/") }
+    let first = segs[0].clone()
+    if i.locale_by_path(first) is .Some(_) {
+        let rest: str = ""
+        for k in 1..segs.len() {
+            rest.push("/")
+            rest.push(segs[k])
+        }
+        if rest.is_empty() { rest = "/" }
+        if p.ends_with("/") && rest != "/" { rest.push("/") }
+        return (first, rest)
+    }
+    ("", p)
+}
+
+/// True when the first path segment is a configured locale (`requestHasLocale`).
+pub fn I18n.path_has_locale(i: I18n, path: str) -> bool {
+    let (l, _) = i.split_path(path)
+    !l.is_empty()
+}
+
+/// Locale code for a request path (`Astro.currentLocale`): the prefix locale, else the default locale.
+/// With `domains`, pass the host via `current_locale_for_host`.
+pub fn I18n.current_locale(i: I18n, path: str) -> str {
+    let (l, _) = i.split_path(path)
+    if l.is_empty() { return i.default_locale.clone() }
+    i.locale_by_path(l) ?? i.default_locale.clone()
+}
+
+/// Locale for a `Host` header or origin when `domains` is configured, else `None`.
+pub fn I18n.locale_for_host(i: I18n, host: str) -> Option<str> {
+    let want = bloodstro.extras.util.lower(host)
+    for d in i.domains {
+        let o = bloodstro.extras.util.lower(d.origin)
+        let at = o.find("://") ?? 0
+        let h = if o.contains("://") { o[at + 3..o.len()].clone() } else { o.clone() }
+        if h == want || o == want {
+            return .Some(i.locale_code(d.locale))
+        }
+    }
+    .None
+}
+
+priv fn I18n.locale_code(i: I18n, locale_or_path: str) -> str {
+    let p = i.path_by_locale(locale_or_path) ?? locale_or_path.clone()
+    i.locale_by_path(p) ?? locale_or_path.clone()
+}
+
+priv fn I18n.slash(i: I18n, url: str) -> str {
+    // apply trailing_slash policy to a path without query/hash and not ending in a file name
+    if i.trailing_slash == "always" {
+        if url.ends_with("/") { return url.clone() }
+        let last = url.split("/")
+        let tail = last[last.len() - 1].clone()
+        if tail.contains(".") { return url.clone() }
+        return "${url}/"
+    }
+    if i.trailing_slash == "never" {
+        if url.len() > 1 && url.ends_with("/") { return url[0..url.len() - 1].clone() }
+    }
+    url.clone()
+}
+
+/// `getRelativeLocaleUrl(locale, path)`. Unknown locales fail closed with `None`.
+pub fn I18n.relative_url(i: I18n, locale: str, path: str, o: UrlOptions) -> Option<str> {
+    let loc = norm(locale, o.normalize_locale)
+    let seg = i.path_by_locale(loc) ?? ""
+    if seg.is_empty() { return .None }
+    let rest = bloodstro.extras.util.split_nonempty(path, "/")
+    let out: str = ""
+    if o.prepend_with_base { out.push(i.base) }
+    let default_seg = i.path_by_locale(i.default_locale) ?? i.default_locale.clone()
+    let prefix = i.prefix_default_locale || seg != default_seg
+    if i.domains.len() > 0 && i.has_domain(seg) { prefix = false }
+    if prefix {
+        out.push("/")
+        out.push(seg)
+    }
+    for r in rest {
+        out.push("/")
+        out.push(r)
+    }
+    if out.is_empty() || (out == i.base && !prefix) { out.push("/") }
+    let trailing_in = path.ends_with("/")
+    if trailing_in && !out.ends_with("/") && i.trailing_slash == "ignore" { out.push("/") }
+    .Some(i.slash(out))
+}
+
+/// `getRelativeLocaleUrl` with default options.
+pub fn I18n.url(i: I18n, locale: str, path: str) -> Option<str> {
+    i.relative_url(locale, path, UrlOptions {})
+}
+
+priv fn I18n.has_domain(i: I18n, seg: str) -> bool {
+    for d in i.domains {
+        if (i.path_by_locale(d.locale) ?? "") == seg { return true }
+    }
+    false
+}
+
+/// `getAbsoluteLocaleUrl(locale, path)`: domain origin when configured, else `site`.
+pub fn I18n.absolute_url(i: I18n, locale: str, path: str, site: str) -> Option<str> {
+    let rel = i.relative_url(locale, path, UrlOptions {}) ?? ""
+    if rel.is_empty() { return .None }
+    let seg = i.path_by_locale(norm(locale, true)) ?? ""
+    for d in i.domains {
+        if (i.path_by_locale(d.locale) ?? "") == seg { return .Some("${trim_slash(d.origin)}${rel}") }
+    }
+    .Some("${trim_slash(site)}${rel}")
+}
+
+priv fn trim_slash(s: str) -> str {
+    if s.ends_with("/") { s[0..s.len() - 1].clone() } else { s.clone() }
+}
+
+/// `getRelativeLocaleUrlList(path)`: one URL per configured locale.
+pub fn I18n.relative_url_list(i: I18n, path: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for l in i.locales {
+        if i.url(l.path, path) is .Some(u) { out.push(u) }
+    }
+    out
+}
+
+/// `getAbsoluteLocaleUrlList(path)`.
+pub fn I18n.absolute_url_list(i: I18n, path: str, site: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for l in i.locales {
+        if i.absolute_url(l.path, path, site) is .Some(u) { out.push(u) }
+    }
+    out
+}
+
+/// One parsed `Accept-Language` entry.
+pub struct Pref {
+    pub tag: str
+    /// Quality times 1000 (`q=0.8` is 800).
+    pub q: u64
+}
+
+/// Parses an `Accept-Language` header into entries sorted by quality (stable: header order breaks ties),
+/// dropping `q=0`.
+pub fn parse_accept_language(header: str) -> Vec<Pref> {
+    let prefs: Vec<Pref> = []
+    for part in header.split(",") {
+        let item = part.trim()
+        if item.is_empty() { continue }
+        let bits = item.split(";")
+        let tag = bits[0].trim()
+        if tag.is_empty() { continue }
+        let q: u64 = 1000
+        for k in 1..bits.len() {
+            let b = bits[k].trim()
+            if b.starts_with("q=") || b.starts_with("Q=") {
+                q = parse_q(b[2..b.len()])
+            }
+        }
+        if q == 0 { continue }
+        prefs.push(Pref { tag: tag.clone(), q })
+    }
+    // stable insertion sort by q descending
+    for a in 1..prefs.len() {
+        let b = a
+        while b > 0 && prefs[b - 1].q < prefs[b].q {
+            let t = prefs[b - 1].clone()
+            prefs[b - 1] = prefs[b].clone()
+            prefs[b] = t
+            b -= 1
+        }
+    }
+    prefs
+}
+
+priv fn parse_q(s: str) -> u64 {
+    // 0, 1, 0.5, 0.123 -> thousandths; garbage -> 0
+    let t = s.trim()
+    let whole: u64 = 0
+    let frac: u64 = 0
+    let digits: u64 = 0
+    let seen_dot = false
+    for k in 0..t.len() {
+        let c = t.byte(k)
+        if c == '.' {
+            if seen_dot { return 0 }
+            seen_dot = true
+        } else if c >= '0' && c <= '9' {
+            let d = (c - '0').to_u64()
+            if !seen_dot { whole = whole * 10 + d } else if digits < 3 {
+                frac = frac * 10 + d
+                digits += 1
+            }
+        } else { return 0 }
+    }
+    while digits < 3 {
+        frac *= 10
+        digits += 1
+    }
+    if whole >= 1 { return 1000 }
+    frac
+}
+
+/// Configured locale codes ordered by the client's preference (`Astro.preferredLocaleList`).
+/// Matching is case-insensitive on the code: exact first, then the language part (`fr-CH` matches `fr`).
+/// `*` yields every remaining configured locale, as Astro does when the list is only `*`.
+pub fn I18n.preferred_locales(i: I18n, accept_language: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let prefs = parse_accept_language(accept_language)
+    for p in prefs {
+        if p.tag == "*" {
+            for l in i.locales {
+                let code = if l.codes.len() > 0 { l.codes[0].clone() } else { l.path.clone() }
+                if !bloodstro.extras.util.contains_str(out, code) { out.push(code) }
+            }
+            continue
+        }
+        let tag = bloodstro.extras.util.lower(p.tag)
+        let hit = i.code_matching(tag)
+        if !hit.is_empty() && !bloodstro.extras.util.contains_str(out, hit) { out.push(hit) }
+        else if hit.is_empty() && tag.contains("-") {
+            let lang = tag[0..tag.find("-") ?? tag.len()].clone()
+            let h2 = i.code_matching(lang)
+            if !h2.is_empty() && !bloodstro.extras.util.contains_str(out, h2) { out.push(h2) }
+        }
+    }
+    out
+}
+
+priv fn I18n.code_matching(i: I18n, lower_tag: str) -> str {
+    for l in i.locales {
+        for c in l.codes {
+            if bloodstro.extras.util.lower(c) == lower_tag { return c.clone() }
+        }
+        if bloodstro.extras.util.lower(l.path) == lower_tag && l.codes.len() > 0 { return l.codes[0].clone() }
+    }
+    ""
+}
+
+/// Best locale for the header, `None` when nothing matches (`Astro.preferredLocale`).
+pub fn I18n.preferred_locale(i: I18n, accept_language: str) -> Option<str> {
+    let v = i.preferred_locales(accept_language)
+    if v.len() == 0 { .None } else { .Some(v[0].clone()) }
+}
+
+/// For a request to `path` whose route does not exist: the fallback response, if the locale has one.
+/// `/fr/about` with `fallback: fr -> en` gives `/about` (default locale unprefixed) or `/en/about`.
+pub fn I18n.fallback_for(i: I18n, path: str) -> FallbackAction {
+    let (seg, rest) = i.split_path(path)
+    if seg.is_empty() { return .None }
+    let code = i.locale_by_path(seg) ?? seg.clone()
+    for f in i.fallback {
+        let from_path = i.path_by_locale(f.locale) ?? f.locale.clone()
+        if from_path == seg || f.locale == code {
+            let target = i.url(f.to, rest) ?? ""
+            if target.is_empty() { return .None }
+            if i.fallback_rewrite { return .Rewrite { to: target } }
+            return .Redirect { to: target }
+        }
+    }
+    .None
+}
+
+/// Router-level decision before page lookup (Astro's i18n middleware, non-manual):
+/// with `prefix_default_locale` and `redirect_to_default_locale`, `/` redirects to `/<default>/`;
+/// unprefixed non-root paths 404 when the default locale is prefixed.
+pub fn I18n.route_check(i: I18n, path: str, is_asset: bool) -> Routing {
+    if is_asset { return .Pass }
+    let p = i.strip_base(path)
+    if !i.prefix_default_locale { return .Pass }
+    if i.path_has_locale(path) { return .Pass }
+    if p == "/" || p.is_empty() {
+        if i.redirect_to_default_locale {
+            let to = i.url(i.default_locale, "") ?? "/"
+            return .Redirect { to: to, status: 302 }
+        }
+    }
+    .NotFound
+}

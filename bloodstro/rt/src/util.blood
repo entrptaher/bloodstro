@@ -1,0 +1,218 @@
+namespace bloodstro.rt
+
+/// Value of a hex digit byte, or 255.
+fn hex_val(b: u8) -> u8 {
+    if b >= '0' && b <= '9' { return b - '0' }
+    if b >= 'a' && b <= 'f' { return b - 'a' + 10 }
+    if b >= 'A' && b <= 'F' { return b - 'A' + 10 }
+    255
+}
+
+/// Percent-decodes `s` (`%20` is a space). `plus_is_space` is for query strings. Invalid escapes
+/// are kept literally; invalid UTF-8 after decoding returns the input unchanged.
+pub fn url_decode(s: str, plus_is_space: bool) -> str {
+    let n = s.len()
+    let mut_needed = loop (i: u64 = 0) {
+        if i >= n { break false }
+        let c = s.byte(i)
+        if c == '%' || (plus_is_space && c == '+') { break true }
+        continue(i + 1)
+    }
+    if !mut_needed { return s.clone() }
+    let out = std.bytes.Bytes.with_capacity(n)
+    loop (i: u64 = 0) {
+        if i >= n { break }
+        let c = s.byte(i)
+        if c == '%' && i + 2 < n + 0 + 0 && hex_val(s.byte(i + 1)) < 16 && hex_val(s.byte(i + 2)) < 16 {
+            out.push_byte(hex_val(s.byte(i + 1)) * 16 + hex_val(s.byte(i + 2)))
+            continue(i + 3)
+        }
+        if c == '+' && plus_is_space {
+            out.push_byte(' ')
+            continue(i + 1)
+        }
+        out.push_byte(c)
+        continue(i + 1)
+    }
+    try { out.to_str()? } catch { std.Malformed { .. } => s.clone() }
+}
+
+/// Percent-encodes everything except unreserved characters and `/` (for building URLs).
+pub fn url_encode_path(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len() + 8)
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        let keep = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~' || c == '/'
+        if keep {
+            out.push_byte(c)
+        } else {
+            out.push_byte('%')
+            out.push_byte(std.enc.hex_digit_upper((c >> 4).to_u64()))
+            out.push_byte(std.enc.hex_digit_upper((c & 15).to_u64()))
+        }
+    }
+    try { out.to_str()? } catch { std.Malformed { .. } => s.clone() }
+}
+
+/// Lowercase hex of `v`, left padded with zeros to `width` digits (at most 16).
+pub fn hex_u64(v: u64, width: u64) -> str {
+    let out = std.bytes.Bytes.with_capacity(16)
+    out.push_hex(v, width, std.enc.Case.Lower)
+    try { out.to_str()? } catch { std.Malformed { .. } => "0" }
+}
+
+/// Content fingerprint used in `/_bs/<hash>.ext` and ETags: 10 hex digits of xxh64.
+pub fn fingerprint(bytes: [u8]) -> str {
+    let h = std.hash.xxh64(bytes, 0)
+    let s = hex_u64(h, 16)
+    s[0..10].clone()
+}
+
+/// Media type for a file extension (without the dot, lowercase).
+pub fn mime_for_ext(ext: str) -> str {
+    match ext {
+        "html" | "htm" => "text/html; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "json" | "map" => "application/json; charset=utf-8",
+        "webmanifest" => "application/manifest+json; charset=utf-8",
+        "xml" => "application/xml; charset=utf-8",
+        "rss" => "application/rss+xml; charset=utf-8",
+        "atom" => "application/atom+xml; charset=utf-8",
+        "txt" => "text/plain; charset=utf-8",
+        "md" => "text/markdown; charset=utf-8",
+        "csv" => "text/csv; charset=utf-8",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "ico" => "image/x-icon",
+        "woff" => "font/woff",
+        "woff2" => "font/woff2",
+        "ttf" => "font/ttf",
+        "otf" => "font/otf",
+        "wasm" => "application/wasm",
+        "pdf" => "application/pdf",
+        "mp4" => "video/mp4",
+        "webm" => "video/webm",
+        "mp3" => "audio/mpeg",
+        "zip" => "application/zip",
+        "gz" => "application/gzip",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Extension of the last path segment, lowercase, without the dot (`""` when none).
+pub fn ext_of(path: str) -> str {
+    let slash = last_index_of(path, '/')
+    let start = if slash is .Some(i) { i + 1 } else { 0 }
+    let name: str = path[start..path.len()].clone()
+    let dot = last_index_of(name, '.')
+    if dot is .Some(i) {
+        let e: str = name[i + 1..name.len()].clone()
+        lower(e)
+    } else { "" }
+}
+
+pub fn last_index_of(s: str, c: u8) -> Option<u64> {
+    loop (i: u64 = s.len()) {
+        if i == 0 { break .None }
+        if s.byte(i - 1) == c { break .Some(i - 1) }
+        continue(i - 1)
+    }
+}
+
+pub fn lower(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        out.push_byte(if c >= 'A' && c <= 'Z' { c + 32 } else { c })
+    }
+    try { out.to_str()? } catch { std.Malformed { .. } => s.clone() }
+}
+
+/// Whether the comma separated header value `h` lists `token` (ASCII case-insensitive, ignores `;q=` parameters,
+/// treats `q=0` as absent).
+pub fn header_has_token(h: str, token: str) -> bool {
+    for part in h.split(",") {
+        let p = part.trim()
+        let semi = find_opt(p, ";")
+        let name: str = if semi is .Some(i) { p[0..i].trim().clone() } else { p.clone() }
+        if lower(name) == token {
+            if semi is .Some(i) {
+                let q = p[i + 1..p.len()].trim().replace(" ", "")
+                if q == "q=0" || q == "q=0.0" || q == "q=0.00" || q == "q=0.000" { return false }
+            }
+            return true
+        }
+    }
+    false
+}
+
+/// Index of the first occurrence of `pat` in `s`.
+pub fn find_opt(s: str, pat: str) -> Option<u64> {
+    try { .Some(s.find(pat)?) } catch { std.NotFound { .. } => .None }
+}
+
+/// `s` with `<`, `>`, `&` and quotes escaped (for text outside templates, e.g. error pages).
+pub fn escape_html(s: str) -> str {
+    let b = http.HtmlBuf.new()
+    b.text(s)
+    b.finish().into_str()
+}
+
+/// Joins path segments with single slashes.
+pub fn path_join(a: str, b: str) -> str {
+    if a.is_empty() { return b.clone() }
+    if b.is_empty() { return a.clone() }
+    let x = if a.ends_with("/") { a[0..a.len() - 1] } else { a[0..a.len()] }
+    let y = if b.starts_with("/") { b[1..b.len()] } else { b[0..b.len()] }
+    "$x/$y"
+}
+
+test "url decode" {
+    assert url_decode("a%20b%2Fc", false) == "a b/c"
+    assert url_decode("a+b", true) == "a b"
+    assert url_decode("a+b", false) == "a+b"
+    assert url_decode("100%", false) == "100%"
+    assert url_decode("%zz", false) == "%zz"
+    assert url_decode("%C3%A9", false) == "é"
+    assert url_decode("plain", false) == "plain"
+}
+
+test "url encode" {
+    assert url_encode_path("/a b/é") == "/a%20b/%C3%A9"
+}
+
+test "mime and ext" {
+    assert ext_of("/a/b.CSS") == "css"
+    assert ext_of("/a.b/c") == ""
+    assert mime_for_ext("wasm") == "application/wasm"
+    assert mime_for_ext("html") == "text/html; charset=utf-8"
+    assert mime_for_ext("zzz") == "application/octet-stream"
+}
+
+test "fingerprint is stable and content sensitive" {
+    let a = fingerprint(b"hello")
+    let b = fingerprint(b"hello")
+    let c = fingerprint(b"hellp")
+    assert a == b
+    assert a != c
+    assert a.len() == 10
+}
+
+test "accept-encoding tokens" {
+    assert header_has_token("gzip, deflate, br", "br")
+    assert header_has_token("gzip;q=0.8, BR;q=1", "br")
+    assert !header_has_token("gzip, br;q=0", "br")
+    assert !header_has_token("gzip", "br")
+    assert !header_has_token("", "gzip")
+}
+
+test "path join" {
+    assert path_join("a/", "/b") == "a/b"
+    assert path_join("", "b") == "b"
+    assert path_join("a", "") == "a"
+}

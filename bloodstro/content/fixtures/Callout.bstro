@@ -1,0 +1,8 @@
+---
+struct Props { kind: str = "note", title: str = "" }
+let { kind, title } = props
+---
+<aside class={"callout callout-" + kind}>
+  <strong>{title}</strong>
+  <div class="callout-body"><slot /></div>
+</aside>

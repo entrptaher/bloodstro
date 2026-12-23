@@ -1,0 +1,175 @@
+namespace search
+
+/// Props: `{"src": "/api/posts.json", "limit": 20}`; both optional.
+pub struct Props {
+    src: str
+    limit: u64
+}
+
+const INPUT: u32 = 1
+const SUBMIT: u32 = 2
+const LOADED: u32 = 3
+const FAILED: u32 = 4
+const TYPED_BEFORE: u32 = 5
+
+/// One searchable post: what is shown and the lowercase text searched.
+pub struct Post {
+    title: str
+    url: str
+    hay: str
+}
+
+/// Server markup this island adopts:
+///   <form role="search" data-bs="form"><input type="search" data-bs="q"><p data-bs="status" aria-live="polite">Loading...</p><ul data-bs="results"></ul></form>
+/// It fetches `src` (an array of `{title, url | slug, description | summary | excerpt, tags[]}`),
+/// filters on each keystroke (every word must match) and shows the hits as links.
+pub struct Search {
+    src: str
+    limit: u64
+    posts: Vec<Post>
+    loaded: bool
+    failed: str
+    query: str
+    shown: Vec<bsclient.Node>
+    q: bsclient.Node
+    status: bsclient.Node
+    results: bsclient.Node
+}
+
+priv fn parse(props: str) -> Props {
+    Props { src: bsclient.json_str_or(props, "src", "/api/posts.json"), limit: bsclient.json_u64_or(props, "limit", 20) }
+}
+
+/// Parses the posts document: an array, or an object with a `posts` array. Unknown fields are
+/// ignored and missing ones become empty text. `.None` when it is neither.
+pub fn parse_posts(body: str) -> Option<Vec<Post>> {
+    let list = if bsclient.json_elems(body) is .Some(e) { e } else {
+        let inner = bsclient.json_get(body, "posts") ?? ""
+        let .Some(e) = bsclient.json_elems(inner) else { return .None }
+        e
+    }
+    let out: Vec<Post> = []
+    for e in list {
+        let title = bsclient.json_str_or(e, "title", "")
+        let slug = bsclient.json_str_or(e, "slug", "")
+        let fallback = if slug.is_empty() { "#" } else { "/blog/${slug}" }
+        let url = bsclient.json_str_or(e, "url", bsclient.json_str_or(e, "href", fallback))
+        let text = title.clone()
+        text.push(" ")
+        text.push(bsclient.json_str_or(e, "description", bsclient.json_str_or(e, "summary", bsclient.json_str_or(e, "excerpt", ""))))
+        for t in bsclient.json_elems(bsclient.json_get(e, "tags") ?? "") ?? [] {
+            text.push(" ")
+            text.push(bsclient.json_str(t) ?? "")
+        }
+        out.push(Post { title: title.clone(), url: url.clone(), hay: std.text.lower(text) })
+    }
+    .Some(out)
+}
+
+/// Indexes of the posts matching every word of `query`, title hits first, at most `limit`.
+pub fn search(posts: Vec<Post>, query: str, limit: u64) -> Vec<u64> {
+    let words = std.text.lower(query.trim()).split(" ")
+    let first: Vec<u64> = []
+    let rest: Vec<u64> = []
+    for i in 0..posts.len() {
+        let ok = true
+        let in_title = true
+        let any = false
+        let title = std.text.lower(posts[i].title)
+        for w in words {
+            if w.is_empty() { continue }
+            any = true
+            if !posts[i].hay.contains(w) { ok = false }
+            if !title.contains(w) { in_title = false }
+        }
+        if ok && any {
+            if in_title { first.push(i) } else { rest.push(i) }
+        }
+    }
+    for r in rest { first.push(r) }
+    if first.len() > limit { first.truncate(limit) }
+    first
+}
+
+priv fn refresh(mut isl: Search, mut ctx: bsclient.Ctx) {
+    if !isl.failed.is_empty() {
+        ctx.set_text(isl.status, "Search is unavailable (${isl.failed}).")
+        return
+    }
+    for n in isl.shown { ctx.remove(n) }
+    isl.shown.clear()
+    if !isl.loaded {
+        ctx.set_text(isl.status, "Loading posts...")
+        return
+    }
+    if isl.query.trim().is_empty() {
+        ctx.set_text(isl.status, "${isl.posts.len()} posts. Type to search.")
+        return
+    }
+    let hits = search(isl.posts, isl.query, isl.limit)
+    for i in hits {
+        let li = ctx.create("li")
+        let a = ctx.create("a")
+        ctx.set_attr(a, "href", isl.posts[i].url)
+        ctx.set_text(a, isl.posts[i].title)
+        ctx.append(li, a)
+        ctx.append(isl.results, li)
+        isl.shown.push(li)
+    }
+    ctx.set_text(isl.status, if hits.is_empty() { "No results." } else if hits.len() == 1 { "1 result." } else { "${hits.len()} results." })
+}
+
+impl bsclient.Island for Search {
+    fn init(props: str) -> Self {
+        let p = parse(props)
+        Search {
+            src: p.src.clone(), limit: p.limit, posts: [], loaded: false, failed: "", query: "", shown: [],
+            q: bsclient.Node.none(), status: bsclient.Node.none(), results: bsclient.Node.none(),
+        }
+    }
+
+    fn view(mut isl: Self, mut ctx: bsclient.Ctx) {
+        let form = ctx.el(bsclient.root(), "form", "form")
+        ctx.static_attr(form, "role", "search")
+        isl.q = ctx.el(form, "input", "q")
+        ctx.static_attr(isl.q, "type", "search")
+        ctx.static_attr(isl.q, "placeholder", "Search posts")
+        isl.status = ctx.el(form, "p", "status")
+        ctx.static_attr(isl.status, "aria-live", "polite")
+        isl.results = ctx.el(form, "ul", "results")
+        ctx.on(isl.q, "input", INPUT)
+        ctx.on(form, "submit", SUBMIT)
+        ctx.read_value(isl.q, TYPED_BEFORE)
+        ctx.fetch(isl.src, LOADED, FAILED)
+        refresh(mut isl, mut ctx)
+    }
+
+    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: str) {
+        if token == INPUT || token == TYPED_BEFORE {
+            if token == TYPED_BEFORE && !isl.query.is_empty() { return }
+            isl.query = payload.clone()
+        } else if token == LOADED {
+            match parse_posts(payload) {
+                .Some(p) => { isl.posts = p; isl.loaded = true },
+                .None => { isl.failed = "bad data" },
+            }
+        } else if token == FAILED {
+            isl.failed = payload.clone()
+        } else {
+            return
+        }
+        refresh(mut isl, mut ctx)
+    }
+
+    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: str) {
+        let p = parse(props)
+        isl.limit = p.limit
+        if p.src != isl.src {
+            isl.src = p.src.clone()
+            isl.loaded = false
+            isl.failed = ""
+            ctx.fetch(isl.src, LOADED, FAILED)
+        }
+        refresh(mut isl, mut ctx)
+    }
+}

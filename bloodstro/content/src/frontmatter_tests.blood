@@ -1,0 +1,99 @@
+namespace bloodstro.content
+
+@derive(std.Json)
+pub struct PostData {
+    title: str
+    tags: Vec<str> = []
+    date: str = ""
+    draft: bool = false
+    views: u64 = 0
+    @std.Json(default: true) description: Option<str>
+}
+
+test "splits and decodes frontmatter into a struct" {
+    let src = "---\ntitle: Hello \"world\"\ntags: [a, b]\ndate: 2024-03-05\ndraft: false\nviews: 42\ndescription: 'It''s here'\n---\n# Body\n"
+    let (p, sp): (PostData, Split) = parse_document<PostData>("blog/hello.md", src)?
+    assert p.title == "Hello \"world\""
+    assert p.tags.len() == 2
+    assert p.tags[1] == "b"
+    assert p.date == "2024-03-05"
+    assert p.views == 42
+    assert p.description == .Some("It's here")
+    assert sp.body == "# Body\n"
+    assert sp.body_line == 9
+}
+
+test "block sequences, nested values and multiline strings" {
+    let src = "---\ntitle: |\n  line one\n  line two\ntags:\n  - x\n  - 'y z'\nextra:\n  k: 1\n---\nbody"
+    let (p, _): (PostData, Split) = parse_document<PostData>("a.md", src)?
+    assert p.title == "line one\nline two\n"
+    assert p.tags[1] == "y z"
+}
+
+test "no frontmatter means all body and an empty object" {
+    let sp = split_frontmatter("a.md", "# Just body\n")?
+    assert !sp.has_frontmatter
+    assert sp.body == "# Just body\n"
+    assert yaml_to_json("a.md", sp.yaml, 2)? == "{}"
+}
+
+test "missing field error names file and field" {
+    let src = "---\ndate: 2024-01-01\n---\nbody"
+    let msg = try {
+        let (_, _): (PostData, Split) = parse_document<PostData>("content/blog/x.md", src)?
+        "no error"
+    } catch {
+        ContentError { path, field, message, .. } => "$path|$field|$message",
+    }
+    assert msg.starts_with("content/blog/x.md|title|")
+    assert msg.contains("missing")
+}
+
+test "wrong type error names the field" {
+    let src = "---\ntitle: ok\nviews: many\n---\n"
+    let msg = try {
+        let (_, _): (PostData, Split) = parse_document<PostData>("p.md", src)?
+        "no error"
+    } catch {
+        e => e.format(),
+    }
+    assert msg.starts_with("p.md:3: ")
+    assert msg.contains("`views`")
+    assert msg.contains("expected")
+}
+
+test "bad yaml reports file and line" {
+    let src = "---\ntitle: ok\ntags: [unclosed\n---\n"
+    let msg = try {
+        let _ = yaml_to_json("bad.md", split_frontmatter("bad.md", src)?.yaml, 2)?
+        "no error"
+    } catch {
+        e => e.format(),
+    }
+    assert msg.starts_with("bad.md:")
+    assert msg.contains("invalid YAML")
+}
+
+test "unterminated frontmatter is an error" {
+    let msg = try {
+        let _ = split_frontmatter("u.md", "---\ntitle: x\nno end")?
+        "no error"
+    } catch {
+        e => e.format(),
+    }
+    assert msg.contains("never closed")
+}
+
+test "frontmatter_info reads draft date slug" {
+    let json = yaml_to_json("a.md", "title: t\ndraft: true\npubDate: 2024-05-06\nslug: custom/path\n", 2)?
+    let info = frontmatter_info(json)
+    assert info.draft
+    assert info.date == "2024-05-06"
+    assert info.slug == "custom/path"
+}
+
+test "crlf frontmatter" {
+    let sp = split_frontmatter("w.md", "---\r\ntitle: x\r\n---\r\nbody\r\n")?
+    assert sp.has_frontmatter
+    assert sp.body == "body\r\n"
+}

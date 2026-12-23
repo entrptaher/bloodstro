@@ -1,0 +1,10 @@
+namespace bsclient
+
+/// The island's entire JavaScript import surface: one function, module `env`, implemented by
+/// `bloodstro-islands.js`. An island never calls the DOM directly. It records operations in a
+/// `Ctx` (see `ops.blood` for the byte format) and the runtime hands the batch to the loader once
+/// per mount, event or props change.
+pub extern service Sys {
+    /// Executes the `len` bytes of operations at `ptr`.
+    fn flush(ops: [u8]) = "bs_flush"
+}

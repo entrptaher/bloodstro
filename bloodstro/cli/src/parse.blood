@@ -1,0 +1,422 @@
+namespace bloodstro.cli
+
+/// A `.bstro` file split into frontmatter and template.
+pub struct Split {
+    pub front: str
+    /// Byte offset of the first frontmatter character in the file.
+    pub front_pos: u64
+    /// Byte offset where the template starts.
+    pub tpl_start: u64
+}
+
+/// Finds the `---` fences. A file without a first-line fence has no frontmatter.
+pub fn split_frontmatter(file: str, src: str) -> Split fails { CompileError } {
+    let i: u64 = 0
+    while i < src.len() && is_space(src.byte(i)) { i += 1 }
+    if !starts_at(src, i, "---") { return Split { front: "", front_pos: 0, tpl_start: 0 } }
+    // the fence must be alone on its line
+    let eol = index_from(src, "\n", i)
+    if sub(src, i, eol).trim() != "---" { return Split { front: "", front_pos: 0, tpl_start: 0 } }
+    let body_start = if eol < src.len() { eol + 1 } else { eol }
+    let pos = body_start
+    while pos <= src.len() {
+        let e = index_from(src, "\n", pos)
+        let line = sub(src, pos, e).trim()
+        if line == "---" {
+            return Split { front: sub(src, body_start, pos), front_pos: body_start, tpl_start: if e < src.len() { e + 1 } else { e } }
+        }
+        if e >= src.len() { break }
+        pos = e + 1
+    }
+    fail err_at(file, src, i, "frontmatter opened with `---` but never closed")
+}
+
+pub struct Parser {
+    pub src: str
+    pub file: str
+    pub pos: u64
+}
+
+fn perr(p: Parser, at: u64, msg: str) -> CompileError {
+    err_at(p.file, p.src, at, msg)
+}
+
+fn is_tag_name_char(c: u8) -> bool {
+    is_ident_char(c) || c == '-' || c == ':' || c == '.'
+}
+
+/// Parses a template starting at byte `start` of `src`.
+pub fn parse_template(file: str, src: str, start: u64) -> Vec<Node> fails { CompileError } {
+    let p = Parser { src: src.clone(), file: file.clone(), pos: start }
+    let nodes = parse_nodes(mut p, "", false, start)?
+    nodes
+}
+
+/// Whether `<` at this point of expression code starts markup instead of a comparison.
+fn markup_allowed(code: str) -> bool {
+    let t = code.trim()
+    if t.is_empty() { return true }
+    let c = t.byte(t.len() - 1)
+    if c == '(' || c == ',' || c == '{' || c == '=' || c == '?' || c == ':' || c == '[' || c == ';' || c == '&' || c == '|' { return true }
+    if c == '>' && t.len() >= 2 && t.byte(t.len() - 2) == '=' { return true }
+    if t.ends_with("else") || t.ends_with("return") { return true }
+    false
+}
+
+fn starts_tag(src: str, at: u64) -> bool {
+    if at + 1 >= src.len() { return false }
+    let n = src.byte(at + 1)
+    is_alpha(n) || n == '>'
+}
+
+/// Scans `{ ... }` after the opening brace at `p.pos - 1`. Returns the code (markup literals
+/// replaced by sentinels) and the parsed markup nodes. `p.pos` ends after the closing brace.
+fn scan_braced(mut p: Parser, allow_markup: bool) -> (str, Vec<Node>) fails { CompileError } {
+    let open_at = p.pos - 1
+    let code = std.bytes.Bytes.with_capacity(32)
+    let nodes: Vec<Node> = []
+    let depth: u64 = 1
+    while p.pos < p.src.len() {
+        let c = p.src.byte(p.pos)
+        if c == '"' {
+            code.push_byte(c)
+            p.pos += 1
+            while p.pos < p.src.len() && p.src.byte(p.pos) != '"' {
+                if p.src.byte(p.pos) == '\\' && p.pos + 1 < p.src.len() {
+                    code.push_byte('\\')
+                    p.pos += 1
+                }
+                code.push_byte(p.src.byte(p.pos))
+                p.pos += 1
+            }
+            if p.pos >= p.src.len() { fail perr(p, open_at, "unterminated string inside `{...}`") }
+            code.push_byte('"')
+            p.pos += 1
+            continue
+        }
+        if c == '\'' {
+            // character literal like 'x' or '\n'; otherwise an apostrophe in markup text
+            if p.pos + 2 < p.src.len() && p.src.byte(p.pos + 2) == '\'' && p.src.byte(p.pos + 1) != '\\' {
+                code.push_str(sub(p.src, p.pos, p.pos + 3))
+                p.pos += 3
+                continue
+            }
+            if p.pos + 3 < p.src.len() && p.src.byte(p.pos + 1) == '\\' && p.src.byte(p.pos + 3) == '\'' {
+                code.push_str(sub(p.src, p.pos, p.pos + 4))
+                p.pos += 4
+                continue
+            }
+        }
+        if c == '/' && p.pos + 1 < p.src.len() && p.src.byte(p.pos + 1) == '/' {
+            let e = index_from(p.src, "\n", p.pos)
+            code.push_str(sub(p.src, p.pos, e))
+            p.pos = e
+            continue
+        }
+        if c == '{' {
+            depth += 1
+        } else if c == '}' {
+            depth -= 1
+            if depth == 0 {
+                p.pos += 1
+                let text = try { code.to_str()? } catch { std.Malformed { .. } => "" }
+                return (text, nodes)
+            }
+        } else if c == '<' && starts_tag(p.src, p.pos) {
+            let so_far = try { code.to_str()? } catch { std.Malformed { .. } => "" }
+            if markup_allowed(so_far) {
+                if !allow_markup { fail perr(p, p.pos, "markup is not allowed inside an attribute expression") }
+                let node = parse_element(mut p)?
+                code.push_byte(SENT_OPEN)
+                code.push_u64(nodes.len())
+                code.push_byte(SENT_CLOSE)
+                nodes.push(node)
+                continue
+            }
+        }
+        code.push_byte(c)
+        p.pos += 1
+    }
+    fail perr(p, open_at, "unclosed `{` (expression never ends)")
+}
+
+/// Text until the next tag or expression; merges nothing, the caller pushes the node.
+fn parse_text(mut p: Parser) -> Node {
+    let start = p.pos
+    while p.pos < p.src.len() {
+        let c = p.src.byte(p.pos)
+        if c == '{' { break }
+        if c == '<' && (starts_tag(p.src, p.pos) || (p.pos + 1 < p.src.len() && (p.src.byte(p.pos + 1) == '/' || p.src.byte(p.pos + 1) == '!'))) { break }
+        p.pos += 1
+    }
+    Node { kind: N_TEXT, text: sub(p.src, start, p.pos), pos: start }
+}
+
+/// Children until `</closing>`. `closing == ""` parses to the end of input (top level), and
+/// `</>` closes a `<>` fragment.
+fn parse_nodes(mut p: Parser, closing: str, in_fragment: bool, open_pos: u64) -> Vec<Node> fails { CompileError } {
+    let out: Vec<Node> = []
+    while p.pos < p.src.len() {
+        let c = p.src.byte(p.pos)
+        if c == '<' && starts_at(p.src, p.pos, "<!--") {
+            let e = index_from(p.src, "-->", p.pos + 4)
+            if e >= p.src.len() { fail perr(p, p.pos, "unterminated comment") }
+            out.push(Node { kind: N_RAW, text: sub(p.src, p.pos, e + 3), pos: p.pos })
+            p.pos = e + 3
+            continue
+        }
+        if c == '<' && p.pos + 1 < p.src.len() && p.src.byte(p.pos + 1) == '!' {
+            let e = index_from(p.src, ">", p.pos)
+            out.push(Node { kind: N_RAW, text: sub(p.src, p.pos, e + 1), pos: p.pos })
+            p.pos = e + 1
+            continue
+        }
+        if c == '<' && p.pos + 1 < p.src.len() && p.src.byte(p.pos + 1) == '/' {
+            let name_start = p.pos + 2
+            let q = name_start
+            while q < p.src.len() && is_tag_name_char(p.src.byte(q)) { q += 1 }
+            let name = sub(p.src, name_start, q)
+            let e = index_from(p.src, ">", q)
+            if closing.is_empty() && !in_fragment {
+                fail perr(p, p.pos, "unexpected closing tag `</$name>` with nothing open")
+            }
+            if name != closing {
+                fail perr(p, p.pos, "closing tag `</$name>` does not match open tag `<$closing>`")
+            }
+            p.pos = e + 1
+            return out
+        }
+        if c == '<' && starts_tag(p.src, p.pos) {
+            let n = parse_element(mut p)?
+            out.push(n)
+            continue
+        }
+        if c == '{' {
+            let at = p.pos
+            p.pos += 1
+            let r = scan_braced(mut p, true)?
+            out.push(Node { kind: N_EXPR, text: r.0, children: r.1, pos: at })
+            continue
+        }
+        let t = parse_text(mut p)
+        if t.text.is_empty() {
+            // a lone `<` that is not a tag
+            out.push(Node { kind: N_TEXT, text: "<", pos: p.pos })
+            p.pos += 1
+        } else {
+            out.push(t)
+        }
+    }
+    if !closing.is_empty() || in_fragment {
+        let what = if closing.is_empty() { "<>" } else { "<$closing>" }
+        fail perr(p, open_pos, "`$what` is never closed")
+    }
+    out
+}
+
+fn parse_attr_value(mut p: Parser) -> Attr fails { CompileError } {
+    // caller positioned at the first char of the attribute name
+    let start = p.pos
+    while p.pos < p.src.len() {
+        let c = p.src.byte(p.pos)
+        if is_space(c) || c == '=' || c == '>' || c == '/' { break }
+        p.pos += 1
+    }
+    let name = sub(p.src, start, p.pos)
+    if name.is_empty() { fail perr(p, start, "expected an attribute name") }
+    let q = p.pos
+    while q < p.src.len() && is_space(p.src.byte(q)) { q += 1 }
+    if q >= p.src.len() || p.src.byte(q) != '=' {
+        return Attr { name, kind: A_BOOL, value: "", pos: start }
+    }
+    p.pos = q + 1
+    while p.pos < p.src.len() && is_space(p.src.byte(p.pos)) { p.pos += 1 }
+    if p.pos >= p.src.len() { fail perr(p, start, "attribute `$name` has no value") }
+    let c = p.src.byte(p.pos)
+    if c == '"' || c == '\'' {
+        let e = index_from(p.src, sub(p.src, p.pos, p.pos + 1), p.pos + 1)
+        if e >= p.src.len() { fail perr(p, p.pos, "unterminated attribute value for `$name`") }
+        let v = sub(p.src, p.pos + 1, e)
+        p.pos = e + 1
+        return Attr { name, kind: A_STATIC, value: v, pos: start }
+    }
+    if c == '{' {
+        p.pos += 1
+        let r = scan_braced(mut p, false)?
+        return Attr { name, kind: A_EXPR, value: r.0.trim().clone(), pos: start }
+    }
+    if c == '`' {
+        fail perr(p, p.pos, "template literal attribute values are not supported; use `{...}` with a Blood string")
+    }
+    let vs = p.pos
+    while p.pos < p.src.len() && !is_space(p.src.byte(p.pos)) && p.src.byte(p.pos) != '>' && !(p.src.byte(p.pos) == '/' && p.pos + 1 < p.src.len() && p.src.byte(p.pos + 1) == '>') { p.pos += 1 }
+    Attr { name, kind: A_STATIC, value: sub(p.src, vs, p.pos), pos: start }
+}
+
+/// Parses `<tag ...>...</tag>` at `p.pos`.
+fn parse_element(mut p: Parser) -> Node fails { CompileError } {
+    let start = p.pos
+    p.pos += 1
+    let ns = p.pos
+    while p.pos < p.src.len() && is_tag_name_char(p.src.byte(p.pos)) { p.pos += 1 }
+    let tag = sub(p.src, ns, p.pos)
+    let attrs: Vec<Attr> = []
+    let self_close = false
+    loop () {
+        while p.pos < p.src.len() && is_space(p.src.byte(p.pos)) { p.pos += 1 }
+        if p.pos >= p.src.len() { fail perr(p, start, "tag `<$tag` is never closed with `>`") }
+        let c = p.src.byte(p.pos)
+        if c == '>' {
+            p.pos += 1
+            break
+        }
+        if c == '/' && p.pos + 1 < p.src.len() && p.src.byte(p.pos + 1) == '>' {
+            self_close = true
+            p.pos += 2
+            break
+        }
+        if c == '{' {
+            fail perr(p, p.pos, "spread or bare `{...}` attributes are not supported on `<$tag>`; pass each attribute by name")
+        }
+        let a = parse_attr_value(mut p)?
+        attrs.push(a)
+        continue()
+    }
+    let kind: u8 = if tag == "slot" {
+        N_SLOT
+    } else if tag.is_empty() || tag == "Fragment" {
+        N_FRAG
+    } else if is_upper(tag.byte(0)) || tag.contains(".") {
+        N_COMP
+    } else {
+        N_ELEM
+    }
+    let node = Node { kind, tag: tag.clone(), attrs, self_close, pos: start }
+    if self_close { return node }
+    if kind == N_ELEM && is_void(tag) { return node }
+    if kind == N_ELEM && (tag == "script" || tag == "style") {
+        let close = "</$tag"
+        let e = loop (from: u64 = p.pos) {
+            let at = index_from(p.src, "</", from)
+            if at >= p.src.len() { break at }
+            if starts_at_ci(p.src, at, close) { break at }
+            continue(at + 2)
+        }
+        if e >= p.src.len() { fail perr(p, start, "`<$tag>` is never closed") }
+        node.children.push(Node { kind: N_TEXT, text: sub(p.src, p.pos, e), pos: p.pos })
+        let gt = index_from(p.src, ">", e)
+        p.pos = gt + 1
+        return node
+    }
+    let kids = parse_nodes(mut p, tag, tag.is_empty(), start)?
+    node.children = kids
+    node
+}
+
+// ---- tests ----
+
+fn parse_ok(src: str) -> Vec<Node> {
+    try { parse_template("t.bstro", src, 0)? } catch { _ => [] }
+}
+
+fn parse_err(src: str) -> str {
+    try { let _ = parse_template("t.bstro", src, 0)?; "" } catch { e => "${e.line}:${e.col}: ${e.message}" }
+}
+
+test "frontmatter split" {
+    let s = try { split_frontmatter("a.bstro", "---\nlet x = 1\n---\n<p>{x}</p>")? } catch { _ => Split { front: "", front_pos: 0, tpl_start: 0 } }
+    assert s.front == "let x = 1\n"
+    assert s.tpl_start == 18
+    let n = try { split_frontmatter("a.bstro", "<p>hi</p>")? } catch { _ => Split { front: "x", front_pos: 0, tpl_start: 0 } }
+    assert n.front == ""
+    assert n.tpl_start == 0
+}
+
+test "unterminated frontmatter reports an error" {
+    let r = try { let _ = split_frontmatter("a.bstro", "---\nlet x = 1\n")?; "" } catch { e => e.message }
+    assert r.contains("never closed")
+}
+
+test "elements text and expressions" {
+    let n = parse_ok("<h1 class=\"a\" id={x}>Hi {name}!</h1>")
+    assert n.len() == 1
+    assert n[0].kind == N_ELEM
+    assert n[0].tag == "h1"
+    assert n[0].attrs.len() == 2
+    assert n[0].attrs[0].kind == A_STATIC
+    assert n[0].attrs[1].kind == A_EXPR
+    assert n[0].attrs[1].value == "x"
+    assert n[0].children.len() == 3
+    assert n[0].children[1].kind == N_EXPR
+    assert n[0].children[1].text == "name"
+}
+
+test "components slots and fragments" {
+    let n = parse_ok("<Layout title=\"T\"><slot name=\"x\">fb</slot><Fragment><b>q</b></Fragment></Layout>")
+    assert n[0].kind == N_COMP
+    assert n[0].children[0].kind == N_SLOT
+    assert n[0].children[0].attrs[0].value == "x"
+    assert n[0].children[1].kind == N_FRAG
+}
+
+test "void and self closing" {
+    let n = parse_ok("<meta charset=\"utf-8\"><br/><img src=\"a\"><Card />")
+    assert n.len() == 4
+    assert n[0].tag == "meta"
+    assert n[3].kind == N_COMP
+    assert n[3].self_close
+}
+
+test "markup inside expressions" {
+    let n = parse_ok("<ul>{items.map { i => <li>{i}</li> }}</ul>")
+    let e = n[0].children[0]
+    assert e.kind == N_EXPR
+    assert e.children.len() == 1
+    assert e.children[0].tag == "li"
+    assert e.text.contains("items.map { i => ")
+}
+
+test "comparison is not markup" {
+    let n = parse_ok("<p>{a < b}</p>")
+    assert n[0].children[0].children.len() == 0
+    assert n[0].children[0].text == "a < b"
+}
+
+test "conditional markup" {
+    let n = parse_ok("{cond && <p>shown</p>}")
+    assert n[0].children.len() == 1
+}
+
+test "braces and strings inside expressions" {
+    let n = parse_ok("<p>{f(\"}\", {1})} done</p>")
+    assert n[0].children[0].text == "f(\"}\", {1})"
+}
+
+test "script and style are raw" {
+    let n = parse_ok("<style>h1 { color: red }</style><script>if (a < b) { x() }</script>")
+    assert n.len() == 2
+    assert n[0].children[0].text == "h1 { color: red }"
+    assert n[1].children[0].text == "if (a < b) { x() }"
+}
+
+test "errors carry line and column" {
+    let e = parse_err("<div>\n<p>\n</div>")
+    assert e.starts_with("3:1:")
+    assert e.contains("does not match")
+    let u = parse_err("<div>\n<p>ok</p>")
+    assert u.contains("never closed")
+    assert u.starts_with("1:1:")
+    let b = parse_err("<p>{oops</p>")
+    assert b.contains("unclosed `{`")
+}
+
+test "spread attributes are rejected with a message" {
+    let e = parse_err("<Card {...props} />")
+    assert e.contains("spread")
+}
+
+test "fragment shorthand" {
+    let n = parse_ok("<><b>x</b></>")
+    assert n[0].kind == N_FRAG
+    assert n[0].children.len() == 1
+}

@@ -1,0 +1,30 @@
+namespace bloodstro.islands
+
+test "entry exports wrap all five bs_ functions around the island type" {
+    let s = entry_exports("counter_wasm", "counter.Counter")
+    assert s.starts_with("namespace counter_wasm\n")
+    for sym in ["bs_abi", "bs_mount", "bs_event", "bs_props", "bs_unmount"] {
+        assert s.contains("@export(\"${sym}\")")
+    }
+    assert s.contains("bsclient.mount<counter.Counter>(bsclient.text(props), mode)")
+    assert s.contains("bsclient.dispatch<counter.Counter>(h, token, bsclient.text(payload))")
+    assert s.contains("bsclient.update_props<counter.Counter>(h, bsclient.text(p))")
+    assert s.contains("pub fn unmount(h: u64) { bsclient.unmount<counter.Counter>(h) }")
+}
+
+test "generated sources match the reference islands byte for byte" {
+    provide { std.sys.Host } {
+        // `blood test` runs from the islands directory, or from the bloodstro workspace root.
+        let base = if std.sys.Fs.exists("examples/counter/wasm/exports.blood")? { "examples" } else { "islands/examples" }
+        for (dir, ns, ty, pkg) in [
+            ("counter", "counter_wasm", "counter.Counter", "counter"),
+            ("theme_toggle", "theme_toggle_wasm", "theme_toggle.ThemeToggle", "theme_toggle"),
+            ("search", "search_wasm", "search.Search", "search"),
+        ] {
+            let exports = std.sys.Fs.read_text("${base}/${dir}/wasm/exports.blood")?
+            assert exports == entry_exports(ns, ty)
+            let manifest = std.sys.Fs.read_text("${base}/${dir}/wasm/package.blood")?
+            assert manifest == entry_package("bloodstro.islands.examples.${pkg}.wasm", "bloodstro.islands.examples.${pkg}")
+        }
+    }
+}

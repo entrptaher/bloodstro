@@ -1,0 +1,228 @@
+/// Frontmatter: split the `---` YAML block off a document, convert it to JSON through `pkg/yaml`,
+/// and decode it into a user struct with `@derive(std.Json)`. Failures name file, field and line.
+namespace bloodstro.content
+
+/// A content error that names the file and, when known, the field that failed validation.
+@derive(std.Show)
+pub struct ContentError {
+    pub path: str
+    pub field: str = ""
+    pub line: u64 = 0
+    pub message: str
+}
+
+/// `path:line: field `x`: message`, or `path: message` when no field applies.
+pub fn ContentError.format(e: ContentError) -> str {
+    let out = e.path.clone()
+    if e.line > 0 {
+        out.push(":")
+        std.text.push_u64(mut out, e.line)
+    }
+    out.push(": ")
+    if e.field.len() > 0 {
+        out.push("frontmatter field `")
+        out.push(e.field)
+        out.push("`: ")
+    }
+    out.push(e.message)
+    out
+}
+
+/// The result of splitting a source file.
+pub struct Split {
+    /// The raw YAML text between the fences ("" when there is none).
+    pub yaml: str
+    /// The document body after the closing fence.
+    pub body: str
+    /// One-based line of `body`'s first line in the original file.
+    pub body_line: u64
+    /// Whether a frontmatter block was present.
+    pub has_frontmatter: bool
+}
+
+/// Split `src` at its leading `---` fence. A file without a fence is all body.
+pub fn split_frontmatter(path: str, src: str) -> Split fails { ContentError } {
+    let s = if src.starts_with("\u{FEFF}") { src[3..src.len()] } else { src[0..src.len()] }
+    let b: [u8] = s
+    let first_nl: u64 = match find_byte(b, 0, '\n') {
+        .Some(j) => j,
+        .None => b.len(),
+    }
+    let first = s[0..first_nl].trim_end()
+    if first != "---" {
+        return Split { yaml: "", body: s.clone(), body_line: 1, has_frontmatter: false }
+    }
+    let at = first_nl + 1
+    let line_no: u64 = 2
+    let pos = at
+    while pos <= b.len() {
+        let e: u64 = match find_byte(b, pos, '\n') {
+            .Some(j) => j,
+            .None => b.len(),
+        }
+        let line = s[pos..e].trim_end()
+        if line == "---" || line == "..." {
+            let body_at = if e + 1 <= b.len() { e + 1 } else { b.len() }
+            let y = if pos > at { s[at..pos] } else { "" }
+            return Split { yaml: y.clone(), body: s[body_at..b.len()].clone(), body_line: line_no + 1, has_frontmatter: true }
+        }
+        if e >= b.len() { break }
+        pos = e + 1
+        line_no += 1
+    }
+    fail ContentError { path: path.clone(), line: 1, message: "frontmatter block opened with `---` is never closed" }
+}
+
+priv fn yaml_json(doc: yaml.Doc, id: yaml.NodeId, mut out: std.bytes.Bytes, depth: u64) {
+    if depth > 64 {
+        out.push_str("null")
+        return
+    }
+    match doc.kind(id) {
+        .Map => {
+            out.push_byte('{')
+            let first = true
+            let end = doc.subtree_end(id)
+            let k = doc.first_child(id)
+            while k is .Some(kid) && kid.idx < end {
+                let v = doc.next_sibling(kid)
+                if v is .Some(vid) && vid.idx < end {
+                    if !first { out.push_byte(',') }
+                    first = false
+                    let key = doc.as_str(kid) ?? ""
+                    std.json.push_str_with(mut out, key, std.json.PutStrOptions {})
+                    out.push_byte(':')
+                    yaml_json(doc, vid, mut out, depth + 1)
+                    k = doc.next_sibling(vid)
+                } else {
+                    k = .None
+                }
+            }
+            out.push_byte('}')
+        },
+        .Seq => {
+            out.push_byte('[')
+            let first = true
+            let end = doc.subtree_end(id)
+            let k = doc.first_child(id)
+            while k is .Some(kid) && kid.idx < end {
+                if !first { out.push_byte(',') }
+                first = false
+                yaml_json(doc, kid, mut out, depth + 1)
+                k = doc.next_sibling(kid)
+            }
+            out.push_byte(']')
+        },
+        .Scalar => {
+            let plain = doc.scalar_style(id) is .Plain
+            if plain && doc.is_null(id) {
+                out.push_str("null")
+            } else if plain && doc.as_bool(id) is .Some(bv) {
+                out.push_str(if bv { "true" } else { "false" })
+            } else if plain && doc.as_i64(id) is .Some(iv) {
+                out.push_str(std.text.show(iv))
+            } else if plain && doc.as_f64(id) is .Some(fv) {
+                if fv == fv && fv < 1.0e300 && fv > -1.0e300 {
+                    out.push_str(std.text.show(fv))
+                } else {
+                    std.json.push_str_with(mut out, doc.as_str(id) ?? "", std.json.PutStrOptions {})
+                }
+            } else {
+                std.json.push_str_with(mut out, doc.as_str(id) ?? "", std.json.PutStrOptions {})
+            }
+        },
+        _ => out.push_str("null"),
+    }
+}
+
+/// Convert YAML text to a JSON object string. Non-mapping documents are rejected.
+pub fn yaml_to_json(path: str, text: str, first_line: u64) -> str fails { ContentError } {
+    if text.trim().is_empty() { return "{}" }
+    let doc = try { yaml.parse(text)? } catch {
+        yaml.Error { line, msg, .. } => fail ContentError { path: path.clone(), line: first_line + line - 1, message: "invalid YAML: ${msg}" },
+    }
+    let root = doc.root_id()
+    let .Some(rid) = root else { return "{}" }
+    if !(doc.kind(rid) is .Map) {
+        fail ContentError { path: path.clone(), line: first_line, message: "frontmatter must be a YAML mapping" }
+    }
+    let out = std.bytes.Bytes.with_capacity(text.len() + 32)
+    yaml_json(doc, rid, mut out, 0)
+    bytes_to_str(move out)
+}
+
+/// Frontmatter facts every collection needs, read without a user schema.
+pub struct FrontmatterInfo {
+    pub json: str
+    pub draft: bool
+    pub date: str
+    pub slug: str
+}
+
+/// Value of a top-level string key in a JSON object produced by `yaml_to_json`, or "".
+priv fn json_str(json: str, key: str) -> str {
+    let c = std.json.Cursor.new(json)
+    try {
+        let f = c.field(key)?
+        f.as_str()?
+    } catch {
+        std.json.Bad { .. } => "",
+    }
+}
+
+priv fn json_bool(json: str, key: str) -> bool {
+    let needle = "\"$key\":true"
+    find_bytes(json, 0, needle) is .Some(_)
+}
+
+/// Extract `draft`, `date` (or `pubDate`/`publishDate`) and `slug` from frontmatter JSON.
+pub fn frontmatter_info(json: str) -> FrontmatterInfo {
+    let d = json_str(json, "date")
+    if d.is_empty() { d = json_str(json, "pubDate") }
+    if d.is_empty() { d = json_str(json, "publishDate") }
+    FrontmatterInfo { json: json.clone(), draft: json_bool(json, "draft"), date: d, slug: json_str(json, "slug") }
+}
+
+/// One-based file line of the top-level YAML key `key`, or `first_line - 1` (the opening fence)
+/// when the key is absent. `first_line` is the file line of the first YAML line.
+pub fn key_line(yaml_text: str, key: str, first_line: u64) -> u64 {
+    let want = "$key:"
+    let n: u64 = 0
+    for l in yaml_text.split("\n") {
+        if l.starts_with(want) { return first_line + n }
+        n += 1
+    }
+    first_line - 1
+}
+
+/// Decode frontmatter JSON into `T`, turning a schema failure into a `ContentError` that names
+/// the file, the field and the line of the frontmatter block.
+pub fn decode_frontmatter<T: std.Json>(path: str, json: str) -> T fails { ContentError } {
+    decode_frontmatter_at<T>(path, json, "", 2)?
+}
+
+/// Like `decode_frontmatter`, but resolves the failing field to its line in `yaml_text`
+/// (whose first line is file line `first_line`).
+pub fn decode_frontmatter_at<T: std.Json>(path: str, json: str, yaml_text: str, first_line: u64) -> T fails { ContentError } {
+    try {
+        std.json.decode<T>(json)?
+    } catch {
+        std.json.Bad { field, expected, found, .. } => {
+            let name = field ?? ""
+            let msg = if found is std.json.Token.Missing {
+                "required field is missing (expected ${expected})"
+            } else {
+                "expected ${expected}, found ${found}"
+            }
+            fail ContentError { path: path.clone(), field: name.clone(), line: key_line(yaml_text, name, first_line), message: msg }
+        },
+    }
+}
+
+/// Split, convert and decode in one step: `T` plus the body text.
+pub fn parse_document<T: std.Json>(path: str, src: str) -> (T, Split) fails { ContentError } {
+    let sp = split_frontmatter(path, src)?
+    let json = yaml_to_json(path, sp.yaml, 2)?
+    let data: T = decode_frontmatter_at<T>(path, json, sp.yaml, 2)?
+    (data, sp)
+}

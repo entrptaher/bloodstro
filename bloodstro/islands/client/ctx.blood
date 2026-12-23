@@ -1,0 +1,208 @@
+namespace bsclient
+
+/// A node of the island's DOM: an id the island chose, see `ops.blood`.
+@derive(Copy, Eq)
+pub struct Node {
+    id: u32
+}
+
+/// "No node": the `before` of an append, and a safe argument to every `Ctx` operation (ignored).
+pub fn Node.none() -> Node { Node { id: NO_NODE } }
+pub fn Node.is_none(n: Node) -> bool { n.id == NO_NODE }
+
+/// The island element, `document.documentElement` and `document.body`.
+pub fn root() -> Node { Node { id: 0 } }
+pub fn document_element() -> Node { Node { id: 1 } }
+pub fn body() -> Node { Node { id: 2 } }
+
+/// Everything an island does to the page, recorded as operations and flushed in one call after
+/// each `view`, `event` or `props_changed`. `render` is true for `client:only` (no server markup:
+/// the same `el` calls create the nodes) and false for hydration (`el` adopts the server nodes and
+/// creates none).
+pub struct Ctx {
+    render: bool
+    next: u32
+    ops: std.bytes.Bytes
+}
+
+pub fn Ctx.new(render: bool) -> Ctx {
+    Ctx { render, next: 3, ops: std.bytes.Bytes.new() }
+}
+
+pub fn Ctx.is_render(c: Ctx) -> bool { c.render }
+
+/// The recorded stream, handed to the host and cleared.
+pub fn Ctx.take_ops(mut c: Ctx) -> std.bytes.Bytes {
+    std.mem.replace(mut c.ops, std.bytes.Bytes.new())
+}
+
+priv fn Ctx.op(mut c: Ctx, code: u8) { c.ops.push_byte(code) }
+priv fn Ctx.u32(mut c: Ctx, v: u32) { c.ops.push_u32_le(v) }
+priv fn Ctx.str(mut c: Ctx, s: str) {
+    c.ops.push_u32_le(s.len().to_u32())
+    c.ops.push_str(s)
+}
+priv fn Ctx.fresh(mut c: Ctx) -> Node {
+    let n = Node { id: c.next }
+    c.next += 1
+    n
+}
+
+/// The element marked `data-bs="name"`. Hydrating, it is the server-rendered node, adopted as it
+/// stands. Rendering (`client:only`), it is a new `<tag data-bs=name>` appended to `parent`.
+/// A node the server did not render is reported in the console by the loader and then ignored.
+pub fn Ctx.el(mut c: Ctx, parent: Node, tag: str, name: str) -> Node {
+    if c.render {
+        let n = c.create(tag)
+        c.set_attr(n, "data-bs", name)
+        c.append(parent, n)
+        return n
+    }
+    let n = c.fresh()
+    c.op(OP_ADOPT)
+    c.u32(n.id)
+    c.str(name)
+    n
+}
+
+/// A new element for content the server did not render (both modes). Insert it with `insert`/`append`.
+pub fn Ctx.create(mut c: Ctx, tag: str) -> Node {
+    let n = c.fresh()
+    c.op(OP_CREATE)
+    c.u32(n.id)
+    c.str(tag)
+    n
+}
+
+pub fn Ctx.create_text(mut c: Ctx, s: str) -> Node {
+    let n = c.fresh()
+    c.op(OP_TEXT_NODE)
+    c.u32(n.id)
+    c.str(s)
+    n
+}
+
+/// Inserts `child` into `parent` before `before` (`Node.none()` appends).
+pub fn Ctx.insert(mut c: Ctx, parent: Node, child: Node, before: Node) {
+    if parent.is_none() || child.is_none() { return }
+    c.op(OP_INSERT)
+    c.u32(parent.id)
+    c.u32(child.id)
+    c.u32(before.id)
+}
+
+pub fn Ctx.append(mut c: Ctx, parent: Node, child: Node) {
+    c.insert(parent, child, Node.none())
+}
+
+/// Detaches `n` and forgets its id.
+pub fn Ctx.remove(mut c: Ctx, n: Node) {
+    if n.is_none() { return }
+    c.op(OP_REMOVE)
+    c.u32(n.id)
+}
+
+/// Sets `textContent` (replacing children). The loader skips the write when it already matches,
+/// so hydrating over identical server markup changes nothing.
+pub fn Ctx.set_text(mut c: Ctx, n: Node, s: str) {
+    c.set_prop(n, "textContent", s)
+}
+
+priv fn Ctx.set_prop(mut c: Ctx, n: Node, name: str, v: str) {
+    if n.is_none() { return }
+    c.op(OP_SET_PROP)
+    c.u32(n.id)
+    c.str(name)
+    c.str(v)
+}
+
+pub fn Ctx.set_attr(mut c: Ctx, n: Node, k: str, v: str) {
+    if n.is_none() { return }
+    c.op(OP_SET_ATTR)
+    c.u32(n.id)
+    c.str(k)
+    c.str(v)
+}
+
+pub fn Ctx.remove_attr(mut c: Ctx, n: Node, k: str) {
+    if n.is_none() { return }
+    c.op(OP_REMOVE_ATTR)
+    c.u32(n.id)
+    c.str(k)
+}
+
+pub fn Ctx.set_class(mut c: Ctx, n: Node, name: str, on: bool) {
+    if n.is_none() { return }
+    c.op(OP_CLASS)
+    c.u32(n.id)
+    c.str(name)
+    c.u32(if on { 1 } else { 0 })
+}
+
+/// Sets an input's `value` property.
+pub fn Ctx.set_value(mut c: Ctx, n: Node, s: str) {
+    c.set_prop(n, "value", s)
+}
+
+/// `set_text` only when rendering (`client:only`); hydrating, the server wrote it already.
+pub fn Ctx.static_text(mut c: Ctx, n: Node, s: str) {
+    if c.render { c.set_text(n, s) }
+}
+
+/// `set_attr` only when rendering.
+pub fn Ctx.static_attr(mut c: Ctx, n: Node, k: str, v: str) {
+    if c.render { c.set_attr(n, k, v) }
+}
+
+/// Listens for `ty` events (`click`, `input`, `change`, `submit`, `keydown`, ...) from `n`. The loader
+/// keeps one listener per type on the island element and dispatches by target, so handlers cost no
+/// browser listeners. `Island.event` receives `token` and the input's value, or the key for key events.
+pub fn Ctx.on(mut c: Ctx, n: Node, ty: str, token: u32) {
+    if n.is_none() { return }
+    c.op(OP_LISTEN)
+    c.u32(n.id)
+    c.str(ty)
+    c.u32(token)
+}
+
+pub fn Ctx.storage_set(mut c: Ctx, key: str, v: str) {
+    c.op(OP_STORAGE_SET)
+    c.str(key)
+    c.str(v)
+}
+
+/// Reads `localStorage[key]`: `event(some, value)` runs when present, `event(none, "")` when not.
+pub fn Ctx.storage_get(mut c: Ctx, key: str, some: u32, none: u32) {
+    c.op(OP_STORAGE_GET)
+    c.str(key)
+    c.u32(some)
+    c.u32(none)
+}
+
+/// Asks whether the CSS media query matches: `event(token, "1")` or `event(token, "0")`.
+pub fn Ctx.media(mut c: Ctx, query: str, token: u32) {
+    c.op(OP_MEDIA)
+    c.str(query)
+    c.u32(token)
+}
+
+/// GET `url`: `event(ok, body)` on a 2xx answer, `event(err, message)` otherwise.
+pub fn Ctx.fetch(mut c: Ctx, url: str, ok: u32, err: u32) {
+    c.op(OP_FETCH)
+    c.str(url)
+    c.u32(ok)
+    c.u32(err)
+}
+
+/// Reads an input's current `value` (what the user typed before hydration): `event(token, value)`.
+pub fn Ctx.read_value(mut c: Ctx, n: Node, token: u32) {
+    if n.is_none() { return }
+    c.op(OP_READ_VALUE)
+    c.u32(n.id)
+    c.u32(token)
+}
+
+pub fn Ctx.log(mut c: Ctx, s: str) {
+    c.op(OP_LOG)
+    c.str(s)
+}

@@ -1,0 +1,147 @@
+namespace bloodstro.islands
+
+priv fn render(name: str, directive: str, props: str, ssr: str) -> str {
+    let b = http.HtmlBuf.new()
+    open(mut b, name, directive, props, ssr)
+    close(mut b)
+    b.finish().into_str()
+}
+
+test "load island wraps ssr html and escapes props" {
+    let h = render("Counter", "client:load", "{\"start\":3,\"label\":\"<b>\\\"x\\\"</b>\"}", "<button>3</button>")
+    assert h == "<bloodstro-island component=\"Counter\" client=\"load\" props=\"{&quot;start&quot;:3,&quot;label&quot;:&quot;&lt;b&gt;\\&quot;x\\&quot;&lt;/b&gt;&quot;}\" ssr><button>3</button></bloodstro-island>"
+}
+
+test "empty props become an empty object" {
+    assert render("A", "client:idle", "", "") == "<bloodstro-island component=\"A\" client=\"idle\" props=\"{}\" ssr></bloodstro-island>"
+}
+
+test "visible and idle keywords" {
+    assert render("A", "client:visible", "{}", "x").contains("client=\"visible\"")
+    assert render("A", "client:idle", "{}", "x").contains("client=\"idle\"")
+}
+
+test "media carries its query escaped" {
+    let h = render("A", "client:media=(max-width: 50em)", "{}", "x")
+    assert h.contains("client=\"media\" media=\"(max-width: 50em)\"")
+    let q = render("A", "client:media=\"(a>b)\"", "{}", "x")
+    assert q.contains("media=\"(a&gt;b)\"")
+}
+
+test "only has no ssr attribute" {
+    let h = render("Search", "client:only", "{}", "<p>loading</p>")
+    assert h.contains("client=\"only\"")
+    assert !h.contains(" ssr")
+    assert h.contains("<p>loading</p>")
+}
+
+test "unknown directive stays balanced and inert" {
+    let h = render("A", "client:nope\"><script>", "{}", "x")
+    assert h.contains("client=\"invalid\"")
+    assert !h.contains("<script>")
+    assert h.ends_with("x</bloodstro-island>")
+}
+
+test "component name is escaped" {
+    assert render("A\"B", "client:load", "{}", "").contains("component=\"A&quot;B\"")
+}
+
+test "directive parsing" {
+    assert is_valid_directive("client:load")
+    assert is_valid_directive("load")
+    assert is_valid_directive(" client:only ")
+    assert is_valid_directive("media:(min-width: 1px)")
+    assert !is_valid_directive("client:media")
+    assert !is_valid_directive("client:media=")
+    assert !is_valid_directive("client:hover")
+    assert !is_valid_directive("")
+}
+
+test "open_safe takes SafeHtml" {
+    let inner = http.HtmlBuf.new()
+    inner.text("<&>")
+    let b = http.HtmlBuf.new()
+    open_safe(mut b, "A", "client:load", "{}", inner.finish())
+    close(mut b)
+    assert b.finish().into_str().contains("ssr>&lt;&amp;&gt;</bloodstro-island>")
+}
+
+priv fn manifest() -> Manifest {
+    let m = Manifest.new("/_bs/bloodstro-islands.abc.js")
+    m.add("Counter", "/_bs/Counter.111.wasm")
+    m.add("Search", "/_bs/Search.222.wasm")
+    m.add("Theme\"</script>", "/_bs/T.wasm")
+    m
+}
+
+test "manifest add replaces and url looks up" {
+    let m = manifest()
+    m.add("Counter", "/_bs/Counter.999.wasm")
+    assert m.entries.len() == 3
+    assert m.url("Counter") is .Some("/_bs/Counter.999.wasm")
+    assert m.url("Nope") is .None
+}
+
+test "manifest json round trips" {
+    let m = manifest()
+    let j = m.to_json()
+    assert j.starts_with("{\"loader\":\"/_bs/bloodstro-islands.abc.js\",\"islands\":{\"Counter\":")
+    assert !j.contains("</script>")
+    let back = Manifest.from_json(j) catch { std.json.Bad { .. } => Manifest.new("") }
+    assert back.loader == "/_bs/bloodstro-islands.abc.js"
+    assert back.entries.len() == 3
+    assert back.url("Search") is .Some("/_bs/Search.222.wasm")
+    assert back.url("Theme\"</script>") is .Some("/_bs/T.wasm")
+}
+
+test "loader tag lists only used components and is absent without islands" {
+    let m = manifest()
+    let none = http.HtmlBuf.new()
+    loader_tag(mut none, m, [])
+    assert none.finish().into_str() == ""
+    let b = http.HtmlBuf.new()
+    loader_tag(mut b, m, ["Search"])
+    let h = b.finish().into_str()
+    assert h == "<script type=\"application/json\" id=\"bs-islands\">{\"Search\":\"/_bs/Search.222.wasm\"}</script><script type=\"module\" src=\"/_bs/bloodstro-islands.abc.js\"></script>"
+}
+
+test "components_in finds distinct names in order" {
+    let b = http.HtmlBuf.new()
+    b.raw("<body>")
+    open(mut b, "Search", "client:idle", "{}", "")
+    close(mut b)
+    open(mut b, "Counter", "client:visible", "{}", "<i>")
+    close(mut b)
+    open(mut b, "Search", "client:load", "{}", "")
+    close(mut b)
+    open(mut b, "A&B", "client:load", "{}", "")
+    close(mut b)
+    b.raw("</body>")
+    let names = components_in(b.finish().into_str())
+    assert names.len() == 3
+    assert names[0] == "Search" && names[1] == "Counter" && names[2] == "A&B"
+}
+
+test "inject_loader leaves island-free pages byte-identical" {
+    let page = "<html><body><p>hi</p></body></html>"
+    assert inject_loader(page, manifest()) == page
+}
+
+test "inject_loader inserts before the last body close" {
+    let b = http.HtmlBuf.new()
+    b.raw("<html><body>")
+    open(mut b, "Counter", "client:load", "{}", "0")
+    close(mut b)
+    b.raw("<pre>&lt;/body&gt;</pre></body></html>")
+    let out = inject_loader(b.finish().into_str(), manifest())
+    assert out.contains("</bloodstro-island><pre>")
+    assert out.ends_with("<script type=\"application/json\" id=\"bs-islands\">{\"Counter\":\"/_bs/Counter.111.wasm\"}</script><script type=\"module\" src=\"/_bs/bloodstro-islands.abc.js\"></script></body></html>")
+}
+
+test "inject_loader appends when there is no body" {
+    let b = http.HtmlBuf.new()
+    open(mut b, "Counter", "client:load", "{}", "0")
+    close(mut b)
+    let out = inject_loader(b.finish().into_str(), manifest())
+    assert out.ends_with("src=\"/_bs/bloodstro-islands.abc.js\"></script>")
+}

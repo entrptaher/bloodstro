@@ -1,0 +1,153 @@
+namespace bloodstro.content
+
+test "headings get github-style ids and a toc list" {
+    let r = render_markdown("# Hello World\n\n## Sub: part 2!\n\n## Hello World\n", MarkdownOptions.default())
+    assert r.html.contains("<h1 id=\"hello-world\">Hello World</h1>")
+    assert r.html.contains("<h2 id=\"sub-part-2\">Sub: part 2!</h2>")
+    assert r.html.contains("<h2 id=\"hello-world-1\">Hello World</h2>")
+    assert r.headings.len() == 3
+    assert r.headings[0].depth == 1
+    assert r.headings[1].slug == "sub-part-2"
+    assert r.headings[2].text == "Hello World"
+}
+
+test "heading with inline markup uses text content for the slug" {
+    let r = render_markdown("## The `code` and *emph*\n", MarkdownOptions.default())
+    assert r.headings[0].slug == "the-code-and-emph"
+    assert r.html.contains("<h2 id=\"the-code-and-emph\">The <code>code</code> and <em>emph</em></h2>")
+}
+
+test "gfm table strikethrough tasks autolinks" {
+    let src = "| a | b |\n|:--|--:|\n| 1 | 2 |\n\n~~gone~~ https://example.com\n\n- [x] done\n- [ ] todo\n"
+    let h = markdown_to_html(src)
+    assert h.contains("<table>")
+    assert h.contains("<th style=\"text-align: left\">a</th>")
+    assert h.contains("<td style=\"text-align: right\">2</td>")
+    assert h.contains("<del>gone</del>")
+    assert h.contains("<a href=\"https://example.com\">https://example.com</a>")
+    assert h.contains("<ul class=\"contains-task-list\">")
+    assert h.contains("<li class=\"task-list-item\"><input type=\"checkbox\" checked disabled> done</li>")
+    assert h.contains("<input type=\"checkbox\" disabled> todo")
+}
+
+test "smartypants" {
+    let h = markdown_to_html("\"Quoted\" it's -- 'single' --- dash...\n")
+    assert h.contains("\u{201C}Quoted\u{201D}")
+    assert h.contains("it\u{2019}s")
+    assert h.contains("\u{2013}")
+    assert h.contains("\u{2018}single\u{2019}")
+    assert h.contains("\u{2014}")
+    assert h.contains("\u{2026}")
+}
+
+test "smartypants leaves code alone and can be disabled" {
+    let h = markdown_to_html("Use `\"a\" -- b` here\n\n```\n\"x\" -- y...\n```\n")
+    assert h.contains("<code>\"a\" -- b</code>")
+    assert h.contains("\"x\" -- y...")
+    let off = render_markdown("\"q\" -- z", MarkdownOptions { smartypants: false })
+    assert off.html.contains("\"q\" -- z")
+}
+
+test "external links get attributes only when asked" {
+    let src = "[a](https://x.com) [b](/local) [c](http://y.org \"t\")"
+    let plain = markdown_to_html(src)
+    assert !plain.contains("target=")
+    let r = render_markdown(src, MarkdownOptions { external_links: true })
+    assert r.html.contains("<a href=\"https://x.com\" target=\"_blank\" rel=\"noopener noreferrer\">a</a>")
+    assert r.html.contains("<a href=\"/local\">b</a>")
+    assert r.html.contains("title=\"t\" target=\"_blank\" rel=\"noopener noreferrer\">c</a>")
+}
+
+test "raw html is escaped by default and passes with allow_html" {
+    let src = "hello <b>x</b> <script>alert(1)</script>\n\n[bad](javascript:alert(1))\n"
+    let safe = markdown_to_html(src)
+    assert safe.contains("&lt;b&gt;x&lt;/b&gt;")
+    assert safe.contains("&lt;script&gt;")
+    assert !safe.contains("<script>")
+    assert !safe.contains("href=\"javascript:")
+    let trusted = render_markdown("<div class=\"x\">raw</div>\n", MarkdownOptions { allow_html: true })
+    assert trusted.html.contains("<div class=\"x\">raw</div>")
+}
+
+test "footnotes render as gfm sections" {
+    let src = "Claim[^1] and again[^note] and [^1].\n\n[^1]: First *note*.\n[^note]: Second\n    continued.\n"
+    let r = render_markdown(src, MarkdownOptions.default())
+    assert r.html.contains("<sup><a href=\"#user-content-fn-1\" id=\"user-content-fnref-1\" data-footnote-ref aria-describedby=\"footnote-label\">1</a></sup>")
+    assert r.html.contains("id=\"user-content-fnref-1-2\"")
+    assert r.html.contains("id=\"user-content-fnref-note\"")
+    assert r.html.contains("<section data-footnotes class=\"footnotes\">")
+    assert r.html.contains("<li id=\"user-content-fn-1\">")
+    assert r.html.contains("First <em>note</em>.")
+    assert r.html.contains("data-footnote-backref=\"\"")
+    assert r.headings[r.headings.len() - 1].slug == "footnote-label"
+    assert r.html.contains("Back to reference 1.2")
+    assert !r.html.contains("[^")
+}
+
+test "footnote syntax inside code is untouched" {
+    let r = render_markdown("`[^x]` text\n\n```\n[^x]\n```\n", MarkdownOptions.default())
+    assert r.html.contains("<code>[^x]</code>")
+    assert !r.html.contains("footnotes")
+}
+
+test "code fences are highlighted with class spans" {
+    let r = render_markdown("```rust\nfn main() { let x = \"a\"; } // hi\n```\n", MarkdownOptions.default())
+    assert r.html.contains("<pre class=\"bs-code\" data-language=\"rust\" tabindex=\"0\"><code>")
+    assert r.html.contains("<span class=\"line\">")
+    assert r.html.contains("<span class=\"tok-keyword\">fn</span>")
+    assert r.html.contains("<span class=\"tok-string\">\"a\"</span>")
+    assert r.html.contains("<span class=\"tok-comment\">// hi</span>")
+}
+
+test "highlight escapes html in code and handles multiple lines" {
+    let h = highlight_block("a < b\n\nc & d", "text")
+    assert h.contains("<span class=\"line\">a &lt; b</span>\n<span class=\"line\"></span>\n<span class=\"line\">c &amp; d</span>")
+}
+
+test "reading time and excerpt" {
+    let words = std.text.join(["word" for _ in 0..450], " ")
+    let r = render_markdown("# T\n\nFirst para with *emphasis* & more.\n", MarkdownOptions.default())
+    assert r.reading_minutes == 1
+    assert r.excerpt == "First para with emphasis & more."
+    let big = render_markdown(words, MarkdownOptions.default())
+    assert big.words == 450
+    assert big.reading_minutes == 3
+    assert big.excerpt.len() <= 164
+    assert big.excerpt.ends_with("\u{2026}")
+}
+
+test "void tags are html5 style" {
+    let h = markdown_to_html("a  \nb\n\n---\n\n![i](a.png)\n")
+    assert h.contains("<br>")
+    assert h.contains("<hr>")
+    assert h.contains("<img src=\"a.png\" alt=\"i\">")
+}
+
+test "elisions become apostrophes like astro" {
+    let h = markdown_to_html("'tis the '90s and 'this' works; \"alone and x\n")
+    assert h.contains("\u{2019}tis the \u{2019}90s and \u{2018}this\u{2019} works")
+    assert h.contains("\u{201C}alone")
+}
+
+test "theme css styles every token class the highlighter can emit" {
+    let css = highlight_css()
+    let tones = [syntax.Tone.Keyword, syntax.Tone.StringLit, syntax.Tone.Comment, syntax.Tone.Number, syntax.Tone.Type, syntax.Tone.Function, syntax.Tone.Property, syntax.Tone.Parameter, syntax.Tone.Variable, syntax.Tone.Constant, syntax.Tone.Operator, syntax.Tone.Punctuation, syntax.Tone.Addition, syntax.Tone.Deletion, syntax.Tone.Info]
+    for t in tones {
+        let c = tone_class(t)
+        assert c.len() > 0
+        assert css.contains(".$c")
+    }
+    assert css.contains("pre.bs-code")
+}
+
+test "diff and json and shell languages highlight" {
+    let d = highlight_block("+added\n-removed\n context", "diff")
+    assert d.contains("tok-addition")
+    assert d.contains("tok-deletion")
+    let j = highlight_block("{\"a\": 1, \"b\": true}", "json")
+    assert j.contains("tok-number")
+    let s = highlight_block("echo \"hi\" # note", "bash")
+    assert s.contains("tok-comment")
+    assert is_known_language("ts")
+    assert !is_known_language("klingon")
+}

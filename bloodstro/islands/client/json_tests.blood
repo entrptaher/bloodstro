@@ -1,0 +1,54 @@
+namespace bsclient
+
+test "get finds top-level keys only and skips nested values" {
+    let d = " { \"a\" : {\"b\": 1, \"k\": 9} , \"k\":\"v\\\"x\", \"n\": -12 , \"t\":true,\"arr\":[1,[2,3],\"]\"] } "
+    assert json_get(d, "k") is .Some("\"v\\\"x\"")
+    assert json_get(d, "n") is .Some("-12")
+    assert json_get(d, "arr") is .Some("[1,[2,3],\"]\"]")
+    assert json_get(d, "b") is .None
+    assert json_get(d, "zz") is .None
+    assert json_get(d, "t") is .Some("true")
+}
+
+test "a key that appears inside a string value is not a key" {
+    assert json_get("{\"a\":\"\\\"k\\\":1\",\"k\":2}", "k") is .Some("2")
+}
+
+test "typed helpers fall back" {
+    let d = "{\"s\":\"hi\\n\\u00e9\\ud83d\\ude00\",\"i\":-5,\"u\":7,\"x\":\"no\"}"
+    assert json_str_or(d, "s", "") == "hi\n\u{e9}\u{1F600}"
+    assert json_i64_or(d, "i", 0) == -5
+    assert json_u64_or(d, "u", 0) == 7
+    assert json_i64_or(d, "x", 3) == 3
+    assert json_u64_or(d, "i", 4) == 4
+    assert json_i64_or(d, "missing", 9) == 9
+    assert json_str_or(d, "i", "fb") == "fb"
+}
+
+test "malformed documents answer none and never trap" {
+    for d in ["", "{", "{\"a\"", "{\"a\":", "{\"a\":\"unterminated", "[1,2", "{\"a\":[1,", "{\"a\" 1}", "nope", "{1:2}", "{\"a\":{\"b\":[}", "\\"] {
+        assert json_get(d, "a") is .None
+    }
+    assert json_elems("{}") is .None
+    assert json_elems("[1,2") is .None
+    assert json_elems("[1 2]") is .None
+}
+
+test "elems splits arrays of any values" {
+    let e = json_elems(" [ {\"a\":1,\"b\":[1,2]} , \"x,y\" , 3 , [4,5] ] ") ?? []
+    assert e.len() == 4
+    assert e[0] == "{\"a\":1,\"b\":[1,2]}"
+    assert e[1] == "\"x,y\""
+    assert e[2] == "3"
+    assert e[3] == "[4,5]"
+    assert (json_elems("[]") ?? ["x"]).is_empty()
+}
+
+test "string unescape edge cases" {
+    assert json_str("\"a\\/b\\\\c\\t\"") is .Some("a/b\\c\t")
+    assert json_str("\"\\ud800\"") is .Some("\u{FFFD}")
+    assert json_str("\"\\u12\"") is .None
+    assert json_str("abc") is .None
+    assert json_str("\"") is .None
+    assert json_bool("true") is .Some(true) && json_bool("false") is .Some(false) && json_bool("1") is .None
+}

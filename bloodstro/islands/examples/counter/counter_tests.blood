@@ -1,0 +1,80 @@
+namespace counter
+
+priv fn ssr(n: i64) -> bsclient.MemDoc {
+    let d = bsclient.MemDoc.new()
+    d.add(0, "button", "dec", "-")
+    d.add(0, "output", "count", "${n}")
+    d.add(0, "button", "inc", "+")
+    d.add(0, "button", "reset", "reset")
+    d
+}
+
+test "hydration adopts the server nodes and creates none" {
+    let page = bsclient.Page.mount<Counter>(ssr(5), "{\"start\":5}", false)
+    assert page.doc.created == 0
+    assert page.doc.text_of(page.doc.find("count")) == "5"
+    // the server text was already right: the loader-equivalent skipped the write
+    assert page.doc.text_writes == 0
+    assert page.doc.logs.is_empty()
+}
+
+test "clicks update only the count node" {
+    let page = bsclient.Page.mount<Counter>(ssr(0), "{}", false)
+    assert page.fire_named("inc", "click", "")
+    assert page.fire_named("inc", "click", "")
+    assert page.fire_named("dec", "click", "")
+    assert page.doc.text_of(page.doc.find("count")) == "1"
+    assert page.doc.text_writes == 3
+    assert page.doc.text_of(page.doc.find("inc")) == "+"
+    assert page.fire_named("reset", "click", "")
+    assert page.doc.text_of(page.doc.find("count")) == "0"
+}
+
+test "step and negative values" {
+    let page = bsclient.Page.mount<Counter>(ssr(10), "{\"start\":10,\"step\":5}", false)
+    page.fire_named("dec", "click", "")
+    page.fire_named("dec", "click", "")
+    page.fire_named("dec", "click", "")
+    assert page.doc.text_of(page.doc.find("count")) == "-5"
+}
+
+test "bad props fall back to defaults" {
+    let page = bsclient.Page.mount<Counter>(ssr(0), "not json", false)
+    page.fire_named("inc", "click", "")
+    assert page.doc.text_of(page.doc.find("count")) == "1"
+}
+
+test "props change resets from the new start" {
+    let page = bsclient.Page.mount<Counter>(ssr(0), "{}", false)
+    page.fire_named("inc", "click", "")
+    page.change_props("{\"start\":40}")
+    assert page.doc.text_of(page.doc.find("count")) == "40"
+}
+
+test "client:only renders the whole tree" {
+    let doc = bsclient.MemDoc.new()
+    let page = bsclient.Page.mount<Counter>(doc, "{\"start\":2}", true)
+    assert page.doc.created == 4
+    let kids = page.doc.children(0)
+    assert kids.len() == 4
+    assert page.doc.attr(kids[0], "data-bs") is .Some("dec")
+    assert page.doc.text_of(kids[0]) == "-"
+    assert page.doc.text_of(kids[1]) == "2"
+    page.fire(kids[2], "click", "")
+    assert page.doc.text_of(page.doc.children(0)[1]) == "3"
+}
+
+test "missing server node is reported and does not break the rest" {
+    let d = bsclient.MemDoc.new()
+    d.add(0, "output", "count", "0")
+    let page = bsclient.Page.mount<Counter>(d, "{}", false)
+    assert page.doc.logs.len() == 3
+    assert !page.fire_named("inc", "click", "")
+}
+
+test "unknown token is ignored" {
+    let page = bsclient.Page.mount<Counter>(ssr(0), "{}", false)
+    let before = page.doc.text_writes
+    bsclient.Island.event(mut page.isl, mut page.ctx, 99, "")
+    assert page.doc.text_writes == before
+}

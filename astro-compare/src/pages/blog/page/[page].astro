@@ -1,0 +1,24 @@
+---
+import Base from '../../../layouts/Base.astro';
+import PostCard from '../../../components/PostCard.astro';
+import { allPosts, PER_PAGE } from '../../../lib/posts';
+export async function getStaticPaths() {
+  const pages = Math.ceil((await allPosts()).length / PER_PAGE);
+  return Array.from({ length: pages - 1 }, (_, i) => ({ params: { page: String(i + 2) } }));
+}
+const posts = await allPosts();
+const pages = Math.ceil(posts.length / PER_PAGE);
+const n = Number(Astro.params.page);
+if (!Number.isInteger(n) || n < 2 || n > pages) return Astro.rewrite('/404');
+const slice = posts.slice((n - 1) * PER_PAGE, n * PER_PAGE);
+const prev = n === 2 ? '/blog' : `/blog/page/${n - 1}`;
+---
+<Base title={`Blog, page ${n}`} description={`Field Notes posts, page ${n} of ${pages}.`}>
+  <h1>Blog</h1>
+  {slice.map((p) => <PostCard post={p} />)}
+  <nav aria-label="Pagination">
+    <a rel="prev" href={prev}>&larr; Previous</a>
+    <span>Page {n} of {pages}</span>
+    {n < pages && <a rel="next" href={`/blog/page/${n + 1}`}>Next &rarr;</a>}
+  </nav>
+</Base>

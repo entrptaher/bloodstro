@@ -1,0 +1,67 @@
+namespace bloodstro.cli
+
+pub const N_TEXT: u8 = 0
+/// `{expr}`; `text` holds the code, markup literals inside are replaced by sentinels and listed in `children`.
+pub const N_EXPR: u8 = 1
+/// Plain HTML element.
+pub const N_ELEM: u8 = 2
+/// Component (`<Card />`), `tag` is the imported name.
+pub const N_COMP: u8 = 3
+/// `<slot />`
+pub const N_SLOT: u8 = 4
+/// `<Fragment>` or `<>`
+pub const N_FRAG: u8 = 5
+/// `<!-- -->`, `<!doctype>`: written as is.
+pub const N_RAW: u8 = 6
+
+/// Attribute kinds.
+pub const A_STATIC: u8 = 0
+/// `name={code}`
+pub const A_EXPR: u8 = 1
+/// `name` without value
+pub const A_BOOL: u8 = 2
+
+/// Sentinel markers delimiting a markup literal inside expression code: `\u{1}<index>\u{2}`.
+pub const SENT_OPEN: u8 = 1
+pub const SENT_CLOSE: u8 = 2
+
+pub struct Attr {
+    pub name: str
+    pub kind: u8
+    /// Text (A_STATIC) or code (A_EXPR).
+    pub value: str
+    pub pos: u64
+}
+
+pub struct Node {
+    pub kind: u8
+    pub tag: str = ""
+    pub text: str = ""
+    pub attrs: Vec<Attr> = []
+    pub children: Vec<Node> = []
+    pub self_close: bool = false
+    /// Byte offset of the node in the source file (for error lines).
+    pub pos: u64 = 0
+}
+
+pub fn Node.attr(n: Node, name: str) -> Option<Attr> {
+    for a in n.attrs {
+        if a.name == name { return .Some(a.clone()) }
+    }
+    .None
+}
+
+pub fn Node.has_attr(n: Node, name: str) -> bool {
+    for a in n.attrs {
+        if a.name == name { return true }
+    }
+    false
+}
+
+/// HTML void elements (no closing tag).
+pub fn is_void(tag: str) -> bool {
+    match tag {
+        "area" | "base" | "br" | "col" | "embed" | "hr" | "img" | "input" | "link" | "meta" | "param" | "source" | "track" | "wbr" => true,
+        _ => false,
+    }
+}

@@ -1,0 +1,10 @@
+namespace site.api.posts
+
+pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response {
+    let v: Vec<str> = ["one", "two"]
+    http.Response.json(200, v)
+}
+
+pub fn post(ctx: bloodstro.rt.Ctx) -> http.Response {
+    http.Response.text(201, "created x")
+}

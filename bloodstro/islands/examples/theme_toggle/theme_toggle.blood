@@ -1,0 +1,80 @@
+namespace theme_toggle
+
+/// Props: `{"key": "theme", "default": "light"}`; both optional. `key` is the localStorage key.
+pub struct Props {
+    key: str
+    default: str
+}
+
+const TOGGLE: u32 = 1
+const SAVED: u32 = 2
+const NOT_SAVED: u32 = 3
+const PREFERS: u32 = 4
+
+/// Server markup this island adopts:
+///   <button type="button" data-bs="btn" aria-pressed="false">Theme: <span data-bs="label">light</span></button>
+/// It sets `data-theme` and the `dark` class on `<html>`, remembers the choice in localStorage and
+/// falls back to `prefers-color-scheme` when nothing is saved.
+pub struct ThemeToggle {
+    key: str
+    theme: str
+    btn: bsclient.Node
+    label: bsclient.Node
+}
+
+priv fn parse(props: str) -> Props {
+    Props { key: bsclient.json_str_or(props, "key", "theme"), default: bsclient.json_str_or(props, "default", "light") }
+}
+
+priv fn valid(t: str) -> str {
+    if t == "dark" { "dark" } else { "light" }
+}
+
+priv fn apply(isl: ThemeToggle, mut ctx: bsclient.Ctx) {
+    let dark = isl.theme == "dark"
+    let html = bsclient.document_element()
+    ctx.set_attr(html, "data-theme", isl.theme)
+    ctx.set_class(html, "dark", dark)
+    ctx.set_text(isl.label, isl.theme)
+    ctx.set_attr(isl.btn, "aria-pressed", if dark { "true" } else { "false" })
+}
+
+impl bsclient.Island for ThemeToggle {
+    fn init(props: str) -> Self {
+        let p = parse(props)
+        ThemeToggle { key: p.key.clone(), theme: valid(p.default).clone(), btn: bsclient.Node.none(), label: bsclient.Node.none() }
+    }
+
+    fn view(mut isl: Self, mut ctx: bsclient.Ctx) {
+        isl.btn = ctx.el(bsclient.root(), "button", "btn")
+        ctx.static_attr(isl.btn, "type", "button")
+        ctx.static_attr(isl.btn, "aria-pressed", "false")
+        ctx.static_text(isl.btn, "Theme: ")
+        isl.label = ctx.el(isl.btn, "span", "label")
+        ctx.on(isl.btn, "click", TOGGLE)
+        ctx.set_text(isl.label, isl.theme)
+        ctx.storage_get(isl.key, SAVED, NOT_SAVED)
+    }
+
+    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: str) {
+        if token == SAVED {
+            isl.theme = valid(payload).clone()
+            apply(isl, mut ctx)
+        } else if token == NOT_SAVED {
+            ctx.media("(prefers-color-scheme: dark)", PREFERS)
+        } else if token == PREFERS {
+            if payload == "1" { isl.theme = "dark" }
+            apply(isl, mut ctx)
+        } else if token == TOGGLE {
+            isl.theme = if isl.theme == "dark" { "light" } else { "dark" }
+            ctx.storage_set(isl.key, isl.theme)
+            apply(isl, mut ctx)
+        }
+    }
+
+    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: str) {
+        let p = parse(props)
+        isl.key = p.key.clone()
+        ctx.storage_get(isl.key, SAVED, NOT_SAVED)
+    }
+}

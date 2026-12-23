@@ -1,0 +1,267 @@
+namespace bloodstro.cli
+
+/// Removes comments and redundant whitespace. Strings and `calc()` operators keep their spaces.
+pub fn minify_css(css: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(css.len())
+    let i: u64 = 0
+    let n = css.len()
+    let pending_space = false
+    while i < n {
+        let c = css.byte(i)
+        if c == '/' && i + 1 < n && css.byte(i + 1) == '*' {
+            let e = index_from(css, "*/", i + 2)
+            i = e + 2
+            pending_space = true
+            continue
+        }
+        if c == '"' || c == '\'' {
+            if pending_space && out.len() > 0 && !css_tight_after(out.view_of()[out.len() - 1]) { out.push_byte(' ') }
+            pending_space = false
+            out.push_byte(c)
+            i += 1
+            while i < n && css.byte(i) != c {
+                if css.byte(i) == '\\' && i + 1 < n {
+                    out.push_byte('\\')
+                    i += 1
+                }
+                out.push_byte(css.byte(i))
+                i += 1
+            }
+            if i < n {
+                out.push_byte(c)
+                i += 1
+            }
+            continue
+        }
+        if is_space(c) {
+            pending_space = true
+            i += 1
+            continue
+        }
+        if pending_space {
+            let last: u8 = if out.len() > 0 { out.view_of()[out.len() - 1] } else { '{' }
+            if !css_tight_after(last) && !css_tight_before(c) { out.push_byte(' ') }
+            pending_space = false
+        }
+        out.push_byte(c)
+        i += 1
+    }
+    let s = try { out.to_str()? } catch { std.Malformed { .. } => css.clone() }
+    // a trailing `;` before `}` is redundant
+    s.replace(";}", "}")
+}
+
+fn css_tight_after(c: u8) -> bool {
+    c == '{' || c == '}' || c == ';' || c == ':' || c == ',' || c == '>' || c == '('
+}
+
+fn css_tight_before(c: u8) -> bool {
+    c == '{' || c == '}' || c == ';' || c == ':' || c == ',' || c == '>' || c == ')'
+}
+
+/// Index of the `}` that closes the block whose `{` is at `open`, or `css.len()`.
+fn matching_brace(css: str, open: u64) -> u64 {
+    let depth: u64 = 0
+    let i = open
+    while i < css.len() {
+        let c = css.byte(i)
+        if c == '"' || c == '\'' {
+            i += 1
+            while i < css.len() && css.byte(i) != c {
+                if css.byte(i) == '\\' { i += 1 }
+                i += 1
+            }
+        } else if c == '{' {
+            depth += 1
+        } else if c == '}' {
+            depth -= 1
+            if depth == 0 { return i }
+        }
+        i += 1
+    }
+    css.len()
+}
+
+fn is_global_compound(c: str) -> bool {
+    let name_end = loop (i: u64 = 0) {
+        if i >= c.len() { break i }
+        let ch = c.byte(i)
+        if is_ident_char(ch) || ch == '-' || (i == 0 && ch == ':') { continue(i + 1) }
+        break i
+    }
+    let head = sub(c, 0, name_end)
+    head == "html" || head == "body" || head == ":root"
+}
+
+/// Adds the scope class to every compound selector of one selector (no top level commas).
+fn scope_selector(sel: str, cls: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(sel.len() + 32)
+    let comp = std.bytes.Bytes.new()
+    let global = false
+    let i: u64 = 0
+    let n = sel.len()
+    let paren: u64 = 0
+    let bracket: u64 = 0
+    while i < n {
+        let c = sel.byte(i)
+        if paren == 0 && bracket == 0 && starts_at(sel, i, ":global(") {
+            // `:global(.x)` is written as `.x`, unscoped
+            let depth: u64 = 1
+            let j = i + 8
+            while j < n && depth > 0 {
+                if sel.byte(j) == '(' { depth += 1 }
+                if sel.byte(j) == ')' { depth -= 1 }
+                j += 1
+            }
+            comp.push_str(sub(sel, i + 8, j - 1))
+            global = true
+            i = j
+            continue
+        }
+        if c == '(' { paren += 1 }
+        if c == ')' && paren > 0 { paren -= 1 }
+        if c == '[' { bracket += 1 }
+        if c == ']' && bracket > 0 { bracket -= 1 }
+        let is_comb = paren == 0 && bracket == 0 && (is_space(c) || c == '>' || c == '+' || c == '~')
+        if is_comb {
+            flush_compound(mut out, mut comp, global, cls)
+            global = false
+            out.push_byte(c)
+            i += 1
+            continue
+        }
+        comp.push_byte(c)
+        i += 1
+    }
+    flush_compound(mut out, mut comp, global, cls)
+    try { out.to_str()? } catch { std.Malformed { .. } => sel.clone() }
+}
+
+fn flush_compound(mut out: std.bytes.Bytes, mut comp: std.bytes.Bytes, global: bool, cls: str) {
+    if comp.len() == 0 { return }
+    let text = try { comp.to_str()? } catch { std.Malformed { .. } => "" }
+    comp.clear()
+    if global || is_global_compound(text) {
+        out.push_str(text)
+        return
+    }
+    // insert before the first pseudo-element (`::before`) so the class stays on the element
+    let pe = index_from(text, "::", 0)
+    if pe < text.len() {
+        out.push_str(sub(text, 0, pe))
+        out.push_str(":where(.")
+        out.push_str(cls)
+        out.push_str(")")
+        out.push_str(sub(text, pe, text.len()))
+    } else {
+        out.push_str(text)
+        out.push_str(":where(.")
+        out.push_str(cls)
+        out.push_str(")")
+    }
+}
+
+fn scope_selector_list(list: str, cls: str) -> str {
+    let parts = split_top(list, ',')
+    let out = std.bytes.Bytes.with_capacity(list.len() + 32)
+    let first = true
+    for p in parts {
+        let t = p.trim()
+        if t.is_empty() { continue }
+        if !first { out.push_byte(',') }
+        first = false
+        out.push_str(scope_selector(t, cls))
+    }
+    try { out.to_str()? } catch { std.Malformed { .. } => list.clone() }
+}
+
+fn scope_rules(css: str, cls: str, mut out: std.bytes.Bytes) {
+    let i: u64 = 0
+    let n = css.len()
+    while i < n {
+        while i < n && is_space(css.byte(i)) { i += 1 }
+        if i >= n { break }
+        if css.byte(i) == '@' {
+            // at-rule: statement (`@import ...;`) or block
+            let semi = index_from(css, ";", i)
+            let brace = index_from(css, "{", i)
+            if semi < brace {
+                out.push_str(sub(css, i, semi + 1))
+                i = semi + 1
+                continue
+            }
+            let close = matching_brace(css, brace)
+            let prelude = sub(css, i, brace)
+            let inner = sub(css, brace + 1, close)
+            let name_end = loop (j: u64 = i + 1) {
+                if j >= n || !(is_ident_char(css.byte(j)) || css.byte(j) == '-') { break j }
+                continue(j + 1)
+            }
+            let name = sub(css, i + 1, name_end)
+            if name == "media" || name == "supports" || name == "layer" || name == "container" || name == "document" {
+                out.push_str(prelude)
+                out.push_byte('{')
+                scope_rules(inner, cls, mut out)
+                out.push_byte('}')
+            } else {
+                out.push_str(sub(css, i, close + 1))
+            }
+            i = close + 1
+            continue
+        }
+        let brace = index_from(css, "{", i)
+        if brace >= n {
+            // stray text: copy
+            out.push_str(sub(css, i, n))
+            break
+        }
+        let close = matching_brace(css, brace)
+        let sel = sub(css, i, brace)
+        out.push_str(scope_selector_list(sel, cls))
+        out.push_str(sub(css, brace, close + 1))
+        i = close + 1
+    }
+}
+
+/// Rewrites `css` so every rule only matches elements carrying class `cls`, using `:where()` so
+/// specificity is unchanged. `:global(...)`, `html`, `body` and `:root` stay unscoped. The result is minified.
+pub fn scope_css(css: str, cls: str) -> str {
+    let m = minify_css(css)
+    let out = std.bytes.Bytes.with_capacity(m.len() + m.len() / 2)
+    scope_rules(m, cls, mut out)
+    try { out.to_str()? } catch { std.Malformed { .. } => m }
+}
+
+test "minify strips comments and spaces" {
+    assert minify_css("h1 {\n  color: red; /* c */\n  margin: 0 auto;\n}\n") == "h1{color:red;margin:0 auto}"
+    assert minify_css("a , b > c { x: y }") == "a,b>c{x:y}"
+    assert minify_css("a{content:\"a  b\"}") == "a{content:\"a  b\"}"
+}
+
+test "selectors get a where scope" {
+    assert scope_css("h1 { color: red }", "bs-1") == "h1:where(.bs-1){color:red}"
+    assert scope_css(".a .b { x: y }", "c") == ".a:where(.c) .b:where(.c){x:y}"
+    assert scope_css("a:hover, .x > p { x: y }", "c") == "a:hover:where(.c),.x:where(.c)>p:where(.c){x:y}"
+}
+
+test "pseudo elements keep the scope before them" {
+    assert scope_css("p::before { x: y }", "c") == "p:where(.c)::before{x:y}"
+}
+
+test "global escapes and root elements stay unscoped" {
+    assert scope_css(":global(.x) p { a: b }", "c") == ".x p:where(.c){a:b}"
+    assert scope_css("body { margin: 0 }", "c") == "body{margin:0}"
+    assert scope_css(":root { --a: 1 }", "c") == ":root{--a:1}"
+    assert scope_css("html body .a { a: b }", "c") == "html body .a:where(.c){a:b}"
+}
+
+test "at rules recurse or pass through" {
+    assert scope_css("@media (min-width: 600px) { h1 { a: b } }", "c") == "@media (min-width:600px){h1:where(.c){a:b}}"
+    assert scope_css("@keyframes k { from { a: b } to { a: c } }", "c") == "@keyframes k{from{a:b}to{a:c}}"
+    assert scope_css("@import url(x.css); h1 { a: b }", "c") == "@import url(x.css);h1:where(.c){a:b}"
+}
+
+test "attribute and function selectors survive" {
+    assert scope_css("a[href^=\"http\"] { a: b }", "c") == "a[href^=\"http\"]:where(.c){a:b}"
+    assert scope_css("li:not(.x) { a: b }", "c") == "li:not(.x):where(.c){a:b}"
+}

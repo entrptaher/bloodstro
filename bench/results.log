@@ -1,0 +1,20 @@
+[bench] cold build
+[bench] warm rebuild (no change, outputs and caches kept)
+[bench] rebuild after editing one post
+[bench] dev run 0
+[bench] dev run 1
+[bench] dev run 2
+[bench] final build before serving
+[bench] serve variant nginx
+[bench] page weight + island checks
+[bench] lighthouse
+[bench] wrote results/astro-static.json
+[bench] cold build
+[bench] warm rebuild (no change, outputs and caches kept)
+[bench] rebuild after editing one post
+[bench] final build before serving
+[bench] serve variant server
+[bench] page weight + island checks
+[bench] lighthouse
+[bench] wrote results/astro-ssr.json
+wrote /home/ubuntu/dev/bench/RESULTS.md

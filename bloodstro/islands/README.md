@@ -1,0 +1,243 @@
+# bloodstro.islands
+
+Partial hydration for Bloodstro: server-rendered HTML with small interactive islands written in Blood,
+compiled to WebAssembly, started by a 2 KB loader according to a `client:*` directive.
+
+| Part | Where | Runs |
+|---|---|---|
+| SSR wrapper: `open`, `close`, `Manifest`, `loader_tag`, `inject_loader`, wasm entry generators | `src/` (package `bloodstro.islands`) | server, native |
+| Browser loader (`<bloodstro-island>`) | `assets/bloodstro-islands.js`, minified `assets/bloodstro-islands.min.js` | browser |
+| Client runtime and wasm ABI: `Island` trait, `Ctx`, op stream, JSON reader, in-memory DOM for tests | `client/` (package `bloodstro.islands.client`) | wasm32, and native in tests |
+| Reference islands Counter, ThemeToggle, Search | `examples/<name>/` (logic + tests) and `examples/<name>/wasm/` (exports) | wasm32 |
+| Test site (Blood server using the SSR API) and Chromium tests | `examples/site/`, `test/browser/` | native + headless Chromium |
+
+`client/` is not `src/client/`: a wasm module may only contain one package's exports, and `src/` is
+compiled natively by the SSR package, which must not link wasm imports (see `../GAPS.md`).
+
+## How the three reference systems do it, and what was taken
+
+**Astro** renders a framework component to HTML on the server and wraps it in `<astro-island uid
+component-url renderer-url props ssr client opts>`. A custom element reads `client`: `load` hydrates at
+once, `idle` waits for `requestIdleCallback`, `visible` for an `IntersectionObserver`, `media` for a
+`matchMedia` query, `only` skips the server HTML. Props are serialised into an attribute. Hydration reuses
+the server DOM through the framework's own hydrate call. *Taken:* the element, the directive set, props in an
+attribute, one script per page only when an island exists.
+
+**Leptos islands** compile only the code inside `#[island]` to wasm (a 24 KB module versus 274 KB for
+whole-app hydration) and render `<leptos-island data-component=...>`. Wasm size scales with interactivity,
+not page size. *Taken:* one wasm module per island component, loaded only when its element activates.
+
+**Yew SSR hydration** reconciles a client virtual DOM against server markup and requires both trees to match
+exactly; any mismatch (even a browser-inserted `<tbody>`) breaks it, and components render twice while
+hydrating. *Rejected:* a client virtual tree. Server and client are different programs here (a `.bstro`
+template and a Blood island), so matching trees would be a promise nothing could check.
+
+**Bloodstro's model.** The server marks every node an island will touch with `data-bs="name"`. The island's
+`view` calls `ctx.el(parent, "button", "inc")`. Hydrating, that adopts the existing `[data-bs=inc]` node. For
+`client:only` the same call creates `<button data-bs="inc">` and appends it. One `view` function serves both
+modes, and static content (labels, `type=button`, aria attributes) is written with `static_text` /
+`static_attr`, which do nothing when the server already rendered it. Dynamic nodes are then set with
+`set_text`, and the loader skips a write whose value already equals the DOM. Hydration therefore creates
+zero nodes and writes zero text when server and client agree; the browser test asserts this with a
+`MutationObserver` and per-node identity stamps. A server node that is missing is reported in the console and
+ignored, so one bad marker cannot break the other handlers.
+
+## Server API (what generated code calls)
+
+```blood
+bloodstro.islands.open(mut out: http.HtmlBuf, name: str, directive: str, props_json: str, ssr_html: str)
+bloodstro.islands.close(mut out: http.HtmlBuf)
+```
+
+`open` writes `<bloodstro-island component="Counter" client="visible" props="{&quot;start&quot;:3}" ssr>` and
+then `ssr_html` (trusted markup the caller rendered). `close` writes `</bloodstro-island>`. The directive is
+`client:load`, `client:idle`, `client:visible`, `client:only` or `client:media=(max-width: 50em)` (prefix and
+quotes optional). `props_json` is escaped as an attribute value; an empty string means `{}`. `client:only` omits
+`ssr` and the markup is only a placeholder. An unknown directive writes `client="invalid" error="..."` and still
+renders the server HTML, so `open`/`close` stay balanced. Also: `open_safe` (takes `http.SafeHtml`),
+`parse_directive`, `is_valid_directive` (for compile-time errors), `Directive`.
+
+The wasm URL is resolved through a manifest, not written per element:
+
+```blood
+let m = bloodstro.islands.Manifest.new("/_bs/bloodstro-islands.3fa9.js")     // loader URL
+m.add("Counter", "/_bs/Counter.91c2.wasm")                                    // component name -> wasm URL
+let json = m.to_json()      // {"loader":"...","islands":{"Counter":"..."}}  written by `bloodstro build`
+let m2 = bloodstro.islands.Manifest.from_json(json)? // fails std.json.Bad     read by the server
+```
+
+Once per page, after the page is rendered:
+
+```blood
+let final_html: str = bloodstro.islands.inject_loader(page_html, m)
+```
+
+`inject_loader` scans for `<bloodstro-island component=...>`. With none, it returns the page unchanged (no
+script, no bytes). Otherwise it inserts, before the last `</body>` (or at the end),
+`<script type="application/json" id="bs-islands">{"Counter":"/_bs/..."}</script><script type="module" src="LOADER">`,
+listing only the components on that page. Lower-level: `components_in(html) -> Vec<str>` and
+`loader_tag(mut out, m, used)`. An element may carry `component-url="..."` to bypass the manifest.
+
+Wasm entry generation for the cli (island package `P` holding type `ns.T`):
+
+```blood
+bloodstro.islands.entry_package("P.wasm", "P")      // text of the entry package.blood
+bloodstro.islands.entry_exports("ns_wasm", "ns.T")  // text of exports.blood
+// then: blood build <entry dir> --target wasm32-unknown-unknown --emit cdylib --opt z -o X.wasm
+// then: wasm-opt -Oz --all-features --strip-debug --strip-producers (optional, -8%)
+```
+
+The reference islands' entry files are byte-identical to this output (a test checks it).
+Serve `.wasm` as `application/wasm` (the loader falls back to `ArrayBuffer` compile otherwise) and fingerprinted
+files with `Cache-Control: immutable`.
+
+## Browser loader
+
+`bloodstro-islands.js` is loaded as a module script and does nothing but define `<bloodstro-island>`.
+
+| `client=` | starts |
+|---|---|
+| `load` | on connect |
+| `idle` | `requestIdleCallback` (timeout 2 s; `setTimeout` where missing) |
+| `visible` | first `IntersectionObserver` hit |
+| `media` | `matchMedia(media)` matches now or on `change` |
+| `only` | on connect, server children replaced (render mode) |
+
+Start: fetch + `WebAssembly.compileStreaming` the URL once per page (cached promise, module shared by all
+instances), instantiate one instance per element, check `bs_abi() == 1`, call `bs_mount`. One instance per
+island means one island cannot corrupt another's memory.
+
+Events and API on the element (all `bloodstro:` events bubble):
+
+- `bloodstro:hydrated` after a successful mount (and `hydrated` attribute), `bloodstro:unmount` after `stop`, `bloodstro:error` with the cause as `detail` (also logged). A failed island keeps its server HTML.
+- Dispatch `bloodstro:rehydrate` on an island to stop it and mount a fresh instance over the current DOM; `el.unmount()` and `el.hydrate()` do the halves. State restarts from the `props` attribute.
+- Changing the `props` attribute calls the island's `props_changed`.
+- Removing the element unmounts it (instance dropped, listeners removed).
+
+## Wasm island ABI (version 1)
+
+Exports of every island module (generated by `entry_exports`; strings are `(ptr, len)` UTF-8 in linear memory
+the loader fills through `blood_alloc`):
+
+| export | signature | |
+|---|---|---|
+| `bs_abi` | `() -> i32` | must return 1 |
+| `bs_mount` | `(props_ptr, props_len, mode: i32) -> i64` | `mode` 0 hydrate, 1 render (`client:only`). Returns the instance handle (BigInt). |
+| `bs_event` | `(handle: i64, token: i32, ptr, len)` | an event, or an answer to a query, with a text payload |
+| `bs_props` | `(handle: i64, ptr, len)` | new props JSON |
+| `bs_unmount` | `(handle: i64)` | drop the instance |
+
+Import: **one function**, `env.bs_flush(ptr, len)`. Island code never calls the DOM; `Ctx` records operations
+into a byte buffer, and the runtime flushes it once after each `view`, `event` or `props_changed`. This
+shape is forced by the language (traits cannot declare `needs`, so island code cannot call an extern service)
+and has two benefits: one boundary crossing per interaction, and every island is a pure function of
+(state, event) -> (state, op stream), testable natively.
+
+Op stream: opcode byte then fields, `u32` little endian, strings as `u32 length` + bytes. Node ids: 0 island
+element, 1 `documentElement`, 2 `body`, then ids the island allocates itself (so no op needs a reply).
+Full table in `client/ops.blood`:
+
+| op | fields | |
+|---|---|---|
+| 1 ADOPT | id, name | bind `id` to the island's `[data-bs=name]` (not inside a nested island) |
+| 2 CREATE / 3 TEXT_NODE | id, tag / text | |
+| 4 INSERT | parent, child, before | `before = 0xFFFFFFFF` appends |
+| 5 REMOVE | id | detach, forget |
+| 6 SET_PROP | id, name, value | `textContent` / `value`, skipped when equal |
+| 7 SET_ATTR / 8 REMOVE_ATTR / 9 CLASS | id, name, value / on | |
+| 10 LISTEN | id, type, token | delegated: one listener per type on the island, dispatched by `event.target` ancestry |
+| 11 STORAGE_SET, 12 STORAGE_GET | key, value / key, token_some, token_none | `localStorage` |
+| 13 MEDIA | query, token | answers `"1"` / `"0"` |
+| 14 FETCH | url, token_ok, token_err | answers body / `"HTTP 404"` |
+| 15 READ_VALUE | id, token | answers an input's value (typing before hydration is not lost) |
+| 16 LOG | text | `console.log` |
+
+Queries answer through `bs_event` on a microtask, never synchronously inside `bs_flush`. Event payload: an
+input's `value`, a keyboard event's `key`, or the answer text. `submit` is `preventDefault`ed.
+
+## Writing an island
+
+```blood
+namespace counter
+
+pub struct Counter { n: i64, out: bsclient.Node }
+
+impl bsclient.Island for Counter {
+    fn init(props: str) -> Self {
+        Counter { n: bsclient.json_i64_or(props, "start", 0), out: bsclient.Node.none() }
+    }
+    fn view(mut isl: Self, mut ctx: bsclient.Ctx) {
+        let inc = ctx.el(bsclient.root(), "button", "inc")   // hydrate: adopt; client:only: create
+        ctx.static_text(inc, "+")                            // only when creating
+        isl.out = ctx.el(bsclient.root(), "output", "count")
+        ctx.on(inc, "click", 1)                              // token 1
+        ctx.set_text(isl.out, "${isl.n}")                    // no-op in the browser when equal
+    }
+    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: str) {
+        if token == 1 { isl.n += 1; ctx.set_text(isl.out, "${isl.n}") }
+    }
+    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: str) {}
+}
+```
+
+Server markup it adopts: `<button data-bs="inc">+</button><output data-bs="count">0</output>`.
+`bsclient.json_*` is a 5 KB reader for flat props and API data (never traps, `Option` results); decoding
+with `@derive(std.Json)` costs 30 KB more wasm per island. Package layout per island: `P` (logic and native tests,
+depends on `bloodstro.islands.client`) and `P/wasm` (generated entry). In a workspace both are members.
+
+## Tests and how to run them
+
+```sh
+export PATH=$HOME/.blood/bin:$PATH
+cd islands && blood test        # 52 native tests: SSR (16), json (6), entry (2), Counter (8), ThemeToggle (7), Search (13)
+blood check && blood lint       # clean; the lint output is advice from dependencies
+test/browser/run.sh             # builds wasm + site, runs 12 Chromium scenarios
+```
+
+Native island tests use `bsclient.MemDoc`, a Blood interpreter of the same op stream with fake storage, media
+queries, fetch responses and input values, and `Page<T>` (`mount`, `fire`, `change_props`, `settle`). They
+assert `created == 0` for hydration, `text_writes`, adoption, bubbling, bad props and missing nodes.
+
+`test/browser/run.py` (Python Playwright, headless Chromium 161, no Node) starts `examples/site` (Blood, built
+with the SSR API above) and checks, by network requests and DOM state:
+
+1. a page without islands makes exactly one request, has no script and no custom element;
+2. server HTML is present with JavaScript disabled and in the raw response;
+3. `load`, `idle` and `only` start at once; `visible` makes no wasm or data request until scrolled to, `media` none until the viewport matches; the search module is requested before its data;
+4. hydration adopts nodes (identity stamps), adds and removes no elements, writes no text; clicks change only the count node, still the same element;
+5. ThemeToggle: `data-theme`, `localStorage`, reload persistence, `prefers-color-scheme` fallback not persisted;
+6. Search: fetch `/api/posts.json` once, filtering, ordering, links, Enter does not navigate, text typed before the island hydrated is kept;
+7. `client:only` renders the full tree; two islands of one component stay independent;
+8. `bloodstro:rehydrate` / `unmount()` / `hydrate()` / props attribute / element removal; a wasm module fetched once;
+9. a missing module reports `bloodstro:error` and keeps the server HTML.
+
+Sensitivity check: replacing "write only when different" with an unconditional write in the loader
+fails scenario 4 (`window.__text` records the count node).
+
+One-time setup: `python3 -m venv .venv && .venv/bin/pip install playwright && .venv/bin/playwright install --with-deps chromium`.
+`tools/build.sh [OUT]` builds the three modules (`--opt z`, then `wasm-opt -Oz` when present) and the minified
+loader (esbuild from `$ESBUILD`, `PATH` or `npx`).
+
+## Sizes (measured by `test/browser/run.py`, level-9 gzip, brotli q11)
+
+| file | raw | gzip | brotli |
+|---|---:|---:|---:|
+| `bloodstro-islands.min.js` | 4,234 | 2,038 | 1,814 |
+| `counter.wasm` | 36,127 | 16,583 | 14,439 |
+| `theme_toggle.wasm` | 30,744 | 13,828 | 12,322 |
+| `search.wasm` | 80,675 | 30,998 | 26,611 |
+
+Per island that is about 2 KB loader plus one module; a page with Counter and ThemeToggle ships about 32 KB
+gzip of client code. The loader meets the 2 KB gzip target by 10 bytes, so a new feature there needs a trade.
+
+## What does not work, or only partly
+
+- Wasm modules are 30 KB or more each, mostly std (allocator, UTF-8 validation, integer formatting, hot-box state). There is no shared runtime between modules; a hand-written JS island is far smaller for a widget this size. The size of a module grows with its logic (Search: 80 KB), not with the page.
+- Island code cannot touch the DOM synchronously, and has no layout reads. Anything beyond the listed ops (focus, scroll, `contenteditable`, animations, `FormData`, WebSocket) needs a new op in `ops.blood`, the loader and `MemDoc`.
+- Listeners are delegated from the island element, so `focus`/`blur` work (capture), but events on nodes outside the island (`window`, `document`) are not supported.
+- `Instance` state lives in `std.hot` boxes; a trap inside an island kills that instance (the loader logs it), other islands keep running.
+- The loader never deduplicates islands that share a component across pages (no cache beyond the HTTP cache); `client:visible` has no root margin option.
+- Props are plain JSON in an attribute, not Astro's typed serialisation (no Date/Map/BigInt).
+- `client:only` shows the server children until the module loads, then replaces them; there is no named fallback slot.
+- The cli must connect a `.bstro` island to its Blood client package; this directory provides the generators (`entry_package`, `entry_exports`) and the contract, not the project-level wiring.
+- Not run: Firefox and WebKit (Playwright has them; the loader uses only features present in current versions of both), Safari's missing `requestIdleCallback` is covered by the `setTimeout` fallback but untested.

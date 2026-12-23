@@ -1,0 +1,5 @@
+---
+struct Props { start: i64 = 0 }
+let { start } = props
+---
+<button type="button" data-bs="dec" aria-label="decrement">-</button> <output data-bs="count" aria-live="polite">{start}</output> <button type="button" data-bs="inc" aria-label="increment">+</button> <button type="button" data-bs="reset">reset</button>

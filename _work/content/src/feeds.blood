@@ -1,0 +1,275 @@
+/// RSS 2.0 and sitemap XML generation with the same output shape as `@astrojs/rss` and
+/// `@astrojs/sitemap`. All text is XML-escaped; dates are validated and normalized.
+namespace bloodstro.content
+
+/// The site a feed or sitemap describes.
+pub struct Site {
+    pub title: str = ""
+    pub description: str = ""
+    /// Absolute origin plus optional base path, e.g. `https://example.com` or `https://x.dev/docs`.
+    pub url: str
+    pub language: str = "en"
+}
+
+pub struct RssItem {
+    pub title: str
+    /// Absolute URL or a path relative to `Site.url`.
+    pub link: str
+    pub description: str = ""
+    /// ISO-8601 date or date-time (`2024-03-05`, `2024-03-05T10:00:00Z`, `...+02:00`).
+    pub pub_date: str
+    pub author: str = ""
+    pub categories: Vec<str> = []
+    /// Full HTML body, emitted as `content:encoded` in CDATA.
+    pub content_html: str = ""
+}
+
+pub struct SitemapUrl {
+    pub loc: str
+    pub lastmod: str = ""
+    pub changefreq: str = ""
+    /// 0.0 to 1.0, or a negative value to omit.
+    pub priority: f64 = -1.0
+}
+
+/// Percent-encode bytes that may not appear in a URL (spaces, quotes, `<>`, non-ASCII); existing
+/// `%XX` escapes and reserved characters are kept.
+pub fn encode_url(u: str) -> str {
+    let b: [u8] = u
+    let out = std.bytes.Bytes.with_capacity(b.len() + 8)
+    let hex = "0123456789ABCDEF"
+    for i in 0..b.len() {
+        let c = b[i]
+        let keep = is_alnum(c) || c == '-' || c == '.' || c == '_' || c == '~' || c == ':' || c == '/' || c == '?' || c == '#' || c == '[' || c == ']' || c == '@' || c == '!' || c == '$' || c == '&' || c == '\'' || c == '(' || c == ')' || c == '*' || c == '+' || c == ',' || c == ';' || c == '=' || c == '%'
+        if keep {
+            out.push_byte(c)
+        } else {
+            out.push_byte('%')
+            out.push_byte(hex.byte((c >> 4).to_u64()))
+            out.push_byte(hex.byte((c & 15).to_u64()))
+        }
+    }
+    bytes_to_str(move out)
+}
+
+/// Join a site origin (with optional base path) and a path or absolute URL.
+pub fn absolute_url(site_url: str, link: str) -> str {
+    encode_url(absolute_join(site_url, link))
+}
+
+priv fn absolute_join(site_url: str, link: str) -> str {
+    if link.starts_with("http://") || link.starts_with("https://") { return link.clone() }
+    let base = if site_url.ends_with("/") { site_url[0..site_url.len() - 1].clone() } else { site_url.clone() }
+    if link.is_empty() { return "$base/" }
+    if link.starts_with("/") { "$base$link" } else { "$base/$link" }
+}
+
+priv fn civil_to_days(y: i64, m: i64, d: i64) -> i64 {
+    let yy = if m <= 2 { y - 1 } else { y }
+    let era = if yy >= 0 { yy / 400 } else { (yy - 399) / 400 }
+    let yoe = yy - era * 400
+    let mp = if m > 2 { m - 3 } else { m + 9 }
+    let doy = (153 * mp + 2) / 5 + d - 1
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+    era * 146097 + doe - 719468
+}
+
+priv fn days_to_civil(z0: i64) -> (i64, i64, i64) {
+    let z = z0 + 719468
+    let era = if z >= 0 { z / 146097 } else { (z - 146096) / 146097 }
+    let doe = z - era * 146097
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    let y = yoe + era * 400
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    let mp = (5 * doy + 2) / 153
+    let d = doy - (153 * mp + 2) / 5 + 1
+    let m = if mp < 10 { mp + 3 } else { mp - 9 }
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+priv fn digits(s: [u8], at: u64, n: u64) -> Option<i64> {
+    if at + n > s.len() { return .None }
+    let v: i64 = 0
+    for i in 0..n {
+        let c = s[at + i]
+        if !is_digit(c) { return .None }
+        v = v * 10 + (c - '0').to_i64()
+    }
+    .Some(v)
+}
+
+priv fn days_in_month(y: i64, m: i64) -> i64 {
+    if m == 2 {
+        if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 { 29 } else { 28 }
+    } else if m == 4 || m == 6 || m == 9 || m == 11 {
+        30
+    } else {
+        31
+    }
+}
+
+/// Seconds since the Unix epoch for an ISO-8601 date or date-time (offset applied; no zone = UTC).
+pub fn iso_to_epoch(iso: str) -> Option<i64> {
+    let s: [u8] = iso.trim()
+    let y = digits(s, 0, 4) ?? -1
+    if y < 0 || s.len() < 10 || s[4] != '-' || s[7] != '-' { return .None }
+    let mo = digits(s, 5, 2) ?? 0
+    let d = digits(s, 8, 2) ?? 0
+    if mo < 1 || mo > 12 || d < 1 || d > days_in_month(y, mo) { return .None }
+    let secs: i64 = civil_to_days(y, mo, d) * 86400
+    if s.len() == 10 { return .Some(secs) }
+    if s[10] != 'T' && s[10] != ' ' { return .None }
+    let hh = digits(s, 11, 2) ?? -1
+    if hh < 0 || hh > 23 || s.len() < 16 || s[13] != ':' { return .None }
+    let mi = digits(s, 14, 2) ?? -1
+    if mi < 0 || mi > 59 { return .None }
+    secs += hh * 3600 + mi * 60
+    let p: u64 = 16
+    if p < s.len() && s[p] == ':' {
+        let ss = digits(s, p + 1, 2) ?? -1
+        if ss < 0 || ss > 60 { return .None }
+        secs += ss
+        p += 3
+        if p < s.len() && s[p] == '.' {
+            p += 1
+            while p < s.len() && is_digit(s[p]) { p += 1 }
+        }
+    }
+    if p == s.len() { return .Some(secs) }
+    if s[p] == 'Z' && p + 1 == s.len() { return .Some(secs) }
+    if (s[p] == '+' || s[p] == '-') && p + 6 == s.len() && s[p + 3] == ':' {
+        let oh = digits(s, p + 1, 2) ?? -1
+        let om = digits(s, p + 4, 2) ?? -1
+        if oh < 0 || om < 0 || oh > 23 || om > 59 { return .None }
+        let off = oh * 3600 + om * 60
+        return .Some(if s[p] == '+' { secs - off } else { secs + off })
+    }
+    .None
+}
+
+priv fn pad2(mut out: str, v: i64) {
+    if v < 10 { out.push("0") }
+    std.text.push_i64(mut out, v)
+}
+
+/// RFC 822 date (`Mon, 05 Feb 2024 10:00:00 GMT`) for an ISO-8601 date or date-time.
+pub fn iso_to_rfc822(iso: str) -> Option<str> {
+    let t = iso_to_epoch(iso) ?? 0
+    if iso_to_epoch(iso) is .None { return .None }
+    let days = if t >= 0 { t / 86400 } else { (t - 86399) / 86400 }
+    let rem = t - days * 86400
+    let (y, m, d) = days_to_civil(days)
+    let wd = ((days % 7) + 11) % 7
+    let wnames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    let mnames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    let out = ""
+    out.push(wnames[wd.to_u64()])
+    out.push(", ")
+    pad2(mut out, d)
+    out.push(" ")
+    out.push(mnames[(m - 1).to_u64()])
+    out.push(" ")
+    std.text.push_i64(mut out, y)
+    out.push(" ")
+    pad2(mut out, rem / 3600)
+    out.push(":")
+    pad2(mut out, (rem % 3600) / 60)
+    out.push(":")
+    pad2(mut out, rem % 60)
+    out.push(" GMT")
+    .Some(out)
+}
+
+priv fn tag(mut out: std.bytes.Bytes, indent: str, name: str, text: str) {
+    out.push_str(indent)
+    out.push_byte('<')
+    out.push_str(name)
+    out.push_byte('>')
+    out.push_str(escape_xml(text))
+    out.push_str("</")
+    out.push_str(name)
+    out.push_str(">\n")
+}
+
+/// Wrap `s` in CDATA, splitting any `]]>` so the section stays well formed.
+pub fn cdata(s: str) -> str {
+    let body = s.replace("]]>", "]]]]><![CDATA[>")
+    "<![CDATA[$body]]>"
+}
+
+/// Build an RSS 2.0 feed (with `content:encoded` and `atom:link rel=self`). `feed_path` is the
+/// feed's own path under the site, e.g. `/rss.xml`.
+pub fn rss_with_path(site: Site, items: Vec<RssItem>, feed_path: str) -> str fails { ContentError } {
+    let out = std.bytes.Bytes.with_capacity(512 + items.len() * 512)
+    out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+    out.push_str("<rss version=\"2.0\" xmlns:content=\"http://purl.org/rss/1.0/modules/content/\" xmlns:atom=\"http://www.w3.org/2005/Atom\">\n<channel>\n")
+    tag(mut out, "  ", "title", site.title)
+    tag(mut out, "  ", "description", site.description)
+    tag(mut out, "  ", "link", absolute_url(site.url, "/"))
+    tag(mut out, "  ", "language", site.language)
+    out.push_str("  <atom:link href=\"")
+    out.push_str(escape_xml(absolute_url(site.url, feed_path)))
+    out.push_str("\" rel=\"self\" type=\"application/rss+xml\"/>\n")
+    for it in items {
+        let link = absolute_url(site.url, it.link)
+        let date = iso_to_rfc822(it.pub_date)
+        let .Some(rfc) = date else {
+            fail ContentError { path: it.link.clone(), field: "pub_date", message: "invalid date `${it.pub_date}`, expected ISO-8601 like 2024-03-05 or 2024-03-05T10:00:00Z" }
+        }
+        out.push_str("  <item>\n")
+        tag(mut out, "    ", "title", it.title)
+        tag(mut out, "    ", "link", link)
+        out.push_str("    <guid isPermaLink=\"true\">")
+        out.push_str(escape_xml(link))
+        out.push_str("</guid>\n")
+        if !it.description.is_empty() { tag(mut out, "    ", "description", it.description) }
+        tag(mut out, "    ", "pubDate", rfc)
+        if !it.author.is_empty() { tag(mut out, "    ", "author", it.author) }
+        for c in it.categories { tag(mut out, "    ", "category", c) }
+        if !it.content_html.is_empty() {
+            out.push_str("    <content:encoded>")
+            out.push_str(cdata(it.content_html))
+            out.push_str("</content:encoded>\n")
+        }
+        out.push_str("  </item>\n")
+    }
+    out.push_str("</channel>\n</rss>\n")
+    bytes_to_str(move out)
+}
+
+/// RSS 2.0 feed served at `/rss.xml`.
+pub fn rss(site: Site, items: Vec<RssItem>) -> str fails { ContentError } {
+    rss_with_path(site, items, "/rss.xml")?
+}
+
+/// Build a sitemap.xml (`urlset` 0.9). Relative `loc` values are resolved against `site.url`.
+pub fn sitemap(site: Site, urls: Vec<SitemapUrl>) -> str fails { ContentError } {
+    let out = std.bytes.Bytes.with_capacity(256 + urls.len() * 128)
+    out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+    out.push_str("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n")
+    for u in urls {
+        let loc = absolute_url(site.url, u.loc)
+        out.push_str("  <url>\n")
+        tag(mut out, "    ", "loc", loc)
+        if !u.lastmod.is_empty() {
+            if iso_to_epoch(u.lastmod) is .None {
+                fail ContentError { path: loc.clone(), field: "lastmod", message: "invalid date `${u.lastmod}`" }
+            }
+            tag(mut out, "    ", "lastmod", u.lastmod)
+        }
+        if !u.changefreq.is_empty() {
+            let ok = u.changefreq == "always" || u.changefreq == "hourly" || u.changefreq == "daily" || u.changefreq == "weekly" || u.changefreq == "monthly" || u.changefreq == "yearly" || u.changefreq == "never"
+            if !ok { fail ContentError { path: loc.clone(), field: "changefreq", message: "must be always, hourly, daily, weekly, monthly, yearly or never" } }
+            tag(mut out, "    ", "changefreq", u.changefreq)
+        }
+        if u.priority >= 0.0 {
+            if u.priority > 1.0 { fail ContentError { path: loc.clone(), field: "priority", message: "must be between 0.0 and 1.0" } }
+            let tenths = (u.priority * 10.0 + 0.5).to_u64()
+            let p = "${tenths / 10}.${tenths % 10}"
+            tag(mut out, "    ", "priority", p)
+        }
+        out.push_str("  </url>\n")
+    }
+    out.push_str("</urlset>\n")
+    bytes_to_str(move out)
+}

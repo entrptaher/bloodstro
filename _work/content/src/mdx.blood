@@ -1,0 +1,509 @@
+/// MDX to `.bstro`: frontmatter, `import X from "..."`, JSX components with props and children
+/// inside markdown, and `{expressions}`. Markdown is rendered to HTML at conversion time; JSX tags
+/// and `{expr}` pass through verbatim so the core compiler compiles them (expressions are Blood).
+namespace bloodstro.content
+
+/// Everything `mdx_compile` produces.
+pub struct MdxResult {
+    /// The `.bstro` source for the core compiler.
+    pub bstro: str
+    /// Table of contents of the markdown parts.
+    pub headings: Vec<Heading>
+    /// Frontmatter as a JSON object.
+    pub frontmatter_json: str
+    /// Layout path from the `layout:` frontmatter key ("" if none).
+    pub layout: str
+    pub words: u64
+    pub reading_minutes: u64
+}
+
+priv fn is_upper(c: u8) -> bool {
+    c >= 'A' && c <= 'Z'
+}
+
+priv fn is_name_byte(c: u8) -> bool {
+    is_alnum(c) || c == '_' || c == '.' || c == ':' || c == '-'
+}
+
+/// Index just past the `>` closing the JSX tag that starts at `i` (`s[i] == '<'`), honoring
+/// quoted strings and balanced `{}` in attributes. `.None` when the tag is not complete.
+pub fn jsx_tag_end(s: [u8], i: u64) -> Option<u64> {
+    let n = s.len()
+    let j = i + 1
+    let depth: u64 = 0
+    let q: u8 = 0
+    while j < n {
+        let c = s[j]
+        if q != 0 {
+            if c == '\\' && depth > 0 {
+                j += 1
+            } else if c == q {
+                q = 0
+            }
+        } else if c == '"' || c == '\'' || (depth > 0 && c == '`') {
+            q = c
+        } else if c == '{' {
+            depth += 1
+        } else if c == '}' {
+            if depth > 0 { depth -= 1 }
+        } else if c == '>' && depth == 0 {
+            return .Some(j + 1)
+        }
+        j += 1
+    }
+    .None
+}
+
+/// Index just past the `}` that balances the `{` at `i`, or `.None`.
+pub fn brace_end(s: [u8], i: u64) -> Option<u64> {
+    let n = s.len()
+    let j = i + 1
+    let depth: u64 = 1
+    let q: u8 = 0
+    while j < n {
+        let c = s[j]
+        if q != 0 {
+            if c == '\\' {
+                j += 1
+            } else if c == q {
+                q = 0
+            }
+        } else if c == '"' || c == '\'' || c == '`' {
+            q = c
+        } else if c == '{' {
+            depth += 1
+        } else if c == '}' {
+            depth -= 1
+            if depth == 0 { return .Some(j + 1) }
+        }
+        j += 1
+    }
+    .None
+}
+
+/// A JSX tag name at `i` (after `<` or `</`), or "".
+priv fn jsx_name(s: [u8], at: u64) -> str {
+    let e = at
+    while e < s.len() && is_name_byte(s[e]) { e += 1 }
+    std.text.from_utf8_slice(s[at..e]) ?? ""
+}
+
+/// True when a `<` at `i` starts a component tag (capitalized or dotted name, or a fragment).
+priv fn starts_component(s: [u8], i: u64) -> bool {
+    if i >= s.len() || s[i] != '<' { return false }
+    let k = if i + 1 < s.len() && s[i + 1] == '/' { i + 2 } else { i + 1 }
+    if k >= s.len() { return false }
+    if s[k] == '>' { return true }
+    if !is_upper(s[k]) { return false }
+    true
+}
+
+/// Sentinel-protected pieces of one markdown chunk.
+priv struct Protected {
+    text: str
+    pieces: Vec<str>
+}
+
+priv fn push_sentinel(mut out: std.bytes.Bytes, idx: u64) {
+    out.push_str("\u{E002}")
+    out.push_u64(idx)
+    out.push_str("\u{E003}")
+}
+
+/// Swap `{expr}` and inline JSX tags for sentinels so markdown leaves them alone.
+priv fn protect_inline(text: str) -> Protected {
+    let pieces: Vec<str> = []
+    let out = std.bytes.Bytes.with_capacity(text.len() + 16)
+    let lines = text.split("\n")
+    let fence: u8 = 0
+    let first = true
+    for line in lines {
+        if !first { out.push_byte('\n') }
+        first = false
+        let fm = fence_marker(line)
+        if fence != 0 {
+            if fm == fence { fence = 0 }
+            out.push_str(line)
+        } else if fm != 0 {
+            fence = fm
+            out.push_str(line)
+        } else {
+            let b: [u8] = line
+            let n = b.len()
+            let i: u64 = 0
+            while i < n {
+                let c = b[i]
+                if c == '`' {
+                    let r: u64 = 0
+                    while i + r < n && b[i + r] == '`' { r += 1 }
+                    let j = i + r
+                    let close = i + r
+                    let found = false
+                    while j < n && !found {
+                        if b[j] == '`' {
+                            let k: u64 = 0
+                            while j + k < n && b[j + k] == '`' { k += 1 }
+                            if k == r {
+                                close = j + k
+                                found = true
+                            }
+                            j += k
+                        } else {
+                            j += 1
+                        }
+                    }
+                    out.push_bytes(b[i..close])
+                    i = close
+                } else if c == '{' {
+                    if brace_end(b, i) is .Some(e) {
+                        pieces.push(line[i..e].clone())
+                        push_sentinel(mut out, pieces.len() - 1)
+                        i = e
+                    } else {
+                        out.push_byte(c)
+                        i += 1
+                    }
+                } else if c == '<' && starts_component(b, i) {
+                    if jsx_tag_end(b, i) is .Some(e) {
+                        pieces.push(line[i..e].clone())
+                        push_sentinel(mut out, pieces.len() - 1)
+                        i = e
+                    } else {
+                        out.push_byte(c)
+                        i += 1
+                    }
+                } else if c == '\\' && i + 1 < n && (b[i + 1] == '{' || b[i + 1] == '<') {
+                    // `\{` yields a literal brace
+                    out.push_byte(b[i + 1])
+                    i += 2
+                } else {
+                    out.push_byte(c)
+                    i += 1
+                }
+            }
+        }
+    }
+    Protected { text: bytes_to_str(move out), pieces }
+}
+
+/// Escape literal `{` and `}` in generated HTML so the `.bstro` parser keeps them as text.
+priv fn escape_braces(html: str, mut out: std.bytes.Bytes) {
+    let b: [u8] = html
+    let start: u64 = 0
+    for i in 0..b.len() {
+        let c = b[i]
+        if c == '{' || c == '}' {
+            if i > start { out.push_bytes(b[start..i]) }
+            out.push_str(if c == '{' { "{\"{\"}" } else { "{\"}\"}" })
+            start = i + 1
+        }
+    }
+    if b.len() > start { out.push_bytes(b[start..b.len()]) }
+}
+
+/// Replace sentinels in `html` by the protected originals and append to `out`.
+priv fn restore_sentinels(html: str, pieces: Vec<str>, mut out: std.bytes.Bytes) {
+    let b: [u8] = html
+    let n = b.len()
+    let i: u64 = 0
+    let start: u64 = 0
+    while i < n {
+        if b[i] == 0xEE && i + 2 < n && b[i + 1] == 0x80 && b[i + 2] == 0x82 {
+            let e = find_bytes(b, i + 3, "\u{E003}") ?? n
+            let idx: u64 = std.num.parse_u64(html[i + 3..e]) ?? 0
+            if i > start { out.push_bytes(b[start..i]) }
+            if idx < pieces.len() { out.push_str(pieces[idx]) }
+            i = e + 3
+            start = i
+        } else {
+            i += 1
+        }
+    }
+    if start < n { out.push_bytes(b[start..n]) }
+}
+
+/// Render one markdown chunk to `.bstro` markup (HTML with protected JSX and expressions).
+priv fn render_chunk(text: str, opts: MarkdownOptions, mut sl: Slugger, mut headings: Vec<Heading>, mut words: u64, inline_only: bool) -> str {
+    let prot = protect_inline(text)
+    let r = render_markdown_shared(prot.text, opts, mut sl)
+    for h in r.headings { headings.push(h.clone()) }
+    words += r.words
+    let html = r.html.trim().clone()
+    if inline_only && html.starts_with("<p>") && html.ends_with("</p>") && find_bytes(html, 3, "<p>") is .None {
+        html = html[3..html.len() - 4].clone()
+    }
+    let esc = std.bytes.Bytes.with_capacity(html.len() + 32)
+    escape_braces(html, mut esc)
+    let escaped = bytes_to_str(move esc)
+    let out = std.bytes.Bytes.with_capacity(escaped.len() + 32)
+    restore_sentinels(escaped, prot.pieces, mut out)
+    bytes_to_str(move out)
+}
+
+/// A Blood raw string literal holding `s` verbatim.
+pub fn blood_raw_literal(s: str) -> str {
+    let hashes: u64 = 0
+    let probe = "\""
+    while find_bytes(s, 0, probe) is .Some(_) {
+        hashes += 1
+        probe = "\""
+        for _ in 0..hashes { probe.push("#") }
+    }
+    let h = ""
+    for _ in 0..hashes { h.push("#") }
+    "r$h\"$s\"$h"
+}
+
+priv fn ident_of(key: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(key.len() + 3)
+    out.push_str("fm_")
+    let b: [u8] = key
+    for i in 0..b.len() {
+        let c = b[i]
+        if is_alnum(c) {
+            out.push_byte(if c >= 'A' && c <= 'Z' { c + 32 } else { c })
+        } else {
+            out.push_byte('_')
+        }
+    }
+    bytes_to_str(move out)
+}
+
+/// Blood `let` lines exposing scalar frontmatter keys as `fm_<key>`.
+priv fn frontmatter_lets(yaml_text: str, mut out: std.bytes.Bytes) {
+    if yaml_text.trim().is_empty() { return }
+    let doc = try { yaml.parse(yaml_text)? } catch { _ => return }
+    let .Some(rid) = doc.root_id() else { return }
+    if !(doc.kind(rid) is .Map) { return }
+    let end = doc.subtree_end(rid)
+    let k = doc.first_child(rid)
+    while k is .Some(kid) && kid.idx < end {
+        let v = doc.next_sibling(kid)
+        if v is .Some(vid) && vid.idx < end {
+            let key = doc.as_str(kid) ?? ""
+            let id = ident_of(key)
+            if doc.kind(vid) is .Scalar {
+                let plain = doc.scalar_style(vid) is .Plain
+                if plain && doc.is_null(vid) {
+                    // skipped
+                } else if plain && doc.as_bool(vid) is .Some(bv) {
+                    let lit = if bv { "true" } else { "false" }
+                    out.push_str("let $id: bool = $lit\n")
+                } else if plain && doc.as_i64(vid) is .Some(iv) {
+                    let lit = std.text.show(iv)
+                    out.push_str("let $id: i64 = $lit\n")
+                } else {
+                    let lit = blood_raw_literal(doc.as_str(vid) ?? "")
+                    out.push_str("let $id: str = $lit\n")
+                }
+            }
+            k = doc.next_sibling(vid)
+        } else {
+            k = .None
+        }
+    }
+}
+
+priv fn normalize_import(line: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(line.len() + 8)
+    let b: [u8] = line
+    for i in 0..b.len() {
+        let c = b[i]
+        out.push_byte(if c == '\'' { '"' } else { c })
+    }
+    let s = bytes_to_str(move out).trim().replace(".astro\"", ".bstro\"")
+    if s.ends_with(";") { s[0..s.len() - 1].clone() } else { s }
+}
+
+/// Dedent lines by their common leading spaces.
+priv fn dedent(lines: Vec<str>) -> Vec<str> {
+    let minind: u64 = 1000
+    for l in lines {
+        if !l.trim().is_empty() {
+            let ind = l.len() - l.trim_start().len()
+            if ind < minind { minind = ind }
+        }
+    }
+    let out: Vec<str> = []
+    for l in lines {
+        if l.len() >= minind && minind < 1000 { out.push(l[minind..l.len()].clone()) } else { out.push(l.trim_start().clone()) }
+    }
+    out
+}
+
+priv fn buf_blank(buf: Vec<str>) -> bool {
+    for l in buf {
+        if !l.trim().is_empty() { return false }
+    }
+    true
+}
+
+priv fn fm_has_key(yaml_text: str, key: str) -> bool {
+    let want = "$key:"
+    for l in yaml_text.split("\n") {
+        if l.starts_with(want) { return true }
+    }
+    false
+}
+
+priv fn fm_scalar(yaml_text: str, key: str) -> str {
+    let want = "$key:"
+    for l in yaml_text.split("\n") {
+        if l.starts_with(want) {
+            let v = l[want.len()..l.len()].trim()
+            if v.len() >= 2 && ((v.starts_with("\"") && v.ends_with("\"")) || (v.starts_with("'") && v.ends_with("'"))) {
+                return v[1..v.len() - 1].clone()
+            }
+            return v.clone()
+        }
+    }
+    ""
+}
+
+/// Convert an MDX document to `.bstro` and collect its headings and frontmatter.
+pub fn mdx_compile(path: str, src: str, opts: MarkdownOptions) -> MdxResult fails { ContentError } {
+    let sp = split_frontmatter(path, src)?
+    let json = yaml_to_json(path, sp.yaml, 2)?
+    let lines = sp.body.split("\n")
+    let imports: Vec<str> = []
+    let exports: Vec<str> = []
+    let body = std.bytes.Bytes.with_capacity(src.len() * 2)
+    let buf: Vec<str> = []
+    let headings: Vec<Heading> = []
+    let words: u64 = 0
+    let sl = Slugger.new()
+    let depth: u64 = 0
+    let fence: u8 = 0
+    let li: u64 = 0
+    let n = lines.len()
+    while li < n {
+        let line = lines[li].trim_end()
+        let t = line.trim_start()
+        let indent = line.len() - t.len()
+        let fm = fence_marker(line)
+        if fence != 0 {
+            if fm == fence { fence = 0 }
+            buf.push(line.clone())
+            li += 1
+        } else if fm != 0 {
+            fence = fm
+            buf.push(line.clone())
+            li += 1
+        } else if depth == 0 && buf_blank(buf) && (t.starts_with("import ") || t.starts_with("import{")) {
+            let stmt = line.clone()
+            while !(find_bytes(stmt, 0, " from ") is .Some(_)) && !(stmt.trim().starts_with("import \"") || stmt.trim().starts_with("import '")) && li + 1 < n {
+                li += 1
+                stmt.push(" ")
+                stmt.push(lines[li].trim())
+            }
+            imports.push(normalize_import(stmt))
+            li += 1
+        } else if depth == 0 && buf_blank(buf) && t.starts_with("export ") {
+            let stmt = t.replace("export const ", "let ").replace("export let ", "let ")
+            exports.push(if stmt.ends_with(";") { stmt[0..stmt.len() - 1].clone() } else { stmt })
+            li += 1
+        } else if indent < 4 && starts_component(t, 0) {
+            // block-level JSX: gather the whole tag (it may span lines)
+            let tag = t.clone()
+            let e = jsx_tag_end(tag, 0)
+            while e is .None && li + 1 < n {
+                li += 1
+                tag.push("\n")
+                tag.push(lines[li].trim_end())
+                e = jsx_tag_end(tag, 0)
+            }
+            let end_idx = e ?? tag.len()
+            let tag_text = tag[0..end_idx]
+            let rest = tag[end_idx..tag.len()].trim()
+            let closing = tag_text.starts_with("</")
+            let selfc = tag_text.ends_with("/>")
+            let name = jsx_name(tag_text, if closing { 2 } else { 1 })
+            let single = !closing && !selfc && !rest.is_empty() && rest.ends_with("</$name>")
+            if rest.is_empty() || single {
+                // flush the markdown gathered so far
+                if !buf_blank(buf) {
+                    let chunk = render_chunk(std.text.join(if depth > 0 { dedent(buf.clone()) } else { buf.clone() }, "\n"), opts, mut sl, mut headings, mut words, false)
+                    body.push_str(chunk)
+                    body.push_byte('\n')
+                    buf.clear()
+                }
+                if single {
+                    let inner = rest[0..rest.len() - name.len() - 3]
+                    body.push_str(tag_text)
+                    body.push_str(render_chunk(inner, opts, mut sl, mut headings, mut words, true))
+                    body.push_str("</$name>\n")
+                } else {
+                    body.push_str(tag_text)
+                    body.push_byte('\n')
+                    if closing {
+                        if depth > 0 { depth -= 1 }
+                    } else if !selfc {
+                        depth += 1
+                    }
+                }
+            } else {
+                buf.push(line.clone())
+            }
+            li += 1
+        } else if indent < 4 && t.starts_with("{") && brace_end(t, 0) is .Some(be) && be == t.len() && depth >= 0 {
+            // a `{expression}` alone on its line: output it as-is
+            if !buf_blank(buf) {
+                let chunk = render_chunk(std.text.join(if depth > 0 { dedent(buf.clone()) } else { buf.clone() }, "\n"), opts, mut sl, mut headings, mut words, false)
+                body.push_str(chunk)
+                body.push_byte('\n')
+                buf.clear()
+            }
+            body.push_str(t)
+            body.push_byte('\n')
+            li += 1
+        } else {
+            buf.push(line.clone())
+            li += 1
+        }
+    }
+    if !buf_blank(buf) {
+        let chunk = render_chunk(std.text.join(if depth > 0 { dedent(buf.clone()) } else { buf.clone() }, "\n"), opts, mut sl, mut headings, mut words, false)
+        body.push_str(chunk)
+        body.push_byte('\n')
+    }
+    // assemble the .bstro file
+    let layout = fm_scalar(sp.yaml, "layout").replace(".astro", ".bstro")
+    let out = std.bytes.Bytes.with_capacity(body.len() + 512)
+    out.push_str("---\n")
+    for im in imports { 
+        out.push_str(im)
+        out.push_byte('\n')
+    }
+    if layout.len() > 0 {
+        let q = blood_quote(layout)
+        out.push_str("import MdLayout from $q\n")
+    }
+    let jl = blood_raw_literal(json)
+    out.push_str("let frontmatter_json: str = $jl\n")
+    frontmatter_lets(sp.yaml, mut out)
+    for ex in exports {
+        out.push_str(ex)
+        out.push_byte('\n')
+    }
+    out.push_str("---\n")
+    if layout.len() > 0 {
+        out.push_str("<MdLayout frontmatter_json={frontmatter_json}")
+        if fm_has_key(sp.yaml, "title") { out.push_str(" title={fm_title}") }
+        if fm_has_key(sp.yaml, "description") { out.push_str(" description={fm_description}") }
+        out.push_str(">\n")
+    }
+    out.push_bytes(body.view_of())
+    if layout.len() > 0 { out.push_str("</MdLayout>\n") }
+    let minutes: u64 = if words < 200 { 1 } else { (words + 199) / 200 }
+    MdxResult { bstro: bytes_to_str(move out), headings, frontmatter_json: json, layout, words, reading_minutes: minutes }
+}
+
+priv fn blood_quote(s: str) -> str {
+    "\"$s\""
+}
+
+/// Convert MDX source to `.bstro` source (default markdown options).
+pub fn mdx_to_bstro(src: str) -> str fails { ContentError } {
+    let r = mdx_compile("<mdx>", src, MarkdownOptions.default())?
+    r.bstro
+}

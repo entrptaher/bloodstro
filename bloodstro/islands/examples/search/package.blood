@@ -1,0 +1,5 @@
+Package {
+    name: "bloodstro.islands.examples.search"
+    version: "0.1.0"
+    deps: [Dep { name: "bloodstro.islands.client", allow_ffi: true }]
+}

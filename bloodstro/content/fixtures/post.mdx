@@ -1,0 +1,30 @@
+---
+title: "MDX with a Callout"
+date: 2024-04-02
+tags: [mdx, demo]
+---
+import Callout from '../components/Callout.astro'
+import Badge from "../components/Badge.bstro"
+
+export const answer = 41 + 1
+
+# Hello MDX
+
+Intro paragraph with <Badge label="new" /> inline and {fm_title} plus \{literal}.
+
+<Callout kind="warning" title="Heads up">
+
+This is **markdown** inside a component, with `{code}` kept literal.
+
+- item one
+- item two
+
+</Callout>
+
+<Callout kind="info" title={"n" + answer.to_str()}>Short *inline* child</Callout>
+
+```js
+const o = { a: 1 }
+```
+
+The answer is {answer}.

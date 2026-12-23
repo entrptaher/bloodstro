@@ -1,0 +1,46 @@
+namespace bsclient
+
+/// Wire format of the operation stream `Ctx` records and `bs_flush` carries. A stream is a
+/// sequence of operations: one opcode byte, then its fields. Integers are `u32` little endian,
+/// strings are a `u32` byte length followed by that many UTF-8 bytes.
+///
+/// Node ids: 0 is the island element, 1 `document.documentElement`, 2 `document.body`; the island
+/// numbers the nodes it adopts or creates from 3 up, so no operation needs a reply. `NO_NODE`
+/// (`0xFFFFFFFF`) means "none" in `INSERT`'s `before`.
+///
+/// | op            | opcode | fields                      |
+/// |---------------|--------|-----------------------------|
+/// | ADOPT         | 1      | id, name                    | bind `id` to the node marked `data-bs=name` inside this island
+/// | CREATE        | 2      | id, tag                     |
+/// | TEXT_NODE     | 3      | id, text                    |
+/// | INSERT        | 4      | parent, child, before       |
+/// | REMOVE        | 5      | id                          | detach and forget `id`
+/// | SET_PROP      | 6      | id, name, value             | `node[name] = value` unless equal: `textContent`, `value`
+/// | SET_ATTR      | 7      | id, name, value             |
+/// | REMOVE_ATTR   | 8      | id, name                    |
+/// | CLASS         | 9      | id, name, on                |
+/// | LISTEN        | 10     | id, type, token             | delegated; fires `bs_event(token, payload)`
+/// | STORAGE_SET   | 11     | key, value                  |
+/// | STORAGE_GET   | 12     | key, token_some, token_none | answers with `bs_event(token, value)`
+/// | MEDIA         | 13     | query, token                | answers with payload "1" or "0"
+/// | FETCH         | 14     | url, token_ok, token_err    | answers with the body or an error message
+/// | READ_VALUE    | 15     | id, token                   | answers with the node's `value`
+/// | LOG           | 16     | text                        | `console.log`
+pub const OP_ADOPT: u8 = 1
+pub const OP_CREATE: u8 = 2
+pub const OP_TEXT_NODE: u8 = 3
+pub const OP_INSERT: u8 = 4
+pub const OP_REMOVE: u8 = 5
+pub const OP_SET_PROP: u8 = 6
+pub const OP_SET_ATTR: u8 = 7
+pub const OP_REMOVE_ATTR: u8 = 8
+pub const OP_CLASS: u8 = 9
+pub const OP_LISTEN: u8 = 10
+pub const OP_STORAGE_SET: u8 = 11
+pub const OP_STORAGE_GET: u8 = 12
+pub const OP_MEDIA: u8 = 13
+pub const OP_FETCH: u8 = 14
+pub const OP_READ_VALUE: u8 = 15
+pub const OP_LOG: u8 = 16
+
+pub const NO_NODE: u32 = 4294967295

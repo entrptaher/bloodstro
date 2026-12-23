@@ -1,0 +1,120 @@
+namespace bloodstro.content.bench
+
+@derive(std.Json)
+pub struct Post {
+    title: str
+    description: str = ""
+    date: str = ""
+    tags: Vec<str> = []
+}
+
+priv fn article(i: u64) -> str {
+    let out = std.bytes.Bytes.with_capacity(8192)
+    out.push_str("---\ntitle: \"Synthetic post number ")
+    out.push_u64(i)
+    out.push_str(": it's a \\\"test\\\"\"\ndescription: Generated article for the render benchmark\ndate: 2024-")
+    let m = i % 12 + 1
+    if m < 10 { out.push_str("0") }
+    out.push_u64(m)
+    out.push_str("-")
+    let d = i % 28 + 1
+    if d < 10 { out.push_str("0") }
+    out.push_u64(d)
+    out.push_str("\ntags: [bench, content, t")
+    out.push_u64(i % 17)
+    out.push_str("]\n---\n")
+    out.push_str("Intro paragraph with *emphasis*, **strong text**, `inline code`, and a [link](https://example.com/p/")
+    out.push_u64(i)
+    out.push_str(") -- it's \"quoted\" and costs 5 > 3 & more...\n\n")
+    for s in 0..4 {
+        out.push_str("## Section ")
+        out.push_u64(s)
+        out.push_str(" of post ")
+        out.push_u64(i)
+        out.push_str("\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.\n\n")
+        out.push_str("- first item with `code`\n- second item with **bold** and a [ref](/blog/other)\n- [x] done task\n- [ ] open task\n\n")
+        out.push_str("Another paragraph mentioning ~~old~~ new things, a footnote[^")
+        out.push_u64(s)
+        out.push_str("], and an autolink https://example.org/path?a=1&b=2 for good measure. It's the \"final\" word.\n\n")
+        out.push_str("[^")
+        out.push_u64(s)
+        out.push_str("]: Footnote text for section ")
+        out.push_u64(s)
+        out.push_str(".\n\n")
+    }
+    out.push_str("| Name | Value | Notes |\n|:-----|------:|:-----:|\n| alpha | 1 | first |\n| beta | 2 | second |\n| gamma | 3 | third |\n\n")
+    out.push_str("```rust\nfn fibonacci(n: u32) -> u64 {\n    match n {\n        0 => 0,\n        1 => 1,\n        _ => fibonacci(n - 1) + fibonacci(n - 2), // recursion\n    }\n}\n\nstruct Point { x: f64, y: f64 }\n```\n\n")
+    out.push_str("```js\nconst items = [1, 2, 3].map((n) => n * 2)\nasync function load(url) {\n  const res = await fetch(url) // network\n  return res.json()\n}\n```\n\n")
+    out.push_str("```python\ndef greet(name: str) -> str:\n    \"\"\"Say hi.\"\"\"\n    return f\"hello {name}\"  # comment\n```\n\n")
+    out.push_str("> A block quote with *emphasis* that spans\n> two lines.\n\nClosing paragraph.\n")
+    bloodstro.content.bytes_to_str(move out)
+}
+
+priv fn now_ms() -> u64 needs { std.sys.Clock } {
+    std.sys.Clock.now() / 1_000_000
+}
+
+pub fn main() fails { std.sys.IoError, bloodstro.content.ContentError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let dir = if args.len() > 0 { args[0].clone() } else { "/tmp/bs-bench-posts" }
+        let n: u64 = if args.len() > 1 { std.num.parse_u64(args[1]) ?? 1000 } else { 1000 }
+        std.sys.Fs.make_dir_all(dir)?
+        let total: u64 = 0
+        for i in 0..n {
+            let text = article(i)
+            total += text.len()
+            std.sys.write_text(std.path.join(dir, "post-$i.md"), text)?
+        }
+        let cache_dir = "/tmp/bs-bench-cache-${std.sys.Clock.now()}"
+        // pass 0: pkg/md alone (GFM, no post-processing) over the same bodies
+        let t0 = now_ms()
+        let md_bytes: u64 = 0
+        let files = bloodstro.content.list_content_files(dir)?
+        for rel in files {
+            let src = std.sys.Fs.read_text(std.path.join(dir, rel))?
+            let sp = bloodstro.content.split_frontmatter(rel, src)?
+            let h = md.to_html_with(sp.body, md.Options.gfm())
+            md_bytes += h.len()
+        }
+        let t_md = now_ms() - t0
+        // pass 1: full cold pipeline (frontmatter, md, headings, typography, highlight, footnotes)
+        let l1 = bloodstro.content.Loader.new()
+        l1.cache = bloodstro.content.Cache.on_disk(cache_dir)
+        let t1 = now_ms()
+        let es: Vec<bloodstro.content.Entry<Post>> = bloodstro.content.collection_with<Post>(dir, mut l1)?
+        let t_cold = now_ms() - t1
+        let html_bytes: u64 = 0
+        let words: u64 = 0
+        for e in es {
+            html_bytes += e.body_html.len()
+            words += e.words
+        }
+        l1.cache.save()?
+        // pass 2: warm, same process (memory hits)
+        let t2 = now_ms()
+        let es2: Vec<bloodstro.content.Entry<Post>> = bloodstro.content.collection_with<Post>(dir, mut l1)?
+        let t_warm_mem = now_ms() - t2
+        // pass 3: warm from the disk cache (fresh process state)
+        let l3 = bloodstro.content.Loader.new()
+        let t3 = now_ms()
+        l3.cache = bloodstro.content.Cache.on_disk(cache_dir)
+        let es3: Vec<bloodstro.content.Entry<Post>> = bloodstro.content.collection_with<Post>(dir, mut l3)?
+        let t_warm_disk = now_ms() - t3
+        // pass 4: one file edited
+        std.sys.write_text(std.path.join(dir, "post-7.md"), article(7 + 100000))?
+        let t4 = now_ms()
+        let es4: Vec<bloodstro.content.Entry<Post>> = bloodstro.content.collection_with<Post>(dir, mut l3)?
+        let t_edit = now_ms() - t4
+        let lines = [
+            "files=$n source_bytes=$total html_bytes=$html_bytes words=$words",
+            "pkg/md only (GFM html):          ${t_md} ms",
+            "full cold pipeline:              ${t_cold} ms  (misses=${l1.cache.misses})",
+            "warm, memory cache:              ${t_warm_mem} ms  (hits=${l1.cache.hits})",
+            "warm, disk cache (new process): ${t_warm_disk} ms  (hits=${l3.cache.hits})",
+            "one file edited, disk-warm:      ${t_edit} ms  (misses=${l3.cache.misses})",
+            "checks: ${es2.len()} ${es3.len()} ${es4.len()}",
+        ]
+        for l in lines { std.sys.Stdio.eprintln(l) }
+    }
+}

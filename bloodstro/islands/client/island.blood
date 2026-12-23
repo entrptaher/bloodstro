@@ -1,0 +1,69 @@
+namespace bsclient
+
+/// Version of the contract between `bloodstro-islands.js` and an island module. The loader reads it
+/// from the `bs_abi` export and refuses a module that reports another.
+pub const ABI_VERSION: u32 = 1
+
+/// An island: state plus what the browser can ask of it. All four are pure; effects are the
+/// operations recorded in `ctx`.
+///
+/// - `init` parses the `props` attribute (JSON) into state. It must accept bad input.
+/// - `view` runs once at mount. Hydrating, it adopts server nodes with `ctx.el`, attaches listeners
+///   with `ctx.on` and syncs the dynamic nodes. Rendering (`client:only`), the same calls create the
+///   nodes. Write it once for both.
+/// - `event` handles a token registered with `ctx.on`, `ctx.fetch`, `ctx.storage_get`, `ctx.media`
+///   or `ctx.read_value`; `payload` is an input's value, a key name, a fetched body or "1"/"0".
+/// - `props_changed` runs when the element's `props` attribute changes after mount.
+pub trait Island {
+    fn init(props: str) -> Self
+    fn view(mut isl: Self, mut ctx: Ctx)
+    fn event(mut isl: Self, mut ctx: Ctx, token: u32, payload: str)
+    fn props_changed(mut isl: Self, mut ctx: Ctx, props: str)
+}
+
+/// A live island: its state and its operation recorder.
+pub struct Instance<T> {
+    isl: T
+    ctx: Ctx
+}
+
+priv fn flush(mut ctx: Ctx) needs { Sys } {
+    let ops = ctx.take_ops()
+    if ops.len() > 0 { Sys.flush(ops.view_of()) }
+}
+
+/// Behind `bs_mount(props, mode)`: builds the island from `props`, runs `view` (hydrate when `mode`
+/// is 0, render when 1), flushes the operations and returns the handle for every later call.
+pub fn mount<T: Island + std.Storable>(props: str, mode: u32) -> u64 needs { Sys } {
+    let isl: T = Island.init(props)
+    let ctx = Ctx.new(mode != 0)
+    Island.view(mut isl, mut ctx)
+    flush(mut ctx)
+    std.hot.box_new<Instance<T>>(Instance { isl, ctx })
+}
+
+/// Behind `bs_event(handle, token, payload)`.
+pub fn dispatch<T: Island + std.Storable>(h: u64, token: u32, payload: str) needs { Sys } {
+    let .Some(inst) = std.hot.try_box_take<Instance<T>>(h) else { return }
+    defer std.hot.box_put<Instance<T>>(h, move inst)
+    Island.event(mut inst.isl, mut inst.ctx, token, payload)
+    flush(mut inst.ctx)
+}
+
+/// Behind `bs_props(handle, props)`.
+pub fn update_props<T: Island + std.Storable>(h: u64, props: str) needs { Sys } {
+    let .Some(inst) = std.hot.try_box_take<Instance<T>>(h) else { return }
+    defer std.hot.box_put<Instance<T>>(h, move inst)
+    Island.props_changed(mut inst.isl, mut inst.ctx, props)
+    flush(mut inst.ctx)
+}
+
+/// Behind `bs_unmount(handle)`: drops the instance. The loader removes the listeners.
+pub fn unmount<T: Island + std.Storable>(h: u64) {
+    let _ = std.hot.try_box_drop<Instance<T>>(h)
+}
+
+/// Bytes the loader passes (props, payloads) as text; invalid UTF-8 becomes empty.
+pub fn text(b: [u8]) -> str {
+    std.text.from_utf8_slice(b) ?? ""
+}

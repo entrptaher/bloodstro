@@ -1,0 +1,11 @@
+namespace site.middleware
+
+pub fn before(mut ctx: bloodstro.rt.Ctx) -> Option<http.Response> {
+    ctx.set_local("rid", "r${ctx.request_id % 1000 - ctx.request_id % 1000}")
+    if ctx.path == "/blocked" { return .Some(http.Response.text(403, "blocked")) }
+    .None
+}
+
+pub fn after(mut ctx: bloodstro.rt.Ctx, mut res: http.Response) {
+    ctx.add_header("X-Powered-By", "bloodstro")
+}

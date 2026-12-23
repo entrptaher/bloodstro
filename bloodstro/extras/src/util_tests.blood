@@ -1,0 +1,7 @@
+namespace bloodstro.extras.util
+
+test "lower and hex" {
+    assert lower("En-US_Ab") == "en-us_ab"
+    assert hex([0u8, 255u8, 16u8]) == "00ff10"
+    assert blake3_hex(std.bytes.of_str("hello"), 8).len() == 8
+}

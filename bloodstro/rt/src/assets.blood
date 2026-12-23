@@ -1,0 +1,266 @@
+namespace bloodstro.rt
+
+/// One encoding of a file: its bytes and the complete, prebuilt header block.
+pub struct Variant {
+    pub body: Vec<u8>
+    pub headers: str
+    pub etag: str
+}
+
+/// A servable file with its identity bytes and optional `.br` / `.gz` encodings.
+pub struct Asset {
+    pub path: str
+    pub content_type: str
+    pub ident: Variant
+    pub has_br: bool
+    pub br: Variant
+    pub has_gz: bool
+    pub gz: Variant
+    pub is_html: bool
+}
+
+/// Every file of a directory, in memory, keyed by URL path.
+pub struct Store {
+    pub assets: Vec<Asset>
+    pub index: Map<str, u64>
+}
+
+pub fn Store.empty() -> Store {
+    Store { assets: [], index: Map.new() }
+}
+
+pub fn Store.len(s: Store) -> u64 {
+    s.assets.len()
+}
+
+/// RFC 9110 IMF-fixdate (`Sun, 06 Nov 1994 08:49:37 GMT`) for a timestamp.
+pub fn http_date(t: std.time.Timestamp) -> str {
+    let line: [u8; 37] = http.date_header(t)
+    let b = std.bytes.Bytes.with_capacity(29)
+    b.push_bytes(line[6..35])
+    try { b.to_str()? } catch { std.Malformed { .. } => "" }
+}
+
+/// Cache policy for a file: fingerprinted `/_bs/` files are immutable for a year.
+pub fn cache_control_for(url_path: str, is_html: bool) -> str {
+    if url_path.starts_with("/_bs/") || url_path.contains("/_bs/") { return "public, max-age=31536000, immutable" }
+    if is_html { return "public, max-age=0, must-revalidate" }
+    "public, max-age=3600"
+}
+
+fn build_variant(url_path: str, move body: Vec<u8>, suffix: str, encoding: str, is_html: bool, modified: str) -> Variant {
+    let tag = fingerprint(body.view_of())
+    let etag = if suffix.is_empty() { "\"$tag\"" } else { "\"$tag-$suffix\"" }
+    let h = std.bytes.Bytes.with_capacity(192)
+    h.push_str("ETag: ")
+    h.push_str(etag)
+    h.push_str("\r\nCache-Control: ")
+    h.push_str(cache_control_for(url_path, is_html))
+    h.push_str("\r\n")
+    if !modified.is_empty() {
+        h.push_str("Last-Modified: ")
+        h.push_str(modified)
+        h.push_str("\r\n")
+    }
+    if !encoding.is_empty() {
+        h.push_str("Content-Encoding: ")
+        h.push_str(encoding)
+        h.push_str("\r\n")
+    }
+    h.push_str("Vary: Accept-Encoding\r\n")
+    let headers = try { h.to_str()? } catch { std.Malformed { .. } => "" }
+    Variant { body, headers, etag }
+}
+
+/// Builds an `Asset` from file bytes. `br` and `gz` are the precompressed bodies (empty when absent).
+pub fn Asset.build(url_path: str, move body: Vec<u8>, move br: Vec<u8>, move gz: Vec<u8>, modified: str) -> Asset {
+    let is_html = ext_of(url_path) == "html" || ext_of(url_path) == "htm"
+    let ct = mime_for_ext(ext_of(url_path))
+    let has_br = !br.is_empty()
+    let has_gz = !gz.is_empty()
+    Asset {
+        path: url_path.clone(),
+        content_type: ct,
+        ident: build_variant(url_path, move body, "", "", is_html, modified),
+        has_br,
+        br: build_variant(url_path, move br, "br", "br", is_html, modified),
+        has_gz,
+        gz: build_variant(url_path, move gz, "gz", "gzip", is_html, modified),
+        is_html,
+    }
+}
+
+/// Adds an asset under every URL it answers (`keys`).
+pub fn Store.add(mut s: Store, move a: Asset, keys: Vec<str>) {
+    let id = s.assets.len()
+    s.assets.push(a)
+    for k in keys { s.index.insert(k.clone(), id) }
+}
+
+/// URL keys for a file at relative path `rel` (`about/index.html` answers `/about/` and `/about`;
+/// `x.html` answers `/x.html` and `/x`; other files answer only their own path).
+pub fn url_keys_for(rel: str) -> Vec<str> {
+    let keys: Vec<str> = []
+    let abs = if rel.starts_with("/") { rel.clone() } else { "/$rel" }
+    keys.push(abs.clone())
+    if abs == "/index.html" {
+        keys.push("/")
+    } else if abs.ends_with("/index.html") {
+        let dir = abs[0..abs.len() - 11].clone()
+        keys.push("$dir/")
+        keys.push(dir)
+    } else if abs.ends_with(".html") {
+        keys.push(abs[0..abs.len() - 5].clone())
+    }
+    keys
+}
+
+/// Recursively lists regular files under `root`; paths are relative to `root`, sorted.
+pub fn walk_files(root: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<str> = []
+    walk_into(root, "", mut out)?
+    out.sort()
+    out
+}
+
+fn walk_into(root: str, rel: str, mut out: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dir = if rel.is_empty() { root.clone() } else { path_join(root, rel) }
+    let entries = std.sys.Fs.list(dir)?
+    for e in entries {
+        let r = if rel.is_empty() { e.name.clone() } else { "$rel/${e.name}" }
+        match e.kind {
+            .File => out.push(r),
+            .Dir => walk_into(root, r, mut out)?,
+            _ => {},
+        }
+    }
+}
+
+/// Loads every file under `root` (missing directory gives an empty store). `x.br` and `x.gz`
+/// attach to `x` as precompressed variants.
+pub fn Store.load(root: str) -> Store needs { std.sys.Fs } fails { std.sys.IoError } {
+    let store = Store.empty()
+    if !std.sys.Fs.exists(root)? { return store }
+    let files = walk_files(root)?
+    let present: Set<str> = Set.new()
+    for f in files { present.insert(f.clone()) }
+    for f in files {
+        if f.ends_with(".br") && present.contains(f[0..f.len() - 3]) { continue }
+        if f.ends_with(".gz") && present.contains(f[0..f.len() - 3]) { continue }
+        let full = path_join(root, f)
+        let body = std.sys.Fs.read(full)?
+        let st = std.sys.Fs.stat(full)?
+        let modified = http_date(st.modified)
+        let br: Vec<u8> = if present.contains("$f.br") { std.sys.Fs.read("$full.br")? } else { [] }
+        let gz: Vec<u8> = if present.contains("$f.gz") { std.sys.Fs.read("$full.gz")? } else { [] }
+        let keys = url_keys_for(f)
+        let asset = Asset.build(keys[0], body, br, gz, modified)
+        store.add(asset, keys)
+    }
+    store
+}
+
+/// Index of the asset answering URL path `p`.
+pub fn Store.find(s: Store, p: str) -> Option<u64> {
+    s.index.lookup(p)
+}
+
+/// True when `etag` appears in an `If-None-Match` list (or the list is `*`).
+pub fn etag_matches(if_none_match: str, etag: str) -> bool {
+    let t = if_none_match.trim()
+    if t == "*" { return true }
+    for part in t.split(",") {
+        let p = part.trim()
+        let q = if p.starts_with("W/") { p[2..p.len()] } else { p[0..p.len()] }
+        if q == etag { return true }
+    }
+    false
+}
+
+/// The response for asset `idx`: picks `br`, then `gzip`, then identity from `accept_encoding`,
+/// answers `304` when `if_none_match` matches. Headers are prebuilt, only the body is copied.
+pub fn Store.respond(s: Store, idx: u64, accept_encoding: str, if_none_match: str) -> http.Response {
+    let .Some(a) = s.assets.get_view(idx) else { return http.Response.text(404, "Not Found") }
+    let use_br = a.has_br && header_has_token(accept_encoding, "br")
+    let use_gz = !use_br && a.has_gz && header_has_token(accept_encoding, "gzip")
+    if use_br {
+        return variant_response(a, a.br, if_none_match)
+    }
+    if use_gz {
+        return variant_response(a, a.gz, if_none_match)
+    }
+    variant_response(a, a.ident, if_none_match)
+}
+
+fn variant_response(a: Asset, v: Variant, if_none_match: str) -> http.Response {
+    if !if_none_match.is_empty() && etag_matches(if_none_match, v.etag) {
+        return http.Response { status: 304, content_type: "", headers: v.headers.clone(), body: .Empty }
+    }
+    http.Response { status: 200, content_type: a.content_type.clone(), headers: v.headers.clone(), body: .Bytes(v.body.clone()) }
+}
+
+fn test_store() -> Store {
+    let s = Store.empty()
+    let a = Asset.build("/about/index.html", b"<h1>about</h1>", b"BR", b"GZ", "Mon, 01 Jan 2024 00:00:00 GMT")
+    s.add(a, url_keys_for("about/index.html"))
+    let b = Asset.build("/_bs/abc.css", b"h1{color:red}", b"", b"", "")
+    s.add(b, url_keys_for("_bs/abc.css"))
+    s
+}
+
+test "store keys for pages" {
+    let s = test_store()
+    assert s.find("/about/") is .Some(_)
+    assert s.find("/about") is .Some(_)
+    assert s.find("/about/index.html") is .Some(_)
+    assert s.find("/nope") is .None
+    assert url_keys_for("index.html").len() == 2
+    assert url_keys_for("x.html")[1] == "/x"
+}
+
+test "store negotiates br gzip identity" {
+    let s = test_store()
+    let i = s.find("/about").unwrap_or(99)
+    let r1 = s.respond(i, "gzip, br", "")
+    assert r1.status == 200
+    assert r1.headers.contains("Content-Encoding: br\r\n")
+    assert r1.headers.contains("Vary: Accept-Encoding")
+    assert r1.body.len() == 2
+    let r2 = s.respond(i, "gzip", "")
+    assert r2.headers.contains("Content-Encoding: gzip\r\n")
+    let r3 = s.respond(i, "identity", "")
+    assert !r3.headers.contains("Content-Encoding")
+    assert r3.body.len() == 14
+    assert r3.content_type == "text/html; charset=utf-8"
+    assert r3.headers.contains("Last-Modified: Mon, 01 Jan 2024 00:00:00 GMT")
+    assert r3.headers.contains("Cache-Control: public, max-age=0, must-revalidate")
+}
+
+test "store conditional requests answer 304" {
+    let s = test_store()
+    let i = s.find("/about").unwrap_or(99)
+    let first = s.respond(i, "", "")
+    let etag = first.header("ETag") ?? ""
+    assert etag.starts_with("\"")
+    let again = s.respond(i, "", etag)
+    assert again.status == 304
+    assert again.body.len() == 0
+    let weak = s.respond(i, "", "W/$etag")
+    assert weak.status == 304
+    let other = s.respond(i, "", "\"zzz\"")
+    assert other.status == 200
+}
+
+test "fingerprinted assets are immutable" {
+    let s = test_store()
+    let i = s.find("/_bs/abc.css").unwrap_or(99)
+    let r = s.respond(i, "", "")
+    assert r.headers.contains("Cache-Control: public, max-age=31536000, immutable")
+    assert r.content_type == "text/css; charset=utf-8"
+}
+
+test "etag list matching" {
+    assert etag_matches("\"a\", \"b\"", "\"b\"")
+    assert etag_matches("*", "\"x\"")
+    assert !etag_matches("\"a\"", "\"b\"")
+}

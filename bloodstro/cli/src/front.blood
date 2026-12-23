@@ -1,0 +1,279 @@
+namespace bloodstro.cli
+
+pub struct ImportDecl {
+    pub alias: str
+    pub path: str
+    pub pos: u64
+}
+
+/// A piece of frontmatter (item or statement) and where it starts in the file.
+pub struct Chunk {
+    pub text: str
+    pub pos: u64
+}
+
+pub struct Front {
+    pub imports: Vec<ImportDecl>
+    /// Top-level definitions (`struct`, `fn`, `const`, ...), moved out of `render`.
+    pub items: Vec<Chunk>
+    /// Statements run on every render.
+    pub stmts: Vec<Chunk>
+    /// `export prerender = true|false`.
+    pub prerender: Option<bool>
+}
+
+/// Net nesting of `([{` minus `)]}` in `s`, ignoring string literals and `//` comments.
+pub fn depth_delta(s: str) -> i64 {
+    let d: i64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == '"' {
+            i += 1
+            while i < s.len() && s.byte(i) != '"' {
+                if s.byte(i) == '\\' { i += 1 }
+                i += 1
+            }
+        } else if c == '/' && i + 1 < s.len() && s.byte(i + 1) == '/' {
+            return d
+        } else if c == '(' || c == '[' || c == '{' {
+            d += 1
+        } else if c == ')' || c == ']' || c == '}' {
+            d -= 1
+        }
+        i += 1
+    }
+    d
+}
+
+fn first_word(line: str) -> str {
+    let t = line.trim()
+    let e = loop (i: u64 = 0) {
+        if i >= t.len() { break i }
+        let c = t.byte(i)
+        if is_ident_char(c) || c == '@' { continue(i + 1) }
+        break i
+    }
+    sub(t, 0, e)
+}
+
+fn is_item_word(w: str) -> bool {
+    match w {
+        "struct" | "enum" | "fn" | "const" | "type" | "impl" | "trait" | "layer" | "service" | "pub" | "priv" | "bundle" | "linear" => true,
+        _ => false,
+    }
+}
+
+fn has_brace(s: str) -> bool {
+    s.contains("{")
+}
+
+/// Makes a top-level item public unless it already says `pub` or `priv`.
+fn publicize(item: str) -> str {
+    let lines = item.split("\n")
+    let out = std.bytes.Bytes.with_capacity(item.len() + 8)
+    let done = false
+    for i in 0..lines.len() {
+        let l = lines[i].clone()
+        let t = l.trim()
+        if !done && !t.starts_with("@") && !t.is_empty() && !t.starts_with("//") {
+            done = true
+            let w = first_word(t)
+            if w != "pub" && w != "priv" && w != "impl" && w != "layer" && w != "service" && w != "bundle" && w != "trait" {
+                out.push_str("pub ")
+            }
+        }
+        out.push_str(l)
+        if i + 1 < lines.len() { out.push_byte('\n') }
+    }
+    try { out.to_str()? } catch { std.Malformed { .. } => item.clone() }
+}
+
+/// `let { a, b: c } = props` becomes `let a = props.a` and `let c = props.b`.
+fn rewrite_destructure(stmt: str) -> str {
+    let t = stmt.trim()
+    if !t.starts_with("let {") && !t.starts_with("let{") { return stmt.clone() }
+    let close = index_from(t, "}", 0)
+    if close >= t.len() { return stmt.clone() }
+    let rest = sub(t, close + 1, t.len()).trim()
+    if !rest.starts_with("=") { return stmt.clone() }
+    let source = sub(rest, 1, rest.len()).trim()
+    if source != "props" { return stmt.clone() }
+    let names = split_top(sub(t, index_from(t, "{", 0) + 1, close), ',')
+    let out = std.bytes.Bytes.new()
+    let first = true
+    for nm in names {
+        let n = nm.trim()
+        if n.is_empty() { continue }
+        let colon = index_from(n, ":", 0)
+        let field: str = if colon < n.len() { sub(n, 0, colon).trim().clone() } else { n.clone() }
+        let local: str = if colon < n.len() { sub(n, colon + 1, n.len()).trim().clone() } else { n.clone() }
+        if !first { out.push_byte('\n') }
+        first = false
+        out.push_str("let $local = props.$field")
+    }
+    try { out.to_str()? } catch { std.Malformed { .. } => stmt.clone() }
+}
+
+fn parse_import(file: str, src: str, text: str, pos: u64) -> ImportDecl fails { CompileError } {
+    // import Name from "path"
+    let t = text.trim()
+    let after = sub(t, 6, t.len()).trim()
+    if after.starts_with("\"") || after.starts_with("'") {
+        // side-effect import of a stylesheet or script: import "../styles/global.css"
+        let q = sub(after, 0, 1)
+        let e = index_from(after, q, 1)
+        if e >= after.len() { fail err_at(file, src, pos, "import path must be a quoted string") }
+        return ImportDecl { alias: "", path: sub(after, 1, e), pos }
+    }
+    let from = index_from(t, " from ", 0)
+    if from >= t.len() { fail err_at(file, src, pos, "unsupported import: write `import Name from \"../path/File.bstro\"`") }
+    let alias = sub(t, 6, from).trim()
+    if alias.is_empty() || alias.starts_with("{") || alias.starts_with("*") {
+        fail err_at(file, src, pos, "only default imports of components are supported: `import Name from \"./File.bstro\"`")
+    }
+    let rest = sub(t, from + 6, t.len()).trim()
+    let q = if rest.starts_with("\"") { "\"" } else { "'" }
+    let a = index_from(rest, q, 0)
+    let b = index_from(rest, q, a + 1)
+    if a >= rest.len() || b >= rest.len() { fail err_at(file, src, pos, "import path must be a quoted string") }
+    ImportDecl { alias: alias.clone(), path: sub(rest, a + 1, b), pos }
+}
+
+/// Splits frontmatter into imports, items and statements. `base` is the file offset of `front`.
+pub fn parse_front(file: str, src: str, front: str, base: u64) -> Front fails { CompileError } {
+    let res = Front { imports: [], items: [], stmts: [], prerender: .None }
+    let lines = front.split("\n")
+    let offs: Vec<u64> = []
+    let o = base
+    for l in lines {
+        offs.push(o)
+        o += l.len() + 1
+    }
+    let i: u64 = 0
+    let pending_attrs = ""
+    let pending_pos: u64 = 0
+    while i < lines.len() {
+        let line = lines[i].clone()
+        let t = line.trim()
+        let pos = offs[i]
+        if t.is_empty() || t.starts_with("//") {
+            i += 1
+            continue
+        }
+        if t.starts_with("import ") {
+            res.imports.push(parse_import(file, src, line, pos)?)
+            i += 1
+            continue
+        }
+        if t.starts_with("export ") {
+            let rest = sub(t, 7, t.len()).trim()
+            let r2: str = if rest.starts_with("const ") { sub(rest, 6, rest.len()).trim().clone() } else { rest.clone() }
+            if r2.starts_with("prerender") {
+                let val = sub(r2, 9, r2.len()).trim()
+                let v2 = if val.starts_with("=") { sub(val, 1, val.len()).trim().clone() } else { val.clone() }
+                if v2 == "true" || v2 == "true;" {
+                    res.prerender = .Some(true)
+                } else if v2 == "false" || v2 == "false;" {
+                    res.prerender = .Some(false)
+                } else {
+                    fail err_at(file, src, pos, "`export prerender` must be `true` or `false`")
+                }
+                i += 1
+                continue
+            }
+            fail err_at(file, src, pos, "unsupported `export`: only `export prerender = true|false` exists; write `pub fn ...` for definitions")
+        }
+        let w = first_word(t)
+        if w.starts_with("@") {
+            // attribute line(s) belong to the next item
+            if pending_attrs.is_empty() { pending_pos = pos }
+            pending_attrs.push(line)
+            pending_attrs.push("\n")
+            i += 1
+            continue
+        }
+        let is_item = is_item_word(w) && !(w == "const" && false)
+        // gather the chunk: lines until nesting returns to zero
+        let chunk = std.bytes.Bytes.new()
+        let depth: i64 = 0
+        let seen_brace = false
+        let j = i
+        loop () {
+            let l = lines[j].clone()
+            chunk.push_str(l)
+            depth += depth_delta(l)
+            if has_brace(l) { seen_brace = true }
+            let more = depth > 0 || (is_item && !seen_brace && (w == "fn" || w == "pub" || w == "struct" || w == "enum" || w == "impl") && !l.trim().ends_with("}") && !has_const_end(l, w))
+            if !more || j + 1 >= lines.len() { break }
+            // a signature line that ends with `{` or `)` continues
+            chunk.push_byte('\n')
+            j += 1
+            continue()
+        }
+        let text = try { chunk.to_str()? } catch { std.Malformed { .. } => "" }
+        if is_item {
+            let full = "$pending_attrs$text"
+            res.items.push(Chunk { text: publicize(full), pos: if pending_attrs.is_empty() { pos } else { pending_pos } })
+            pending_attrs = ""
+        } else {
+            res.stmts.push(Chunk { text: rewrite_destructure(text), pos })
+        }
+        i = j + 1
+    }
+    res
+}
+
+/// A one-line item with no body (`pub const X: u64 = 1`, `pub type A = B`) is complete.
+fn has_const_end(line: str, w: str) -> bool {
+    let t = line.trim()
+    if t.contains(" fn ") || t.starts_with("fn ") || t.starts_with("pub fn ") || t.starts_with("priv fn ") { return false }
+    if t.contains("struct ") || t.contains("enum ") || t.contains("impl ") || t.contains("trait ") { return false }
+    true
+}
+
+test "imports items statements" {
+    let src = "---\nimport Layout from \"../layouts/Base.bstro\"\nstruct Props { title: str }\nlet { title } = props\nlet n = 1\n---\n<p/>"
+    let sp = try { split_frontmatter("a.bstro", src)? } catch { _ => Split { front: "", front_pos: 0, tpl_start: 0 } }
+    let f = try { parse_front("a.bstro", src, sp.front, sp.front_pos)? } catch { _ => Front { imports: [], items: [], stmts: [], prerender: .None } }
+    assert f.imports.len() == 1
+    assert f.imports[0].alias == "Layout"
+    assert f.imports[0].path == "../layouts/Base.bstro"
+    assert f.items.len() == 1
+    assert f.items[0].text == "pub struct Props { title: str }"
+    assert f.stmts.len() == 2
+    assert f.stmts[0].text == "let title = props.title"
+    assert f.stmts[1].text == "let n = 1"
+}
+
+test "multi line items and statements" {
+    let fm = "pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> {\n    let v = []\n    v\n}\n@derive(Copy)\nstruct P { a: u64 }\nlet xs = foo(\n    1,\n    2,\n)\nif a {\n  b()\n}\nconst K: u64 = 3\nlet last = 1"
+    let f = try { parse_front("a.bstro", fm, fm, 0)? } catch { _ => Front { imports: [], items: [], stmts: [], prerender: .None } }
+    assert f.items.len() == 3
+    assert f.items[1].text.starts_with("@derive(Copy)\npub struct P")
+    assert f.items[2].text == "pub const K: u64 = 3"
+    assert f.stmts.len() == 3
+    assert f.stmts[0].text.contains("foo(\n    1,")
+    assert f.stmts[2].text == "let last = 1"
+}
+
+test "prerender export" {
+    let fm = "export prerender = false\nlet a = 1"
+    let f = try { parse_front("a.bstro", fm, fm, 0)? } catch { _ => Front { imports: [], items: [], stmts: [], prerender: .None } }
+    assert f.prerender is .Some(false)
+    assert f.stmts.len() == 1
+    let g = "export const prerender = true"
+    let h = try { parse_front("a.bstro", g, g, 0)? } catch { _ => Front { imports: [], items: [], stmts: [], prerender: .None } }
+    assert h.prerender is .Some(true)
+}
+
+test "unsupported imports have messages" {
+    let fm = "import { x } from \"y\""
+    let r = try { let _ = parse_front("a.bstro", fm, fm, 0)?; "" } catch { e => e.message }
+    assert r.contains("default imports")
+}
+
+test "destructuring with rename" {
+    assert rewrite_destructure("let { a, b: c } = props") == "let a = props.a\nlet c = props.b"
+    assert rewrite_destructure("let x = 1") == "let x = 1"
+}

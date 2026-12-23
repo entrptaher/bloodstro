@@ -1,0 +1,9 @@
+Package {
+    name: "bloodstro.islands.examples.counter.wasm"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "bloodstro.islands.client", allow_ffi: true }
+        Dep { name: "bloodstro.islands.examples.counter" }
+    ]
+    ffi: Ffi { symbols: ["bs_*"], common: Link { ld_flags: ["--allow-undefined"] } }
+}

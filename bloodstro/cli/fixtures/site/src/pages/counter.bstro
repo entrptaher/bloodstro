@@ -1,0 +1,5 @@
+---
+import Layout from "../layouts/Base.bstro"
+import Counter from "../islands/Counter.bstro"
+---
+<Layout title="Counter"><h1>Counter page</h1><Counter client:visible start={3} /></Layout>

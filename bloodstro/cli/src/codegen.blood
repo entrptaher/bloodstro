@@ -1,0 +1,1043 @@
+namespace bloodstro.cli
+
+/// Services page code may use. Every generated `render` function declares them.
+pub const NEEDS: str = "needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random }"
+
+/// Failures page code may raise with `?`. Every generated `render` function declares them, and the
+/// route function turns them into a 500 answer.
+pub const FAILS: str = "fails { std.sys.IoError, bloodstro.content.ContentError, std.NotFound, std.Malformed, std.json.Bad }"
+
+/// Result of compiling one `.bstro` file.
+pub struct Compiled {
+    pub file: str
+    pub ns: str
+    /// Blood source for `<project>/.bloodstro/gen`.
+    pub blood: str
+    /// `map[i]` is the source line of generated line `i + 1` (0 when unknown).
+    pub map: Vec<u64>
+    /// Scoped, minified CSS of this component.
+    pub css: str
+    /// Unscoped CSS (`is:global`).
+    pub global_css: str
+    /// Hoisted browser scripts.
+    pub scripts: Vec<str>
+    /// Imports as `(alias, file as written)` in frontmatter order.
+    pub imports: Vec<ImportDecl>
+    /// Aliases of components the template uses.
+    pub used: Vec<str>
+    /// Aliases of components used with a `client:*` directive.
+    pub islands: Vec<str>
+    pub is_document: bool
+    pub prerender: Option<bool>
+    pub has_static_paths: bool
+    /// `get_static_paths` declares `fails`.
+    pub paths_fail: bool
+}
+
+struct Gen {
+    file: str
+    src: str
+    starts: Vec<u64>
+    scope: str
+    imports: Vec<ImportDecl>
+    raw: std.bytes.Bytes
+    raw_pos: u64
+    cur: str
+    lines: Vec<str>
+    map: Vec<u64>
+    tmp: u64
+    depth: u64
+    css_scoped: Vec<str>
+    css_global: Vec<str>
+    scripts: Vec<str>
+    used: Vec<str>
+    islands: Vec<str>
+    pre: u64
+}
+
+fn line_starts(src: str) -> Vec<u64> {
+    let v: Vec<u64> = [0]
+    for i in 0..src.len() {
+        if src.byte(i) == '\n' { v.push(i + 1) }
+    }
+    v
+}
+
+fn line_of(g: Gen, pos: u64) -> u64 {
+    // binary search in starts
+    let lo: u64 = 0
+    let hi: u64 = g.starts.len()
+    while hi - lo > 1 {
+        let mid = (lo + hi) / 2
+        if g.starts[mid] <= pos { lo = mid } else { hi = mid }
+    }
+    lo + 1
+}
+
+fn gerr(g: Gen, pos: u64, msg: str) -> CompileError {
+    err_at(g.file, g.src, pos, msg)
+}
+
+fn emit_line(mut g: Gen, text: str, pos: u64) {
+    flush(mut g)
+    emit_nl(mut g, text, pos)
+}
+
+fn emit_nl(mut g: Gen, text: str, pos: u64) {
+    let pad = std.bytes.Bytes.new()
+    for _i in 0..g.depth { pad.push_str("    ") }
+    g.lines.push("${pad.to_str() ?? ""}$text")
+    g.map.push(line_of(g, pos))
+}
+
+fn raw(mut g: Gen, text: str, pos: u64) {
+    if g.raw.len() == 0 { g.raw_pos = pos }
+    g.raw.push_str(text)
+}
+
+fn flush(mut g: Gen) {
+    if g.raw.len() == 0 { return }
+    let text = g.raw.to_str() ?? ""
+    g.raw.clear()
+    emit_nl(mut g, "${g.cur}.raw(${blood_str(text)})", g.raw_pos)
+}
+
+fn fresh(mut g: Gen, prefix: str) -> str {
+    g.tmp += 1
+    "${prefix}${g.tmp}"
+}
+
+// ---- helpers over code text ----
+
+/// Index of the last (or first) top-level occurrence of `pat` outside strings and brackets.
+fn find_top(s: str, pat: str, last: bool) -> Option<u64> {
+    let found: Option<u64> = .None
+    let depth: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == '"' {
+            i += 1
+            while i < s.len() && s.byte(i) != '"' {
+                if s.byte(i) == '\\' { i += 1 }
+                i += 1
+            }
+            i += 1
+            continue
+        }
+        if c == '(' || c == '[' || c == '{' {
+            depth += 1
+        } else if c == ')' || c == ']' || c == '}' {
+            if depth > 0 { depth -= 1 }
+        } else if depth == 0 && starts_at(s, i, pat) {
+            found = .Some(i)
+            if !last { return found }
+        }
+        i += 1
+    }
+    found
+}
+
+/// Index of the closing brace matching the `{` at `open`, or `s.len()`.
+fn close_of(s: str, open: u64) -> u64 {
+    let depth: u64 = 0
+    let i = open
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == '"' {
+            i += 1
+            while i < s.len() && s.byte(i) != '"' {
+                if s.byte(i) == '\\' { i += 1 }
+                i += 1
+            }
+        } else if c == '{' || c == '(' || c == '[' {
+            depth += 1
+        } else if c == '}' || c == ')' || c == ']' {
+            depth -= 1
+            if depth == 0 { return i }
+        }
+        i += 1
+    }
+    s.len()
+}
+
+fn has_sentinel(s: str) -> bool {
+    for i in 0..s.len() {
+        if s.byte(i) == SENT_OPEN { return true }
+    }
+    false
+}
+
+/// `\u{1}N\u{2}` alone: the node index.
+fn sentinel_only(t: str) -> Option<u64> {
+    if t.len() < 3 || t.byte(0) != SENT_OPEN || t.byte(t.len() - 1) != SENT_CLOSE { return .None }
+    let n: u64 = 0
+    for i in 1..t.len() - 1 {
+        let c = t.byte(i)
+        if !is_digit(c) { return .None }
+        n = n * 10 + (c - '0').to_u64()
+    }
+    .Some(n)
+}
+
+/// Replaces sentinels by readable text for error messages.
+fn unsentinel(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == SENT_OPEN {
+            out.push_str("<markup>")
+            while i < s.len() && s.byte(i) != SENT_CLOSE { i += 1 }
+        } else {
+            out.push_byte(c)
+        }
+        i += 1
+    }
+    out.to_str() ?? s.clone()
+}
+
+fn is_int_literal(t: str) -> bool {
+    if t.is_empty() { return false }
+    for i in 0..t.len() {
+        if !is_digit(t.byte(i)) && !(i == 0 && t.byte(i) == '-' && t.len() > 1) { return false }
+    }
+    true
+}
+
+/// A plain `"..."` literal with no interpolation, backslashes or quotes inside.
+fn is_simple_string(t: str) -> bool {
+    if t.len() < 2 || t.byte(0) != '"' || t.byte(t.len() - 1) != '"' { return false }
+    for i in 1..t.len() - 1 {
+        let c = t.byte(i)
+        if c == '"' || c == '\\' || c == '$' { return false }
+    }
+    true
+}
+
+fn html_escape_text(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len() + 8)
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        if c == '&' {
+            out.push_str("&amp;")
+        } else if c == '<' {
+            out.push_str("&lt;")
+        } else if c == '>' {
+            out.push_str("&gt;")
+        } else if c == '"' {
+            out.push_str("&quot;")
+        } else if c == '\'' {
+            out.push_str("&#39;")
+        } else {
+            out.push_byte(c)
+        }
+    }
+    out.to_str() ?? s.clone()
+}
+
+/// Collapses whitespace like Astro's `compressHTML`: runs become one space, and text that is only
+/// whitespace with a newline disappears.
+fn compress_text(t: str) -> str {
+    let only_space = true
+    let has_nl = false
+    for i in 0..t.len() {
+        let c = t.byte(i)
+        if !is_space(c) { only_space = false }
+        if c == '\n' { has_nl = true }
+    }
+    if only_space { return if has_nl { "" } else { if t.is_empty() { "" } else { " " } } }
+    let out = std.bytes.Bytes.with_capacity(t.len())
+    let prev_space = false
+    for i in 0..t.len() {
+        let c = t.byte(i)
+        if is_space(c) {
+            if !prev_space { out.push_byte(' ') }
+            prev_space = true
+        } else {
+            out.push_byte(c)
+            prev_space = false
+        }
+    }
+    out.to_str() ?? t.clone()
+}
+
+// ---- node emitters ----
+
+fn gen_children(mut g: Gen, nodes: Vec<Node>) fails { CompileError } {
+    for n in nodes { gen_node(mut g, n)? }
+}
+
+fn gen_node(mut g: Gen, n: Node) fails { CompileError } {
+    match n.kind {
+        N_TEXT => {
+            let t: str = if g.pre > 0 { n.text.clone() } else { compress_text(n.text) }
+            if !t.is_empty() { raw(mut g, t, n.pos) }
+        },
+        N_RAW => raw(mut g, n.text, n.pos),
+        N_EXPR => gen_expr(mut g, n)?,
+        N_ELEM => gen_element(mut g, n)?,
+        N_COMP => gen_component(mut g, n)?,
+        N_SLOT => gen_slot(mut g, n)?,
+        N_FRAG => gen_fragment(mut g, n)?,
+        _ => {},
+    }
+}
+
+fn gen_fragment(mut g: Gen, n: Node) fails { CompileError } {
+    if n.has_attr("set:html") {
+        let a = n.attr("set:html").unwrap_or(Attr { name: "", kind: A_BOOL, value: "", pos: 0 })
+        emit_line(mut g, "bloodstro.rt.emit_raw(mut ${g.cur}, ${attr_code(a)})", a.pos)
+        return
+    }
+    if n.has_attr("set:text") {
+        let a = n.attr("set:text").unwrap_or(Attr { name: "", kind: A_BOOL, value: "", pos: 0 })
+        emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, ${attr_code(a)})", a.pos)
+        return
+    }
+    gen_children(mut g, n.children)?
+}
+
+fn gen_slot(mut g: Gen, n: Node) fails { CompileError } {
+    let name: str = if n.attr("name") is .Some(a) { a.value.clone() } else { "default" }
+    let has_fallback = false
+    for c in n.children {
+        if c.kind != N_TEXT || !c.text.trim().is_empty() { has_fallback = true }
+    }
+    if !has_fallback {
+        emit_line(mut g, "slots.write(${blood_str(name)}, mut ${g.cur})", n.pos)
+        return
+    }
+    emit_line(mut g, "if slots.has(${blood_str(name)}) {", n.pos)
+    g.depth += 1
+    emit_line(mut g, "slots.write(${blood_str(name)}, mut ${g.cur})", n.pos)
+    g.depth -= 1
+    emit_line(mut g, "} else {", n.pos)
+    g.depth += 1
+    gen_children(mut g, n.children)?
+    flush(mut g)
+    g.depth -= 1
+    emit_line(mut g, "}", n.pos)
+}
+
+/// Blood expression for an attribute value: the code, or a string literal for static text.
+fn attr_code(a: Attr) -> str {
+    if a.kind == A_STATIC { blood_str(a.value) } else if a.kind == A_BOOL { "true" } else { a.value.clone() }
+}
+
+fn attr_text_value(a: Attr) -> str {
+    // static attribute text goes into double quotes
+    let v = a.value
+    if v.contains("\"") { v.replace("\"", "&quot;") } else { v.clone() }
+}
+
+/// Writes the class attribute of an element: static and dynamic parts plus the scope class.
+fn gen_class_attr(mut g: Gen, n: Node) fails { CompileError } {
+    let cls = n.attr("class")
+    let list = n.attr("class:list")
+    let dynamic = false
+    if cls is .Some(c) { if c.kind == A_EXPR { dynamic = true } }
+    if list is .Some(_) { dynamic = true }
+    if !dynamic {
+        let text = if cls is .Some(c) { if c.kind == A_STATIC { c.value.clone() } else { "" } } else { "" }
+        let merged: str = if !g.scope.is_empty() {
+            if text.trim().is_empty() { g.scope.clone() } else { "${text.trim()} ${g.scope}" }
+        } else { text.trim().clone() }
+        if !merged.is_empty() { raw(mut g, " class=\"${html_escape_text(merged)}\"", n.pos) }
+        return
+    }
+    let cl = fresh(mut g, "__cl")
+    emit_line(mut g, "let $cl = bloodstro.rt.ClassList.new()", n.pos)
+    if cls is .Some(c) {
+        if c.kind == A_EXPR {
+            emit_line(mut g, "$cl.add(${c.value})", c.pos)
+        } else {
+            emit_line(mut g, "$cl.add(${blood_str(c.value)})", c.pos)
+        }
+    }
+    if list is .Some(l) { gen_class_list(mut g, cl, l)? }
+    if !g.scope.is_empty() { emit_line(mut g, "$cl.add(${blood_str(g.scope)})", n.pos) }
+    emit_line(mut g, "$cl.write(mut ${g.cur})", n.pos)
+}
+
+/// `class:list={["a", {b: flag}, cond && "x"]}` into ClassList calls.
+fn gen_class_list(mut g: Gen, cl: str, a: Attr) fails { CompileError } {
+    let t = a.value.trim()
+    // accept `[ ... ]`; a single expression is added as is
+    let inner: str = if t.starts_with("[") && t.ends_with("]") { sub(t, 1, t.len() - 1) } else { t.clone() }
+    let single: Vec<str> = [inner.clone()]
+    let items: Vec<str> = if t.starts_with("[") { split_top(inner, ',') } else { single }
+    for it in items {
+        let x = it.trim()
+        if x.is_empty() { continue }
+        if x.starts_with("{") && x.ends_with("}") {
+            // object form: { name: cond, "other-name": cond }
+            let pairs = split_top(sub(x, 1, x.len() - 1), ',')
+            for p in pairs {
+                let q = p.trim()
+                if q.is_empty() { continue }
+                let colon = find_top(q, ":", false)
+                let .Some(ci) = colon else { fail gerr(g, a.pos, "class:list object entries look like `{ name: condition }`") }
+                let key = sub(q, 0, ci).trim()
+                let cond = sub(q, ci + 1, q.len()).trim()
+                let name: str = if key.starts_with("\"") { key.clone() } else { blood_str(key) }
+                emit_line(mut g, "$cl.add_if($name, $cond)", a.pos)
+            }
+        } else if find_top(x, "&&", true) is .Some(ai) {
+            let cond = sub(x, 0, ai).trim()
+            let val = sub(x, ai + 2, x.len()).trim()
+            emit_line(mut g, "$cl.add_if($val, $cond)", a.pos)
+        } else {
+            emit_line(mut g, "$cl.add($x)", a.pos)
+        }
+    }
+}
+
+fn is_special_attr(name: str) -> bool {
+    name == "class" || name == "class:list" || name == "set:html" || name == "set:text" || name == "is:global" || name == "is:inline" || name == "define:vars" || name == "slot"
+}
+
+fn gen_element(mut g: Gen, n: Node) fails { CompileError } {
+    let tag = n.tag.clone()
+    if tag == "style" || tag == "script" {
+        gen_raw_text_element(mut g, n)?
+        return
+    }
+    raw(mut g, "<$tag", n.pos)
+    for a in n.attrs {
+        if is_special_attr(a.name) { continue }
+        if a.name.starts_with("client:") { fail gerr(g, a.pos, "`${a.name}` only applies to components, not `<$tag>`") }
+        if a.kind == A_STATIC {
+            raw(mut g, " ${a.name}=\"${attr_text_value(a)}\"", a.pos)
+        } else if a.kind == A_BOOL {
+            raw(mut g, " ${a.name}", a.pos)
+        } else {
+            let v = a.value.trim()
+            if v == "true" {
+                raw(mut g, " ${a.name}", a.pos)
+            } else if v == "false" {
+                // omitted
+            } else if is_int_literal(v) {
+                raw(mut g, " ${a.name}=\"$v\"", a.pos)
+            } else if is_simple_string(v) {
+                raw(mut g, " ${a.name}=\"${html_escape_text(sub(v, 1, v.len() - 1))}\"", a.pos)
+            } else {
+                emit_line(mut g, "bloodstro.rt.attr_dyn(mut ${g.cur}, ${blood_str(a.name)}, $v)", a.pos)
+            }
+        }
+    }
+    gen_class_attr(mut g, n)?
+    raw(mut g, ">", n.pos)
+    if is_void(tag) { return }
+    if n.has_attr("set:html") {
+        let a = n.attr("set:html").unwrap_or(Attr { name: "", kind: A_BOOL, value: "", pos: 0 })
+        emit_line(mut g, "bloodstro.rt.emit_raw(mut ${g.cur}, ${attr_code(a)})", a.pos)
+    } else if n.has_attr("set:text") {
+        let a = n.attr("set:text").unwrap_or(Attr { name: "", kind: A_BOOL, value: "", pos: 0 })
+        emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, ${attr_code(a)})", a.pos)
+    } else {
+        let keep_ws = tag == "pre" || tag == "textarea"
+        if keep_ws { g.pre += 1 }
+        gen_children(mut g, n.children)?
+        if keep_ws { g.pre -= 1 }
+    }
+    if tag == "head" {
+        emit_line(mut g, "bloodstro.rt.head_here(mut ctx, mut ${g.cur})", n.pos)
+    }
+    raw(mut g, "</$tag>", n.pos)
+}
+
+/// `{a: expr, b: expr}` (the inside of `define:vars={{...}}`) as `(name, code)` pairs.
+fn parse_vars(g: Gen, a: Attr) -> Vec<(str, str)> fails { CompileError } {
+    let t = a.value.trim()
+    let inner: str = if t.starts_with("{") && t.ends_with("}") { sub(t, 1, t.len() - 1) } else { t.clone() }
+    let out: Vec<(str, str)> = []
+    for p in split_top(inner, ',') {
+        let q = p.trim()
+        if q.is_empty() { continue }
+        let colon = find_top(q, ":", false)
+        let .Some(ci) = colon else { fail gerr(g, a.pos, "define:vars entries look like `{ name: value }`") }
+        out.push((sub(q, 0, ci).trim().clone(), sub(q, ci + 1, q.len()).trim().clone()))
+    }
+    out
+}
+
+fn text_of(n: Node) -> str {
+    let out = std.bytes.Bytes.new()
+    for c in n.children { out.push_str(c.text) }
+    out.to_str() ?? ""
+}
+
+/// `<style>` and `<script>`: hoisted by default, inline with `is:inline`, or `define:vars`.
+fn gen_raw_text_element(mut g: Gen, n: Node) fails { CompileError } {
+    let tag = n.tag.clone()
+    let body = text_of(n)
+    let inline = n.has_attr("is:inline")
+    if tag == "script" && n.has_attr("src") {
+        // external script: emitted as written
+        raw(mut g, "<script", n.pos)
+        for a in n.attrs {
+            if a.kind == A_STATIC { raw(mut g, " ${a.name}=\"${attr_text_value(a)}\"", a.pos) } else if a.kind == A_BOOL { raw(mut g, " ${a.name}", a.pos) }
+        }
+        raw(mut g, "></script>", n.pos)
+        return
+    }
+    if n.has_attr("define:vars") {
+        let a = n.attr("define:vars").unwrap_or(Attr { name: "", kind: A_BOOL, value: "", pos: 0 })
+        let vars = parse_vars(g, a)?
+        if tag == "script" {
+            raw(mut g, "<script>", n.pos)
+            for v in vars {
+                raw(mut g, "const ${v.0} = ", n.pos)
+                let jb = fresh(mut g, "__jv")
+                emit_line(mut g, "let $jb = bloodstro.rt.JsonObj.new()", a.pos)
+                emit_line(mut g, "$jb.put(${blood_str(v.0)}, ${v.1})", a.pos)
+                emit_line(mut g, "bloodstro.rt.emit_json_field(mut ${g.cur}, $jb.finish())", a.pos)
+                raw(mut g, ";", n.pos)
+            }
+            raw(mut g, "${body}</script>", n.pos)
+            return
+        }
+        // style: custom properties on :root, rules hoisted below
+        raw(mut g, "<style>:root{", n.pos)
+        for v in vars {
+            raw(mut g, "--${v.0}:", n.pos)
+            emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, ${v.1})", a.pos)
+            raw(mut g, ";", n.pos)
+        }
+        raw(mut g, "}</style>", n.pos)
+    }
+    if tag == "style" {
+        if inline {
+            raw(mut g, "<style>${minify_css(body)}</style>", n.pos)
+        } else if n.has_attr("is:global") {
+            g.css_global.push(body)
+        } else {
+            g.css_scoped.push(body)
+        }
+        return
+    }
+    // script
+    if inline {
+        raw(mut g, "<script>$body</script>", n.pos)
+    } else if !n.has_attr("define:vars") {
+        g.scripts.push(body)
+    }
+}
+
+fn find_import(g: Gen, alias: str) -> Option<ImportDecl> {
+    for i in g.imports {
+        if i.alias == alias { return .Some(i.clone()) }
+    }
+    .None
+}
+
+/// `../islands/Counter.bstro` gives `Counter`.
+pub fn stem_of(path: str) -> str {
+    let slash = last_index_of_byte(path, '/')
+    let name: str = if slash < path.len() { sub(path, slash + 1, path.len()) } else { path.clone() }
+    let dot = last_dot(name)
+    if dot < name.len() { sub(name, 0, dot) } else { name }
+}
+
+fn last_index_of_byte(s: str, c: u8) -> u64 {
+    loop (i: u64 = s.len()) {
+        if i == 0 { break s.len() }
+        if s.byte(i - 1) == c { break i - 1 }
+        continue(i - 1)
+    }
+}
+
+fn field_name(attr: str) -> str {
+    attr.replace("-", "_")
+}
+
+fn namespace_of_import(file: str, path: str) -> str {
+    ns_for(import_target(file, path))
+}
+
+/// Namespace of the component compiled from project-relative `file` (`src/pages/a.bstro` is `site.c.pages__a`).
+pub fn ns_for(file: str) -> str {
+    let f: str = if file.starts_with("src/") { sub(file, 4, file.len()) } else { file.clone() }
+    let dot = last_dot(f)
+    let stem: str = if dot < f.len() { sub(f, 0, dot) } else { f.clone() }
+    "site.c.${mangle(stem)}"
+}
+
+fn last_dot(s: str) -> u64 {
+    loop (i: u64 = s.len()) {
+        if i == 0 { break s.len() }
+        if s.byte(i - 1) == '.' { break i - 1 }
+        if s.byte(i - 1) == '/' { break s.len() }
+        continue(i - 1)
+    }
+}
+
+/// Project-relative path an import resolves to.
+pub fn import_target(file: str, path: str) -> str {
+    let dir = std.path.parent(file) ?? ""
+    std.path.normalize(std.path.join(dir, path))
+}
+
+fn gen_component(mut g: Gen, n: Node) fails { CompileError } {
+    let alias = n.tag.clone()
+    let imp = find_import(g, alias)
+    let .Some(decl) = imp else {
+        fail gerr(g, n.pos, "unknown component `<$alias>`: import it in the frontmatter, e.g. `import $alias from \"../components/$alias.bstro\"`")
+    }
+    if !g.used.contains(alias) { g.used.push(alias.clone()) }
+    let ns = namespace_of_import(g.file, decl.path)
+    // directive
+    let directive = ""
+    let dir_pos: u64 = n.pos
+    for a in n.attrs {
+        if a.name.starts_with("client:") {
+            if !directive.is_empty() { fail gerr(g, a.pos, "a component takes one `client:*` directive") }
+            let kind = sub(a.name, 7, a.name.len())
+            if kind != "load" && kind != "idle" && kind != "visible" && kind != "media" && kind != "only" {
+                fail gerr(g, a.pos, "unknown directive `${a.name}`; use client:load, client:idle, client:visible, client:media or client:only")
+            }
+            if kind == "media" {
+                if a.kind != A_STATIC { fail gerr(g, a.pos, "client:media takes a media query string: client:media=\"(max-width: 50em)\"") }
+                directive = "client:media=${a.value}"
+            } else {
+                directive = a.name.clone()
+            }
+            dir_pos = a.pos
+        }
+    }
+    let island_name = stem_of(decl.path)
+    if !directive.is_empty() && !g.islands.contains(island_name) { g.islands.push(island_name.clone()) }
+    flush(mut g)
+    // slots
+    let slots = fresh(mut g, "__sl")
+    let named: Vec<str> = []
+    let default_nodes: Vec<Node> = []
+    let named_nodes: Vec<Vec<Node>> = []
+    for c in n.children {
+        let slot_name: str = if c.kind != N_TEXT && c.kind != N_EXPR && c.attr("slot") is .Some(sa) { sa.value.clone() } else { "" }
+        if slot_name.is_empty() {
+            default_nodes.push(c.clone())
+        } else {
+            let k = loop (j: u64 = 0) {
+                if j >= named.len() { break j }
+                if named[j] == slot_name { break j }
+                continue(j + 1)
+            }
+            let stripped = c.clone()
+            let kept: Vec<Attr> = []
+            for a in c.attrs {
+                if a.name != "slot" { kept.push(a.clone()) }
+            }
+            stripped.attrs = kept
+            if k >= named.len() {
+                named.push(slot_name)
+                named_nodes.push([stripped])
+            } else {
+                named_nodes[k].push(stripped)
+            }
+        }
+    }
+    emit_line(mut g, "let $slots = bloodstro.rt.Slots.new()", n.pos)
+    let default_has_content = false
+    for c in default_nodes {
+        if c.kind != N_TEXT || !c.text.trim().is_empty() { default_has_content = true }
+    }
+    if default_has_content { gen_slot_body(mut g, slots, "default", default_nodes)? }
+    for k in 0..named.len() { gen_slot_body(mut g, slots, named[k], named_nodes[k])? }
+    // props
+    let fields = std.bytes.Bytes.new()
+    let first = true
+    let json = fresh(mut g, "__pj")
+    let want_json = !directive.is_empty()
+    if want_json { emit_line(mut g, "let $json = bloodstro.rt.JsonObj.new()", n.pos) }
+    let cl_name = ""
+    for a in n.attrs {
+        if a.name.starts_with("client:") || a.name == "slot" { continue }
+        if a.name == "class:list" {
+            cl_name = fresh(mut g, "__cl")
+            emit_line(mut g, "let $cl_name = bloodstro.rt.ClassList.new()", a.pos)
+            gen_class_list(mut g, cl_name, a)?
+            if !first { fields.push_str(", ") }
+            first = false
+            fields.push_str("class: $cl_name.text.clone()")
+            if want_json { emit_line(mut g, "$json.put(\"class\", $cl_name.text.clone())", a.pos) }
+            continue
+        }
+        if a.name.contains(":") { fail gerr(g, a.pos, "directive `${a.name}` is not supported on components") }
+        let value: str = if a.kind == A_STATIC { blood_str(a.value) } else if a.kind == A_BOOL { "true" } else { a.value.clone() }
+        if !first { fields.push_str(", ") }
+        first = false
+        fields.push_str("${field_name(a.name)}: $value")
+        if want_json {
+            if a.kind == A_STATIC {
+                emit_line(mut g, "$json.put(${blood_str(a.name)}, ${blood_str(a.value)})", a.pos)
+            } else if a.kind == A_BOOL {
+                emit_line(mut g, "$json.put(${blood_str(a.name)}, true)", a.pos)
+            } else if is_int_literal(a.value.trim()) {
+                emit_line(mut g, "$json.put_raw(${blood_str(a.name)}, ${blood_str(a.value.trim())})", a.pos)
+            } else {
+                emit_line(mut g, "$json.put(${blood_str(a.name)}, ${attr_code(a)})", a.pos)
+            }
+        }
+    }
+    let props = if first { "$ns.Props {}" } else { "$ns.Props { ${fields.to_str() ?? ""} }" }
+    if directive.is_empty() {
+        emit_line(mut g, "$ns.render(mut ${g.cur}, mut ctx, $props, $slots)?", n.pos)
+        return
+    }
+    let ib = fresh(mut g, "__ib")
+    let html = fresh(mut g, "__ih")
+    if directive == "client:only" {
+        emit_line(mut g, "bloodstro.islands.open(mut ${g.cur}, ${blood_str(island_name)}, ${blood_str(directive)}, $json.finish(), \"\")", dir_pos)
+    } else {
+        emit_line(mut g, "let $ib = http.HtmlBuf.new()", n.pos)
+        emit_line(mut g, "$ns.render(mut $ib, mut ctx, $props, $slots)?", n.pos)
+        emit_line(mut g, "let $html = $ib.finish().into_str()", n.pos)
+        emit_line(mut g, "bloodstro.islands.open(mut ${g.cur}, ${blood_str(island_name)}, ${blood_str(directive)}, $json.finish(), $html)", dir_pos)
+    }
+    emit_line(mut g, "bloodstro.islands.close(mut ${g.cur})", n.pos)
+}
+
+/// Renders `nodes` into a fresh buffer and stores it as slot `name` of `slots`.
+fn gen_slot_body(mut g: Gen, slots: str, name: str, nodes: Vec<Node>) fails { CompileError } {
+    let b = fresh(mut g, "__b")
+    let saved = g.cur.clone()
+    emit_line(mut g, "let $b = http.HtmlBuf.new()", 0)
+    g.cur = b.clone()
+    for c in nodes {
+        // `<Fragment slot="x">` contributes only its children
+        gen_node(mut g, c)?
+    }
+    flush(mut g)
+    g.cur = saved
+    emit_line(mut g, "$slots.put(${blood_str(name)}, $b.finish().into_str())", 0)
+}
+
+// ---- expressions ----
+
+fn gen_expr(mut g: Gen, n: Node) fails { CompileError } {
+    let t = n.text.trim()
+    if t.is_empty() { return }
+    if n.children.is_empty() {
+        if is_int_literal(t) {
+            raw(mut g, t, n.pos)
+        } else if is_simple_string(t) {
+            raw(mut g, html_escape_text(sub(t, 1, t.len() - 1)), n.pos)
+        } else {
+            emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, $t)", n.pos)
+        }
+        return
+    }
+    gen_markup_code(mut g, t, n.children, n.pos)?
+}
+
+/// Whether the `(` at 0 of `t` closes at the last character.
+fn fully_wrapped(t: str, open: u8, close: u8) -> bool {
+    if t.len() < 2 || t.byte(0) != open || t.byte(t.len() - 1) != close { return false }
+    close_of(t, 0) == t.len() - 1
+}
+
+/// Code containing markup literals, written as statements that print the markup.
+fn gen_markup_code(mut g: Gen, code: str, nodes: Vec<Node>, pos: u64) fails { CompileError } {
+    let t = code.trim()
+    if t.is_empty() { return }
+    if sentinel_only(t) is .Some(i) {
+        if i >= nodes.len() { fail gerr(g, pos, "internal error: markup index out of range") }
+        gen_node(mut g, nodes[i])?
+        return
+    }
+    if !has_sentinel(t) {
+        // plain value in a position where markup could have been
+        emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, $t)", pos)
+        return
+    }
+    if fully_wrapped(t, '(', ')') {
+        gen_markup_code(mut g, sub(t, 1, t.len() - 1), nodes, pos)?
+        return
+    }
+    // `cond && <markup>`
+    if find_top(t, "&&", true) is .Some(ai) {
+        let cond = sub(t, 0, ai).trim()
+        let rest = sub(t, ai + 2, t.len()).trim()
+        if has_sentinel(rest) && !has_sentinel(cond) {
+            emit_line(mut g, "if $cond {", pos)
+            g.depth += 1
+            gen_markup_code(mut g, rest, nodes, pos)?
+            flush(mut g)
+            g.depth -= 1
+            emit_line(mut g, "}", pos)
+            return
+        }
+    }
+    if t.starts_with("if ") {
+        gen_if(mut g, t, nodes, pos)?
+        return
+    }
+    if t.starts_with("match ") {
+        gen_match(mut g, t, nodes, pos)?
+        return
+    }
+    // `recv.map { binder => body }`
+    if find_top(t, ".map {", false) is .Some(mi) {
+        let open = mi + 5
+        let close = close_of(t, open)
+        if close == t.len() - 1 {
+            let recv = sub(t, 0, mi).trim()
+            let inner = sub(t, open + 1, close)
+            let arrow = find_top(inner, "=>", false)
+            let .Some(ai) = arrow else { fail gerr(g, pos, "`.map { ... }` needs a binder: `.map { item => <li>{item}</li> }`") }
+            let binder = sub(inner, 0, ai).trim()
+            let body = sub(inner, ai + 2, inner.len()).trim()
+            emit_line(mut g, "for $binder in ($recv) {", pos)
+            g.depth += 1
+            gen_block_body(mut g, body, nodes, pos)?
+            flush(mut g)
+            g.depth -= 1
+            emit_line(mut g, "}", pos)
+            return
+        }
+    }
+    if fully_wrapped(t, '{', '}') {
+        gen_block_body(mut g, sub(t, 1, t.len() - 1), nodes, pos)?
+        return
+    }
+    fail gerr(g, pos, "markup is only supported as `cond && <b/>`, `if ... { <b/> } else { <c/> }`, `match`, or `list.map { x => <li/> }` inside `{}`; found: ${unsentinel(t)}")
+}
+
+/// Body of a block or closure: statements, then the markup expression.
+fn gen_block_body(mut g: Gen, body: str, nodes: Vec<Node>, pos: u64) fails { CompileError } {
+    let b = body.trim()
+    if fully_wrapped(b, '{', '}') {
+        gen_block_body(mut g, sub(b, 1, b.len() - 1), nodes, pos)?
+        return
+    }
+    let first = 0
+    for i in 0..b.len() {
+        if b.byte(i) == SENT_OPEN {
+            first = i
+            break
+        }
+    }
+    // the statement holding the first markup literal starts after the last top-level newline/semicolon before it
+    let stmt_start: u64 = 0
+    let depth: u64 = 0
+    let i: u64 = 0
+    while i < first {
+        let c = b.byte(i)
+        if c == '"' {
+            i += 1
+            while i < first && b.byte(i) != '"' {
+                if b.byte(i) == '\\' { i += 1 }
+                i += 1
+            }
+        } else if c == '(' || c == '[' || c == '{' {
+            depth += 1
+        } else if c == ')' || c == ']' || c == '}' {
+            if depth > 0 { depth -= 1 }
+        } else if depth == 0 && (c == '\n' || c == ';') {
+            stmt_start = i + 1
+        }
+        i += 1
+    }
+    if stmt_start > 0 {
+        let prefix = sub(b, 0, stmt_start)
+        for l in prefix.split("\n") {
+            let lt = l.trim()
+            if !lt.is_empty() {
+                let l2: str = if lt.ends_with(";") { sub(lt, 0, lt.len() - 1) } else { lt.clone() }
+                emit_line(mut g, l2, pos)
+            }
+        }
+    }
+    gen_markup_code(mut g, sub(b, stmt_start, b.len()), nodes, pos)?
+}
+
+fn gen_if(mut g: Gen, t: str, nodes: Vec<Node>, pos: u64) fails { CompileError } {
+    let open = find_top_brace(t, 3)
+    let .Some(o) = open else { fail gerr(g, pos, "`if` needs a `{ ... }` block") }
+    let cond = sub(t, 3, o).trim()
+    let close = close_of(t, o)
+    emit_line(mut g, "if $cond {", pos)
+    g.depth += 1
+    gen_block_body(mut g, sub(t, o + 1, close), nodes, pos)?
+    flush(mut g)
+    g.depth -= 1
+    let rest = sub(t, close + 1, t.len()).trim()
+    if rest.starts_with("else") {
+        let after = sub(rest, 4, rest.len()).trim()
+        emit_line(mut g, "} else {", pos)
+        g.depth += 1
+        if after.starts_with("if ") {
+            gen_if(mut g, after, nodes, pos)?
+        } else if after.starts_with("{") {
+            gen_block_body(mut g, sub(after, 1, close_of(after, 0)), nodes, pos)?
+        } else {
+            fail gerr(g, pos, "`else` must be followed by `{` or `if`")
+        }
+        flush(mut g)
+        g.depth -= 1
+        emit_line(mut g, "}", pos)
+    } else {
+        emit_line(mut g, "}", pos)
+    }
+}
+
+/// First `{` at nesting depth 0 at or after `from` (skipping strings and parentheses).
+fn find_top_brace(t: str, from: u64) -> Option<u64> {
+    let depth: u64 = 0
+    let i = from
+    while i < t.len() {
+        let c = t.byte(i)
+        if c == '"' {
+            i += 1
+            while i < t.len() && t.byte(i) != '"' {
+                if t.byte(i) == '\\' { i += 1 }
+                i += 1
+            }
+        } else if c == '(' || c == '[' {
+            depth += 1
+        } else if c == ')' || c == ']' {
+            if depth > 0 { depth -= 1 }
+        } else if c == '{' && depth == 0 {
+            return .Some(i)
+        }
+        i += 1
+    }
+    .None
+}
+
+fn gen_match(mut g: Gen, t: str, nodes: Vec<Node>, pos: u64) fails { CompileError } {
+    let open = find_top_brace(t, 6)
+    let .Some(o) = open else { fail gerr(g, pos, "`match` needs a `{ ... }` block") }
+    let subject = sub(t, 6, o).trim()
+    let close = close_of(t, o)
+    emit_line(mut g, "match $subject {", pos)
+    g.depth += 1
+    for arm in split_top(sub(t, o + 1, close), ',') {
+        let a = arm.trim()
+        if a.is_empty() { continue }
+        let arrow = find_top(a, "=>", false)
+        let .Some(ai) = arrow else { fail gerr(g, pos, "match arm without `=>`: $a") }
+        emit_line(mut g, "${sub(a, 0, ai).trim()} => {", pos)
+        g.depth += 1
+        gen_block_body(mut g, sub(a, ai + 2, a.len()), nodes, pos)?
+        flush(mut g)
+        g.depth -= 1
+        emit_line(mut g, "},", pos)
+    }
+    g.depth -= 1
+    emit_line(mut g, "}", pos)
+}
+
+// ---- top level ----
+
+fn hash8(s: str) -> str {
+    let h = std.hash.xxh64(s, 0)
+    let b = std.bytes.Bytes.new()
+    b.push_hex(h, 16, std.enc.Case.Lower)
+    sub(b.to_str() ?? "", 0, 8)
+}
+
+/// Scope class of a component file.
+pub fn scope_class(file: str) -> str {
+    "bs-${hash8(file)}"
+}
+
+fn collect_styles(n: Node, mut found: Vec<u8>) {
+    // found[0] = has scoped style
+    if n.kind == N_ELEM && n.tag == "style" && !n.has_attr("is:global") && !n.has_attr("is:inline") {
+        found.push(1)
+    }
+    for c in n.children { collect_styles(c, mut found) }
+}
+
+fn first_significant(nodes: Vec<Node>) -> Option<Node> {
+    for n in nodes {
+        if n.kind == N_TEXT && n.text.trim().is_empty() { continue }
+        return .Some(n.clone())
+    }
+    .None
+}
+
+fn is_doc_root(nodes: Vec<Node>) -> bool {
+    let f = first_significant(nodes)
+    if f is .Some(n) { return n.kind == N_ELEM && n.tag == "html" }
+    false
+}
+
+fn starts_with_doctype(nodes: Vec<Node>) -> bool {
+    let f = first_significant(nodes)
+    if f is .Some(n) { return n.kind == N_RAW && starts_at_ci(n.text, 0, "<!doctype") }
+    false
+}
+
+/// Compiles one `.bstro` source. `file` is the project-relative path, used for the namespace,
+/// the scope class and error messages.
+pub fn compile_component(file: str, src: str) -> Compiled fails { CompileError } {
+    let sp = split_frontmatter(file, src)?
+    let front = parse_front(file, src, sp.front, sp.front_pos)?
+    let nodes = parse_template(file, src, sp.tpl_start)?
+    let ns = ns_for(file)
+    let g = Gen {
+        file: file.clone(), src: src.clone(), starts: line_starts(src), scope: "", imports: front.imports.clone(),
+        raw: std.bytes.Bytes.new(), raw_pos: 0, cur: "out", lines: [], map: [], tmp: 0, depth: 0,
+        css_scoped: [], css_global: [], scripts: [], used: [], islands: [], pre: 0,
+    }
+    let marks: Vec<u8> = []
+    for n in nodes { collect_styles(n, mut marks) }
+    if marks.len() > 0 { g.scope = scope_class(file) }
+    // header
+    emit_nl(mut g, "namespace $ns", 0)
+    emit_nl(mut g, "", 0)
+    let has_props = false
+    let has_paths = false
+    let paths_fail = false
+    for it in front.items {
+        if it.text.contains("struct Props") { has_props = true }
+        if it.text.contains("fn get_static_paths") {
+            has_paths = true
+            let at = index_from(it.text, "fn get_static_paths", 0)
+            let brace = sig_end(it.text, at)
+            if sub(it.text, at, brace).contains("fails") { paths_fail = true }
+        }
+    }
+    for it in front.items {
+        let ln = it.text.split("\n")
+        for k in 0..ln.len() {
+            g.lines.push(ln[k].clone())
+            g.map.push(line_of(g, it.pos) + k)
+        }
+        emit_nl(mut g, "", 0)
+    }
+    if !has_props {
+        emit_nl(mut g, "pub struct Props {}", 0)
+        emit_nl(mut g, "", 0)
+    }
+    emit_nl(mut g, "pub fn render(mut out: http.HtmlBuf, mut ctx: bloodstro.rt.Ctx, props: Props, slots: bloodstro.rt.Slots) $NEEDS $FAILS {", 0)
+    g.depth = 1
+    for st in front.stmts {
+        let ln = st.text.split("\n")
+        for k in 0..ln.len() {
+            emit_nl(mut g, ln[k].clone(), st.pos)
+            // keep the source line of multi-line statements
+            g.map[g.map.len() - 1] = line_of(g, st.pos) + k
+        }
+    }
+    let doc = is_doc_root(nodes)
+    if doc && !starts_with_doctype(nodes) { raw(mut g, "<!DOCTYPE html>", sp.tpl_start) }
+    gen_children(mut g, nodes)?
+    flush(mut g)
+    g.depth = 0
+    emit_nl(mut g, "}", 0)
+    let css = std.bytes.Bytes.new()
+    for c in g.css_scoped { css.push_str(scope_css(c, g.scope)) }
+    let gcss = std.bytes.Bytes.new()
+    for c in g.css_global { gcss.push_str(minify_css(c)) }
+    Compiled {
+        file: file.clone(), ns, blood: std.text.join(g.lines, "\n"), map: g.map.clone(),
+        css: css.to_str() ?? "", global_css: gcss.to_str() ?? "", scripts: g.scripts.clone(),
+        imports: front.imports.clone(), used: g.used.clone(), islands: g.islands.clone(),
+        is_document: doc, prerender: front.prerender, has_static_paths: has_paths, paths_fail,
+    }
+}

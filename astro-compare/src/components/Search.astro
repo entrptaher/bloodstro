@@ -1,0 +1,40 @@
+---
+---
+<site-search>
+  <label class="sr-only" for="q">Search posts</label>
+  <input id="q" type="search" placeholder="Search posts..." autocomplete="off" />
+  <ul aria-live="polite"></ul>
+</site-search>
+<script>
+  // Island, hydrate when idle: fetch the index and attach handlers during idle time.
+  class SiteSearch extends HTMLElement {
+    connectedCallback() {
+      const start = async () => {
+        const posts: { slug: string; title: string; description: string; tags: string[] }[] =
+          await (await fetch('/api/posts.json')).json();
+        const input = this.querySelector('input')!;
+        const list = this.querySelector('ul')!;
+        const render = () => {
+          const q = input.value.trim().toLowerCase();
+          const hits = q ? posts.filter((p) => (p.title + ' ' + p.description + ' ' + p.tags.join(' ')).toLowerCase().includes(q)) : [];
+          list.replaceChildren(...hits.map((p) => {
+            const li = document.createElement('li');
+            const a = document.createElement('a');
+            a.href = `/blog/${p.slug}`;
+            a.textContent = p.title;
+            li.append(a, ' - ' + p.description);
+            return li;
+          }));
+        };
+        input.addEventListener('input', render);
+      };
+      'requestIdleCallback' in window ? requestIdleCallback(start) : setTimeout(start, 200);
+    }
+  }
+  customElements.define('site-search', SiteSearch);
+</script>
+<style>
+  input { width:100%; padding:.5rem .75rem; font-size:1rem; border:1px solid var(--border); border-radius:6px; background:var(--card); color:var(--fg); }
+  ul { padding-left:1.2rem; }
+  li { margin:.5rem 0; }
+</style>

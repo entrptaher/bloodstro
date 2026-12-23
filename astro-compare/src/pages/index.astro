@@ -1,0 +1,26 @@
+---
+import Base from '../layouts/Base.astro';
+import PostCard from '../components/PostCard.astro';
+import { allPosts, tagCounts } from '../lib/posts';
+const posts = await allPosts();
+const latest = posts.slice(0, 3);
+const tags = tagCounts(posts);
+---
+<Base title="Field Notes">
+  <section class="hero">
+    <h1>Field Notes</h1>
+    <p>Short essays on building fast websites that ship almost no JavaScript.</p>
+    <p><a href="/blog">Read the blog</a> · <a href="/about">About</a></p>
+  </section>
+  <h2>Latest posts</h2>
+  {latest.map((post) => <PostCard post={post} />)}
+  <h2>Tags</h2>
+  <ul class="cloud">
+    {tags.map(([tag, n]) => <li><a href={`/tags/${tag}`}>{tag} ({n})</a></li>)}
+  </ul>
+</Base>
+<style>
+  .hero { padding:2rem 0 1rem; }
+  .hero h1 { font-size:2.5rem; margin:0; }
+  .cloud { list-style:none; padding:0; display:flex; flex-wrap:wrap; gap:.75rem; }
+</style>

@@ -1,0 +1,44 @@
+namespace bloodstro.cli
+
+/// `bloodstro new <dir>`: writes a small starter site.
+pub fn cmd_new(dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if std.sys.Fs.exists(std.path.join(dir, "src"))? {
+        std.sys.Stdio.eprintln("$dir/src already exists")
+        return 1
+    }
+    write_if_changed(std.path.join(dir, "bloodstro.config.blood"), SCAFFOLD_CONFIG)?
+    write_if_changed(std.path.join(dir, "src/layouts/Base.bstro"), SCAFFOLD_LAYOUT)?
+    write_if_changed(std.path.join(dir, "src/pages/index.bstro"), SCAFFOLD_INDEX)?
+    write_if_changed(std.path.join(dir, "src/styles/global.css"), "body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 40rem }\n")?
+    write_if_changed(std.path.join(dir, "public/robots.txt"), "User-agent: *\nAllow: /\n")?
+    std.sys.Stdio.eprintln("created $dir. Next: cd $dir && bloodstro dev")
+    0
+}
+
+const SCAFFOLD_CONFIG: str = r#"namespace site.config
+
+pub fn config() -> bloodstro.rt.Config {
+    bloodstro.rt.Config { site: "https://example.com", output: .Static }
+}
+"#
+
+const SCAFFOLD_LAYOUT: str = r#"---
+import "../styles/global.css"
+struct Props { title: str }
+let { title } = props
+---
+<html lang="en">
+  <head><meta charset="utf-8"><title>{title}</title></head>
+  <body><slot /></body>
+</html>
+"#
+
+const SCAFFOLD_INDEX: str = r#"---
+import Layout from "../layouts/Base.bstro"
+let items = ["one", "two", "three"]
+---
+<Layout title="Hello Bloodstro">
+  <h1>Hello Bloodstro</h1>
+  <ul>{items.map { i => <li>{i}</li> }}</ul>
+</Layout>
+"#

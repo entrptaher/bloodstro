@@ -1,0 +1,136 @@
+namespace search
+
+const POSTS: str = """
+[
+ {"title":"Hello Blood","slug":"hello-blood","description":"First post about the Blood language","tags":["blood","intro"],"extra":{"x":[1,2]}},
+ {"title":"Islands in wasm","slug":"islands","summary":"Partial hydration","tags":["wasm"]},
+ {"title":"Cooking","url":"/recipes/pasta","excerpt":"Nothing about blood"}
+]
+"""
+
+priv fn ssr() -> bsclient.MemDoc {
+    let d = bsclient.MemDoc.new()
+    let form = d.add(0, "form", "form", "")
+    d.add(form, "input", "q", "")
+    d.add(form, "p", "status", "Loading...")
+    d.add(form, "ul", "results", "")
+    d
+}
+
+priv fn loaded() -> bsclient.Page<Search> {
+    let d = ssr()
+    d.responses.push(("/api/posts.json", POSTS))
+    bsclient.Page.mount<Search>(d, "{}", false)
+}
+
+priv fn status(p: bsclient.Page<Search>) -> str { p.doc.text_of(p.doc.find("status")) }
+
+priv fn links(p: bsclient.Page<Search>) -> Vec<str> {
+    let out: Vec<str> = []
+    for li in p.doc.children(p.doc.find("results")) {
+        let a = p.doc.children(li)[0]
+        out.push("${p.doc.text_of(a)}|${p.doc.attr(a, "href") ?? ""}")
+    }
+    out
+}
+
+test "posts parse with slug, url and unknown fields" {
+    let posts = parse_posts(POSTS) ?? []
+    assert posts.len() == 3
+    assert posts[0].url == "/blog/hello-blood"
+    assert posts[2].url == "/recipes/pasta"
+    assert posts[0].hay.contains("blood intro")
+}
+
+test "a wrapper object with a posts array also parses" {
+    let posts = parse_posts("{\"posts\":[{\"title\":\"A\"}]}") ?? []
+    assert posts.len() == 1
+    assert posts[0].url == "#"
+}
+
+test "bad json is rejected" {
+    assert parse_posts("{nope") is .None
+    assert parse_posts("[1,") is .None
+    assert parse_posts("{\"posts\":3}") is .None
+}
+
+test "hydration fetches the source and reports the count" {
+    let page = loaded()
+    assert page.doc.created == 0
+    assert status(page) == "3 posts. Type to search."
+}
+
+test "typing filters, title hits first" {
+    let page = loaded()
+    page.fire_named("q", "input", "blood")
+    let l = links(page)
+    assert l.len() == 2
+    assert l[0] == "Hello Blood|/blog/hello-blood"
+    assert l[1] == "Cooking|/recipes/pasta"
+    assert status(page) == "2 results."
+}
+
+test "every word must match, case insensitive" {
+    let page = loaded()
+    page.fire_named("q", "input", "BLOOD   Intro")
+    assert links(page).len() == 1
+    page.fire_named("q", "input", "blood zzz")
+    assert links(page).is_empty()
+    assert status(page) == "No results."
+}
+
+test "clearing the query removes the results" {
+    let page = loaded()
+    page.fire_named("q", "input", "wasm")
+    assert links(page).len() == 1
+    assert status(page) == "1 result."
+    page.fire_named("q", "input", "")
+    assert links(page).is_empty()
+    assert status(page) == "3 posts. Type to search."
+}
+
+test "text typed before hydration is used once data arrives" {
+    let d = ssr()
+    d.responses.push(("/api/posts.json", POSTS))
+    d.nodes[d.find("q").to_u64()].value = "islands"
+    let page = bsclient.Page.mount<Search>(d, "{}", false)
+    assert links(page).len() == 1
+}
+
+test "results are created as nodes; the old ones are removed" {
+    let page = loaded()
+    page.fire_named("q", "input", "blood")
+    page.fire_named("q", "input", "wasm")
+    assert page.doc.children(page.doc.find("results")).len() == 1
+}
+
+test "fetch failure shows a message" {
+    let page = bsclient.Page.mount<Search>(ssr(), "{}", false)
+    assert status(page) == "Search is unavailable (HTTP 404)."
+}
+
+test "limit caps the hits" {
+    let d = ssr()
+    d.responses.push(("/api/posts.json", POSTS))
+    let page = bsclient.Page.mount<Search>(d, "{\"limit\":1}", false)
+    page.fire_named("q", "input", "blood")
+    assert links(page).len() == 1
+}
+
+test "custom src" {
+    let d = ssr()
+    d.responses.push(("/x.json", "[{\"title\":\"Only\"}]"))
+    let page = bsclient.Page.mount<Search>(d, "{\"src\":\"/x.json\"}", false)
+    assert status(page) == "1 posts. Type to search."
+}
+
+test "client:only builds the form" {
+    let d = bsclient.MemDoc.new()
+    d.responses.push(("/api/posts.json", POSTS))
+    let page = bsclient.Page.mount<Search>(d, "{}", true)
+    let form = page.doc.children(0)[0]
+    assert page.doc.attr(form, "role") is .Some("search")
+    assert page.doc.children(form).len() == 3
+    page.fire(page.doc.find("q"), "input", "islands")
+    assert links(page).len() == 1
+}

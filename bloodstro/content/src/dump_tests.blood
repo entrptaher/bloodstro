@@ -1,0 +1,27 @@
+namespace bloodstro.content
+
+/// Parity harness: with `BS_DUMP_IN` and `BS_DUMP_OUT` set, render every markdown file in the
+/// input directory and write `<id>.html` and `<id>.headings.json` to the output directory.
+test "dump rendered files for parity checks" {
+    provide { std.sys.Host } {
+        let din = std.sys.Env.var("BS_DUMP_IN") ?? ""
+        let dout = std.sys.Env.var("BS_DUMP_OUT") ?? ""
+        if din.is_empty() || dout.is_empty() { return }
+        std.sys.Fs.make_dir_all(dout)?
+        let files = list_content_files(din)?
+        for rel in files {
+            let src = std.sys.Fs.read_text(std.path.join(din, rel))?
+            if rel.ends_with(".mdx") {
+                let name = rel.replace("/", "__")
+                std.sys.write_text(std.path.join(dout, "$name.bstro"), mdx_to_bstro(src)?)?
+                continue
+            }
+            let sp = split_frontmatter(rel, src)?
+            let opts = MarkdownOptions { highlight: std.sys.Env.var("BS_DUMP_HL") is .Some(_), allow_html: true }
+            let r = render_markdown(sp.body, opts)
+            let name = rel.replace("/", "__")
+            std.sys.write_text(std.path.join(dout, "$name.html"), r.html)?
+            std.sys.write_text(std.path.join(dout, "$name.headings.json"), std.json.encode(r.headings))?
+        }
+    }
+}

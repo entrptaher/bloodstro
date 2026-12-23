@@ -1,0 +1,9 @@
+---
+import Layout from "../../layouts/Base.bstro"
+pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> {
+    let v: Vec<bloodstro.rt.StaticPath> = [bloodstro.rt.StaticPath.of("slug", "one"), bloodstro.rt.StaticPath.of("slug", "two")]
+    v
+}
+let slug = ctx.param("slug")
+---
+<Layout title={slug}><h1>Post {slug}</h1></Layout>

@@ -1,0 +1,19 @@
+---
+title: "MDX with a Callout"
+---
+import Callout from '../components/Callout.astro'
+import Badge from "../components/Badge.bstro"
+
+export const answer: i64 = 41 + 1
+
+# Hello MDX
+
+Intro with <Badge label="new" /> and {fm_title}.
+
+<Callout kind="warning" title="Heads up">
+
+This is **markdown** inside.
+
+</Callout>
+
+The answer is {answer}.

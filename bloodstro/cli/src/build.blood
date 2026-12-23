@@ -1,0 +1,252 @@
+namespace bloodstro.cli
+
+/// Runs `program args` in `cwd`. With `inherit` the child writes to this terminal.
+pub fn run_cmd(program: str, args: Vec<str>, cwd: str, inherit: bool) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command(program)
+    for a in args { std.sys.arg(mut cmd, a) }
+    if !cwd.is_empty() { std.sys.in_dir(mut cmd, cwd) }
+    if inherit {
+        cmd.stdout = std.sys.Stream.Inherit
+        cmd.stderr = std.sys.Stream.Inherit
+    } else {
+        cmd.stderr = std.sys.Stream.MergeStdout
+    }
+    std.sys.Process.run_status(cmd)?
+}
+
+pub fn exit_ok(o: std.sys.Output) -> bool {
+    match o.status {
+        .Code { code } => code == 0,
+        _ => false,
+    }
+}
+
+/// Shared compile store: `$BLOODSTRO_STORE`, else `~/.cache/bloodstro/store`. Compiled framework
+/// objects (rt, http, content, islands) are content-addressed, so every site reuses them.
+pub fn store_dir() -> str needs { std.sys.Env } {
+    if std.sys.Env.var("BLOODSTRO_STORE") is .Some(d) { return d }
+    let home = std.sys.Env.var("HOME") ?? "/tmp"
+    "$home/.cache/bloodstro/store"
+}
+
+/// Arguments for the `blood` verb with the shared store selected.
+/// Each project gets its own store branch (named after its path) so build receipts of different
+/// sites never alias, while compiled objects stay shared.
+pub fn blood_args(root: str, verb: Vec<str>) -> Vec<str> needs { std.sys.Env } {
+    let h = std.hash.xxh64(root, 0)
+    let b = std.bytes.Bytes.new()
+    b.push_hex(h, 16, std.enc.Case.Lower)
+    let a: Vec<str> = ["--db", store_dir(), "--store-branch", "p${b.to_str() ?? "x"}"]
+    for v in verb { a.push(v.clone()) }
+    a
+}
+
+/// Framework directory: `$BLOODSTRO_HOME`, else the directory above this binary's `cli/` or `bin/`,
+/// else `/home/ubuntu/dev/bloodstro`.
+pub fn framework_home() -> str needs { std.sys.Env, std.sys.Fs } {
+    if std.sys.Env.var("BLOODSTRO_HOME") is .Some(h) { return h }
+    "/home/ubuntu/dev/bloodstro"
+}
+
+/// Maps a generated `site/...blood:LINE:COL` position in one line of compiler output back to the
+/// user's `.bstro` source.
+pub fn remap_line(gen_dir: str, line: str) -> str needs { std.sys.Fs } {
+    let at = index_from(line, ".blood:", 0)
+    if at >= line.len() { return line.clone() }
+    // path start: scan back over path characters
+    let s = at
+    while s > 0 {
+        let c = line.byte(s - 1)
+        if is_space(c) || c == '(' || c == '>' || c == '`' || c == '\'' || c == '"' { break }
+        s -= 1
+    }
+    let path = sub(line, s, at + 6)
+    let q = at + 7
+    let e = q
+    while e < line.len() && is_digit(line.byte(e)) { e += 1 }
+    if e == q { return line.clone() }
+    let n = std.num.parse_u64(sub(line, q, e)) ?? 0
+    // the path may be prefixed with directories (`.bloodstro/gen/`)
+    let key = loop (k: u64 = 0) {
+        let p = sub(path, k, path.len())
+        if p.starts_with("site/") { break p }
+        if k >= path.len() { break "" }
+        continue(k + 1)
+    }
+    if key.is_empty() { return line.clone() }
+    let mapfile = std.path.join(std.path.join(gen_dir, "maps"), "${key.replace("/", "__")}.map")
+    let text = try { std.sys.Fs.read_text(mapfile)? } catch { _ => return line.clone() }
+    let rows = text.split("\n")
+    if n == 0 || n + 1 >= rows.len() { return line.clone() }
+    let srcfile = rows[0].clone()
+    let srcline = std.num.parse_u64(rows[n].trim()) ?? 0
+    if srcline == 0 { return line.clone() }
+    "${sub(line, 0, s)}$srcfile:$srcline${sub(line, e, line.len())}"
+}
+
+/// Remaps every line of compiler output.
+pub fn remap_output(gen_dir: str, out: str) -> str needs { std.sys.Fs } {
+    let b = std.bytes.Bytes.with_capacity(out.len())
+    for l in out.split("\n") {
+        b.push_str(remap_line(gen_dir, l))
+        b.push_byte('\n')
+    }
+    b.to_str() ?? out.clone()
+}
+
+/// Locks dependencies when the lock file is missing or older than the manifests.
+pub fn ensure_lock(gen_dir: str) -> bool needs { std.sys.Process, std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let lock = std.path.join(gen_dir, "package.lock")
+    let site_pkg = std.path.join(gen_dir, "site/package.blood")
+    let ws = std.path.join(gen_dir, "workspace.blood")
+    let need = !std.sys.Fs.exists(lock)?
+    if !need {
+        let lt = std.sys.Fs.stat(lock)?.modified.ns
+        for f in [site_pkg, ws, std.path.join(gen_dir, "_fw/rt/package.blood"), std.path.join(gen_dir, "_fw/islands/package.blood"), std.path.join(gen_dir, "_fw/content/package.blood")] {
+            if std.sys.Fs.stat(f)?.modified.ns > lt { need = true }
+        }
+    }
+    if !need { return true }
+    let o = run_cmd("blood", ["pkg", "lock"], gen_dir, false)?
+    if !exit_ok(o) {
+        std.sys.Stdio.eprintln("blood pkg lock failed:\n${remap_output(gen_dir, o.stdout)}")
+        return false
+    }
+    true
+}
+
+/// Builds the site binary from the generated sources. Returns the path or prints the errors.
+pub fn build_binary(root: str, release: bool) -> Option<str> needs { std.sys.Process, std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let gen_dir = std.path.join(root, ".bloodstro/gen")
+    if !ensure_lock(gen_dir)? { return .None }
+    let bin_dir = std.path.join(root, ".bloodstro/bin")
+    std.sys.Fs.make_dir_all(bin_dir)?
+    let bin = std.path.join(bin_dir, "site")
+    let args: Vec<str> = ["build", "site.main", "-o", bin.clone()]
+    if !release { args.push("--dev") }
+    let o = run_cmd("blood", blood_args(gen_dir, args), gen_dir, false)?
+    if !exit_ok(o) {
+        std.sys.Stdio.eprintln(remap_output(gen_dir, o.stdout))
+        return .None
+    }
+    .Some(bin)
+}
+
+/// Type-checks the generated project (`bloodstro check`).
+pub fn check_generated(root: str) -> bool needs { std.sys.Process, std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let gen_dir = std.path.join(root, ".bloodstro/gen")
+    if !ensure_lock(gen_dir)? { return false }
+    let o = run_cmd("blood", blood_args(gen_dir, ["check", "site"]), gen_dir, false)?
+    if !exit_ok(o) {
+        std.sys.Stdio.eprintln(remap_output(gen_dir, o.stdout))
+        return false
+    }
+    true
+}
+
+/// Copies a directory tree (public assets) into `dst`.
+pub fn copy_tree(src: str, dst: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(src)? { return 0 }
+    let n: u64 = 0
+    for f in list_files(src)? {
+        let bytes = std.sys.Fs.read(std.path.join(src, f))?
+        ensure_parent(std.path.join(dst, f))?
+        std.sys.Fs.write(std.path.join(dst, f), bytes)?
+        n += 1
+    }
+    n
+}
+
+fn compressible(path: str) -> bool {
+    let e = ext_lower(path)
+    match e {
+        "html" | "htm" | "css" | "js" | "mjs" | "json" | "xml" | "svg" | "txt" | "map" | "webmanifest" | "rss" | "atom" | "wasm" | "csv" | "md" => true,
+        _ => false,
+    }
+}
+
+fn ext_lower(path: str) -> str {
+    let slash = loop (i: u64 = path.len()) {
+        if i == 0 { break 0 }
+        if path.byte(i - 1) == '/' { break i }
+        continue(i - 1)
+    }
+    let name = sub(path, slash, path.len())
+    let dot = loop (i: u64 = name.len()) {
+        if i == 0 { break name.len() }
+        if name.byte(i - 1) == '.' { break i - 1 }
+        continue(i - 1)
+    }
+    if dot >= name.len() { return "" }
+    let e = sub(name, dot + 1, name.len())
+    let b = std.bytes.Bytes.new()
+    for i in 0..e.len() {
+        let c = e.byte(i)
+        b.push_byte(if c >= 'A' && c <= 'Z' { c + 32 } else { c })
+    }
+    b.to_str() ?? e
+}
+
+/// Result of precompression.
+pub struct CompressStats {
+    pub files: u64
+    pub raw_bytes: u64
+    pub gz_bytes: u64
+    pub br_bytes: u64
+    pub br_files: u64
+}
+
+/// Writes `x.gz` (always) and `x.br` (when a `brotli` executable is on PATH) next to every
+/// compressible file of at least 256 bytes, keeping them only when smaller than the original.
+pub fn precompress(dir: str) -> CompressStats needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let st = CompressStats { files: 0, raw_bytes: 0, gz_bytes: 0, br_bytes: 0, br_files: 0 }
+    let have_br = brotli_available()
+    for f in list_files(dir)? {
+        if f.ends_with(".gz") || f.ends_with(".br") || !compressible(f) { continue }
+        let full = std.path.join(dir, f)
+        let bytes = std.sys.Fs.read(full)?
+        if bytes.len() < 256 { continue }
+        st.files += 1
+        st.raw_bytes += bytes.len()
+        let gz = std.compress.gzip.compress_level(bytes.view_of(), 9)
+        if gz.len() < bytes.len() {
+            std.sys.Fs.write("$full.gz", gz.clone())?
+            st.gz_bytes += gz.len()
+        } else {
+            st.gz_bytes += bytes.len()
+        }
+        if have_br {
+            let o = run_cmd("brotli", ["-q", "11", "-f", "-o", "$full.br", full.clone()], "", false)?
+            if exit_ok(o) {
+                let n = std.sys.Fs.stat("$full.br")?.len
+                if n < bytes.len() {
+                    st.br_bytes += n
+                    st.br_files += 1
+                } else {
+                    std.sys.Fs.remove("$full.br")?
+                    st.br_bytes += bytes.len()
+                }
+            }
+        }
+    }
+    st
+}
+
+pub fn brotli_available() -> bool needs { std.sys.Process } {
+    let o = try { run_cmd("brotli", ["--version"], "", false)? } catch { _ => return false }
+    exit_ok(o)
+}
+
+test "remap leaves unrelated lines" {
+    provide { std.sys.MemFs } {
+        assert remap_line("/x/gen", "plain text") == "plain text"
+        assert remap_line("/x/gen", "error at foo.blood:3") == "error at foo.blood:3"
+    }
+}
+
+test "compressible extensions" {
+    assert compressible("a/b.html")
+    assert compressible("x.CSS")
+    assert !compressible("x.png")
+    assert !compressible("x")
+}

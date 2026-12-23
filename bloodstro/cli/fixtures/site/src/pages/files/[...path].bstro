@@ -1,0 +1,5 @@
+---
+import Layout from "../../layouts/Base.bstro"
+export prerender = false
+---
+<Layout title="Files"><h1>file {ctx.param("path")}</h1></Layout>

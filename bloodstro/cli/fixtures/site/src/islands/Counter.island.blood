@@ -1,0 +1,68 @@
+namespace counter
+
+/// Props: `{"start": 0, "step": 1}`; both optional.
+pub struct Props {
+    start: i64
+    step: i64
+}
+
+const DEC: u32 = 1
+const INC: u32 = 2
+const RESET: u32 = 3
+
+/// Server markup this island adopts (see `counter_ssr` in the demo and the browser test page):
+///   <button data-bs="dec">-</button> <output data-bs="count">0</output> <button data-bs="inc">+</button> <button data-bs="reset">reset</button>
+pub struct Counter {
+    n: i64
+    start: i64
+    step: i64
+    out: bsclient.Node
+}
+
+priv fn parse(props: str) -> Props {
+    Props { start: bsclient.json_i64_or(props, "start", 0), step: bsclient.json_i64_or(props, "step", 1) }
+}
+
+impl bsclient.Island for Counter {
+    fn init(props: str) -> Self {
+        let p = parse(props)
+        Counter { n: p.start, start: p.start, step: p.step, out: bsclient.Node.none() }
+    }
+
+    fn view(mut isl: Self, mut ctx: bsclient.Ctx) {
+        let root = bsclient.root()
+        let dec = ctx.el(root, "button", "dec")
+        ctx.static_attr(dec, "type", "button")
+        ctx.static_attr(dec, "aria-label", "decrement")
+        ctx.static_text(dec, "-")
+        isl.out = ctx.el(root, "output", "count")
+        ctx.static_attr(isl.out, "aria-live", "polite")
+        let inc = ctx.el(root, "button", "inc")
+        ctx.static_attr(inc, "type", "button")
+        ctx.static_attr(inc, "aria-label", "increment")
+        ctx.static_text(inc, "+")
+        let reset = ctx.el(root, "button", "reset")
+        ctx.static_attr(reset, "type", "button")
+        ctx.static_text(reset, "reset")
+        ctx.on(dec, "click", DEC)
+        ctx.on(inc, "click", INC)
+        ctx.on(reset, "click", RESET)
+        ctx.set_text(isl.out, "${isl.n}")
+    }
+
+    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: str) {
+        if token == INC { isl.n += isl.step }
+        else if token == DEC { isl.n -= isl.step }
+        else if token == RESET { isl.n = isl.start }
+        else { return }
+        ctx.set_text(isl.out, "${isl.n}")
+    }
+
+    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: str) {
+        let p = parse(props)
+        isl.start = p.start
+        isl.step = p.step
+        isl.n = p.start
+        ctx.set_text(isl.out, "${isl.n}")
+    }
+}

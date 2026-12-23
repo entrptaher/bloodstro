@@ -1,0 +1,18 @@
+---
+import Layout from "../layouts/Base.bstro"
+import Card from "../components/Card.bstro"
+let items: Vec<str> = ["a<b", "c&d"]
+let n: u64 = 3
+let raw = "<em>trusted</em>"
+---
+<Layout title="Home">
+  <nav slot="nav">nav</nav>
+  <h1>Hello {n}</h1>
+  <ul>{items.map { i => <li>{i}</li> }}</ul>
+  {n > 2 && <p id="shown">shown</p>}
+  {n > 5 && <p id="hidden">hidden</p>}
+  <Card href="/about" flag={true}>About <b>card</b></Card>
+  <div set:html={raw}></div>
+  <Fragment set:html="<i>frag</i>" />
+  <script is:inline>window.x = 1</script>
+</Layout>

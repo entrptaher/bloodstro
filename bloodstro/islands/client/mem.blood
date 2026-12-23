@@ -1,0 +1,394 @@
+namespace bsclient
+
+/// A fake DOM node. Text nodes have `is_text`.
+pub struct MemNode {
+    tag: str
+    name: str
+    text: str
+    value: str
+    attrs: Vec<(str, str)>
+    classes: Vec<str>
+    children: Vec<i64>
+    parent: i64
+    listeners: Vec<(str, u32)>
+    is_text: bool
+}
+
+/// Something the island asked the browser for that answers later.
+pub enum Pending {
+    Storage { key: str, some: u32, none: u32 }
+    Media { query: str, token: u32 }
+    Fetch { url: str, ok: u32, err: u32 }
+    ReadValue { node: i64, token: u32 }
+}
+
+/// An in-memory DOM that interprets the operation stream exactly as `bloodstro-islands.js` does, for
+/// native tests (the wasm imports cannot link natively). Node 0 is the island element, 1 `html`,
+/// 2 `body`. `add` builds the server-rendered markup an island adopts. `created` counts
+/// nodes the island made, so a hydration test can assert it made none.
+pub struct MemDoc {
+    nodes: Vec<MemNode>
+    ids: Map<u32, i64>
+    storage: Vec<(str, str)>
+    matching: Vec<str>
+    responses: Vec<(str, str)>
+    pending: Vec<Pending>
+    logs: Vec<str>
+    created: u64
+    text_writes: u64
+    flushes: u64
+}
+
+priv fn mem_node(tag: str, name: str) -> MemNode {
+    MemNode { tag: tag.clone(), name: name.clone(), text: "", value: "", attrs: [], classes: [], children: [], parent: -1, listeners: [], is_text: false }
+}
+
+pub fn MemDoc.new() -> MemDoc {
+    let d = MemDoc { nodes: [], ids: Map.new(), storage: [], matching: [], responses: [], pending: [], logs: [], created: 0, text_writes: 0, flushes: 0 }
+    d.nodes.push(mem_node("bloodstro-island", ""))
+    d.nodes.push(mem_node("html", ""))
+    d.nodes.push(mem_node("body", ""))
+    d.ids.insert(0, 0)
+    d.ids.insert(1, 1)
+    d.ids.insert(2, 2)
+    d
+}
+
+/// Adds server-rendered markup: element `tag` under node `parent` marked `data-bs=name` (empty for
+/// none) with `text`. Returns the node index.
+pub fn MemDoc.add(mut d: MemDoc, parent: i64, tag: str, name: str, text: str) -> i64 {
+    let id = d.nodes.len().to_i64()
+    let n = mem_node(tag, name)
+    n.text = text.clone()
+    n.parent = parent
+    d.nodes.push(n)
+    d.nodes[parent.to_u64()].children.push(id)
+    id
+}
+
+/// First node marked `data-bs=name` (not the island element), or -1.
+pub fn MemDoc.find(d: MemDoc, name: str) -> i64 {
+    for i in 3..d.nodes.len() {
+        if d.nodes[i].name == name && !d.nodes[i].is_text { return i.to_i64() }
+    }
+    -1
+}
+
+pub fn MemDoc.text_of(d: MemDoc, h: i64) -> str {
+    let n = d.nodes[h.to_u64()]
+    if n.children.is_empty() { return n.text.clone() }
+    let out = n.text.clone()
+    for c in n.children { out.push(d.text_of(c)) }
+    out
+}
+
+pub fn MemDoc.attr(d: MemDoc, h: i64, key: str) -> Option<str> {
+    for a in d.nodes[h.to_u64()].attrs {
+        if a.0 == key { return .Some(a.1.clone()) }
+    }
+    .None
+}
+
+pub fn MemDoc.has_class(d: MemDoc, h: i64, name: str) -> bool {
+    d.nodes[h.to_u64()].classes.contains(name)
+}
+
+pub fn MemDoc.children(d: MemDoc, h: i64) -> Vec<i64> {
+    d.nodes[h.to_u64()].children.clone()
+}
+
+pub fn MemDoc.stored(d: MemDoc, key: str) -> Option<str> {
+    for a in d.storage {
+        if a.0 == key { return .Some(a.1.clone()) }
+    }
+    .None
+}
+
+/// The token of the nearest listener for `ty` on `h` or an ancestor up to the island element: what
+/// the loader's delegation dispatches. `.None` when nothing listens.
+pub fn MemDoc.listener(d: MemDoc, h: i64, ty: str) -> Option<u32> {
+    let at = h
+    loop () {
+        if at < 0 { return .None }
+        for l in d.nodes[at.to_u64()].listeners {
+            if l.0 == ty { return .Some(l.1) }
+        }
+        if at == 0 { return .None }
+        at = d.nodes[at.to_u64()].parent
+        continue()
+    }
+    .None
+}
+
+priv fn rd_u32(b: [u8], at: u64) -> u32 {
+    b[at].to_u32() | (b[at + 1].to_u32() << 8) | (b[at + 2].to_u32() << 16) | (b[at + 3].to_u32() << 24)
+}
+
+/// Where the interpreter is in a stream.
+priv struct Reader {
+    b: [u8]
+    at: u64
+}
+priv fn Reader.u32(mut r: Reader) -> u32 {
+    let v = rd_u32(r.b, r.at)
+    r.at += 4
+    v
+}
+priv fn Reader.str(mut r: Reader) -> str {
+    let n = r.u32().to_u64()
+    let s = text(r.b[r.at..r.at + n])
+    r.at += n
+    s
+}
+
+priv fn MemDoc.idx(d: MemDoc, id: u32) -> i64 {
+    d.ids.lookup(id) ?? -1
+}
+
+/// Interprets one flushed stream. Operations on unknown ids are skipped, as in the loader.
+pub fn MemDoc.apply(mut d: MemDoc, ops: [u8]) {
+    d.flushes += 1
+    let r = Reader { b: ops, at: 0 }
+    while r.at < ops.len() {
+        let code = ops[r.at]
+        r.at += 1
+        if code == OP_ADOPT {
+            let id = r.u32()
+            let name = r.str()
+            let n = d.find(name)
+            if n < 0 { d.logs.push("missing data-bs=${name}") } else { d.ids.insert(id, n) }
+        } else if code == OP_CREATE || code == OP_TEXT_NODE {
+            let id = r.u32()
+            let s = r.str()
+            let n = mem_node(if code == OP_CREATE { s } else { "#text" }, "")
+            n.is_text = code == OP_TEXT_NODE
+            if n.is_text { n.text = s.clone() }
+            d.nodes.push(n)
+            d.created += 1
+            d.ids.insert(id, d.nodes.len().to_i64() - 1)
+        } else if code == OP_INSERT {
+            let p = d.idx(r.u32())
+            let c = d.idx(r.u32())
+            let b = r.u32()
+            let before = if b == NO_NODE { -1 } else { d.idx(b) }
+            if p >= 0 && c >= 0 { d.insert(p, c, before) }
+        } else if code == OP_REMOVE {
+            let id = r.u32()
+            let n = d.idx(id)
+            if n >= 0 { d.detach(n) }
+            d.ids.remove(id)
+        } else if code == OP_SET_PROP {
+            let n = d.idx(r.u32())
+            let k = r.str()
+            let s = r.str()
+            if n >= 0 {
+                if k == "textContent" { d.set_text(n, s) }
+                else if k == "value" { d.nodes[n.to_u64()].value = s.clone() }
+            }
+        } else if code == OP_SET_ATTR {
+            let n = d.idx(r.u32())
+            let k = r.str()
+            let v = r.str()
+            if n >= 0 { d.set_attr(n, k, v) }
+        } else if code == OP_REMOVE_ATTR {
+            let n = d.idx(r.u32())
+            let k = r.str()
+            if n >= 0 {
+                let keep: Vec<(str, str)> = []
+                for a in d.nodes[n.to_u64()].attrs { if a.0 != k { keep.push((a.0.clone(), a.1.clone())) } }
+                d.nodes[n.to_u64()].attrs = keep
+            }
+        } else if code == OP_CLASS {
+            let n = d.idx(r.u32())
+            let name = r.str()
+            let on = r.u32() != 0
+            if n >= 0 { d.set_class(n, name, on) }
+        } else if code == OP_LISTEN {
+            let n = d.idx(r.u32())
+            let ty = r.str()
+            let tok = r.u32()
+            if n >= 0 { d.nodes[n.to_u64()].listeners.push((ty.clone(), tok)) }
+        } else if code == OP_STORAGE_SET {
+            let k = r.str()
+            let v = r.str()
+            d.set_storage(k, v)
+        } else if code == OP_STORAGE_GET {
+            let k = r.str()
+            let some = r.u32()
+            let none = r.u32()
+            d.pending.push(Pending.Storage { key: k.clone(), some, none })
+        } else if code == OP_MEDIA {
+            let q = r.str()
+            let tok = r.u32()
+            d.pending.push(Pending.Media { query: q.clone(), token: tok })
+        } else if code == OP_FETCH {
+            let u = r.str()
+            let ok = r.u32()
+            let err = r.u32()
+            d.pending.push(Pending.Fetch { url: u.clone(), ok, err })
+        } else if code == OP_READ_VALUE {
+            let n = d.idx(r.u32())
+            let tok = r.u32()
+            d.pending.push(Pending.ReadValue { node: n, token: tok })
+        } else if code == OP_LOG {
+            d.logs.push(r.str())
+        } else {
+            d.logs.push("bad opcode")
+            return
+        }
+    }
+}
+
+priv fn MemDoc.detach(mut d: MemDoc, n: i64) {
+    let p = d.nodes[n.to_u64()].parent
+    if p >= 0 {
+        let keep: Vec<i64> = []
+        for k in d.nodes[p.to_u64()].children { if k != n { keep.push(k) } }
+        d.nodes[p.to_u64()].children = keep
+    }
+    d.nodes[n.to_u64()].parent = -1
+}
+
+priv fn MemDoc.insert(mut d: MemDoc, p: i64, c: i64, before: i64) {
+    d.detach(c)
+    d.nodes[c.to_u64()].parent = p
+    let out: Vec<i64> = []
+    let placed = false
+    for k in d.nodes[p.to_u64()].children {
+        if k == before { out.push(c); placed = true }
+        out.push(k)
+    }
+    if !placed { out.push(c) }
+    d.nodes[p.to_u64()].children = out
+}
+
+priv fn MemDoc.set_text(mut d: MemDoc, n: i64, s: str) {
+    let node = d.nodes[n.to_u64()]
+    if node.children.is_empty() && node.text == s { return }
+    for c in node.children.clone() { d.nodes[c.to_u64()].parent = -1 }
+    d.nodes[n.to_u64()].children.clear()
+    d.nodes[n.to_u64()].text = s.clone()
+    d.text_writes += 1
+}
+
+priv fn MemDoc.set_attr(mut d: MemDoc, n: i64, k: str, v: str) {
+    if k == "data-bs" { d.nodes[n.to_u64()].name = v.clone() }
+    for i in 0..d.nodes[n.to_u64()].attrs.len() {
+        if d.nodes[n.to_u64()].attrs[i].0 == k {
+            d.nodes[n.to_u64()].attrs[i].1 = v.clone()
+            return
+        }
+    }
+    d.nodes[n.to_u64()].attrs.push((k.clone(), v.clone()))
+}
+
+priv fn MemDoc.set_class(mut d: MemDoc, n: i64, name: str, on: bool) {
+    let has = d.nodes[n.to_u64()].classes.contains(name)
+    if on && !has { d.nodes[n.to_u64()].classes.push(name.clone()) }
+    if !on && has {
+        let keep: Vec<str> = []
+        for c in d.nodes[n.to_u64()].classes { if c != name { keep.push(c.clone()) } }
+        d.nodes[n.to_u64()].classes = keep
+    }
+}
+
+priv fn MemDoc.set_storage(mut d: MemDoc, key: str, v: str) {
+    for i in 0..d.storage.len() {
+        if d.storage[i].0 == key {
+            d.storage[i].1 = v.clone()
+            return
+        }
+    }
+    d.storage.push((key.clone(), v.clone()))
+}
+
+/// A mounted island in a `MemDoc`: the harness native tests drive. It behaves like the loader plus
+/// the runtime: `mount` runs `init` and `view`, `fire` dispatches a DOM event through the recorded
+/// listeners, and `settle` answers storage, media, fetch and value requests from the doc.
+pub struct Page<T> {
+    isl: T
+    ctx: Ctx
+    doc: MemDoc
+}
+
+/// Mounts island `T` over `doc` (hydrating server markup, or rendering when `render`), applies its
+/// first batch and settles.
+pub fn Page.mount<T: Island>(move doc: MemDoc, props: str, render: bool) -> Page<T> {
+    let isl: T = Island.init(props)
+    let ctx = Ctx.new(render)
+    Island.view(mut isl, mut ctx)
+    let page = Page { isl, ctx, doc }
+    page.flush()
+    page.settle()
+    page
+}
+
+priv fn Page.flush<T: Island>(mut p: Page<T>) {
+    let ops = p.ctx.take_ops()
+    p.doc.apply(ops.view_of())
+}
+
+/// Dispatches `ty` on node `h` as a browser would: nothing happens when no listener is registered.
+/// Returns whether a listener ran.
+pub fn Page.fire<T: Island>(mut p: Page<T>, h: i64, ty: str, payload: str) -> bool {
+    let .Some(tok) = p.doc.listener(h, ty) else { return false }
+    Island.event(mut p.isl, mut p.ctx, tok, payload)
+    p.flush()
+    p.settle()
+    true
+}
+
+/// `fire` on the node marked `data-bs=name`.
+pub fn Page.fire_named<T: Island>(mut p: Page<T>, name: str, ty: str, payload: str) -> bool {
+    let h = p.doc.find(name)
+    if h < 0 { return false }
+    p.fire(h, ty, payload)
+}
+
+pub fn Page.change_props<T: Island>(mut p: Page<T>, props: str) {
+    Island.props_changed(mut p.isl, mut p.ctx, props)
+    p.flush()
+    p.settle()
+}
+
+/// Answers every pending browser request from the doc's storage, `matching` queries, `responses`
+/// (url, body; a missing url answers the error token) and node values, until none remain.
+pub fn Page.settle<T: Island>(mut p: Page<T>) {
+    let rounds: u64 = 0
+    while !p.doc.pending.is_empty() && rounds < 64 {
+        rounds += 1
+        let batch = std.mem.replace(mut p.doc.pending, [])
+        for q in batch {
+            match q {
+                .Storage { key, some, none } => {
+                    match p.doc.stored(key) {
+                        .Some(v) => Island.event(mut p.isl, mut p.ctx, some, v),
+                        .None => Island.event(mut p.isl, mut p.ctx, none, ""),
+                    }
+                },
+                .Media { query, token } => {
+                    Island.event(mut p.isl, mut p.ctx, token, if p.doc.matching.contains(query) { "1" } else { "0" })
+                },
+                .Fetch { url, ok, err } => {
+                    let body = lookup(p.doc.responses, url)
+                    match body {
+                        .Some(b) => Island.event(mut p.isl, mut p.ctx, ok, b),
+                        .None => Island.event(mut p.isl, mut p.ctx, err, "HTTP 404"),
+                    }
+                },
+                .ReadValue { node, token } => {
+                    let v = if node >= 0 { p.doc.nodes[node.to_u64()].value.clone() } else { "" }
+                    Island.event(mut p.isl, mut p.ctx, token, v)
+                },
+            }
+            p.flush()
+        }
+    }
+}
+
+priv fn lookup(pairs: Vec<(str, str)>, key: str) -> Option<str> {
+    for a in pairs {
+        if a.0 == key { return .Some(a.1.clone()) }
+    }
+    .None
+}

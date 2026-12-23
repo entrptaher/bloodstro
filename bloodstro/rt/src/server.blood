@@ -1,0 +1,243 @@
+namespace bloodstro.rt
+
+/// Everything a running site shares between requests. Built once by the generated layer.
+pub struct State {
+    pub cfg: Config
+    pub opts: RunOpts
+    pub router: Router
+    pub store: Store
+    pub counter: std.sync.Atomic<u64>
+    pub started: u64
+    /// Per route: markup for `<head>` (stylesheets, scripts, island loader).
+    pub heads: Vec<str>
+}
+
+/// Builds the state: routes from the compiler, assets from `opts.client` (empty while prerendering
+/// or when the directory does not exist).
+pub fn State.init(cfg: Config, opts: RunOpts, defs: Vec<RouteDef>, heads: Vec<str>) -> State needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let store = if opts.prerender { Store.empty() } else { Store.load(opts.client)? }
+    let router = Router.build(defs, cfg.redirects.clone(), cfg.trailing_slash)
+    let started = std.sys.Clock.wall().ns.to_u64()
+    State { cfg: cfg.clone(), opts: opts.clone(), router, store, counter: std.sync.Atomic.new(0u64), started, heads: heads.clone() }
+}
+
+fn header_or(req: http.Request, name: str) -> str {
+    req.header(name) ?? ""
+}
+
+/// Path with percent-escapes decoded when the raw path had any.
+fn decoded_path(raw: str) -> str {
+    if raw.contains("%") { url_decode(raw, false) } else { raw.clone() }
+}
+
+fn has_extension(path: str) -> bool {
+    ext_of(path) != ""
+}
+
+/// Answers GET/HEAD requests from the asset store (static files, prerendered pages, fingerprinted
+/// bundles) and the dev reload channel. `None` means the router should handle the request.
+pub fn State.fast(st: State, req: http.Request) -> Option<http.Response> {
+    let m = req.method()
+    if m != .Get && m != .Head { return .None }
+    let raw = raw_path(req)
+    if st.opts.dev && raw == "/_bs/dev" { return .Some(dev_events_response(st.opts.build_id)) }
+    let path = decoded_path(raw)
+    let base = st.cfg.base
+    let lookup: str = if base.is_empty() || base == "/" { path.clone() } else { strip_base(path, base) }
+    let .Some(idx) = st.store.find(lookup) else { return .None }
+    let a = st.store.assets[idx]
+    // trailing slash policy applies to pages reached through extension-less URLs
+    if a.is_html && !has_extension(lookup) && lookup != "/" {
+        let slashed = lookup.ends_with("/")
+        let q = raw_query(req)
+        match st.cfg.trailing_slash {
+            .Never => if slashed {
+                let canon: str = raw[0..raw.len() - 1].clone()
+                return .Some(redirect_response(308, if q.is_empty() { canon } else { "$canon?$q" }))
+            },
+            .Always => if !slashed {
+                let canon = "$raw/"
+                return .Some(redirect_response(308, if q.is_empty() { canon } else { "$canon?$q" }))
+            },
+            .Ignore => {},
+        }
+    }
+    let ae = header_or(req, "accept-encoding")
+    let inm = header_or(req, "if-none-match")
+    .Some(st.store.respond(idx, ae, inm))
+}
+
+/// `/docs/a` with base `/docs` is `/a`; paths outside the base are returned unchanged (and miss).
+pub fn strip_base(path: str, base: str) -> str {
+    let b = strip_trailing_slash(base)
+    if path == b { return "/" }
+    if path.starts_with("$b/") { return path[b.len()..path.len()].clone() }
+    "/__outside_base__"
+}
+
+/// Builds the request context for route `idx` (use `idx == NO_ROUTE_IDX` for a miss).
+pub fn State.make_ctx(st: State, req: http.Request, idx: u64) -> Ctx {
+    let method: str = match req.method() {
+        .Get => "GET",
+        .Head => "HEAD",
+        .Post => "POST",
+        .Put => "PUT",
+        .Delete => "DELETE",
+        .Patch => "PATCH",
+        .Options => "OPTIONS",
+        .Connect => "CONNECT",
+        .Trace => "TRACE",
+        .Query => "QUERY",
+    }
+    let names: Vec<str> = if idx < st.router.routes.len() { st.router.routes[idx].names.clone() } else { [] }
+    let n = std.sync.Atomic.fetch_add(st.counter, 1u64, std.sync.Ordering.Relaxed)
+    Ctx {
+        req: .Some(req.clone()),
+        method,
+        path: decoded_path(raw_path(req)),
+        query: raw_query(req),
+        params: read_params(req, names),
+        request_id: st.started + n,
+        site: st.cfg.site.clone(),
+        base: st.cfg.base.clone(),
+        dev: st.opts.dev,
+        prerender: st.opts.prerender,
+        head: if st.opts.dev { dev_head(st.opts.build_id) } else { "" },
+    }
+}
+
+/// Number used as `idx` for contexts that belong to no route.
+pub const NO_ROUTE_IDX: u64 = 0xffff_ffff
+
+/// 404 for a request nobody handled: `404.html` from the store when present, else a plain page.
+pub fn State.not_found(st: State, req: http.Request) -> http.Response {
+    if http.unmatched_response(req) is .Some(a) {
+        if a.status == 405 { return a }
+    }
+    if st.store.find("/404.html") is .Some(i) {
+        let r = st.store.respond(i, header_or(req, "accept-encoding"), "")
+        return http.Response { status: 404, content_type: r.content_type.clone(), headers: r.headers.clone(), body: r.body.clone() }
+    }
+    plain_not_found()
+}
+
+/// 404 for a prerendered dynamic route whose parameters were not in `get_static_paths`.
+pub fn State.not_found_ctx(st: State, ctx: Ctx) -> http.Response {
+    if ctx.req is .Some(req) { return st.not_found(req) }
+    plain_not_found()
+}
+
+/// Appends headers that the `after` middleware added once the response was already built.
+pub fn merge_late_headers(ctx: Ctx, sent: u64, move r: http.Response) -> http.Response {
+    if ctx.headers.len() <= sent { return r }
+    let late: str = ctx.headers[sent..ctx.headers.len()].clone()
+    http.Response { status: r.status, content_type: r.content_type.clone(), headers: "${r.headers}$late", body: r.body }
+}
+
+/// A 500 answer for a page that failed to render. The message is logged to stderr and shown only under `--dev`.
+pub fn server_error(msg: str) -> http.Response needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("error: $msg")
+    http.Response { status: 500, content_type: "text/plain; charset=utf-8", headers: "", body: .Text("Internal Server Error") }
+}
+
+pub fn plain_not_found() -> http.Response {
+    http.Response { status: 404, content_type: "text/html; charset=utf-8", headers: "", body: .Text("<!doctype html><meta charset=\"utf-8\"><title>404</title><h1>404</h1><p>Not found</p>") }
+}
+
+/// Turns a rendered page into a response: redirects, status, headers set through the context.
+/// `html` is the document written by the page; the head fragment was injected during rendering.
+pub fn finish_html(mut ctx: Ctx, move html: str) -> http.Response {
+    if !ctx.redirect_to.is_empty() {
+        let r = redirect_response(ctx.redirect_status, ctx.redirect_to)
+        return http.Response { status: r.status, content_type: r.content_type.clone(), headers: "${r.headers}${ctx.headers}", body: .Empty }
+    }
+    let doc: str = if !ctx.head_done && !ctx.head.is_empty() { "${ctx.head}$html" } else { html }
+    http.Response { status: ctx.status, content_type: "text/html; charset=utf-8", headers: ctx.headers.clone(), body: .Text(doc) }
+}
+
+/// Wraps an endpoint's response with headers/status set on the context (middleware adds headers there).
+pub fn merge_ctx_headers(ctx: Ctx, move r: http.Response) -> http.Response {
+    if ctx.headers.is_empty() { return r }
+    http.Response { status: r.status, content_type: r.content_type.clone(), headers: "${r.headers}${ctx.headers}", body: r.body }
+}
+
+/// Writes the head fragment (stylesheets, scripts, dev reload) where `</head>` is. The compiler calls it
+/// right before every literal `</head>` in a template.
+pub fn head_here(mut ctx: Ctx, mut out: http.HtmlBuf) {
+    if ctx.head_done { return }
+    ctx.head_done = true
+    if !ctx.head.is_empty() { out.raw(ctx.head) }
+}
+
+/// A JSON response for endpoints.
+pub fn json_response<T: std.Json>(status: u16, v: T) -> http.Response {
+    http.Response.json(status, v)
+}
+
+/// A text response with an explicit content type.
+pub fn text_response(status: u16, content_type: str, body: str) -> http.Response {
+    http.Response { status, content_type: content_type.clone(), headers: "", body: .Text(body.clone()) }
+}
+
+/// The reload script and channel for `bloodstro dev`.
+pub fn dev_head(build_id: str) -> str {
+    "<script>(function(){var id=null,es=new EventSource('/_bs/dev');es.addEventListener('build',function(e){if(id===null){id=e.data}else if(id!==e.data){location.reload()}});es.onerror=function(){};})();</script>"
+}
+
+/// One round of the dev reload event stream: the current build id. The browser reconnects after
+/// `retry` milliseconds, so a restarted server shows up as a different id and the page reloads.
+pub fn dev_events_response(build_id: str) -> http.Response {
+    http.Response {
+        status: 200,
+        content_type: "text/event-stream",
+        headers: "Cache-Control: no-cache\r\n",
+        body: .Text("retry: 250\nevent: build\ndata: $build_id\n\n"),
+    }
+}
+
+test "strip base" {
+    assert strip_base("/docs/a", "/docs") == "/a"
+    assert strip_base("/docs", "/docs/") == "/"
+    assert strip_base("/other", "/docs") == "/__outside_base__"
+}
+
+test "dev events carry the build id" {
+    let r = dev_events_response("b9")
+    assert r.status == 200
+    assert r.content_type == "text/event-stream"
+    assert match r.body { .Text(t) => t.contains("data: b9\n\n") && t.contains("retry: 250"), _ => false }
+}
+
+test "finish html applies status headers and redirects" {
+    let c = Ctx.bare("/", "")
+    c.set_status(404)
+    c.add_header("X-Test", "1")
+    let r = finish_html(mut c, "<p>x</p>")
+    assert r.status == 404
+    assert r.headers == "X-Test: 1\r\n"
+    assert r.content_type == "text/html; charset=utf-8"
+    let d = Ctx.bare("/", "")
+    d.redirect("/go", 302)
+    let rr = finish_html(mut d, "")
+    assert rr.status == 302
+    assert rr.headers.contains("Location: /go")
+}
+
+test "head fragment is written once at the head" {
+    let c = Ctx.bare("/", "")
+    c.head = "<link rel=\"stylesheet\" href=\"/_bs/a.css\">"
+    let b = http.HtmlBuf.new()
+    b.raw("<head>")
+    head_here(mut c, mut b)
+    head_here(mut c, mut b)
+    b.raw("</head>")
+    assert b.finish().as_str() == "<head><link rel=\"stylesheet\" href=\"/_bs/a.css\"></head>"
+    assert c.head_done
+}
+
+test "unplaced head is prepended" {
+    let c = Ctx.bare("/", "")
+    c.head = "<style>x</style>"
+    let r = finish_html(mut c, "<p>hi</p>")
+    assert match r.body { .Text(t) => t == "<style>x</style><p>hi</p>", _ => false }
+}

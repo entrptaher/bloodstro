@@ -1,0 +1,4 @@
+---
+import Layout from "../layouts/Base.bstro"
+---
+<Layout title="Not found"><h1>Custom 404</h1></Layout>

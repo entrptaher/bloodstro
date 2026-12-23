@@ -1,0 +1,21 @@
+---
+import ThemeToggle from './ThemeToggle.astro';
+const path = Astro.url.pathname;
+const links = [['/', 'Home'], ['/blog', 'Blog'], ['/search', 'Search'], ['/about', 'About']];
+---
+<header>
+  <a class="brand" href="/">Field Notes</a>
+  <nav aria-label="Main">
+    {links.map(([href, label]) => (
+      <a href={href} aria-current={path === href || (href !== '/' && path.startsWith(href)) ? 'page' : undefined}>{label}</a>
+    ))}
+  </nav>
+  <ThemeToggle />
+</header>
+<style>
+  header { display:flex; align-items:center; gap:1rem; max-width:var(--max); margin:0 auto; padding:1rem; border-bottom:1px solid var(--border); }
+  .brand { font-weight:700; text-decoration:none; color:var(--fg); margin-right:auto; }
+  nav { display:flex; gap:1rem; }
+  nav a { text-decoration:none; color:var(--muted); }
+  nav a[aria-current="page"] { color:var(--fg); font-weight:600; }
+</style>

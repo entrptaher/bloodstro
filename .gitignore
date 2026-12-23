@@ -1,0 +1,12 @@
+_ref/
+probe/
+node_modules/
+.blood/
+**/.blood/
+.bloodstro/
+dist/
+dist-*/
+out/
+.venv/
+*.wasm
+cli/out

@@ -1,0 +1,10 @@
+Package {
+    name: "bloodstro.extras"
+    version: "0.1.0"
+    src: "src"
+    deps: [
+        Dep { name: "image", source: .Blood }
+        Dep { name: "brotli", source: .Blood }
+        Dep { name: "bloodstro.content", source: .Path { path: "../content" } }
+    ]
+}

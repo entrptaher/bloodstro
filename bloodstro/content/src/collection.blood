@@ -1,0 +1,351 @@
+/// Content collections: load a directory of markdown/MDX files into typed entries, with Astro's
+/// id/slug rules, draft filtering, date sorting, and a content-hash render cache.
+namespace bloodstro.content
+
+/// One content file: typed frontmatter plus the rendered body.
+pub struct Entry<T> {
+    /// Collection-relative id (`posts/hello-world`): path without extension, each segment slugged,
+    /// a trailing `/index` dropped, or the frontmatter `slug` when present.
+    pub id: str
+    pub slug: str
+    /// File path as read.
+    pub path: str
+    pub data: T
+    /// Rendered HTML for `.md` files ("" for `.mdx`, see `bstro`).
+    pub body_html: str
+    /// Converted `.bstro` source for `.mdx` files ("" for `.md`).
+    pub bstro: str
+    pub headings: Vec<Heading>
+    /// Markdown (or MDX) source text after the frontmatter.
+    pub raw: str
+    /// File modification time in nanoseconds since the Unix epoch.
+    pub mtime: u64
+    pub size: u64
+    pub draft: bool
+    /// `date`, `pubDate` or `publishDate` from the frontmatter as written ("" if none).
+    pub date: str
+    pub words: u64
+    pub reading_minutes: u64
+    pub excerpt: str
+    /// "md" or "mdx".
+    pub kind: str
+    /// Whether this load re-rendered the body (false means the cache supplied it).
+    pub rendered_fresh: bool
+}
+
+/// One cached render, keyed by file path and validated by content hash.
+@derive(std.Json)
+pub struct CacheRecord {
+    pub path: str
+    pub hash: str
+    pub mtime: u64
+    pub size: u64
+    pub html: str
+    pub bstro: str
+    pub headings: Vec<Heading>
+    pub words: u64
+    pub reading_minutes: u64
+    pub excerpt: str
+}
+
+@derive(std.Json)
+priv struct CacheFile {
+    version: u64
+    records: Vec<CacheRecord>
+}
+
+priv const CACHE_VERSION: u64 = 1
+priv const CACHE_FILE: str = "content-cache.json"
+
+/// Render cache. Always keeps records in memory; `Cache.on_disk` also loads and saves them.
+pub struct Cache {
+    pub dir: str
+    priv records: Map<str, CacheRecord>
+    pub hits: u64
+    pub misses: u64
+    /// Cache files that could not be parsed and were discarded.
+    pub discarded: u64
+}
+
+pub fn Cache.memory() -> Cache {
+    Cache { dir: "", records: Map.new(), hits: 0, misses: 0, discarded: 0 }
+}
+
+/// Open (or create) a cache stored under `dir`.
+pub fn Cache.on_disk(dir: str) -> Cache needs { std.sys.Fs } {
+    let c = Cache { dir: dir.clone(), records: Map.new(), hits: 0, misses: 0, discarded: 0 }
+    let file = std.path.join(dir, CACHE_FILE)
+    let exists = try { std.sys.Fs.exists(file)? } catch { std.sys.IoError { .. } => false }
+    if exists {
+        // An unreadable or corrupt cache is discarded (and counted), never fatal: it is only a cache.
+        let text = try { std.sys.Fs.read_text(file)? } catch {
+            std.sys.IoError { .. } => {
+                c.discarded += 1
+                ""
+            },
+            std.Malformed { .. } => {
+                c.discarded += 1
+                ""
+            },
+        }
+        if !text.is_empty() {
+            let parsed: Option<CacheFile> = try { .Some(std.json.decode<CacheFile>(text)?) } catch {
+                std.json.Bad { .. } => .None,
+            }
+            if parsed is .Some(cf) {
+                if cf.version == CACHE_VERSION {
+                    for r in cf.records { c.records.insert(r.path.clone(), r.clone()) }
+                } else {
+                    c.discarded += 1
+                }
+            } else {
+                c.discarded += 1
+            }
+        }
+    }
+    c
+}
+
+/// Number of records currently held.
+pub fn Cache.len(c: Cache) -> u64 {
+    c.records.len()
+}
+
+/// True when `path` has a record whose mtime and size equal the given values, meaning the file
+/// has not changed since it was last rendered. Build tools use this to skip whole pages.
+pub fn Cache.is_fresh(c: Cache, path: str, mtime: u64, size: u64) -> bool {
+    match c.records.get_view(path.clone()) {
+        .Some(r) => r.mtime == mtime && r.size == size,
+        .None => false,
+    }
+}
+
+/// Write the cache to its directory (no-op for memory caches).
+pub fn Cache.save(c: Cache) needs { std.sys.Fs } fails { ContentError } {
+    if c.dir.is_empty() { return }
+    let recs: Vec<CacheRecord> = []
+    for k in c.records.keys_view() {
+        if c.records.lookup(k.clone()) is .Some(r) { recs.push(r) }
+    }
+    recs.sort_by { a, b => a.path.cmp(b.path) }
+    let text = std.json.encode(CacheFile { version: CACHE_VERSION, records: recs })
+    try {
+        std.sys.Fs.make_dir_all(c.dir)?
+        std.sys.write_text(std.path.join(c.dir, CACHE_FILE), text)?
+    } catch {
+        std.sys.IoError { path, .. } => fail ContentError { path: path.clone(), message: "cannot write content cache" },
+    }
+}
+
+/// Settings and state for loading collections.
+pub struct Loader {
+    pub opts: MarkdownOptions
+    /// Keep entries whose frontmatter says `draft: true` (default false).
+    pub include_drafts: bool
+    pub cache: Cache
+}
+
+pub fn Loader.new() -> Loader {
+    Loader { opts: MarkdownOptions.default(), include_drafts: false, cache: Cache.memory() }
+}
+
+/// Fingerprint of the options that change rendered output.
+priv fn opts_key(o: MarkdownOptions) -> str {
+    let k = "v1"
+    k.push(if o.smartypants { "s" } else { "-" })
+    k.push(if o.highlight { "h" } else { "-" })
+    k.push(if o.heading_ids { "i" } else { "-" })
+    k.push(if o.footnotes { "f" } else { "-" })
+    k.push(if o.external_links { "e" } else { "-" })
+    k.push(if o.allow_html { "a" } else { "-" })
+    k
+}
+
+priv fn hex64(v: u64) -> str {
+    let digits = "0123456789abcdef"
+    let out = std.bytes.Bytes.with_capacity(16)
+    let i: u64 = 0
+    while i < 16 {
+        let shift = (15 - i) * 4
+        let nib: u64 = (v >> shift) & 15
+        out.push_byte(digits.byte(nib))
+        i += 1
+    }
+    bytes_to_str(move out)
+}
+
+/// 128-bit content fingerprint (two seeded xxh64 passes), hex encoded.
+pub fn content_hash(text: str, salt: str) -> str {
+    let b: [u8] = text
+    let s: [u8] = salt
+    let h1 = std.hash.xxh64(b, std.hash.xxh64(s, 0))
+    let h2 = std.hash.xxh64(b, h1 ^ 0x9E3779B97F4A7C15)
+    let a = hex64(h1)
+    let b2 = hex64(h2)
+    "$a$b2"
+}
+
+/// Astro-style id: path without extension, each segment slugged, trailing `/index` removed.
+pub fn entry_id(rel_path: str) -> str {
+    let dot = rel_path.len()
+    let b: [u8] = rel_path
+    let k = rel_path.len()
+    while k > 0 {
+        if b[k - 1] == '.' {
+            dot = k - 1
+            k = 0
+        } else if b[k - 1] == '/' {
+            k = 0
+        } else {
+            k -= 1
+        }
+    }
+    let stem = rel_path[0..dot].clone()
+    let out = ""
+    let first = true
+    for seg in stem.split("/") {
+        if seg.is_empty() { continue }
+        if !first { out.push("/") }
+        first = false
+        out.push(heading_slug(seg))
+    }
+    if out.ends_with("/index") { out = out[0..out.len() - 6].clone() }
+    out
+}
+
+priv fn is_content_file(name: str) -> bool {
+    !name.starts_with("_") && !name.starts_with(".") && (name.ends_with(".md") || name.ends_with(".mdx") || name.ends_with(".markdown"))
+}
+
+/// Recursively list content files under `dir` as paths relative to `dir`, sorted.
+pub fn list_content_files(dir: str) -> Vec<str> needs { std.sys.Fs } fails { ContentError } {
+    let out: Vec<str> = []
+    walk_dir(dir, "", mut out)?
+    out.sort()
+    out
+}
+
+priv fn walk_dir(root: str, rel: str, mut out: Vec<str>) needs { std.sys.Fs } fails { ContentError } {
+    let here = if rel.is_empty() { root.clone() } else { std.path.join(root, rel) }
+    let entries = try { std.sys.Fs.list(here)? } catch {
+        std.sys.IoError { path, .. } => fail ContentError { path: path.clone(), message: "cannot list directory" },
+    }
+    for e in entries {
+        let r = if rel.is_empty() { e.name.clone() } else { "$rel/${e.name}" }
+        if e.kind is std.sys.FileKind.Dir {
+            if !e.name.starts_with(".") && !e.name.starts_with("_") { walk_dir(root, r, mut out)? }
+        } else if e.kind is std.sys.FileKind.File && is_content_file(e.name) {
+            out.push(r)
+        }
+    }
+}
+
+/// Read one file into an entry, using and updating the cache in `loader`.
+pub fn load_entry<T: std.Json>(root: str, rel: str, mut loader: Loader) -> Entry<T> needs { std.sys.Fs } fails { ContentError } {
+    let path = std.path.join(root, rel)
+    let src = try { std.sys.Fs.read_text(path)? } catch {
+        std.sys.IoError { .. } => fail ContentError { path: path.clone(), message: "cannot read file" },
+        std.Malformed { .. } => fail ContentError { path: path.clone(), message: "file is not valid UTF-8" },
+    }
+    let st = try { std.sys.Fs.stat(path)? } catch {
+        std.sys.IoError { .. } => fail ContentError { path: path.clone(), message: "cannot stat file" },
+    }
+    let mtime: u64 = if st.modified.ns > 0 { st.modified.ns.to_u64() } else { 0 }
+    let is_mdx = rel.ends_with(".mdx")
+    let sp = split_frontmatter(path, src)?
+    let json = yaml_to_json(path, sp.yaml, 2)?
+    let info = frontmatter_info(json)
+    let data: T = decode_frontmatter_at<T>(path, json, sp.yaml, 2)?
+    let id = if info.slug.is_empty() { entry_id(rel) } else { info.slug.clone() }
+    let key = content_hash(src, opts_key(loader.opts))
+    let hit = match loader.cache.records.get_view(path.clone()) {
+        .Some(r) => r.hash == key,
+        .None => false,
+    }
+    let rec: CacheRecord = if hit {
+        loader.cache.hits += 1
+        let r: CacheRecord = loader.cache.records.lookup(path.clone()) ?? CacheRecord { path: path.clone(), hash: "", mtime: 0, size: 0, html: "", bstro: "", headings: [], words: 0, reading_minutes: 1, excerpt: "" }
+        CacheRecord { mtime, size: src.len(), ..r }
+    } else {
+        loader.cache.misses += 1
+        if is_mdx {
+            let m = mdx_compile(path, src, loader.opts)?
+            CacheRecord { path: path.clone(), hash: key.clone(), mtime, size: src.len(), html: "", bstro: m.bstro.clone(), headings: m.headings.clone(), words: m.words, reading_minutes: m.reading_minutes, excerpt: "" }
+        } else {
+            let r = render_markdown(sp.body, loader.opts)
+            CacheRecord { path: path.clone(), hash: key.clone(), mtime, size: src.len(), html: r.html.clone(), bstro: "", headings: r.headings.clone(), words: r.words, reading_minutes: r.reading_minutes, excerpt: r.excerpt.clone() }
+        }
+    }
+    loader.cache.records.insert(path.clone(), rec.clone())
+    Entry {
+        id: id.clone(),
+        slug: id,
+        path,
+        data,
+        body_html: rec.html.clone(),
+        bstro: rec.bstro.clone(),
+        headings: rec.headings.clone(),
+        raw: sp.body.clone(),
+        mtime,
+        size: src.len(),
+        draft: info.draft,
+        date: info.date.clone(),
+        words: rec.words,
+        reading_minutes: rec.reading_minutes,
+        excerpt: rec.excerpt.clone(),
+        kind: if is_mdx { "mdx" } else { "md" },
+        rendered_fresh: !hit,
+    }
+}
+
+/// Load every `.md`/`.mdx` file under `dir` (files and directories starting with `_` or `.` are
+/// skipped), dropping drafts unless `loader.include_drafts`. Order is by path; use
+/// `sort_by_date` for chronological order.
+pub fn collection_with<T: std.Json>(dir: str, mut loader: Loader) -> Vec<Entry<T>> needs { std.sys.Fs } fails { ContentError } {
+    let files = list_content_files(dir)?
+    let out: Vec<Entry<T>> = Vec.with_capacity(files.len())
+    for rel in files {
+        let e: Entry<T> = load_entry<T>(dir, rel, mut loader)?
+        if !e.draft || loader.include_drafts { out.push(e) }
+    }
+    out
+}
+
+/// `collection_with` using default options and an in-memory cache.
+pub fn collection<T: std.Json>(dir: str) -> Vec<Entry<T>> needs { std.sys.Fs } fails { ContentError } {
+    let loader = Loader.new()
+    collection_with<T>(dir, mut loader)?
+}
+
+/// Look one entry up by id (Astro's `getEntry`): tries `id.md`, `id.mdx`, `id/index.md`,
+/// `id/index.mdx`, then falls back to scanning the collection for a matching `slug`.
+pub fn get_entry<T: std.Json>(dir: str, id: str, mut loader: Loader) -> Option<Entry<T>> needs { std.sys.Fs } fails { ContentError } {
+    let cands = [ "$id.md", "$id.mdx", "$id/index.md", "$id/index.mdx" ]
+    for c in cands {
+        let p = std.path.join(dir, c)
+        let ex = try { std.sys.Fs.exists(p)? } catch { std.sys.IoError { .. } => false }
+        if ex {
+            let e: Entry<T> = load_entry<T>(dir, c, mut loader)?
+            if !e.draft || loader.include_drafts { return .Some(e) }
+            return .None
+        }
+    }
+    let all: Vec<Entry<T>> = collection_with<T>(dir, mut loader)?
+    for e in move all {
+        if e.id == id { return .Some(e) }
+    }
+    .None
+}
+
+/// Sort entries by `date` (ISO-8601 strings sort chronologically), ties by id.
+pub fn sort_by_date<T>(mut entries: Vec<Entry<T>>, newest_first: bool) {
+    entries.sort_by { a, b =>
+        let c = a.date.cmp(b.date)
+        let o = if c is std.Ordering.Equal { a.id.cmp(b.id) } else { c }
+        if newest_first && !(c is std.Ordering.Equal) {
+            if o is std.Ordering.Less { std.Ordering.Greater } else { std.Ordering.Less }
+        } else {
+            o
+        }
+    }
+}

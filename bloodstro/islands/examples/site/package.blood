@@ -1,0 +1,11 @@
+/// Test site: renders pages with `bloodstro.islands`, serves the loader and wasm from a directory,
+/// and answers `/api/posts.json`. The browser test (`test/browser`) drives it in headless Chromium.
+Package {
+    name: "bloodstro.islands.examples.site"
+    version: "0.1.0"
+    entry: "site.main"
+    deps: [
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "bloodstro.islands", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+}

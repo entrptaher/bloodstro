@@ -1,0 +1,108 @@
+namespace bloodstro.islands
+
+/// One built island: the component name used in markup and the (fingerprinted) wasm URL.
+pub struct Entry {
+    name: str
+    url: str
+}
+
+/// Build output the browser needs: the loader script URL and the wasm URL per island.
+/// `bloodstro build` writes it as JSON (`Manifest.to_json`) and the server reads it back
+/// (`Manifest.from_json`):
+/// `{"loader":"/_bs/bloodstro-islands.3fa9.js","islands":{"Counter":"/_bs/Counter.91c2.wasm"}}`
+pub struct Manifest {
+    loader: str
+    entries: Vec<Entry>
+}
+
+pub fn Manifest.new(loader: str) -> Manifest {
+    Manifest { loader: loader.clone(), entries: [] }
+}
+
+/// Registers `name` -> `url`, replacing an earlier entry for the same name.
+pub fn Manifest.add(mut m: Manifest, name: str, url: str) {
+    for i in 0..m.entries.len() {
+        if m.entries[i].name == name {
+            m.entries[i].url = url.clone()
+            return
+        }
+    }
+    m.entries.push(Entry { name: name.clone(), url: url.clone() })
+}
+
+pub fn Manifest.url(m: Manifest, name: str) -> Option<str> {
+    for e in m.entries {
+        if e.name == name { return .Some(e.url.clone()) }
+    }
+    .None
+}
+
+/// `{"loader":...,"islands":{...}}` with JSON string escaping.
+pub fn Manifest.to_json(m: Manifest) -> str {
+    let b = std.bytes.Bytes.new()
+    b.push_str("{\"loader\":")
+    json_string(mut b, m.loader)
+    b.push_str(",\"islands\":")
+    islands_object(mut b, m.entries.view_of(), [])
+    b.push_str("}")
+    b.to_str() ?? ""
+}
+
+/// Parses what `to_json` wrote.
+pub fn Manifest.from_json(text: str) -> Manifest fails { std.json.Bad } {
+    let root = std.json.Cursor.new(text)
+    let loader = root.field("loader")?.as_str()?
+    let m = Manifest.new(loader)
+    read_islands(root, mut m)?
+    m
+}
+
+priv fn read_islands(root: std.json.Cursor, mut m: Manifest) fails { std.json.Bad } {
+    let obj = root.field("islands")?
+    let it = obj
+    loop () {
+        let .Some(f) = it.next_field()? else { break }
+        let name = f.key_str()?
+        let url = f.value.as_str()?
+        m.add(name, url)
+        continue()
+    }
+}
+
+priv fn islands_object(mut b: std.bytes.Bytes, entries: [Entry], only: Vec<str>) {
+    b.push_str("{")
+    let first = true
+    for e in entries {
+        if only.len() > 0 && !only.contains(e.name) { continue }
+        if !first { b.push_str(",") }
+        first = false
+        json_string(mut b, e.name)
+        b.push_str(":")
+        json_string(mut b, e.url)
+    }
+    b.push_str("}")
+}
+
+/// Writes `s` as a JSON string. `<`, `>`, `&` and U+2028/9 are `\u` escaped, so the result is also
+/// safe inside a `<script>` element.
+priv fn json_string(mut b: std.bytes.Bytes, s: str) {
+    b.push_str("\"")
+    for i in 0..s.len() {
+        let c: u8 = s.byte(i)
+        if c == '"' { b.push_str("\\\"") }
+        else if c == '\\' { b.push_str("\\\\") }
+        else if c == '<' { b.push_str("\\u003c") }
+        else if c == '>' { b.push_str("\\u003e") }
+        else if c == '&' { b.push_str("\\u0026") }
+        else if c == '\n' { b.push_str("\\n") }
+        else if c == '\r' { b.push_str("\\r") }
+        else if c == '\t' { b.push_str("\\t") }
+        else if c < 32 { b.push_str("\\u00"); b.push_byte(hex(c >> 4)); b.push_byte(hex(c & 15)) }
+        else { b.push_byte(c) }
+    }
+    b.push_str("\"")
+}
+
+priv fn hex(n: u8) -> u8 {
+    if n < 10 { '0' + n } else { 'a' + (n - 10) }
+}

@@ -1,0 +1,221 @@
+namespace bloodstro.rt
+
+/// A name/value pair (route params, locals).
+pub struct Param {
+    pub name: str
+    pub value: str
+}
+
+/// Per-request context handed to pages, endpoints and middleware (`Astro` in Astro).
+pub struct Ctx {
+    /// The request, when the context comes from the server (`None` in unit tests).
+    pub req: Option<http.Request> = .None
+    /// Uppercase method name.
+    pub method: str = "GET"
+    /// Percent-decoded request path, without query, starting with `/`.
+    pub path: str = "/"
+    /// Raw query string without the `?`.
+    pub query: str = ""
+    /// Route parameters, percent-decoded (`[slug]` gives name `slug`; `[...rest]` the joined rest).
+    pub params: Vec<Param> = []
+    /// Response status chosen by the page (default 200).
+    pub status: u16 = 200
+    /// Extra response header lines, each ending in CRLF.
+    pub headers: str = ""
+    /// When non-empty the response is a redirect to this location.
+    pub redirect_to: str = ""
+    pub redirect_status: u16 = 302
+    /// Values middleware hands to pages (`Astro.locals`).
+    pub locals: Vec<Param> = []
+    /// Process-unique id for this request.
+    pub request_id: u64 = 0
+    /// Configured `site` (absolute origin), e.g. `https://example.com`.
+    pub site: str = ""
+    /// Configured base path, `""` or `/docs`.
+    pub base: str = ""
+    /// True under `bloodstro dev`.
+    pub dev: bool = false
+    /// True while `--prerender` is writing files.
+    pub prerender: bool = false
+    /// Markup for `<head>` (stylesheet links, scripts, dev reload). Written by `head_here`.
+    pub head: str = ""
+    pub head_done: bool = false
+}
+
+/// A context for tests and prerendering without a live request.
+pub fn Ctx.bare(path: str, query: str) -> Ctx {
+    Ctx { path: path.clone(), query: query.clone() }
+}
+
+/// Route parameter `name` or `""`.
+pub fn Ctx.param(c: Ctx, name: str) -> str {
+    for i in 0..c.params.len() {
+        if c.params[i].name == name { return c.params[i].value.clone() }
+    }
+    ""
+}
+
+pub fn Ctx.has_param(c: Ctx, name: str) -> bool {
+    for i in 0..c.params.len() {
+        if c.params[i].name == name { return true }
+    }
+    false
+}
+
+pub fn Ctx.set_param(mut c: Ctx, name: str, value: str) {
+    for i in 0..c.params.len() {
+        if c.params[i].name == name {
+            c.params[i].value = value.clone()
+            return
+        }
+    }
+    c.params.push(Param { name: name.clone(), value: value.clone() })
+}
+
+/// Request header `name` (case-insensitive), `None` when absent or when there is no live request.
+pub fn Ctx.header(c: Ctx, name: str) -> Option<str> {
+    if c.req is .Some(r) { r.header(name) } else { .None }
+}
+
+/// Decoded value of query parameter `key` (first occurrence).
+pub fn Ctx.query_param(c: Ctx, key: str) -> Option<str> {
+    if c.query.is_empty() { return .None }
+    let pairs: Vec<(str, str)> = try { http.parse_query_pairs(c.query)? } catch { _ => return .None }
+    for p in pairs {
+        if p.0 == key { return .Some(p.1.clone()) }
+    }
+    .None
+}
+
+/// Value of cookie `name` from the `Cookie` request header.
+pub fn Ctx.cookie(c: Ctx, name: str) -> Option<str> {
+    let .Some(h) = c.header("cookie") else { return .None }
+    http.Cookie.get(h, name)
+}
+
+/// Request body as text (endpoints). Empty when there is no body.
+pub fn Ctx.body_text(c: Ctx) -> str {
+    let .Some(r) = c.req else { return "" }
+    let raw: [u8] = r.body_bytes()
+    std.text.from_utf8_slice(raw) ?? ""
+}
+
+/// Decodes the request body as JSON into `T`.
+pub fn Ctx.body_json<T: std.Json>(c: Ctx) -> T fails { std.json.Bad } {
+    let t = c.body_text()
+    std.json.decode<T>(t)?
+}
+
+pub fn Ctx.set_status(mut c: Ctx, status: u16) {
+    c.status = status
+}
+
+/// Adds a response header (`Set-Cookie` may be added more than once).
+pub fn Ctx.add_header(mut c: Ctx, name: str, value: str) {
+    if !http.is_valid_header(name, value) { return }
+    c.headers.push(name)
+    c.headers.push(": ")
+    c.headers.push(value)
+    c.headers.push("\r\n")
+}
+
+/// Makes the response a redirect. The page may `return` right after calling this.
+pub fn Ctx.redirect(mut c: Ctx, location: str, status: u16) {
+    c.redirect_to = location.clone()
+    c.redirect_status = status
+}
+
+pub fn Ctx.set_local(mut c: Ctx, name: str, value: str) {
+    for i in 0..c.locals.len() {
+        if c.locals[i].name == name {
+            c.locals[i].value = value.clone()
+            return
+        }
+    }
+    c.locals.push(Param { name: name.clone(), value: value.clone() })
+}
+
+pub fn Ctx.local(c: Ctx, name: str) -> str {
+    for i in 0..c.locals.len() {
+        if c.locals[i].name == name { return c.locals[i].value.clone() }
+    }
+    ""
+}
+
+/// `path` prefixed with the configured base (`/docs` + `/a` = `/docs/a`).
+pub fn Ctx.url(c: Ctx, path: str) -> str {
+    join_base(c.base, path)
+}
+
+/// Absolute URL for `path` using `site` (`https://x.dev` + base + path). Falls back to the path.
+pub fn Ctx.absolute_url(c: Ctx, path: str) -> str {
+    let p = join_base(c.base, path)
+    if c.site.is_empty() { return p }
+    let origin = strip_trailing_slash(c.site)
+    "$origin$p"
+}
+
+pub fn strip_trailing_slash(s: str) -> str {
+    let end = loop (n: u64 = s.len()) {
+        if n > 1 && s.byte(n - 1) == '/' { continue(n - 1) }
+        break n
+    }
+    s[0..end].clone()
+}
+
+/// `join_base("/docs", "/a")` is `/docs/a`; an empty base returns `path`.
+pub fn join_base(base: str, path: str) -> str {
+    if base.is_empty() || base == "/" { return path.clone() }
+    let b = strip_trailing_slash(base)
+    if path == "/" { return "$b/" }
+    if path.starts_with("/") { "$b$path" } else { "$b/$path" }
+}
+
+/// One concrete path produced by `get_static_paths`.
+pub struct StaticPath {
+    pub params: Vec<Param>
+}
+
+pub fn StaticPath.new() -> StaticPath {
+    StaticPath { params: [] }
+}
+
+/// Builder: `StaticPath.of("slug", "hello")`.
+pub fn StaticPath.of(name: str, value: str) -> StaticPath {
+    StaticPath { params: [Param { name: name.clone(), value: value.clone() }] }
+}
+
+pub fn StaticPath.with(move p: StaticPath, name: str, value: str) -> StaticPath {
+    p.params.push(Param { name: name.clone(), value: value.clone() })
+    p
+}
+
+test "context params locals and urls" {
+    let c = Ctx.bare("/blog/x", "a=1&b=two%20words")
+    c.set_param("slug", "x")
+    c.set_param("slug", "y")
+    assert c.param("slug") == "y"
+    assert c.param("nope") == ""
+    assert c.has_param("slug")
+    c.set_local("user", "ada")
+    assert c.local("user") == "ada"
+    assert c.query_param("b") is .Some("two words")
+    assert c.query_param("zz") is .None
+    c.base = "/docs"
+    c.site = "https://example.com/"
+    assert c.url("/a") == "/docs/a"
+    assert c.url("/") == "/docs/"
+    assert c.absolute_url("/a") == "https://example.com/docs/a"
+}
+
+test "context headers redirect status" {
+    let c = Ctx.bare("/", "")
+    c.add_header("X-A", "1")
+    c.add_header("Bad\r\nHeader", "x")
+    c.set_status(404)
+    c.redirect("/to", 301)
+    assert c.headers == "X-A: 1\r\n"
+    assert c.status == 404
+    assert c.redirect_to == "/to"
+    assert c.redirect_status == 301
+}

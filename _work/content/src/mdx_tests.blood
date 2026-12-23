@@ -1,0 +1,108 @@
+namespace bloodstro.content
+
+priv const MDX_POST: str = r#"---
+title: "MDX with a Callout"
+date: 2024-04-02
+tags: [mdx, demo]
+layout: ../layouts/Post.astro
+---
+import Callout from '../components/Callout.astro'
+import Badge from "../components/Badge.bstro"
+
+export const answer = 41 + 1
+
+# Hello MDX
+
+Intro paragraph with <Badge label="new" /> inline and {fm_title} plus \{literal}.
+
+<Callout kind="warning" title="Heads up">
+
+This is **markdown** inside a component, with `{code}` kept literal.
+
+- item one
+- item two
+
+</Callout>
+
+<Callout kind="info" title={"n" + answer.to_str()}>Short *inline* child</Callout>
+
+<Callout
+  kind="multi"
+  title="Props on lines"
+/>
+
+```js
+const o = { a: 1 }
+```
+
+The answer is {answer}.
+"#
+
+test "mdx frontmatter and imports go to the bstro frontmatter block" {
+    let out = mdx_to_bstro(MDX_POST)?
+    assert out.starts_with("---\n")
+    assert out.contains("import Callout from \"../components/Callout.bstro\"\n")
+    assert out.contains("import Badge from \"../components/Badge.bstro\"\n")
+    assert out.contains("let frontmatter_json: str = r#\"{\"title\":\"MDX with a Callout\"")
+    assert out.contains("let fm_title: str = r\"MDX with a Callout\"\n")
+    assert out.contains("let answer = 41 + 1\n")
+    assert out.contains("import MdLayout from \"../layouts/Post.bstro\"\n")
+}
+
+test "mdx components, children and expressions" {
+    let out = mdx_to_bstro(MDX_POST)?
+    assert out.contains("<h1 id=\"hello-mdx\">Hello MDX</h1>")
+    assert out.contains("<Badge label=\"new\" />")
+    assert out.contains("{fm_title}")
+    assert out.contains("<Callout kind=\"warning\" title=\"Heads up\">\n")
+    assert out.contains("<strong>markdown</strong>")
+    assert out.contains("<li>item one</li>")
+    assert out.contains("</Callout>\n")
+    assert out.contains("<Callout kind=\"info\" title={\"n\" + answer.to_str()}>Short <em>inline</em> child</Callout>")
+    assert out.contains("The answer is {answer}.")
+}
+
+test "mdx literal braces are escaped for bstro and code stays literal" {
+    let out = mdx_to_bstro(MDX_POST)?
+    assert out.contains("<code>{\"{\"}code{\"}\"}</code>")
+    assert out.contains("<span class=\"tok-punctuation\">{\"{\"}</span>")
+    assert out.contains("<span class=\"tok-punctuation\">{\"}\"}</span>")
+    assert out.contains("plus {\"{\"}literal{\"}\"}.")
+}
+
+test "mdx multi-line component tag is passed through" {
+    let out = mdx_to_bstro(MDX_POST)?
+    assert out.contains("<Callout\n  kind=\"multi\"\n  title=\"Props on lines\"\n/>\n")
+}
+
+test "mdx layout wraps the body" {
+    let out = mdx_to_bstro(MDX_POST)?
+    assert out.contains("<MdLayout frontmatter_json={frontmatter_json} title={fm_title}>\n")
+    assert out.ends_with("</MdLayout>\n")
+}
+
+test "mdx compile reports headings and frontmatter json" {
+    let r = mdx_compile("p.mdx", MDX_POST, MarkdownOptions.default())?
+    assert r.headings.len() == 1
+    assert r.headings[0].slug == "hello-mdx"
+    assert r.layout == "../layouts/Post.bstro"
+    assert r.frontmatter_json.contains("\"tags\":[\"mdx\",\"demo\"]")
+}
+
+test "plain mdx with no frontmatter or components is just html" {
+    let out = mdx_to_bstro("Hello *there*\n")?
+    assert out.contains("<p>Hello <em>there</em></p>")
+    assert out.starts_with("---\nlet frontmatter_json: str = r\"{}\"\n---\n")
+}
+
+test "jsx tag end honors quotes and braces" {
+    let s = "<A x=\"a>b\" y={f(\">\")}>t"
+    assert jsx_tag_end(s, 0) == .Some(s.len() - 1)
+    assert jsx_tag_end("<A x={1", 0) == .None
+}
+
+test "blood raw literal widens hashes around quotes" {
+    assert blood_raw_literal("abc") == "r\"abc\""
+    assert blood_raw_literal("a\"b") == "r#\"a\"b\"#"
+    assert blood_raw_literal("a\"#b") == "r##\"a\"#b\"##"
+}

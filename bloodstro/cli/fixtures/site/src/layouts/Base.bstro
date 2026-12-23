@@ -1,0 +1,15 @@
+---
+import "../styles.css"
+struct Props { title: str }
+let { title } = props
+---
+<html lang="en">
+  <head><meta charset="utf-8"><title>{title}</title></head>
+  <body>
+    <header><slot name="nav" /></header>
+    <main><slot /></main>
+    <footer><slot name="footer">default footer</slot></footer>
+  </body>
+</html>
+<style>main { color: navy }</style>
+<script>console.log("base script")</script>
