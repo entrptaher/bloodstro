@@ -38,3 +38,23 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
 - Passing `p.data.tags` / `p.id` (fields of a closure parameter) as a component prop fails with `BorrowedWrite` / `moved_read_param`
   (`site.c.pages__index.render ... mutating or dropping a borrowed slot`). The user must write `tags={p.data.tags.clone()}`.
 - Expected: codegen clones non-`Copy` prop expressions when building `Props { ... }` (Astro props need no ceremony).
+
+## 6. Static builds emit no page for pattern redirects
+- File: `bloodstro/rt/src/prerender.blood` / `cli/src/gen.blood` (`prerender_paths`: only `is_static_pattern(rd.from)` redirects are written).
+- Repro: `redirects: [Redirect { from: "/posts/[slug]", to: "/blog/[slug]" }]`, `output: .Static`, `bloodstro build`: `dist/posts/` does not exist, so a static host answers 404 for `/posts/why-static-first`.
+  The Astro twin writes 14 meta-refresh pages (`dist-static/posts/<slug>/index.html`). Server output is fine (`301`, `Location: /blog/why-static-first`).
+- Expected: expand `from` with the target route's `get_static_paths` and write one meta-refresh page per path.
+
+## 7. Killing `bloodstro preview` / `bloodstro dev` leaves the server child running
+- Repro: `bloodstro preview --port 4410 & kill $!` leaves `.bloodstro/bin/site --static ... --port 4410` alive and holding the port.
+- Expected: the CLI forwards SIGTERM/SIGINT to its child (or the child exits when the parent dies).
+
+## 8. Endpoints cannot opt out of prerendering; no way to make `/api/posts.json`, `/rss.xml`, `/sitemap.xml` on-demand in server output
+- File: `bloodstro/cli/src/gen.blood` (`pre = true` for `PK_ENDPOINT`; `export prerender` is only read from `.bstro` units).
+- Expected: `export const prerender = false`-style flag for `.blood` endpoints. Effect on the benchmark: in the SSR build these three are static files, in Astro SSR they run per request.
+
+## 9. No process-lifetime content store: every SSR request re-reads and re-renders the collection
+- `bloodstro.content.collection` reads and renders all 14 files per call, and Blood has no mutable global to hold the result between requests.
+  An on-demand page therefore pays the markdown cost on each request (Astro SSR bundles the rendered content at build time).
+- Expected: a build-time generated content module (entries as constants in the server binary), or a documented `Store`-like cell in `rt.State` that
+  pages can read. See the SSR numbers in `bench/RESULTS.md`.
