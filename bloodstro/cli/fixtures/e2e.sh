@@ -128,5 +128,20 @@ has "html revalidates" "$H" "must-revalidate"
 for f in index.html about/index.html index.html.br index.html.gz; do
   if [ -f dist/client/$f ]; then ok "dist/client/$f" ok; else ok "dist/client/$f" no missing; fi
 done
+# --output flag and BLOODSTRO_OUTPUT (#3): the fixture config says .Server
+SD=/tmp/e2e-static-site
+rm -rf $SD; mkdir -p $SD; rsync -a --exclude dist --exclude .bloodstro "$HERE/site/" $SD/
+(cd $SD && "$BIN" build --output static >/tmp/e2e-static-build.log 2>&1)
+eq "--output static: exit ok" "$?" 0
+eq "--output static: no server binary" "$([ -e $SD/dist/server ] && echo yes || echo no)" no
+eq "--output static: files in dist/" "$([ -e $SD/dist/index.html ] && echo yes || echo no)" yes
+eq "--output static: pages prerendered by default" "$([ -e $SD/dist/dyn/index.html ] && echo yes || echo no)" yes
+rm -rf $SD/dist
+(cd $SD && BLOODSTRO_OUTPUT=static "$BIN" build >/tmp/e2e-static-build2.log 2>&1)
+eq "BLOODSTRO_OUTPUT=static: no server binary" "$([ -e $SD/dist/server ] && echo yes || echo no)" no
+eq "BLOODSTRO_OUTPUT=static: files in dist/" "$([ -e $SD/dist/index.html ] && echo yes || echo no)" yes
+"$BIN" build --output bogus >/dev/null 2>&1
+eq "--output rejects unknown mode" "$?" 2
+rm -rf $SD
 echo "$N checks, $FAILS failed"
 [ $FAILS -eq 0 ]

@@ -9,7 +9,8 @@ usage: bloodstro <command> [dir] [options]
 
 commands:
   new <dir>       create a starter project
-  build [dir]     compile, prerender and write dist/
+  build [dir]     compile, prerender and write dist/ (--output server|static overrides the config;
+                  env BLOODSTRO_OUTPUT does too)
   dev [dir]       rebuild on change, restart, reload the browser (--port N)
   preview [dir]   serve the build output (--port N)
   check [dir]     compile and type-check without building
@@ -32,7 +33,7 @@ fn dir_arg(args: Vec<str>) -> str {
     while i < args.len() {
         let a = args[i].clone()
         if a.starts_with("--") {
-            if a == "--port" || a == "--host" { i += 1 }
+            if a == "--port" || a == "--host" || a == "--output" { i += 1 }
         } else {
             return a
         }
@@ -48,15 +49,29 @@ fn opt_value(args: Vec<str>, name: str) -> str {
     ""
 }
 
+/// `--output server|static` (or `--output=server`), else `$BLOODSTRO_OUTPUT`, else "" (use the config file).
+fn output_arg(args: Vec<str>) -> str needs { std.sys.Env } {
+    let v = opt_value(args, "--output")
+    if v.is_empty() {
+        for a in args { if a.starts_with("--output=") { v = sub(a, 9, a.len()) } }
+    }
+    if v.is_empty() { v = std.sys.Env.var("BLOODSTRO_OUTPUT") ?? "" }
+    v
+}
+
+fn valid_output(v: str) -> bool {
+    v.is_empty() || v == "server" || v == "static"
+}
+
 fn abs_dir(p: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
     std.path.resolve(p)?
 }
 
 /// `bloodstro build`.
-fn cmd_build(root: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+fn cmd_build(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
     let t0 = std.sys.Clock.now()
     let fw = framework_home()
-    let res = prepare(root, fw, false)?
+    let res = prepare(root, fw, false, output)?
     if res.errors.len() > 0 {
         show_errors(res.errors)
         return 1
@@ -98,15 +113,15 @@ fn cmd_build(root: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock
 }
 
 /// Generates the gen project including island assets.
-fn prepare(root: str, fw: str, dev: bool) -> GenResult needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+fn prepare(root: str, fw: str, dev: bool, output: str) -> GenResult needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
     let isl = build_islands(root, fw)?
-    generate(root, fw, dev, isl)?
+    generate(root, fw, dev, isl, output)?
 }
 
 /// `bloodstro check`.
-fn cmd_check(root: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+fn cmd_check(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
     let t0 = std.sys.Clock.now()
-    let res = prepare(root, framework_home(), false)?
+    let res = prepare(root, framework_home(), false, output)?
     if res.errors.len() > 0 {
         show_errors(res.errors)
         return 1
@@ -172,7 +187,7 @@ fn pump_log(root: str, pos: u64) -> u64 needs { std.sys.Fs, std.sys.Stdio } {
 }
 
 /// `bloodstro dev`.
-fn cmd_dev(root: str, port: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+fn cmd_dev(root: str, port: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
     let fw = framework_home()
     let port_text: str = if port.is_empty() { "4321" } else { port.clone() }
     let sig: u64 = 0
@@ -188,7 +203,7 @@ fn cmd_dev(root: str, port: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.
             let first = sig == 0
             sig = now_sig
             let t0 = std.sys.Clock.now()
-            let res = prepare(root, fw, true)?
+            let res = prepare(root, fw, true, output)?
             if res.errors.len() > 0 {
                 show_errors(res.errors)
             } else {
@@ -254,14 +269,19 @@ pub fn main() -> u8 {
         }
         let cmd = args[0].clone()
         let dir = dir_arg(args)
+        let output = output_arg(args)
+        if !valid_output(output) {
+            std.sys.Stdio.eprintln("error: --output must be `server` or `static`, got `$output`")
+            return 2
+        }
         try {
             if cmd == "new" { return cmd_new(dir)? }
             let root = abs_dir(dir)?
             match cmd {
-                "build" => cmd_build(root)?,
-                "dev" => cmd_dev(root, opt_value(args, "--port"))?,
+                "build" => cmd_build(root, output)?,
+                "dev" => cmd_dev(root, opt_value(args, "--port"), output)?,
                 "preview" => cmd_preview(root, opt_value(args, "--port"))?,
-                "check" => cmd_check(root)?,
+                "check" => cmd_check(root, output)?,
                 _ => {
                     std.sys.Stdio.eprintln("unknown command `$cmd`\n$USAGE")
                     2
