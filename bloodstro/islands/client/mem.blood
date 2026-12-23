@@ -230,6 +230,11 @@ pub fn MemDoc.apply(mut d: MemDoc, ops: [u8]) {
             let n = d.idx(r.u32())
             let tok = r.u32()
             d.pending.push(Pending.ReadValue { node: n, token: tok })
+        } else if code == OP_SET_JSON {
+            let n = d.idx(r.u32())
+            let raw = r.str()
+            let s: str = (try { std.json.decode<str>(raw)? } catch { _ => "" })
+            if n >= 0 { d.set_text(n, s) }
         } else if code == OP_LOG {
             d.logs.push(r.str())
         } else {
@@ -324,8 +329,8 @@ pub fn Page.mount<T: Island>(move doc: MemDoc, props: str, render: bool) -> Page
 }
 
 priv fn Page.flush<T: Island>(mut p: Page<T>) {
-    let ops = p.ctx.take_ops()
-    p.doc.apply(ops.view_of())
+    p.doc.apply(p.ctx.ops())
+    p.ctx.clear()
 }
 
 /// Dispatches `ty` on node `h` as a browser would: nothing happens when no listener is registered.

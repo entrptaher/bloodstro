@@ -42,5 +42,6 @@ pub const OP_MEDIA: u8 = 13
 pub const OP_FETCH: u8 = 14
 pub const OP_READ_VALUE: u8 = 15
 pub const OP_LOG: u8 = 16
+pub const OP_SET_JSON: u8 = 17
 
 pub const NO_NODE: u32 = 4294967295

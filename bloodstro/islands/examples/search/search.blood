@@ -120,7 +120,8 @@ priv fn refresh(mut isl: Search, mut ctx: bsclient.Ctx) {
 }
 
 impl bsclient.Island for Search {
-    fn init(props: str) -> Self {
+    fn init(props_b: [u8]) -> Self {
+        let props = bsclient.text(props_b)
         let p = parse(props)
         Search {
             src: p.src.clone(), limit: p.limit, posts: [], loaded: false, failed: "", query: "", shown: [],
@@ -144,7 +145,8 @@ impl bsclient.Island for Search {
         refresh(mut isl, mut ctx)
     }
 
-    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: str) {
+    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload_b: [u8]) {
+        let payload = bsclient.text(payload_b)
         if token == INPUT || token == TYPED_BEFORE {
             if token == TYPED_BEFORE && !isl.query.is_empty() { return }
             isl.query = payload.clone()
@@ -161,7 +163,8 @@ impl bsclient.Island for Search {
         refresh(mut isl, mut ctx)
     }
 
-    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: str) {
+    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props_b: [u8]) {
+        let props = bsclient.text(props_b)
         let p = parse(props)
         isl.limit = p.limit
         if p.src != isl.src {

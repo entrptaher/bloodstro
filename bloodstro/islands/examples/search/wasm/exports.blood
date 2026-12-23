@@ -1,22 +1,11 @@
 namespace search_wasm
 
-@export("bs_abi")
-pub fn abi() -> u32 { bsclient.ABI_VERSION }
-
 @export("bs_mount")
 pub fn mount(props: [u8], mode: u32) -> u64 {
-    provide { bsclient.Sys } { bsclient.mount<search.Search>(bsclient.text(props), mode) }
+    provide { bsclient.Sys } { bsclient.mount<search.Search>(props, mode) }
 }
 
 @export("bs_event")
 pub fn event(h: u64, token: u32, payload: [u8]) {
-    provide { bsclient.Sys } { bsclient.dispatch<search.Search>(h, token, bsclient.text(payload)) }
+    provide { bsclient.Sys } { bsclient.dispatch<search.Search>(h, token, payload) }
 }
-
-@export("bs_props")
-pub fn props(h: u64, p: [u8]) {
-    provide { bsclient.Sys } { bsclient.update_props<search.Search>(h, bsclient.text(p)) }
-}
-
-@export("bs_unmount")
-pub fn unmount(h: u64) { bsclient.unmount<search.Search>(h) }

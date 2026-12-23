@@ -1,10 +1,5 @@
 namespace counter
 
-/// Props: `{"start": 0}`.
-pub struct Props {
-    start: i64
-}
-
 const DEC: u32 = 1
 const INC: u32 = 2
 
@@ -13,14 +8,9 @@ pub struct Counter {
     out: bsclient.Node
 }
 
-priv fn parse(props: str) -> Props {
-    Props { start: bsclient.json_i64_or(props, "start", 0) }
-}
-
 impl bsclient.Island for Counter {
-    fn init(props: str) -> Self {
-        let p = parse(props)
-        Counter { n: p.start, out: bsclient.Node.none() }
+    fn init(props: [u8]) -> Self {
+        Counter { n: bsclient.raw_i64_or(props, "start", 0), out: bsclient.Node.none() }
     }
 
     fn view(mut isl: Self, mut ctx: bsclient.Ctx) {
@@ -36,18 +26,18 @@ impl bsclient.Island for Counter {
         ctx.static_text(inc, "+")
         ctx.on(dec, "click", DEC)
         ctx.on(inc, "click", INC)
-        ctx.set_text(isl.out, "${isl.n}")
+        ctx.set_i64(isl.out, isl.n)
     }
 
-    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: str) {
+    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: [u8]) {
         if token == INC { isl.n += 1 }
         else if token == DEC { isl.n -= 1 }
         else { return }
-        ctx.set_text(isl.out, "${isl.n}")
+        ctx.set_i64(isl.out, isl.n)
     }
 
-    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: str) {
-        isl.n = parse(props).start
-        ctx.set_text(isl.out, "${isl.n}")
+    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: [u8]) {
+        isl.n = bsclient.raw_i64_or(props, "start", 0)
+        ctx.set_i64(isl.out, isl.n)
     }
 }

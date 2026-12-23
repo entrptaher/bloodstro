@@ -22,25 +22,43 @@ pub fn body() -> Node { Node { id: 2 } }
 pub struct Ctx {
     render: bool
     next: u32
-    ops: std.bytes.Bytes
+    len: u64
+    buf: [u8; 16384]
 }
 
 pub fn Ctx.new(render: bool) -> Ctx {
-    Ctx { render, next: 3, ops: std.bytes.Bytes.new() }
+    Ctx { render, next: 3, len: 0, buf: [0; 16384] }
 }
 
 pub fn Ctx.is_render(c: Ctx) -> bool { c.render }
 
-/// The recorded stream, handed to the host and cleared.
-pub fn Ctx.take_ops(mut c: Ctx) -> std.bytes.Bytes {
-    std.mem.replace(mut c.ops, std.bytes.Bytes.new())
-}
+/// The recorded stream so far.
+pub fn Ctx.ops(c: Ctx) -> [u8] { c.buf[0..c.len] }
 
-priv fn Ctx.op(mut c: Ctx, code: u8) { c.ops.push_byte(code) }
-priv fn Ctx.u32(mut c: Ctx, v: u32) { c.ops.push_u32_le(v) }
-priv fn Ctx.str(mut c: Ctx, s: str) {
-    c.ops.push_u32_le(s.len().to_u32())
-    c.ops.push_str(s)
+/// Forgets the recorded stream (after it was handed to the host).
+pub fn Ctx.clear(mut c: Ctx) { c.len = 0 }
+
+priv fn Ctx.byte(mut c: Ctx, b: u8) {
+    c.buf[c.len] = b
+    c.len += 1
+}
+priv fn Ctx.op(mut c: Ctx, code: u8) { c.byte(code) }
+priv fn Ctx.u32(mut c: Ctx, v: u32) {
+    c.byte(v.to_u8())
+    c.byte((v >> 8).to_u8())
+    c.byte((v >> 16).to_u8())
+    c.byte((v >> 24).to_u8())
+}
+priv fn Ctx.str(mut c: Ctx, s: [u8]) {
+    c.u32(s.len().to_u32())
+    c.raw(s)
+}
+priv fn Ctx.raw(mut c: Ctx, s: [u8]) {
+    let k: u64 = 0
+    while k < s.len() {
+        c.byte(s[k])
+        k += 1
+    }
 }
 priv fn Ctx.fresh(mut c: Ctx) -> Node {
     let n = Node { id: c.next }
@@ -51,7 +69,7 @@ priv fn Ctx.fresh(mut c: Ctx) -> Node {
 /// The element marked `data-bs="name"`. Hydrating, it is the server-rendered node, adopted as it
 /// stands. Rendering (`client:only`), it is a new `<tag data-bs=name>` appended to `parent`.
 /// A node the server did not render is reported in the console by the loader and then ignored.
-pub fn Ctx.el(mut c: Ctx, parent: Node, tag: str, name: str) -> Node {
+pub fn Ctx.el(mut c: Ctx, parent: Node, tag: [u8], name: [u8]) -> Node {
     if c.render {
         let n = c.create(tag)
         c.set_attr(n, "data-bs", name)
@@ -66,7 +84,7 @@ pub fn Ctx.el(mut c: Ctx, parent: Node, tag: str, name: str) -> Node {
 }
 
 /// A new element for content the server did not render (both modes). Insert it with `insert`/`append`.
-pub fn Ctx.create(mut c: Ctx, tag: str) -> Node {
+pub fn Ctx.create(mut c: Ctx, tag: [u8]) -> Node {
     let n = c.fresh()
     c.op(OP_CREATE)
     c.u32(n.id)
@@ -74,7 +92,7 @@ pub fn Ctx.create(mut c: Ctx, tag: str) -> Node {
     n
 }
 
-pub fn Ctx.create_text(mut c: Ctx, s: str) -> Node {
+pub fn Ctx.create_text(mut c: Ctx, s: [u8]) -> Node {
     let n = c.fresh()
     c.op(OP_TEXT_NODE)
     c.u32(n.id)
@@ -104,11 +122,11 @@ pub fn Ctx.remove(mut c: Ctx, n: Node) {
 
 /// Sets `textContent` (replacing children). The loader skips the write when it already matches,
 /// so hydrating over identical server markup changes nothing.
-pub fn Ctx.set_text(mut c: Ctx, n: Node, s: str) {
+pub fn Ctx.set_text(mut c: Ctx, n: Node, s: [u8]) {
     c.set_prop(n, "textContent", s)
 }
 
-priv fn Ctx.set_prop(mut c: Ctx, n: Node, name: str, v: str) {
+priv fn Ctx.set_prop(mut c: Ctx, n: Node, name: [u8], v: [u8]) {
     if n.is_none() { return }
     c.op(OP_SET_PROP)
     c.u32(n.id)
@@ -116,7 +134,7 @@ priv fn Ctx.set_prop(mut c: Ctx, n: Node, name: str, v: str) {
     c.str(v)
 }
 
-pub fn Ctx.set_attr(mut c: Ctx, n: Node, k: str, v: str) {
+pub fn Ctx.set_attr(mut c: Ctx, n: Node, k: [u8], v: [u8]) {
     if n.is_none() { return }
     c.op(OP_SET_ATTR)
     c.u32(n.id)
@@ -124,14 +142,14 @@ pub fn Ctx.set_attr(mut c: Ctx, n: Node, k: str, v: str) {
     c.str(v)
 }
 
-pub fn Ctx.remove_attr(mut c: Ctx, n: Node, k: str) {
+pub fn Ctx.remove_attr(mut c: Ctx, n: Node, k: [u8]) {
     if n.is_none() { return }
     c.op(OP_REMOVE_ATTR)
     c.u32(n.id)
     c.str(k)
 }
 
-pub fn Ctx.set_class(mut c: Ctx, n: Node, name: str, on: bool) {
+pub fn Ctx.set_class(mut c: Ctx, n: Node, name: [u8], on: bool) {
     if n.is_none() { return }
     c.op(OP_CLASS)
     c.u32(n.id)
@@ -140,24 +158,74 @@ pub fn Ctx.set_class(mut c: Ctx, n: Node, name: str, on: bool) {
 }
 
 /// Sets an input's `value` property.
-pub fn Ctx.set_value(mut c: Ctx, n: Node, s: str) {
+/// Sets the text to the decimal form of `v` (hand-written: `${v}` pulls 4 KB of std formatting).
+@overflow(wrap)
+pub fn Ctx.set_i64(mut c: Ctx, n: Node, v: i64) {
+    if n.is_none() { return }
+    c.op(OP_SET_PROP)
+    c.u32(n.id)
+    c.str("textContent")
+    let u: u64 = if v < 0 { 0 - v.to_u64() } else { v.to_u64() }
+    let digits: u32 = 1
+    let t = u / 10
+    while t > 0 { digits += 1; t = t / 10 }
+    let neg: u32 = if v < 0 { 1 } else { 0 }
+    c.u32(digits + neg)
+    if neg == 1 { c.byte('-') }
+    let d = digits
+    let p: u64 = 1
+    while d > 1 { p = p * 10; d -= 1 }
+    while p > 0 {
+        c.byte('0' + ((u / p) % 10).to_u8())
+        p = p / 10
+    }
+}
+
+/// Next node id; ids from here up can be reused after `reset`.
+pub fn Ctx.mark(c: Ctx) -> u32 { c.next }
+
+/// Makes ids from `mark` up available again. Call it after the nodes holding them were discarded
+/// (for example `set_text(parent, "")`), so a list rebuilt on every keystroke does not grow the id table.
+pub fn Ctx.reset(mut c: Ctx, mark: u32) { c.next = mark }
+
+/// Sets an attribute to `a` followed by `b` (no concatenation buffer on the island side).
+pub fn Ctx.set_attr2(mut c: Ctx, n: Node, k: [u8], a: [u8], b: [u8]) {
+    if n.is_none() { return }
+    c.op(OP_SET_ATTR)
+    c.u32(n.id)
+    c.str(k)
+    c.u32((a.len() + b.len()).to_u32())
+    c.raw(a)
+    c.raw(b)
+}
+
+/// Sets the text of `n` from `raw`, a JSON string literal with quotes and escapes as it appears in a
+/// document (the browser unescapes it).
+pub fn Ctx.set_text_json(mut c: Ctx, n: Node, raw: [u8]) {
+    if n.is_none() { return }
+    c.op(OP_SET_JSON)
+    c.u32(n.id)
+    c.str(raw)
+}
+
+pub fn Ctx.set_value(mut c: Ctx, n: Node, s: [u8]) {
     c.set_prop(n, "value", s)
 }
 
 /// `set_text` only when rendering (`client:only`); hydrating, the server wrote it already.
-pub fn Ctx.static_text(mut c: Ctx, n: Node, s: str) {
+pub fn Ctx.static_text(mut c: Ctx, n: Node, s: [u8]) {
     if c.render { c.set_text(n, s) }
 }
 
 /// `set_attr` only when rendering.
-pub fn Ctx.static_attr(mut c: Ctx, n: Node, k: str, v: str) {
+pub fn Ctx.static_attr(mut c: Ctx, n: Node, k: [u8], v: [u8]) {
     if c.render { c.set_attr(n, k, v) }
 }
 
 /// Listens for `ty` events (`click`, `input`, `change`, `submit`, `keydown`, ...) from `n`. The loader
 /// keeps one listener per type on the island element and dispatches by target, so handlers cost no
 /// browser listeners. `Island.event` receives `token` and the input's value, or the key for key events.
-pub fn Ctx.on(mut c: Ctx, n: Node, ty: str, token: u32) {
+pub fn Ctx.on(mut c: Ctx, n: Node, ty: [u8], token: u32) {
     if n.is_none() { return }
     c.op(OP_LISTEN)
     c.u32(n.id)
@@ -165,14 +233,14 @@ pub fn Ctx.on(mut c: Ctx, n: Node, ty: str, token: u32) {
     c.u32(token)
 }
 
-pub fn Ctx.storage_set(mut c: Ctx, key: str, v: str) {
+pub fn Ctx.storage_set(mut c: Ctx, key: [u8], v: [u8]) {
     c.op(OP_STORAGE_SET)
     c.str(key)
     c.str(v)
 }
 
 /// Reads `localStorage[key]`: `event(some, value)` runs when present, `event(none, "")` when not.
-pub fn Ctx.storage_get(mut c: Ctx, key: str, some: u32, none: u32) {
+pub fn Ctx.storage_get(mut c: Ctx, key: [u8], some: u32, none: u32) {
     c.op(OP_STORAGE_GET)
     c.str(key)
     c.u32(some)
@@ -180,14 +248,14 @@ pub fn Ctx.storage_get(mut c: Ctx, key: str, some: u32, none: u32) {
 }
 
 /// Asks whether the CSS media query matches: `event(token, "1")` or `event(token, "0")`.
-pub fn Ctx.media(mut c: Ctx, query: str, token: u32) {
+pub fn Ctx.media(mut c: Ctx, query: [u8], token: u32) {
     c.op(OP_MEDIA)
     c.str(query)
     c.u32(token)
 }
 
 /// GET `url`: `event(ok, body)` on a 2xx answer, `event(err, message)` otherwise.
-pub fn Ctx.fetch(mut c: Ctx, url: str, ok: u32, err: u32) {
+pub fn Ctx.fetch(mut c: Ctx, url: [u8], ok: u32, err: u32) {
     c.op(OP_FETCH)
     c.str(url)
     c.u32(ok)
@@ -202,7 +270,7 @@ pub fn Ctx.read_value(mut c: Ctx, n: Node, token: u32) {
     c.u32(token)
 }
 
-pub fn Ctx.log(mut c: Ctx, s: str) {
+pub fn Ctx.log(mut c: Ctx, s: [u8]) {
     c.op(OP_LOG)
     c.str(s)
 }

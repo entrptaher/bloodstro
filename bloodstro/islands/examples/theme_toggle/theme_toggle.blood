@@ -40,7 +40,8 @@ priv fn apply(isl: ThemeToggle, mut ctx: bsclient.Ctx) {
 }
 
 impl bsclient.Island for ThemeToggle {
-    fn init(props: str) -> Self {
+    fn init(props_b: [u8]) -> Self {
+        let props = bsclient.text(props_b)
         let p = parse(props)
         ThemeToggle { key: p.key.clone(), theme: valid(p.default).clone(), btn: bsclient.Node.none(), label: bsclient.Node.none() }
     }
@@ -56,7 +57,8 @@ impl bsclient.Island for ThemeToggle {
         ctx.storage_get(isl.key, SAVED, NOT_SAVED)
     }
 
-    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: str) {
+    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload_b: [u8]) {
+        let payload = bsclient.text(payload_b)
         if token == SAVED {
             isl.theme = valid(payload).clone()
             apply(isl, mut ctx)
@@ -72,7 +74,8 @@ impl bsclient.Island for ThemeToggle {
         }
     }
 
-    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: str) {
+    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props_b: [u8]) {
+        let props = bsclient.text(props_b)
         let p = parse(props)
         isl.key = p.key.clone()
         ctx.storage_get(isl.key, SAVED, NOT_SAVED)

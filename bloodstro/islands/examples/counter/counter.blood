@@ -24,7 +24,8 @@ priv fn parse(props: str) -> Props {
 }
 
 impl bsclient.Island for Counter {
-    fn init(props: str) -> Self {
+    fn init(props_b: [u8]) -> Self {
+        let props = bsclient.text(props_b)
         let p = parse(props)
         Counter { n: p.start, start: p.start, step: p.step, out: bsclient.Node.none() }
     }
@@ -50,7 +51,8 @@ impl bsclient.Island for Counter {
         ctx.set_text(isl.out, "${isl.n}")
     }
 
-    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: str) {
+    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload_b: [u8]) {
+        let payload = bsclient.text(payload_b)
         if token == INC { isl.n += isl.step }
         else if token == DEC { isl.n -= isl.step }
         else if token == RESET { isl.n = isl.start }
@@ -58,7 +60,8 @@ impl bsclient.Island for Counter {
         ctx.set_text(isl.out, "${isl.n}")
     }
 
-    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: str) {
+    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props_b: [u8]) {
+        let props = bsclient.text(props_b)
         let p = parse(props)
         isl.start = p.start
         isl.step = p.step

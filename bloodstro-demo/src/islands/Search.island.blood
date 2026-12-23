@@ -5,91 +5,102 @@ const LOADED: u32 = 2
 const FAILED: u32 = 3
 const TYPED_BEFORE: u32 = 4
 
-/// One searchable post: what is shown and the lowercase text searched.
-pub struct Post {
-    title: str
-    url: str
-    desc: str
-    hay: str
-}
-
 /// Server markup this island adopts (see Search.bstro). Fetches `/api/posts.json` (array of
-/// `{slug, title, description, tags[]}`), filters on each keystroke and lists hits as links.
+/// `{slug, title, description, tags[]}`), filters on each keystroke and lists hits as links. It keeps
+/// the fetched document as bytes and scans it per query: no parsed copy of the posts.
 pub struct Search {
-    posts: Vec<Post>
-    loaded: bool
-    query: str
-    shown: Vec<bsclient.Node>
+    body: Vec<u8>
+    query: Vec<u8>
     q: bsclient.Node
     results: bsclient.Node
+    base: u32
 }
 
-pub fn parse_posts(body: str) -> Option<Vec<Post>> {
-    let .Some(list) = bsclient.json_elems(body) else { return .None }
-    let out: Vec<Post> = []
-    for e in list {
-        let title = bsclient.json_str_or(e, "title", "")
-        let slug = bsclient.json_str_or(e, "slug", "")
-        let desc = bsclient.json_str_or(e, "description", "")
-        let text = title.clone()
-        text.push(" ")
-        text.push(desc)
-        for t in bsclient.json_elems(bsclient.json_get(e, "tags") ?? "") ?? [] {
-            text.push(" ")
-            text.push(bsclient.json_str(t) ?? "")
-        }
-        out.push(Post { title: title.clone(), url: "/blog/${slug}", desc: desc.clone(), hay: std.text.lower(text) })
+priv fn fold(c: u8) -> u8 {
+    if c >= 'A' && c <= 'Z' { c + 32 } else { c }
+}
+
+/// Does `hay` contain `needle`, ignoring ASCII case?
+priv fn has(hay: [u8], needle: [u8]) -> bool {
+    if needle.len() == 0 { return true }
+    if hay.len() < needle.len() { return false }
+    let i: u64 = 0
+    while i + needle.len() <= hay.len() {
+        let k: u64 = 0
+        while k < needle.len() && fold(hay[i + k]) == fold(needle[k]) { k += 1 }
+        if k == needle.len() { return true }
+        i += 1
     }
-    .Some(out)
+    false
+}
+
+priv fn matches(e: [u8], q: [u8]) -> bool {
+    if has(bsclient.raw_get(e, "title"), q) { return true }
+    if has(bsclient.raw_get(e, "description"), q) { return true }
+    has(bsclient.raw_get(e, "tags"), q)
+}
+
+/// Query without surrounding spaces.
+priv fn trimmed(q: [u8]) -> [u8] {
+    let a: u64 = 0
+    let b = q.len()
+    while a < b && q[a] == ' ' { a += 1 }
+    while b > a && q[b - 1] == ' ' { b -= 1 }
+    q[a..b]
 }
 
 priv fn refresh(mut isl: Search, mut ctx: bsclient.Ctx) {
-    for n in isl.shown { ctx.remove(n) }
-    isl.shown.clear()
-    let q = std.text.lower(isl.query.trim())
-    if !isl.loaded || q.is_empty() { return }
-    for p in isl.posts {
-        if !p.hay.contains(q) { continue }
+    ctx.set_text(isl.results, "")
+    ctx.reset(isl.base)
+    let q = trimmed(isl.query)
+    if isl.body.len() == 0 || q.len() == 0 { return }
+    let pos: u64 = 0
+    let shown: u32 = 0
+    while shown < 20 {
+        let e = bsclient.raw_elem(isl.body, mut pos)
+        if e.len() == 0 { break }
+        if !matches(e, q) { continue }
+        shown += 1
         let li = ctx.create("li")
         let a = ctx.create("a")
-        ctx.set_attr(a, "href", p.url)
-        ctx.set_text(a, p.title)
+        ctx.set_attr2(a, "href", "/blog/", bsclient.raw_inner(bsclient.raw_get(e, "slug")))
+        ctx.set_text_json(a, bsclient.raw_get(e, "title"))
         ctx.append(li, a)
-        ctx.append(li, ctx.create_text(" - ${p.desc}"))
+        ctx.append(li, ctx.create_text(" - "))
+        let d = ctx.create_text("")
+        ctx.set_text_json(d, bsclient.raw_get(e, "description"))
+        ctx.append(li, d)
         ctx.append(isl.results, li)
-        isl.shown.push(li)
     }
 }
 
 impl bsclient.Island for Search {
-    fn init(props: str) -> Self {
-        Search { posts: [], loaded: false, query: "", shown: [], q: bsclient.Node.none(), results: bsclient.Node.none() }
+    fn init(props: [u8]) -> Self {
+        Search { body: [], query: [], q: bsclient.Node.none(), results: bsclient.Node.none(), base: 0 }
     }
 
     fn view(mut isl: Self, mut ctx: bsclient.Ctx) {
         let form = ctx.el(bsclient.root(), "div", "form")
         isl.q = ctx.el(form, "input", "q")
         isl.results = ctx.el(form, "ul", "results")
+        isl.base = ctx.mark()
         ctx.on(isl.q, "input", INPUT)
         ctx.read_value(isl.q, TYPED_BEFORE)
         ctx.fetch("/api/posts.json", LOADED, FAILED)
     }
 
-    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: str) {
+    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: [u8]) {
         if token == INPUT || token == TYPED_BEFORE {
-            if token == TYPED_BEFORE && !isl.query.is_empty() { return }
-            isl.query = payload.clone()
+            if token == TYPED_BEFORE && isl.query.len() > 0 { return }
+            isl.query = payload.to_vec()
         } else if token == LOADED {
-            match parse_posts(payload) {
-                .Some(p) => { isl.posts = p; isl.loaded = true },
-                .None => { return },
-            }
+            isl.body = payload.to_vec()
         } else {
             return
         }
         refresh(mut isl, mut ctx)
     }
 
-    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: str) {
+    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: [u8]) {
     }
 }

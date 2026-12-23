@@ -1,15 +1,16 @@
 namespace bloodstro.islands
 
-test "entry exports wrap all five bs_ functions around the island type" {
+test "entry exports wrap bs_mount and bs_event around the island type" {
     let s = entry_exports("counter_wasm", "counter.Counter")
     assert s.starts_with("namespace counter_wasm\n")
-    for sym in ["bs_abi", "bs_mount", "bs_event", "bs_props", "bs_unmount"] {
+    for sym in ["bs_mount", "bs_event"] {
         assert s.contains("@export(\"${sym}\")")
     }
-    assert s.contains("bsclient.mount<counter.Counter>(bsclient.text(props), mode)")
-    assert s.contains("bsclient.dispatch<counter.Counter>(h, token, bsclient.text(payload))")
-    assert s.contains("bsclient.update_props<counter.Counter>(h, bsclient.text(p))")
-    assert s.contains("pub fn unmount(h: u64) { bsclient.unmount<counter.Counter>(h) }")
+    for sym in ["bs_abi", "bs_props", "bs_unmount"] {
+        assert !s.contains("@export(\"${sym}\")")
+    }
+    assert s.contains("bsclient.mount<counter.Counter>(props, mode)")
+    assert s.contains("bsclient.dispatch<counter.Counter>(h, token, payload)")
 }
 
 test "generated sources match the reference islands byte for byte" {

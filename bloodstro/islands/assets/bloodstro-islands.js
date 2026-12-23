@@ -59,6 +59,7 @@ async function boot(el, mod, mode) {
     ["suu", (q, a, b) => fetch(q).then(r => r.ok ? r.text().then(t => send(a, t)) : send(b, "HTTP " + r.status), e => send(b, String(e)))], // 14 FETCH
     ["nu", (n, t) => later(t, n.value ?? "")], // 15 READ_VALUE
     ["s", t => console.log(C, t)], // 16 LOG
+    ["ns", (n, t) => n.textContent = JSON.parse(t)], // 17 SET_JSON (text from a JSON string literal)
   ];
   const run = (p, n) => {
     v = new DataView(x.memory.buffer, p, n); m = new Uint8Array(x.memory.buffer, p, n); o = 0;
@@ -68,15 +69,14 @@ async function boot(el, mod, mode) {
     }
   };
   x = (await WebAssembly.instantiate(mod, { env: { bs_flush: (p, n) => run(p >>> 0, n >>> 0) } })).exports;
-  if (x.bs_abi?.() != 1) throw Error("island ABI mismatch");
+  if (!x.bs_mount || !x.bs_event) throw Error("island ABI mismatch"); // ABI 2 = bs_mount + bs_event (a bs_abi export from older builds is ignored)
   x.__wasm_call_ctors?.();
   if (mode) el.replaceChildren();
   H = withStr(el.getAttribute("props") || "{}", (p, n) => x.bs_mount(p, n, mode));
   return {
-    props: s => { if (!dead) try { withStr(s, (p, n) => x.bs_props(H, p, n)) } catch (e) { fail(el, e) } },
+    props: s => send(NONE, s), // token 0xFFFFFFFF: props changed
     stop() {
-      dead = 1;
-      try { x.bs_unmount(H) } catch { }
+      dead = 1; // the instance is dropped with this closure; ABI 2 has no bs_unmount
       for (const t in on) el.removeEventListener(t, fire);
       hs.clear(); L.clear();
     },

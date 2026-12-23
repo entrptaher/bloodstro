@@ -1,22 +1,11 @@
 namespace counter_wasm
 
-@export("bs_abi")
-pub fn abi() -> u32 { bsclient.ABI_VERSION }
-
 @export("bs_mount")
 pub fn mount(props: [u8], mode: u32) -> u64 {
-    provide { bsclient.Sys } { bsclient.mount<counter.Counter>(bsclient.text(props), mode) }
+    provide { bsclient.Sys } { bsclient.mount<counter.Counter>(props, mode) }
 }
 
 @export("bs_event")
 pub fn event(h: u64, token: u32, payload: [u8]) {
-    provide { bsclient.Sys } { bsclient.dispatch<counter.Counter>(h, token, bsclient.text(payload)) }
+    provide { bsclient.Sys } { bsclient.dispatch<counter.Counter>(h, token, payload) }
 }
-
-@export("bs_props")
-pub fn props(h: u64, p: [u8]) {
-    provide { bsclient.Sys } { bsclient.update_props<counter.Counter>(h, bsclient.text(p)) }
-}
-
-@export("bs_unmount")
-pub fn unmount(h: u64) { bsclient.unmount<counter.Counter>(h) }
