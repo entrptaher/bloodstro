@@ -1,0 +1,1007 @@
+{
+  "name": "bloodstro-static",
+  "kind": "static",
+  "machine": {
+    "date_utc": "2026-12-23T17:27:30Z",
+    "kernel": "Linux 7.0.0-28-generic x86_64",
+    "lscpu": "Architecture:                            x86_64\nCPU op-mode(s):                          32-bit, 64-bit\nAddress sizes:                           40 bits physical, 48 bits virtual\nByte Order:                              Little Endian\nCPU(s):                                  6\nOn-line CPU(s) list:                     0-5\nVendor ID:                               GenuineIntel\nModel name:                              Intel Core Processor (Haswell, no TSX)\nCPU family:                              6\nModel:                                   60\nThread(s) per core:                      1\nCore(s) per socket:                      1\nSocket(s):                               6\nStepping:                                1\nBogoMIPS:                                4190.15\nFlags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 syscall nx rdtscp lm rep_good nopl xtopology cpuid tsc_known_freq pni pclmulqdq vmx ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm cpuid_fault pti tpr_shadow flexpriority ept vpid ept_ad fsgsbase bmi1 avx2 smep bmi2 erms invpcid xsaveopt arat vnmi md_clear\nVirtualization:                          VT-x\nHypervisor vendor:                       KVM\nVirtualization type:                     full\nL1d cache:                               192 KiB (6 instances)\nL1i cache:                               192 KiB (6 instances)\nL2 cache:                                24 MiB (6 instances)\nL3 cache:                                96 MiB (6 instances)\nNUMA node(s):                            1\nNUMA node0 CPU(s):                       0-5\nVulnerability Gather data sampling:      Not affected\nVulnerability Ghostwrite:                Not affected\nVulnerability Indirect target selection: Mitigation; Aligned branch/return thunks\nVulnerability Itlb multihit:             KVM: Mitigation: Split huge pages\nVulnerability L1tf:                      Mitigation; PTE Inversion; VMX conditional cache flushes, SMT disabled\nVulnerability Mds:                       Mitigation; Clear CPU buffers; SMT Host state unknown\nVulnerability Meltdown:                  Mitigation; PTI\nVulnerability Mmio stale data:           Not affected\nVulnerability Old microcode:             Not affected\nVulnerability Reg file data sampling:    Not affected\nVulnerability Retbleed:                  Not affected\nVulnerability Spec rstack overflow:      Not affected\nVulnerability Spec store bypass:         Vulnerable\nVulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization\nVulnerability Spectre v2:                Mitigation; Retpolines; STIBP disabled; RSB filling; PBRSB-eIBRS Not affected; BHI Retpoline\nVulnerability Srbds:                     Unknown: Dependent on hypervisor status\nVulnerability Tsa:                       Not affected\nVulnerability Tsx async abort:           Not affected\nVulnerability Vmscape:                   Not affected",
+    "meminfo": "MemTotal:       11951452 kB\nSwapTotal:             0 kB",
+    "node": "v26.13.1",
+    "npm": "11.20.0",
+    "wrk": "wrk debian/4.1.0-4build3 [epoll] Copyright (C) 2012 Will Glozer",
+    "hyperfine": "hyperfine 1.19.0",
+    "nginx": "nginx version: nginx/1.28.3 (Ubuntu)",
+    "chromium": "Google Chrome for Testing 161.0.8219.4",
+    "blood": "/bin/sh: 1: blood: not found",
+    "load_avg_at_start": "0.26 1.12 1.06 1/486 3505184"
+  },
+  "config": {
+    "name": "bloodstro-static",
+    "kind": "static",
+    "dir": "../bloodstro-demo",
+    "build": "scripts/build.sh static",
+    "clean": "rm -rf dist .bloodstro .ssr /tmp/bs-bench-store",
+    "dev": "/tmp/bs-bench-bin dev --port 4403",
+    "dev_port": 4403,
+    "dist": "dist",
+    "start": "/tmp/bs-bench-bin preview --port 8082",
+    "port": 8082,
+    "edit_file": "src/content/blog/why-static-first.md",
+    "edit_url": "/blog/why-static-first",
+    "pages": "/:200,/about:200,/blog:200,/blog/page/2:200,/blog/page/3:200,/blog/why-static-first:200,/blog/callouts-in-mdx:200,/blog/mixing-components-and-data:200,/tags/css:200,/rss.xml:200,/sitemap.xml:200,/api/posts.json:200,/search:200,/404:any,/nope:404",
+    "load_pages": "/,/blog/why-static-first",
+    "weight_pages": "/,/blog,/blog/why-static-first,/blog/callouts-in-mdx,/about,/search",
+    "lh_pages": "/,/blog/why-static-first",
+    "duration": 30,
+    "conns": 64,
+    "threads": 4,
+    "build_runs": 10,
+    "lh_runs": 3,
+    "deploy_paths": "dist",
+    "skip": "",
+    "out": "results/bloodstro-static.json",
+    "env": "BLOODSTRO_STORE=/tmp/bs-bench-store"
+  },
+  "build": {
+    "cold": {
+      "mean_s": 13.098949452760001,
+      "median_s": 13.248911468260001,
+      "min_s": 12.19238702176,
+      "max_s": 14.289134910760001,
+      "stddev_s": 0.6605782219305069,
+      "runs": 10,
+      "times_s": [
+        14.289134910760001,
+        13.589845740760001,
+        13.45966059076,
+        13.39814928376,
+        12.715853219760001,
+        12.19238702176,
+        13.437443033760001,
+        13.099673652760002,
+        12.410913668760001,
+        12.396433404760002
+      ]
+    },
+    "cold_peak_rss_kb": 961216,
+    "warm_nochange": {
+      "mean_s": 0.8814963031000002,
+      "median_s": 0.8928512514000001,
+      "min_s": 0.8049343024000001,
+      "max_s": 0.9249779904000001,
+      "stddev_s": 0.03678962503221786,
+      "runs": 10,
+      "times_s": [
+        0.8837894044000001,
+        0.8591232954000001,
+        0.8489862554000001,
+        0.8049343024000001,
+        0.8656498924000001,
+        0.9249779904000001,
+        0.9080316164000001,
+        0.9019130984000001,
+        0.9104301444000001,
+        0.9071270314000001
+      ]
+    },
+    "rebuild_one_post_edit": {
+      "mean_s": 0.8716955163,
+      "median_s": 0.8722726321000001,
+      "min_s": 0.8333816681,
+      "max_s": 0.9351798291,
+      "stddev_s": 0.030469670376875292,
+      "runs": 10,
+      "times_s": [
+        0.8848839771,
+        0.8912731041,
+        0.9351798291,
+        0.8426595831,
+        0.8333816681,
+        0.8622368071000001,
+        0.8397660631,
+        0.8834436351,
+        0.8823084571,
+        0.8618220391
+      ]
+    }
+  },
+  "dev": {
+    "start_to_first_200_s": [
+      11.160189338028431,
+      11.94705957872793,
+      11.812398389913142
+    ],
+    "first_request_edit_url_s": [
+      0.0026658158749341965,
+      0.002649514004588127,
+      0.0046740029938519
+    ],
+    "second_request_edit_url_s": [
+      0.0031346939504146576,
+      0.0026886151172220707,
+      0.003073322121053934
+    ],
+    "edit_to_visible_s": [
+      0.002563340123742819,
+      0.003015311900526285,
+      0.002901927102357149
+    ],
+    "rss_idle_mb": [
+      6.18359375,
+      6.140625,
+      6.19140625
+    ]
+  },
+  "serve": {
+    "nginx": {
+      "server_cmd": "nginx -c /tmp/bench-2k2sdfue/nginx.conf",
+      "start_to_ready_s": 0.021325103007256985,
+      "routes": {
+        "/": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/about": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/blog": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/blog/page/2": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/blog/page/3": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/blog/why-static-first": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/blog/callouts-in-mdx": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/blog/mixing-components-and-data": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/tags/css": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/rss.xml": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/sitemap.xml": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/api/posts.json": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/search": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/404": {
+          "expected": "any",
+          "got": 200,
+          "ok": true
+        },
+        "/nope": {
+          "expected": "404",
+          "got": 404,
+          "ok": true
+        }
+      },
+      "routes_all_ok": true,
+      "ttfb_ms": {
+        "/": {
+          "median": 0.318,
+          "p95": 0.6449999999999999,
+          "min": 0.213,
+          "n": 200
+        },
+        "/blog/why-static-first": {
+          "median": 0.30200000000000005,
+          "p95": 0.5720000000000001,
+          "min": 0.19699999999999998,
+          "n": 200
+        }
+      },
+      "rss_mb_after_idle_start": 30.87890625,
+      "load": {
+        "/": {
+          "rps": 187716.52,
+          "transfer_per_s": "1.30GB",
+          "latency_ms": {
+            "50": 0.198,
+            "75": 0.593,
+            "90": 0.838,
+            "99": 1.7
+          },
+          "latency_avg_ms": 0.39213,
+          "latency_max_ms": 8.73,
+          "non2xx": 0,
+          "socket_errors": null,
+          "requests": 5633753,
+          "rss_peak_mb_during_load": 30.88671875,
+          "rss_mb_after_load": 30.88671875,
+          "conns": 64,
+          "duration_s": 30
+        },
+        "/blog/why-static-first": {
+          "rps": 199933.19,
+          "transfer_per_s": "1.39GB",
+          "latency_ms": {
+            "50": 0.288,
+            "75": 0.374,
+            "90": 0.474,
+            "99": 1.59
+          },
+          "latency_avg_ms": 0.33788,
+          "latency_max_ms": 9.16,
+          "non2xx": 0,
+          "socket_errors": null,
+          "requests": 6000990,
+          "rss_peak_mb_during_load": 30.88671875,
+          "rss_mb_after_load": 30.88671875,
+          "conns": 64,
+          "duration_s": 30
+        }
+      },
+      "weight": {
+        "pages": {
+          "/": {
+            "status": 200,
+            "load_ms": 1337,
+            "total": {
+              "raw": 34409,
+              "gzip": 15015,
+              "brotli": 13182,
+              "transfer": 27570,
+              "requests": 3
+            },
+            "inline_js_in_html": {
+              "raw": 159,
+              "gzip": 141,
+              "brotli": 131
+            },
+            "byType": {
+              "html": {
+                "raw": 7187,
+                "gzip": 2271,
+                "brotli": 1797,
+                "transfer": 2449,
+                "requests": 1
+              },
+              "js": {
+                "raw": 4234,
+                "gzip": 2031,
+                "brotli": 1814,
+                "transfer": 2133,
+                "requests": 1
+              },
+              "wasm": {
+                "raw": 22988,
+                "gzip": 10713,
+                "brotli": 9571,
+                "transfer": 22988,
+                "requests": 1
+              }
+            }
+          },
+          "/blog": {
+            "status": 200,
+            "load_ms": 1333,
+            "total": {
+              "raw": 34309,
+              "gzip": 15039,
+              "brotli": 13178,
+              "transfer": 27618,
+              "requests": 3
+            },
+            "inline_js_in_html": {
+              "raw": 159,
+              "gzip": 141,
+              "brotli": 131
+            },
+            "byType": {
+              "html": {
+                "raw": 7087,
+                "gzip": 2295,
+                "brotli": 1793,
+                "transfer": 2497,
+                "requests": 1
+              },
+              "js": {
+                "raw": 4234,
+                "gzip": 2031,
+                "brotli": 1814,
+                "transfer": 2133,
+                "requests": 1
+              },
+              "wasm": {
+                "raw": 22988,
+                "gzip": 10713,
+                "brotli": 9571,
+                "transfer": 22988,
+                "requests": 1
+              }
+            }
+          },
+          "/blog/why-static-first": {
+            "status": 200,
+            "load_ms": 1353,
+            "total": {
+              "raw": 34441,
+              "gzip": 15514,
+              "brotli": 13534,
+              "transfer": 28093,
+              "requests": 3
+            },
+            "inline_js_in_html": {
+              "raw": 159,
+              "gzip": 141,
+              "brotli": 131
+            },
+            "byType": {
+              "html": {
+                "raw": 7219,
+                "gzip": 2770,
+                "brotli": 2149,
+                "transfer": 2972,
+                "requests": 1
+              },
+              "js": {
+                "raw": 4234,
+                "gzip": 2031,
+                "brotli": 1814,
+                "transfer": 2133,
+                "requests": 1
+              },
+              "wasm": {
+                "raw": 22988,
+                "gzip": 10713,
+                "brotli": 9571,
+                "transfer": 22988,
+                "requests": 1
+              }
+            }
+          },
+          "/blog/callouts-in-mdx": {
+            "status": 200,
+            "load_ms": 1339,
+            "total": {
+              "raw": 34856,
+              "gzip": 15405,
+              "brotli": 13483,
+              "transfer": 28013,
+              "requests": 3
+            },
+            "inline_js_in_html": {
+              "raw": 159,
+              "gzip": 141,
+              "brotli": 131
+            },
+            "byType": {
+              "html": {
+                "raw": 7634,
+                "gzip": 2661,
+                "brotli": 2098,
+                "transfer": 2892,
+                "requests": 1
+              },
+              "js": {
+                "raw": 4234,
+                "gzip": 2031,
+                "brotli": 1814,
+                "transfer": 2133,
+                "requests": 1
+              },
+              "wasm": {
+                "raw": 22988,
+                "gzip": 10713,
+                "brotli": 9571,
+                "transfer": 22988,
+                "requests": 1
+              }
+            }
+          },
+          "/about": {
+            "status": 200,
+            "load_ms": 1331,
+            "total": {
+              "raw": 65661,
+              "gzip": 30392,
+              "brotli": 26510,
+              "transfer": 61030,
+              "requests": 4
+            },
+            "inline_js_in_html": {
+              "raw": 200,
+              "gzip": 163,
+              "brotli": 148
+            },
+            "byType": {
+              "html": {
+                "raw": 4416,
+                "gzip": 1790,
+                "brotli": 1369,
+                "transfer": 1886,
+                "requests": 1
+              },
+              "js": {
+                "raw": 4234,
+                "gzip": 2031,
+                "brotli": 1814,
+                "transfer": 2133,
+                "requests": 1
+              },
+              "wasm": {
+                "raw": 57011,
+                "gzip": 26571,
+                "brotli": 23327,
+                "transfer": 57011,
+                "requests": 2
+              }
+            }
+          },
+          "/search": {
+            "status": 200,
+            "load_ms": 1394,
+            "total": {
+              "raw": 99091,
+              "gzip": 39710,
+              "brotli": 34323,
+              "transfer": 92771,
+              "requests": 5
+            },
+            "inline_js_in_html": {
+              "raw": 198,
+              "gzip": 160,
+              "brotli": 148
+            },
+            "byType": {
+              "html": {
+                "raw": 4157,
+                "gzip": 1665,
+                "brotli": 1263,
+                "transfer": 1761,
+                "requests": 1
+              },
+              "js": {
+                "raw": 4234,
+                "gzip": 2031,
+                "brotli": 1814,
+                "transfer": 2133,
+                "requests": 1
+              },
+              "wasm": {
+                "raw": 87442,
+                "gzip": 34664,
+                "brotli": 30212,
+                "transfer": 87442,
+                "requests": 2
+              },
+              "other": {
+                "raw": 3258,
+                "gzip": 1350,
+                "brotli": 1034,
+                "transfer": 1435,
+                "requests": 1
+              }
+            }
+          }
+        },
+        "island_checks": {
+          "search": true,
+          "counter": true,
+          "theme": true
+        }
+      },
+      "lighthouse": {
+        "lighthouse_version": "13.9.1",
+        "preset": "mobile (default, simulated throttling)",
+        "pages": {
+          "/": {
+            "runs": 3,
+            "score": 100,
+            "fcp": 609.6093,
+            "lcp": 609.6093,
+            "tbt": 0,
+            "cls": 0,
+            "si": 609.6093,
+            "tti": 609.6093000000001,
+            "bytes": 29053,
+            "requests": 4
+          },
+          "/blog/why-static-first": {
+            "runs": 3,
+            "score": 100,
+            "fcp": 607.28395,
+            "lcp": 607.28395,
+            "tbt": 0,
+            "cls": 0,
+            "si": 607.28395,
+            "tti": 607.28395,
+            "bytes": 29576,
+            "requests": 4
+          }
+        }
+      }
+    },
+    "own": {
+      "server_cmd": "/tmp/bs-bench-bin preview --port 8082",
+      "start_to_ready_s": 0.021394320763647556,
+      "routes": {
+        "/": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/about": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/blog": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/blog/page/2": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/blog/page/3": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/blog/why-static-first": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/blog/callouts-in-mdx": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/blog/mixing-components-and-data": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/tags/css": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/rss.xml": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/sitemap.xml": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/api/posts.json": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/search": {
+          "expected": "200",
+          "got": 200,
+          "ok": true
+        },
+        "/404": {
+          "expected": "any",
+          "got": 200,
+          "ok": true
+        },
+        "/nope": {
+          "expected": "404",
+          "got": 404,
+          "ok": true
+        }
+      },
+      "routes_all_ok": true,
+      "ttfb_ms": {
+        "/": {
+          "median": 0.311,
+          "p95": 0.527,
+          "min": 0.184,
+          "n": 200
+        },
+        "/blog/why-static-first": {
+          "median": 0.287,
+          "p95": 0.536,
+          "min": 0.184,
+          "n": 200
+        }
+      },
+      "rss_mb_after_idle_start": 11.09375,
+      "load": {
+        "/": {
+          "rps": 64840.94,
+          "transfer_per_s": "460.38MB",
+          "latency_ms": {
+            "50": 0.98,
+            "75": 1.13,
+            "90": 1.22,
+            "99": 1.7
+          },
+          "latency_avg_ms": 0.97,
+          "latency_max_ms": 11.25,
+          "non2xx": 0,
+          "socket_errors": null,
+          "requests": 1945775,
+          "rss_peak_mb_during_load": 11.796875,
+          "rss_mb_after_load": 11.796875,
+          "conns": 64,
+          "duration_s": 30
+        },
+        "/blog/why-static-first": {
+          "rps": 58495.33,
+          "transfer_per_s": "417.11MB",
+          "latency_ms": {
+            "50": 1.07,
+            "75": 1.23,
+            "90": 1.33,
+            "99": 1.65
+          },
+          "latency_avg_ms": 1.07,
+          "latency_max_ms": 12.88,
+          "non2xx": 0,
+          "socket_errors": null,
+          "requests": 1755776,
+          "rss_peak_mb_during_load": 12.1796875,
+          "rss_mb_after_load": 12.1796875,
+          "conns": 64,
+          "duration_s": 30
+        }
+      },
+      "weight": {
+        "pages": {
+          "/": {
+            "status": 200,
+            "load_ms": 1355,
+            "total": {
+              "raw": 34409,
+              "gzip": 15015,
+              "brotli": 13182,
+              "transfer": 13182,
+              "requests": 3
+            },
+            "inline_js_in_html": {
+              "raw": 159,
+              "gzip": 141,
+              "brotli": 131
+            },
+            "byType": {
+              "html": {
+                "raw": 7187,
+                "gzip": 2271,
+                "brotli": 1797,
+                "transfer": 1797,
+                "requests": 1
+              },
+              "js": {
+                "raw": 4234,
+                "gzip": 2031,
+                "brotli": 1814,
+                "transfer": 1814,
+                "requests": 1
+              },
+              "wasm": {
+                "raw": 22988,
+                "gzip": 10713,
+                "brotli": 9571,
+                "transfer": 9571,
+                "requests": 1
+              }
+            }
+          },
+          "/blog": {
+            "status": 200,
+            "load_ms": 1345,
+            "total": {
+              "raw": 34309,
+              "gzip": 15039,
+              "brotli": 13178,
+              "transfer": 13178,
+              "requests": 3
+            },
+            "inline_js_in_html": {
+              "raw": 159,
+              "gzip": 141,
+              "brotli": 131
+            },
+            "byType": {
+              "html": {
+                "raw": 7087,
+                "gzip": 2295,
+                "brotli": 1793,
+                "transfer": 1793,
+                "requests": 1
+              },
+              "js": {
+                "raw": 4234,
+                "gzip": 2031,
+                "brotli": 1814,
+                "transfer": 1814,
+                "requests": 1
+              },
+              "wasm": {
+                "raw": 22988,
+                "gzip": 10713,
+                "brotli": 9571,
+                "transfer": 9571,
+                "requests": 1
+              }
+            }
+          },
+          "/blog/why-static-first": {
+            "status": 200,
+            "load_ms": 1347,
+            "total": {
+              "raw": 34441,
+              "gzip": 15514,
+              "brotli": 13534,
+              "transfer": 13534,
+              "requests": 3
+            },
+            "inline_js_in_html": {
+              "raw": 159,
+              "gzip": 141,
+              "brotli": 131
+            },
+            "byType": {
+              "html": {
+                "raw": 7219,
+                "gzip": 2770,
+                "brotli": 2149,
+                "transfer": 2149,
+                "requests": 1
+              },
+              "js": {
+                "raw": 4234,
+                "gzip": 2031,
+                "brotli": 1814,
+                "transfer": 1814,
+                "requests": 1
+              },
+              "wasm": {
+                "raw": 22988,
+                "gzip": 10713,
+                "brotli": 9571,
+                "transfer": 9571,
+                "requests": 1
+              }
+            }
+          },
+          "/blog/callouts-in-mdx": {
+            "status": 200,
+            "load_ms": 1348,
+            "total": {
+              "raw": 34856,
+              "gzip": 15405,
+              "brotli": 13483,
+              "transfer": 13483,
+              "requests": 3
+            },
+            "inline_js_in_html": {
+              "raw": 159,
+              "gzip": 141,
+              "brotli": 131
+            },
+            "byType": {
+              "html": {
+                "raw": 7634,
+                "gzip": 2661,
+                "brotli": 2098,
+                "transfer": 2098,
+                "requests": 1
+              },
+              "js": {
+                "raw": 4234,
+                "gzip": 2031,
+                "brotli": 1814,
+                "transfer": 1814,
+                "requests": 1
+              },
+              "wasm": {
+                "raw": 22988,
+                "gzip": 10713,
+                "brotli": 9571,
+                "transfer": 9571,
+                "requests": 1
+              }
+            }
+          },
+          "/about": {
+            "status": 200,
+            "load_ms": 1340,
+            "total": {
+              "raw": 65661,
+              "gzip": 30392,
+              "brotli": 26510,
+              "transfer": 26511,
+              "requests": 4
+            },
+            "inline_js_in_html": {
+              "raw": 200,
+              "gzip": 163,
+              "brotli": 148
+            },
+            "byType": {
+              "html": {
+                "raw": 4416,
+                "gzip": 1790,
+                "brotli": 1369,
+                "transfer": 1370,
+                "requests": 1
+              },
+              "js": {
+                "raw": 4234,
+                "gzip": 2031,
+                "brotli": 1814,
+                "transfer": 1814,
+                "requests": 1
+              },
+              "wasm": {
+                "raw": 57011,
+                "gzip": 26571,
+                "brotli": 23327,
+                "transfer": 23327,
+                "requests": 2
+              }
+            }
+          },
+          "/search": {
+            "status": 200,
+            "load_ms": 1347,
+            "total": {
+              "raw": 99091,
+              "gzip": 39710,
+              "brotli": 34323,
+              "transfer": 34323,
+              "requests": 5
+            },
+            "inline_js_in_html": {
+              "raw": 198,
+              "gzip": 160,
+              "brotli": 148
+            },
+            "byType": {
+              "html": {
+                "raw": 4157,
+                "gzip": 1665,
+                "brotli": 1263,
+                "transfer": 1264,
+                "requests": 1
+              },
+              "js": {
+                "raw": 4234,
+                "gzip": 2031,
+                "brotli": 1814,
+                "transfer": 1814,
+                "requests": 1
+              },
+              "wasm": {
+                "raw": 87442,
+                "gzip": 34664,
+                "brotli": 30212,
+                "transfer": 30211,
+                "requests": 2
+              },
+              "other": {
+                "raw": 3258,
+                "gzip": 1350,
+                "brotli": 1034,
+                "transfer": 1034,
+                "requests": 1
+              }
+            }
+          }
+        },
+        "island_checks": {
+          "search": true,
+          "counter": true,
+          "theme": true
+        }
+      },
+      "lighthouse": {
+        "lighthouse_version": "13.9.1",
+        "preset": "mobile (default, simulated throttling)",
+        "pages": {
+          "/": {
+            "runs": 3,
+            "score": 100,
+            "fcp": 608.16725,
+            "lcp": 608.16725,
+            "tbt": 0,
+            "cls": 0,
+            "si": 608.16725,
+            "tti": 608.16725,
+            "bytes": 14692,
+            "requests": 4
+          },
+          "/blog/why-static-first": {
+            "runs": 3,
+            "score": 100,
+            "fcp": 607.82865,
+            "lcp": 607.82865,
+            "tbt": 0,
+            "cls": 0,
+            "si": 607.82865,
+            "tti": 607.82865,
+            "bytes": 15044,
+            "requests": 4
+          }
+        }
+      }
+    }
+  },
+  "size": {
+    "dist_bytes": 564629,
+    "dist_files": 115,
+    "deploy_bytes": 564629,
+    "deploy_files": 115,
+    "deploy_paths": {
+      "dist": 564629
+    }
+  },
+  "commands": [
+    "hyperfine --runs 10 --warmup 0 --export-json /tmp/bench-2k2sdfue/cold.json --shell bash --style=basic --prepare rm -rf dist .bloodstro .ssr /tmp/bs-bench-store scripts/build.sh static",
+    "rm -rf dist .bloodstro .ssr /tmp/bs-bench-store",
+    "/usr/bin/time -f \"%M %e\" scripts/build.sh static",
+    "scripts/build.sh static",
+    "hyperfine --runs 10 --warmup 1 --export-json /tmp/bench-2k2sdfue/warm.json --shell bash --style=basic scripts/build.sh static",
+    "hyperfine --runs 10 --warmup 1 --export-json /tmp/bench-2k2sdfue/edit.json --shell bash --style=basic --prepare printf \"\\nedit-%s\\n\" $RANDOM >> src/content/blog/why-static-first.md scripts/build.sh static",
+    "scripts/build.sh static",
+    "rm -rf dist .bloodstro .ssr /tmp/bs-bench-store",
+    "/tmp/bs-bench-bin dev --port 4403",
+    "rm -rf dist .bloodstro .ssr /tmp/bs-bench-store",
+    "/tmp/bs-bench-bin dev --port 4403",
+    "rm -rf dist .bloodstro .ssr /tmp/bs-bench-store",
+    "/tmp/bs-bench-bin dev --port 4403",
+    "rm -rf dist .bloodstro .ssr /tmp/bs-bench-store",
+    "scripts/build.sh static",
+    "nginx -c /tmp/bench-2k2sdfue/nginx.conf",
+    "wrk -t4 -c64 -d30s --latency http://127.0.0.1:8082/",
+    "wrk -t4 -c64 -d30s --latency http://127.0.0.1:8082/blog/why-static-first",
+    "node weight.mjs http://127.0.0.1:8082 /,/blog,/blog/why-static-first,/blog/callouts-in-mdx,/about,/search",
+    "node lh.mjs http://127.0.0.1:8082 /,/blog/why-static-first 3",
+    "/tmp/bs-bench-bin preview --port 8082",
+    "wrk -t4 -c64 -d30s --latency http://127.0.0.1:8082/",
+    "wrk -t4 -c64 -d30s --latency http://127.0.0.1:8082/blog/why-static-first",
+    "node weight.mjs http://127.0.0.1:8082 /,/blog,/blog/why-static-first,/blog/callouts-in-mdx,/about,/search",
+    "node lh.mjs http://127.0.0.1:8082 /,/blog/why-static-first 3"
+  ]
+}
