@@ -42,6 +42,7 @@ page("Cookies and CSP", "/cookies", "cookies, hashed Content-Security-Policy", "
 page("Server island", "/island", "server:defer with a fallback", "demo_island", ["island"], server_only=True)
 page("Session", "/session", "server-side session", "demo_session", ["session"], server_only=True)
 page("Live collection", "/live", "loader per request, errors as values", "demo_live", ["live"], server_only=True)
+page("Middleware", "/middleware", "timer, request id and auth gate chained with sequence", "demo_middleware", ["middleware"], server_only=True)
 page("Actions", "/contact", "form action: validation, progressive enhancement", "demo_actions", ["contact"], server_only=True)
 page("Route cache", "/cache", "maxAge, swr, X-Astro-Cache", "demo_cache", ["cache"], server_only=True)
 page("Server build from any cwd", "/", "server output serves the same pages from another directory", "demo_cwd", [], twin=False,

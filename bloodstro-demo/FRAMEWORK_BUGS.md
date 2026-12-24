@@ -144,3 +144,10 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   `ActionError.input(field, message)` holds one field, so even a handler could not return all three.
 - Ask: a way to give an action per-field rules that run on the decoded fields next to the type errors (Zod's object
   semantics), or at least `ActionError.inputs(Vec<(field, message)>)`. Proof: `demo_actions.py` "every field bad" (10/11). rt-agent.
+
+## 25. Middleware steps passed to `sequenceN` cannot use effects (no clock in a timing step)
+- `sequence3(mut ctx, next, a, b, c)` takes plain `fn` values; a step declared `needs { std.sys.Clock }` is refused
+  ("cannot pass named fn ... declares needs"), and a closure wrapper is refused too (fn callbacks capture no services).
+  Astro's middleware steps are ordinary async functions (`performance.now()` in a timing step works).
+- Demo: the timer wraps `sequence2(request_id, auth_gate)` inside `on_request` (which may use the clock); the twin uses
+  `sequence(timing, requestId, authGate)` so the order is the same. Requested from rt-agent.

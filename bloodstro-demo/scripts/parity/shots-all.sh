@@ -21,6 +21,6 @@ import sys; sys.path.insert(0,'/home/ubuntu/dev/bloodstro/conformance'); sys.pat
 import _demo, time; _demo.StaticServer('$W/astro-directives/dist', $((B+4))); time.sleep(600)" >/dev/null 2>&1) & pids+=($!)
 sleep 2
 $PY $T http://127.0.0.1:$((B+0)) http://127.0.0.1:$((B+4)) directives=/directives
-$PY $T http://127.0.0.1:$((B+2)) http://127.0.0.1:$((B+3)) cookies=/cookies contact=/contact island=/island session=/session live=/live cache=/cache
+$PY $T http://127.0.0.1:$((B+2)) http://127.0.0.1:$((B+3)) cookies=/cookies contact=/contact middleware=/middleware island=/island session=/session live=/live cache=/cache
 for pid in $(ss -ltnp | grep -E ":($B|$((B+1))|$((B+2))|$((B+3))|$((B+4)))\b" | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u) "${pids[@]}"; do kill $pid 2>/dev/null; done
 sleep 1; ss -ltn | grep -cE ":($B|$((B+1))|$((B+2))|$((B+3))|$((B+4)))\b"

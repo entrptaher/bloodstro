@@ -544,8 +544,45 @@ def make_views(pages, entries, manifest):
                           bs_pct=max(1, round(100 * r["bs"]["total"]["br"] / top)), astro_pct=max(1, round(100 * r["astro"]["total"]["br"] / top))))
     skipped = [dict(route=r["route"], title=r["title"], why="server build only" if r["server_only"] else ("no Astro twin" if not r["twin"] else "not in the static build"))
                for r in W["pages"] if not (r["bs"]["present"] and r["astro"]["present"])]
+    # summary chart at the top of /compare/weight: script (brotli) and requests per page, bars scaled to the largest value
+    stop = max([max(r["bs_script"]["br"], r["astro_script"]["br"]) for r in wrows] or [1]) or 1
+    rtop = max([max(r["bs"]["requests"], r["astro"]["requests"]) for r in wrows] or [1]) or 1
+    for r in wrows:
+        r.update(bs_script_pct=max(1, round(100 * r["bs_script"]["br"] / stop)), astro_script_pct=max(1, round(100 * r["astro_script"]["br"] / stop)),
+                 bs_req_pct=max(1, round(100 * r["bs"]["requests"] / rtop)), astro_req_pct=max(1, round(100 * r["astro"]["requests"] / rtop)))
     weight = dict(method=W["method"], rows=wrows, skipped=skipped, summary=W["summary"], more=W["bs_more_script"], less=W["bs_less_script"])
     return dict(index=index, tree=tree, weight=weight)
+
+
+# ---------------------------------------------------------------- history (one point per measurement that changed something)
+def history_point(W, commit, date):
+    def side(k):
+        s = W["summary"][k]
+        return dict(script_median_br=s["script_median"]["br"], script_total_br=s["script_total"]["br"], total_median_br=s["median"]["br"],
+                    wasm_total_br=s["wasm_total"]["br"], requests_median=s["requests_median"], requests_total=s["requests_total"], pages=s["pages"])
+    return dict(date=date, commit=commit, bs=side("bs"), astro=side("astro"))
+
+
+def history_view(points):
+    """points plus the SVG line chart of the median page's script (brotli) for both builds; coordinates in a 600x160 box."""
+    W_, H_, L, R, T, B = 600, 160, 44, 12, 10, 24
+    n = len(points)
+    top = max([max(p["bs"]["script_median_br"], p["astro"]["script_median_br"]) for p in points] or [1]) or 1
+    top = ((top + 1999) // 2000) * 2000  # round up to 2 KB
+    def xy(i, v):
+        x = L + (0 if n < 2 else round((W_ - L - R) * i / (n - 1)))
+        y = T + round((H_ - T - B) * (1 - v / top))
+        return x, y
+    def line(k):
+        return " ".join("%d,%d" % xy(i, p[k]["script_median_br"]) for i, p in enumerate(points))
+    ticks = [dict(y=xy(0, v)[1], label="%d KB" % (v // 1000)) for v in range(0, top + 1, top // 4 if top >= 4 else 1)]
+    dots = [dict(x=xy(i, 0)[0], bs_y=xy(i, p["bs"]["script_median_br"])[1], astro_y=xy(i, p["astro"]["script_median_br"])[1], label=p["date"][5:16].replace("T", " "))
+            for i, p in enumerate(points)]
+    return dict(points=points, width=W_, height=H_, bs_line=line("bs"), astro_line=line("astro"), ticks=ticks, dots=dots, top_kb=top // 1000)
+
+
+def same_measure(a, b):
+    return a["bs"] == b["bs"] and a["astro"] == b["astro"]
 
 
 # ---------------------------------------------------------------- main
@@ -557,6 +594,8 @@ def main():
     ap.add_argument("--astro-dist")
     ap.add_argument("--no-weights", action="store_true")
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--commit", default="", help="commit of the measured tree (history point)")
+    ap.add_argument("--date", default="", help="commit date of the measured tree (history point)")
     ap.add_argument("--out", action="append", help="output dirs (default: <bs>/src/data/compare and <astro>/src/data/compare)")
     a = ap.parse_args()
     bs, ast = Path(a.bs).resolve(), Path(a.astro).resolve()
@@ -683,6 +722,13 @@ def main():
                               pairs=[full(x) for x in proj], uses_shared=[], weight=dict(bs=empty_w, astro=empty_w), project=True)
 
     views = make_views(pages, entries, manifest)
+    hp = outs[0] / "history.json"
+    hist = json.loads(hp.read_text())["points"] if hp.exists() else []
+    if not a.no_weights and weights and weights["summary"]["bs"]["pages"]:
+        pt = history_point(weights, a.commit, a.date)
+        if not hist or not same_measure(hist[-1], pt):
+            hist.append(pt)
+    views["history"] = history_view(hist)
     for o in outs:
         o.mkdir(parents=True, exist_ok=True)
         for name, v in views.items():

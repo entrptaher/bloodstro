@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # usage: scripts/compare/build.sh [WS]
-# Regenerates src/data/compare/** of both twins from real builds:
-#   1. snapshot the source files (weights kept from the last run),
-#   2. build the demo and the Astro twin (static) in WS (default ~/.cache/bs-compare),
-#   3. measure both dists and write the snapshot again with the new weights.
-# The weights of the showcase pages do not depend on the compare data, so one build pass gives a consistent result;
-# rebuild afterwards (or let the next demo build pick it up) to render the new numbers into /compare.
-# Heavy steps run through _work/bin/bsrun. Env passed to both builds is the default one (no PUBLIC_EDITION override).
+# Regenerates src/data/compare/** of both twins from real builds of the COMMITTED tree (git archive HEAD), so other agents'
+# in-progress edits never end up in the snapshot:
+#   1. export HEAD of bloodstro-demo and astro-compare into WS (default ~/.cache/bs-compare), synced into WS/demo and WS/astro;
+#      compare-agent's own files (src/pages/compare, scripts/compare) are overlaid from the working tree so they build before commit,
+#   2. snapshot the sources (weights kept), build both twins (static),
+#   3. measure both dists, write the snapshot again with the new weights and a history point (HEAD commit + date) when they changed.
+# Output goes to the repo's src/data/compare (both twins) and to the workspace copies.
+# The weights of the showcase pages do not depend on the compare data, so one build pass gives a consistent result.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 DEMO=$(cd "$HERE/../.." && pwd)
@@ -17,10 +18,22 @@ export PATH="$HOME/.blood/bin:$PATH"
 command -v esbuild >/dev/null || export ESBUILD=${ESBUILD:-$(ls "$HOME"/.npm/_npx/*/node_modules/esbuild/bin/esbuild 2>/dev/null | head -1)}
 unset PUBLIC_EDITION
 mkdir -p "$WS/demo" "$WS/astro"
-python3 "$HERE/snapshot.py" --no-weights
-rsync -a --delete --exclude dist --exclude .bloodstro --exclude .ssr --exclude ondemand "$DEMO/" "$WS/demo/"
-rsync -a --delete --exclude 'dist*' --exclude node_modules --exclude .astro "$DEV/astro-compare/" "$WS/astro/"
+rm -rf "$WS/export.tmp" && mkdir -p "$WS/export.tmp"
+git -C "$DEV" archive HEAD bloodstro-demo astro-compare | tar -x -C "$WS/export.tmp"
+COMMIT=$(git -C "$DEV" rev-parse --short=7 HEAD)
+DATE=$(git -C "$DEV" show -s --format=%cI HEAD)
+for d in src/pages/compare scripts/compare; do
+  [ -d "$DEMO/$d" ] && rsync -a --delete "$DEMO/$d/" "$WS/export.tmp/bloodstro-demo/$d/"
+done
+rsync -a --delete "$DEV/astro-compare/src/pages/compare/" "$WS/export.tmp/astro-compare/src/pages/compare/"
+rsync -a -c --delete --exclude dist --exclude .bloodstro --exclude .ssr "$WS/export.tmp/bloodstro-demo/" "$WS/demo/"
+rsync -a -c --delete --exclude 'dist*' --exclude node_modules --exclude .astro "$WS/export.tmp/astro-compare/" "$WS/astro/"
+rm -rf "$WS/export.tmp"
 ln -sfn "$DEV/astro-compare/node_modules" "$WS/astro/node_modules"
+OUTS=(--out "$DEMO/src/data/compare" --out "$DEV/astro-compare/src/data/compare" --out "$WS/demo/src/data/compare" --out "$WS/astro/src/data/compare")
+python3 "$HERE/snapshot.py" --bs "$WS/demo" --astro "$WS/astro" --no-weights "${OUTS[@]}"
 (cd "$WS/demo" && "$DEV/_work/bin/bsrun" "$BS" build >"$WS/demo-build.log" 2>&1) || { tail -30 "$WS/demo-build.log"; exit 1; }
 (cd "$WS/astro" && nice -n 10 node_modules/.bin/astro build >"$WS/astro-build.log" 2>&1) || { tail -30 "$WS/astro-build.log"; exit 1; }
-python3 "$HERE/snapshot.py" --bs-dist "$WS/demo/dist" --astro-dist "$WS/astro/dist-static"
+python3 "$HERE/snapshot.py" --bs "$WS/demo" --astro "$WS/astro" --bs-dist "$WS/demo/dist" --astro-dist "$WS/astro/dist-static" \
+  --commit "$COMMIT" --date "$DATE" "${OUTS[@]}"
+echo "measured HEAD $COMMIT ($DATE)"
