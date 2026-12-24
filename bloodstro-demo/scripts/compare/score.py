@@ -228,9 +228,10 @@ def build(data):
         worse = all(r["bs"]["requests"] >= r["astro"]["requests"] for r in rows_w)
         put(8, "%g / %d" % tuple(ra), "%g / %d" % tuple(rb), "bloodstro" if every else ("astro" if worse else "split"), wd, wc, src, "median page / all pages")
         ca, cb = med(lambda r: r["astro"]["css"]["br"]), med(lambda r: r["bs"]["css"]["br"])
-        put(9, kb(ca), kb(cb), pick(ca, cb, "lower"), wd, wc, src, "median page, brotli")
+        exact = lambda v: "%s (%s B)" % (kb(v), "{:,.0f}".format(v))
+        put(9, exact(ca), exact(cb), pick(ca, cb, "lower"), wd, wc, src, "median page, brotli")
         ha, hb = med(lambda r: r["astro"]["html"]["br"]), med(lambda r: r["bs"]["html"]["br"])
-        put(10, kb(ha), kb(hb), pick(ha, hb, "lower"), wd, wc, src, "median page, brotli")
+        put(10, exact(ha), exact(hb), pick(ha, hb, "lower"), wd, wc, src, "median page, brotli")
     else:
         for n in (7, 8, 9, 10):
             put(n, "not measured", "not measured", "none", "", "", "")
