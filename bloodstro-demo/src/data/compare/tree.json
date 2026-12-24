@@ -17,7 +17,7 @@
     "name": "src/",
     "kind": "dir",
     "code_files": 65,
-    "code_loc": 2187,
+    "code_loc": 2193,
     "content_files": 35,
     "content_loc": 1323,
     "asset_files": 4,
@@ -1018,7 +1018,7 @@
     "name": "styles/",
     "kind": "dir",
     "code_files": 1,
-    "code_loc": 483,
+    "code_loc": 489,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -1029,7 +1029,7 @@
     "name": "global.css",
     "kind": "file",
     "code_files": 1,
-    "code_loc": 483,
+    "code_loc": 489,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -1050,23 +1050,23 @@
     "depth": 0,
     "name": "ondemand/",
     "kind": "dir",
-    "code_files": 7,
-    "code_loc": 137,
+    "code_files": 9,
+    "code_loc": 221,
     "content_files": 1,
     "content_loc": 3,
     "asset_files": 0,
-    "files": 8
+    "files": 10
    },
    {
     "depth": 1,
     "name": "pages/",
     "kind": "dir",
-    "code_files": 7,
-    "code_loc": 137,
+    "code_files": 8,
+    "code_loc": 183,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
-    "files": 7
+    "files": 8
    },
    {
     "depth": 2,
@@ -1125,6 +1125,17 @@
    },
    {
     "depth": 2,
+    "name": "contact.bstro",
+    "kind": "file",
+    "code_files": 1,
+    "code_loc": 46,
+    "content_files": 0,
+    "content_loc": 0,
+    "asset_files": 0,
+    "files": 1
+   },
+   {
+    "depth": 2,
     "name": "cookies.bstro",
     "kind": "file",
     "code_files": 1,
@@ -1162,6 +1173,28 @@
     "kind": "file",
     "code_files": 1,
     "code_loc": 15,
+    "content_files": 0,
+    "content_loc": 0,
+    "asset_files": 0,
+    "files": 1
+   },
+   {
+    "depth": 1,
+    "name": "src/",
+    "kind": "dir",
+    "code_files": 1,
+    "code_loc": 38,
+    "content_files": 0,
+    "content_loc": 0,
+    "asset_files": 0,
+    "files": 1
+   },
+   {
+    "depth": 2,
+    "name": "actions.blood",
+    "kind": "file",
+    "code_files": 1,
+    "code_loc": 38,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -1279,12 +1312,12 @@
    }
   ],
   "total": {
-   "code_files": 73,
-   "code_loc": 2351,
+   "code_files": 75,
+   "code_loc": 2441,
    "content_files": 36,
    "content_loc": 1326,
    "asset_files": 14,
-   "files": 123
+   "files": 125
   }
  },
  "astro": {
@@ -1294,7 +1327,7 @@
     "name": "astro.config.mjs",
     "kind": "file",
     "code_files": 1,
-    "code_loc": 74,
+    "code_loc": 75,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -1326,34 +1359,12 @@
     "depth": 0,
     "name": "src/",
     "kind": "dir",
-    "code_files": 61,
-    "code_loc": 1544,
+    "code_files": 62,
+    "code_loc": 1596,
     "content_files": 27,
     "content_loc": 1135,
     "asset_files": 4,
-    "files": 92
-   },
-   {
-    "depth": 1,
-    "name": "actions/",
-    "kind": "dir",
-    "code_files": 1,
-    "code_loc": 16,
-    "content_files": 0,
-    "content_loc": 0,
-    "asset_files": 0,
-    "files": 1
-   },
-   {
-    "depth": 2,
-    "name": "index.ts",
-    "kind": "file",
-    "code_files": 1,
-    "code_loc": 16,
-    "content_files": 0,
-    "content_loc": 0,
-    "asset_files": 0,
-    "files": 1
+    "files": 93
    },
    {
     "depth": 1,
@@ -1623,12 +1634,34 @@
     "depth": 1,
     "name": "ondemand/",
     "kind": "dir",
-    "code_files": 7,
-    "code_loc": 111,
+    "code_files": 9,
+    "code_loc": 173,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
-    "files": 7
+    "files": 9
+   },
+   {
+    "depth": 2,
+    "name": "actions/",
+    "kind": "dir",
+    "code_files": 1,
+    "code_loc": 17,
+    "content_files": 0,
+    "content_loc": 0,
+    "asset_files": 0,
+    "files": 1
+   },
+   {
+    "depth": 3,
+    "name": "index.ts",
+    "kind": "file",
+    "code_files": 1,
+    "code_loc": 17,
+    "content_files": 0,
+    "content_loc": 0,
+    "asset_files": 0,
+    "files": 1
    },
    {
     "depth": 2,
@@ -1636,6 +1669,17 @@
     "kind": "file",
     "code_files": 1,
     "code_loc": 26,
+    "content_files": 0,
+    "content_loc": 0,
+    "asset_files": 0,
+    "files": 1
+   },
+   {
+    "depth": 2,
+    "name": "contact.astro",
+    "kind": "file",
+    "code_files": 1,
+    "code_loc": 45,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -2229,7 +2273,7 @@
     "name": "styles/",
     "kind": "dir",
     "code_files": 1,
-    "code_loc": 483,
+    "code_loc": 489,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -2240,7 +2284,7 @@
     "name": "global.css",
     "kind": "file",
     "code_files": 1,
-    "code_loc": 483,
+    "code_loc": 489,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -2380,12 +2424,12 @@
    }
   ],
   "total": {
-   "code_files": 62,
-   "code_loc": 1618,
+   "code_files": 63,
+   "code_loc": 1671,
    "content_files": 29,
    "content_loc": 1161,
    "asset_files": 14,
-   "files": 105
+   "files": 106
   }
  }
 }

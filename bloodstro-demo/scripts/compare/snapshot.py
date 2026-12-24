@@ -684,6 +684,7 @@ def main():
 
     views = make_views(pages, entries, manifest)
     for o in outs:
+        o.mkdir(parents=True, exist_ok=True)
         for name, v in views.items():
             (o / f"{name}.json").write_text(json.dumps(v, indent=1) + "\n", encoding="utf-8")
         shutil.rmtree(o / "pages", ignore_errors=True)

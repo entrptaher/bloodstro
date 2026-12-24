@@ -12,7 +12,6 @@ from demo_cookies import SsrDemo, SsrTwin
 HERE = os.path.dirname(os.path.abspath(__file__))
 PY = os.path.join(HERE, "..", "..", "islands", ".venv", "bin", "python")
 DOC = "docs.astro.build/en/guides/actions/#accepting-form-data + #handle-form-action-errors"
-F = {"Content-Type": "application/x-www-form-urlencoded", "Origin": "http://127.0.0.1"}
 CASES = [
     ("valid input", "name=Ada&email=ada%40example.com&message=Hello+from+the+demo"),
     ("short name", "name=A&email=ada%40example.com&message=Hello+from+the+demo"),
@@ -31,9 +30,15 @@ def fields(r):
 
 
 def page_view(h):
-    errs = re.findall(r'<p class="ferr" data-for="(\w+)">([^<]*)</p>', h)
-    done = re.search(r'<p class="contact-done"[^>]*>([^<]*)</p>', h)
-    return errs, done.group(1).strip() if done else None
+    """(field errors, thanks text) whatever the attribute order of the <p> elements."""
+    errs, done = [], None
+    for attrs, text in re.findall(r"<p\b([^>]*)>([^<]*)</p>", h):
+        a = dict(re.findall(r'([\w-]+)="([^"]*)"', attrs))
+        if a.get("class") == "ferr":
+            errs.append((a.get("data-for"), text))
+        elif a.get("class") == "contact-done":
+            done = text.strip()
+    return errs, done
 
 
 def suites():
@@ -49,18 +54,20 @@ def suites():
         return run
 
     def tw_post(path, body):
+        # what a browser sends for a same-origin form post (both servers name their own origin http://localhost:<port>)
         cmd = ["curl", "-s", "-i", "--max-time", "10", "-X", "POST", "-H", "Content-Type: application/x-www-form-urlencoded",
-               "-H", "Origin: http://127.0.0.1:%d" % tw.port, "--data-binary", body, "http://127.0.0.1:%d%s" % (tw.port, path)]
+               "-H", "Origin: http://localhost:%d" % tw.port, "-H", "Sec-Fetch-Site: same-origin", "--data-binary", body, "http://127.0.0.1:%d%s" % (tw.port, path)]
         return parse_response(subprocess.run(cmd, capture_output=True).stdout)
 
     def bs_post(site, path, body):
-        return site.req(path, method="POST", headers={"Content-Type": "application/x-www-form-urlencoded", "Origin": site.url}, data=body)
+        return site.req(path, method="POST", headers={"Content-Type": "application/x-www-form-urlencoded", "Origin": "http://localhost:%d" % site.port,
+                                                     "Sec-Fetch-Site": "same-origin"}, data=body)
 
     for name, body in CASES + [ALL_BAD]:
         def rpc(site, body=body):
             a, b = bs_post(site, "/_actions/contact", body), tw_post("/_actions/contact", body)
             fa, fb = fields(a), fields(b)
-            return a.status == b.status and fa == fb, "ours %d %r | astro %d %r" % (a.status, fa, b.status, fb)
+            return a.status == b.status and a.status in (200, 400) and fa == fb, "ours %d %r | astro %d %r" % (a.status, fa, b.status, fb)
         su.t("RPC /_actions/contact, %s: same status and field errors" % name, DOC, "equal", need(rpc),
              suspect="FRAMEWORK_BUGS #24: ActionError.input carries one field" if body == ALL_BAD[1] else None)
 
@@ -68,7 +75,7 @@ def suites():
         def form(site, body=body):
             a, b = bs_post(site, "/contact?_action=contact", body), tw_post("/contact?_action=contact", body)
             va, vb = page_view(a.text), page_view(b.text)
-            return a.status == b.status and va == vb and (va[0] or va[1]), "ours %d %r | astro %d %r" % (a.status, va, b.status, vb)
+            return a.status == b.status and a.status in (200, 400) and va == vb and bool(va[0] or va[1]), "ours %d %r | astro %d %r" % (a.status, va, b.status, vb)
         su.t("no-JS form post, %s: the page shows the same errors or thanks" % name, DOC, "equal", need(form))
 
     def browser(site):
