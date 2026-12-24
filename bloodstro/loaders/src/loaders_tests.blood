@@ -1,0 +1,77 @@
+namespace bloodstro.loaders
+
+fn ids(es: Vec<bloodstro.content.RawEntry>) -> str {
+    let v: Vec<str> = []
+    for e in es { v.push(e.id.clone()) }
+    std.text.join(v, ",")
+}
+
+test "json api: array at a dot path, ids from a field" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_get("/v1/products", 200, r#"{"data": {"items": [{"sku": "a1", "name": "A"}, {"sku": 7, "name": "B"}]}}"#)
+        let es = json_api(JsonApi { url: "https://api.test/v1/products", items: "data.items", id: "sku" })?
+        assert ids(es) == "a1,7"
+        assert es[0].json.contains("\"name\":\"A\"")
+    }
+}
+
+test "json api: http errors and missing ids are LoaderErrors" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_get("/x", 503, "down")
+        http.ClientStubCtrl.on_get("/y", 200, "[{\"n\": 1}]")
+        let a = try { json_api(JsonApi { url: "https://api.test/x" })?; "ok" } catch { e => e.format() }
+        assert a == "https://api.test/x: HTTP 503: unexpected status"
+        let b = try { json_api(JsonApi { url: "https://api.test/y" })?; "ok" } catch { e => e.format() }
+        assert b.contains("entry 0 has no `id`")
+    }
+}
+
+test "feed: RSS items and Atom entries" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_get("/rss.xml", 200, "<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><title>C</title><item><title>One &amp; two</title><link>https://b.test/1</link><guid>g1</guid><description><![CDATA[<p>x</p>]]></description><pubDate>Tue, 05 Mar 2024 10:00:00 GMT</pubDate></item><item><title>Two</title><link>https://b.test/2</link></item></channel></rss>")
+        http.ClientStubCtrl.on_get("/atom.xml", 200, "<feed xmlns=\"http://www.w3.org/2005/Atom\"><entry><id>tag:a,1</id><title>A</title><link href=\"https://a.test/a\"/><updated>2024-01-01T00:00:00Z</updated><summary>s</summary></entry></feed>")
+        let r = feed("https://b.test/rss.xml")?
+        assert ids(r) == "g1,https://b.test/2"
+        assert r[0].json.contains("\"title\":\"One & two\"")
+        assert r[0].json.contains("\"description\":\"<p>x</p>\"")
+        let a = feed("https://a.test/atom.xml")?
+        assert ids(a) == "tag:a,1"
+        assert a[0].json.contains("\"link\":\"https://a.test/a\"")
+        assert a[0].json.contains("\"published\":\"2024-01-01T00:00:00Z\"")
+    }
+}
+
+test "github releases: ids are tags" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_get("/repos/ada/engine/releases", 200, r#"[{"tag_name": "v2.0.0", "name": "Two"}, {"tag_name": "v1.0.0", "name": "One"}]"#)
+        let es = github_releases("ada", "engine", "", "https://gh.test")?
+        assert ids(es) == "v2.0.0,v1.0.0"
+    }
+}
+
+test "notion: two pages through next_cursor" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_post("/v1/databases/db1/query", 200, r#"{"results": [{"id": "p1", "properties": {}}], "has_more": false, "next_cursor": null}"#)
+        let es = notion_database("db1", "secret", "https://notion.test")?
+        assert ids(es) == "p1"
+    }
+}
+
+test "airtable: fields become data, offset pages are followed" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on(http.Method.Get, http.StubMatch.Target { target: "/v0/app1/Table" }, 200, r#"{"records": [{"id": "rec1", "fields": {"Name": "A"}}], "offset": "o2"}"#)
+        http.ClientStubCtrl.on(http.Method.Get, http.StubMatch.Target { target: "/v0/app1/Table?offset=o2" }, 200, r#"{"records": [{"id": "rec2", "fields": {"Name": "B"}}]}"#)
+        let es = airtable("app1", "Table", "k", "https://air.test")?
+        assert ids(es) == "rec1,rec2"
+        assert es[1].json == "{\"Name\":\"B\"}"
+    }
+}
+
+test "pocketbase: pages until totalPages" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on(http.Method.Get, http.StubMatch.Target { target: "/api/collections/posts/records?page=1&perPage=200" }, 200, r#"{"page": 1, "totalPages": 2, "items": [{"id": "r1", "title": "A"}]}"#)
+        http.ClientStubCtrl.on(http.Method.Get, http.StubMatch.Target { target: "/api/collections/posts/records?page=2&perPage=200" }, 200, r#"{"page": 2, "totalPages": 2, "items": [{"id": "r2", "title": "B"}]}"#)
+        let es = pocketbase("https://pb.test", "posts", "")?
+        assert ids(es) == "r1,r2"
+    }
+}

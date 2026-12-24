@@ -1,0 +1,10 @@
+Package {
+    name: "bloodstro.loaders"
+    version: "0.1.0"
+    src: "src"
+    deps: [
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "xml", source: .Blood }
+        Dep { name: "bloodstro.content", source: .Path { path: "../content" } }
+    ]
+}
