@@ -22,6 +22,7 @@ if !valid { ctx.set_status(404) }
 {!valid && <NotFound />}
 {valid && <Base title={"Blog, page $n"} description={"Field Notes posts, page $n of $pages."}>
   <h1>Blog</h1>
+  <h2 class="sr-only">Posts</h2>
   {shown.map { p => <PostCard id={p.id.clone()} title={p.data.title.clone()} description={p.data.description.clone()} pub_date={p.data.pubDate.clone()} tags={p.data.tags.clone()} minutes={site.lib.posts.reading_time(p.raw)} /> }}
   <nav aria-label="Pagination">
     <a rel="prev" href={prev}>&larr; Previous</a>

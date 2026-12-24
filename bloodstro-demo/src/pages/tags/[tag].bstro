@@ -17,6 +17,7 @@ if count == 0 { ctx.set_status(404) }
 {count == 0 && <NotFound />}
 {count > 0 && <Base title={"Tag: $tag"} description={"Posts tagged $tag."}>
   <h1>Tag: {tag}</h1>
+  <h2 class="sr-only">Posts</h2>
   <p>{count} {if count == 1 { "post" } else { "posts" }}</p>
   {posts.map { p => <PostCard id={p.id.clone()} title={p.data.title.clone()} description={p.data.description.clone()} pub_date={p.data.pubDate.clone()} tags={p.data.tags.clone()} minutes={site.lib.posts.reading_time(p.raw)} /> }}
 </Base>}

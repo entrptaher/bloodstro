@@ -11,6 +11,7 @@ if (posts.length === 0) return Astro.rewrite('/404');
 ---
 <Base title={`Tag: ${tag}`} description={`Posts tagged ${tag}.`}>
   <h1>Tag: {tag}</h1>
+  <h2 class="sr-only">Posts</h2>
   <p>{posts.length} {posts.length === 1 ? 'post' : 'posts'}</p>
   {posts.map((p) => <PostCard post={p} />)}
 </Base>

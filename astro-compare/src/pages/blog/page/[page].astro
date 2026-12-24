@@ -15,6 +15,7 @@ const prev = n === 2 ? '/blog' : `/blog/page/${n - 1}`;
 ---
 <Base title={`Blog, page ${n}`} description={`Field Notes posts, page ${n} of ${pages}.`}>
   <h1>Blog</h1>
+  <h2 class="sr-only">Posts</h2>
   {slice.map((p) => <PostCard post={p} />)}
   <nav aria-label="Pagination">
     <a rel="prev" href={prev}>&larr; Previous</a>

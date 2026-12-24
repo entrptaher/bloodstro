@@ -46,6 +46,8 @@ page("Sitemap index", "/sitemap-index.xml", "sitemap-index.xml and sitemap-0.xml
 page("Env footer", "/", "typed PUBLIC_EDITION field in every footer", "demo_env", [])
 page("Back/Forward", "/about", "islands and the router after history navigation", "demo_history", [])
 page("Theme after navigation", "/about", "data-theme kept across client-router swaps", "demo_theme", [])
+page("HTML audits", "/", "Lighthouse's HTML-only audits on every page (no browser)", "demo_audit", [])
+page("Lighthouse", "/", "100 in all four categories, mobile and desktop, every page", "demo_lighthouse", [])
 page("Docs theme", "/docs", "Starlight-like: sidebar, TOC, asides, tabs, search", "demo_docs", [], twin=False,
      note="no Astro twin; checked against Starlight's documented behavior")
 page("Cookies and CSP", "/cookies", "cookies, hashed Content-Security-Policy", "demo_cookies", ["cookies"], server_only=True)
