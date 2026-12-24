@@ -6,7 +6,8 @@
 // Head elements kept even when the next page lacks them: data-bs-keep. Inline/external classic scripts run
 // once per page load unless they carry data-bs-rerun.
 // Events on document: bs:before-preparation (cancelable), bs:before-swap (detail.newDocument), bs:after-swap,
-// bs:page-load. API: window.bsNavigate(url, {replace}).
+// bs:page-load (each detail has from, to, type: push|replace|traverse, info).
+// API (Astro navigate()): window.bsNavigate(url, {history: "auto"|"push"|"replace", info, state, formData}).
 const D = document, W = window, L = location, H = history
 const q = (s, r = D) => [...r.querySelectorAll(s)]
 const fire = (n, d, c) => D.dispatchEvent(new CustomEvent("bs:" + n, { detail: d, cancelable: !!c }))
@@ -38,7 +39,7 @@ async function go(url, o = {}) {
   const n = ++id
   ctl && ctl.abort()
   ctl = new AbortController()
-  const d = { from: new URL(L.href), to: new URL(url), type: o.pop ? "traverse" : o.replace ? "replace" : "push" }
+  const d = { from: new URL(L.href), to: new URL(url), type: o.pop ? "traverse" : o.replace ? "replace" : "push", info: o.info }
   if (!fire("before-preparation", d, 1)) return
   let res
   try {
@@ -76,7 +77,7 @@ async function go(url, o = {}) {
   const swap = () => {
     if (!o.pop) {
       H.replaceState({ ...H.state, x: W.scrollX, y: W.scrollY }, "")
-      H[o.replace ? "replaceState" : "pushState"]({ i: o.replace ? idx : ++idx }, "", res[0])
+      H[o.replace ? "replaceState" : "pushState"]({ i: o.replace ? idx : ++idx, ...(o.state === undefined ? {} : { state: o.state }) }, "", res[0])
     } else idx = (H.state && H.state.i) || 0
     cur = bare(res[0])
     for (const e of q("head > *")) if (e.localName != "title" && !want.has(e.outerHTML) && !e.hasAttribute("data-bs-keep")) e.remove()
@@ -152,4 +153,10 @@ W.addEventListener("popstate", () => {
   if (bare(L.href) != cur) go(L.href, { pop: 1 })
 })
 
-W.bsNavigate = (u, o) => go(new URL(u, L.href).href, o)
+W.bsNavigate = (u, o = {}) => {
+  const href = new URL(u, L.href).href
+  // history: "auto" replaces when the URL does not change, as a link click does
+  const replace = o.replace || o.history == "replace" || ((!o.history || o.history == "auto") && href == L.href)
+  const init = o.formData ? { method: "POST", body: o.formData } : undefined
+  return go(href, { replace: replace ? 1 : 0, info: o.info, state: o.state, init })
+}

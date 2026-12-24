@@ -5,7 +5,8 @@
 // <meta name="bs-prefetch-all"> exists. Nothing is fetched when Save-Data is on or the connection is
 // slow-2g/2g, unless bsPrefetch(url, {force:true}) is called. Same-origin http(s) only; each URL once.
 // With the bloodstro router present the response is kept in window.__bsPF so the next navigation reuses it,
-// otherwise <link rel=prefetch> is used. Programmatic: window.bsPrefetch(url, {force}).
+// otherwise <link rel=prefetch> is used. Programmatic (Astro prefetch()): window.bsPrefetch(url, {ignoreSlowConnection,
+// eagerness}); `force` is the old name of ignoreSlowConnection, eagerness only matters for speculation rules (not used).
 const D = document, W = window, L = location
 const meta = (n) => { const m = D.querySelector(`meta[name=${n}]`); return m ? m.content : null }
 const slow = () => {
@@ -46,7 +47,7 @@ function prefetch(url, o = {}) {
   if (!/^https?:$/.test(u.protocol) || u.origin != L.origin) return false
   u.hash = ""
   if (u.href == L.href.split("#")[0] || done.has(u.href)) return false
-  if (!o.force && slow()) return false
+  if (!o.force && !o.ignoreSlowConnection && slow()) return false
   done.add(u.href)
   queue.push(() => fetchIt(u.href))
   pump()

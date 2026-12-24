@@ -161,6 +161,28 @@ def data_scripts_follow_the_page(br):
 
 
 @t
+def navigate_api_like_astro(br):
+    # Astro navigate(href, { history, info, state, formData })
+    pg = open_page(br, "/")
+    pg.evaluate("window.__inf=[];document.addEventListener('bs:after-swap',e=>window.__inf.push(e.detail.type+':'+e.detail.info))")
+    n0 = pg.evaluate("history.length")
+    pg.evaluate("window.bsNavigate('/a.html', {history: 'replace', info: 'from-api'})")
+    pg.wait_for_function("document.title==='Page A'")
+    ok(pg.evaluate("history.length") == n0, "history: replace added an entry")
+    pg.evaluate("window.bsNavigate('/b.html', {state: {k: 7}})")
+    pg.wait_for_function("document.title==='Page B'")
+    ok(pg.evaluate("history.length") == n0 + 1, "push did not add an entry")
+    ok(pg.evaluate("history.state && history.state.state && history.state.state.k") == 7, "state not stored")
+    ok(pg.evaluate("window.__inf") == ["replace:from-api", "push:undefined"], pg.evaluate("window.__inf"))
+    reset()
+    fd = "const f=new FormData();f.append('n','9');window.bsNavigate('/post', {formData: f})"
+    pg.evaluate(fd)
+    settle(pg, 400)
+    ok(any(e["path"] == "/post" and e.get("method") == "POST" for e in log()), log())
+    ok(not pg.errs, pg.errs)
+
+
+@t
 def click_swaps_without_reload(br):
     pg = open_page(br, "/")
     pg.evaluate("window.__keep = 42")
@@ -445,6 +467,8 @@ def prefetch_save_data(br):
     ok(pg.evaluate("window.bsPrefetch('/t/hover.html',{force:true})") is True)
     settle(pg, 300)
     ok(pf_paths() == ["/t/hover.html"], pf_paths())
+    # Astro's option name for force
+    ok(pg.evaluate("window.bsPrefetch('/t/tap.html',{ignoreSlowConnection:true, eagerness:'immediate'})") is True)
     pg = open_page(br, "/pf.html", init="Object.defineProperty(navigator,'connection',{value:{saveData:false,effectiveType:'2g'},configurable:true})")
     settle(pg, 500)
     ok(pf_paths() == [], "prefetched on 2g: %s" % pf_paths())
