@@ -40,7 +40,11 @@ read -r wall user sys rss <<<"$(echo "$L" | awk '{print $2, $5, $8, $13}')"
 cpu=$(awk "BEGIN{print $user + $sys}")
 rss_mb=$((rss / 1024))
 disk=$(du -sb --exclude=pkgs "$W/cache" "$W/xdg" "$W/site/.bloodstro" 2>/dev/null | awk '{s+=$1} END {print int(s/1048576)}')
+gen_kb=$(find "$W/site/.bloodstro/gen/site" -name '*.blood' -printf '%s\n' 2>/dev/null | awk '{s+=$1} END {print int(s/1024)}')
+unit_kb=$(find "$W/site/.bloodstro/gen/site" -name '*.blood' -printf '%s\n' 2>/dev/null | sort -n | tail -1 | awk '{print int($1/1024)}')
 over=""
+[ "${gen_kb:-0}" -gt "${GEN_BUDGET_KB:-120}" ] && over="$over generated ${gen_kb}KB > ${GEN_BUDGET_KB:-120}KB;"
+[ "${unit_kb:-0}" -gt "${UNIT_BUDGET_KB:-16}" ] && over="$over largest unit ${unit_kb}KB > ${UNIT_BUDGET_KB:-16}KB;"
 [ "$disk" -gt "${DISK_BUDGET_MB:-600}" ] && over="$over disk ${disk}MB > ${DISK_BUDGET_MB:-600}MB;"
 if [ "$mode" = cold ]; then
   awk "BEGIN{exit !($cpu > ${CPU_BUDGET:-5})}" && over="$over cpu ${cpu}s > ${CPU_BUDGET:-5}s;"
@@ -48,5 +52,5 @@ if [ "$mode" = cold ]; then
 else
   awk "BEGIN{exit !($wall > ${EDIT_BUDGET:-0.5})}" && over="$over wall ${wall}s > ${EDIT_BUDGET:-0.5}s;"
 fi
-echo "budget ($mode): cpu ${cpu}s, rss ${rss_mb}MB, wall ${wall}s, disk ${disk}MB${over:+ OVER:$over}"
+echo "budget ($mode): cpu ${cpu}s, rss ${rss_mb}MB, wall ${wall}s, disk ${disk}MB, generated ${gen_kb}KB (largest unit ${unit_kb}KB)${over:+ OVER:$over}"
 [ -z "$over" ] || [ "${BUDGET:-1}" = 0 ] || exit 1
