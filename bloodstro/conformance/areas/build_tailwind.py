@@ -8,6 +8,7 @@ import lib
 AREA = "build_tailwind"
 SUSPECT = "cli/src/tailwind.blood (css_source), cli/src/gen.blood (side_effect_imports hook), cli/src/main.blood (prune_stale_assets)"
 TW = os.environ.get("TAILWINDCSS", os.path.expanduser("~/.cache/bs-build/bin/tailwindcss"))
+LC = os.environ.get("LIGHTNINGCSS", os.path.expanduser("~/.cache/bs-build/lcss/node_modules/lightningcss-cli/lightningcss"))  # npm lightningcss-cli
 ASTRO_TW = os.path.expanduser("~/.cache/bs-build/astro-tw")   # node_modules: astro 7.5.3, @tailwindcss/vite, tailwindcss
 CSS = '@import "tailwindcss";\n'
 PAGE_BODY = '<h1 class="text-3xl font-bold underline">Hi</h1><p class="mt-4 text-sky-500 hover:text-sky-700 md:flex">x</p>'
@@ -114,6 +115,28 @@ class TwSuite:
             return ok, "rc=%d text-5xl=%s text-3xl=%s css files=%s" % (r.returncode, ".text-5xl" in rules(css), ".text-3xl" in rules(css), files)
         t("a changed class list changes the CSS; dist has only the current stylesheet", "Astro rebuilds the stylesheet for the classes in use; dist/_astro holds only current assets",
           ".text-5xl present, .text-3xl gone, exactly one .css in dist/_bs", class_change)
+
+        def exact():
+            if not os.path.exists(LC):
+                return False, "lightningcss binary missing: %s (npm install lightningcss-cli, or set LIGHTNINGCSS)" % LC
+            r = build(dict(env, LIGHTNINGCSS=LC))
+            if r.returncode != 0:
+                return False, tail(r.stderr, 400)
+            hrefs, css = page_css()
+            a = astro_twin()
+            # Astro's source detection scans more files (more candidates), so the files differ in length and in the
+            # custom-property lists (theme variables, @property fallbacks); every other rule both have must be written
+            # the same (prefixed copies, media ranges). minify_css drops the space after commas in values (compiler
+            # side, also normalized by demo_frameworks), so that is normalized here too.
+            norm = lambda x: re.sub(r",\s+", ",", x)
+            ra, rb = rules(a), rules(css)
+            common = sorted(k for k in set(ra) & set(rb) if not ra[k].startswith("--"))
+            bad = [k for k in common if norm(ra[k]) != norm(rb[k])]
+            ok = (len(hrefs) == 1 and len(common) > 40 and not bad and "(min-width:" not in css and "(width>=48rem)" in css
+                  and "abbr:where([title]){text-decoration:underline dotted}" in css)
+            return ok, "%d common rules, differing %s (astro %r / ours %r)" % (len(common), bad[:3], [ra[k] for k in bad[:2]], [rb[k] for k in bad[:2]])
+        t("with the lightningcss binary every rule is written like Astro's", "Vite minifies Astro's CSS with Lightning CSS and no browser targets: no `-webkit-text-decoration` copy, `(width>=48rem)` ranges",
+          "LIGHTNINGCSS set: each rule present in both stylesheets has the same body as in Astro's /_astro/*.css, media ranges as (width>=48rem)", exact)
 
         def missing():
             e = dict(ENV)
