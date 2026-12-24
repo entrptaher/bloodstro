@@ -135,7 +135,7 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [x] `getStaticPaths` params with spaces, UTF-8 and reserved characters: `compiler_routes.py` builds a `[slug]` page with "hello world", "café", "a+b", "x&y" and the written files and served URLs equal the Astro build (a59c1c1; compiler_routes 18/18, file lists equal Astro's for spaces, UTF-8, `+ & %`, and `?`/`#` written as %3F/%23)
 - [ ] `inlineStylesheets` `always|auto|never` (config key read from the project): `compiler_styles.py` checks `<style>` versus `<link>` for each mode against Astro
 - [ ] `prerenderConflictBehavior` `warn|error|ignore`: `compiler_routes.py` builds two pages that collide and checks the build log or failure like Astro
-- [ ] Reserved route names: a user page under `/_bs/` or `/_server-islands/` is rejected at build time with the file name, as Astro rejects `/_astro`-style collisions: `compiler_routes.py`
+- [~] Reserved route names: not applicable. Directories and files starting with `_` are never routes (Astro and Bloodstro alike), so a page cannot be placed under `/_bs`, `/_actions` or `/_server-islands`; only a `[...rest]` page could shadow them and the framework routes win.
 
 # Parity round 5: Astro integrations ecosystem (from _work/integrations-audit.md; same rules)
 db items: see "round 5: db" (db-agent; merge the audit list there).
