@@ -21,6 +21,13 @@ customElements.define("bloodstro-island", class extends HTMLElement {
     const el = this, only = el.getAttribute("client") == "only", hs = new Map([[0, el], [1, document.documentElement], [2, document.body]]);
     let x, H, v, m, o, k = "", u = el.getAttribute("component-url");
     el.p = () => 0;
+    if (el.hasAttribute("framework")) { // React/Preact/Vue/Solid bundle (cli fwbundle): default(el, props) mounts and returns the unmount function
+      try {
+        const m = await import(el.getAttribute("component-url")), run = t => (el.u?.(), el.u = m.default(el, JSON.parse(t || "{}")));
+        run(el.getAttribute("props")); el.p = (k, t) => k == 4294967295 && run(t); el.setAttribute("hydrated", "");
+      } catch (e) { console.error(e) }
+      return;
+    }
     const put = (s, f) => {
       const b = E.encode(s), n = b.length, p = x.blood_alloc(n || 1, 16) >>> 0;
       new Uint8Array(x.memory.buffer).set(b, p);

@@ -127,6 +127,13 @@ class Island extends HTMLElement {
     if (this._i) return this._i;
     const name = this.getAttribute("component"), [url, k = ""] = (this.getAttribute("component-url") || manifest()[name] || "").split("#"), only = this.getAttribute("client") == "only";
     const p = this._i = (async () => {
+      if (this.hasAttribute("framework")) { // React/Preact/Vue/Solid bundle (cli fwbundle): default(el, props) mounts and returns the unmount function
+        const m = await import(this.getAttribute("component-url")), run = t => (this.u?.(), this.u = m.default(this, JSON.parse(t || "{}")));
+        run(this.getAttribute("props"));
+        this.setAttribute("hydrated", "");
+        emit(this, "hydrated");
+        return { props: run, stop: () => { this.u?.(); this.u = 0 } };
+      }
       if (!url) throw Error("no wasm url for island " + name);
       const m = await (mods[url] ||= compile(url).catch(e => (delete mods[url], Promise.reject(e))));
       const i = await boot(this, m, +only, k);

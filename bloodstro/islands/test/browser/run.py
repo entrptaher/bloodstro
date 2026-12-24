@@ -363,6 +363,36 @@ def islands_remount_after_a_router_drops_the_manifest(browser):
 
 
 @scenario
+def framework_island_mounts_a_bundle_and_passes_props(browser):
+    """`framework` islands (React/Preact/Vue/Solid bundles from the cli) import component-url and call default(el, props)."""
+    page = browser.new_page()
+    w = Watch(page)
+    page.route("**/fw-test.js", lambda r: r.fulfill(content_type="text/javascript", body="""
+      export default (el, props) => {
+        window.__mounts = (window.__mounts || 0) + 1;
+        const b = document.createElement('button'); let n = props.start; b.textContent = n;
+        b.onclick = () => { n++; b.textContent = n };
+        el.replaceChildren(b);
+        return () => { window.__unmounts = (window.__unmounts || 0) + 1 };
+      }"""))
+    page.goto(BASE + "/islands")
+    hydrated(page, "#only bloodstro-island")
+    page.evaluate("""() => {
+      const e = document.createElement('bloodstro-island');
+      e.id = 'fw'; e.setAttribute('client', 'load'); e.setAttribute('framework', 'react'); e.setAttribute('component', 'Counter');
+      e.setAttribute('component-url', '/_bs/fw-test.js'); e.setAttribute('props', '{"start":3}');
+      document.body.append(e);
+    }""")
+    hydrated(page, "#fw")
+    assert page.inner_text("#fw button") == "3"
+    page.click("#fw button")
+    assert page.inner_text("#fw button") == "4"
+    assert page.evaluate("window.__mounts") == 1
+    assert not w.errors, w.errors
+    page.close()
+
+
+@scenario
 def broken_module_url_reports_error_and_keeps_server_html(browser):
     page = browser.new_page()
     w = Watch(page)
