@@ -58,6 +58,10 @@ def ensure_adapter_nm():
     return os.path.join(d, "node_modules")
 
 
+def read_file(p):
+    return open(p).read() if os.path.exists(p) else None
+
+
 def have_docker():
     try:
         return subprocess.run(["docker", "info"], capture_output=True, timeout=20).returncode == 0
@@ -366,6 +370,45 @@ export default { devToolbar: { enabled: false }, site: 'https://fixture.test', a
             return ok, "new rc=%d build rc=%d stages=%d unit problems=%s server config=%s %s" % (r0.returncode, b.returncode, df.count("FROM "), bad, cfg_ok, tail(b.stderr, 200))
         t("new --docker writes a multi-stage Dockerfile and a systemd unit for a standalone server", "deploy recipe for @astrojs/node standalone: Dockerfile + service",
           "two FROM stages, .dockerignore, a unit that systemd-analyze accepts, output .Server, and the project builds", new_docker)
+
+        def add_tailwind_markdoc():
+            """`add tailwind` writes src/styles/global.css with `@import "tailwindcss"` (Astro's `astro add tailwind`); a new
+            project that imports it builds with the utilities when the Tailwind CLI exists (TAILWINDCSS or PATH; the
+            build_tailwind area compares the CSS with Astro). `add markdoc` reports that Markdoc is built in."""
+            nd = os.path.join(TMP, "bd-new-tw")
+            shutil.rmtree(nd, ignore_errors=True)
+            subprocess.run([BIN, "new", nd], env=ENV, capture_output=True, text=True, timeout=120)
+            r1 = subprocess.run([BIN, "add", "tailwind"], cwd=nd, env=ENV, capture_output=True, text=True, timeout=120)
+            g = read_file(os.path.join(nd, "src/styles/global.css"))
+            r2 = subprocess.run([BIN, "add", "tailwind"], cwd=nd, env=ENV, capture_output=True, text=True, timeout=120)
+            g2 = read_file(os.path.join(nd, "src/styles/global.css"))
+            rm = subprocess.run([BIN, "add", "markdoc"], cwd=nd, env=ENV, capture_output=True, text=True, timeout=120)
+            ok = (r1.returncode == 0 and g is not None and g.startswith('@import "tailwindcss";') and g == g2 and r2.returncode == 0
+                  and rm.returncode == 0 and "built in" in rm.stderr)
+            detail = "add rc=%d/%d markdoc rc=%d %r" % (r1.returncode, r2.returncode, rm.returncode, rm.stderr.strip()[-80:])
+            tw = os.environ.get("TAILWINDCSS") or shutil.which("tailwindcss")
+            npm_tw = os.path.expanduser("~/.cache/bs-platform/tw/node_modules")
+            if not tw and os.path.exists(os.path.join(npm_tw, ".bin/tailwindcss")):
+                tw = os.path.join(npm_tw, ".bin/tailwindcss")
+                os.symlink(npm_tw, os.path.join(nd, "node_modules"))   # the npm CLI resolves `tailwindcss` from the project
+            if not tw:
+                print("SKIP [build_deploy] new project builds with Tailwind: no tailwindcss binary (TAILWINDCSS or PATH)", flush=True)
+            else:
+                page = os.path.join(nd, "src/pages/index.bstro")
+                txt = open(page).read().replace("---\n", '---\nimport "../styles/global.css"\n', 1).replace('<span class="bs-stamp">', '<span class="p-4 bs-stamp">', 1)
+                open(page, "w").write(txt)
+                b = subprocess.run([BIN, "build"], cwd=nd, env=dict(ENV, TAILWINDCSS=tw), capture_output=True, text=True, timeout=900)
+                html = read_file(os.path.join(nd, "dist/index.html")) or ""
+                css = "".join(read_file(os.path.join(nd, "dist", h.lstrip("/"))) or "" for h in re.findall(r'<link rel="stylesheet" href="(/_bs/[^"]+\.css)"', html))
+                css += "".join(re.findall(r"<style>(.*?)</style>", html, re.S))
+                built = b.returncode == 0 and ".p-4{" in css
+                ok = ok and built
+                detail += " build rc=%d p-4 rule=%s %s" % (b.returncode, ".p-4{" in css, tail(b.stderr, 200))
+            if ok:
+                shutil.rmtree(nd, ignore_errors=True)
+            return ok, detail
+        t("add tailwind writes the Tailwind entry stylesheet once, add markdoc says it is built in, a new project builds with Tailwind", "`astro add tailwind` / `astro add markdoc`",
+          "global.css starts with @import \"tailwindcss\" and a second add changes nothing; markdoc: built-in message; with the Tailwind CLI the page's utility (.p-4) is in the CSS", add_tailwind_markdoc)
 
         lib._cleanup(s, AREA, names)
 
