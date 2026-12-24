@@ -1,0 +1,14 @@
+---
+import Base from "../layouts/Base.bstro"
+export prerender = false
+---
+<Base title="Middleware" description="A request id, an auth gate and a timing header, chained with sequence.">
+  <h1>Middleware</h1>
+  <p class="lede">Three middleware steps run around every request, chained with <code>sequence</code>: a request id, an auth gate for <a href="/admin">/admin</a>, and a timer that adds a <code>Server-Timing</code> header.</p>
+  <dl class="pg-facts">
+    <dt>chain</dt><dd><code>{ctx.local("chain")}</code></dd>
+    <dt>user</dt><dd><code>{ctx.local("user")}</code></dd>
+    <dt>request id</dt><dd>sent as <code>X-Request-Id</code></dd>
+  </dl>
+  <p>Set the <code>bs_user</code> cookie to pass the gate: <code>document.cookie = "bs_user=ada"</code>, then open <a href="/admin">/admin</a>.</p>
+</Base>

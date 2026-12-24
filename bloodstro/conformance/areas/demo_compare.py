@@ -177,28 +177,44 @@ def suites():
             fresh["log"] = r.stdout + r.stderr
         return fresh["dir"]
 
-    def same_as_fresh(site, names, label):
+    WKEYS = {"weighed", "bs_br", "astro_br", "bs_script_br", "astro_script_br"}
+
+    def part(k, raw, label):
+        """The part of a snapshot file a test owns: weights for the weight test, everything else for the source test."""
+        if not raw:
+            return None
+        if not k.endswith(".json"):
+            return raw if label == "source" else None
+        v = json.loads(raw)
+        if k == "manifest.json":
+            # the dist paths name the workspace that was measured, not a measurement
+            w = {x: y for x, y in (v.get("weights") or {}).items() if x not in ("bs_dist", "astro_dist")}
+            return w if label == "weights" else {x: y for x, y in v.items() if x != "weights"}
+        if k.startswith("pages/"):
+            return v.get("weight") if label == "weights" else {x: y for x, y in v.items() if x != "weight"}
+        if k == "index.json":
+            rows = [{x: y for x, y in r.items() if (x in WKEYS) == (label == "weights")} for r in v["pages"]]
+            return rows if label == "weights" else dict(v, pages=rows)
+        if k == "weight.json":
+            return v if label == "weights" else None
+        return v if label == "source" else None
+
+    def same_as_fresh(site, label):
         out = regen(site)
         new = tree_files(out)
         diffs = []
         for root in (DEMO, TWIN):
             old = tree_files(os.path.join(root, DATA))
-            keys = [k for k in set(new) | set(old) if names(k)]
-            for k in sorted(keys):
-                if k == "manifest.json":
-                    a, b = json.loads(old.get(k, b"{}")), json.loads(new.get(k, b"{}"))
-                    a, b = ({x: y for x, y in a.items() if x != "weights"}, {x: y for x, y in b.items() if x != "weights"}) if label == "source" else (a.get("weights"), b.get("weights"))
-                    if a != b:
-                        diffs.append("%s/%s" % (os.path.basename(root), k))
-                elif old.get(k) != new.get(k):
+            for k in sorted(set(new) | set(old)):
+                if part(k, old.get(k), label) != part(k, new.get(k), label):
                     diffs.append("%s/%s" % (os.path.basename(root), k))
         return not diffs and bool(new), "%d files compared; differ: %s %s" % (len(new), diffs[:8], "" if new else tail(fresh.get("log", "")))
 
     su.t("a fresh snapshot of the repo equals the committed one: page list, file pairs, notes, trees (both twins)", DOC, "equal",
-         lambda site: same_as_fresh(site, lambda k: k != "weight.json", "source"))
+         lambda site: same_as_fresh(site, "source"))
 
-    su.t("shipped weights equal a re-measure of the fresh builds (weight.json and manifest weights, both twins)", DOC, "equal",
-         lambda site: same_as_fresh(site, lambda k: k in ("weight.json", "manifest.json"), "weights"))
+    su.t("shipped weights equal a re-measure of the fresh builds (weight.json, page entries, index and manifest, both twins)", DOC, "equal",
+         lambda site: same_as_fresh(site, "weights"))
 
     def code_shown(site):
         bad, n = [], 0

@@ -1,0 +1,9 @@
+---
+import Base from "../layouts/Base.bstro"
+export prerender = false
+---
+<Base title="Admin" description="A page behind the auth gate middleware.">
+  <h1>Admin</h1>
+  <p class="lede">The auth gate let you in.</p>
+  <p class="admin-who">Signed in as <strong>{ctx.local("user")}</strong>.</p>
+</Base>
