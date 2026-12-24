@@ -22,7 +22,7 @@ First re-verify each row: some were fixed in round 1 (spread, dynamic tags, rewr
 
 ## compiler (owner: compiler-agent; files: bloodstro/cli/src/{parse,codegen,gen,css,front,ast}.blood + unit tests, conformance/areas/compiler_*.py)
 - [x] ternary `?:` and other expression forms Astro templates allow (Blood `if` expression already works; add `a ? b : c` sugar) (f894f7b)
-- [ ] `slots.render(name, args)` and slots with function children
+- [~] `slots.render(name, args)` and slots with function children (HASH; matches Astro for args used as values; args cannot drive expressions because Blood cannot store closures, see GAPS.md)
 - [x] `transition:name`, `transition:animate`, `transition:persist` directives wired to extras router (741d03f)
 - [x] client directive options: `client:visible={{rootMargin}}`, `client:idle={{timeout}}`, `client:only` fallback slot, custom client directives via config (741d03f)
 - [ ] `server:defer` server islands codegen (fallback slot, props encryption) with rt-agent's endpoint

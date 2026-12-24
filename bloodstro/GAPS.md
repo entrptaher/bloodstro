@@ -40,3 +40,7 @@
 - [core] Blood cannot catch traps, so a panic in an on-demand page ends its shard process; worker shards are restarted by their supervisor shell, the primary shard is not.
 - [core] `blood check` only admits the store branch that owns it, so `bloodstro check` uses `<project>/.bloodstro/check-store`.
 - [core-compiler] Blood resolves a method `T.f` only when it is declared in T's own package: generated site code cannot add `StaticPath.with_prop` / `Ctx.prop` to rt types (refused with `dot_call`), so getStaticPaths props need the two rt functions (requested from core-runtime).
+
+## compiler-agent
+- Function slots (`<C>{(a, b) => <p>{a}</p>}</C>` + `slots.render(name, [args])`): Blood cannot store closures, so the slot body is rendered once with argument markers and `slots.render` substitutes the HTML-escaped args. Arguments are `str` and can be written as values (`{a}`, `class={a}`) but cannot drive expressions in the slot body (`{a.len() > 2 ? ..}`, loops over an argument). Matches Astro output for interpolation (conformance compiler_slots).
+- Script bundling: `<script lang="ts">` and imported `.ts` modules shell out to esbuild (`ESBUILD` env var or PATH); a TypeScript type stripper is not practical in Blood. Plain JS needs no tool. A script that has local imports cannot use top-level `await` (modules are wrapped in functions); scripts without imports can.
