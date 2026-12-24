@@ -32,6 +32,10 @@ pub struct Compiled {
     pub has_static_paths: bool
     /// `get_static_paths` declares `fails`.
     pub paths_fail: bool
+    /// Custom client directives used (`client:hover` needs `src/directives/hover.js`).
+    pub custom_directives: Vec<str>
+    /// Some element has `transition:name` or `transition:animate`: the page needs `TRANSITION_KEYFRAMES`.
+    pub transitions: bool
 }
 
 struct Gen {
@@ -55,6 +59,15 @@ struct Gen {
     pre: u64
     /// Names bound in the frontmatter (`let Tag = "h2"`), for dynamic tags.
     locals: Vec<str>
+    /// Elements with `transition:*` so far (their scope names count up).
+    tcount: u64
+    tstyle: bool
+    tid: str
+    tname: str
+    tdyn: str
+    tvar: str
+    tanim: str
+    custom: Vec<str>
 }
 
 fn line_starts(src: str) -> Vec<u64> {
@@ -464,7 +477,7 @@ fn gen_class_items(mut g: Gen, cl: str, items: Vec<str>, pos: u64) fails { Compi
 }
 
 fn is_special_attr(name: str) -> bool {
-    name == "class" || name == "class:list" || name == "set:html" || name == "set:text" || name == "is:global" || name == "is:inline" || name == "is:raw" || name == "define:vars" || name == "slot"
+    name == "class" || name == "class:list" || name == "set:html" || name == "set:text" || name == "is:global" || name == "is:inline" || name == "is:raw" || name == "define:vars" || name == "slot" || name.starts_with("transition:")
 }
 
 /// Attributes that are present or absent (Astro's `htmlBooleanAttributes`): `true` writes the bare name, `false` nothing.
@@ -600,6 +613,7 @@ fn gen_element_as(mut g: Gen, n: Node, dynamic: bool) fails { CompileError } {
         gen_raw_text_element(mut g, n)?
         return
     }
+    gen_transition_pre(mut g, n)?
     if dynamic {
         raw(mut g, "<", n.pos)
         emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, $tag)", n.pos)
@@ -607,6 +621,7 @@ fn gen_element_as(mut g: Gen, n: Node, dynamic: bool) fails { CompileError } {
         raw(mut g, "<$tag", n.pos)
     }
     gen_attrs(mut g, n)?
+    gen_transition(mut g, n)?
     raw(mut g, ">", n.pos)
     if !dynamic && is_void(tag) { return }
     if n.has_attr("set:html") {
@@ -631,6 +646,102 @@ fn gen_element_as(mut g: Gen, n: Node, dynamic: bool) fails { CompileError } {
     } else {
         raw(mut g, "</$tag>", n.pos)
     }
+}
+
+/// Names an element's view transition: `transition:name="x"` (or `{expr}`), `transition:animate="slide"`, and
+/// `transition:persist` (or `="id"`). Writes `data-bs-ts` / `data-bs-persist`; the CSS is hoisted into the page
+/// stylesheet (a name known at build time) or written as a `<style>` before the element (a name computed at render time).
+/// The client router keeps `data-bs-persist` elements across navigations.
+fn transition_parts(mut g: Gen, n: Node) fails { CompileError } {
+    for a in n.attrs {
+        if a.name.starts_with("transition:") && a.name != "transition:name" && a.name != "transition:animate" && a.name != "transition:persist" && a.name != "transition:persist-props" {
+            fail gerr(g, a.pos, "unknown directive `${a.name}`; use transition:name, transition:animate or transition:persist")
+        }
+    }
+}
+
+/// Before the tag opens: the `<style>` of an element whose `transition:name` is computed at render time.
+fn gen_transition_pre(mut g: Gen, n: Node) fails { CompileError } {
+    transition_parts(mut g, n)?
+    g.tvar = ""
+    g.tdyn = ""
+    let name = n.attr("transition:name")
+    let anim = n.attr("transition:animate")
+    let pers = n.attr("transition:persist")
+    if name is .None && anim is .None && pers is .None { return }
+    g.tcount += 1
+    g.tid = "${hash8(g.file)}-${g.tcount}"
+    let animate = ""
+    let apos = n.pos
+    if anim is .Some(a) {
+        apos = a.pos
+        let av = a.value.trim()
+        if a.kind == A_STATIC {
+            animate = av.clone()
+        } else if a.kind == A_EXPR && is_simple_string(av) {
+            animate = sub(av, 1, av.len() - 1)
+        } else {
+            fail gerr(g, a.pos, "transition:animate takes a string: \"fade\", \"slide\", \"none\" or \"initial\"")
+        }
+    }
+    g.tanim = animate.clone()
+    if name is .None && anim is .None { return }
+    g.tstyle = true
+    let scope = "bs-t${g.tid}"
+    g.tname = scope.clone()
+    if name is .Some(a) {
+        let v = a.value.trim()
+        if a.kind == A_STATIC {
+            g.tname = vt_ident(a.value)
+        } else if a.kind == A_EXPR && is_simple_string(v) {
+            g.tname = vt_ident(sub(v, 1, v.len() - 1))
+        } else if a.kind == A_EXPR {
+            g.tdyn = v.clone()
+        } else {
+            fail gerr(g, a.pos, "transition:name needs a value: transition:name=\"hero\"")
+        }
+    }
+    if g.tdyn.is_empty() {
+        let css = try { transition_css(scope, g.tname, animate)? } catch { e => fail gerr(g, apos, e.message) }
+        g.css_global.push(css)
+        return
+    }
+    // a name computed at render time: one scope per distinct name, so a list of items gets one rule each
+    let mark = std.bytes.Bytes.new()
+    mark.push_byte(1)
+    let m = mark.to_str() ?? ""
+    let css = try { transition_css("$scope-$m", m, animate)? } catch { e => fail gerr(g, apos, e.message) }
+    let vn = fresh(mut g, "__vn")
+    g.tvar = vn.clone()
+    emit_line(mut g, "let $vn = site.bs_attrs.vt_ident(${typed_code(g.tdyn)})", n.pos)
+    let pieces: Vec<str> = []
+    for part in css.split(m) {
+        let q = blood_str(part)
+        pieces.push(sub(q, 1, q.len() - 1))
+    }
+    let sep = "$${$vn}"
+    let joined = std.text.join(pieces, sep)
+    emit_line(mut g, "${g.cur}.raw(\"<style>${joined}</style>\")", n.pos)
+}
+
+/// Inside the tag: `data-bs-ts` and `data-bs-persist`.
+fn gen_transition(mut g: Gen, n: Node) fails { CompileError } {
+    let name = n.attr("transition:name")
+    let anim = n.attr("transition:animate")
+    let pers = n.attr("transition:persist")
+    if name is .None && anim is .None && pers is .None { return }
+    if pers is .Some(p) {
+        let v: str = if p.kind == A_STATIC && !p.value.is_empty() { p.value.clone() } else { "bs-p${g.tid}" }
+        raw(mut g, " data-bs-persist=\"${html_escape_text(v)}\"", p.pos)
+    }
+    if name is .None && anim is .None { return }
+    if g.tvar.is_empty() {
+        raw(mut g, " data-bs-ts=\"bs-t${g.tid}\"", n.pos)
+        return
+    }
+    raw(mut g, " data-bs-ts=\"bs-t${g.tid}-", n.pos)
+    emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, ${g.tvar})", n.pos)
+    raw(mut g, "\"", n.pos)
 }
 
 /// `{a: expr, b: expr}` (the inside of `define:vars={{...}}`) as `(name, code)` pairs.
@@ -718,6 +829,17 @@ fn find_import(g: Gen, alias: str) -> Option<ImportDecl> {
     .None
 }
 
+/// `client:hover` is a custom directive when `hover` is a lowercase word (digits and `-` after the first letter).
+fn is_custom_directive_name(n: str) -> bool {
+    if n.is_empty() || n.len() > 40 { return false }
+    for i in 0..n.len() {
+        let c = n.byte(i)
+        let ok = (c >= 'a' && c <= 'z') || (i > 0 && ((c >= '0' && c <= '9') || c == '-'))
+        if !ok { return false }
+    }
+    true
+}
+
 /// `../islands/Counter.bstro` gives `Counter`.
 pub fn stem_of(path: str) -> str {
     let slash = last_index_of_byte(path, '/')
@@ -782,20 +904,52 @@ fn gen_component(mut g: Gen, n: Node) fails { CompileError } {
     // directive
     let directive = ""
     let dir_pos: u64 = n.pos
+    let opts_code = ""
     for a in n.attrs {
         if a.name.starts_with("client:") {
             if !directive.is_empty() { fail gerr(g, a.pos, "a component takes one `client:*` directive") }
             let kind = sub(a.name, 7, a.name.len())
-            if kind != "load" && kind != "idle" && kind != "visible" && kind != "media" && kind != "only" {
-                fail gerr(g, a.pos, "unknown directive `${a.name}`; use client:load, client:idle, client:visible, client:media or client:only")
+            let builtin_kind = kind == "load" || kind == "idle" || kind == "visible" || kind == "media" || kind == "only"
+            if !builtin_kind && !is_custom_directive_name(kind) {
+                fail gerr(g, a.pos, "unknown directive `${a.name}`; use client:load, client:idle, client:visible, client:media, client:only or a custom directive (lowercase name, file src/directives/$kind.js)")
             }
             if kind == "media" {
                 if a.kind != A_STATIC { fail gerr(g, a.pos, "client:media takes a media query string: client:media=\"(max-width: 50em)\"") }
                 directive = "client:media=${a.value}"
+            } else if !builtin_kind {
+                directive = "client:custom=$kind"
+                if !g.custom.contains(kind) { g.custom.push(kind.clone()) }
             } else {
                 directive = a.name.clone()
             }
+            if a.kind == A_EXPR && kind != "media" {
+                // `client:visible={{ rootMargin: "200px" }}`, `client:idle={{ timeout: 500 }}`; custom directives take any keys
+                let ob = fresh(mut g, "__op")
+                emit_line(mut g, "let $ob = bloodstro.rt.JsonObj.new()", a.pos)
+                for p in parse_vars(g, a)? {
+                    let key: str = if p.0.starts_with("\"") && p.0.ends_with("\"") && p.0.len() >= 2 { sub(p.0, 1, p.0.len() - 1) } else { p.0.clone() }
+                    if kind == "visible" && key != "rootMargin" { fail gerr(g, a.pos, "client:visible takes `rootMargin`, not `$key`") }
+                    if kind == "idle" && key != "timeout" { fail gerr(g, a.pos, "client:idle takes `timeout` (milliseconds), not `$key`") }
+                    if kind == "load" || kind == "only" { fail gerr(g, a.pos, "`${a.name}` takes no options") }
+                    let v = p.1.trim()
+                    if is_int_literal(v) { emit_line(mut g, "$ob.put_raw(${blood_str(key)}, ${blood_str(v)})", a.pos) } else { emit_line(mut g, "$ob.put(${blood_str(key)}, ${typed_code(v)})", a.pos) }
+                }
+                opts_code = "$ob.finish()"
+            } else if a.kind == A_STATIC && kind != "media" && kind != "only" && !a.value.is_empty() {
+                fail gerr(g, a.pos, "`${a.name}` takes options as an object: `${a.name}={{ ... }}`")
+            }
             dir_pos = a.pos
+        }
+    }
+    // `transition:persist` on an island: the router keeps the element (and its state) across navigations
+    let persist_code = ""
+    for a in n.attrs {
+        if !a.name.starts_with("transition:") { continue }
+        if directive.is_empty() { fail gerr(g, a.pos, "`${a.name}` applies to elements and to islands (components with a `client:*` directive); wrap this component in an element") }
+        if a.name != "transition:persist" && a.name != "transition:persist-props" { fail gerr(g, a.pos, "`${a.name}` on an island: put it on a wrapping element (only transition:persist works on the island itself)") }
+        if a.name == "transition:persist" {
+            g.tcount += 1
+            persist_code = if a.kind == A_STATIC && !a.value.is_empty() { blood_str(a.value) } else { blood_str("bs-p${hash8(g.file)}-${g.tcount}") }
         }
     }
     let island_name = stem_of(decl.path)
@@ -806,9 +960,19 @@ fn gen_component(mut g: Gen, n: Node) fails { CompileError } {
     let named: Vec<str> = []
     let default_nodes: Vec<Node> = []
     let named_nodes: Vec<Vec<Node>> = []
+    let fallback_nodes: Vec<Node> = []
     for c in n.children {
         let slot_name: str = if c.kind != N_TEXT && c.kind != N_EXPR && c.attr("slot") is .Some(sa) { sa.value.clone() } else { "" }
-        if slot_name.is_empty() {
+        if slot_name == "fallback" && directive == "client:only" {
+            // `<p slot="fallback">` of a `client:only` island: markup shown until the island starts
+            let stripped = c.clone()
+            let kept: Vec<Attr> = []
+            for a in c.attrs {
+                if a.name != "slot" { kept.push(a.clone()) }
+            }
+            stripped.attrs = kept
+            fallback_nodes.push(stripped)
+        } else if slot_name.is_empty() {
             default_nodes.push(c.clone())
         } else {
             let k = loop (j: u64 = 0) {
@@ -860,7 +1024,7 @@ fn gen_component(mut g: Gen, n: Node) fails { CompileError } {
         emit_line(mut g, "let $spread = ${auto_clone(a.value)}", a.pos)
     }
     for a in n.attrs {
-        if a.name.starts_with("client:") || a.name == "slot" || a.name == "..." || a.name == "is:raw" { continue }
+        if a.name.starts_with("client:") || a.name.starts_with("transition:") || a.name == "slot" || a.name == "..." || a.name == "is:raw" { continue }
         if !spread.is_empty() {
             if a.name == "class:list" {
                 let cl2 = fresh(mut g, "__cl")
@@ -908,13 +1072,32 @@ fn gen_component(mut g: Gen, n: Node) fails { CompileError } {
     }
     let ib = fresh(mut g, "__ib")
     let html = fresh(mut g, "__ih")
+    let call = "open"
+    let extra = ""
+    if !opts_code.is_empty() || !persist_code.is_empty() {
+        call = "open_ext"
+        extra = ", ${if opts_code.is_empty() { "\"\"" } else { opts_code }}, ${if persist_code.is_empty() { "\"\"" } else { persist_code }}"
+    }
     if directive == "client:only" {
-        emit_line(mut g, "bloodstro.islands.open(mut ${g.cur}, ${blood_str(island_name)}, ${blood_str(directive)}, $json.finish(), \"\")", dir_pos)
+        let fb = "\"\""
+        if fallback_nodes.len() > 0 {
+            // the fallback is rendered like a slot body and written inside the island element
+            let fbuf = fresh(mut g, "__fb")
+            let saved = g.cur.clone()
+            emit_line(mut g, "let $fbuf = http.HtmlBuf.new()", n.pos)
+            g.cur = fbuf.clone()
+            for c in fallback_nodes { gen_node(mut g, c)? }
+            flush(mut g)
+            g.cur = saved
+            emit_line(mut g, "let ${fbuf}_s = $fbuf.finish().into_str()", n.pos)
+            fb = "${fbuf}_s"
+        }
+        emit_line(mut g, "bloodstro.islands.$call(mut ${g.cur}, ${blood_str(island_name)}, ${blood_str(directive)}, $json.finish(), $fb$extra)", dir_pos)
     } else {
         emit_line(mut g, "let $ib = http.HtmlBuf.new()", n.pos)
         emit_line(mut g, "$ns.render(mut $ib, mut ctx, $props, $slots)?", n.pos)
         emit_line(mut g, "let $html = $ib.finish().into_str()", n.pos)
-        emit_line(mut g, "bloodstro.islands.open(mut ${g.cur}, ${blood_str(island_name)}, ${blood_str(directive)}, $json.finish(), $html)", dir_pos)
+        emit_line(mut g, "bloodstro.islands.$call(mut ${g.cur}, ${blood_str(island_name)}, ${blood_str(directive)}, $json.finish(), $html$extra)", dir_pos)
     }
     emit_line(mut g, "bloodstro.islands.close(mut ${g.cur})", n.pos)
 }
@@ -1248,7 +1431,7 @@ pub fn compile_component(file: str, src: str) -> Compiled fails { CompileError }
     let g = Gen {
         file: file.clone(), src: src.clone(), starts: line_starts(src), scope: "", imports: front.imports.clone(),
         raw: std.bytes.Bytes.new(), raw_pos: 0, cur: "out", lines: [], map: [], tmp: 0, depth: 0,
-        css_scoped: [], css_global: [], scripts: [], used: [], islands: [], pre: 0, locals: frontmatter_names(front),
+        css_scoped: [], css_global: [], scripts: [], used: [], islands: [], pre: 0, locals: frontmatter_names(front), tcount: 0, tstyle: false, tid: "", tname: "", tdyn: "", tvar: "", tanim: "", custom: [],
     }
     let marks: Vec<u8> = []
     for n in nodes { collect_styles(n, mut marks) }
@@ -1304,6 +1487,6 @@ pub fn compile_component(file: str, src: str) -> Compiled fails { CompileError }
         file: file.clone(), ns, blood: std.text.join(g.lines, "\n"), map: g.map.clone(),
         css: css.to_str() ?? "", global_css: gcss.to_str() ?? "", scripts: g.scripts.clone(),
         imports: front.imports.clone(), used: g.used.clone(), islands: g.islands.clone(),
-        is_document: doc, prerender: front.prerender, has_static_paths: has_paths, paths_fail,
+        is_document: doc, prerender: front.prerender, has_static_paths: has_paths, paths_fail, custom_directives: g.custom.clone(), transitions: g.tstyle,
     }
 }

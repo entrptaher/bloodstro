@@ -14,6 +14,13 @@ pub const TAG: str = "bloodstro-island"
 /// still renders and the loader leaves the element alone. `is_valid_directive` lets the compiler
 /// reject it earlier.
 pub fn open(mut out: http.HtmlBuf, name: str, directive: str, props_json: str, ssr_html: str) {
+    open_ext(mut out, name, directive, props_json, ssr_html, "", "")
+}
+
+/// `open` with the directive's options as JSON (`{"rootMargin":"200px"}` for `client:visible`, `{"timeout":500}` for
+/// `client:idle`; written as `opts`) and a `transition:persist` id (written as `data-bs-persist`, which the client
+/// router keeps across navigations). An empty string leaves the attribute out.
+pub fn open_ext(mut out: http.HtmlBuf, name: str, directive: str, props_json: str, ssr_html: str, opts_json: str, persist: str) {
     let .Some(d) = parse_directive(directive) else {
         out.raw("<bloodstro-island component=\"")
         out.text(name)
@@ -39,6 +46,16 @@ pub fn open(mut out: http.HtmlBuf, name: str, directive: str, props_json: str, s
     out.raw(" props=\"")
     out.text(if props_json.is_empty() { "{}" } else { props_json })
     out.raw("\"")
+    if !opts_json.is_empty() {
+        out.raw(" opts=\"")
+        out.text(opts_json)
+        out.raw("\"")
+    }
+    if !persist.is_empty() {
+        out.raw(" data-bs-persist=\"")
+        out.text(persist)
+        out.raw("\"")
+    }
     if !(d is .Only) { out.raw(" ssr") }
     out.raw(">")
     out.raw(ssr_html)

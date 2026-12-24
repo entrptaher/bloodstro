@@ -97,6 +97,11 @@ fn closure(units: Vec<Unit>, idx: u64, mut seen: Set<u64>, mut css: Vec<str>, mu
     if !u.compiled.css.is_empty() { css.push(u.compiled.css.clone()) }
     for s in u.compiled.scripts { js.push(s.clone()) }
     for isl in u.compiled.islands { if !islands.contains(isl) { islands.push(isl.clone()) } }
+    // custom client directives travel in the same list, as `client:<name>`
+    for c in u.compiled.custom_directives {
+        let key = "client:$c"
+        if !islands.contains(key) { islands.push(key) }
+    }
 }
 
 /// Copies `<fw>/extras/assets/dist/<name>.min.js` to `assets_dir/<name>.<hash>.js`; returns the URL path.
@@ -106,6 +111,13 @@ fn extras_asset(fw: str, name: str, assets_dir: str, mut names: Vec<str>) -> str
     write_bytes_if_changed(std.path.join(assets_dir, fname.clone()), bytes)?
     if !names.contains(fname) { names.push(fname.clone()) }
     "/_bs/$fname"
+}
+
+fn hash_str(t: str) -> str {
+    let h = std.hash.xxh64(t, 0)
+    let b = std.bytes.Bytes.new()
+    b.push_hex(h, 16, std.enc.Case.Lower)
+    sub(b.to_str() ?? "", 0, 10)
 }
 
 fn hash_hex(bytes: [u8]) -> str {
@@ -259,6 +271,17 @@ pub fn attrs_source() -> str {
     s.push_str("    out\n}\n")
     // getStaticPaths props: `StaticPath.with_prop` (rt) stores them as params named `__prop:<name>`;
     // r_<n> copies the matching path's props into ctx locals, where `Ctx.prop` (rt) reads them
+    s.push_str("/// A view transition name as a CSS identifier (Astro's `reEncode`): other characters become `_xx`, `_` becomes `__`.\n")
+    s.push_str("pub fn vt_ident(v: str) -> str {\n")
+    s.push_str("    let out = std.bytes.Bytes.new()\n")
+    s.push_str("    for i in 0..v.len() {\n")
+    s.push_str("        let c = v.byte(i)\n")
+    s.push_str("        if c == '_' { out.push_str(\"__\") } else if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c >= 128 { out.push_byte(c) } else {\n")
+    s.push_str("            out.push_byte('_')\n            out.push_hex(c.to_u64(), 2, std.enc.Case.Lower)\n        }\n")
+    s.push_str("    }\n")
+    s.push_str("    let r = out.to_str() ?? \"\"\n")
+    s.push_str("    if r.len() > 0 && (r.byte(0) == '-' || r.byte(0) == '_' || (r.byte(0) >= '0' && r.byte(0) <= '9')) { return \"_$$r\" }\n")
+    s.push_str("    r\n}\n")
     s.push_str("/// Segments of a request path (`a/b//c` gives `[a, b, c]`).\n")
     s.push_str("pub fn path_segs(p: str) -> Vec<str> {\n")
     s.push_str("    let out: Vec<str> = []\n")
@@ -445,6 +468,26 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         nav_head.push_str("<meta name=\"bs-prefetch\" content=\"${cfg.prefetch}\"><meta name=\"bs-prefetch-all\"><script type=\"module\" src=\"$base$u\"></script>")
     }
     let nav_text = nav_head.to_str() ?? ""
+    // custom client directives (`client:hover` runs `src/directives/hover.js`): one fingerprinted module each
+    let custom_urls: Vec<(str, str)> = []
+    for u in units {
+        for cn in u.compiled.custom_directives {
+            let have = false
+            for cu in custom_urls { if cu.0 == cn { have = true } }
+            if have { continue }
+            let rel = "src/directives/$cn.js"
+            if !std.sys.Fs.exists(std.path.join(root, rel))? {
+                errors.push(CompileError { file: u.file.clone(), line: 1, col: 1, message: "`client:$cn` is a custom directive: create $rel (export default (start, options, element) => { ... start() })" })
+                continue
+            }
+            let text = try { std.sys.Fs.read_text(std.path.join(root, rel))? } catch { std.Malformed { .. } => "", _ => ? }
+            let h = hash_str(text)
+            let fname = "dir-$cn.$h.js"
+            write_if_changed(std.path.join(assets_dir, fname), text)?
+            if !asset_names.contains(fname) { asset_names.push(fname.clone()) }
+            custom_urls.push((cn.clone(), "/_bs/$fname"))
+        }
+    }
     for pg in pages {
         if pg.kind == PK_ENDPOINT { heads.push(""); heads.push(""); continue }
         let idx = find_unit(units, pg.file).unwrap_or(0)
@@ -456,9 +499,12 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         // side-effect imports (global stylesheets) of every unit in the closure, before component CSS
         let pre_css: Vec<str> = []
         let pre_js: Vec<str> = []
+        let kf = false
         for sidx in seen.items_view() {
             side_effect_imports(root, units[sidx], mut pre_css, mut pre_js, mut errors)
+            if units[sidx].compiled.transitions { kf = true }
         }
+        if kf { pre_css.push(TRANSITION_KEYFRAMES.clone()) }
         let all_css = std.bytes.Bytes.new()
         for c in pre_css { all_css.push_str(c) }
         for c in css { all_css.push_str(c) }
@@ -487,7 +533,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             head.push_str("<script type=\"module\" src=\"$base/_bs/$fname\"></script>")
         }
         head.push_str(nav_text)
-        for n in isl { if !island_names.contains(n) { island_names.push(n.clone()) } }
+        for n in isl { if !island_names.contains(n) && !n.starts_with("client:") { island_names.push(n.clone()) } }
         heads.push(try { head.to_str()? } catch { std.Malformed { .. } => "" })
         // islands loader is appended by the generated heads() because it needs the manifest
         let marks = std.bytes.Bytes.new()
@@ -583,6 +629,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     for iu in island_urls { if iu.0 == "__loader" { loader_url = iu.1.clone() } }
     out_line(mut r, "    let m = bloodstro.islands.Manifest.new(${blood_str("$base$loader_url")})")
     for iu in island_urls { if iu.0 != "__loader" { out_line(mut r, "    m.add(${blood_str(iu.0)}, ${blood_str("$base${iu.1}")})") } }
+    for cu in custom_urls { out_line(mut r, "    m.add(${blood_str("client:${cu.0}")}, ${blood_str("$base${cu.1}")})") }
     out_line(mut r, "    m")
     out_line(mut r, "}")
     out_line(mut r, "")

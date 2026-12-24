@@ -106,15 +106,18 @@ class Island extends HTMLElement {
   constructor() { super().addEventListener(C + "rehydrate", () => { this.unmount(); this.hydrate() }) }
   connectedCallback() {
     if (this._i) return; // moved within the document while running
-    const t = this.getAttribute("client"), go = () => this.isConnected && !this._i && this.hydrate();
+    const t = this.getAttribute("client"), go = () => this.isConnected && !this._i && this.hydrate(), op = JSON.parse(this.getAttribute("opts") || "{}");
     if (t == "load" || t == "only") go();
-    else if (t == "idle") (self.requestIdleCallback || setTimeout)(go, { timeout: 2000 });
+    else if (t == "idle") (self.requestIdleCallback || setTimeout)(go, { timeout: op.timeout ?? 2000 });
     else if (t == "visible") {
-      const o = new IntersectionObserver(e => e.some(i => i.isIntersecting) && (o.disconnect(), go()));
+      const o = new IntersectionObserver(e => e.some(i => i.isIntersecting) && (o.disconnect(), go()), { rootMargin: op.rootMargin });
       o.observe(this);
     } else if (t == "media") {
       const m = matchMedia(this.getAttribute("media"));
       m.matches ? go() : m.addEventListener("change", go, { once: true });
+    } else if (t != "invalid") {
+      // custom directive: src/directives/<name>.js exports default (start, options, element)
+      import(JSON.parse(document.getElementById("bs-islands").textContent)["client:" + t]).then(m => m.default(go, op, this), e => console.error(e));
     }
   }
   disconnectedCallback() { this.unmount() }

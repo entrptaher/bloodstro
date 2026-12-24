@@ -1,0 +1,120 @@
+namespace bloodstro.cli
+
+// `transition:name`, `transition:animate`, `transition:persist`: the CSS that Astro 7.5.3 writes per element
+// (`@astrojs/runtime` `renderTransition` / `ViewTransitionStyleSheet`), and the keyframes it refers to.
+
+const EASE: str = "cubic-bezier(0.76, 0, 0.24, 1)"
+
+/// Keyframes the animations use, added once per page that has an element with `transition:animate` or `transition:name`.
+pub const TRANSITION_KEYFRAMES: str = "@keyframes bsFadeIn{0%{opacity:0;mix-blend-mode:plus-lighter}to{opacity:1;mix-blend-mode:plus-lighter}}@keyframes bsFadeOut{0%{opacity:1;mix-blend-mode:plus-lighter}to{opacity:0;mix-blend-mode:plus-lighter}}@keyframes bsSlideFromRight{0%{transform:translate(100%)}}@keyframes bsSlideFromLeft{0%{transform:translate(-100%)}}@keyframes bsSlideToRight{to{transform:translate(100%)}}@keyframes bsSlideToLeft{to{transform:translate(-100%)}}@media (prefers-reduced-motion){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*),[data-bs-ts]{animation:none!important}}"
+
+fn is_alnum_dash(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_'
+}
+
+/// Astro's `reEncode`: a view transition name as a CSS identifier. Characters outside `[A-Za-z0-9-]` become `_xx` (hex),
+/// `_` becomes `__`, and a name starting with a digit, `-` or `_` gets a leading `_`.
+pub fn vt_ident(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == '_' {
+            out.push_str("__")
+        } else if is_alnum_dash(c) {
+            out.push_byte(c)
+        } else if c < 128 {
+            out.push_byte('_')
+            out.push_hex(c.to_u64(), 2, std.enc.Case.Lower)
+        } else {
+            out.push_byte(c)
+        }
+        i += 1
+    }
+    let r = out.to_str() ?? ""
+    if r.len() > 0 {
+        let f = r.byte(0)
+        if f == '-' || f == '_' || (f >= '0' && f <= '9') { return "_$r" }
+    }
+    r
+}
+
+fn rule(sel: str, decl: str) -> str {
+    "$sel{$decl}"
+}
+
+fn anim(names: str, dur: str, delay: str) -> str {
+    let d = std.bytes.Bytes.new()
+    d.push_str("animation-duration:$dur;")
+    d.push_str("animation-timing-function:${repeat_list(EASE, names)};")
+    if !delay.is_empty() { d.push_str("animation-delay:$delay;") }
+    d.push_str("animation-fill-mode:${repeat_list("both", names)};")
+    d.push_str("animation-name:$names")
+    d.to_str() ?? ""
+}
+
+/// `x` repeated once per comma separated entry of `names`.
+fn repeat_list(x: str, names: str) -> str {
+    let parts: Vec<str> = []
+    for _n in names.split(",") { parts.push(x.clone()) }
+    std.text.join(parts, ", ")
+}
+
+/// The `<style>` text for one element. `scope` is the value of its `data-bs-ts` attribute, `name` its
+/// `view-transition-name` (already an identifier), `animate` is `fade` (the default), `slide`, `none` or `initial`.
+pub fn transition_css(scope: str, name: str, animate: str) -> str fails { CompileError } {
+    let out = std.bytes.Bytes.new()
+    out.push_str(rule("[data-bs-ts=\"$scope\"]", "view-transition-name:$name"))
+    let a: str = if animate.is_empty() { "fade" } else { animate.clone() }
+    let old_s = "::view-transition-old($name)"
+    let new_s = "::view-transition-new($name)"
+    let back_old = "[data-bs-direction=back]::view-transition-old($name)"
+    let back_new = "[data-bs-direction=back]::view-transition-new($name)"
+    if a == "fade" {
+        out.push_str(rule(old_s, anim("bsFadeOut", "180ms", "")))
+        out.push_str(rule(new_s, anim("bsFadeIn", "180ms", "")))
+    } else if a == "slide" {
+        out.push_str(rule(old_s, anim("bsFadeOut, bsSlideToLeft", "90ms, 220ms", "")))
+        out.push_str(rule(new_s, anim("bsFadeIn, bsSlideFromRight", "210ms, 220ms", "30ms")))
+        out.push_str(rule(back_old, "animation-name:bsFadeOut, bsSlideToRight"))
+        out.push_str(rule(back_new, "animation-name:bsFadeIn, bsSlideFromLeft"))
+    } else if a == "none" {
+        out.push_str(rule(old_s, "animation:none;opacity:0;mix-blend-mode:normal"))
+        out.push_str(rule(new_s, "animation:none;mix-blend-mode:normal"))
+        out.push_str(rule("::view-transition-group($name)", "animation:none"))
+    } else if a != "initial" {
+        fail CompileError { file: "", line: 0, col: 0, message: "unknown transition:animate `$a` (use fade, slide, none or initial)" }
+    }
+    out.to_str() ?? ""
+}
+
+test "view transition names are re-encoded like Astro" {
+    assert vt_ident("hero") == "hero"
+    assert vt_ident("a b") == "a_20b"
+    assert vt_ident("a_b") == "a__b"
+    assert vt_ident("1st") == "_1st"
+    assert vt_ident("-x") == "_-x"
+    assert vt_ident("p.1") == "p_2e1"
+}
+
+test "fade is the default and slide has a backwards pair" {
+    let f = try { transition_css("s1", "hero", "")? } catch { _ => "ERR" }
+    assert f.starts_with("[data-bs-ts=\"s1\"]{view-transition-name:hero}")
+    assert f.contains("::view-transition-old(hero){animation-duration:180ms;animation-timing-function:cubic-bezier(0.76, 0, 0.24, 1);animation-fill-mode:both;animation-name:bsFadeOut}")
+    assert f.contains("::view-transition-new(hero){animation-duration:180ms;")
+    assert !f.contains("data-bs-direction")
+    let s = try { transition_css("s1", "hero", "slide")? } catch { _ => "ERR" }
+    assert s.contains("animation-name:bsFadeOut, bsSlideToLeft")
+    assert s.contains("animation-delay:30ms")
+    assert s.contains("[data-bs-direction=back]::view-transition-new(hero){animation-name:bsFadeIn, bsSlideFromLeft}")
+}
+
+test "none and initial and unknown animations" {
+    let n = try { transition_css("s", "x", "none")? } catch { _ => "ERR" }
+    assert n.contains("::view-transition-old(x){animation:none;opacity:0;mix-blend-mode:normal}")
+    assert n.contains("::view-transition-group(x){animation:none}")
+    let i = try { transition_css("s", "x", "initial")? } catch { _ => "ERR" }
+    assert i == "[data-bs-ts=\"s\"]{view-transition-name:x}"
+    let e = try { transition_css("s", "x", "bounce")? } catch { err => err.message }
+    assert e.contains("unknown transition:animate")
+}

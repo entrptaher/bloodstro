@@ -145,3 +145,27 @@ test "inject_loader appends when there is no body" {
     let out = inject_loader(b.finish().into_str(), manifest())
     assert out.ends_with("src=\"/_bs/bloodstro-islands.abc.js\"></script>")
 }
+
+test "directive options and the persist id are written as attributes" {
+    let b = http.HtmlBuf.new()
+    open_ext(mut b, "C", "client:visible", "{}", "<i>x</i>", "{\"rootMargin\":\"200px\"}", "keep")
+    close(mut b)
+    let h = b.finish().into_str()
+    assert h.contains("client=\"visible\"")
+    assert h.contains(" opts=\"{&quot;rootMargin&quot;:&quot;200px&quot;}\"")
+    assert h.contains(" data-bs-persist=\"keep\"")
+    let c = render("C", "client:load", "{}", "")
+    assert !c.contains("opts=")
+    assert !c.contains("data-bs-persist")
+}
+
+test "custom directives are lowercase names" {
+    assert is_valid_directive("client:custom=hover")
+    assert is_valid_directive("custom:on-click2")
+    assert !is_valid_directive("client:custom=Hover")
+    assert !is_valid_directive("client:custom=")
+    assert !is_valid_directive("client:custom=a b")
+    let h = render("C", "client:custom=hover", "{}", "x")
+    assert h.contains("client=\"hover\"")
+    assert h.contains(" ssr")
+}

@@ -5,7 +5,7 @@ import importlib, os, sys, shutil
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
 sys.path.insert(0, os.path.join(here, "areas"))
-os.environ.setdefault("CONF_TMP", "/tmp/bs-compiler-conf")
+os.environ.setdefault("CONF_TMP", "/home/ubuntu/.cache/bs-compiler/conf")
 import lib
 shutil.rmtree(lib.TMP, ignore_errors=True)
 os.makedirs(lib.TMP)

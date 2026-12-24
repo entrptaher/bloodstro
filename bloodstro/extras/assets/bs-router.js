@@ -70,6 +70,7 @@ async function go(url, o = {}) {
   }
   await Promise.all(waits)
   if (n != id) return
+  const from_i = idx
   const swap = () => {
     if (!o.pop) {
       H.replaceState({ ...H.state, x: W.scrollX, y: W.scrollY }, "")
@@ -81,6 +82,8 @@ async function go(url, o = {}) {
     const html = D.documentElement
     for (const a of [...html.attributes]) if (!doc.documentElement.hasAttribute(a.name)) html.removeAttribute(a.name)
     for (const a of doc.documentElement.attributes) html.setAttribute(a.name, a.value)
+    // transition:animate="slide" runs backwards when the user goes back (CSS: [data-bs-direction=back])
+    html.setAttribute("data-bs-direction", o.pop && idx < from_i ? "back" : "forward")
     for (const p of q("[data-bs-persist]")) {
       const t = q("[data-bs-persist]", doc.body).find((x) => x.dataset.bsPersist == p.dataset.bsPersist)
       if (t) t.replaceWith(p)
@@ -104,8 +107,14 @@ async function go(url, o = {}) {
     f.focus({ preventScroll: true })
   }
   try {
-    if (D.startViewTransition) await D.startViewTransition(swap).updateCallbackDone
-    else swap()
+    if (D.startViewTransition) {
+      const t = D.startViewTransition(swap)
+      t.finished.finally(() => D.documentElement.removeAttribute("data-bs-direction"))
+      await t.updateCallbackDone
+    } else {
+      swap()
+      D.documentElement.removeAttribute("data-bs-direction")
+    }
   } catch (e) {
     L.href = res[0]
     return

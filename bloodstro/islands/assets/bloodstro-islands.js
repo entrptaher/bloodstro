@@ -7,11 +7,12 @@ customElements.define("bloodstro-island", class extends HTMLElement {
   static observedAttributes = ["props"];
   attributeChangedCallback(n, a, b) { b != null && this.p?.(4294967295, b) }
   connectedCallback() {
-    const t = this.getAttribute("client"), q = this.getAttribute("media"), go = () => this.p || this.h();
-    if (t == "idle") (self.requestIdleCallback || setTimeout)(go, { timeout: 2e3 });
-    else if (t == "visible") { const o = new IntersectionObserver(e => e.some(i => i.isIntersecting) && (o.disconnect(), go())); o.observe(this) }
+    const t = this.getAttribute("client"), q = this.getAttribute("media"), go = () => this.p || this.h(), op = JSON.parse(this.getAttribute("opts") || "{}");
+    if (t == "idle") (self.requestIdleCallback || setTimeout)(go, { timeout: op.timeout ?? 2e3 });
+    else if (t == "visible") { const o = new IntersectionObserver(e => e.some(i => i.isIntersecting) && (o.disconnect(), go()), { rootMargin: op.rootMargin }); o.observe(this) }
     else if (t == "media") matchMedia(q).matches ? go() : matchMedia(q).addEventListener("change", go, { once: 1 });
-    else go();
+    else if (t == "load" || t == "only" || t == "invalid") go();
+    else import(JSON.parse(document.getElementById("bs-islands").textContent)["client:" + t]).then(m => m.default(go, op, this), e => console.error(e));
   }
   async h() {
     const el = this, only = el.getAttribute("client") == "only", hs = new Map([[0, el], [1, document.documentElement], [2, document.body]]);
