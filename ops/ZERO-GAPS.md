@@ -1,0 +1,18 @@
+# Zero-gap list (user rule, 2026-12-24: no test gaps, everything valid, beautiful, fast, small)
+
+A gap is closed only by a test that passes. No skipping, no "known gap" notes. Update this file when one closes.
+
+| # | Gap | Owner | Proof when closed |
+|---|---|---|---|
+| 1 | e2e `ssr html minified` (compress_text must match Astro compressHTML byte for byte) | build | e2e 217/217 |
+| 2 | rt_stream `/inlayout` (layout slot streaming) | rt | rt_stream 5/5 |
+| 3 | rt_redirect_pages 1/5 (apply rt/patches/06-gen-redirect-pages.py) | compiler | 5/5 |
+| 4 | rt_headers fingerprinted stylesheet 404 | compiler | rt_headers all pass |
+| 5 | HEAD demo build breaks (sql.Db in sitemap needs rows) | demo | build.sh + demo areas green |
+| 6 | demo_island 0/3 (same cause as 5) | demo | 3/3 |
+| 7 | content_images Picture/Image fixture builds (store unreadable) | content | 10/10 |
+| 8 | /search +1.9 KB and /directives +252 B script vs Astro | platform | compare/build.sh: every page <= Astro |
+| 9 | #10 HTML 2,776 vs 2,671 B; #11 static 1,385 vs 1,129 KB | compiler | compare/build.sh |
+| 10 | Browser-only checks (compiler_islands, compiler_transition, router re-run, theme toggle, CopyCode, hover/light theme) never run | lead | BS_VISUAL=1 run, all pass |
+| 11 | #13 build RAM, #15 dev start, #12 cold build | build, compiler | scoreboard rows beat Astro |
+| 12 | Full conformance and e2e at HEAD, no skips | lead | conformance/RESULTS.md all pass |
