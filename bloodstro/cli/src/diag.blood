@@ -63,6 +63,31 @@ pub fn parse_check_output(out: str) -> Vec<Diagnostic> {
     ds
 }
 
+/// 1-based column in `line` of the first identifier the message names (`unbound_name: nope ...`, or a backticked name),
+/// else of the first non-space character.
+pub fn source_col(line: str, message: str) -> u64 {
+    let cands: Vec<str> = []
+    let tick = index_from(message, "`", 0)
+    if tick < message.len() {
+        let e = index_from(message, "`", tick + 1)
+        if e < message.len() { cands.push(sub(message, tick + 1, e)) }
+    }
+    let colon = index_from(message, ": ", 0)
+    if colon < message.len() {
+        let k = colon + 2
+        let e = k
+        while e < message.len() && (is_ident_char(message.byte(e)) || message.byte(e) == '.') { e += 1 }
+        if e > k { cands.push(sub(message, k, e)) }
+    }
+    for c in cands {
+        let at = index_from(line, c, 0)
+        if at < line.len() { return at + 1 }
+    }
+    let i: u64 = 0
+    while i < line.len() && (line.byte(i) == ' ' || line.byte(i) == '\t') { i += 1 }
+    i + 1
+}
+
 pub fn diagnostic_of(e: CompileError) -> Diagnostic {
     Diagnostic { file: e.file.clone(), line: e.line, col: e.col, severity: "error", message: e.message.clone() }
 }
@@ -122,7 +147,16 @@ fn check_once(root: str) -> Vec<Diagnostic> needs { std.sys.Fs, std.sys.Process,
     }
     let o = run_cmd("blood", ["--db", cache_path(root, "check-store"), "--store-branch", "check", "check", "site"], gen_dir, false)?
     let text = remap_output(gen_dir, "${o.stdout}\n${o.stderr}")
-    for d in parse_check_output(text) { ds.push(d) }
+    for d in parse_check_output(text) {
+        let x = d.clone()
+        // the column blood reports is in the generated code: point at the named identifier in the source line instead
+        if x.line > 0 && !x.file.ends_with(".blood") {
+            let src = try { std.sys.Fs.read_text(phys(root, x.file))? } catch { _ => "" }
+            let lines = src.split("\n")
+            if x.line <= lines.len() { x.col = source_col(lines[x.line - 1], x.message) }
+        }
+        ds.push(x)
+    }
     if !exit_ok(o) && ds.len() == 0 { ds.push(Diagnostic { file: "", line: 0, col: 0, severity: "error", message: text.trim().clone() }) }
     let isl = finish_islands(root)?
     if !isl.is_empty() { ds.push(Diagnostic { file: "", line: 0, col: 0, severity: "error", message: isl.trim().clone() }) }
@@ -170,7 +204,7 @@ pub fn cmd_check_options(root: str, args: Vec<str>) -> u8 needs { std.sys.Fs, st
         return check_status(ds, min_failing)
     }
     let last = ""
-    loop {
+    while true {
         let sig = src_signature(root)
         if sig != last {
             last = sig
@@ -203,4 +237,10 @@ test "json output and failing severity" {
     assert check_status(ds, "error") == 0
     assert check_status(ds, "warning") == 1
     assert check_status(ds, "hint") == 1
+}
+
+test "source column of the identifier the message names" {
+    assert source_col("<p>{nope}</p>", "unbound_name: nope is not bound") == 5
+    assert source_col("  <p>{x}</p>", "type mismatch for `x`") == 7
+    assert source_col("  <b>t</b>", "something else") == 3
 }
