@@ -1,0 +1,28 @@
+namespace bloodstro.extras.fonts
+
+test "percent strings match capsize's round(): up to 4 decimals, no trailing zeros" {
+    assert round4(1, 1) == "100%"
+    assert round4(9, 10) == "90%"
+    assert round4(1, 3) == "33.3333%"
+    assert round4(2, 3) == "66.6667%"
+    assert round4(1, 8) == "12.5%"
+    assert round4(1234, 1000) == "123.4%"
+}
+
+test "values with spaces are quoted, others are not" {
+    assert quoted("Lib-1 fallback: Arial") == "\"Lib-1 fallback: Arial\""
+    assert quoted("sans-serif") == "sans-serif"
+}
+
+test "generic fallbacks follow Astro's local font table" {
+    assert local_fonts("sans-serif", false) == ["Arial"]
+    assert local_fonts("sans-serif", true) == ["Arial Bold"]
+    assert local_fonts("monospace", true) == ["Courier New"]
+    assert local_fonts("system-ui", true).len() == 5
+    assert local_fonts("cursive", false).len() == 0
+}
+
+test "woff2 containers have no readable metrics here" {
+    let b: Vec<u8> = [0x77, 0x4f, 0x46, 0x32, 0, 0, 0, 0, 0, 0, 0, 0]
+    assert read_metrics(b.view_of()) is .None
+}
