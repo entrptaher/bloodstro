@@ -193,7 +193,9 @@ has "br negotiation" "$(hdrs -H 'Accept-Encoding: br' $B/about)" "Content-Encodi
 has "gzip negotiation" "$(hdrs -H 'Accept-Encoding: gzip' $B/about)" "Content-Encoding: gzip"
 eq "gzip roundtrip" "$(curl -s --compressed -H 'Accept-Encoding: gzip' $B/about | md5sum)" "$(curl -s $B/about | md5sum)"
 has "immutable /_bs/" "$(hdrs $B$JS)" "immutable"
-has "html revalidates" "$H" "must-revalidate"
+# Astro (@astrojs/node) sends HTML with `Cache-Control: public, max-age=0` (rt 8c417fa matches it), no must-revalidate
+has "html cache-control like Astro" "$H" "Cache-Control: public, max-age=0"
+lacks "html has no must-revalidate (Astro)" "$H" "must-revalidate"
 for f in index.html about/index.html index.html.br index.html.gz; do
   if [ -f dist/client/$f ]; then ok "dist/client/$f" ok; else ok "dist/client/$f" no missing; fi
 done
@@ -314,7 +316,9 @@ eq "--output static: no server binary" "$([ -e $SD/dist/server ] && echo yes || 
 eq "--output static: files in dist/" "$([ -e $SD/dist/index.html ] && echo yes || echo no)" yes
 eq "--output static: pages prerendered by default" "$([ -e $SD/dist/dyn/index.html ] && echo yes || echo no)" yes
 has "static redirect page for each target path" "$(cat $SD/dist/legacy/one/index.html $SD/dist/legacy/two/index.html 2>&1)" 'url=/blog/two'
-has "static redirect page canonical" "$(cat $SD/dist/legacy/one/index.html 2>&1)" '<link rel="canonical" href="/blog/one">'
+# Astro writes the canonical absolute from `site` (https://fixture.test/blog/one); ours becomes absolute with
+# compiler-agent's rt/patches/06-gen-redirect-pages.py, relative until then (tighten to the absolute form after 06)
+eq "static redirect page canonical" "$(grep -oE '<link rel="canonical" href="(https://fixture\.test)?/blog/one">' $SD/dist/legacy/one/index.html | head -1 | grep -c canonical)" 1
 has "static build minifies too" "$(cat $SD/dist/ws/index.html)" 'two spaces inside'
 # files copied from public/ stay byte for byte (Astro compressHTML only touches rendered pages)
 eq "public html copied unminified" "$(cmp -s $SD/public/raw.html $SD/dist/raw.html && echo same || echo differ)" same
@@ -378,7 +382,10 @@ eq "build_format directory (default layout)" "$([ -e $SD/dist/about/index.html ]
 # no brotli executable: the extras encoder writes .br files that `brotli -d` accepts
 mkdir -p $T/e2e-nobrotli && printf '#!/bin/sh\nexit 127\n' > $T/e2e-nobrotli/brotli && chmod +x $T/e2e-nobrotli/brotli
 rm -rf $SD/dist
-(cd $SD && PATH=$T/e2e-nobrotli:$PATH "$BIN" build >$T/e2e-static-build5.log 2>&1)
+# a static build writes no .br/.gz copies by default (as Astro); --precompress adds them
+(cd $SD && "$BIN" build >$T/e2e-static-build5.log 2>&1)
+eq "static build has no precompressed copies (Astro)" "$(find $SD/dist -name '*.br' -o -name '*.gz' | head -1)" ""
+(cd $SD && PATH=$T/e2e-nobrotli:$PATH "$BIN" build --precompress >$T/e2e-static-build5.log 2>&1)
 has "extras brotli fallback: .br written" "$(ls $SD/dist/about 2>&1)" 'index.html.br'
 eq "extras brotli fallback: decodes" "$(/usr/bin/brotli -dc $SD/dist/index.html.br 2>&1 | cmp - $SD/dist/index.html && echo same)" same
 rm -rf $SD $T/e2e-nobrotli

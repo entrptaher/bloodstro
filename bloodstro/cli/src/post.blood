@@ -16,6 +16,8 @@ pub fn minify_html_dir(dir: str, skip: Vec<str>) -> MinifyStats needs { std.sys.
         if !f.ends_with(".html") || skip.contains(f) { continue }
         let full = std.path.join(dir, f)
         let text = try { std.sys.Fs.read_text(full.clone())? } catch { std.Malformed { .. } => continue, _ => ? }
+        // redirect pages are written as Astro's redirectTemplate (compressHTML applied already)
+        if text.starts_with("<!doctype html><title>Redirecting to: ") || text.starts_with("<!doctype html>\n<title>Redirecting to: ") { continue }
         let m = minify_keeping_comments(text.clone())
         st.files += 1
         st.before += text.len()

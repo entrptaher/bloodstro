@@ -136,9 +136,9 @@ def suites():
     su.t("Vary: Accept-Encoding also on the identity response", "RFC 9110 section 12.5.5", "Vary contains Accept-Encoding", lambda s: ("accept-encoding" in s.get("/").h("vary").lower(), s.get("/").h("vary")))
 
     def gz_round(s):
-        r = s.raw(b"GET / HTTP/1.1\r\nHost: x\r\nAccept-Encoding: gzip\r\nConnection: close\r\n\r\n")
+        r = s.raw(b"GET / HTTP/1.1\r\nHost: localhost\r\nAccept-Encoding: gzip\r\nConnection: close\r\n\r\n")
         h, _, b = r.partition(b"\r\n\r\n")
-        plain = s.raw(b"GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").partition(b"\r\n\r\n")[2]
+        plain = s.raw(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").partition(b"\r\n\r\n")[2]
         try:
             d = gzip.decompress(b)
         except Exception as e:
@@ -153,7 +153,7 @@ def suites():
     su.t("br body decodes to the identity body (curl --compressed)", N, "same bytes", br_round)
 
     def cl_ok(s):
-        r = s.raw(b"GET / HTTP/1.1\r\nHost: x\r\nAccept-Encoding: gzip\r\nConnection: close\r\n\r\n")
+        r = s.raw(b"GET / HTTP/1.1\r\nHost: localhost\r\nAccept-Encoding: gzip\r\nConnection: close\r\n\r\n")
         h, _, b = r.partition(b"\r\n\r\n")
         m = re.search(rb"(?i)content-length:\s*(\d+)", h)
         return bool(m) and int(m.group(1)) == len(b), "content-length %r body %d" % (m.group(1) if m else None, len(b))
@@ -226,7 +226,7 @@ def suites():
     su.t("OPTIONS on static page: Allow header with GET and HEAD", "RFC 9110 section 9.3.7", "Allow: GET, HEAD, OPTIONS",
          lambda s: ((lambda r: (r.status in (200, 204) and "GET" in r.h("allow") and "HEAD" in r.h("allow"), "status %d allow %r" % (r.status, r.h("allow"))))(s.req("/small", method="OPTIONS"))))
     su.t("OPTIONS * (server-wide) answered, not a crash", "RFC 9110 section 9.3.7", "2xx or 4xx but a valid response",
-         lambda s: ((lambda d: (re.match(rb"HTTP/1\.[01] [2345]\d\d", d) is not None, d[:60]))(s.raw(b"OPTIONS * HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"))))
+         lambda s: ((lambda d: (re.match(rb"HTTP/1\.[01] [2345]\d\d", d) is not None, d[:60]))(s.raw(b"OPTIONS * HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"))))
     su.t("POST to a static page does not 200 with the page", "static host semantics", "404/405/200-from-page-handler but never 304/5xx",
          lambda s: ((lambda r: (r.status < 500 and r.status != 304, "status %d" % r.status))(s.req("/small", method="POST", data="x"))))
     su.t("unsupported method (PROPFIND) -> 4xx not 5xx", "RFC 9110 section 15.5.6 / 15.6.2", "405/501/404",
@@ -234,7 +234,7 @@ def suites():
 
     # connection handling
     def keepalive(s):
-        d = s.raw(b"GET /small HTTP/1.1\r\nHost: x\r\n\r\nGET /hello.txt HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+        d = s.raw(b"GET /small HTTP/1.1\r\nHost: localhost\r\n\r\nGET /hello.txt HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
         n = len(re.findall(rb"HTTP/1\.1 200", d))
         return n == 2, "%d responses in %d bytes" % (n, len(d))
     su.t("keep-alive + pipelining: two requests, two responses on one connection", "RFC 9112 section 9.3", "2 responses", keepalive)
