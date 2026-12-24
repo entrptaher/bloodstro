@@ -5,9 +5,9 @@ once)."""
 import filecmp, json
 from lib import *
 HERE_AREAS = os.path.dirname(os.path.abspath(__file__))
-# Browser checks (Chromium) run only in the final visual phase: BS_VISUAL=1 (RESUME.md PHASES); without it they are not registered.
-VISUAL = os.environ.get("BS_VISUAL") == "1"
 import lib
+# Browser checks (Chromium) run only in the final visual phase: BS_VISUAL=1 (RESUME.md PHASES) with Playwright Chromium; otherwise SKIP.
+VISUAL = lib.browser_ready()
 
 SUSPECT = "islands/src/partytown.blood, islands/src/integration.blood (copy_vendor, vendor_text), cli/src/integrations.blood"
 AREA = "build_ecosystem"

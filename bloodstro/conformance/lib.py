@@ -226,6 +226,42 @@ class Site:
 
 
 # ---------------------------------------------------------------- recording
+# Browser checks (Chromium/Playwright) run only with BS_VISUAL=1 (RESUME.md PHASES) and only when a browser driver exists;
+# otherwise each one is recorded as a SKIP (skip=True, ok=False): counted separately, never a pass and never a failure.
+VISUAL = os.environ.get("BS_VISUAL") == "1"
+SKIP_WHY = "needs a browser: set BS_VISUAL=1"
+BROWSER_PY = os.path.join(HERE, "..", "islands", ".venv", "bin", "python")
+
+
+def _have_chromium():
+    root = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or os.path.expanduser("~/.cache/ms-playwright")
+    return os.path.isdir(root) and any(n.startswith("chromium") for n in os.listdir(root))
+
+
+def browser_ready():
+    """BS_VISUAL=1 and a Playwright driver (islands/.venv) with Chromium installed."""
+    return VISUAL and os.path.exists(BROWSER_PY) and _have_chromium()
+
+
+def browser_skip_why():
+    if not VISUAL:
+        return SKIP_WHY
+    return "needs a browser: set BS_VISUAL=1 (set, but no Playwright Chromium: %s or ~/.cache/ms-playwright missing)" % BROWSER_PY
+
+
+def skip(area, name, astro="", why=None):
+    """Records one skipped check."""
+    why = why or browser_skip_why()
+    with _rlock:
+        RESULTS.append(dict(area=area, name=name, astro=astro, expected=why, ok=False, skip=True,
+                            actual="skipped: " + why, repro="", suspect=""))
+    print("SKIP [%s] %s (%s)" % (area, name, why), flush=True)
+
+
+def is_browser(fn):
+    return getattr(fn, "browser", False)
+
+
 def record(area, name, astro, expected, ok, actual, repro="", suspect=""):
     with _rlock:
         RESULTS.append(dict(area=area, name=name, astro=astro, expected=expected, ok=bool(ok),
@@ -240,8 +276,10 @@ class Suite:
     def __init__(self, site, area, suspect=""):
         self.site, self.area, self.suspect, self.tests = site, area, suspect, []
 
-    def t(self, name, astro, expected, fn, suspect=None, repro=None):
-        """fn(site) -> (ok, actual). Exceptions are failures."""
+    def t(self, name, astro, expected, fn, suspect=None, repro=None, browser=False):
+        """fn(site) -> (ok, actual). Exceptions are failures. browser=True: a SKIP unless BS_VISUAL=1 and a browser exists."""
+        if browser:
+            fn.browser = True
         self.tests.append((name, astro, expected, fn, suspect or self.suspect, repro))
 
     def run(self):
@@ -250,6 +288,9 @@ class Suite:
         started = s.start() if built else False
         try:
             for name, astro, expected, fn, suspect, repro in self.tests:
+                if is_browser(fn) and not browser_ready():
+                    skip(self.area, name, astro)
+                    continue
                 if not built:
                     record(self.area, name, astro, expected, False,
                            "fixture did not build (%s): %s" % (s.name, tail(s.build_log)),
@@ -471,6 +512,9 @@ def _run_prebuilt(suite):
     started = s.start()
     try:
         for name, astro, expected, fn, suspect, repro in suite.tests:
+            if is_browser(fn) and not browser_ready():
+                skip(suite.area, name, astro)
+                continue
             if not started:
                 record(suite.area, name, astro, expected, False, "server did not start", "", suspect)
                 continue

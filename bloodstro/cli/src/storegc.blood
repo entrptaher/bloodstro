@@ -51,6 +51,27 @@ pub fn is_stale(owner: str, owner_exists: bool, age_s: u64, max_age_s: u64) -> b
     (!owner.is_empty() && !owner_exists) || age_s > max_age_s
 }
 
+/// A background seed copy (`<db>.seed-<seed>`, `prefetch_seed_dbs`) is left over when no copy is running for its
+/// database (`<db>.pending` absent) and it is older than `SEED_COPY_GRACE_S`: a build claims its copy within seconds,
+/// so an older one belongs to a build that stopped early or to the variant nobody needed.
+pub const SEED_COPY_GRACE_S: u64 = 1800
+
+pub fn seed_copy_base(name: str) -> str {
+    let parts = name.split(".seed-")
+    if parts.len() < 2 || parts[0].is_empty() { "" } else { parts[0].clone() }
+}
+
+pub fn is_leftover_seed_copy(name: str, pending: bool, age_s: u64) -> bool {
+    !seed_copy_base(name).is_empty() && !pending && age_s >= SEED_COPY_GRACE_S
+}
+
+fn leftover_seed_copy(e: DbEntry, now: u64) -> bool needs { std.sys.Env, std.sys.Fs } {
+    let base = seed_copy_base(e.name.clone())
+    if base.is_empty() { return false }
+    let pending = try { std.sys.Fs.exists(std.path.join(std.path.join(store_dir(), "db"), "$base.pending"))? } catch { _ => true }
+    is_leftover_seed_copy(e.name.clone(), pending, if now > e.used_s { now - e.used_s } else { 0 })
+}
+
 /// `90m`, `2h`, `3d`, `45s` (or plain seconds) as seconds; `None` for anything else.
 pub fn parse_duration_s(s: str) -> Option<u64> {
     let t = s.trim()
@@ -165,9 +186,10 @@ pub fn auto_prune() needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Cl
         let exists = !e.owner.is_empty() && (try { std.sys.Fs.exists(e.owner.clone())? } catch { _ => false })
         let age = if now > e.used_s { now - e.used_s } else { 0 }
         let gone = !e.owner.is_empty() && !exists
-        if gone || (!gone_only && is_stale(e.owner.clone(), exists, age, max_age)) {
+        let seedcopy = leftover_seed_copy(e.clone(), now)
+        if gone || seedcopy || (!gone_only && is_stale(e.owner.clone(), exists, age, max_age)) {
             if remove_db(e.clone(), false) {
-                std.sys.Stdio.eprintln("store: removed database ${e.name}${if gone { " (project gone: ${e.owner})" } else { " (unused)" }}")
+                std.sys.Stdio.eprintln("store: removed database ${e.name}${if gone { " (project gone: ${e.owner})" } else if seedcopy { " (unclaimed seed copy)" } else { " (unused)" }}")
                 continue
             }
         }
@@ -248,8 +270,9 @@ pub fn cmd_cache_prune(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, st
         let exists = !e.owner.is_empty() && (try { std.sys.Fs.exists(e.owner.clone())? } catch { _ => false })
         let age = if now > e.used_s { now - e.used_s } else { 0 }
         // the shared no-seed database is only age-pruned when asked explicitly (--older-than)
-        if (e.name != "shared" || !ot.is_empty()) && is_stale(e.owner.clone(), exists, age, max_age) {
-            let why = if !e.owner.is_empty() && !exists { "project gone: ${e.owner}" } else { if age >= 86400 { "unused ${age / 86400} days" } else { "unused ${age / 3600} h" } }
+        let seedcopy = leftover_seed_copy(e.clone(), now)
+        if seedcopy || ((e.name != "shared" || !ot.is_empty()) && is_stale(e.owner.clone(), exists, age, max_age)) {
+            let why = if seedcopy { "unclaimed seed copy" } else if !e.owner.is_empty() && !exists { "project gone: ${e.owner}" } else { if age >= 86400 { "unused ${age / 86400} days" } else { "unused ${age / 3600} h" } }
             if dry || remove_db(e.clone(), held) {
                 std.sys.Stdio.eprintln("  $verb ${e.name}  ${mb(e.bytes)}  ($why)")
                 freed += e.bytes
@@ -283,6 +306,17 @@ test "store gc: stale rules" {
     assert is_stale("/p/live/.bloodstro/gen", true, 101, 100)
     assert !is_stale("", false, 10, 100)
     assert is_stale("", false, 101, 100)
+}
+
+test "store gc: leftover seed copies" {
+    assert seed_copy_base("p3f47ac735a35816e-isl.seed-isl") == "p3f47ac735a35816e-isl"
+    assert seed_copy_base("pd1cac0f0e9aa34d6.seed-site-extras") == "pd1cac0f0e9aa34d6"
+    assert seed_copy_base("pd1cac0f0e9aa34d6") == ""
+    assert seed_copy_base("pd1cac0f0e9aa34d6-isl") == ""
+    assert is_leftover_seed_copy("p1.seed-site", false, SEED_COPY_GRACE_S)
+    assert !is_leftover_seed_copy("p1.seed-site", true, SEED_COPY_GRACE_S + 10)
+    assert !is_leftover_seed_copy("p1.seed-site", false, 5)
+    assert !is_leftover_seed_copy("p1", false, SEED_COPY_GRACE_S + 10)
 }
 
 test "store gc: sizes" {

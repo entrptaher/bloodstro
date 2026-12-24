@@ -73,6 +73,9 @@ class IslandApiSuite:
 
 def suites():
     # browser-only area: final visual phase (BS_VISUAL=1, RESUME.md PHASES)
-    if os.environ.get("BS_VISUAL") != "1":
+    if not lib.browser_ready():
+        for n in ("CopyCode copies the code block and flips its label", "Search takes focus on `/` and does not type it",
+                  "islands mount again after /about -> /blog -> Back"):
+            lib.skip(AREA, n)
         return []
     return [IslandApiSuite()]

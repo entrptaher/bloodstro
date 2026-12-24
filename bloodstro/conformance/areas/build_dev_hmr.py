@@ -3,6 +3,7 @@ island edit re-mounts that island without reloading the rest, any other edit rel
 styling/, Vite HMR). Checked in Chromium (areas/_hmr_browser.py) against `bloodstro dev`."""
 import json
 from lib import *
+import lib
 
 SUSPECT = "cli/src/dev.blood (classify_change, build id kind), rt/src/server.blood (dev_head client)"
 AREA = "build_dev_hmr"
@@ -19,8 +20,11 @@ FILES = {
 
 
 def suites():
-    if os.environ.get("BS_VISUAL") != "1":
-        return []  # browser-only area: runs in the visual phase (BS_VISUAL=1)
+    if not lib.browser_ready():
+        # browser-only area: runs in the visual phase (BS_VISUAL=1); every check is a SKIP until then
+        for n in ("style edit applies without a page reload", "island edit re-mounts that island only", "markup edit reloads the page"):
+            lib.skip(AREA, n)
+        return []
     s = Site("build-dev-hmr", FILES, output="static", mode="dev")
 
     def gen_only():

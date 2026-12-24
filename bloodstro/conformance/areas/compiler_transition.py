@@ -100,10 +100,10 @@ def nav_suite():
         return cache["r"]
     su.t("transition:persist keeps the same element and its value across a router navigation", "docs.astro.build/en/guides/view-transitions/#maintaining-state",
          "same DOM node, value kept, no full reload",
-         lambda site: (lambda v: (v.get("same_node") is True and v.get("value_kept") == "hello" and v.get("no_reload") is True and not v.get("errors"), v))(probe(site)))
+         lambda site: (lambda v: (v.get("same_node") is True and v.get("value_kept") == "hello" and v.get("no_reload") is True and not v.get("errors"), v))(probe(site)), browser=True)
     su.t("the router tells animations the direction", "Astro sets data-astro-transition=forward|back on <html> during the transition",
          "forward on a click, back on history back, attribute removed afterwards",
-         lambda site: (lambda v: ("forward" in v.get("dirs", []) and "back" in v.get("dirs", []) and v.get("after_clear") is False, v))(probe(site)))
+         lambda site: (lambda v: ("forward" in v.get("dirs", []) and "back" in v.get("dirs", []) and v.get("after_clear") is False, v))(probe(site)), browser=True)
     return su
 
 

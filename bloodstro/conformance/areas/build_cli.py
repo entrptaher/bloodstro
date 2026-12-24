@@ -338,7 +338,7 @@ class CliSuite:
                 status2="No preview server is running" in st2.stderr, gone=gone,
                 unlocked=not os.path.exists(os.path.join(d, ".bloodstro", "preview.json")))
             bad = [k for k, v in checks.items() if not v]
-            return not bad, "failed: %s; logs=%r stop=%r status2=%r" % (bad, logs.stdout[-120:] + logs.stderr[-120:], stop.stderr[-80:], st2.stderr[-80:])
+            return not bad, "failed: %s; status=%r again=%r logs=%r stop=%r status2=%r" % (bad, st.stderr[-120:], again.stderr[-160:], logs.stdout[-120:] + logs.stderr[-120:], stop.stderr[-80:], st2.stderr[-80:])
         t("preview --background, status, logs, stop; a second start is refused", "`astro preview --background` + `astro preview stop|status|logs`; lock file `.astro/preview.json`; another server running fails with `astro preview stop` / `--force` hint",
           "detached server answers, lock records pid/port/background, status shows it, a foreground start exits 1 naming --force, logs prints its output, stop ends it and removes the lock", preview_lifecycle)
 

@@ -111,13 +111,13 @@ def suites():
             return v.get(key) == want, "%s=%r (all: %r)" % (key, v.get(key), v)
         return fn
     su.t("custom directive module runs with its options", "custom directive receives (load, options, element)", "data-dir=ran, options.delay=5",
-         lambda site: (lambda ok_v: (ok_v[0] and ok_v[1].get("custom_ran") == "ran" and ok_v[1].get("custom_opts_seen") == "5", ok_v[1]))(probe(site)))
+         lambda site: (lambda ok_v: (ok_v[0] and ok_v[1].get("custom_ran") == "ran" and ok_v[1].get("custom_opts_seen") == "5", ok_v[1]))(probe(site)), browser=True)
     su.t("custom directive keeps the island asleep until it calls start()", "start() is the hydrate callback", "not hydrated before hover, hydrated after, counter works",
-         lambda site: (lambda ok_v: (ok_v[0] and ok_v[1].get("custom_hydrated_before") is False and ok_v[1].get("custom_hydrated_after") is True and ok_v[1].get("custom_count") == "8", ok_v[1]))(probe(site)))
+         lambda site: (lambda ok_v: (ok_v[0] and ok_v[1].get("custom_hydrated_before") is False and ok_v[1].get("custom_hydrated_after") is True and ok_v[1].get("custom_count") == "8", ok_v[1]))(probe(site)), browser=True)
     su.t("client:visible rootMargin starts an island before it is visible", DOC + ": rootMargin", "far island started, plain island not until scrolled",
-         lambda site: (lambda ok_v: (ok_v[0] and ok_v[1].get("margin_far_started") is True and ok_v[1].get("margin_plain_started") is False and ok_v[1].get("margin_plain_after_scroll") is True, ok_v[1]))(probe(site)))
+         lambda site: (lambda ok_v: (ok_v[0] and ok_v[1].get("margin_far_started") is True and ok_v[1].get("margin_plain_started") is False and ok_v[1].get("margin_plain_after_scroll") is True, ok_v[1]))(probe(site)), browser=True)
     su.t("client:only fallback is replaced when the island starts", DOC, "fallback gone, counter present",
-         lambda site: (lambda ok_v: (ok_v[0] and ok_v[1].get("only_fallback_gone") is True and ok_v[1].get("only_count") == "0" and not ok_v[1].get("errors"), ok_v[1]))(probe(site)))
+         lambda site: (lambda ok_v: (ok_v[0] and ok_v[1].get("only_fallback_gone") is True and ok_v[1].get("only_count") == "0" and not ok_v[1].get("errors"), ok_v[1]))(probe(site)), browser=True)
 
     # a custom directive without its module is a build error that names the file to create
     def missing(site):

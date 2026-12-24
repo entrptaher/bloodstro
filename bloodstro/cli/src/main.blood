@@ -234,7 +234,6 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool) -
     // islands compile in the background while the site compiles (see build_islands)
     let isl_err = finish_islands(root)?
     phase_time(root, "islands done after site", ms_since(t1))
-    drop_unclaimed_seed_copies(root)
     if !isl_err.is_empty() {
         std.sys.Stdio.eprintln(isl_err)
         return 1

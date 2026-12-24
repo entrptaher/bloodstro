@@ -319,7 +319,9 @@ pub fn pending_islands(root: str) -> Option<str> needs { std.sys.Fs } fails { st
 
 /// Result of the island builds: runs them now if nothing has (see `blood_with_islands`), then returns the
 /// compiler output of the islands that failed, empty when all were built.
-pub fn finish_islands(root: str) -> str needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+pub fn finish_islands(root: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    // every build path ends here: seed copies nothing claimed must not pile up in the store (ZERO-GAPS 37)
+    drop_unclaimed_seed_copies(root)
     let ws_dir = cache_path(root, "isl")
     let job_file = std.path.join(ws_dir, "build.jobs")
     if !std.sys.Fs.exists(job_file.clone())? { return "" }

@@ -193,6 +193,23 @@ pub fn prefetch_seed_dbs(root: str) needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     let _ = run_cmd("/bin/sh", ["-c", "${jobs.to_str() ?? ""}", SEED_COPY_SH], "", false)?
 }
 
+/// Removes the seed copies `prefetch_seed_dbs` made for this project that nothing claimed (an island database of a
+/// project without islands, the other `site` variant): each is a full database copy, and no owner file ties it to a
+/// project, so `cache prune` could not tell whose it is. `finish_islands` calls it (every build path ends there);
+/// a site copy dropped before its build only means `project_db_at` copies the seed itself.
+pub fn drop_unclaimed_seed_copies(root: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let dbdir = std.path.join(store_dir(), "db")
+    for kind in ["site", "isl"] {
+        let db = std.path.join(dbdir.clone(), project_db_name(cache_path(root, if kind == "site" { "gen" } else { "isl" }), kind))
+        let busy = try { std.sys.Fs.exists("$db.pending")? } catch { _ => true }
+        if busy { continue }
+        let base = std.path.file_name(db.clone()) ?? ""
+        for e in (try { std.sys.Fs.list(dbdir.clone())? } catch { _ => [] }) {
+            if e.name.starts_with("$base.seed-") { let _ = try { run_cmd("rm", ["-rf", std.path.join(dbdir.clone(), e.name.clone())], "", false)? } catch { _ => return } }
+        }
+    }
+}
+
 /// Waits for a background seed copy of `db` (`prefetch_seed_dbs`, at most 60 s) and moves the copy of seed `sd` into
 /// place. True when `db` exists afterwards.
 fn claim_prefetched_db(db: str, sd: str) -> bool needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
