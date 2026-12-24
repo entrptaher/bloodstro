@@ -1,9 +1,9 @@
 {
  "astro_version": "7.5.3",
- "source_commit": "291c7d1",
- "source_date": "2026-12-24T13:14:46Z",
- "weights_commit": "291c7d1",
- "weights_date": "2026-12-24T13:14:46Z",
+ "source_commit": "556cfa9",
+ "source_date": "2026-12-24T13:28:33Z",
+ "weights_commit": "556cfa9",
+ "weights_date": "2026-12-24T13:28:33Z",
  "pages": [
   {
    "slug": "home",
@@ -346,24 +346,6 @@
    "astro_br": 0,
    "bs_script_br": 0,
    "astro_script_br": 0
-  },
-  {
-   "slug": "",
-   "route": "",
-   "title": "React and Tailwind",
-   "feature": "client:only=\"react\" counter via esbuild; Tailwind CSS 4 via the tailwindcss binary",
-   "twin": true,
-   "server_only": false,
-   "pairs": 8,
-   "bs_files": 10,
-   "bs_lines": 436,
-   "astro_files": 8,
-   "astro_lines": 353,
-   "weighed": true,
-   "bs_br": 18170,
-   "astro_br": 17914,
-   "bs_script_br": 7322,
-   "astro_script_br": 5868
   },
   {
    "slug": "docs",

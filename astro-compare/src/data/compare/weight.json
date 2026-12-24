@@ -1800,106 +1800,6 @@
    "astro_script_pct": 67,
    "bs_req_pct": 43,
    "astro_req_pct": 57
-  },
-  {
-   "route": "",
-   "slug": "",
-   "title": "React and Tailwind",
-   "bs": {
-    "present": true,
-    "html": {
-     "raw": 25916,
-     "gzip": 6313,
-     "br": 5233
-    },
-    "css": {
-     "raw": 28836,
-     "gzip": 7039,
-     "br": 5925
-    },
-    "js": {
-     "raw": 9281,
-     "gzip": 4310,
-     "br": 3759
-    },
-    "wasm": {
-     "raw": 6551,
-     "gzip": 3595,
-     "br": 3253
-    },
-    "total": {
-     "raw": 70584,
-     "gzip": 21257,
-     "br": 18170
-    },
-    "requests": 6,
-    "inline_css": {
-     "raw": 0,
-     "gzip": 20,
-     "br": 1
-    },
-    "inline_js": {
-     "raw": 829,
-     "gzip": 402,
-     "br": 310
-    }
-   },
-   "astro": {
-    "present": true,
-    "html": {
-     "raw": 26700,
-     "gzip": 6630,
-     "br": 5494
-    },
-    "css": {
-     "raw": 26785,
-     "gzip": 8446,
-     "br": 7160
-    },
-    "js": {
-     "raw": 17324,
-     "gzip": 5888,
-     "br": 5260
-    },
-    "wasm": {
-     "raw": 0,
-     "gzip": 0,
-     "br": 0
-    },
-    "total": {
-     "raw": 70809,
-     "gzip": 20964,
-     "br": 17914
-    },
-    "requests": 6,
-    "inline_css": {
-     "raw": 0,
-     "gzip": 20,
-     "br": 1
-    },
-    "inline_js": {
-     "raw": 1725,
-     "gzip": 743,
-     "br": 608
-    }
-   },
-   "bs_script": {
-    "raw": 16661,
-    "gzip": 8307,
-    "br": 7322
-   },
-   "astro_script": {
-    "raw": 19049,
-    "gzip": 6631,
-    "br": 5868
-   },
-   "more_script": true,
-   "bs_pct": 100,
-   "astro_pct": 99,
-   "bs_script_pct": 88,
-   "astro_script_pct": 71,
-   "bs_req_pct": 86,
-   "astro_req_pct": 86
   }
  ],
  "skipped": [
@@ -1956,21 +1856,21 @@
  ],
  "summary": {
   "bs": {
-   "pages": 19,
+   "pages": 18,
    "total": {
-    "raw": 837160,
-    "gzip": 256391,
-    "br": 221652
+    "raw": 766576,
+    "gzip": 235134,
+    "br": 203482
    },
    "median": {
-    "raw": 38667,
-    "gzip": 11570,
-    "br": 10042
+    "raw": 38639,
+    "gzip": 11545,
+    "br": 10006
    },
    "js_total": {
-    "raw": 118807,
-    "gzip": 54908,
-    "br": 47721
+    "raw": 109526,
+    "gzip": 50598,
+    "br": 43962
    },
    "js_median": {
     "raw": 4759,
@@ -1978,9 +1878,9 @@
     "br": 1893
    },
    "wasm_total": {
-    "raw": 36101,
-    "gzip": 19956,
-    "br": 18294
+    "raw": 29550,
+    "gzip": 16361,
+    "br": 15041
    },
    "wasm_median": {
     "raw": 0,
@@ -1988,44 +1888,44 @@
     "br": 0
    },
    "html_total": {
-    "raw": 226794,
-    "gzip": 68198,
-    "br": 55472
+    "raw": 200878,
+    "gzip": 61885,
+    "br": 50239
    },
    "css_total": {
-    "raw": 455458,
-    "gzip": 113329,
-    "br": 100165
+    "raw": 426622,
+    "gzip": 106290,
+    "br": 94240
    },
    "script_total": {
-    "raw": 170659,
-    "gzip": 82502,
-    "br": 71905
+    "raw": 153998,
+    "gzip": 74195,
+    "br": 64583
    },
    "script_median": {
     "raw": 5588,
     "gzip": 2586,
     "br": 2203
    },
-   "requests_total": 74,
+   "requests_total": 68,
    "requests_median": 3
   },
   "astro": {
-   "pages": 19,
+   "pages": 18,
    "total": {
-    "raw": 997960,
-    "gzip": 308511,
-    "br": 267820
+    "raw": 927151,
+    "gzip": 287547,
+    "br": 249906
    },
    "median": {
-    "raw": 50180,
-    "gzip": 15819,
-    "br": 13775
+    "raw": 50167,
+    "gzip": 15795,
+    "br": 13773
    },
    "js_total": {
-    "raw": 329156,
-    "gzip": 111872,
-    "br": 99940
+    "raw": 311832,
+    "gzip": 105984,
+    "br": 94680
    },
    "js_median": {
     "raw": 17324,
@@ -2043,26 +1943,26 @@
     "br": 0
    },
    "html_total": {
-    "raw": 247106,
-    "gzip": 71261,
-    "br": 57959
+    "raw": 220406,
+    "gzip": 64631,
+    "br": 52465
    },
    "css_total": {
-    "raw": 421698,
-    "gzip": 125378,
-    "br": 109921
+    "raw": 394913,
+    "gzip": 116932,
+    "br": 102761
    },
    "script_total": {
-    "raw": 348404,
-    "gzip": 121556,
-    "br": 107588
+    "raw": 329355,
+    "gzip": 114925,
+    "br": 101720
    },
    "script_median": {
     "raw": 18035,
     "gzip": 6279,
     "br": 5560
    },
-   "requests_total": 83,
+   "requests_total": 77,
    "requests_median": 4
   }
  },
@@ -2070,8 +1970,7 @@
   "/",
   "/about",
   "/search",
-  "/directives",
-  ""
+  "/directives"
  ],
  "less": [
   "/blog",
