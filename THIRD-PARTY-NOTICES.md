@@ -18,3 +18,77 @@ Shipped in `bloodstro-demo/public/fonts`, `astro-compare/public/fonts`, `design/
 ## Blood website look and drop mark (design-agent) — MIT License
 The design system (`design/`, the demo sites' styles and icons) follows blood-lang.org: the drop mark is redrawn after `docs/assets/blood.svg` of the Blood repository, and the palette, stamps and ink-bleed filter follow its pages. Copyright (c) 2026 Anomaly, MIT License (https://github.com/anomalyco/blood/blob/main/LICENSE). No Blood website font is used (their Open Mono files carry no license).
 
+## blood-brotli — MIT License (with the Brotli Authors' MIT and Dropbox's BSD-3-Clause notices)
+Vendored in `bloodstro/vendor/brotli_encode` (package `brotli_encode`, version 0.2.0): the Brotli encoder used for build-time precompression (`bloodstro build`, `--compile`).
+- Source: https://github.com/arch-fan/blood-brotli
+- Copyright (c) 2026 Vortex Dimensión Digital
+- License: MIT (text in `bloodstro/vendor/brotli_encode/LICENSE`, repeated below)
+
+The encoder follows the design of the Brotli Authors' encoder, partly through Dropbox's translation of it to Rust (rust-brotli; its BSD-3-Clause notice is part of `LICENSE.brotli` and repeated below), and its static dictionary table comes from the format specification (RFC 7932).
+- Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors (MIT); Copyright (c) 2016 Dropbox, Inc. (BSD-3-Clause)
+- License texts: `bloodstro/vendor/brotli_encode/LICENSE.brotli`, repeated below
+- Source: https://github.com/google/brotli
+
+```
+MIT License
+
+Copyright (c) 2026 Vortex Dimensión Digital
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+```
+The encoder in `encoder/` follows the design of the Brotli Authors' encoder, partly through
+Dropbox's translation of it to Rust, and `encoder/words.blood` holds the format's dictionary.
+
+Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+----
+
+Copyright (c) 2016 Dropbox, Inc.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```

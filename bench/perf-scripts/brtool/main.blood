@@ -1,0 +1,38 @@
+namespace brtool
+
+fn run() needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    let a = std.os.args()
+    let root = a[0].clone()
+    let out = a[1].clone()
+    std.sys.Fs.make_dir_all(out.clone())?
+    let files = bloodstro.rt.walk_files(root.clone())?
+    let t_old: u64 = 0
+    let t_new: u64 = 0
+    let n: u64 = 0
+    for f in files {
+        if f.ends_with(".br") || f.ends_with(".gz") { continue }
+        let ext = bloodstro.rt.ext_of(f.clone())
+        if !(ext == "html" || ext == "css" || ext == "js" || ext == "svg" || ext == "json" || ext == "xml" || ext == "txt" || ext == "mjs") { continue }
+        let data = std.sys.Fs.read(std.path.join(root.clone(), f.clone()))?
+        let flat = f.replace("/", "__")
+        let c0 = std.sys.Clock.now()
+        let old = bloodstro.extras.compress.brotli(data.view_of())
+        let c1 = std.sys.Clock.now()
+        let new = brotli_encode.compress(data.view_of())
+        let c2 = std.sys.Clock.now()
+        t_old += c1 - c0
+        t_new += c2 - c1
+        std.sys.Fs.write(std.path.join(out.clone(), "$flat.old.br"), old.clone())?
+        std.sys.Fs.write(std.path.join(out.clone(), "$flat.new.br"), new.clone())?
+        std.sys.Fs.write(std.path.join(out.clone(), "$flat.raw"), data.clone())?
+        std.sys.Stdio.eprintln("FILE $f raw ${data.len()} old ${old.len()} new ${new.len()}")
+        n += 1
+    }
+    std.sys.Stdio.eprintln("TIME old ${t_old / 1000000} ms new ${t_new / 1000000} ms files $n")
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try { run()?; 0 } catch { _ => { std.sys.Stdio.eprintln("failed"); 1 } }
+    }
+}
