@@ -1,7 +1,7 @@
 {
  "astro_version": "7.5.3",
- "source_commit": "532fd01",
- "source_date": "2026-12-24T09:48:34Z",
+ "source_commit": "",
+ "source_date": "",
  "pages": [
   {
    "route": "/",
@@ -1769,6 +1769,84 @@
    "uses_shared": []
   },
   {
+   "route": "/middleware",
+   "slug": "middleware",
+   "title": "Middleware",
+   "check": "demo_middleware",
+   "feature": "timer, request id and auth gate chained with sequence",
+   "twin": true,
+   "server_only": true,
+   "bs_page": "ondemand/pages/middleware.bstro",
+   "astro_page": "src/ondemand/middleware.astro",
+   "pairs": [
+    {
+     "name": "middleware",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "ondemand/pages/middleware.bstro",
+       "snap": "bs__ondemand_pages_middleware.bstro.txt",
+       "lines": 14,
+       "bytes": 811,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/ondemand/middleware.astro",
+       "snap": "astro__src_ondemand_middleware.astro.txt",
+       "lines": 15,
+       "bytes": 888,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 14 lines, Astro 15 lines (-1 for Bloodstro). 67% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 3 lines of TypeScript."
+    }
+   ],
+   "uses_shared": []
+  },
+  {
+   "route": "/contact",
+   "slug": "contact",
+   "title": "Actions",
+   "check": "demo_actions",
+   "feature": "form action: validation, progressive enhancement",
+   "twin": true,
+   "server_only": true,
+   "bs_page": "ondemand/pages/contact.bstro",
+   "astro_page": "src/ondemand/contact.astro",
+   "pairs": [
+    {
+     "name": "contact",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "ondemand/pages/contact.bstro",
+       "snap": "bs__ondemand_pages_contact.bstro.txt",
+       "lines": 46,
+       "bytes": 2697,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/ondemand/contact.astro",
+       "snap": "astro__src_ondemand_contact.astro.txt",
+       "lines": 45,
+       "bytes": 2503,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 46 lines, Astro 45 lines (+1 for Bloodstro). 72% of the non-blank lines are the same after trimming. Frontmatter: 8 lines of Blood against 7 lines of TypeScript. Browser script inside the file: Bloodstro 23 lines, Astro 23 lines."
+    }
+   ],
+   "uses_shared": []
+  },
+  {
    "route": "/cache",
    "slug": "cache",
    "title": "Route cache",
@@ -1836,8 +1914,8 @@
       {
        "path": "ondemand/pages/api/time.json.blood",
        "snap": "bs__ondemand_pages_api_time.json.blood.txt",
-       "lines": 10,
-       "bytes": 493,
+       "lines": 11,
+       "bytes": 634,
        "lang": "blood",
        "lang_shiki": "rust"
       }
@@ -1852,7 +1930,7 @@
        "lang_shiki": "ts"
       }
      ],
-     "note": "Bloodstro 10 lines, Astro 5 lines (+5 for Bloodstro). 0% of the non-blank lines are the same after trimming."
+     "note": "Bloodstro 11 lines, Astro 5 lines (+6 for Bloodstro). 0% of the non-blank lines are the same after trimming."
     }
    ],
    "uses_shared": []
@@ -1982,7 +2060,7 @@
      "path": "src/components/Header.bstro",
      "snap": "bs__src_components_Header.bstro.txt",
      "lines": 13,
-     "bytes": 4922,
+     "bytes": 4957,
      "lang": "bstro",
      "lang_shiki": "astro"
     }
@@ -1992,7 +2070,7 @@
      "path": "src/components/Header.astro",
      "snap": "astro__src_components_Header.astro.txt",
      "lines": 15,
-     "bytes": 4976,
+     "bytes": 5011,
      "lang": "astro",
      "lang_shiki": "astro"
     }
@@ -2145,7 +2223,7 @@
      "code_files": 65,
      "code_loc": 2223,
      "content_files": 35,
-     "content_loc": 1323,
+     "content_loc": 1339,
      "asset_files": 4,
      "files": 104
     },
@@ -2299,7 +2377,7 @@
      "code_files": 0,
      "code_loc": 0,
      "content_files": 10,
-     "content_loc": 630,
+     "content_loc": 646,
      "asset_files": 0,
      "files": 10
     },
@@ -2643,6 +2721,17 @@
      "content_loc": 35,
      "asset_files": 0,
      "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "cache/",
+     "kind": "dir",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 0
     },
     {
      "depth": 2,
@@ -3166,7 +3255,7 @@
      "name": "ondemand/",
      "kind": "dir",
      "code_files": 11,
-     "code_loc": 244,
+     "code_loc": 245,
      "content_files": 1,
      "content_loc": 3,
      "asset_files": 0,
@@ -3177,7 +3266,7 @@
      "name": "pages/",
      "kind": "dir",
      "code_files": 10,
-     "code_loc": 206,
+     "code_loc": 207,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
@@ -3188,7 +3277,7 @@
      "name": "api/",
      "kind": "dir",
      "code_files": 1,
-     "code_loc": 10,
+     "code_loc": 11,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
@@ -3199,7 +3288,7 @@
      "name": "time.json.blood",
      "kind": "file",
      "code_files": 1,
-     "code_loc": 10,
+     "code_loc": 11,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
@@ -3450,9 +3539,9 @@
    ],
    "total": {
     "code_files": 77,
-    "code_loc": 2494,
+    "code_loc": 2495,
     "content_files": 36,
-    "content_loc": 1326,
+    "content_loc": 1342,
     "asset_files": 14,
     "files": 127
    }
@@ -3499,7 +3588,7 @@
      "code_files": 64,
      "code_loc": 1657,
      "content_files": 27,
-     "content_loc": 1135,
+     "content_loc": 1151,
      "asset_files": 4,
      "files": 95
     },
@@ -3708,7 +3797,7 @@
      "code_files": 0,
      "code_loc": 0,
      "content_files": 9,
-     "content_loc": 612,
+     "content_loc": 628,
      "asset_files": 0,
      "files": 9
     },
@@ -4586,7 +4675,7 @@
     "code_files": 65,
     "code_loc": 1734,
     "content_files": 29,
-    "content_loc": 1161,
+    "content_loc": 1177,
     "asset_files": 14,
     "files": 108
    }

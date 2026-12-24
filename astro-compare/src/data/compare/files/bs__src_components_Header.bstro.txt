@@ -1,7 +1,7 @@
 ---
 import ThemeToggle from "../islands/ThemeToggle.bstro"
 let path = ctx.path
-let links: Vec<(str, str, str)> = [("/", "Home", "home"), ("/blog", "Blog", "blog"), ("/showcase", "Showcase", "showcase"), ("/search", "Search", "search"), ("/about", "About", "about")]
+let links: Vec<(str, str, str)> = [("/", "Home", "home"), ("/blog", "Blog", "blog"), ("/showcase", "Showcase", "showcase"), ("/compare", "Compare", "layers"), ("/search", "Search", "search"), ("/about", "About", "about")]
 ---
 <header>
   <a class="brand" href="/"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10.9 2.3a1.3 1.3 0 0 1 2.2 0l5.2 8.9a7.4 7.4 0 1 1-12.6 0z"/></svg>Field Notes</a>

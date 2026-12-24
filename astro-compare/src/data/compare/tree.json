@@ -19,7 +19,7 @@
     "code_files": 65,
     "code_loc": 2223,
     "content_files": 35,
-    "content_loc": 1323,
+    "content_loc": 1339,
     "asset_files": 4,
     "files": 104
    },
@@ -173,7 +173,7 @@
     "code_files": 0,
     "code_loc": 0,
     "content_files": 10,
-    "content_loc": 630,
+    "content_loc": 646,
     "asset_files": 0,
     "files": 10
    },
@@ -517,6 +517,17 @@
     "content_loc": 35,
     "asset_files": 0,
     "files": 1
+   },
+   {
+    "depth": 2,
+    "name": "cache/",
+    "kind": "dir",
+    "code_files": 0,
+    "code_loc": 0,
+    "content_files": 0,
+    "content_loc": 0,
+    "asset_files": 0,
+    "files": 0
    },
    {
     "depth": 2,
@@ -1040,7 +1051,7 @@
     "name": "ondemand/",
     "kind": "dir",
     "code_files": 11,
-    "code_loc": 244,
+    "code_loc": 245,
     "content_files": 1,
     "content_loc": 3,
     "asset_files": 0,
@@ -1051,7 +1062,7 @@
     "name": "pages/",
     "kind": "dir",
     "code_files": 10,
-    "code_loc": 206,
+    "code_loc": 207,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -1062,7 +1073,7 @@
     "name": "api/",
     "kind": "dir",
     "code_files": 1,
-    "code_loc": 10,
+    "code_loc": 11,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -1073,7 +1084,7 @@
     "name": "time.json.blood",
     "kind": "file",
     "code_files": 1,
-    "code_loc": 10,
+    "code_loc": 11,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -1324,9 +1335,9 @@
   ],
   "total": {
    "code_files": 77,
-   "code_loc": 2494,
+   "code_loc": 2495,
    "content_files": 36,
-   "content_loc": 1326,
+   "content_loc": 1342,
    "asset_files": 14,
    "files": 127
   }
@@ -1373,7 +1384,7 @@
     "code_files": 64,
     "code_loc": 1657,
     "content_files": 27,
-    "content_loc": 1135,
+    "content_loc": 1151,
     "asset_files": 4,
     "files": 95
    },
@@ -1582,7 +1593,7 @@
     "code_files": 0,
     "code_loc": 0,
     "content_files": 9,
-    "content_loc": 612,
+    "content_loc": 628,
     "asset_files": 0,
     "files": 9
    },
@@ -2460,7 +2471,7 @@
    "code_files": 65,
    "code_loc": 1734,
    "content_files": 29,
-   "content_loc": 1161,
+   "content_loc": 1177,
    "asset_files": 14,
    "files": 108
   }

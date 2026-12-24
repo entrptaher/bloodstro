@@ -6,5 +6,6 @@ pub const prerender: bool = false
 
 pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Clock } {
     let ms = std.sys.Clock.wall().ns.to_u64() / 1_000_000
-    http.Response.json(200, "{\"rendered_ms\":$ms,\"render\":\"r${ctx.request_id}\"}")
+    // the body is already JSON text: send it as is (Response.json would encode it again, as a string)
+    http.Response.text(200, "{\"rendered_ms\":$ms,\"render\":\"r${ctx.request_id}\"}").with_content_type("application/json")
 }

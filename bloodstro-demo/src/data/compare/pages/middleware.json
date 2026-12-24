@@ -1,0 +1,122 @@
+{
+ "route": "/middleware",
+ "slug": "middleware",
+ "title": "Middleware",
+ "check": "demo_middleware",
+ "feature": "timer, request id and auth gate chained with sequence",
+ "twin": true,
+ "server_only": true,
+ "bs_page": "ondemand/pages/middleware.bstro",
+ "astro_page": "src/ondemand/middleware.astro",
+ "pairs": [
+  {
+   "name": "middleware",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "ondemand/pages/middleware.bstro",
+     "snap": "bs__ondemand_pages_middleware.bstro.txt",
+     "lines": 14,
+     "bytes": 811,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nexport prerender = false\n---\n<Base title=\"Middleware\" description=\"A request id, an auth gate and a timing header, chained with sequence.\">\n  <h1>Middleware</h1>\n  <p class=\"lede\">Three middleware steps run around every request: a timer that adds a <code>Server-Timing</code> header, then a request id and an auth gate for <a href=\"/admin\">/admin</a>, chained with <code>sequence</code>.</p>\n  <dl class=\"pg-facts\">\n    <dt>chain</dt><dd><code>{ctx.local(\"chain\")}</code></dd>\n    <dt>user</dt><dd><code>{ctx.local(\"user\")}</code></dd>\n    <dt>request id</dt><dd>sent as <code>X-Request-Id</code></dd>\n  </dl>\n  <p>Set the <code>bs_user</code> cookie to pass the gate: <code>document.cookie = \"bs_user=ada\"</code>, then open <a href=\"/admin\">/admin</a>.</p>\n</Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/ondemand/middleware.astro",
+     "snap": "astro__src_ondemand_middleware.astro.txt",
+     "lines": 15,
+     "bytes": 888,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\n// On-demand only: injected as /middleware when ASTRO_OUTPUT=server.\nimport Base from '../layouts/Base.astro';\nexport const prerender = false;\n---\n<Base title=\"Middleware\" description=\"A request id, an auth gate and a timing header, chained with sequence.\">\n  <h1>Middleware</h1>\n  <p class=\"lede\">Three middleware steps run around every request: a timer that adds a <code>Server-Timing</code> header, then a request id and an auth gate for <a href=\"/admin\">/admin</a>, chained with <code>sequence</code>.</p>\n  <dl class=\"pg-facts\">\n    <dt>chain</dt><dd><code>{Astro.locals.chain}</code></dd>\n    <dt>user</dt><dd><code>{Astro.locals.user}</code></dd>\n    <dt>request id</dt><dd>sent as <code>X-Request-Id</code></dd>\n  </dl>\n  <p>Set the <code>bs_user</code> cookie to pass the gate: <code>document.cookie = \"bs_user=ada\"</code>, then open <a href=\"/admin\">/admin</a>.</p>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 14 lines, Astro 15 lines (-1 for Bloodstro). 67% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 3 lines of TypeScript."
+  }
+ ],
+ "uses_shared": [],
+ "weight": {
+  "bs": {
+   "present": false,
+   "html": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "requests": 0,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "inline_js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   }
+  },
+  "astro": {
+   "present": false,
+   "html": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "requests": 0,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "inline_js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   }
+  }
+ },
+ "project": false
+}

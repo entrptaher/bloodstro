@@ -1,0 +1,15 @@
+---
+// On-demand only: injected as /middleware when ASTRO_OUTPUT=server.
+import Base from '../layouts/Base.astro';
+export const prerender = false;
+---
+<Base title="Middleware" description="A request id, an auth gate and a timing header, chained with sequence.">
+  <h1>Middleware</h1>
+  <p class="lede">Three middleware steps run around every request: a timer that adds a <code>Server-Timing</code> header, then a request id and an auth gate for <a href="/admin">/admin</a>, chained with <code>sequence</code>.</p>
+  <dl class="pg-facts">
+    <dt>chain</dt><dd><code>{Astro.locals.chain}</code></dd>
+    <dt>user</dt><dd><code>{Astro.locals.user}</code></dd>
+    <dt>request id</dt><dd>sent as <code>X-Request-Id</code></dd>
+  </dl>
+  <p>Set the <code>bs_user</code> cookie to pass the gate: <code>document.cookie = "bs_user=ada"</code>, then open <a href="/admin">/admin</a>.</p>
+</Base>

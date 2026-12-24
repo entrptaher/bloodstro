@@ -1,7 +1,7 @@
 {
  "astro_version": "7.5.3",
- "source_commit": "532fd01",
- "source_date": "2026-12-24T09:48:34Z",
+ "source_commit": "",
+ "source_date": "",
  "pages": [
   {
    "slug": "home",
@@ -436,6 +436,42 @@
    "astro_script_br": 0
   },
   {
+   "slug": "middleware",
+   "route": "/middleware",
+   "title": "Middleware",
+   "feature": "timer, request id and auth gate chained with sequence",
+   "twin": true,
+   "server_only": true,
+   "pairs": 1,
+   "bs_files": 1,
+   "bs_lines": 14,
+   "astro_files": 1,
+   "astro_lines": 15,
+   "weighed": false,
+   "bs_br": 0,
+   "astro_br": 0,
+   "bs_script_br": 0,
+   "astro_script_br": 0
+  },
+  {
+   "slug": "contact",
+   "route": "/contact",
+   "title": "Actions",
+   "feature": "form action: validation, progressive enhancement",
+   "twin": true,
+   "server_only": true,
+   "pairs": 1,
+   "bs_files": 1,
+   "bs_lines": 46,
+   "astro_files": 1,
+   "astro_lines": 45,
+   "weighed": false,
+   "bs_br": 0,
+   "astro_br": 0,
+   "bs_script_br": 0,
+   "astro_script_br": 0
+  },
+  {
    "slug": "cache",
    "route": "/cache",
    "title": "Route cache",
@@ -444,7 +480,7 @@
    "server_only": true,
    "pairs": 3,
    "bs_files": 3,
-   "bs_lines": 40,
+   "bs_lines": 41,
    "astro_files": 3,
    "astro_lines": 38,
    "weighed": false,
@@ -459,9 +495,9 @@
  "project_astro_lines": 786,
  "bs_total": {
   "code_files": 77,
-  "code_loc": 2494,
+  "code_loc": 2495,
   "content_files": 36,
-  "content_loc": 1326,
+  "content_loc": 1342,
   "asset_files": 14,
   "files": 127
  },
@@ -469,7 +505,7 @@
   "code_files": 65,
   "code_loc": 1734,
   "content_files": 29,
-  "content_loc": 1161,
+  "content_loc": 1177,
   "asset_files": 14,
   "files": 108
  }

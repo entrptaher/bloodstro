@@ -1,0 +1,122 @@
+{
+ "route": "/contact",
+ "slug": "contact",
+ "title": "Actions",
+ "check": "demo_actions",
+ "feature": "form action: validation, progressive enhancement",
+ "twin": true,
+ "server_only": true,
+ "bs_page": "ondemand/pages/contact.bstro",
+ "astro_page": "src/ondemand/contact.astro",
+ "pairs": [
+  {
+   "name": "contact",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "ondemand/pages/contact.bstro",
+     "snap": "bs__ondemand_pages_contact.bstro.txt",
+     "lines": 46,
+     "bytes": 2697,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nexport prerender = false\nlet r = ctx.action_result<site.actions.ContactOut>(\"contact\")\nlet ok_name: str = match r { .Some(.Ok(.Some(d))) => d.name.clone(), _ => \"\" }\nlet e_name: str = match r { .Some(.Err(e)) => std.text.join(e.field_errors(\"name\"), \" \"), _ => \"\" }\nlet e_email: str = match r { .Some(.Err(e)) => std.text.join(e.field_errors(\"email\"), \" \"), _ => \"\" }\nlet e_message: str = match r { .Some(.Err(e)) => std.text.join(e.field_errors(\"message\"), \" \"), _ => \"\" }\nlet act = bloodstro.rt.action_url(\"contact\")\n---\n<Base title=\"Contact\" description=\"A form backed by a server action, with validation and progressive enhancement.\">\n  <h1>Contact</h1>\n  <p class=\"lede\">The form posts to a server action that checks every field. Without JavaScript the browser posts the form and the page comes back with the result; with JavaScript the same action answers in place.</p>\n  <p class=\"contact-done\" role=\"status\" hidden={ok_name.is_empty()}>{if ok_name.is_empty() { \"\" } else { \"Thanks, $ok_name. Your message is in.\" }}</p>\n  <form class=\"contact\" method=\"POST\" action={act} novalidate>\n    <label>Name<input name=\"name\" autocomplete=\"name\" /></label>{!e_name.is_empty() && <p class=\"ferr\" data-for=\"name\">{e_name}</p>}\n    <label>Email<input name=\"email\" type=\"email\" autocomplete=\"email\" /></label>{!e_email.is_empty() && <p class=\"ferr\" data-for=\"email\">{e_email}</p>}\n    <label>Message<textarea name=\"message\" rows=\"5\"></textarea></label>{!e_message.is_empty() && <p class=\"ferr\" data-for=\"message\">{e_message}</p>}\n    <p><button type=\"submit\" class=\"btn-red\">Send</button></p>\n  </form>\n</Base>\n<script>\n  // progressive enhancement: with JavaScript the form posts to the action endpoint and the page updates in place\n  const form = document.querySelector(\"form.contact\")\n  if (form) form.addEventListener(\"submit\", async (e) => {\n    e.preventDefault()\n    const res = await fetch(\"/_actions/contact\", { method: \"POST\", body: new FormData(form), headers: { Accept: \"application/json\" } })\n    for (const p of form.querySelectorAll(\".ferr\")) p.remove()\n    const done = document.querySelector(\".contact-done\")\n    if (res.ok) {\n      done.textContent = \"Thanks, \" + String(new FormData(form).get(\"name\")).trim() + \". Your message is in.\"\n      done.hidden = false\n      form.reset()\n      return\n    }\n    done.hidden = true\n    const err = await res.json()\n    for (const [field, msgs] of Object.entries(err.fields || {})) {\n      const p = document.createElement(\"p\")\n      p.className = \"ferr\"\n      p.dataset.for = field\n      p.textContent = msgs.join(\" \")\n      form.querySelector(\"[name=\" + field + \"]\").after(p)\n    }\n  })\n</script>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/ondemand/contact.astro",
+     "snap": "astro__src_ondemand_contact.astro.txt",
+     "lines": 45,
+     "bytes": 2503,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\n// On-demand only: injected as /contact when ASTRO_OUTPUT=server.\nimport { actions, isInputError } from 'astro:actions';\nimport Base from '../layouts/Base.astro';\nexport const prerender = false;\nconst r = Astro.getActionResult(actions.contact);\nconst okName = r && !r.error ? r.data.name : '';\nconst fe = (f: string) => (r?.error && isInputError(r.error) ? (r.error.fields[f] ?? []).join(' ') : '');\n---\n<Base title=\"Contact\" description=\"A form backed by a server action, with validation and progressive enhancement.\">\n  <h1>Contact</h1>\n  <p class=\"lede\">The form posts to a server action that checks every field. Without JavaScript the browser posts the form and the page comes back with the result; with JavaScript the same action answers in place.</p>\n  <p class=\"contact-done\" role=\"status\" hidden={!okName}>{okName ? `Thanks, ${okName}. Your message is in.` : ''}</p>\n  <form class=\"contact\" method=\"POST\" action={actions.contact} novalidate>\n    <label>Name<input name=\"name\" autocomplete=\"name\" /></label>{fe('name') && <p class=\"ferr\" data-for=\"name\">{fe('name')}</p>}\n    <label>Email<input name=\"email\" type=\"email\" autocomplete=\"email\" /></label>{fe('email') && <p class=\"ferr\" data-for=\"email\">{fe('email')}</p>}\n    <label>Message<textarea name=\"message\" rows=\"5\"></textarea></label>{fe('message') && <p class=\"ferr\" data-for=\"message\">{fe('message')}</p>}\n    <p><button type=\"submit\" class=\"btn-red\">Send</button></p>\n  </form>\n</Base>\n<script>\n  // progressive enhancement: with JavaScript the form posts to the action endpoint and the page updates in place\n  const form = document.querySelector(\"form.contact\")\n  if (form) form.addEventListener(\"submit\", async (e) => {\n    e.preventDefault()\n    const res = await fetch(\"/_actions/contact\", { method: \"POST\", body: new FormData(form), headers: { Accept: \"application/json\" } })\n    for (const p of form.querySelectorAll(\".ferr\")) p.remove()\n    const done = document.querySelector(\".contact-done\")\n    if (res.ok) {\n      done.textContent = \"Thanks, \" + String(new FormData(form).get(\"name\")).trim() + \". Your message is in.\"\n      done.hidden = false\n      form.reset()\n      return\n    }\n    done.hidden = true\n    const err = await res.json()\n    for (const [field, msgs] of Object.entries(err.fields || {})) {\n      const p = document.createElement(\"p\")\n      p.className = \"ferr\"\n      p.dataset.for = field\n      p.textContent = msgs.join(\" \")\n      form.querySelector(\"[name=\" + field + \"]\").after(p)\n    }\n  })\n</script>\n"
+    }
+   ],
+   "note": "Bloodstro 46 lines, Astro 45 lines (+1 for Bloodstro). 72% of the non-blank lines are the same after trimming. Frontmatter: 8 lines of Blood against 7 lines of TypeScript. Browser script inside the file: Bloodstro 23 lines, Astro 23 lines."
+  }
+ ],
+ "uses_shared": [],
+ "weight": {
+  "bs": {
+   "present": false,
+   "html": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "requests": 0,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "inline_js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   }
+  },
+  "astro": {
+   "present": false,
+   "html": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "requests": 0,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "inline_js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   }
+  }
+ },
+ "project": false
+}

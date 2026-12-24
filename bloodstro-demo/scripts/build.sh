@@ -11,6 +11,9 @@ BS=${BLOODSTRO:-/home/ubuntu/dev/bloodstro/cli/out/bloodstro}
 cd "$(dirname "$0")/.."
 mode=${1:-static}
 scripts/sync-mdx.sh
+# the /compare pages render the source files of both twins: refresh their snapshot first (sources only; the shipped weights
+# are measured by compare-agent from finished builds)
+python3 scripts/compare/snapshot.py --no-weights
 if [ "$mode" = static ]; then
   exec "$BS" build
 fi

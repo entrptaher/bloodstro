@@ -70,11 +70,11 @@
     {
      "path": "ondemand/pages/api/time.json.blood",
      "snap": "bs__ondemand_pages_api_time.json.blood.txt",
-     "lines": 10,
-     "bytes": 493,
+     "lines": 11,
+     "bytes": 634,
      "lang": "blood",
      "lang_shiki": "rust",
-     "text": "namespace site.api.time\n\n// On-demand JSON for the /cache page. The route cache rule in bloodstro.config.blood (max_age 5, swr 30) decides\n// whether a request renders it (X-Astro-Cache: MISS) or gets a stored copy (HIT, then STALE).\npub const prerender: bool = false\n\npub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Clock } {\n    let ms = std.sys.Clock.wall().ns.to_u64() / 1_000_000\n    http.Response.json(200, \"{\\\"rendered_ms\\\":$ms,\\\"render\\\":\\\"r${ctx.request_id}\\\"}\")\n}\n"
+     "text": "namespace site.api.time\n\n// On-demand JSON for the /cache page. The route cache rule in bloodstro.config.blood (max_age 5, swr 30) decides\n// whether a request renders it (X-Astro-Cache: MISS) or gets a stored copy (HIT, then STALE).\npub const prerender: bool = false\n\npub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Clock } {\n    let ms = std.sys.Clock.wall().ns.to_u64() / 1_000_000\n    // the body is already JSON text: send it as is (Response.json would encode it again, as a string)\n    http.Response.text(200, \"{\\\"rendered_ms\\\":$ms,\\\"render\\\":\\\"r${ctx.request_id}\\\"}\").with_content_type(\"application/json\")\n}\n"
     }
    ],
    "astro": [
@@ -88,7 +88,7 @@
      "text": "// On-demand only: injected as /api/time.json when ASTRO_OUTPUT=server; cached by routeRules in astro.config.mjs.\nexport const prerender = false;\nexport const GET = () => new Response(JSON.stringify({ rendered_ms: Date.now(), render: crypto.randomUUID() }), {\n  headers: { 'Content-Type': 'application/json' },\n});\n"
     }
    ],
-   "note": "Bloodstro 10 lines, Astro 5 lines (+5 for Bloodstro). 0% of the non-blank lines are the same after trimming."
+   "note": "Bloodstro 11 lines, Astro 5 lines (+6 for Bloodstro). 0% of the non-blank lines are the same after trimming."
   }
  ],
  "uses_shared": [],
