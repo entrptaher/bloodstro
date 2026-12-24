@@ -205,3 +205,8 @@ pre.bs-code .line{display:inline-block;min-width:100%}
 .tok-addition{color:var(--bs-type)}
 .tok-deletion{color:var(--bs-keyword)}
 .tok-info{color:var(--bs-info)}
+.dir{padding:0 1.1rem 1.1rem;margin:0 0 1rem;background:var(--panel);border-left:3px solid var(--red)}
+.dir h2{margin-top:1.5rem}
+.dir p{margin:.3rem 0 .8rem}
+.dir button{min-width:2.2rem}
+.dir-gap{display:flex;align-items:flex-end;justify-content:center;height:1500px;margin:1rem 0;padding-bottom:1rem;color:var(--ink2);font-size:.85rem;letter-spacing:.14em;text-transform:uppercase;background:var(--drips) repeat-x 0 0/360px 34px,linear-gradient(var(--rule),var(--rule)) 50% 0/1px 100% no-repeat}
