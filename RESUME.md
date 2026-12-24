@@ -28,6 +28,7 @@
 | platform-agent | cli/src/{project,scaffold,integrations,adapters}.blood (new files ok), islands/**, conformance/areas/build_{config,integrations,deploy}.py | PARITY_PLAN.md round 3 platform | 4450-4459 |
 | db-agent | bloodstro/db/** (new), conformance/areas/db_*.py | PARITY_PLAN.md round 5 db | 4460-4469 |
 | design-agent | design/**, bloodstro-demo/src/{styles,components}/**, bloodstro-demo/public/**, astro-compare/src/styles/**, astro-compare/public/** | _work/progress-design.md | 4480-4489 |
+| compare-agent | bloodstro-demo/src/pages/compare/**, astro-compare/src/pages/compare/**, bloodstro-demo/scripts/compare/**, bloodstro-demo/src/data/compare/**, conformance/areas/demo_compare.py | _work/progress-compare.md | 4490-4499 |
 | build-agent | cli/src/{main,build,islands,util,post,dev}.blood (performance + CLI), cli/scripts, cli/fixtures, workspace.blood, package.lock, STATUS.md, conformance/areas/build_*.py | PARITY_PLAN.md build | 4430-4439 |
 
 Cross-agent requests: append to /home/ubuntu/dev/REQUESTS.md as `- [to:<agent>] [from:<agent>] <request>`; read it at start and between steps; mark handled lines `DONE:`.
