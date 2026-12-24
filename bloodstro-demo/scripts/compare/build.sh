@@ -41,6 +41,13 @@ if [ ! -x "$CLI_DIR/bloodstro" ]; then
   mkdir -p "$CLI_DIR" && cp "$WS/fw/cli/out/bloodstro" "$CLI_DIR/bloodstro.new" && mv -f "$CLI_DIR/bloodstro.new" "$CLI_DIR/bloodstro"
 fi
 BS="$CLI_DIR/bloodstro"
+# a FRESH private compile store and TMPDIR per run (as the hermetic demo_compare check uses): the island wasm built in the shared,
+# long-lived ~/.cache/bloodstro/store differed from a fresh store's (same CLI, framework and sources): the bounds-check trap
+# constants of client/island.blood (lines 66/70/76) took another 32-bit value (1281995152 vs 846366466), so
+# islands.93064e383f.wasm had the same name and size but gzip 2457 vs 2454 B and the shipped weights never re-measured equal
+export BLOODSTRO_STORE="$WS/store" TMPDIR="$WS/tmp"
+rm -rf "$BLOODSTRO_STORE" "$TMPDIR" && mkdir -p "$BLOODSTRO_STORE" "$TMPDIR"
+trap 'rm -rf "$BLOODSTRO_STORE" "$TMPDIR"' EXIT
 # a fresh seed (prebuilt framework state, cli/scripts/seed.sh) for this CLI and framework, also once per commit
 export BLOODSTRO_SEED="$CLI_DIR/seed"
 if [ ! -d "$BLOODSTRO_SEED" ]; then
