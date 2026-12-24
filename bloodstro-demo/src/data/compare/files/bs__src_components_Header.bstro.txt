@@ -11,15 +11,5 @@ let links: Vec<(str, str, str)> = [("/", "Home", "home"), ("/blog", "Blog", "blo
     {links.map { l => <a href={l.0} aria-current={site.lib.posts.current(path, l.0)}><svg class="i" aria-hidden="true" focusable="false"><use href={"/icons.svg#${l.2}"}/></svg>{l.1}</a> }}
   </nav>
   <theme-toggle><button type="button" aria-label="Toggle theme">Theme</button></theme-toggle>
-  <script is:inline type="module">
-    if (!customElements.get('theme-toggle')) customElements.define('theme-toggle', class extends HTMLElement {
-      connectedCallback() {
-        this.querySelector('button').addEventListener('click', () => {
-          const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
-          document.documentElement.dataset.theme = next;
-          localStorage.setItem('theme', next);
-        });
-      }
-    });
-  </script>
+  <script is:inline type="module">customElements.get("theme-toggle")||customElements.define("theme-toggle",class extends HTMLElement{connectedCallback(){this.querySelector("button").addEventListener("click",()=>{const e=document.documentElement.dataset.theme==="light"?"dark":"light";document.documentElement.dataset.theme=e,localStorage.setItem("theme",e)})}});</script>
 </header>

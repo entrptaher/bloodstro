@@ -111,14 +111,14 @@
   "bs": {
    "present": true,
    "html": {
-    "raw": 9432,
-    "gzip": 3140,
-    "br": 2524
+    "raw": 9373,
+    "gzip": 3133,
+    "br": 2512
    },
    "css": {
-    "raw": 20398,
-    "gzip": 5397,
-    "br": 4806
+    "raw": 17550,
+    "gzip": 5392,
+    "br": 4721
    },
    "js": {
     "raw": 8177,
@@ -131,20 +131,20 @@
     "br": 2036
    },
    "total": {
-    "raw": 41808,
-    "gzip": 14395,
-    "br": 12647
+    "raw": 38901,
+    "gzip": 14383,
+    "br": 12550
    },
-   "requests": 4,
+   "requests": 5,
    "inline_css": {
     "raw": 0,
     "gzip": 20,
     "br": 1
    },
    "inline_js": {
-    "raw": 849,
-    "gzip": 409,
-    "br": 305
+    "raw": 738,
+    "gzip": 396,
+    "br": 306
    }
   },
   "astro": {
