@@ -74,6 +74,8 @@ pub struct Config {
     /// Minify prerendered HTML (whitespace, comments; `pre`, `textarea`, `script`, `style` untouched). Default on.
     /// Read by the CLI from the config text.
     pub compress_html: bool = true
+    /// `.br`/`.gz` copies next to static output files (Astro writes none). Server output always has them. Read by the CLI.
+    pub precompress: bool = false
     /// Streams on-demand pages like Astro: the head and the document up to `</head>` leave before a slow body
     /// (rt/src/stream.blood). Off: every page is rendered on the reactor and sent whole.
     pub stream: bool = true
