@@ -1,181 +1,237 @@
 #!/usr/bin/env python3
-"""Render results/*.json (written by run.sh) into RESULTS.md. Usage: render.py [results_dir] [out.md]
-Bold marks the best value in a row when 2+ columns are compared. Nothing here is estimated: every cell is read from JSON."""
-import glob, json, os, sys
+"""results/final.json -> RESULTS.md. Every cell is median (min-max) over all runs; nothing is discarded.
+A winner is marked (**bold** + arrow) only when the best column's [min,max] range does not overlap any other column's range."""
+import json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-rdir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, 'results')
-out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, 'RESULTS.md')
-runs = [json.load(open(f)) for f in sorted(glob.glob(os.path.join(rdir, '*.json')))]
-if not runs:
-    sys.exit('no results in ' + rdir)
+src = sys.argv[1] if len(sys.argv) > 1 else f'{HERE}/results/final.json'
+out = sys.argv[2] if len(sys.argv) > 2 else f'{HERE}/RESULTS.md'
+R = json.load(open(src))
+M = R['machine']
+SITES = list(R['sites'])
+LBL = {k: R['sites'][k]['label'] for k in SITES}
 
 
-def dig(d, path, default=None):
+def g(d, path):
     for k in path.split('.'):
         if d is None:
-            return default
-        if isinstance(d, dict):
-            d = d.get(k)
-        else:
-            return default
-    return d if d is not None else default
+            return None
+        d = d.get(k) if isinstance(d, dict) else None
+    return d
 
 
-def med(xs):
-    xs = sorted(x for x in xs if x is not None)
-    return xs[len(xs) // 2] if xs else None
+def fmt_stat(st, f):
+    if not st:
+        return 'n/a'
+    if st['n'] == 1:
+        return f(st['median'])
+    return f"{f(st['median'])} ({f(st['min'])} to {f(st['max'])}, n={st['n']})"
 
 
-def table(title, cols, rows, note=''):
-    """cols: [(header, obj)], rows: [(label, fn(obj)->number|str|None, fmt, better 'low'|'high'|None)]"""
-    L = [f'### {title}', '']
-    if note:
-        L += [note, '']
-    L.append('| Metric | ' + ' | '.join(c[0] for c in cols) + ' |')
-    L.append('|---|' + '---:|' * len(cols))
-    for label, fn, fmt, better in rows:
-        vals = []
-        for _, o in cols:
-            try:
-                vals.append(fn(o))
-            except Exception:
-                vals.append(None)
-        nums = [(v, i) for i, v in enumerate(vals) if isinstance(v, (int, float))]
-        best = None
-        if better and len(nums) >= 2:
-            best = (min if better == 'low' else max)(nums)[0]
-            if len({v for v, _ in nums}) == 1:
-                best = None
-        cells = []
-        for v in vals:
-            if v is None:
-                cells.append('n/a')
-            else:
-                s = fmt(v) if isinstance(v, (int, float)) else str(v)
-                cells.append(f'**{s}**' if best is not None and v == best else s)
-        L.append(f'| {label} | ' + ' | '.join(cells) + ' |')
-    return L + ['']
+def row(label, stats_by_site, f, better, L):
+    """stats_by_site: list of stat dicts (or None) in SITES order."""
+    cells, win = [], None
+    have = [(i, s) for i, s in enumerate(stats_by_site) if s]
+    if better and len(have) >= 2:
+        key = (lambda s: s['median']) if better == 'low' else (lambda s: -s['median'])
+        bi, bs = min(have, key=lambda x: key(x[1]))
+        disjoint = True
+        for i, s in have:
+            if i == bi:
+                continue
+            if better == 'low' and not bs['max'] < s['min']:
+                disjoint = False
+            if better == 'high' and not bs['min'] > s['max']:
+                disjoint = False
+        win = bi if disjoint else -1
+    for i, s in enumerate(stats_by_site):
+        c = fmt_stat(s, f)
+        if win == i:
+            c = f'**{c}** ◀ wins'
+        cells.append(c)
+    note = ' (ranges overlap: no winner)' if win == -1 else ''
+    L.append(f'| {label}{note} | ' + ' | '.join(cells) + ' |')
+
+
+def quiet_stats(runs, key, thresh=0.5):
+    """stats over runs whose foreign CPU stayed under `thresh` cores (others' load); None when fewer than 2 qualify."""
+    import statistics
+    xs = [key(r) for r in runs if r.get('foreign_cores', 9) < thresh]
+    if len(xs) < 2:
+        return None
+    return {'n': len(xs), 'median': statistics.median(xs), 'min': min(xs), 'max': max(xs)}
+
+
+def header(L, title, first='Metric'):
+    L += ['', f'#### {title}', '', f'| {first} | ' + ' | '.join(LBL[k] for k in SITES) + ' |', '|---|' + '---:|' * len(SITES)]
 
 
 s_ = lambda v: f'{v:.2f} s'
 ms_ = lambda v: f'{v:.2f} ms'
-mb = lambda v: f'{v:.1f} MB'
-kb = lambda v: f'{v / 1024:.1f} KB'
-rps = lambda v: f'{v:,.0f}'
-sc = lambda v: f'{v:.0f}'
+mb_ = lambda v: f'{v:.0f} MB'
+rps_ = lambda v: f'{v:,.0f}'
+bps_ = lambda v: f'{v / 1048576:,.1f} MB/s'
+b_ = lambda v: f'{v:,.0f} B'
+c_ = lambda v: f'{v:.2f}'
 
-M = runs[0]['machine']
 L = ['# Benchmark results', '',
-     'Generated by `render.py` from `results/*.json`. All numbers come from commands run by `run.sh` (list at the bottom). '
-     'Bold = best in row. Lower is better except throughput and Lighthouse score. Single machine, single run set; expect noise of a few percent.', '',
-     '## Machine', '', '```', (M.get('lscpu') or '') and '\n'.join(l for l in M['lscpu'].splitlines() if any(
-         k in l for k in ('Model name', 'CPU(s):', 'Thread(s) per core', 'Core(s) per socket', 'MHz', 'L2', 'L3', 'Hypervisor', 'Virtualization'))),
-     M.get('meminfo') or '', 'kernel: ' + str(M.get('kernel')), '```', '',
-     '| Tool | Version |', '|---|---|']
-for k in ('node', 'npm', 'wrk', 'hyperfine', 'nginx', 'chromium', 'blood'):
+     'Generated by `render.py` from `results/final.json`, written by `final.sh`. Cells are **median (min to max, n = runs)** over every run; nothing is discarded. '
+     'A winner is marked only when the best column\'s whole range lies outside every other column\'s range. Lower is better except throughput.', '']
+L += ['## Correctness checks', '']
+if R['failures']:
+    L += ['**FAILED**, final.sh exits non-zero:', ''] + [f'- {x}' for x in R['failures']]
+else:
+    L += ['All passed: cold clean left no cache path behind; every route returned its expected status with a sane body on every server; '
+          'load runs had no socket errors, 5xx, or unexpected 4xx share; SSR servers echoed 20/20 per-request tokens, varied their counter and request ids, '
+          'and had no prerendered HTML in the client dir, while the static servers failed the same token test (so it discriminates); '
+          'dev edits showed up over HTTP and in Chromium on every run; island checks passed.']
+L += ['', '## Machine and tools', '', '```',
+      f"cpu: {M['cpu_model']} x{M['cpus']}  governor: {M['cpu_governor']}", f"kernel: {M['kernel']}", f"os: {M['os']}",
+      M['meminfo'] or '', f"load average at start: {M['loadavg_at_start']}", f"pinning: {M['pinning']}", '```', '',
+      '| Tool | Version |', '|---|---|']
+for k in ('node', 'npm', 'astro', 'astrojs_node', 'astrojs_mdx', 'blood', 'bloodstro_cli', 'bloodstro_binary_sha256', 'bloodstro_git', 'nginx',
+          'nginx_config_sha256_prefix', 'wrk', 'oha', 'oha_sha256', 'chromium', 'playwright', 'lighthouse', 'python'):
     L.append(f'| {k} | {M.get(k)} |')
-L += ['', f'Date (UTC): {M.get("date_utc")}. Load average at start: {M.get("load_avg_at_start")}.', '']
+P = M['params']
+L += ['', f"Parameters: {P['serve_runs']} load runs per scenario of {P['load_seconds']} s after a {P['warmup_seconds']} s warmup (the warmup is not recorded), "
+      f"{P['connections']} connections, {P['build_runs']} runs per build kind, {P['dev_runs']} dev runs. Date {M['date_utc']}.", '',
+      'Method notes:', '',
+      '- One nginx config (hash prefix above) serves both static outputs: `sendfile`, `tcp_nopush`, `open_file_cache`, `gzip_static on`, 3 workers, '
+      'server pinned to cores 0-2. wrk and oha are pinned to cores 3-5. Neither load generator sends `Accept-Encoding`, so bodies are identity encoded.',
+      '- "Foreign cores" is machine CPU (user+nice+system) minus what the server and load generator used, averaged over the run. The machine is shared with '
+      'other agents that compile continuously; each measurement waits up to `GATE_WAIT` s for foreign load below 0.5 cores and then proceeds anyway. '
+      'High foreign load widens ranges, which is why overlapping ranges get no winner.',
+      '- Cold build deletes build output, `.astro`/`node_modules/.astro`/`node_modules/.vite` (Astro) or `.bloodstro`, `.ssr`, the Blood store, and the shared Blood user cache '
+      '(`XDG_CACHE_HOME` points at a private dir re-created with only the downloaded `pkgs`, the analog of `node_modules`) for Bloodstro. Warm builds run again with every cache kept.',
+      '- `mixed` requests all 15 routes round-robin (wrk Lua) or at random (oha `--urls-from-file`), including `/404` and `/nope`.', '']
 
-cols = [(r['name'], r) for r in runs]
-L += ['## Build and dev', '']
-L += table('Build time (wall clock, hyperfine)', cols, [
-    ('Cold build (clean outputs and caches), mean', lambda r: r['build']['cold']['mean_s'], s_, 'low'),
-    ('Cold build, min', lambda r: r['build']['cold']['min_s'], s_, 'low'),
-    ('Cold build, stddev', lambda r: r['build']['cold']['stddev_s'], s_, None),
-    ('Cold build, runs', lambda r: r['build']['cold']['runs'], str, None),
-    ('Cold build peak RSS', lambda r: r['build']['cold_peak_rss_kb'] / 1024, mb, 'low'),
-    ('Warm rebuild, nothing changed, mean', lambda r: r['build']['warm_nochange']['mean_s'], s_, 'low'),
-    ('Rebuild after editing one post, mean', lambda r: r['build']['rebuild_one_post_edit']['mean_s'], s_, 'low'),
-])
-L += table('Dev server (3 runs each, median shown)', cols, [
-    ('Start until `/` returns 200 (caches cleaned first)', lambda r: med(r['dev']['start_to_first_200_s']), s_, 'low'),
-    ('First request to a post page', lambda r: med(r['dev']['first_request_edit_url_s']), s_, 'low'),
-    ('Second request to the same page', lambda r: med(r['dev']['second_request_edit_url_s']), s_, 'low'),
-    ('Edit a post until new content is served (polled every 10 ms)', lambda r: med(r['dev']['edit_to_visible_s']), s_, 'low'),
-    ('Dev server RSS when idle', lambda r: med(r['dev']['rss_idle_mb']), mb, 'low'),
-])
-
-for kind, title in (('static', 'Static output'), ('ssr', 'SSR / server output')):
-    ks = [r for r in runs if r['kind'] == kind and r.get('serve')]
-    scols = []
-    for r in ks:
-        for v, S in r['serve'].items():
-            scols.append((f"{r['name']} ({v})", {'r': r, 'S': S}))
-    if not scols:
+# ---------------------------------------------------------------- builds
+L += ['## Builds', '']
+for kind, title in (('static', 'Static build'), ('ssr', 'SSR build')):
+    if not all(g(R['sites'][k], f'build.{kind}') for k in SITES):
         continue
-    L += [f'## {title}', '']
-    pages = sorted({p for _, o in scols for p in o['S']['load']})
-    rows = [
-        ('All routes return expected status', lambda o: 'yes' if o['S']['routes_all_ok'] else 'NO: ' + ', '.join(
-            k for k, v in o['S']['routes'].items() if not v['ok']), str, None),
-        ('Server start until ready', lambda o: o['S']['start_to_ready_s'], s_, 'low'),
-        ('RSS after start', lambda o: o['S']['rss_mb_after_idle_start'], mb, 'low'),
-    ]
-    for p in pages:
-        rows += [
-            (f'`{p}` TTFB median (curl, new connection)', lambda o, p=p: o['S']['ttfb_ms'][p]['median'], ms_, 'low'),
-            (f'`{p}` TTFB p95', lambda o, p=p: o['S']['ttfb_ms'][p]['p95'], ms_, 'low'),
-            (f'`{p}` requests/s', lambda o, p=p: o['S']['load'][p]['rps'], rps, 'high'),
-            (f'`{p}` latency p50', lambda o, p=p: o['S']['load'][p]['latency_ms']['50'], ms_, 'low'),
-            (f'`{p}` latency p99', lambda o, p=p: o['S']['load'][p]['latency_ms']['99'], ms_, 'low'),
-            (f'`{p}` latency max', lambda o, p=p: o['S']['load'][p]['latency_max_ms'], ms_, 'low'),
-            (f'`{p}` non-2xx responses', lambda o, p=p: o['S']['load'][p]['non2xx'], str, None),
-            (f'`{p}` peak RSS during load', lambda o, p=p: o['S']['load'][p]['rss_peak_mb_during_load'], mb, 'low'),
-        ]
-    c0 = ks[0]['config']
-    L += table('Throughput, latency, memory', scols, rows,
-               f"wrk -t{c0['threads']} -c{c0['conns']} -d{c0['duration']}s --latency, keep-alive, on the same machine as the server (they compete for CPU).")
-    L += table('Size', [(n, o['r']) for n, o in scols], [
-        ('Dist files', lambda r: r['size']['dist_files'], str, None),
-        ('Dist size', lambda r: r['size']['dist_bytes'] / 1024, lambda v: f'{v:,.0f} KB', 'low'),
-        ('Deploy size (dist + runtime deps, see config)', lambda r: r['size']['deploy_bytes'] / 1024 / 1024, mb, 'low'),
-    ])
+    header(L, title)
+    for key, lab in (('cold', 'cold (all caches removed)'), ('warm', 'warm, nothing changed'), ('edit_one_post', 'warm, one post edited')):
+        if all(g(R['sites'][k], f'build.{kind}.{key}.s') for k in SITES):
+            row(f'{lab}, wall time', [g(R['sites'][k], f'build.{kind}.{key}.s') for k in SITES], s_, 'low', L)
+    for key, lab in (('cold', 'cold'), ('warm', 'warm, nothing changed')):
+        row(f'{lab}, only runs with foreign CPU < 0.5 cores', [quiet_stats(g(R['sites'][k], f'build.{kind}.{key}.runs'), lambda r: r['s']) for k in SITES], s_, 'low', L)
+    row('cold, peak RSS', [g(R['sites'][k], f'build.{kind}.cold.peak_rss_mb') for k in SITES], mb_, 'low', L)
+    L.append('')
+    L.append('Commands: ' + '; '.join(f"{LBL[k]}: `{R['sites'][k]['build'][kind]['command']}`" for k in SITES))
+    L.append('')
+    L.append('Foreign CPU during builds (cores, median over cold runs): ' + ', '.join(
+        f"{LBL[k]} {sorted(r['foreign_cores'] for r in R['sites'][k]['build'][kind]['cold']['runs'])[len(R['sites'][k]['build'][kind]['cold']['runs']) // 2]}" for k in SITES))
+    L.append('')
 
-# page weight and lighthouse use the first serve variant per run
-wcols = []
-for r in runs:
-    if r.get('serve'):
-        v = sorted(r['serve'])[0]
-        wcols.append((f"{r['name']} ({v})", r['serve'][v]))
-if wcols:
-    L += ['## Page weight (headless Chromium, every response body measured)', '',
-          'Raw bytes of the decoded body. gzip = level 9, brotli = quality 11, computed from the body, independent of what the server sent. '
-          'Inline JS is already part of the HTML bytes. Requests count only same-origin responses.', '']
-    wpages = sorted({p for _, S in wcols for p in S['weight']['pages']})
-    for p in wpages:
-        rows = []
-        for t in ('html', 'css', 'js', 'wasm', 'other'):
-            rows.append((f'{t} raw', lambda S, p=p, t=t: S['weight']['pages'][p]['byType'].get(t, {}).get('raw', 0), kb, 'low'))
-        rows += [
-            ('inline JS in HTML (raw)', lambda S, p=p: S['weight']['pages'][p]['inline_js_in_html']['raw'], kb, 'low'),
-            ('**total raw**', lambda S, p=p: S['weight']['pages'][p]['total']['raw'], kb, 'low'),
-            ('total gzip', lambda S, p=p: S['weight']['pages'][p]['total']['gzip'], kb, 'low'),
-            ('total brotli', lambda S, p=p: S['weight']['pages'][p]['total']['brotli'], kb, 'low'),
-            ('bytes actually transferred (server encoding as sent)', lambda S, p=p: S['weight']['pages'][p]['total']['transfer'], kb, 'low'),
-            ('requests', lambda S, p=p: S['weight']['pages'][p]['total']['requests'], str, 'low'),
-        ]
-        L += table(f'`{p}`', wcols, rows)
-    L += table('Island behavior checks (generic selectors)', wcols, [
-        (k, lambda S, k=k: 'pass' if S['weight']['island_checks'][k] else 'FAIL', str, None) for k in ('search', 'counter', 'theme')],
-        'search: typing in `input[type=search]` on `/search` shows a link to `/blog/*`. counter: two clicks on `button[aria-label="Increment"]` on `/about` shows 2 in the first `<output>`. theme: `button[aria-label="Toggle theme"]` sets `data-theme=dark`.')
-    lh = [(n, S) for n, S in wcols if S.get('lighthouse')]
-    if lh:
-        lpages = sorted({p for _, S in lh for p in S['lighthouse']['pages']})
-        rows = []
-        for p in lpages:
-            for key, label, fmt, better in (('score', 'performance score', sc, 'high'), ('fcp', 'FCP', ms_, 'low'), ('lcp', 'LCP', ms_, 'low'),
-                                            ('tbt', 'TBT', ms_, 'low'), ('cls', 'CLS', lambda v: f'{v:.3f}', 'low'),
-                                            ('si', 'Speed Index', ms_, 'low'), ('tti', 'TTI', ms_, 'low')):
-                rows.append((f'`{p}` {label}', lambda S, p=p, key=key: S['lighthouse']['pages'][p][key], fmt, better))
-        L += table('Lighthouse (median of runs)', lh, rows,
-                   f"Lighthouse {lh[0][1]['lighthouse']['lighthouse_version']}, {lh[0][1]['lighthouse']['preset']}, performance category only, localhost. "
-                   'With pages this small, scores saturate at 100 and FCP/LCP are dominated by Lighthouse\'s simulated throttling, so they do not separate frameworks.')
+# ---------------------------------------------------------------- serving
+SCEN = ['single:/', 'single:/blog/why-static-first', 'mixed:15routes']
 
-L += ['## Commands', '']
-for r in runs:
-    L += [f"### {r['name']}", '', '```']
-    L += r['commands']
-    L += ['```', '']
+
+def serve_section(kind, vname, title, note=''):
+    vs = [g(R['sites'][k], f'{kind}.variants.{vname}') for k in SITES]
+    if not all(vs):
+        return
+    L.extend(['', f'### {title}', ''])
+    if note:
+        L.append(note)
+    for scen in SCEN:
+        for tool in ('wrk', 'oha'):
+            cells = [g(v, f'load.{scen}.{tool}') for v in vs]
+            if not all(cells):
+                continue
+            header(L, f'{scen} ({tool})')
+            row('requests/s', [c['rps'] for c in cells], rps_, 'high', L)
+            row('requests/s, only runs with foreign CPU < 0.5 cores', [quiet_stats(c['runs'], lambda r: r['rps']) for c in cells], rps_, 'high', L)
+            row('bytes/s', [c['bytes_per_s'] for c in cells], bps_, 'high', L)
+            row('bytes per response (headers+body)', [c['bytes_per_response'] for c in cells], b_, None, L)
+            row('latency p50', [c['p50_ms'] for c in cells], ms_, 'low', L)
+            row('latency p99', [c['p99_ms'] for c in cells], ms_, 'low', L)
+            if tool == 'wrk' and cells[0].get('rss_peak_mb') and cells[0]['rss_peak_mb']:
+                row('peak RSS during load', [c['rss_peak_mb'] for c in cells], mb_, 'low', L)
+            row('foreign cores', [c['foreign_cores'] for c in cells], c_, None, L)
+    header(L, 'Startup, TTFB, memory')
+    row('start until ready', [{'n': 1, 'median': v['start_to_ready_s'], 'min': v['start_to_ready_s'], 'max': v['start_to_ready_s']} for v in vs], s_, 'low', L)
+    row('TTFB `/` new connection (100 curl samples)', [v['ttfb_ms'] for v in vs], ms_, 'low', L)
+    one = lambda x: {'n': 1, 'median': x, 'min': x, 'max': x}
+    row('RSS idle after start', [one(v['rss_idle_mb']) for v in vs], mb_, 'low', L)
+    row('processes in server tree', [one(v['processes']) for v in vs], lambda v: f'{v:.0f}', None, L)
+    L.append('')
+    L.append('Server commands: ' + '; '.join(f"{LBL[k]}: `{v['server_cmd']}`" for k, v in zip(SITES, vs)))
+    L.append('')
+
+
+L += ['## Static output', '']
+for k in SITES:
+    z = g(R['sites'][k], 'static.size')
+    if z:
+        L.append(f"- {LBL[k]}: {z['files']} files, {z['bytes'] / 1024:,.0f} KB in the dist directory")
+serve_section('static', 'nginx', 'Static files behind the identical nginx config',
+              'Same config, same cores, same load generator; the only difference is the files in the root.')
+serve_section('static', 'own-preview', 'Each framework\'s own static server (`preview`)')
+L += ['', '## SSR / server output', '']
+for k in SITES:
+    z = g(R['sites'][k], 'ssr.size')
+    if z:
+        L.append(f"- {LBL[k]} deploy size: {z['files']} files, {z['bytes'] / 1048576:,.1f} MB (server + client; Astro includes node_modules)")
+serve_section('ssr', 'ssr-3cores', 'SSR server pinned to 3 cores', 'Bloodstro runs several processes (SO_REUSEPORT); Astro\'s node adapter is one process and uses one core.')
+serve_section('ssr', 'ssr-1core', 'SSR server pinned to 1 core')
+
+L += ['', '### SSR proof (pages and endpoints execute per request)', '', '| Site | Server | tokens echoed | counters seen (first 6) | distinct `X-Request-Id` on `/` (of 10) | prerendered html in client dir |', '|---|---|---|---|---|---|']
+for k in SITES:
+    S = R['sites'][k]
+    for kind, vn in (('ssr', 'ssr-3cores'), ('ssr', 'ssr-1core'), ('static', 'nginx')):
+        p = g(S, f'{kind}.variants.{vn}.ssr_proof')
+        if p:
+            L.append(f"| {LBL[k]} | {vn} | {p['tokens_echoed']}/{p['tokens_sent']} | {p['counters'][:6]} | {len(set(x for x in p['page_request_ids'] if x))} | {p.get('prerendered_html_files_in_client_dir', 'n/a')} |")
+L.append('')
+L.append('Each request to `/api/ssrproof?t=<uuid>` must echo its own uuid and a changing counter. The static nginx rows are the negative control: the same check must fail there.')
+
+# ---------------------------------------------------------------- dev
+if all(g(R['sites'][k], 'dev') for k in SITES):
+    L += ['', '## Dev server', '']
+    header(L, 'Start and first requests (caches cleaned before each run)')
+    for key, lab, f in (('start_to_200_s', 'start until `/` returns 200', s_), ('first_request_s', 'first request to a post', s_),
+                        ('second_request_s', 'second request to the same post', s_), ('rss_idle_mb', 'RSS idle', mb_)):
+        row(lab, [g(R['sites'][k], f'dev.{key}') for k in SITES], f, 'low', L)
+    header(L, 'Edit a post until the new content is served (HTTP poll every 5 ms, unique token)')
+    row('first edit after a cold start', [g(R['sites'][k], 'dev.first_edit_s') for k in SITES], s_, 'low', L)
+    row('repeated edits, warm session', [g(R['sites'][k], 'dev.warm_edit_s') for k in SITES], s_, 'low', L)
+    row('failed polls per edit (server restarting)', [g(R['sites'][k], 'dev.warm_edit_connection_errors') for k in SITES], c_, None, L)
+    header(L, 'Browser (headless Chromium): edit until the page shows the token')
+    row('token visible in DOM', [g(R['sites'][k], 'dev.browser.token_in_dom_s') for k in SITES], s_, 'low', L)
+    row('new `load` event', [g(R['sites'][k], 'dev.browser.load_event_s') for k in SITES], s_, 'low', L)
+    L.append('| full page reloads (runs) | ' + ' | '.join(str(g(R['sites'][k], 'dev.browser.full_reload_runs')) for k in SITES) + ' |')
+    L.append('| transport | ' + ' | '.join(
+        ('SSE ' + ', '.join(g(R['sites'][k], 'dev.browser.transports.sse') or [])) if g(R['sites'][k], 'dev.browser.transports.sse')
+        else ('WebSocket (Vite HMR)' if g(R['sites'][k], 'dev.browser.transports.websocket') else 'none seen') for k in SITES) + ' |')
+    L.append('')
+    L.append('`full reload` means the `window` marker set before the edit was gone afterwards (document replaced). '
+             'SSE = `EventSource /_bs/dev`; Vite HMR uses a WebSocket.')
+
+# ---------------------------------------------------------------- weight, lighthouse
+W = [(k, g(R['sites'][k], 'static.variants.nginx.weight')) for k in SITES]
+if all(w for _, w in W):
+    L += ['', '## Page weight (Chromium, every response body measured, served by the identical nginx)', '',
+          'Chromium sends `Accept-Encoding: gzip, deflate, br`; nginx gzips text and serves `.gz` files when present (`gzip_static`). Raw is the decoded body size.', '',
+          '| Page | metric | ' + ' | '.join(LBL[k] for k in SITES) + ' |', '|---|---|' + '---:|' * len(SITES)]
+    for p in W[0][1]['pages']:
+        for key, lab in (('raw', 'total raw'), ('gzip', 'total gzip -9'), ('brotli', 'total brotli q11'), ('transfer', 'bytes transferred'), ('requests', 'requests')):
+            vals = [w['pages'][p]['total'][key] for _, w in W]
+            L.append(f'| `{p}` | {lab} | ' + ' | '.join((f'{v / 1024:.1f} KB' if key != 'requests' else str(v)) for v in vals) + ' |')
+        L.append(f'| `{p}` | html raw | ' + ' | '.join(f"{w['pages'][p]['byType'].get('html', {}).get('raw', 0) / 1024:.1f} KB" for _, w in W) + ' |')
+    L += ['', '| Island check | ' + ' | '.join(LBL[k] for k in SITES) + ' |', '|---|' + '---:|' * len(SITES)]
+    for ck in W[0][1]['island_checks']:
+        L.append(f'| {ck} | ' + ' | '.join('pass' if w['island_checks'][ck] else 'FAIL' for _, w in W) + ' |')
+    LH = [(k, g(R['sites'][k], 'static.variants.nginx.lighthouse')) for k in SITES]
+    if all(x for _, x in LH):
+        L += ['', f"Lighthouse {LH[0][1]['lighthouse_version']}, {LH[0][1]['preset']}, median of runs (score saturates; do not use to rank):", '',
+              '| Page | metric | ' + ' | '.join(LBL[k] for k in SITES) + ' |', '|---|---|' + '---:|' * len(SITES)]
+        for p in LH[0][1]['pages']:
+            for key in ('score', 'fcp', 'lcp', 'tbt', 'cls'):
+                L.append(f'| `{p}` | {key} | ' + ' | '.join(f"{x['pages'][p][key]:.3g}" for _, x in LH) + ' |')
+
+L += ['', '## Reproduce', '', '```', 'cd /home/ubuntu/dev/bench && ./final.sh', '```', '',
+      'Smoke run: `QUICK=1 ./final.sh`. Raw data with every run: `results/final.json`.', '']
 open(out, 'w').write('\n'.join(L))
 print('wrote', out)

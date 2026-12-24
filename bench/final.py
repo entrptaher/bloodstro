@@ -3,7 +3,7 @@
 Writes results/final.json. Exit code 1 when any correctness check fails (the JSON is still written).
 Env: QUICK=1 (tiny smoke run), RUNS (serve repeats, default 5), BUILD_RUNS (default 10), DUR (seconds per load run, default 10),
 WARM (warmup seconds, default 5), DEV_RUNS (default 5), ONLY=astro|bloodstro, SKIP=comma list of build,dev,static,ssr,weight,lighthouse."""
-import hashlib, json, math, os, re, resource, shutil, signal, socket, statistics, subprocess, sys, time, urllib.error, urllib.request, uuid
+import hashlib, json, shlex, math, os, re, resource, shutil, signal, socket, statistics, subprocess, sys, time, urllib.error, urllib.request, uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -118,7 +118,7 @@ class Meter:
         self.wall = dt
 
 
-def quiet_gate(label, thresh=0.3, max_wait=90):
+def quiet_gate(label, thresh=0.5, max_wait=int(os.environ.get('GATE_WAIT', 20))):
     """Wait until the rest of the machine is quiet (other agents build constantly). Returns the last foreign-load reading."""
     t0 = time.time()
     while True:
@@ -135,7 +135,7 @@ def sh(cmd, cwd, env, **kw):
 
 
 def spawn(cmd, cwd, env, logf, cores=None):
-    full = f'exec taskset -c {cores} {cmd}' if cores else f'exec {cmd}'
+    full = f'exec taskset -c {cores} /bin/bash -c {shlex.quote(cmd)}' if cores else cmd
     return subprocess.Popen(['/bin/bash', '-c', full], cwd=cwd, env=env, stdout=open(logf, 'w'), stderr=subprocess.STDOUT,
                             preexec_fn=os.setsid)
 
@@ -188,11 +188,11 @@ def wait_ready(port, limit=120, path='/'):
 
 # ---------------------------------------------------------------- sites
 def sites():
-    astro_dir = f'{ROOT}/astro-compare'
+    astro_dir = f'{WORK}/astro-compare'
     blood_dir = f'{WORK}/bloodstro-demo'
     bs = f'{WORK}/bin/bloodstro'
-    store = '/tmp/bs-bench-store'
-    xdg = '/tmp/bs-bench-xdg'
+    store = f'{WORK}/store'
+    xdg = f'{WORK}/xdg'
     aenv = dict(os.environ)
     benv = dict(os.environ, BLOODSTRO=bs, BLOODSTRO_STORE=store, XDG_CACHE_HOME=xdg)
     astro = dict(
@@ -223,14 +223,22 @@ def sites():
 def clean(site):
     for p in site['clean_paths']:
         shutil.rmtree(p, ignore_errors=True)
-    left = [p for p in site['clean_paths'] if os.path.exists(p)]
+    if site['key'] == 'bloodstro':
+        # keep downloaded dependencies (the analog of node_modules); everything compiled is rebuilt
+        os.makedirs(f'{WORK}/xdg/blood', exist_ok=True)
+        subprocess.run(['rsync', '-a', '--exclude', '.*blood-tmp-*', os.path.expanduser('~/.cache/blood/pkgs'),
+                        f'{WORK}/xdg/blood/'], capture_output=True)
+    left = [p for p in site['clean_paths'] if os.path.exists(p) and not p.endswith('/xdg')]
     if left:
         fail(f'{site["key"]}: clean left {left}')
 
 
 def cold_state(site):
     """Evidence that a cold build starts from nothing: every clean path absent."""
-    return {p: os.path.exists(p) for p in site['clean_paths']}
+    ev = {p: os.path.exists(p) for p in site['clean_paths']}
+    if site['key'] == 'bloodstro':
+        ev['xdg/blood (contents)'] = sorted(os.listdir(f'{WORK}/xdg/blood')) if os.path.isdir(f'{WORK}/xdg/blood') else []
+    return ev
 
 
 # ---------------------------------------------------------------- builds
@@ -391,33 +399,40 @@ def check_load(vname, scen, r, expected_404_share):
         fail(f'{vname} {scen}: non-2xx share {share:.3f}, expected {expected_404_share:.3f}')
 
 
-def load_suite(vname, port, server_pid, S):
+def load_suite(srvs):
+    """Interleaved A/B: for each scenario and tool, runs alternate between the sites (A,B,B,A,...) so drifting background load
+    from other processes hits both equally. All servers of the group are up (idle ones use no CPU)."""
     mixed = [p for p, _ in ROUTES]
-    # every route in the mix that must be 4xx (checked in the route table) sets the expected share
-    n404 = sum(1 for p, st in ROUTES if S['routes'][p]['got'] >= 400)
-    scenarios = [('single:/', ['/'], 0.0), ('single:/blog/why-static-first', ['/blog/why-static-first'], 0.0),
-                 ('mixed:15routes', mixed, n404 / len(mixed))]
-    S['load'] = {}
-    for scen, paths, share in scenarios:
+    for sv in srvs:
+        sv.S['load'] = {}
+    scenarios = [('single:/', ['/']), ('single:/blog/why-static-first', ['/blog/why-static-first']), ('mixed:15routes', mixed)]
+    for scen, paths in scenarios:
         for tool, fn in (('wrk', run_wrk), ('oha', run_oha)):
             if tool == 'oha' and scen == 'single:/blog/why-static-first':
                 continue
-            log(vname, scen, tool)
-            gate = quiet_gate(scen)
-            fn(port, paths, WARM, server_pid)  # warmup, reported nowhere because it is not a measurement
-            runs = []
+            log(srvs[0].vname, scen, tool)
+            res = {sv.key: [] for sv in srvs}
+            gates = {}
+            for sv in srvs:
+                gates[sv.key] = quiet_gate(scen)
+                fn(sv.port, paths, WARM, sv.proc.pid)  # warmup: not a measurement, not recorded
             for i in range(RUNS):
-                r = fn(port, paths, DUR, server_pid)
-                check_load(vname, f'{scen} {tool}', r, share)
-                if r:
-                    runs.append(r)
-            S['load'].setdefault(scen, {})[tool] = {
-                'paths': paths, 'warmup_s': WARM, 'gate': gate, 'runs': runs,
-                'rps': stats([r['rps'] for r in runs]), 'bytes_per_s': stats([r['bytes_per_s'] for r in runs]),
-                'bytes_per_response': stats([r['bytes_per_response'] for r in runs]),
-                'p50_ms': stats([r['lat_ms']['p50'] for r in runs]), 'p99_ms': stats([r['lat_ms']['p99'] for r in runs]),
-                'foreign_cores': stats([r['foreign_cores'] for r in runs]),
-                'rss_peak_mb': stats([r.get('rss_peak_mb') for r in runs])}
+                order = srvs if i % 2 == 0 else srvs[::-1]
+                for sv in order:
+                    n404 = sum(1 for p in paths if sv.S['routes'][p]['got'] >= 400)
+                    r = fn(sv.port, paths, DUR, sv.proc.pid)
+                    check_load(sv.key, f'{scen} {tool}', r, n404 / len(paths))
+                    if r:
+                        res[sv.key].append(r)
+            for sv in srvs:
+                runs = res[sv.key]
+                sv.S['load'].setdefault(scen, {})[tool] = {
+                    'paths': paths, 'warmup_s': WARM, 'gate': gates[sv.key], 'order': 'interleaved A/B', 'runs': runs,
+                    'rps': stats([r['rps'] for r in runs]), 'bytes_per_s': stats([r['bytes_per_s'] for r in runs]),
+                    'bytes_per_response': stats([r['bytes_per_response'] for r in runs]),
+                    'p50_ms': stats([r['lat_ms']['p50'] for r in runs]), 'p99_ms': stats([r['lat_ms']['p99'] for r in runs]),
+                    'foreign_cores': stats([r['foreign_cores'] for r in runs]),
+                    'rss_peak_mb': stats([r.get('rss_peak_mb') for r in runs])}
 
 
 # ---------------------------------------------------------------- route table + content sanity
@@ -482,52 +497,74 @@ def ssr_proof(port, site, S, static=False):
 
 
 # ---------------------------------------------------------------- variants
-def serve_variant(site, vname, start_cmd, port, cores, S_all, static_nginx=False, nginx_root=None, tmp=None, weight=False):
-    key = f'{site["key"]}:{vname}'
-    S = {'server_cmd': start_cmd or f'nginx -c {tmp}/nginx.conf', 'server_cores': cores, 'load_cores': LOAD_CORES}
+class Srv:
+    pass
+
+
+def start_server(site, vname, start_cmd, port, cores, static_nginx=False, nginx_root=None, tmp=None):
+    sv = Srv()
+    sv.site, sv.vname, sv.port, sv.key = site, vname, port, f'{site["key"]}:{vname}'
+    sv.S = {'server_cmd': start_cmd or f'nginx -c {tmp}/nginx.conf', 'server_cores': cores, 'load_cores': LOAD_CORES}
+    S = sv.S
     quiet_gate('start')
     if static_nginx:
-        p = start_nginx(nginx_root, port, tmp, cores)
+        sv.proc = start_nginx(nginx_root, port, tmp, cores)
     else:
-        p = spawn(start_cmd, site['dir'], site['env'], f'{WORK}/{site["key"]}-{vname}.log', cores)
+        sv.proc = spawn(start_cmd, site['dir'], site['env'], f'{WORK}/{site["key"]}-{vname}.log', cores)
+    rdy = wait_ready(port, 90)
+    S['start_to_ready_s'] = rdy
+    if rdy is None:
+        fail(f'{sv.key}: server never became ready; see {WORK}/{site["key"]}-{vname}.log')
+        killg(sv.proc)
+        return None
+    S['routes'] = route_check(port)
+    S['rss_idle_mb'] = rss_mb(sv.proc.pid)
+    S['processes'] = len(tree_pids(sv.proc.pid))
+    if vname.startswith('ssr'):
+        ssr_proof(port, site, S)
+    elif static_nginx:
+        ssr_proof(port, site, S, static=True)
+    xs = []
+    for _ in range(100):
+        o_ = subprocess.run(['curl', '-s', '-o', '/dev/null', '-w', '%{time_starttransfer}', f'http://127.0.0.1:{port}/'],
+                            capture_output=True, text=True).stdout
+        xs.append(float(o_) * 1000)
+    S['ttfb_ms'] = stats(xs)
+    return sv
+
+
+def weight_suite(sv):
+    log(sv.key, 'page weight + island checks')
+    base = f'http://127.0.0.1:{sv.port}'
+    wp = ','.join(['/', '/blog', '/blog/why-static-first', '/blog/callouts-in-mdx', '/about', '/search'])
+    sv.S['weight'] = json.loads(subprocess.check_output(['node', f'{HERE}/weight.mjs', base, wp], text=True))
+    for k, v in sv.S['weight']['island_checks'].items():
+        if not v:
+            fail(f'{sv.key}: island check {k} failed')
+    if 'lighthouse' not in SKIP:
+        log(sv.key, 'lighthouse')
+        sv.S['lighthouse'] = json.loads(subprocess.check_output(
+            ['node', f'{HERE}/lh.mjs', base, '/,/blog/why-static-first', '1' if Q else '3'], text=True))
+
+
+def serve_group(ss, vname, out_key, SR, mk, weight=False):
+    """Start one server per site, measure them interleaved, stop them. mk(site) -> kwargs for start_server."""
+    srvs = []
     try:
-        rdy = wait_ready(port, 90)
-        S['start_to_ready_s'] = rdy
-        if rdy is None:
-            fail(f'{key}: server never became ready; see {WORK}/{site["key"]}-{vname}.log')
-            return
-        S['routes'] = route_check(port)
-        S['rss_idle_mb'] = rss_mb(p.pid)
-        S['processes'] = len(tree_pids(p.pid))
-        S['ssr_proof_check'] = None
-        if vname.startswith('ssr'):
-            ssr_proof(port, site, S)
-        elif static_nginx:
-            ssr_proof(port, site, S, static=True)
-        # TTFB with new connections
-        xs = []
-        for _ in range(100):
-            o = subprocess.run(['curl', '-s', '-o', '/dev/null', '-w', '%{time_starttransfer}', f'http://127.0.0.1:{port}/'],
-                               capture_output=True, text=True).stdout
-            xs.append(float(o) * 1000)
-        S['ttfb_ms'] = stats(xs)
-        load_suite(key, port, p.pid, S)
-        if weight and 'weight' not in SKIP:
-            log(key, 'page weight + island checks')
-            base = f'http://127.0.0.1:{port}'
-            wp = ','.join(['/', '/blog', '/blog/why-static-first', '/blog/callouts-in-mdx', '/about', '/search'])
-            S['weight'] = json.loads(subprocess.check_output(['node', f'{HERE}/weight.mjs', base, wp], text=True))
-            for k, v in S['weight']['island_checks'].items():
-                if not v:
-                    fail(f'{key}: island check {k} failed')
-            if 'lighthouse' not in SKIP:
-                log(key, 'lighthouse')
-                S['lighthouse'] = json.loads(subprocess.check_output(
-                    ['node', f'{HERE}/lh.mjs', base, '/,/blog/why-static-first', '3' if not Q else '1'], text=True))
+        for site in ss:
+            sv = start_server(site, vname, **mk(site))
+            if sv:
+                srvs.append(sv)
+        if srvs:
+            load_suite(srvs)
+            if weight and 'weight' not in SKIP:
+                for sv in srvs:
+                    weight_suite(sv)
     finally:
-        killg(p)
+        for sv in srvs:
+            killg(sv.proc)
+            SR[sv.site['key']].setdefault(out_key, {'variants': {}})['variants'][vname] = sv.S
         time.sleep(0.5)
-    S_all[vname] = S
 
 
 def dist_size(site, rel_list):
@@ -670,6 +707,22 @@ def machine():
     }
 
 
+def tree_hash(path):
+    h = hashlib.sha256()
+    for r, ds, fs in os.walk(path):
+        ds.sort()
+        for f in sorted(fs):
+            fp = os.path.join(r, f)
+            h.update(os.path.relpath(fp, path).encode())
+            h.update(open(fp, 'rb').read())
+    return h.hexdigest()[:16]
+
+
+def prepare_astro():
+    subprocess.run(['rsync', '-a', '--delete', '--exclude', 'dist-static', '--exclude', 'dist-ssr', '--exclude', '.astro',
+                    f'{ROOT}/astro-compare/', f'{WORK}/astro-compare/'], check=True)
+
+
 def prepare_bloodstro():
     os.makedirs(f'{WORK}/bin', exist_ok=True)
     src = os.environ.get('BLOODSTRO', f'{ROOT}/bloodstro/cli/out/bloodstro')
@@ -678,54 +731,66 @@ def prepare_bloodstro():
                     f'{ROOT}/bloodstro-demo/', f'{WORK}/bloodstro-demo/'], check=True)
 
 
+def rebuild(site, kind):
+    clean(site)
+    env_extra = site['ssr_env'] if kind == 'ssr' else {}
+    return timed_build(site, site['build_static'] if kind == 'static' else site['build_ssr'], env_extra)
+
+
 def main():
+    signal.signal(signal.SIGTERM, lambda *a: sys.exit(143))
     os.makedirs(WORK, exist_ok=True)
     os.makedirs(f'{HERE}/results', exist_ok=True)
     open(f'{HERE}/.running', 'w').write(f'{os.getpid()} final.py started {time.ctime()}\n')
     ss = sites()
     if any(s['key'] == 'bloodstro' for s in ss):
         prepare_bloodstro()
+    if any(s['key'] == 'astro' for s in ss):
+        prepare_astro()
     R = {'machine': machine(), 'sites': {}}
+    R['snapshots'] = {s['key']: {'src_tree_sha256_prefix': tree_hash(f'{s["dir"]}/src'),
+                                 'public_tree_sha256_prefix': tree_hash(f'{s["dir"]}/public'),
+                                 'posts': len(os.listdir(f'{s["dir"]}/src/content/blog'))} for s in ss}
+    SR = {s['key']: {'label': s['label']} for s in ss}
+    R['sites'] = SR
     try:
         for site in ss:
-            k = site['key']
-            SR = {'label': site['label']}
-            R['sites'][k] = SR
             os.makedirs(site['dir'], exist_ok=True)
-            if 'build' not in SKIP:
-                SR['build'] = {'static': build_suite(site, 'static', True)}
-            else:
-                clean(site)
-                timed_build(site, site['build_static'])
-            if 'static' not in SKIP:
-                SR['static'] = {'size': dist_size(site, [site['dist_static']]), 'variants': {}}
-                if 'build' in SKIP:
-                    pass
-                tmp = f'{WORK}/nginx-{k}'
-                port = site['base']
-                serve_variant(site, 'nginx', None, port, SRV_CORES, SR['static']['variants'], True,
-                              f'{site["dir"]}/{site["dist_static"]}', tmp, weight=True)
-                serve_variant(site, 'own-preview', site['preview'](port + 1), port + 1, SRV_CORES, SR['static']['variants'])
-            if 'ssr' not in SKIP:
+            site['proof_installed'] = False
+        if 'build' not in SKIP:
+            for site in ss:
+                SR[site['key']]['build'] = {'static': build_suite(site, 'static', True)}
+        if 'static' not in SKIP:
+            for site in ss:
+                rebuild(site, 'static')
+                SR[site['key']]['static'] = {'size': dist_size(site, [site['dist_static']]), 'variants': {}}
+            serve_group(ss, 'nginx', 'static', SR, lambda site: dict(
+                start_cmd=None, port=site['base'], cores=SRV_CORES, static_nginx=True,
+                nginx_root=f'{site["dir"]}/{site["dist_static"]}', tmp=f'{WORK}/nginx-{site["key"]}'), weight=True)
+            serve_group(ss, 'own-preview', 'static', SR, lambda site: dict(
+                start_cmd=site['preview'](site['base'] + 1), port=site['base'] + 1, cores=SRV_CORES))
+        if 'ssr' not in SKIP:
+            for site in ss:
                 os.makedirs(os.path.dirname(site['proof_dst']), exist_ok=True)
                 shutil.copy2(site['proof_src'], site['proof_dst'])
+            if 'build' not in SKIP:
+                for site in ss:
+                    SR[site['key']]['build']['ssr'] = build_suite(site, 'ssr', False)
+            for site in ss:
+                rebuild(site, 'ssr')
+                SR[site['key']]['ssr'] = {'size': dist_size(site, site['deploy_ssr']), 'variants': {}}
+            serve_group(ss, 'ssr-3cores', 'ssr', SR, lambda site: dict(
+                start_cmd=site['ssr_start'](site['base'] + 2), port=site['base'] + 2, cores=SRV_CORES))
+            serve_group(ss, 'ssr-1core', 'ssr', SR, lambda site: dict(
+                start_cmd=site['ssr_start'](site['base'] + 3), port=site['base'] + 3, cores=SRV_CORES.split('-')[0]))
+            for site in ss:
                 try:
-                    if 'build' not in SKIP:
-                        SR['build']['ssr'] = build_suite(site, 'ssr', False)
-                    else:
-                        clean(site)
-                        timed_build(site, site['build_ssr'], site['ssr_env'])
-                    SR['ssr'] = {'size': dist_size(site, site['deploy_ssr']), 'variants': {}}
-                    serve_variant(site, 'ssr-3cores', site['ssr_start'](site['base'] + 2), site['base'] + 2, SRV_CORES, SR['ssr']['variants'])
-                    serve_variant(site, 'ssr-1core', site['ssr_start'](site['base'] + 3), site['base'] + 3, SRV_CORES.split('-')[0], SR['ssr']['variants'])
-                finally:
-                    try:
-                        os.remove(site['proof_dst'])
-                    except OSError:
-                        pass
-            if 'dev' not in SKIP:
-                SR['dev'] = dev_suite(site)
-            # leave the working tree as a normal static build for whoever looks next
+                    os.remove(site['proof_dst'])
+                except OSError:
+                    pass
+        if 'dev' not in SKIP:
+            for site in ss:
+                SR[site['key']]['dev'] = dev_suite(site)
     finally:
         for site in ss:
             try:

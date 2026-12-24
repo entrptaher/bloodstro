@@ -2,7 +2,9 @@
 -- Prints one line "BENCHJSON {...}" from done(): totals, latency percentiles, per-class status counts.
 local paths, reqs = {}, {}
 for p in string.gmatch(os.getenv("BENCH_PATHS") or "/", "[^,]+") do paths[#paths + 1] = p end
-for i, p in ipairs(paths) do reqs[i] = wrk.format("GET", p) end
+function init(args)
+  for i, p in ipairs(paths) do reqs[i] = wrk.format("GET", p) end
+end
 local counter = 0
 c2xx, c3xx, c4xx, c5xx, cother = 0, 0, 0, 0, 0
 local threads = {}
