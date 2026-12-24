@@ -218,23 +218,29 @@ One-time setup: `python3 -m venv .venv && .venv/bin/pip install playwright && .v
 `tools/build.sh [OUT]` builds the three modules (`--opt z`, then `wasm-opt -Oz` when present) and the minified
 loader (esbuild from `$ESBUILD`, `PATH` or `npx`).
 
-## Sizes (measured by `test/browser/run.py`, level-9 gzip, brotli q11)
+## Sizes
+
+Lean demo islands built by the cli (`bloodstro-demo/src/islands`; `bloodstro-demo/scripts/weight.py dist`), level-9 gzip, brotli q11:
 
 | file | raw | gzip | brotli |
 |---|---:|---:|---:|
-| `bloodstro-islands.min.js` | 4,234 | 2,038 | 1,814 |
-| `counter.wasm` | 36,127 | 16,583 | 14,439 |
-| `theme_toggle.wasm` | 30,744 | 13,828 | 12,322 |
-| `search.wasm` | 80,675 | 30,998 | 26,611 |
+| `bloodstro-islands.min.js` (lean loader) | 2,737 | 1,450 | 1,227 |
+| `ThemeToggle.wasm` | 8,828 | 4,615 | 4,237 |
+| `Counter.wasm` | 10,179 | 5,335 | 4,908 |
+| `Search.wasm` | 13,528 | 7,023 | 6,409 |
 
-Per island that is about 2 KB loader plus one module; a page with Counter and ThemeToggle ships about 32 KB
-gzip of client code. The loader meets the 2 KB gzip target by 10 bytes, so a new feature there needs a trade.
+The reference islands in `examples/` use `str` props and `"${n}"` formatting, which pull in UTF-8 validation and
+integer formatting (30 KB or more each). The demo islands read props as bytes (`raw_i64_or`, `raw_get`) and write numbers with `set_i64`.
+
+Two loaders: `assets/bloodstro-islands.js` (lean, shipped; no `unmount`/`rehydrate`, no `bloodstro:*` events,
+no missing-node warning) and `assets/bloodstro-islands.full.js` (everything described above). `test/browser/run.sh`
+runs the scenarios against both; the two lifecycle scenarios run only against the full one.
 
 ## What does not work, or only partly
 
-- Wasm modules are 30 KB or more each, mostly std (allocator, UTF-8 validation, integer formatting, hot-box state). There is no shared runtime between modules; a hand-written JS island is far smaller for a widget this size. The size of a module grows with its logic (Search: 80 KB), not with the page.
+- A module is 9 KB or more even for a toggle button: allocator, `std.hot` instance table (about 2.8 KB), trap frames per export. There is no shared runtime between modules; a hand-written JS island is far smaller for a widget this size. The size of a module grows with its logic (Search: 80 KB), not with the page.
 - Island code cannot touch the DOM synchronously, and has no layout reads. Anything beyond the listed ops (focus, scroll, `contenteditable`, animations, `FormData`, WebSocket) needs a new op in `ops.blood`, the loader and `MemDoc`.
-- Listeners are delegated from the island element, so `focus`/`blur` work (capture), but events on nodes outside the island (`window`, `document`) are not supported.
+- Events on nodes outside the island (`window`, `document`) are not supported.
 - `Instance` state lives in `std.hot` boxes; a trap inside an island kills that instance (the loader logs it), other islands keep running.
 - The loader never deduplicates islands that share a component across pages (no cache beyond the HTTP cache); `client:visible` has no root margin option.
 - Props are plain JSON in an attribute, not Astro's typed serialisation (no Date/Map/BigInt).

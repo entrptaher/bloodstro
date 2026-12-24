@@ -1,10 +1,13 @@
 # WEIGHT progress (islands + demo bytes)
 
-Measure: `bloodstro/islands/tools/weight.sh` (todo) / `ls -l bloodstro-demo/dist/_bs`; sizes via `gzip -9`, `brotli -q 11`.
+Measure: `python3 bloodstro-demo/scripts/weight.py bloodstro-demo/dist` (static build); Astro twin: `... weight.py astro-compare/dist-static`.
 
 | item | state | proof |
 |---|---|---|
-| lean wasm runtime ABI 2 (bs_mount + bs_event only) | done (earlier commit) | `blood test` in islands |
-| cli still emits ABI 1 exports (text() = +5 KB raw) | blocked: [to:core-fix] in REQUESTS.md | `ls -l bloodstro-demo/dist/_bs/*.wasm` |
-| lean loader (2.7 KB raw, 1.4 KB gz); long one kept as `assets/bloodstro-islands.full.js` | done | `tools/minify.sh /tmp/x.js && gzip -9c /tmp/x.js \| wc -c` |
-| browser tests against lean (lifecycle scenarios skipped) and full | done | `test/browser/run.sh` |
+| lean wasm runtime ABI 2 (bs_mount + bs_event only) | done | `cd bloodstro/islands && blood test` |
+| cli entry exports ABI 2 | done by core-fix (7e7ebc7); stale digest cache needed manual clear (REQUESTS) | `ls -l bloodstro-demo/dist/_bs/*.wasm` |
+| lean loader 2.7 KB raw / 1.45 KB gz / 1.23 KB br; long one is `assets/bloodstro-islands.full.js` | done, misses the 1 KB gz target | `gzip -9c bloodstro/islands/assets/bloodstro-islands.min.js \| wc -c` |
+| ThemeToggle 4.2 KB br, Counter 4.9 KB br, Search 6.4 KB br | done | `scripts/weight.py` |
+| browser tests: lean (10 scenarios) + full (12) | done | `bloodstro/islands/test/browser/run.sh` |
+| demo: compare.py, test/islands.py (server + static), routes.sh | pass | see PROGRESS.md |
+| drop std.hot table (-1 KB br/island) | blocked on std API ([to:core-fix] 4) | |
