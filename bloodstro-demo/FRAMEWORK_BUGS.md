@@ -94,7 +94,7 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   Everything else of the picture is equal (`demo_gallery.py`: types, srcset widths, fallback, alt, width/height, lazy/async; 12 files served at their widths).
 - Requested from content-agent (low priority: the browser result is the same for full-width images).
 
-## 18. PARTLY FIXED (e53733b): route cache: HIT responses are stored again, `X-Astro-Cache` headers pile up; endpoints never refresh after STALE
+## 18. CLOSED: the endpoint part was a demo bug (header pile-up fixed in rt e53733b): route cache: HIT responses are stored again, `X-Astro-Cache` headers pile up; endpoints never refresh after STALE
 - Rule `/cache/now` (page) and `/api/time.json` (endpoint), `max_age: 5, swr: 30`, server output, CLI built from 1289ce0. Per request (all
   `X-Astro-Cache` headers): page `MISS`, `HIT,MISS`, `HIT,HIT,MISS`, (6 s) `HIT,HIT,STALE`, `HIT,MISS`. Astro: `MISS`, `HIT`, `HIT`, `STALE`, `HIT`.
   The bodies are right for the page (stale copy, then the refreshed one). The endpoint after STALE still serves the first body (Astro: the refreshed one).
@@ -103,6 +103,9 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
 - Proof: `demo_cache.py` (page and endpoint sequences, Chromium button). Requested from rt-agent.
 - After e53733b (CLI from 583c1f0): one header, page sequence equals Astro. Still open: the endpoint after STALE keeps serving the first body
   (`MISS new, HIT, HIT, STALE copy#0, HIT copy#0`; Astro's last is the refreshed body). Re-requested.
+- That remainder was the demo's endpoint: `http.Response.json(200, "{...}")` JSON-encodes the STRING, so every body was a quoted
+  string without a `render` field and `demo_cache` read each response as "copy of #0" (rt-agent's analysis, REQUESTS.md e004347).
+  The endpoint now sends the text with `application/json`, and `demo_cache` requires a JSON object: 3/3 (MISS, HIT, HIT, STALE old, HIT new).
 
 ## 19. `.html` pages are not served as written: router head injected before `<!doctype>`, markup minified
 - `src/pages/styles/plain.html` with `view_transitions: true`: `dist/styles/plain/index.html` starts with

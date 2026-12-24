@@ -76,6 +76,8 @@ def pct(v):
 rows, heads = [], set()
 for p in P:
     r = load(p["check"])
+    if r is not None and not r["results"] and not VISUAL:
+        continue   # every check of this row needs a browser: the row appears in the visual phase
     passed = sum(1 for x in r["results"] if x["ok"]) if r else 0
     total = len(r["results"]) if r else 0
     if r:

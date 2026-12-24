@@ -13,13 +13,16 @@ SEQ = ["get", "get", "get", ("sleep", 5.6), "get", "get"]
 
 
 def render_of(r):
+    """The render id of a response: data-render on the page, or the `render` field of the endpoint's JSON object.
+    None when the body is neither (a JSON string, as #18 was, is not an object)."""
     m = re.search(r'data-render="([^"]+)"', r.text)
     if m:
         return m.group(1)
     try:
-        return json.loads(r.text)["render"]
+        j = json.loads(r.text)
     except Exception:  # noqa
         return None
+    return j.get("render") if isinstance(j, dict) and r.h("content-type").startswith("application/json") else None
 
 
 def run_seq(get, path):
@@ -31,6 +34,9 @@ def run_seq(get, path):
         r = get(path)
         render = render_of(r)
         states = re.findall(r"(?im)^x-astro-cache:\s*(\S+)", r.raw_head)
+        if render is None:   # not a page with data-render, not a JSON object: the response itself is wrong
+            out.append((r.status, ",".join(states) or "-", "bad body %r" % r.text[:60]))
+            continue
         same = bodies.index(render) if render in bodies else None
         bodies.append(render)
         out.append((r.status, ",".join(states) or "-", "new" if same is None else "copy of #%d" % same))
@@ -59,7 +65,7 @@ def suites():
     su.t("page /cache/now: MISS, HIT, HIT, (after 5 s) STALE copy, then HIT of the refreshed copy, same on both", DOC + "#stale-while-revalidate",
          "equal per-response state (every X-Astro-Cache header) and body identity", need(seq("/cache/now")))
     su.t("endpoint /api/time.json: same sequence as the page", DOC + " (endpoints are cached like pages)",
-         "equal per-response state and body identity", need(seq("/api/time.json")), suspect="FRAMEWORK_BUGS #18: rt/src/gate.blood seal re-stores HIT responses of endpoints")
+         "equal per-response state and body identity", need(seq("/api/time.json")), suspect="bloodstro-demo/ondemand/pages/api/time.json.blood")
 
     def text(site):
         a, b = site.req("/cache"), tw.get("/cache")
