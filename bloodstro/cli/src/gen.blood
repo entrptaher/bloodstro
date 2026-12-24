@@ -1992,6 +1992,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             write_if_changed(std.path.join(sdir, "${strings_id(u.file)}.txt"), strings_file(u.compiled.strings))?
         }
     }
+    gen_files.push(("site/caps.blood", "namespace site.caps\n\n// the host services every generated function needs, named once\npub bundle site.caps.Sys = { std.sys.SystemFs, std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live }\n"))
     gen_files.push(("site/bs_attrs.blood", attrs_source_with(all_text.contains("site.bs_attrs.slot_render("), all_text.contains("site.bs_attrs.strs("))))
     if uses_builtins {
         uses_extras = true
