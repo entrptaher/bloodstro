@@ -31,6 +31,9 @@ pub enum ScriptStage {
     BeforeHydration
     /// An inline `<script type="module">` in every page's `<head>`.
     Page
+    /// Astro's `page-ssr` (a module imported by every page's frontmatter on the server). Bloodstro has no such
+    /// module; the build fails with a message when an integration asks for it.
+    PageSsr
 }
 
 /// What a hook can read (the fields before `lines`) and the actions it has recorded.
@@ -122,6 +125,7 @@ pub fn IntegrationApi.inject_script(mut api: IntegrationApi, stage: ScriptStage,
         .HeadInline => "head-inline",
         .BeforeHydration => "before-hydration",
         .Page => "page",
+        .PageSsr => "page-ssr",
     }
     integration_line(mut api, ["script", name, content.clone()])
 }
@@ -130,6 +134,24 @@ pub fn IntegrationApi.inject_script(mut api: IntegrationApi, stage: ScriptStage,
 /// from the site root (the base path and `assets_prefix` are not added).
 pub fn IntegrationApi.inject_script_file(mut api: IntegrationApi, url: str) {
     integration_line(mut api, ["script", "src", url.clone()])
+}
+
+/// Astro `addClientDirective({ name, entrypoint })`: `client:<name>` on an island runs the JavaScript module `entrypoint`
+/// (a path relative to the project root, `export default (start, options, element) => { ... start() }`).
+pub fn IntegrationApi.add_client_directive(mut api: IntegrationApi, name: str, entrypoint: str) {
+    integration_line(mut api, ["directive", name.clone(), entrypoint.clone()])
+}
+
+/// Astro `addDevToolbarApp`: a script (path relative to the project root) loaded after the dev toolbar; it calls
+/// `window.bsToolbar.addApp({ id, name, render(panel) })` (or waits for the `bs:toolbar-ready` event).
+pub fn IntegrationApi.add_dev_toolbar_app(mut api: IntegrationApi, id: str, name: str, entrypoint: str) {
+    integration_line(mut api, ["toolbar", id.clone(), name.clone(), entrypoint.clone()])
+}
+
+/// Astro `updateConfig`: sets `key` of the config literal to `value`, written as Blood source (`"hover"`, `true`, `.Server`).
+/// The build compiles and reads the changed copy of the config, so the server sees the new value as well.
+pub fn IntegrationApi.update_config(mut api: IntegrationApi, key: str, value: str) {
+    integration_line(mut api, ["config", key.clone(), value.clone()])
 }
 
 /// Astro `addMiddleware({ entrypoint, order })`: `entrypoint` is a `.blood` file with `before` and/or `after`

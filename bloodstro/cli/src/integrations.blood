@@ -42,12 +42,18 @@ pub struct HookResult {
     /// (entrypoint, order)
     pub middleware: Vec<(str, str)>
     pub watch: Vec<str>
+    /// (name, entrypoint) of `add_client_directive`
+    pub directives: Vec<(str, str)>
+    /// (id, name, entrypoint) of `add_dev_toolbar_app`
+    pub apps: Vec<(str, str, str)>
+    /// (key, value source) of `update_config`
+    pub config: Vec<(str, str)>
     pub logs: Vec<str>
     pub errors: Vec<str>
 }
 
 fn empty_result() -> HookResult {
-    HookResult { routes: [], scripts: [], middleware: [], watch: [], logs: [], errors: [] }
+    HookResult { routes: [], scripts: [], middleware: [], watch: [], directives: [], apps: [], config: [], logs: [], errors: [] }
 }
 
 fn unescape_field(s: str) -> str {
@@ -81,6 +87,12 @@ pub fn parse_hook_output(out: str) -> HookResult {
             r.scripts.push((f[1].clone(), f[2].clone()))
         } else if kind == "middleware" && f.len() >= 2 {
             r.middleware.push((f[1].clone(), if f.len() > 2 { f[2].clone() } else { "pre" }))
+        } else if kind == "directive" && f.len() >= 3 {
+            r.directives.push((f[1].clone(), f[2].clone()))
+        } else if kind == "toolbar" && f.len() >= 4 {
+            r.apps.push((f[1].clone(), f[2].clone(), f[3].clone()))
+        } else if kind == "config" && f.len() >= 3 {
+            r.config.push((f[1].clone(), f[2].clone()))
         } else if kind == "watch" && f.len() >= 2 {
             r.watch.push(f[1].clone())
         } else if kind == "log" && f.len() >= 2 {
@@ -369,8 +381,17 @@ fn write_injected(root: str, r: HookResult) -> Vec<str> needs { std.sys.Fs, std.
         want.push("middleware.blood")
         write_if_changed(std.path.join(dir.clone(), "src/middleware.blood"), try { std.sys.Fs.read_text(entry_path)? } catch { std.Malformed { .. } => "", _ => ? })?
     }
+    for d in r.directives {
+        let entry_path = std.path.join(root, d.1.clone())
+        if !std.sys.Fs.exists(entry_path.clone())? { errors.push("addClientDirective(${d.0}): entrypoint ${d.1} does not exist"); continue }
+        let rel = "directives/${d.0}.js"
+        if own.contains(rel.clone()) { std.sys.Stdio.eprintln("  [integration] client:${d.0} is already a directive of the project (src/$rel); the injected one is ignored"); continue }
+        want.push(rel.clone())
+        write_bytes_if_changed(std.path.join(dir.clone(), "src/$rel"), std.sys.Fs.read(entry_path)?)?
+    }
     let have: Vec<str> = try { list_files(std.path.join(dir.clone(), "src"))? } catch { _ => [] }
     for f in have { if !want.contains(f) { std.sys.Fs.remove(std.path.join(dir.clone(), "src/$f"))? } }
+    for sc in r.scripts { if sc.0 == "page-ssr" { errors.push("injectScript('page-ssr') is not supported: Bloodstro pages have no per-page server module (use 'page')") } }
     let m = script_markup(r.scripts.clone(), load_cfg(root).base.clone())
     write_or_remove(std.path.join(dir.clone(), "before.html"), m.0)?
     write_or_remove(std.path.join(dir.clone(), "head.html"), m.1)?
@@ -413,19 +434,77 @@ fn stage_errors(root: str, r: HookResult, hook: str) -> Vec<str> needs { std.sys
     errs
 }
 
-/// `config:setup` and `config:done` (before the sources are generated). Writes the injected files. Returns errors.
-pub fn integrations_setup(root: str, fw: str, dev: bool) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+/// Undoes `update_config` of an earlier run: when this run's config file is the patched copy, go back to the original.
+fn reset_config_override(root: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let mine = std.path.join(injected_dir(root), "config.blood")
+    if config_file(root) != mine { return }
+    let orig = (try { std.sys.Fs.read_text(std.path.join(injected_dir(root), "config.orig"))? } catch { _ => "" }).trim().clone()
+    set_config_file(root, if orig.is_empty() || orig == std.path.join(root, "bloodstro.config.blood") { "" } else { orig })?
+}
+
+/// The dev toolbar and its apps as scripts, and the files they need under `<cacheDir>/assets/<build.assets>`.
+fn toolbar_scripts(root: str, fw: str, r: HookResult, on: bool) -> Vec<(str, str)> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let out: Vec<(str, str)> = []
     let cfg = load_cfg(root)
-    if cfg.integrations.is_empty() {
+    let seg = cfg.build_assets.clone()
+    let dir = std.path.join(asset_dir_root(root), seg.clone())
+    let tb = std.path.join(dir.clone(), "bs-toolbar.js")
+    if !on {
+        if std.sys.Fs.exists(tb.clone())? { std.sys.Fs.remove(tb)? }
+        return out
+    }
+    write_bytes_if_changed(tb, std.sys.Fs.read(std.path.join(fw, "islands/vendor/bs-toolbar.js"))?)?
+    out.push(("src", "/$seg/bs-toolbar.js"))
+    for app in r.apps {
+        let src = std.path.join(root, app.2.clone())
+        if !std.sys.Fs.exists(src.clone())? { std.sys.Stdio.eprintln("  [integration] toolbar app ${app.0}: ${app.2} does not exist"); continue }
+        write_bytes_if_changed(std.path.join(dir.clone(), "bs-app-${app.0}.js"), std.sys.Fs.read(src)?)?
+        out.push(("src", "/$seg/bs-app-${app.0}.js"))
+    }
+    out
+}
+
+fn asset_dir_root(root: str) -> str needs { std.sys.Fs } {
+    cache_path(root, "assets")
+}
+
+/// `config:setup` and `config:done` (before the sources are generated). Writes the injected files. Returns errors.
+/// In dev (`dev`) the toolbar script is added unless the config says `dev_toolbar: false`.
+pub fn integrations_setup(root: str, fw: str, dev: bool) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    reset_config_override(root)?
+    let cfg = load_cfg(root)
+    let toolbar = dev && cfg.dev_toolbar
+    if cfg.integrations.is_empty() && !toolbar {
         let d = injected_dir(root)
         if std.sys.Fs.exists(d.clone())? { std.sys.Fs.remove_tree(d)? }
+        let _ = toolbar_scripts(root, fw, empty_result(), false)?
         return []
     }
-    let r = run_integration_hook(root, fw, "config:setup", [], "", dev)
+    let r = if cfg.integrations.is_empty() { empty_result() } else { run_integration_hook(root, fw, "config:setup", [], "", dev) }
     let errs = stage_errors(root, r.clone(), "config:setup")
     if !errs.is_empty() { return errs }
-    for e in write_injected(root, r)? { errs.push("integration (config:setup): $e") }
+    let tbs = toolbar_scripts(root, fw, r.clone(), toolbar)?
+    let all: Vec<(str, str)> = []
+    for x in tbs { if x.1.ends_with("bs-toolbar.js") { all.push(x.clone()) } }
+    for x in r.scripts.clone() { all.push(x.clone()) }
+    for x in tbs { if !x.1.ends_with("bs-toolbar.js") { all.push(x.clone()) } }
+    let merged = HookResult { routes: r.routes.clone(), scripts: all, middleware: r.middleware.clone(), watch: r.watch.clone(), directives: r.directives.clone(), apps: r.apps.clone(), config: r.config.clone(), logs: [], errors: [] }
+    for e in write_injected(root, merged)? { errs.push("integration (config:setup): $e") }
     if !errs.is_empty() { return errs }
+    if !r.config.is_empty() {
+        let orig = config_file(root)
+        let text = try { std.sys.Fs.read_text(orig.clone())? } catch { std.Malformed { .. } => "", _ => ? }
+        let patched = text.clone()
+        for u in r.config.clone() {
+            let .Some(t) = cfg_set_field(patched.clone(), u.0.clone(), u.1.clone()) else { return ["integration (config:setup): update_config(${u.0}): no `Config { .. }` literal in the config"] }
+            patched = t
+        }
+        let mine = std.path.join(injected_dir(root), "config.blood")
+        write_if_changed(mine.clone(), patched)?
+        write_if_changed(std.path.join(injected_dir(root), "config.orig"), orig)?
+        set_config_file(root, mine)?
+    }
+    if cfg.integrations.is_empty() { return [] }
     let d = run_integration_hook(root, fw, "config:done", [], "", dev)
     stage_errors(root, d, "config:done")
 }

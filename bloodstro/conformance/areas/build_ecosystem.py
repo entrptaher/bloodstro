@@ -211,6 +211,104 @@ class EcosystemSuite:
             return ok, json.dumps(out)[:500]
         t("alpine: x-data counters work on the first page, after a router navigation and after Back", "@astrojs/alpinejs: Alpine starts on every page of a view-transition site",
           "+1 on /, `x-text` 5 -> 6 and x-bind:class `on` on /two, +1 again on / after Back, no console errors", alpine_browser)
+        # ---- extended hooks and the dev toolbar (one project with an island)
+        DEMO_ISL = "/home/ubuntu/dev/bloodstro-demo/src/islands/"
+        EXT_CFG = """namespace site.config
+
+pub fn config() -> bloodstro.rt.Config {
+    bloodstro.rt.Config {
+        site: "https://fixture.test"
+        output: .Static
+        integrations: ["site.integrations.ext"]
+    }
+}
+"""
+        EXT_MOD = """namespace site.integrations.ext
+
+pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {
+    api.add_client_directive("ping", "integrations/ping.js")
+    api.update_config("prefetch", "\\"hover\\"")
+    api.add_dev_toolbar_app("hello", "Hello", "integrations/hello_app.js")
+}
+"""
+        EXT_PAGE = ('---\nimport Counter from "../islands/Counter.bstro"\n---\n<html><head><title>T</title></head><body><h1>Ext</h1><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">\n'
+                    '<Counter client:ping start={3} /></body></html>\n')
+        ext_files = {"bloodstro.config.blood": EXT_CFG, "integrations/ext.blood": EXT_MOD,
+                     "integrations/ping.js": "export default (start, options, element) => { element.setAttribute('data-pinged', '1'); start() }\n",
+                     "integrations/hello_app.js": "const reg = () => window.bsToolbar.addApp({ id: 'hello', name: 'Hello', render(panel) { panel.textContent = 'hello from an integration' } });\nwindow.bsToolbar ? reg() : window.addEventListener('bs:toolbar-ready', reg);\n",
+                     "src/pages/index.bstro": EXT_PAGE, "src/islands/Counter.bstro": open(DEMO_ISL + "Counter.bstro").read(),
+                     "src/islands/Counter.island.blood": open(DEMO_ISL + "Counter.island.blood").read()}
+        xd = os.path.join(TMP, "be-blood-ext")
+        write_files(xd, ext_files)
+        xr = None
+        for attempt in range(6):
+            if attempt:
+                time.sleep(4)
+            xr = subprocess.run([BIN, "build"], cwd=xd, env=ENV, capture_output=True, text=True, timeout=900)
+            if xr.returncode == 0 or "superseded" not in (xr.stdout + xr.stderr):
+                break
+
+        def ext_hooks():
+            h = read(xd, "dist/index.html") or ""
+            dirs = [f for f in os.listdir(os.path.join(xd, "dist/_bs"))] if os.path.isdir(os.path.join(xd, "dist/_bs")) else []
+            dj = [f for f in dirs if f.startswith("dir-ping.") and f.endswith(".js")]
+            body = open(os.path.join(xd, "dist/_bs", dj[0])).read() if dj else ""
+            ok = (xr.returncode == 0 and bool(dj) and "data-pinged" in body and "client:ping" in h and '<meta name="bs-prefetch" content="hover">' in h
+                  and "bs-toolbar" not in h)
+            return ok, "rc=%d directive files=%s client:ping in loader=%s prefetch meta=%s toolbar absent from the build=%s %s" % (
+                xr.returncode, dj, "client:ping" in h, '<meta name="bs-prefetch" content="hover">' in h, "bs-toolbar" not in h, tail(xr.stderr, 300))
+        t("hooks: add_client_directive and update_config show up in the build, the toolbar app does not", "`addClientDirective`, `updateConfig` in astro:config:setup; dev toolbar apps are dev only",
+          "dist/_bs/dir-ping.<hash>.js exists and is listed in the island loader, `prefetch: hover` from update_config adds the prefetch meta, nothing of the toolbar in a build", ext_hooks)
+
+        def page_ssr():
+            d = os.path.join(TMP, "be-blood-ssr")
+            write_files(d, {"bloodstro.config.blood": EXT_CFG.replace("ext", "ssr"), "src/pages/index.bstro": "<p>x</p>\n",
+                            "integrations/ssr.blood": "namespace site.integrations.ssr\n\npub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {\n    api.inject_script(.PageSsr, \"x\")\n}\n"})
+            r = subprocess.run([BIN, "build"], cwd=d, env=ENV, capture_output=True, text=True, timeout=900)
+            ok = r.returncode != 0 and "page-ssr" in (r.stdout + r.stderr)
+            if ok:
+                shutil.rmtree(d, ignore_errors=True)
+            return ok, "rc=%d %s" % (r.returncode, tail(r.stdout + r.stderr, 300))
+        t("hooks: inject_script page-ssr is refused with a message", "`injectScript('page-ssr', ...)` runs a module in every page's frontmatter",
+          "non-zero exit naming page-ssr (Bloodstro pages have no per-page server module, GAPS.md)", page_ssr)
+
+        def toolbar():
+            if xr.returncode != 0:
+                return False, "build failed"
+            port = next_port()
+            f = open(os.path.join(xd, "dev.log"), "w")
+            p = subprocess.Popen([BIN, "dev", "--port", str(port)], cwd=xd, env=ENV, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
+            try:
+                up = False
+                for _ in range(1500):
+                    try:
+                        socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+                        up = True
+                        break
+                    except OSError:
+                        time.sleep(0.2)
+                py = os.path.join(HERE_AREAS, "..", "..", "islands", ".venv", "bin", "python")
+                if not os.path.exists(py):
+                    py = "/home/ubuntu/dev/bloodstro/islands/.venv/bin/python"
+                r = subprocess.run([py, os.path.join(HERE_AREAS, "_toolbar_browser.py"), "http://127.0.0.1:%d" % port], capture_output=True, text=True, timeout=180)
+                out = json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 else {"fail": (r.stderr or r.stdout)[-300:]}
+            finally:
+                try:
+                    os.killpg(p.pid, signal.SIGTERM)
+                    p.wait(10)
+                except Exception:  # noqa
+                    try:
+                        os.killpg(p.pid, signal.SIGKILL)
+                    except Exception:
+                        pass
+            ok = (out.get("buttons") == ["inspect", "audit", "settings", "hello"] and out.get("islands") == ["Counter:true"]
+                  and any("images without an alt" in a for a in out.get("audit", [])) and out.get("app") == "hello from an integration" and out.get("errors") == [])
+            return ok, json.dumps(out)[:600]
+        t("dev toolbar: Inspect lists the islands, Audit flags an image without alt, an integration's app is added", "Astro dev toolbar: Inspect, Audit, Settings apps; `addDevToolbarApp` adds one",
+          "buttons inspect/audit/settings/hello, the Counter island hydrated in Inspect, an `images without an alt` audit row, the app panel text, no console errors", toolbar)
+        if os.path.exists(xd) and all(r["ok"] for r in RESULTS if r["area"] == AREA and r["name"].startswith(("hooks:", "dev toolbar"))):
+            shutil.rmtree(xd, ignore_errors=True)
+
         if all(r["ok"] for r in RESULTS if r["area"] == AREA and r["name"] in names):
             for dd in (ad, bd):
                 shutil.rmtree(dd, ignore_errors=True)

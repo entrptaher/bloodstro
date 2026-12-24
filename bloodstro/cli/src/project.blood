@@ -27,6 +27,8 @@ pub struct Cfg {
     pub server_entry: str = "server"
     /// Astro `build.inlineStylesheets`: `""` (use `inline_limit`), `"always"`, `"never"` or `"auto"` (4096 bytes, Astro's limit).
     pub inline_stylesheets: str = ""
+    /// `dev_toolbar`: the dev toolbar in `bloodstro dev` (Astro `devToolbar.enabled`), on by default.
+    pub dev_toolbar: bool = true
     /// `adapter`: "", "netlify", "vercel" or "cloudflare" (static hosts: the files each one reads, see adapters.blood).
     pub adapter: str = ""
     /// `trailing_slash`: 0 ignore (default), 1 always, 2 never.
@@ -415,6 +417,7 @@ pub fn parse_cfg(text: str) -> Cfg {
     else if is == "auto" { c.inline_limit = AUTO_INLINE_LIMIT }
     else if !is.is_empty() { c.problems.push("inline_stylesheets must be \"always\", \"never\" or \"auto\", got \"$is\"") }
     if !is.is_empty() { c.inline_stylesheets = is }
+    if cfg_value(f.clone(), k.clone(), "dev_toolbar") == "false" { c.dev_toolbar = false }
     let ad = cfg_str_field(f.clone(), k.clone(), "adapter")
     if ad == "netlify" || ad == "vercel" || ad == "cloudflare" || ad.is_empty() { c.adapter = ad } else { c.problems.push("adapter must be \"netlify\", \"vercel\" or \"cloudflare\", got \"$ad\"") }
     let tsl = cfg_value(f.clone(), k.clone(), "trailing_slash")
