@@ -26,7 +26,7 @@ ABOUT_A = "<p>about</p>\n"
 def build_astro(d):
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(os.path.join(d, "src", "pages", "blog"))
-    os.symlink(ASTRO_DIR + "/node_modules", os.path.join(d, "node_modules"))
+    link_node_modules(ASTRO_DIR + "/node_modules", os.path.join(d, "node_modules"))
     open(os.path.join(d, "package.json"), "w").write('{"name":"twin","type":"module"}')
     open(os.path.join(d, "astro.config.mjs"), "w").write(
         "export default { site: '%s', redirects: { '/posts/[slug]': '/blog/[slug]', '/old': { status: 302, destination: '/about' }, '/gone': '/about' } };\n" % SITE)

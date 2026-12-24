@@ -6,7 +6,7 @@ from lib import *
 
 DOC = "docs.astro.build/en/reference/configuration-reference/#securityalloweddomains"
 CSPDOC = "docs.astro.build/en/reference/api-reference/#csp"
-ASTRO_PORT = int(os.environ.get("RT_ASTRO_PORT", "4409"))
+ASTRO_PORT = int(os.environ.get("RT_ASTRO_PORT") or fixed_port(__name__, 0))
 
 ASTRO_ORIGIN = "---\nexport const prerender = false;\n---\n<p id=\"m\">{Astro.url.origin}</p>\n"
 BLOOD_ORIGIN = "---\nexport prerender = false\n---\n<p id=\"m\">{ctx.url_origin()}</p>\n"
@@ -64,7 +64,7 @@ class AstroServer:
     def build(self, pages):
         shutil.rmtree(self.dir, ignore_errors=True)
         os.makedirs(os.path.join(self.dir, "src", "pages", "api"))
-        os.symlink(ASTRO_DIR + "/node_modules", os.path.join(self.dir, "node_modules"))
+        link_node_modules(ASTRO_DIR + "/node_modules", os.path.join(self.dir, "node_modules"))
         open(os.path.join(self.dir, "package.json"), "w").write('{"name":"twin","type":"module"}')
         open(os.path.join(self.dir, "astro.config.mjs"), "w").write(
             "import node from '@astrojs/node';\nexport default { output: 'server', adapter: node({ mode: 'standalone' }), devToolbar: { enabled: false }, %s };\n" % self.extra)
@@ -77,7 +77,7 @@ class AstroServer:
     def start(self):
         try:
             socket.create_connection(("127.0.0.1", self.port), timeout=0.2).close()
-            self.log = "port %d already in use" % self.port
+            self.log = "port %d is already in use by %s (set another CONF_PORT_OFFSET)" % (self.port, port_owner(self.port))
             return False
         except OSError:
             pass

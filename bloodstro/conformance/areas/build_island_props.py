@@ -77,11 +77,11 @@ class PropsSuite:
                 ad = os.path.join(TMP, "bip-astro")
                 write(ad, {"package.json": '{"name":"t","type":"module"}', "src/components/react/Card.tsx": CARD, "src/pages/index.astro": ASTRO_PAGE,
                            "astro.config.mjs": 'import { defineConfig } from "astro/config";\nimport react from "@astrojs/react";\nexport default defineConfig({ devToolbar: { enabled: false }, integrations: [react()] });\n'})
-                os.symlink(ASTRO_NM, os.path.join(ad, "node_modules"))
+                link_node_modules(ASTRO_NM, os.path.join(ad, "node_modules"))
                 ar = subprocess.run(["node_modules/.bin/astro", "build"], cwd=ad, env=ENV, capture_output=True, text=True, timeout=600)
                 bd = os.path.join(TMP, "bip-ours")
                 write(bd, {"bloodstro.config.blood": CFG, "src/components/react/Card.tsx": CARD, "src/pages/index.bstro": OURS_PAGE})
-                os.symlink(DEPS, os.path.join(bd, "node_modules"))
+                link_node_modules(DEPS, os.path.join(bd, "node_modules"))
                 br = subprocess.run([BIN, "build"], cwd=bd, env=dict(ENV, ESBUILD=ESB), capture_output=True, text=True, timeout=900)
                 a = islands_of(open(os.path.join(ad, "dist/index.html")).read(), "astro-island") if ar.returncode == 0 else []
                 b = islands_of(open(os.path.join(bd, "dist/index.html")).read(), "bloodstro-island") if br.returncode == 0 else []

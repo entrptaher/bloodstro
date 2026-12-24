@@ -134,7 +134,7 @@ def write_files(d, files):
 def astro_build(name, files):
     d = os.path.join(TMP, name)
     write_files(d, dict(files, **{"package.json": '{"name":"twin","type":"module"}'}))
-    os.symlink(ASTRO_DIR + "/node_modules", os.path.join(d, "node_modules"))
+    link_node_modules(ASTRO_DIR + "/node_modules", os.path.join(d, "node_modules"))
     r = subprocess.run(["node_modules/.bin/astro", "build"], cwd=d, env=ENV, capture_output=True, text=True, timeout=300)
     return d, r.returncode, r.stdout + r.stderr
 
@@ -298,7 +298,7 @@ class IntegrationSuite:
             ad = os.path.join(TMP, "bi-astro-chain")
             write_files(ad, {"astro.config.mjs": astro_cfg, "package.json": '{"name":"twin","type":"module"}', "src/pages/index.astro": INDEX_ASTRO,
                              "integrations/pre.js": mwjs % "pre", "integrations/post.js": mwjs % "post", "src/middleware.js": mwjs % "project"})
-            os.symlink(ASTRO_DIR + "/node_modules", os.path.join(ad, "node_modules"))
+            link_node_modules(ASTRO_DIR + "/node_modules", os.path.join(ad, "node_modules"))
             ar = subprocess.run(["node_modules/.bin/astro", "build"], cwd=ad, env=ENV, capture_output=True, text=True, timeout=300)
             port = next_port()
             ap = subprocess.Popen(["node", "dist/server/entry.mjs"], cwd=ad, env=dict(ENV, PORT=str(port), HOST="127.0.0.1"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
@@ -409,7 +409,7 @@ pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {
             adir = os.path.join(TMP, "bi-astro-dev")
             write_files(adir, {"astro.config.mjs": ASTRO_DEV_CONFIG, "integrations/mw.js": ASTRO_MW, "src/pages/index.astro": INDEX_ASTRO,
                                "package.json": '{"name":"twin","type":"module"}'})
-            os.symlink(ASTRO_DIR + "/node_modules", os.path.join(adir, "node_modules"))
+            link_node_modules(ASTRO_DIR + "/node_modules", os.path.join(adir, "node_modules"))
             bdir = os.path.join(TMP, "bi-blood-dev")
             write_files(bdir, {"bloodstro.config.blood": BLOOD_DEV_CONFIG, "integrations/dev.blood": BLOOD_DEV, "integrations/mw.blood": BLOOD_MW,
                                "src/pages/index.bstro": INDEX_BSTRO})

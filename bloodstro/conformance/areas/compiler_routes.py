@@ -238,7 +238,7 @@ class ConflictBehavior:
         d = self.tw.dir
         shutil.rmtree(d, ignore_errors=True)
         os.makedirs(os.path.join(d, "src", "pages"))
-        os.symlink(ASTRO_DIR + "/node_modules", os.path.join(d, "node_modules"))
+        link_node_modules(ASTRO_DIR + "/node_modules", os.path.join(d, "node_modules"))
         open(os.path.join(d, "package.json"), "w").write('{"name":"twin","type":"module"}')
         open(os.path.join(d, "astro.config.mjs"), "w").write("export default { devToolbar: { enabled: false }, prerenderConflictBehavior: %r }\n" % mode)
         for f, t in a.items():

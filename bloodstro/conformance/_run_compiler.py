@@ -21,4 +21,6 @@ for a in areas:
 R = lib.RESULTS
 bad = [r for r in R if not r["ok"]]
 print("\n== compiler areas: %d pass, %d fail ==" % (len(R) - len(bad), len(bad)))
+if not bad:
+    shutil.rmtree(lib.RUN_DIR, ignore_errors=True)   # hermetic run directory (lib.py); kept on failure for the repro
 sys.exit(1 if bad else 0)

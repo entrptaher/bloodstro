@@ -5,7 +5,7 @@ import os, re, shutil, socket, subprocess, signal, time
 from lib import *
 
 DOC = "docs.astro.build/en/guides/environment-variables/#type-safe-environment-variables"
-ASTRO_PORT = int(os.environ.get("RT_ASTRO_PORT", "4409"))
+ASTRO_PORT = int(os.environ.get("RT_ASTRO_PORT") or fixed_port(__name__, 0))
 
 ASTRO_SCHEMA = """{
   API_URL: envField.string({ context: 'server', access: 'public', url: true }),
@@ -71,7 +71,7 @@ class Proj:
     def build_astro(self):
         shutil.rmtree(self.adir, ignore_errors=True)
         os.makedirs(os.path.join(self.adir, "src", "pages", "api"))
-        os.symlink(ASTRO_DIR + "/node_modules", os.path.join(self.adir, "node_modules"))
+        link_node_modules(ASTRO_DIR + "/node_modules", os.path.join(self.adir, "node_modules"))
         open(os.path.join(self.adir, "package.json"), "w").write('{"name":"twin","type":"module"}')
         open(os.path.join(self.adir, ".env"), "w").write(self.env_text)
         open(os.path.join(self.adir, "astro.config.mjs"), "w").write(

@@ -66,7 +66,7 @@ def astro_with_strategy(name, strategy):
     d = os.path.join(TMP, "astro-" + name)
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(os.path.join(d, "src", "pages"))
-    os.symlink(ASTRO_DIR + "/node_modules", os.path.join(d, "node_modules"))
+    link_node_modules(ASTRO_DIR + "/node_modules", os.path.join(d, "node_modules"))
     open(os.path.join(d, "package.json"), "w").write('{"name":"twin","type":"module"}')
     open(os.path.join(d, "astro.config.mjs"), "w").write("export default { devToolbar: { enabled: false }, scopedStyleStrategy: %r }\n" % strategy)
     open(os.path.join(d, "src", "pages", "index.astro"), "w").write("---\n---\n%s\n" % SCOPED_ASTRO)

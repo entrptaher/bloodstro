@@ -11,7 +11,7 @@ import rt_headers
 from rt_headers import AstroServer as _HeadersAstro
 
 DOC = "Astro streams on-demand pages (@astrojs/runtime/dist/internal/server/render/page.js renderPage, streaming.js renderStreaming)"
-ASTRO_PORT = int(os.environ.get("RT_ASTRO_PORT", "4409"))
+ASTRO_PORT = int(os.environ.get("RT_ASTRO_PORT") or fixed_port(__name__, 0))
 WAIT_MS = 500
 
 ASTRO = {

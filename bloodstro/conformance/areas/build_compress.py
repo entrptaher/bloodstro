@@ -43,7 +43,7 @@ def astro_twin():
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(os.path.join(d, "src", "pages"))
     os.makedirs(os.path.join(d, "src", "components"))
-    os.symlink(ASTRO_DIR + "/node_modules", os.path.join(d, "node_modules"))
+    link_node_modules(ASTRO_DIR + "/node_modules", os.path.join(d, "node_modules"))
     open(os.path.join(d, "package.json"), "w").write('{"name":"twin","type":"module"}')
     open(os.path.join(d, "astro.config.mjs"), "w").write(
         "import { defineConfig } from 'astro/config';\nexport default defineConfig({ devToolbar: { enabled: false } });\n")

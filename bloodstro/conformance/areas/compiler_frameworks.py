@@ -32,7 +32,7 @@ class FwSyntax:
         bf.ensure_deps()
         s.generate()
         d = s.dir
-        os.symlink(bf.DEPS, os.path.join(d, "node_modules"))
+        link_node_modules(bf.DEPS, os.path.join(d, "node_modules"))
         env = dict(ENV, ESBUILD=bf.esbuild())
         names = []
 

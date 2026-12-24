@@ -117,7 +117,7 @@ def astro_twin():
     shutil.rmtree(d, ignore_errors=True)
     for sub in ("src/pages", "src/components/react", "src/components/preact"):
         os.makedirs(os.path.join(d, sub))
-    os.symlink(nm, os.path.join(d, "node_modules"))
+    link_node_modules(nm, os.path.join(d, "node_modules"))
     open(os.path.join(d, "package.json"), "w").write('{"name":"fw-twin","type":"module","private":true}\n')
     open(os.path.join(d, "astro.config.mjs"), "w").write('import { defineConfig } from "astro/config";\nimport react from "@astrojs/react";\nimport preact from "@astrojs/preact";\n'
                                                          'export default defineConfig({ integrations: [react({ include: ["**/react/*"] }), preact({ include: ["**/preact/*"] })] });\n')
@@ -151,7 +151,7 @@ class FwSuite:
         ensure_deps()
         s.generate()
         d = s.dir
-        os.symlink(DEPS, os.path.join(d, "node_modules"))
+        link_node_modules(DEPS, os.path.join(d, "node_modules"))
         env = dict(ENV, ESBUILD=esbuild())
         names = []
 

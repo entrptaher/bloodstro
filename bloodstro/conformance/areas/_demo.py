@@ -1,13 +1,12 @@
 """Shared helpers for the demo_*.py areas (demo-agent). Builds the REAL demo (bloodstro-demo/) and the REAL Astro twin
 (astro-compare/) into $BS_DEMO_WS (default ~/.cache/bs-demo; one reused workspace each) and serves both. Not an area
-(leading underscore). Ports: $BS_DEMO_PORT .. +3 (default 4440, demo-agent's range in RESUME.md; another agent sets its own)."""
+(leading underscore). Ports: $BS_DEMO_PORT .. +3, default the 4 fixed ports of this block in lib.py (shifted by CONF_PORT_OFFSET)."""
 import http.server, os, re, subprocess, threading, html
 import lib
 
 DEV = "/home/ubuntu/dev"
 WS = os.path.expanduser(os.environ.get("BS_DEMO_WS", "~/.cache/bs-demo"))
-_P = int(os.environ.get("BS_DEMO_PORT", "4440"))
-PORTS = [_P, _P + 1, _P + 2, _P + 3]
+PORTS = [int(os.environ["BS_DEMO_PORT"]) + k for k in range(4)] if os.environ.get("BS_DEMO_PORT") else [lib.fixed_port("_demo", k) for k in range(4)]
 # Browser checks (Chromium/Playwright) run only in the lead's final visual phase: BS_VISUAL=1 (RESUME.md PHASES).
 # Without it each one is recorded as SKIP (skip=True, ok=False): counted separately, never as a pass and never as a failure.
 VISUAL = lib.browser_ready()   # BS_VISUAL=1 and Playwright Chromium (lib.browser_ready); else every browser check is a SKIP

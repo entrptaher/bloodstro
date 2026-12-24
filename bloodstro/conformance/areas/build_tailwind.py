@@ -65,7 +65,7 @@ def astro_twin():
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(os.path.join(d, "src/pages"))
     os.makedirs(os.path.join(d, "src/styles"))
-    os.symlink(nm, os.path.join(d, "node_modules"))
+    link_node_modules(nm, os.path.join(d, "node_modules"))
     open(os.path.join(d, "package.json"), "w").write('{"name":"tw-twin","type":"module","private":true}\n')
     open(os.path.join(d, "astro.config.mjs"), "w").write('import { defineConfig } from "astro/config";\nimport tailwindcss from "@tailwindcss/vite";\nexport default defineConfig({ vite: { plugins: [tailwindcss()] } });\n')
     open(os.path.join(d, "src/styles/global.css"), "w").write(CSS)
