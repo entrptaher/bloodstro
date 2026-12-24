@@ -344,7 +344,7 @@ header nav a .i{margin-right:.4em;vertical-align:-.18em}
 .callout.warning{--edge:#e8a33a}.callout.tip{--edge:#4cc38a}
 .callout::before,.ledger li::before,.toc::before,.show li::before{content:"";position:absolute;z-index:-1;inset:0 0 0 -3px;background:var(--panel);box-shadow:inset 3px 0 0 var(--edge);filter:url(#ink)}
 /* verdict stamps and footnotes in the benchmark card */
-.vd{position:relative;isolation:isolate;display:inline-block;margin-left:1rem;padding:.02em .6ch;color:var(--on-red);font-size:.72rem;font-weight:600;letter-spacing:.08em;transform:rotate(-1.2deg)}
+.vd{font-style:normal;position:relative;isolation:isolate;display:inline-block;margin-left:1rem;padding:.02em .6ch;color:var(--on-red);font-size:.72rem;font-weight:600;letter-spacing:.08em;transform:rotate(-1.2deg)}
 .vd::before{content:"";position:absolute;z-index:-1;inset:.05em -.1em;background:var(--stamp);filter:url(#ink)}
 .vd.loss{color:var(--ink)}.vd.loss::before{background:var(--grey)}
 .fn{margin:.2rem 0 0;padding-top:.6rem;border-top:1px dashed var(--rule);color:var(--ink2);font-size:.75rem;line-height:1.6}
@@ -356,7 +356,7 @@ header nav a .i{margin-right:.4em;vertical-align:-.18em}
 .show .ic{width:2.4rem;height:2.4rem;fill:var(--red);grid-row:span 3}
 .show h3{margin:0;font-size:1rem}.show h3 a{color:var(--ink)}.show h3 a:hover{color:var(--link)}
 .show p{margin:0;color:var(--ink2);font-size:.82rem;line-height:1.55}
-.show .stat{font-size:.78rem;color:var(--ink2);font-variant-numeric:tabular-nums}
+.show .stat{margin-top:.45rem;font-size:.78rem;color:var(--ink2);font-variant-numeric:tabular-nums}
 .show li.part .stat{color:#d29922}
 .show li.bad .stat,.show li.fail .stat{color:var(--ink2)}
 .show-sum{color:var(--ink2);font-size:.85rem}

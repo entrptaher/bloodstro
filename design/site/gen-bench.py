@@ -2,7 +2,7 @@
 """Reads bench/results/{astro,bloodstro}-{static,ssr}.json and writes src/data/bench.json into both sites
 (identical bytes). Both sites render this file at build time; numbers are never typed by hand.
 Every row is lower-is-better; bar width = value / larger of the two."""
-import json, pathlib
+import json, os, pathlib
 root = pathlib.Path(__file__).resolve().parents[2]
 R = root / "bench/results"
 L = {n: json.load(open(R / f"{n}.json")) for n in ("astro-static", "astro-ssr", "bloodstro-static", "bloodstro-ssr")}
@@ -55,13 +55,13 @@ import datetime
 day = datetime.date.fromtimestamp(max((R / f"{n}.json").stat().st_mtime for n in L)).isoformat()
 runs = g("bloodstro-static", ["build", "cold", "runs"])
 NOTES = {
- "build": f"static build, median of {runs} runs per row, both sites built on this machine same disk cache state. Measured {day}.",
- "ssr": f"node-free server start and one-route requests, median of repeated requests, then a fixed-concurrency load run. Measured {day}.",
+ "build": f"static build, median of {runs} runs per row, both sites built on this machine with the same disk cache state. Measured {day}.",
+ "ssr": f"server start, then one-route requests (median of repeated requests) and a fixed-concurrency load run. Measured {day}.",
  "memory": f"resident set size read from the OS: idle after start, peak during the load run, peak during a cold build. Measured {day}.",
  "deploy": f"bytes and file count of the folder you upload, static and server builds. Measured {day}.",
 }
 for t in tabs: t["note"] = NOTES[t["id"]]
 out = json.dumps({"title": "Bloodstro against Astro 7.5.3 on this same site, lower is better.", "tabs": tabs}, indent=1) + "\n"
 for site in ("bloodstro-demo", "astro-compare"):
-    p = root / site / "src/data/bench.json"; p.parent.mkdir(exist_ok=True); p.write_text(out)
+    p = pathlib.Path(os.environ.get("BENCH_ROOT", root)) / site / "src/data/bench.json"; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(out)
 print(out)
