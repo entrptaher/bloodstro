@@ -31,10 +31,10 @@ First re-verify each row: some were fixed in round 1 (spread, dynamic tags, rewr
 - [ ] `import.meta.glob`-style helper and `?raw`/`?url` asset imports equivalents in frontmatter
 
 ## content (owner: content-agent; files: bloodstro/content/**, bloodstro/extras/src/{img,code}*.blood, conformance/areas/content_*.py)
-- [ ] data collections: JSON, YAML, TOML loaders, `file()` loader (one file, many entries), custom loader functions, `reference()` between collections, `image()` schema helper
-- [ ] images in Markdown `![](./x.png)` optimized through extras img (width/height, srcset, lazy)
+- [x] data collections: JSON, YAML, TOML loaders, `file()` loader (one file, many entries), custom loader functions, `reference()` between collections, `image()` schema helper (2ad067f; proof: ONLY=content_data conformance 8/8)
+- [x] images in Markdown `![](./x.png)` optimized through extras img (width/height, srcset, lazy) (d4de82d; proof: ONLY=content_images 4/4; needs one-line gen.blood patch, see REQUESTS)
 - [ ] markdown plugin hooks (remark/rehype equivalent: Blood functions over the md AST/HTML, configured in config), heading ids customizable
-- [ ] syntax highlighting: more languages (at least js, ts, jsx, tsx, json, bash, sh, rust, go, python, css, html, yaml, toml, md, diff, sql, blood) and Shiki-compatible theme names/css-variables output
+- [x] syntax highlighting: more languages (at least js, ts, jsx, tsx, json, bash, sh, rust, go, python, css, html, yaml, toml, md, diff, sql, blood) and Shiki-compatible theme names/css-variables output (bcfb4de; ONLY=content_highlight 36/36)
 - [ ] live collections (on-demand loaders at request time)
 - [ ] image service: `/_bs/image` on-demand endpoint (server output), remote images with allowlist, lossy WebP if feasible, `layout` option + generated CSS, SVG components
 - [ ] fonts API (local + downloaded providers at build time, preload, fallback metrics)
