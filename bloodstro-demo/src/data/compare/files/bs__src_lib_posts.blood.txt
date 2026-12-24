@@ -165,7 +165,7 @@ pub struct Bench {
     tabs: Vec<BenchTab>
 }
 
-/// `text` is src/data/bench.json, imported at build time by the page (`import_raw`), so server output does not read files.
+/// `text` is src/data/bench.json, read while the prerendered home page renders (BenchCard).
 pub fn bench_of(text: str) -> Bench {
     try { std.json.decode<Bench>(text)? } catch { _ => Bench { title: "", tabs: [] } }
 }
@@ -179,9 +179,6 @@ pub struct ParityRow {
     check: str
     passed: u64
     total: u64
-    failing: Vec<str>
-    diff_full_permille: i64
-    diff_mobile_permille: i64
     diff: str
     diff_mobile: str
     twin: bool
@@ -202,7 +199,7 @@ pub struct Parity {
     pages: Vec<ParityRow>
 }
 
-/// `text` is src/data/parity.json, imported at build time by the page (`import_raw`).
+/// `text` is src/data/parity.json, read while the prerendered home and showcase pages render.
 pub fn parity_of(text: str) -> Parity {
     try { std.json.decode<Parity>(text)? } catch { _ => Parity { generated: "", framework: "", bound: "", passed: 0, total: 0, green: 0, pages: [] } }
 }
@@ -227,12 +224,12 @@ pub fn sitemap_parts(site_url: str) -> Vec<(str, str)> needs { std.sys.Clock, st
     bloodstro.content.sitemap_files(base, pages, o)?
 }
 
-/// Rows with the link each one may show: no link to an on-demand page from a prerendered page (a static build has no such
-/// page) and, on the Astro site, none to a page without a twin.
-pub fn parity_rows(par: Parity, prerendered: bool) -> Vec<(ParityRow, str, str)> {
+/// Rows with the link each one may show: no link to an on-demand page in a static build (it has no such page) and, on the
+/// Astro site, none to a page without a twin.
+pub fn parity_rows(par: Parity, static_output: bool) -> Vec<(ParityRow, str, str)> {
     let out: Vec<(ParityRow, str, str)> = []
     for r in par.pages {
-        let link = if r.server_only && prerendered { "" } else { r.link.clone() }
+        let link = if r.server_only && static_output { "" } else { r.link.clone() }
         let kind = if !r.twin { "no twin" } else if r.server_only { "server build" } else { "twin" }
         out.push((r.clone(), link, kind))
     }

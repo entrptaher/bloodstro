@@ -278,11 +278,11 @@
    "target": "all ticked; every [~] re-examined for a Blood path",
    "owner": "all owners",
    "astro": "definition",
-   "bloodstro": "88 ticked / 36 [~] / 16 open of 140",
+   "bloodstro": "93 ticked / 32 [~] / 15 open of 140",
    "winner": "open",
    "stamp": "not yet",
-   "date": "2026-12-24T13:21:50Z",
-   "commit": "1ac8cbd",
+   "date": "2026-12-24T15:10:44Z",
+   "commit": "81268df",
    "source": "PARITY_PLAN.md at HEAD",
    "note": "checkbox lines `- [x]`, `- [~]`, `- [ ]`",
    "astro_variant": "",
@@ -295,11 +295,11 @@
    "target": "all green",
    "owner": "demo + owners",
    "astro": "definition",
-   "bloodstro": "108/109 checks, 26/27 rows green",
-   "winner": "open",
-   "stamp": "not yet",
-   "date": "2026-12-24 13:01 UTC",
-   "commit": "38b3125",
+   "bloodstro": "109/109 checks, 27/27 rows green",
+   "winner": "tie",
+   "stamp": "tie",
+   "date": "2026-12-24 14:50 UTC",
+   "commit": "f17a264",
    "source": "bloodstro-demo/src/data/parity.json at HEAD",
    "note": "",
    "astro_variant": "",
@@ -327,10 +327,10 @@
  "counts": {
   "bloodstro": 8,
   "astro": 3,
-  "tie": 1,
+  "tie": 2,
   "split": 3,
   "none": 2,
-  "open": 2
+  "open": 1
  },
  "total": 19,
  "sources": {
@@ -344,8 +344,8 @@
    "commit": ""
   },
   "parity": {
-   "date": "2026-12-24 13:01 UTC",
-   "commit": "38b3125"
+   "date": "2026-12-24 14:50 UTC",
+   "commit": "f17a264"
   }
  }
 }

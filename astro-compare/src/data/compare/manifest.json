@@ -1,7 +1,7 @@
 {
  "astro_version": "7.5.3",
- "source_commit": "556cfa9",
- "source_date": "2026-12-24T13:28:33Z",
+ "source_commit": "d8d6011",
+ "source_date": "2026-12-24T15:17:17Z",
  "weights_commit": "556cfa9",
  "weights_date": "2026-12-24T13:28:33Z",
  "weights_cli": "556cfa9",
@@ -24,8 +24,8 @@
       {
        "path": "src/pages/index.bstro",
        "snap": "bs__src_pages_index.bstro.txt",
-       "lines": 38,
-       "bytes": 3035,
+       "lines": 39,
+       "bytes": 3125,
        "lang": "bstro",
        "lang_shiki": "astro"
       }
@@ -40,7 +40,7 @@
        "lang_shiki": "astro"
       }
      ],
-     "note": "Bloodstro 38 lines, Astro 39 lines (-1 for Bloodstro). 54% of the non-blank lines are the same after trimming. Frontmatter: 11 lines of Blood against 12 lines of TypeScript."
+     "note": "Bloodstro 39 lines, Astro 39 lines (0 for Bloodstro). 54% of the non-blank lines are the same after trimming. Frontmatter: 12 lines of Blood against 12 lines of TypeScript."
     },
     {
      "name": "home",
@@ -74,8 +74,8 @@
       {
        "path": "src/islands/BenchCard.bstro",
        "snap": "bs__src_islands_BenchCard.bstro.txt",
-       "lines": 10,
-       "bytes": 1104,
+       "lines": 11,
+       "bytes": 1222,
        "lang": "bstro",
        "lang_shiki": "astro"
       },
@@ -98,7 +98,7 @@
        "lang_shiki": "astro"
       }
      ],
-     "note": "Bloodstro 74 lines, Astro 30 lines (+44 for Bloodstro). 6% of the non-blank lines are the same after trimming. Frontmatter: 3 lines of Blood against 3 lines of TypeScript. Browser script inside the file: Bloodstro 0 lines, Astro 18 lines. The island logic is Blood (63 lines in BenchCard.island.blood) compiled to a wasm module; the twin ships 18 lines of browser script instead."
+     "note": "Bloodstro 75 lines, Astro 30 lines (+45 for Bloodstro). 6% of the non-blank lines are the same after trimming. Frontmatter: 4 lines of Blood against 3 lines of TypeScript. Browser script inside the file: Bloodstro 0 lines, Astro 18 lines. The island logic is Blood (63 lines in BenchCard.island.blood) compiled to a wasm module; the twin ships 18 lines of browser script instead."
     },
     {
      "name": "CopyCode",
@@ -2712,8 +2712,8 @@
     {
      "path": "src/lib/posts.blood",
      "snap": "bs__src_lib_posts.blood.txt",
-     "lines": 240,
-     "bytes": 8256,
+     "lines": 237,
+     "bytes": 8139,
      "lang": "blood",
      "lang_shiki": "rust"
     }
@@ -2736,7 +2736,7 @@
      "lang_shiki": "ts"
     }
    ],
-   "note": "Bloodstro 240 lines, Astro 56 lines (+184 for Bloodstro). 0% of the non-blank lines are the same after trimming."
+   "note": "Bloodstro 237 lines, Astro 56 lines (+181 for Bloodstro). 0% of the non-blank lines are the same after trimming."
   },
   {
    "name": "middleware",
@@ -2852,8 +2852,8 @@
     {
      "path": "src/lib/posts.blood",
      "snap": "bs__src_lib_posts.blood.txt",
-     "lines": 240,
-     "bytes": 8256,
+     "lines": 237,
+     "bytes": 8139,
      "lang": "blood",
      "lang_shiki": "rust"
     }
@@ -2868,7 +2868,7 @@
      "lang_shiki": "ts"
     }
    ],
-   "note": "Bloodstro 240 lines, Astro 29 lines (+211 for Bloodstro). 1% of the non-blank lines are the same after trimming."
+   "note": "Bloodstro 237 lines, Astro 29 lines (+208 for Bloodstro). 1% of the non-blank lines are the same after trimming."
   },
   {
    "name": "docs library",
@@ -2930,12 +2930,12 @@
      "depth": 0,
      "name": "src/",
      "kind": "dir",
-     "code_files": 74,
-     "code_loc": 2348,
+     "code_files": 75,
+     "code_loc": 2372,
      "content_files": 36,
-     "content_loc": 1481,
+     "content_loc": 984,
      "asset_files": 4,
-     "files": 114
+     "files": 115
     },
     {
      "depth": 1,
@@ -3087,7 +3087,7 @@
      "code_files": 0,
      "code_loc": 0,
      "content_files": 10,
-     "content_loc": 693,
+     "content_loc": 196,
      "asset_files": 0,
      "files": 10
     },
@@ -3118,7 +3118,7 @@
      "name": "islands/",
      "kind": "dir",
      "code_files": 10,
-     "code_loc": 353,
+     "code_loc": 354,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
@@ -3129,7 +3129,7 @@
      "name": "BenchCard.bstro",
      "kind": "file",
      "code_files": 1,
-     "code_loc": 10,
+     "code_loc": 11,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
@@ -3293,12 +3293,23 @@
      "depth": 1,
      "name": "lib/",
      "kind": "dir",
-     "code_files": 2,
-     "code_loc": 443,
+     "code_files": 3,
+     "code_loc": 463,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
-     "files": 2
+     "files": 3
+    },
+    {
+     "depth": 2,
+     "name": "compare.blood",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 23,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
     },
     {
      "depth": 2,
@@ -3316,7 +3327,7 @@
      "name": "posts.blood",
      "kind": "file",
      "code_files": 1,
-     "code_loc": 240,
+     "code_loc": 237,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
@@ -3327,7 +3338,7 @@
      "name": "pages/",
      "kind": "dir",
      "code_files": 35,
-     "code_loc": 643,
+     "code_loc": 646,
      "content_files": 4,
      "content_loc": 91,
      "asset_files": 0,
@@ -3800,7 +3811,7 @@
      "name": "index.bstro",
      "kind": "file",
      "code_files": 1,
-     "code_loc": 38,
+     "code_loc": 39,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
@@ -3844,7 +3855,7 @@
      "name": "showcase.bstro",
      "kind": "file",
      "code_files": 1,
-     "code_loc": 14,
+     "code_loc": 16,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
@@ -4402,12 +4413,12 @@
     }
    ],
    "total": {
-    "code_files": 90,
-    "code_loc": 2710,
+    "code_files": 91,
+    "code_loc": 2734,
     "content_files": 39,
-    "content_loc": 1670,
+    "content_loc": 1173,
     "asset_files": 14,
-    "files": 143
+    "files": 144
    }
   },
   "astro": {
@@ -4452,7 +4463,7 @@
      "code_files": 73,
      "code_loc": 1774,
      "content_files": 28,
-     "content_loc": 1293,
+     "content_loc": 796,
      "asset_files": 4,
      "files": 105
     },
@@ -4661,7 +4672,7 @@
      "code_files": 0,
      "code_loc": 0,
      "content_files": 9,
-     "content_loc": 675,
+     "content_loc": 178,
      "asset_files": 0,
      "files": 9
     },
@@ -5638,7 +5649,7 @@
     "code_files": 74,
     "code_loc": 1851,
     "content_files": 32,
-    "content_loc": 1505,
+    "content_loc": 1008,
     "asset_files": 14,
     "files": 120
    }
