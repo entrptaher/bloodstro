@@ -136,3 +136,45 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [ ] `inlineStylesheets` `always|auto|never` (config key read from the project): `compiler_styles.py` checks `<style>` versus `<link>` for each mode against Astro
 - [ ] `prerenderConflictBehavior` `warn|error|ignore`: `compiler_routes.py` builds two pages that collide and checks the build log or failure like Astro
 - [ ] Reserved route names: a user page under `/_bs/` or `/_server-islands/` is rejected at build time with the file name, as Astro rejects `/_astro`-style collisions: `compiler_routes.py`
+
+# Parity round 5: Astro integrations ecosystem (from _work/integrations-audit.md; same rules)
+db items: see "round 5: db" (db-agent; merge the audit list there).
+
+## round 5: build
+- [ ] Tailwind integration (`integrations: [tailwind]` or auto-detect `@import "tailwindcss"` in a CSS file): `bloodstro build` runs the standalone `tailwindcss` binary (`TAILWINDCSS` env or PATH) over the project, output is fingerprinted and minified through `minify_css`, dev rebuilds with `--watch`; test: a page with `class="text-3xl font-bold"` ships CSS containing `.text-3xl` and `.font-bold`; with the binary missing the build fails with an install hint (as `jsbundle.blood:111`).
+- [ ] `client:only` for React/Preact/Vue (no SFC)/Solid-precompiled: `bloodstro` bundles the component and framework with `esbuild --bundle --jsx=automatic` (`ESBUILD` env), emits `<bloodstro-island client="only">` + a mount stub; test: a `.tsx` counter component imported with `client:only="react"` builds, the page contains no server-rendered markup for it and a Chromium test increments it.
+- [ ] Server rendering of framework islands via a worker process (optional, needs `node`): `renderer` config points at a JS file; `bloodstro build` sends `{component, props}` as JSON over stdin to one `node` process and inlines the returned HTML; test: React `renderToString` output appears in the built HTML and hydration with `client:load` succeeds; with no `node` on PATH the build reports which component needs it.
+
+## round 5: platform
+- [ ] Partytown integration: `partytown: { forward: [...] }` copies a vendored `~partytown/` directory to the output and rewrites `<script type="text/partytown">`; test: `dist/~partytown/partytown.js` exists and the config script has `forward`.
+- [ ] Static adapters: `adapter: "netlify" | "vercel" | "cloudflare"` for static output writes `_redirects`, `_headers`, `.vercel/output/{config.json,static}`, `_routes.json` from `redirects` and security headers; test: golden files for a fixture with two redirects.
+- [ ] `bloodstro add <feature>`: edits the config function and runs `blood pkg add` lines for sitemap, rss, mdx, markdoc, tailwind, prefetch, db, docker; test: after `add sitemap` in a fresh `new` project, `build` emits `sitemap-index.xml`; running twice changes nothing.
+- [ ] Docker and systemd recipe: `bloodstro new --docker` writes a multi-stage `Dockerfile` and a unit file; test: `docker build` succeeds in CI (or file golden test).
+- [ ] Alpine integration: `integrations: [alpine]` bundles `alpinejs` from `node_modules` (esbuild) or a vendored copy into a page script and re-inits after the client router swaps; test: Chromium `x-data` counter works after navigating via the router.
+- [ ] Hooks for integrations extended to `config:setup` helpers `add_client_directive`, `add_dev_toolbar_app`, `update_config` and `inject_script` for `page-ssr`; test: each helper visible in the generated output.
+- [ ] Dev toolbar overlay as a vendored static asset served in dev (audit, inspect, settings); test: Chromium shows the toolbar and the inspect app lists islands.
+
+## round 5: content
+- [ ] Markdoc: `.mdoc` files in collections with tags (`{% callout type="note" %}`), variables, partials, `if` and annotations, tags mapped to Blood components via `markdoc.config` in Blood; test: a fixture `.mdoc` renders the same HTML as Astro's Markdoc for 10 sample documents (goldens).
+- [ ] Loader API: a Blood `Loader` trait (`load(ctx) -> Vec<Entry>`, `ctx.store`, digest-based change detection, `ctx.logger`, `ctx.watcher` in dev) and `defineCollection({ loader })` equivalent; test: a loader returning 3 entries from a local JSON file populates a collection, the second build with no change reports 0 updated.
+- [ ] HTTP loaders (generic JSON API, RSS/Atom via `pkg/xml`, GitHub releases, Notion, Airtable, PocketBase) shipped as an optional package `bloodstro.loaders`; test: against a local `pkg/http` fixture server for each shape.
+- [ ] RSS extras: `stylesheet` (XSL), `pagesGlobToRssItems`, HTML sanitiser for `content`; test: output matches `@astrojs/rss` golden for a fixture, a `<script>` in content is removed.
+- [ ] MDX parity: apply markdown hooks and `extendMarkdownConfig` to MDX; test: a `source` hook changes both `.md` and `.mdx` output.
+- [ ] Lossy WebP encoder (VP8) in `extras/src/img.blood` and EXIF orientation: test: a rotated JPEG fixture comes out upright; `format: "webp", quality: 60` output is smaller than the lossless version and decodes with `pkg/image`.
+- [ ] AVIF via optional `avifenc`: `format: "avif"` runs the binary when present, falls back to webp with a warning; test with the binary mocked via env var.
+- [ ] Sitemap auto-wiring: with `site` set and `sitemap: SitemapOptions {...}`, `build:done` writes `sitemap-index.xml` + `sitemap-N.xml` from the route list excluding endpoints and `filter`; test: a fixture with 3 pages, a draft and an `/admin` filter yields exactly 2 `<url>` entries.
+
+## round 5: rt
+- [ ] Prefetch parity: `prefetch()` API, `data-bs-prefetch="false"` opt-out, Speculation Rules strategy; test: Chromium shows a `<script type="speculationrules">` and a prefetch request on hover.
+- [ ] Embeddable handler: `bloodstro.rt.handle(req) -> resp` so the app can mount inside another Blood `http` server (the `@astrojs/node` `middleware` equivalent); test: an outer router serves `/app/*` from it.
+- [ ] Image service extension point: `ImageService` trait so users replace the encoder (`image.service.entrypoint` equivalent); test: a custom service marks every output with a header.
+
+## round 5: compiler
+- [ ] Framework island syntax: `<Counter client:only="react" />` in `.bstro` with `.tsx/.vue/.jsx` imports is recognised and handed to the build (no JSX parsing in the compiler); test: compile error text for a missing esbuild names the tool.
+- [ ] Alpine pass-through: `x-data`, `@click`, `:class` attributes are accepted in `.bstro` templates unchanged; test: attributes appear verbatim in the output.
+- [ ] `bloodstro check --watch --minimumFailingSeverity --output json`: test: JSON diagnostics with file, line, col for a seeded error.
+
+## round 5: demo
+- [ ] DB demo: guestbook page using `db/config.blood`, `seed.blood`, a form action that inserts a row; test: Chromium posts a message and sees it after reload.
+- [ ] Docs-theme demo: a Starlight-like template (sidebar, TOC, `Aside`, `Tabs`, search) built with Bloodstro; test: build produces a search index and the search box finds a heading.
+- [ ] Tailwind demo and React `client:only` demo using the esbuild/tailwindcss shell-outs; test: both build and run in Chromium.
