@@ -1,0 +1,10 @@
+---
+import { getRelativeLocaleUrl } from 'astro:i18n';
+interface Props { page: string; }
+const { page } = Astro.props;
+const here = Astro.currentLocale;
+const langs: [string, string][] = [['en', 'English'], ['fr', 'Français']];
+---
+<nav class="lang" aria-label="Language">
+  {langs.map((l) => <a href={getRelativeLocaleUrl(l[0], page)} hreflang={l[0]} lang={l[0]} aria-current={l[0] === here ? 'page' : undefined}>{l[1]}</a>)}
+</nav>

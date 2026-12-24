@@ -1,0 +1,138 @@
+{
+ "route": "/docs",
+ "slug": "docs",
+ "title": "Docs theme",
+ "check": "demo_docs",
+ "feature": "Starlight-like: sidebar, TOC, asides, tabs, search",
+ "twin": false,
+ "server_only": false,
+ "bs_page": "src/pages/docs/[...slug].bstro",
+ "astro_page": "",
+ "pairs": [
+  {
+   "name": "docs/[...slug]",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/docs/[...slug].bstro",
+     "snap": "bs__src_pages_docs_...slug_.bstro.txt",
+     "lines": 18,
+     "bytes": 1198,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Docs from \"../../layouts/Docs.bstro\"\nexport prerender = true\npub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {\n    let out: Vec<bloodstro.rt.StaticPath> = []\n    for d in site.lib.docs.all_docs()? { out.push(bloodstro.rt.StaticPath.of(\"slug\", if d.id == \"index\" { \"\" } else { d.id.clone() })) }\n    out\n}\nlet docs = site.lib.docs.all_docs()?\nlet want = ctx.param(\"slug\")\nlet found: Vec<bloodstro.content.Entry<site.lib.docs.DocFm>> = []\nfor d in docs { if (d.id == want) || (want.is_empty() && d.id == \"index\") { found.push(d.clone()) } }\nlet side = site.lib.docs.sidebar(docs.clone())\nlet toc: Vec<bloodstro.content.Heading> = []\nlet nb = site.lib.docs.neighbors(docs.clone(), if want.is_empty() { \"index\" } else { want.clone() })\nif found.len() > 0 { for h in found[0].headings { if h.depth == 2 || h.depth == 3 { toc.push(h.clone()) } } }\n---\n{found.map { d => <Docs title={d.data.title.clone()} description={d.data.description.clone()} current={ctx.path.clone()} sidebar={side.clone()} toc={toc.clone()} prev={nb.0.clone()} next={nb.1.clone()}><div class=\"prose\" set:html={d.body_html.clone()}></div></Docs> }}\n"
+    }
+   ],
+   "astro": [],
+   "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+  },
+  {
+   "name": "Docs",
+   "kind": "layout",
+   "bs": [
+    {
+     "path": "src/layouts/Docs.bstro",
+     "snap": "bs__src_layouts_Docs.bstro.txt",
+     "lines": 83,
+     "bytes": 3889,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"./Base.bstro\"\nstruct Props { title: str, description: str, current: str, sidebar: Vec<(str, Vec<(str, str)>)>, toc: Vec<bloodstro.content.Heading>, prev: (str, str), next: (str, str) }\nlet { title, description, current, sidebar, toc, prev, next } = props\n---\n<Base title={\"$title | Docs\"} description={description}>\n  <div class=\"docs\">\n    <nav class=\"docs-side\" aria-label=\"Docs\">\n      <div class=\"docs-search\" role=\"search\">\n        <label for=\"docs-q\" class=\"sr-only\">Search the docs</label>\n        <input id=\"docs-q\" type=\"search\" placeholder=\"Search the docs\" autocomplete=\"off\" />\n        <ul id=\"docs-hits\" class=\"docs-hits\" hidden></ul>\n      </div>\n      {sidebar.map { g => <details open><summary>{g.0}</summary><ul>{g.1.map { l => <li><a href={l.0} aria-current={site.lib.posts.current(current, l.0)}>{l.1}</a></li> }}</ul></details> }}\n    </nav>\n    <article class=\"docs-main\">\n      <h1 id=\"_top\">{title}</h1>\n      <slot />\n      <nav class=\"docs-pager\" aria-label=\"Pages\">\n        {!prev.0.is_empty() && <a rel=\"prev\" href={prev.0}><span>Previous</span>{prev.1}</a>}\n        {!next.0.is_empty() && <a rel=\"next\" href={next.0}><span>Next</span>{next.1}</a>}\n      </nav>\n    </article>\n    <aside class=\"docs-toc\" aria-label=\"On this page\">\n      <h2>On this page</h2>\n      <ul><li><a href=\"#_top\">Overview</a></li>{toc.map { h => <li class={\"d${h.depth}\"}><a href={\"#${h.slug}\"}>{h.text}</a></li> }}</ul>\n    </aside>\n  </div>\n</Base>\n<script>\n  // run on the first load and after every client-router navigation (bs:page-load), binding each element once\n  function initDocs() {\n    // tabs: click or arrow keys select a tab, like Starlight's <Tabs>\n    for (const box of document.querySelectorAll(\"[data-bs-tabs]:not([data-bound])\")) {\n      box.dataset.bound = \"\"\n      const tabs = [...box.querySelectorAll('[role=\"tab\"]')]\n      const pick = (t) => {\n        for (const o of tabs) {\n          const on = o === t\n          o.setAttribute(\"aria-selected\", String(on))\n          o.tabIndex = on ? 0 : -1\n          document.getElementById(o.getAttribute(\"aria-controls\")).hidden = !on\n        }\n      }\n      tabs.forEach((t, i) => {\n        t.addEventListener(\"click\", () => pick(t))\n        t.addEventListener(\"keydown\", (e) => {\n          const d = e.key === \"ArrowRight\" ? 1 : e.key === \"ArrowLeft\" ? -1 : 0\n          if (d) { const n = tabs[(i + d + tabs.length) % tabs.length]; pick(n); n.focus() }\n        })\n      })\n    }\n    // search over the build-time index /docs/search.json: page titles and h2/h3 headings\n    const q = document.getElementById(\"docs-q\")\n    const hits = document.getElementById(\"docs-hits\")\n    if (!q || q.dataset.bound !== undefined) return\n    q.dataset.bound = \"\"\n    q.addEventListener(\"input\", async () => {\n      window.__docsIndex = window.__docsIndex || (await (await fetch(\"/docs/search.json\")).json())\n      const s = q.value.trim().toLowerCase()\n      hits.replaceChildren()\n      if (!s) { hits.hidden = true; return }\n      const found = []\n      for (const p of window.__docsIndex) {\n        if (p.title.toLowerCase().includes(s)) found.push([p.url, p.title, \"\"])\n        for (const h of p.headings) if (h.text.toLowerCase().includes(s)) found.push([p.url + \"#\" + h.id, h.text, p.title])\n      }\n      for (const [href, text, page] of found.slice(0, 8)) {\n        const li = document.createElement(\"li\")\n        const a = document.createElement(\"a\")\n        a.href = href\n        a.textContent = text\n        if (page) { const small = document.createElement(\"small\"); small.textContent = page; a.append(\" \", small) }\n        li.append(a)\n        hits.append(li)\n      }\n      if (!found.length) { const li = document.createElement(\"li\"); li.textContent = \"No results\"; hits.append(li) }\n      hits.hidden = false\n    })\n  }\n  initDocs()\n  document.addEventListener(\"bs:page-load\", initDocs)\n</script>\n"
+    }
+   ],
+   "astro": [],
+   "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+  }
+ ],
+ "uses_shared": [
+  "src/components/Footer.bstro",
+  "src/components/Header.bstro",
+  "src/islands/ThemeToggle.bstro",
+  "src/islands/ThemeToggle.island.blood",
+  "src/layouts/Base.bstro",
+  "src/lib/docs.blood",
+  "src/lib/posts.blood",
+  "src/styles/global.css"
+ ],
+ "weight": {
+  "bs": {
+   "present": true,
+   "html": {
+    "raw": 10155,
+    "gzip": 3397,
+    "br": 2742
+   },
+   "css": {
+    "raw": 41771,
+    "gzip": 9795,
+    "br": 8718
+   },
+   "js": {
+    "raw": 9750,
+    "gzip": 4669,
+    "br": 4025
+   },
+   "wasm": {
+    "raw": 8825,
+    "gzip": 4585,
+    "br": 4210
+   },
+   "total": {
+    "raw": 70501,
+    "gzip": 22446,
+    "br": 19695
+   },
+   "requests": 6,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 398,
+    "gzip": 259,
+    "br": 193
+   }
+  },
+  "astro": {
+   "present": false,
+   "html": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "requests": 0,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "inline_js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   }
+  }
+ },
+ "project": false
+}

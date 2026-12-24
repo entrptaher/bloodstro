@@ -1,0 +1,9 @@
+---
+struct Props { page: str }
+let { page } = props
+let here = ctx.current_locale()
+let langs: Vec<(str, str)> = [("en", "English"), ("fr", "Français")]
+---
+<nav class="lang" aria-label="Language">
+  {langs.map { l => <a href={ctx.locale_url(l.0, page)} hreflang={l.0} lang={l.0} aria-current={site.lib.posts.current(here, l.0)}>{l.1}</a> }}
+</nav>

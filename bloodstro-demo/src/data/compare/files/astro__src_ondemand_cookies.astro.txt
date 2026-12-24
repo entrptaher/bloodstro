@@ -1,0 +1,21 @@
+---
+// On-demand only: injected as /cookies by astro.config.mjs when ASTRO_OUTPUT=server (the static twin has no adapter).
+import Base from '../layouts/Base.astro';
+export const prerender = false;
+const reset = Astro.url.searchParams.has('reset');
+const before = Number(Astro.cookies.get('bs_visits')?.value ?? '0') || 0;
+const visits = reset ? 0 : before + 1;
+if (reset) Astro.cookies.delete('bs_visits', { path: '/' });
+else Astro.cookies.set('bs_visits', String(visits), { path: '/', maxAge: 3600, httpOnly: true, sameSite: 'lax' });
+---
+<Base title="Cookies and CSP" description="An on-demand page that counts visits in a cookie and sends a hashed Content-Security-Policy.">
+  <h1>Cookies and CSP</h1>
+  <p class="lede">This page is rendered on demand. It reads a cookie, sets it again with one more visit, and sends a <code>Content-Security-Policy</code> header with the hashes of every inline script and style on the page.</p>
+  <div class="ck-count"><span class="ck-n">{visits}</span><span class="ck-l">{visits === 1 ? 'visit' : 'visits'} in this browser</span></div>
+  <p><a href="/cookies">Reload</a> &middot; <a href="/cookies?reset=1">Delete the cookie</a></p>
+  <h2>What the response carries</h2>
+  <ul>
+    <li><code>Set-Cookie: bs_visits=&hellip;; Max-Age=3600; Path=/; HttpOnly; SameSite=Lax</code></li>
+    <li><code>Content-Security-Policy</code>: <code>default-src 'self'</code>, script and style hashes</li>
+  </ul>
+</Base>

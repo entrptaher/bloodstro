@@ -1,0 +1,28 @@
+---
+---
+<copy-code><slot /></copy-code>
+<script>
+  // Island, hydrate when idle: add a "Copy" button to every <pre> inside.
+  class CopyCode extends HTMLElement {
+    connectedCallback() {
+      const start = () => {
+        this.querySelectorAll('pre').forEach((pre) => {
+          const code = pre.querySelector('code')!;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'copy';
+          btn.setAttribute('aria-label', 'Copy code');
+          btn.textContent = 'Copy';
+          btn.addEventListener('click', () => {
+            navigator.clipboard?.writeText(code.textContent!).catch(() => {});
+            btn.textContent = 'Copied';
+            setTimeout(() => (btn.textContent = 'Copy'), 1500);
+          });
+          pre.append(btn);
+        });
+      };
+      'requestIdleCallback' in window ? requestIdleCallback(start) : setTimeout(start, 200);
+    }
+  }
+  customElements.define('copy-code', CopyCode);
+</script>

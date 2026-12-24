@@ -1,0 +1,157 @@
+{
+ "route": "/scripts",
+ "slug": "scripts",
+ "title": "Scripts",
+ "check": "demo_scripts",
+ "feature": "bundled TypeScript module, raw glob",
+ "twin": true,
+ "server_only": false,
+ "bs_page": "src/pages/scripts.bstro",
+ "astro_page": "src/pages/scripts.astro",
+ "pairs": [
+  {
+   "name": "scripts",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/scripts.bstro",
+     "snap": "bs__src_pages_scripts.bstro.txt",
+     "lines": 32,
+     "bytes": 1475,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nlet names = import_glob(\"../data/notes/*.txt\")\nlet texts = import_glob_raw(\"../data/notes/*.txt\")\nlet notes: Vec<(str, str)> = []\nfor i in 0..names.len() { notes.push((names[i].clone(), texts[i].trim().clone())) }\n---\n<Base title=\"Scripts\" description=\"A bundled TypeScript module and a build-time glob of raw text files.\">\n  <h1>Scripts</h1>\n  <p class=\"lede\">The notes below come from a glob over <code>src/data/notes/*.txt</code>, read as raw text at build time. The button runs a TypeScript module that the build bundles into the page script and minifies.</p>\n  <ul class=\"notes\">\n    {notes.map { n => <li><q>{n.1}</q> <code>{n.0}</code></li> }}\n  </ul>\n  <div class=\"splat-box\">\n    <div class=\"splat\" aria-hidden=\"true\"></div>\n    <p class=\"splat-bar\"><button type=\"button\" id=\"spill\">Spill</button> <button type=\"button\" id=\"mop\">Mop up</button> <span><output id=\"drops\">0</output> drops</span></p>\n  </div>\n</Base>\n<script lang=\"ts\">\n  import { splats, paint } from \"../scripts/ink.ts\"\n  const host = document.querySelector<HTMLElement>(\".splat\")!\n  const out = document.querySelector<HTMLOutputElement>(\"#drops\")!\n  let clicks = 0\n  document.querySelector(\"#spill\")!.addEventListener(\"click\", () => {\n    clicks += 1\n    out.textContent = String(paint(host, splats(clicks, 12)))\n  })\n  document.querySelector(\"#mop\")!.addEventListener(\"click\", () => {\n    host.replaceChildren()\n    out.textContent = \"0\"\n  })\n</script>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/pages/scripts.astro",
+     "snap": "astro__src_pages_scripts.astro.txt",
+     "lines": 30,
+     "bytes": 1459,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from '../layouts/Base.astro';\nconst files = import.meta.glob('../data/notes/*.txt', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;\nconst notes = Object.keys(files).sort().map((k) => [k, files[k].trim()]);\n---\n<Base title=\"Scripts\" description=\"A bundled TypeScript module and a build-time glob of raw text files.\">\n  <h1>Scripts</h1>\n  <p class=\"lede\">The notes below come from a glob over <code>src/data/notes/*.txt</code>, read as raw text at build time. The button runs a TypeScript module that the build bundles into the page script and minifies.</p>\n  <ul class=\"notes\">\n    {notes.map((n) => <li><q>{n[1]}</q> <code>{n[0]}</code></li>)}\n  </ul>\n  <div class=\"splat-box\">\n    <div class=\"splat\" aria-hidden=\"true\"></div>\n    <p class=\"splat-bar\"><button type=\"button\" id=\"spill\">Spill</button> <button type=\"button\" id=\"mop\">Mop up</button> <span><output id=\"drops\">0</output> drops</span></p>\n  </div>\n</Base>\n<script>\n  import { splats, paint } from \"../scripts/ink.ts\"\n  const host = document.querySelector<HTMLElement>(\".splat\")!\n  const out = document.querySelector<HTMLOutputElement>(\"#drops\")!\n  let clicks = 0\n  document.querySelector(\"#spill\")!.addEventListener(\"click\", () => {\n    clicks += 1\n    out.textContent = String(paint(host, splats(clicks, 12)))\n  })\n  document.querySelector(\"#mop\")!.addEventListener(\"click\", () => {\n    host.replaceChildren()\n    out.textContent = \"0\"\n  })\n</script>\n"
+    }
+   ],
+   "note": "Bloodstro 32 lines, Astro 30 lines (+2 for Bloodstro). 78% of the non-blank lines are the same after trimming. Frontmatter: 5 lines of Blood against 3 lines of TypeScript. Browser script inside the file: Bloodstro 12 lines, Astro 12 lines."
+  },
+  {
+   "name": "ink",
+   "kind": "script",
+   "bs": [
+    {
+     "path": "src/scripts/ink.ts",
+     "snap": "bs__src_scripts_ink.ts.txt",
+     "lines": 23,
+     "bytes": 995,
+     "lang": "ts",
+     "lang_shiki": "ts",
+     "text": "// Blood splatter for the script page: a TypeScript module bundled into the page script at build time.\nexport interface Splat { x: number; y: number; r: number }\n\n/** `n` deterministic drops from `seed` (a small LCG, so both builds draw the same picture for the same click). */\nexport function splats(seed: number, n: number): Splat[] {\n  let s = (seed * 2654435761) >>> 0;\n  const next = (): number => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };\n  const out: Splat[] = [];\n  for (let i = 0; i < n; i++) out.push({ x: next() * 100, y: next() * 100, r: 4 + next() * 22 });\n  return out;\n}\n\nexport function paint(host: HTMLElement, list: Splat[]): number {\n  for (const d of list) {\n    const e = document.createElement('span');\n    e.className = 'drop';\n    e.style.left = `${d.x.toFixed(2)}%`;\n    e.style.top = `${d.y.toFixed(2)}%`;\n    e.style.width = e.style.height = `${d.r.toFixed(1)}px`;\n    host.appendChild(e);\n  }\n  return host.querySelectorAll('.drop').length;\n}\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/scripts/ink.ts",
+     "snap": "astro__src_scripts_ink.ts.txt",
+     "lines": 23,
+     "bytes": 995,
+     "lang": "ts",
+     "lang_shiki": "ts",
+     "text": "// Blood splatter for the script page: a TypeScript module bundled into the page script at build time.\nexport interface Splat { x: number; y: number; r: number }\n\n/** `n` deterministic drops from `seed` (a small LCG, so both builds draw the same picture for the same click). */\nexport function splats(seed: number, n: number): Splat[] {\n  let s = (seed * 2654435761) >>> 0;\n  const next = (): number => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };\n  const out: Splat[] = [];\n  for (let i = 0; i < n; i++) out.push({ x: next() * 100, y: next() * 100, r: 4 + next() * 22 });\n  return out;\n}\n\nexport function paint(host: HTMLElement, list: Splat[]): number {\n  for (const d of list) {\n    const e = document.createElement('span');\n    e.className = 'drop';\n    e.style.left = `${d.x.toFixed(2)}%`;\n    e.style.top = `${d.y.toFixed(2)}%`;\n    e.style.width = e.style.height = `${d.r.toFixed(1)}px`;\n    host.appendChild(e);\n  }\n  return host.querySelectorAll('.drop').length;\n}\n"
+    }
+   ],
+   "note": "Bloodstro 23 lines, Astro 23 lines (0 for Bloodstro). 100% of the non-blank lines are the same after trimming."
+  }
+ ],
+ "uses_shared": [
+  "src/components/Footer.bstro",
+  "src/components/Header.bstro",
+  "src/islands/ThemeToggle.bstro",
+  "src/islands/ThemeToggle.island.blood",
+  "src/layouts/Base.bstro",
+  "src/lib/posts.blood",
+  "src/styles/global.css"
+ ],
+ "weight": {
+  "bs": {
+   "present": true,
+   "html": {
+    "raw": 9097,
+    "gzip": 3095,
+    "br": 2519
+   },
+   "css": {
+    "raw": 41771,
+    "gzip": 9795,
+    "br": 8718
+   },
+   "js": {
+    "raw": 9365,
+    "gzip": 4546,
+    "br": 3934
+   },
+   "wasm": {
+    "raw": 8825,
+    "gzip": 4585,
+    "br": 4210
+   },
+   "total": {
+    "raw": 69058,
+    "gzip": 22021,
+    "br": 19381
+   },
+   "requests": 6,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 398,
+    "gzip": 259,
+    "br": 193
+   }
+  },
+  "astro": {
+   "present": true,
+   "html": {
+    "raw": 9987,
+    "gzip": 3530,
+    "br": 2858
+   },
+   "css": {
+    "raw": 41310,
+    "gzip": 9804,
+    "br": 8761
+   },
+   "js": {
+    "raw": 17324,
+    "gzip": 5888,
+    "br": 5260
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 68621,
+    "gzip": 19222,
+    "br": 16879
+   },
+   "requests": 3,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 1420,
+    "gzip": 721,
+    "br": 582
+   }
+  }
+ },
+ "project": false
+}

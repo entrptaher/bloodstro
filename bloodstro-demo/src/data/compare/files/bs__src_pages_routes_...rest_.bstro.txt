@@ -1,0 +1,12 @@
+---
+import Base from "../../layouts/Base.bstro"
+pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> {
+    [bloodstro.rt.StaticPath.of("rest", "x/y"), bloodstro.rt.StaticPath.of("rest", "x/y/z")]
+}
+let rest = ctx.param("rest")
+---
+<Base title={"Route: $rest"} description="A rest parameter takes every remaining segment.">
+  <h1>Rest route</h1>
+  <p class="route-kind">matched: <code>routes/[...rest]</code>, rest = <code>{rest}</code></p>
+  <p><a href="/routes">&larr; All routes</a></p>
+</Base>

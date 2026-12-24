@@ -1,0 +1,22 @@
+---
+import Base from "../layouts/Base.bstro"
+import TagList from "./TagList.bstro"
+import CopyCode from "../islands/CopyCode.bstro"
+struct Props { title: str, description: str, pub_date: str, tags: Vec<str>, minutes: u64, headings: Vec<bloodstro.content.Heading> }
+let { title, description, pub_date, tags, minutes, headings } = props
+let code_css = bloodstro.content.highlight_css()
+let date_text = site.lib.posts.fmt_date(pub_date)
+---
+<Base title={title.clone()} description={description.clone()} kind="article">
+  <Fragment slot="head"><style set:html={code_css.clone()}></style></Fragment>
+  <article>
+    <h1>{title}</h1>
+    <p class="meta" style={"--m:$minutes"}><time datetime={site.lib.posts.iso_datetime(pub_date)}>{date_text}</time> · {minutes} min read</p>
+    <TagList tags={tags.clone()} />
+    <nav class="toc" aria-label="Table of contents">
+      <strong>Contents</strong>
+      <ul>{headings.map { h => <li class={"d${h.depth}"}><a href={"#${h.slug}"}>{h.text}</a></li> }}</ul>
+    </nav>
+    <div class="prose"><CopyCode client:idle><slot /></CopyCode></div>
+  </article>
+</Base>

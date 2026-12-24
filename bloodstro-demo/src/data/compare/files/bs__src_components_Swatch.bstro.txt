@@ -1,0 +1,10 @@
+---
+struct Props { color: str, label: str }
+let { color, label } = props
+---
+<figure class="swatch"><span class="chip"></span><figcaption>{label} <code>{color}</code></figcaption></figure>
+<style define:vars={{ c: color }}>
+.swatch { margin: 0; padding: .8rem; background: var(--panel); border-left: 3px solid var(--c) }
+.chip { display: block; height: 4rem; margin-bottom: .6rem; background: var(--c) }
+figcaption { color: var(--ink2); font-size: .85rem }
+</style>

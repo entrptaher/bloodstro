@@ -1,0 +1,9 @@
+---
+import Base from '../layouts/Base.astro';
+Astro.response.status = 404;
+---
+<Base title="Not found" description="This page does not exist.">
+  <div class="scene" aria-hidden="true"><div class="tape"></div><svg viewBox="0 0 800 210" focusable="false"><g filter="url(#ink)"><circle cx="400" cy="70" r="46"/><circle cx="352" cy="58" r="26"/><circle cx="452" cy="52" r="30"/><circle cx="410" cy="112" r="28"/><circle cx="330" cy="92" r="14"/><circle cx="480" cy="98" r="16"/><path d="M360 40l-60-16 56 30zM450 30l70-20-60 46zM400 118l-12 40 24-36zM300 70l-70 6 76 12zM500 78l80 14-84 4z"/><circle cx="236" cy="78" r="7"/><circle cx="588" cy="96" r="8"/><circle cx="518" cy="14" r="6"/><circle cx="296" cy="22" r="5"/><circle cx="640" cy="40" r="4"/><circle cx="170" cy="60" r="4"/><circle cx="560" cy="150" r="5"/><circle cx="260" cy="140" r="6"/><rect class="run" x="394" y="90" width="12" height="96" rx="6"/><rect class="run" x="346" y="70" width="8" height="64" rx="4"/><rect class="run" x="458" y="70" width="9" height="116" rx="4.5"/><circle cx="400" cy="196" r="8"/><circle cx="462" cy="196" r="6"/></g></svg><div class="tape"></div></div>
+  <h1>404: Page not found</h1>
+  <p>That address does not exist. Try the <a href="/blog">blog index</a> or <a href="/search">search</a>.</p>
+</Base>

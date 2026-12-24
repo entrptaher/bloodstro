@@ -1,0 +1,9 @@
+---
+import Base from '../layouts/Base.astro';
+import Search from '../components/Search.astro';
+---
+<Base title="Search" description="Search all Field Notes posts.">
+  <h1>Search</h1>
+  <p>Type to filter posts by title, description, or tag.</p>
+  <Search />
+</Base>

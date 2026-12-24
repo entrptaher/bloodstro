@@ -1,0 +1,122 @@
+{
+ "route": "/session",
+ "slug": "session",
+ "title": "Session",
+ "check": "demo_session",
+ "feature": "server-side session",
+ "twin": true,
+ "server_only": true,
+ "bs_page": "ondemand/pages/session.bstro",
+ "astro_page": "src/ondemand/session.astro",
+ "pairs": [
+  {
+   "name": "session",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "ondemand/pages/session.bstro",
+     "snap": "bs__ondemand_pages_session.bstro.txt",
+     "lines": 15,
+     "bytes": 975,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nexport prerender = false\nlet end = ctx.query_param(\"end\") is .Some(_)\nlet regen = ctx.query_param(\"regen\") is .Some(_)\nlet n = if end { 0 } else { (std.num.parse_u64(ctx.session.get(\"visits\") ?? \"0\") ?? 0) + 1 }\nif end { ctx.session.destroy() } else { ctx.session.set(\"visits\", \"$n\") }\nif regen { ctx.session.regenerate() }\n---\n<Base title=\"Session\" description=\"A visit counter kept in a server-side session: only a signed id travels in the cookie.\">\n  <h1>Session</h1>\n  <p class=\"lede\">The count lives on the server. The browser only holds a session cookie with an id; the value never leaves the server.</p>\n  <div class=\"ck-count\"><span class=\"ck-n\">{n}</span><span class=\"ck-l\">{if n == 1 { \"request\" } else { \"requests\" }} in this session</span></div>\n  <p><a href=\"/session\">Count again</a> &middot; <a href=\"/session?regen=1\">New session id, same data</a> &middot; <a href=\"/session?end=1\">End the session</a></p>\n</Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/ondemand/session.astro",
+     "snap": "astro__src_ondemand_session.astro.txt",
+     "lines": 16,
+     "bytes": 1085,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\n// On-demand only: injected as /session by astro.config.mjs when ASTRO_OUTPUT=server (sessions need an adapter).\nimport Base from '../layouts/Base.astro';\nexport const prerender = false;\nconst end = Astro.url.searchParams.has('end');\nconst regen = Astro.url.searchParams.has('regen');\nconst n = end ? 0 : (Number((await Astro.session?.get('visits')) ?? 0) || 0) + 1;\nif (end) Astro.session?.destroy(); else Astro.session?.set('visits', n);\nif (regen) await Astro.session?.regenerate();\n---\n<Base title=\"Session\" description=\"A visit counter kept in a server-side session: only a signed id travels in the cookie.\">\n  <h1>Session</h1>\n  <p class=\"lede\">The count lives on the server. The browser only holds a session cookie with an id; the value never leaves the server.</p>\n  <div class=\"ck-count\"><span class=\"ck-n\">{n}</span><span class=\"ck-l\">{n === 1 ? 'request' : 'requests'} in this session</span></div>\n  <p><a href=\"/session\">Count again</a> &middot; <a href=\"/session?regen=1\">New session id, same data</a> &middot; <a href=\"/session?end=1\">End the session</a></p>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 15 lines, Astro 16 lines (-1 for Bloodstro). 44% of the non-blank lines are the same after trimming. Frontmatter: 7 lines of Blood against 8 lines of TypeScript."
+  }
+ ],
+ "uses_shared": [],
+ "weight": {
+  "bs": {
+   "present": false,
+   "html": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "requests": 0,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "inline_js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   }
+  },
+  "astro": {
+   "present": false,
+   "html": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "requests": 0,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "inline_js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   }
+  }
+ },
+ "project": false
+}

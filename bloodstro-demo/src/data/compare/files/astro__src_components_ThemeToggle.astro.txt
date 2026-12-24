@@ -1,0 +1,17 @@
+---
+---
+<theme-toggle><button type="button" aria-label="Toggle theme">Theme</button></theme-toggle>
+<script>
+  // Island, hydrate on load: runs immediately when the bundled script executes.
+  class ThemeToggle extends HTMLElement {
+    connectedCallback() {
+      this.querySelector('button')!.addEventListener('click', () => {
+        // no data-theme means the default Blood theme, which is dark
+        const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+        document.documentElement.dataset.theme = next;
+        localStorage.setItem('theme', next);
+      });
+    }
+  }
+  customElements.define('theme-toggle', ThemeToggle);
+</script>

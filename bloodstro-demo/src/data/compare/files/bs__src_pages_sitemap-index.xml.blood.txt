@@ -1,0 +1,11 @@
+namespace site.sitemap_index
+
+// written at build time also in server output (Astro's sitemap is a build artifact); the page list reads src/ (FRAMEWORK_BUGS #22)
+pub const prerender: bool = true
+
+// sitemap-index.xml, the same file @astrojs/sitemap writes (site.lib.posts.sitemap_parts)
+pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random } {
+    let parts = try { site.lib.posts.sitemap_parts(ctx.site)? } catch { _ => return http.Response.text(500, "sitemap error") }
+    if parts.len() <= 0 { return http.Response.text(500, "sitemap error") }
+    http.Response.text(200, parts[0].1.clone()).with_content_type("application/xml")
+}

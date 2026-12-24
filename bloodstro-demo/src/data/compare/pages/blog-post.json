@@ -1,0 +1,227 @@
+{
+ "route": "/blog/why-static-first",
+ "slug": "blog-post",
+ "title": "Blog post",
+ "check": "",
+ "feature": "",
+ "twin": true,
+ "server_only": false,
+ "bs_page": "src/pages/blog/[slug].bstro",
+ "astro_page": "src/pages/blog/[slug].astro",
+ "pairs": [
+  {
+   "name": "blog/[slug]",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/blog/[slug].bstro",
+     "snap": "bs__src_pages_blog_slug_.bstro.txt",
+     "lines": 16,
+     "bytes": 925,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Article from \"../../components/Article.bstro\"\nimport NotFound from \"../404.bstro\"\npub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {\n    let out: Vec<bloodstro.rt.StaticPath> = []\n    for p in site.lib.posts.all_posts()? {\n        if p.kind == \"md\" { out.push(bloodstro.rt.StaticPath.of(\"slug\", p.id)) }\n    }\n    out\n}\nlet found = site.lib.posts.find(site.lib.posts.all_posts()?, ctx.param(\"slug\"))\nlet has = found.len() > 0 && found[0].kind == \"md\"\nif !has { ctx.set_status(404) }\n---\n{!has && <NotFound />}\n{has && found.map { post => <Article title={post.data.title.clone()} description={post.data.description.clone()} pub_date={post.data.pubDate.clone()} tags={post.data.tags.clone()} minutes={site.lib.posts.reading_time(post.raw)} headings={site.lib.posts.toc(post.headings)}><Fragment set:html={post.body_html.clone()} /></Article> }}\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/pages/blog/[slug].astro",
+     "snap": "astro__src_pages_blog_slug_.astro.txt",
+     "lines": 26,
+     "bytes": 1242,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport { render } from 'astro:content';\nimport Base from '../../layouts/Base.astro';\nimport TagList from '../../components/TagList.astro';\nimport CopyCode from '../../components/CopyCode.astro';\nimport { allPosts, fmtDate, readingTime } from '../../lib/posts';\nexport async function getStaticPaths() {\n  return (await allPosts()).map((p) => ({ params: { slug: p.id } }));\n}\nconst post = (await allPosts()).find((p) => p.id === Astro.params.slug);\nif (!post) return Astro.rewrite('/404');\nconst { Content, headings } = await render(post);\nconst toc = headings.filter((h) => h.depth === 2 || h.depth === 3);\n---\n<Base title={post.data.title} description={post.data.description} type=\"article\">\n  <article>\n    <h1>{post.data.title}</h1>\n    <p class=\"meta\" style={`--m:${readingTime(post.body)}`}><time datetime={post.data.pubDate.toISOString()}>{fmtDate(post.data.pubDate)}</time> \u00b7 {readingTime(post.body)} min read</p>\n    <TagList tags={post.data.tags} />\n    <nav class=\"toc\" aria-label=\"Table of contents\">\n      <strong>Contents</strong>\n      <ul>{toc.map((h) => <li class={`d${h.depth}`}><a href={`#${h.slug}`}>{h.text}</a></li>)}</ul>\n    </nav>\n    <div class=\"prose\"><CopyCode><Content /></CopyCode></div>\n  </article>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 16 lines, Astro 26 lines (-10 for Bloodstro). 12% of the non-blank lines are the same after trimming. Frontmatter: 12 lines of Blood against 12 lines of TypeScript."
+  },
+  {
+   "name": "Article",
+   "kind": "component",
+   "bs": [
+    {
+     "path": "src/components/Article.bstro",
+     "snap": "bs__src_components_Article.bstro.txt",
+     "lines": 22,
+     "bytes": 1101,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nimport TagList from \"./TagList.bstro\"\nimport CopyCode from \"../islands/CopyCode.bstro\"\nstruct Props { title: str, description: str, pub_date: str, tags: Vec<str>, minutes: u64, headings: Vec<bloodstro.content.Heading> }\nlet { title, description, pub_date, tags, minutes, headings } = props\nlet code_css = bloodstro.content.highlight_css()\nlet date_text = site.lib.posts.fmt_date(pub_date)\n---\n<Base title={title.clone()} description={description.clone()} kind=\"article\">\n  <Fragment slot=\"head\"><style set:html={code_css.clone()}></style></Fragment>\n  <article>\n    <h1>{title}</h1>\n    <p class=\"meta\" style={\"--m:$minutes\"}><time datetime={site.lib.posts.iso_datetime(pub_date)}>{date_text}</time> \u00b7 {minutes} min read</p>\n    <TagList tags={tags.clone()} />\n    <nav class=\"toc\" aria-label=\"Table of contents\">\n      <strong>Contents</strong>\n      <ul>{headings.map { h => <li class={\"d${h.depth}\"}><a href={\"#${h.slug}\"}>{h.text}</a></li> }}</ul>\n    </nav>\n    <div class=\"prose\"><CopyCode client:idle><slot /></CopyCode></div>\n  </article>\n</Base>\n"
+    }
+   ],
+   "astro": [],
+   "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+  },
+  {
+   "name": "404",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/404.bstro",
+     "snap": "bs__src_pages_404.bstro.txt",
+     "lines": 9,
+     "bytes": 1285,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nctx.set_status(404)\n---\n<Base title=\"Not found\" description=\"This page does not exist.\">\n  <div class=\"scene\" aria-hidden=\"true\"><div class=\"tape\"></div><svg viewBox=\"0 0 800 210\" focusable=\"false\"><g filter=\"url(#ink)\"><circle cx=\"400\" cy=\"70\" r=\"46\"/><circle cx=\"352\" cy=\"58\" r=\"26\"/><circle cx=\"452\" cy=\"52\" r=\"30\"/><circle cx=\"410\" cy=\"112\" r=\"28\"/><circle cx=\"330\" cy=\"92\" r=\"14\"/><circle cx=\"480\" cy=\"98\" r=\"16\"/><path d=\"M360 40l-60-16 56 30zM450 30l70-20-60 46zM400 118l-12 40 24-36zM300 70l-70 6 76 12zM500 78l80 14-84 4z\"/><circle cx=\"236\" cy=\"78\" r=\"7\"/><circle cx=\"588\" cy=\"96\" r=\"8\"/><circle cx=\"518\" cy=\"14\" r=\"6\"/><circle cx=\"296\" cy=\"22\" r=\"5\"/><circle cx=\"640\" cy=\"40\" r=\"4\"/><circle cx=\"170\" cy=\"60\" r=\"4\"/><circle cx=\"560\" cy=\"150\" r=\"5\"/><circle cx=\"260\" cy=\"140\" r=\"6\"/><rect class=\"run\" x=\"394\" y=\"90\" width=\"12\" height=\"96\" rx=\"6\"/><rect class=\"run\" x=\"346\" y=\"70\" width=\"8\" height=\"64\" rx=\"4\"/><rect class=\"run\" x=\"458\" y=\"70\" width=\"9\" height=\"116\" rx=\"4.5\"/><circle cx=\"400\" cy=\"196\" r=\"8\"/><circle cx=\"462\" cy=\"196\" r=\"6\"/></g></svg><div class=\"tape\"></div></div>\n  <h1>404: Page not found</h1>\n  <p>That address does not exist. Try the <a href=\"/blog\">blog index</a> or <a href=\"/search\">search</a>.</p>\n</Base>\n"
+    }
+   ],
+   "astro": [],
+   "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+  },
+  {
+   "name": "TagList",
+   "kind": "component",
+   "bs": [
+    {
+     "path": "src/components/TagList.bstro",
+     "snap": "bs__src_components_TagList.bstro.txt",
+     "lines": 5,
+     "bytes": 142,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nstruct Props { tags: Vec<str> }\nlet { tags } = props\n---\n<ul class=\"tags\">{tags.map { t => <li><a href={\"/tags/$t\"}>#{t}</a></li> }}</ul>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/components/TagList.astro",
+     "snap": "astro__src_components_TagList.astro.txt",
+     "lines": 5,
+     "bytes": 156,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\ninterface Props { tags: string[]; }\nconst { tags } = Astro.props;\n---\n<ul class=\"tags\">{tags.map((t) => <li><a href={`/tags/${t}`}>#{t}</a></li>)}</ul>\n"
+    }
+   ],
+   "note": "Bloodstro 5 lines, Astro 5 lines (0 for Bloodstro). 40% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript."
+  },
+  {
+   "name": "CopyCode",
+   "kind": "island",
+   "bs": [
+    {
+     "path": "src/islands/CopyCode.bstro",
+     "snap": "bs__src_islands_CopyCode.bstro.txt",
+     "lines": 3,
+     "bytes": 17,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\n---\n<slot />\n"
+    },
+    {
+     "path": "src/islands/CopyCode.island.blood",
+     "snap": "bs__src_islands_CopyCode.island.blood.txt",
+     "lines": 66,
+     "bytes": 2137,
+     "lang": "blood",
+     "lang_shiki": "rust",
+     "text": "namespace copy_code\n\nconst COUNT: u32 = 1\nconst COPY: u32 = 100\nconst RESET: u32 = 10000\nconst MAX: u32 = 60\n\n/// Adds a \"Copy\" button to every `<pre>` under the island (code blocks of an article, an install\n/// command). The server renders only the blocks (see CopyCode.bstro: the island is a wrapper around\n/// its slot); the buttons are created here. Clicking copies the block's `<code>` text and the label\n/// reads \"Copied\" for 1.5 s.\npub struct CopyCode {\n    codes: Vec<bsclient.Node>\n    btns: Vec<bsclient.Node>\n}\n\npriv fn parse_u32(b: [u8]) -> u32 {\n    let v: u32 = 0\n    let i: u64 = 0\n    while i < b.len() && b[i] >= '0' && b[i] <= '9' {\n        v = v * 10 + (b[i] - '0').to_u32()\n        i += 1\n    }\n    v\n}\n\nimpl bsclient.Island for CopyCode {\n    fn init(props: [u8]) -> Self {\n        CopyCode { codes: [], btns: [] }\n    }\n\n    fn view(mut isl: Self, mut ctx: bsclient.Ctx) {\n        ctx.count(bsclient.root(), \"pre\", COUNT)\n    }\n\n    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: [u8]) {\n        if token == COUNT {\n            let n = parse_u32(payload)\n            if n > MAX { n = MAX }\n            let i: u32 = 0\n            while i < n {\n                let pre = ctx.query(bsclient.root(), \"pre\", i)\n                let btn = ctx.create(\"button\")\n                ctx.set_attr(btn, \"type\", \"button\")\n                ctx.set_attr(btn, \"class\", \"copy\")\n                ctx.set_attr(btn, \"aria-label\", \"Copy code\")\n                ctx.set_text(btn, \"Copy\")\n                ctx.append(pre, btn)\n                ctx.on(btn, \"click\", COPY + i)\n                isl.codes.push(ctx.query(pre, \"code\", 0))\n                isl.btns.push(btn)\n                i += 1\n            }\n        } else if token >= RESET {\n            ctx.set_text(isl.btns[(token - RESET).to_u64()], \"Copy\")\n        } else if token >= COPY {\n            let i = token - COPY\n            ctx.clipboard_node(isl.codes[i.to_u64()])\n            ctx.set_text(isl.btns[i.to_u64()], \"Copied\")\n            ctx.after(1500, RESET + i)\n        }\n    }\n\n    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: [u8]) {\n    }\n}\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/components/CopyCode.astro",
+     "snap": "astro__src_components_CopyCode.astro.txt",
+     "lines": 28,
+     "bytes": 990,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\n---\n<copy-code><slot /></copy-code>\n<script>\n  // Island, hydrate when idle: add a \"Copy\" button to every <pre> inside.\n  class CopyCode extends HTMLElement {\n    connectedCallback() {\n      const start = () => {\n        this.querySelectorAll('pre').forEach((pre) => {\n          const code = pre.querySelector('code')!;\n          const btn = document.createElement('button');\n          btn.type = 'button';\n          btn.className = 'copy';\n          btn.setAttribute('aria-label', 'Copy code');\n          btn.textContent = 'Copy';\n          btn.addEventListener('click', () => {\n            navigator.clipboard?.writeText(code.textContent!).catch(() => {});\n            btn.textContent = 'Copied';\n            setTimeout(() => (btn.textContent = 'Copy'), 1500);\n          });\n          pre.append(btn);\n        });\n      };\n      'requestIdleCallback' in window ? requestIdleCallback(start) : setTimeout(start, 200);\n    }\n  }\n  customElements.define('copy-code', CopyCode);\n</script>\n"
+    }
+   ],
+   "note": "Bloodstro 70 lines, Astro 28 lines (+42 for Bloodstro). 6% of the non-blank lines are the same after trimming. Browser script inside the file: Bloodstro 0 lines, Astro 23 lines. The island logic is Blood (66 lines in CopyCode.island.blood) compiled to a wasm module; the twin ships 23 lines of browser script instead."
+  }
+ ],
+ "uses_shared": [
+  "src/components/Footer.bstro",
+  "src/components/Header.bstro",
+  "src/islands/ThemeToggle.bstro",
+  "src/islands/ThemeToggle.island.blood",
+  "src/layouts/Base.bstro",
+  "src/lib/posts.blood",
+  "src/styles/global.css"
+ ],
+ "weight": {
+  "bs": {
+   "present": true,
+   "html": {
+    "raw": 11400,
+    "gzip": 3954,
+    "br": 3202
+   },
+   "css": {
+    "raw": 41771,
+    "gzip": 9795,
+    "br": 8718
+   },
+   "js": {
+    "raw": 8111,
+    "gzip": 3890,
+    "br": 3376
+   },
+   "wasm": {
+    "raw": 20326,
+    "gzip": 10519,
+    "br": 9645
+   },
+   "total": {
+    "raw": 81608,
+    "gzip": 28158,
+    "br": 24941
+   },
+   "requests": 6,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 398,
+    "gzip": 259,
+    "br": 193
+   }
+  },
+  "astro": {
+   "present": true,
+   "html": {
+    "raw": 11795,
+    "gzip": 4198,
+    "br": 3384
+   },
+   "css": {
+    "raw": 41310,
+    "gzip": 9804,
+    "br": 8761
+   },
+   "js": {
+    "raw": 17324,
+    "gzip": 5888,
+    "br": 5260
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 70429,
+    "gzip": 19890,
+    "br": 17405
+   },
+   "requests": 3,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 1262,
+    "gzip": 595,
+    "br": 492
+   }
+  }
+ },
+ "project": false
+}

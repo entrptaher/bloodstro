@@ -1,0 +1,26 @@
+---
+// On-demand only: injected as /cache when ASTRO_OUTPUT=server.
+import Base from '../layouts/Base.astro';
+export const prerender = false;
+---
+<Base title="Route cache" description="An on-demand endpoint behind a route cache rule with stale-while-revalidate.">
+  <h1>Route cache</h1>
+  <p class="lede"><code>/cache/now</code> is rendered on demand and cached by a route rule: fresh for 5 seconds, then served stale for up to 30 more while the server renders a new copy. Each click fetches it and shows the <code>X-Astro-Cache</code> header.</p>
+  <p><button type="button" id="cache-go" class="btn-red">Fetch /cache/now</button></p>
+  <ol id="cache-log" class="cache-log" reversed></ol>
+  <p class="meta">MISS: rendered for this request. HIT: a stored copy younger than 5 s. STALE: an older copy, while a fresh one is rendered for the next visitor.</p>
+</Base>
+<script>
+  const out = document.querySelector("#cache-log")
+  document.querySelector("#cache-go").addEventListener("click", async () => {
+    // the page query goes along, so a visitor (or a test) can ask for a fresh cache key: /cache?run=1
+    const r = await fetch("/cache/now" + location.search)
+    const el = new DOMParser().parseFromString(await r.text(), "text/html").querySelector("#now")
+    const body = { rendered_ms: Number(el.dataset.ms), render: el.dataset.render }
+    const li = document.createElement("li")
+    const state = r.headers.get("x-astro-cache") || "none"
+    li.className = "c-" + state.toLowerCase()
+    li.textContent = state + " · rendered " + Math.round((Date.now() - body.rendered_ms) / 1000) + " s ago · " + String(body.render).slice(0, 12)
+    out.prepend(li)
+  })
+</script>

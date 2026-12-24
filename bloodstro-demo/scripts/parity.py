@@ -53,11 +53,12 @@ def load(name):
 
 
 def pm(d):
-    return round(1000.0 * d["ae"] / d["total"]) if d else -1
+    """Differing pixels in per mille (exact; the bound is compared on this value, not on the rounded text)."""
+    return 1000.0 * d["ae"] / d["total"] if d else -1
 
 
 def pct(v):
-    return ("%.1f%%" % (v / 10.0)) if v >= 0 else "n/a"
+    return ("%.2f%%" % (v / 10.0)) if v >= 0 else "n/a"
 
 
 rows, heads = [], set()
@@ -76,11 +77,13 @@ for p in P:
     ok = checks_ok and (within if p["twin"] and p["shots"] else True) and p["parity"]
     reason = "" if ok else ("checks fail" if not checks_ok else "not parity" if not p["parity"]
                             else "pixel diff above %.1f%%" % (BOUND_PERMILLE / 10.0) if measured else "not measured")
+    if checks_ok and not within and measured and p["twin"]:
+        reason = "pixel diff above %.1f%%" % (BOUND_PERMILLE / 10.0)
     rows.append(dict(title=p["title"], link=p["link"], feature=p["feature"], check=p["check"], passed=passed, total=total,
                      failing=[x["name"] for x in (r or {"results": []})["results"] if not x["ok"]],
-                     diff_full_permille=dfull, diff_mobile_permille=dmob, diff=pct(dfull), diff_mobile=pct(dmob),
+                     diff_full_permille=int(round(dfull)), diff_mobile_permille=int(round(dmob)), diff=pct(dfull), diff_mobile=pct(dmob),
                      twin=p["twin"], server_only=p["server_only"], note=p["note"], ok=ok, why=reason))
-out = dict(generated=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), framework=",".join(sorted(heads)), bound=pct(BOUND_PERMILLE),
+out = dict(generated=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), framework=",".join(sorted(heads)), bound="%.1f%%" % (BOUND_PERMILLE / 10.0),
            passed=sum(r["passed"] for r in rows), total=sum(r["total"] for r in rows), green=sum(1 for r in rows if r["ok"]), pages=rows)
 for path in OUTS:
     with open(path, "w") as f:

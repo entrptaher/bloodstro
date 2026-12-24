@@ -1,0 +1,18 @@
+---
+import Docs from "../../layouts/Docs.bstro"
+export prerender = true
+pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
+    let out: Vec<bloodstro.rt.StaticPath> = []
+    for d in site.lib.docs.all_docs()? { out.push(bloodstro.rt.StaticPath.of("slug", if d.id == "index" { "" } else { d.id.clone() })) }
+    out
+}
+let docs = site.lib.docs.all_docs()?
+let want = ctx.param("slug")
+let found: Vec<bloodstro.content.Entry<site.lib.docs.DocFm>> = []
+for d in docs { if (d.id == want) || (want.is_empty() && d.id == "index") { found.push(d.clone()) } }
+let side = site.lib.docs.sidebar(docs.clone())
+let toc: Vec<bloodstro.content.Heading> = []
+let nb = site.lib.docs.neighbors(docs.clone(), if want.is_empty() { "index" } else { want.clone() })
+if found.len() > 0 { for h in found[0].headings { if h.depth == 2 || h.depth == 3 { toc.push(h.clone()) } } }
+---
+{found.map { d => <Docs title={d.data.title.clone()} description={d.data.description.clone()} current={ctx.path.clone()} sidebar={side.clone()} toc={toc.clone()} prev={nb.0.clone()} next={nb.1.clone()}><div class="prose" set:html={d.body_html.clone()}></div></Docs> }}

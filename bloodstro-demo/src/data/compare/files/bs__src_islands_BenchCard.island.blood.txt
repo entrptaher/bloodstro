@@ -1,0 +1,63 @@
+namespace bench_card
+
+const T0: u32 = 1
+const T1: u32 = 2
+const T2: u32 = 3
+const T3: u32 = 4
+
+/// Server markup this island adopts (see BenchCard.bstro): four tab buttons `t-build|ssr|memory|deploy` in
+/// `tabs`, four panels `p-...`. A click on a tab marks it selected and shows its panel (class `on`).
+pub struct BenchCard {
+    t0: bsclient.Node
+    t1: bsclient.Node
+    t2: bsclient.Node
+    t3: bsclient.Node
+    p0: bsclient.Node
+    p1: bsclient.Node
+    p2: bsclient.Node
+    p3: bsclient.Node
+}
+
+priv fn show(mut isl: BenchCard, mut ctx: bsclient.Ctx, n: u32) {
+    ctx.set_class(isl.p0, "on", n == T0)
+    ctx.set_class(isl.p1, "on", n == T1)
+    ctx.set_class(isl.p2, "on", n == T2)
+    ctx.set_class(isl.p3, "on", n == T3)
+    ctx.set_attr(isl.t0, "aria-selected", if n == T0 { "true" } else { "false" })
+    ctx.set_attr(isl.t1, "aria-selected", if n == T1 { "true" } else { "false" })
+    ctx.set_attr(isl.t2, "aria-selected", if n == T2 { "true" } else { "false" })
+    ctx.set_attr(isl.t3, "aria-selected", if n == T3 { "true" } else { "false" })
+}
+
+impl bsclient.Island for BenchCard {
+    fn init(props: [u8]) -> Self {
+        BenchCard {
+            t0: bsclient.Node.none(), t1: bsclient.Node.none(), t2: bsclient.Node.none(), t3: bsclient.Node.none(),
+            p0: bsclient.Node.none(), p1: bsclient.Node.none(), p2: bsclient.Node.none(), p3: bsclient.Node.none(),
+        }
+    }
+
+    fn view(mut isl: Self, mut ctx: bsclient.Ctx) {
+        let bench = ctx.el(bsclient.root(), "div", "bench")
+        let tabs = ctx.el(bench, "div", "tabs")
+        isl.t0 = ctx.el(tabs, "button", "t-build")
+        isl.t1 = ctx.el(tabs, "button", "t-ssr")
+        isl.t2 = ctx.el(tabs, "button", "t-memory")
+        isl.t3 = ctx.el(tabs, "button", "t-deploy")
+        isl.p0 = ctx.el(bench, "div", "p-build")
+        isl.p1 = ctx.el(bench, "div", "p-ssr")
+        isl.p2 = ctx.el(bench, "div", "p-memory")
+        isl.p3 = ctx.el(bench, "div", "p-deploy")
+        ctx.on(isl.t0, "click", T0)
+        ctx.on(isl.t1, "click", T1)
+        ctx.on(isl.t2, "click", T2)
+        ctx.on(isl.t3, "click", T3)
+    }
+
+    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: [u8]) {
+        if token >= T0 && token <= T3 { show(mut isl, mut ctx, token) }
+    }
+
+    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: [u8]) {
+    }
+}

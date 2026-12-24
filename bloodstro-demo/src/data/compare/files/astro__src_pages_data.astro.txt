@@ -1,0 +1,24 @@
+---
+import { getCollection, getEntry } from 'astro:content';
+import Base from '../layouts/Base.astro';
+const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+const authors = (await getCollection('authors')).sort(byId);
+const tags = await Promise.all((await getCollection('tags')).sort(byId).map(async (t) => [t.id, t.data.label, t.data.blurb, (await getEntry(t.data.author))!.data.name]));
+const palette = (await getCollection('palette')).sort(byId);
+---
+<Base title="Data" description="JSON, YAML and TOML data collections with a reference between them.">
+  <h1>Data</h1>
+  <p class="lede">Three data collections. Authors are JSON files, one per entry. Tags live in one YAML file and point at their author with a reference. The palette is a TOML file, one table per color.</p>
+  <h2>Authors</h2>
+  <ul class="notes">
+    {authors.map((a) => <li><strong>{a.data.name}</strong> <code>{a.id}</code> · {a.data.role}<br />{a.data.bio}</li>)}
+  </ul>
+  <h2>Tags</h2>
+  <ul class="notes">
+    {tags.map((t) => <li><a href={`/tags/${t[0]}`}>#{t[1]}</a> by {t[3]}<br />{t[2]}</li>)}
+  </ul>
+  <h2>Palette</h2>
+  <ul class="swatches">
+    {palette.map((c) => <li><span class="sw" style={`--c:${c.data.hex}`}></span><strong>{c.data.name}</strong> <code>{c.data.hex}</code> <code>{c.id}</code><br />{c.data.use}</li>)}
+  </ul>
+</Base>

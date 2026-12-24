@@ -1,0 +1,28 @@
+---
+interface Props { start?: number; }
+const { start = 0 } = Astro.props;
+---
+<site-counter data-start={start}>
+  <button type="button" data-dec aria-label="Decrement">-</button>
+  <output>{start}</output>
+  <button type="button" data-inc aria-label="Increment">+</button>
+</site-counter>
+<script>
+  // Island, hydrate when visible: defer wiring until the element enters the viewport.
+  class SiteCounter extends HTMLElement {
+    connectedCallback() {
+      const wire = () => {
+        let n = Number(this.dataset.start ?? 0);
+        const out = this.querySelector('output')!;
+        const set = (v: number) => { n = v; out.textContent = String(n); };
+        this.querySelector('[data-inc]')!.addEventListener('click', () => set(n + 1));
+        this.querySelector('[data-dec]')!.addEventListener('click', () => set(n - 1));
+      };
+      const io = new IntersectionObserver((es) => {
+        if (es.some((e) => e.isIntersecting)) { io.disconnect(); wire(); }
+      });
+      io.observe(this);
+    }
+  }
+  customElements.define('site-counter', SiteCounter);
+</script>

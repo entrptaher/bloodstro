@@ -1,0 +1,157 @@
+{
+ "route": "/styles",
+ "slug": "styles",
+ "title": "Styles",
+ "check": "demo_styles",
+ "feature": "attribute-scoped styles, define:vars, a .html page",
+ "twin": true,
+ "server_only": false,
+ "bs_page": "src/pages/styles/index.bstro",
+ "astro_page": "src/pages/styles/index.astro",
+ "pairs": [
+  {
+   "name": "styles",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/styles/index.bstro",
+     "snap": "bs__src_pages_styles_index.bstro.txt",
+     "lines": 14,
+     "bytes": 806,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../../layouts/Base.bstro\"\nimport Swatch from \"../../components/Swatch.bstro\"\n---\n<Base title=\"Styles\" description=\"Scoped styles with the attribute strategy and define:vars per component instance.\">\n  <h1>Styles</h1>\n  <p class=\"lede\">Component styles are scoped with an attribute, the same strategy as Astro's default. Each swatch passes its color to its own stylesheet with <code>define:vars</code>, which writes the variable on the elements of that instance only.</p>\n  <div class=\"sw-grid\">\n    <Swatch color=\"#dc1f3a\" label=\"Arterial\" />\n    <Swatch color=\"#8f0f22\" label=\"Venous\" />\n    <Swatch color=\"#ea3b52\" label=\"Stamp\" />\n  </div>\n  <p>The <a href=\"/styles/plain\">plain page</a> is a <code>.html</code> file: no frontmatter, no expressions, served as written.</p>\n</Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/pages/styles/index.astro",
+     "snap": "astro__src_pages_styles_index.astro.txt",
+     "lines": 14,
+     "bytes": 808,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from '../../layouts/Base.astro';\nimport Swatch from '../../components/Swatch.astro';\n---\n<Base title=\"Styles\" description=\"Scoped styles with the attribute strategy and define:vars per component instance.\">\n  <h1>Styles</h1>\n  <p class=\"lede\">Component styles are scoped with an attribute, the same strategy as Astro's default. Each swatch passes its color to its own stylesheet with <code>define:vars</code>, which writes the variable on the elements of that instance only.</p>\n  <div class=\"sw-grid\">\n    <Swatch color=\"#dc1f3a\" label=\"Arterial\" />\n    <Swatch color=\"#8f0f22\" label=\"Venous\" />\n    <Swatch color=\"#ea3b52\" label=\"Stamp\" />\n  </div>\n  <p>The <a href=\"/styles/plain\">plain page</a> is a <code>.html</code> file: no frontmatter, no expressions, served as written.</p>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 14 lines, Astro 14 lines (0 for Bloodstro). 86% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript."
+  },
+  {
+   "name": "Swatch",
+   "kind": "component",
+   "bs": [
+    {
+     "path": "src/components/Swatch.bstro",
+     "snap": "bs__src_components_Swatch.bstro.txt",
+     "lines": 10,
+     "bytes": 466,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nstruct Props { color: str, label: str }\nlet { color, label } = props\n---\n<figure class=\"swatch\"><span class=\"chip\"></span><figcaption>{label} <code>{color}</code></figcaption></figure>\n<style define:vars={{ c: color }}>\n.swatch { margin: 0; padding: .8rem; background: var(--panel); border-left: 3px solid var(--c) }\n.chip { display: block; height: 4rem; margin-bottom: .6rem; background: var(--c) }\nfigcaption { color: var(--ink2); font-size: .85rem }\n</style>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/components/Swatch.astro",
+     "snap": "astro__src_components_Swatch.astro.txt",
+     "lines": 10,
+     "bytes": 485,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\ninterface Props { color: string; label: string; }\nconst { color, label } = Astro.props;\n---\n<figure class=\"swatch\"><span class=\"chip\"></span><figcaption>{label} <code>{color}</code></figcaption></figure>\n<style define:vars={{ c: color }}>\n.swatch { margin: 0; padding: .8rem; background: var(--panel); border-left: 3px solid var(--c) }\n.chip { display: block; height: 4rem; margin-bottom: .6rem; background: var(--c) }\nfigcaption { color: var(--ink2); font-size: .85rem }\n</style>\n"
+    }
+   ],
+   "note": "Bloodstro 10 lines, Astro 10 lines (0 for Bloodstro). 80% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript. Scoped style: Bloodstro 3 lines, Astro 3 lines."
+  }
+ ],
+ "uses_shared": [
+  "src/components/Footer.bstro",
+  "src/components/Header.bstro",
+  "src/islands/ThemeToggle.bstro",
+  "src/islands/ThemeToggle.island.blood",
+  "src/layouts/Base.bstro",
+  "src/lib/posts.blood",
+  "src/styles/global.css"
+ ],
+ "weight": {
+  "bs": {
+   "present": true,
+   "html": {
+    "raw": 9410,
+    "gzip": 3044,
+    "br": 2477
+   },
+   "css": {
+    "raw": 42041,
+    "gzip": 9849,
+    "br": 8768
+   },
+   "js": {
+    "raw": 8111,
+    "gzip": 3890,
+    "br": 3376
+   },
+   "wasm": {
+    "raw": 8825,
+    "gzip": 4585,
+    "br": 4210
+   },
+   "total": {
+    "raw": 68387,
+    "gzip": 21368,
+    "br": 18831
+   },
+   "requests": 5,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 398,
+    "gzip": 259,
+    "br": 193
+   }
+  },
+  "astro": {
+   "present": true,
+   "html": {
+    "raw": 9709,
+    "gzip": 3184,
+    "br": 2569
+   },
+   "css": {
+    "raw": 41590,
+    "gzip": 9994,
+    "br": 8890
+   },
+   "js": {
+    "raw": 17324,
+    "gzip": 5888,
+    "br": 5260
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 68623,
+    "gzip": 19066,
+    "br": 16719
+   },
+   "requests": 4,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 711,
+    "gzip": 391,
+    "br": 300
+   }
+  }
+ },
+ "project": false
+}

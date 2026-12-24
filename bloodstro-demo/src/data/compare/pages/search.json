@@ -1,0 +1,166 @@
+{
+ "route": "/search",
+ "slug": "search",
+ "title": "Search",
+ "check": "",
+ "feature": "",
+ "twin": true,
+ "server_only": false,
+ "bs_page": "src/pages/search.bstro",
+ "astro_page": "src/pages/search.astro",
+ "pairs": [
+  {
+   "name": "search",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/search.bstro",
+     "snap": "bs__src_pages_search.bstro.txt",
+     "lines": 9,
+     "bytes": 272,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nimport Search from \"../islands/Search.bstro\"\n---\n<Base title=\"Search\" description=\"Search all Field Notes posts.\">\n  <h1>Search</h1>\n  <p>Type to filter posts by title, description, or tag.</p>\n  <Search client:idle />\n</Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/pages/search.astro",
+     "snap": "astro__src_pages_search.astro.txt",
+     "lines": 9,
+     "bytes": 265,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from '../layouts/Base.astro';\nimport Search from '../components/Search.astro';\n---\n<Base title=\"Search\" description=\"Search all Field Notes posts.\">\n  <h1>Search</h1>\n  <p>Type to filter posts by title, description, or tag.</p>\n  <Search />\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 9 lines, Astro 9 lines (0 for Bloodstro). 67% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript."
+  },
+  {
+   "name": "Search",
+   "kind": "island",
+   "bs": [
+    {
+     "path": "src/islands/Search.bstro",
+     "snap": "bs__src_islands_Search.bstro.txt",
+     "lines": 5,
+     "bytes": 239,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "<div data-bs=\"form\" role=\"search\">\n  <label class=\"sr-only\" for=\"q\">Search posts</label>\n  <input id=\"q\" type=\"search\" data-bs=\"q\" placeholder=\"Search posts...\" autocomplete=\"off\" />\n  <ul data-bs=\"results\" aria-live=\"polite\"></ul>\n</div>\n"
+    },
+    {
+     "path": "src/islands/Search.island.blood",
+     "snap": "bs__src_islands_Search.island.blood.txt",
+     "lines": 112,
+     "bytes": 3521,
+     "lang": "blood",
+     "lang_shiki": "rust",
+     "text": "namespace search\n\nconst INPUT: u32 = 1\nconst LOADED: u32 = 2\nconst FAILED: u32 = 3\nconst TYPED_BEFORE: u32 = 4\nconst SLASH: u32 = 5\n\n/// Server markup this island adopts (see Search.bstro). Fetches `/api/posts.json` (array of\n/// `{slug, title, description, tags[]}`), filters on each keystroke and lists hits as links. It keeps\n/// the fetched document as bytes and scans it per query: no parsed copy of the posts.\npub struct Search {\n    body: Vec<u8>\n    query: Vec<u8>\n    q: bsclient.Node\n    results: bsclient.Node\n    base: u32\n}\n\npriv fn fold(c: u8) -> u8 {\n    if c >= 'A' && c <= 'Z' { c + 32 } else { c }\n}\n\n/// Does `hay` contain `needle`, ignoring ASCII case?\npriv fn has(hay: [u8], needle: [u8]) -> bool {\n    if needle.len() == 0 { return true }\n    if hay.len() < needle.len() { return false }\n    let i: u64 = 0\n    while i + needle.len() <= hay.len() {\n        let k: u64 = 0\n        while k < needle.len() && fold(hay[i + k]) == fold(needle[k]) { k += 1 }\n        if k == needle.len() { return true }\n        i += 1\n    }\n    false\n}\n\npriv fn matches(e: [u8], q: [u8]) -> bool {\n    if has(bsclient.raw_get(e, \"title\"), q) { return true }\n    if has(bsclient.raw_get(e, \"description\"), q) { return true }\n    has(bsclient.raw_get(e, \"tags\"), q)\n}\n\n/// Query without surrounding spaces.\npriv fn trimmed(q: [u8]) -> [u8] {\n    let a: u64 = 0\n    let b = q.len()\n    while a < b && q[a] == ' ' { a += 1 }\n    while b > a && q[b - 1] == ' ' { b -= 1 }\n    q[a..b]\n}\n\npriv fn refresh(mut isl: Search, mut ctx: bsclient.Ctx) {\n    ctx.set_text(isl.results, \"\")\n    ctx.reset(isl.base)\n    let q = trimmed(isl.query)\n    if isl.body.len() == 0 || q.len() == 0 { return }\n    let pos: u64 = 0\n    let shown: u32 = 0\n    while shown < 20 {\n        let e = bsclient.raw_elem(isl.body, mut pos)\n        if e.len() == 0 { break }\n        if !matches(e, q) { continue }\n        shown += 1\n        let li = ctx.create(\"li\")\n        let a = ctx.create(\"a\")\n        ctx.set_attr2(a, \"href\", \"/blog/\", bsclient.raw_inner(bsclient.raw_get(e, \"slug\")))\n        ctx.set_text_json(a, bsclient.raw_get(e, \"title\"))\n        ctx.append(li, a)\n        ctx.append(li, ctx.create_text(\" - \"))\n        let d = ctx.create_text(\"\")\n        ctx.set_text_json(d, bsclient.raw_get(e, \"description\"))\n        ctx.append(li, d)\n        ctx.append(isl.results, li)\n    }\n}\n\nimpl bsclient.Island for Search {\n    fn init(props: [u8]) -> Self {\n        Search { body: [], query: [], q: bsclient.Node.none(), results: bsclient.Node.none(), base: 0 }\n    }\n\n    fn view(mut isl: Self, mut ctx: bsclient.Ctx) {\n        let form = ctx.el(bsclient.root(), \"div\", \"form\")\n        isl.q = ctx.el(form, \"input\", \"q\")\n        isl.results = ctx.el(form, \"ul\", \"results\")\n        isl.base = ctx.mark()\n        ctx.on(isl.q, \"input\", INPUT)\n        ctx.on_key(\"/\", SLASH)\n        ctx.read_value(isl.q, TYPED_BEFORE)\n        ctx.fetch(\"/api/posts.json\", LOADED, FAILED)\n    }\n\n    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: [u8]) {\n        if token == SLASH {\n            ctx.focus(isl.q)\n            return\n        }\n        if token == INPUT || token == TYPED_BEFORE {\n            if token == TYPED_BEFORE && isl.query.len() > 0 { return }\n            isl.query = payload.to_vec()\n        } else if token == LOADED {\n            isl.body = payload.to_vec()\n        } else {\n            return\n        }\n        refresh(mut isl, mut ctx)\n    }\n\n    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: [u8]) {\n    }\n}\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/components/Search.astro",
+     "snap": "astro__src_components_Search.astro.txt",
+     "lines": 42,
+     "bytes": 1765,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\n---\n<site-search role=\"search\">\n  <label class=\"sr-only\" for=\"q\">Search posts</label>\n  <input id=\"q\" type=\"search\" placeholder=\"Search posts...\" autocomplete=\"off\" />\n  <ul aria-live=\"polite\"></ul>\n</site-search>\n<script>\n  // Island, hydrate when idle: fetch the index and attach handlers during idle time.\n  class SiteSearch extends HTMLElement {\n    connectedCallback() {\n      const start = async () => {\n        const input = this.querySelector('input')!;\n        document.addEventListener('keydown', (e) => {\n          const t = e.target as HTMLElement;\n          if (e.key === '/' && !(e.ctrlKey || e.metaKey || e.altKey || t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) {\n            e.preventDefault();\n            input.focus();\n          }\n        });\n        const posts: { slug: string; title: string; description: string; tags: string[] }[] =\n          await (await fetch('/api/posts.json')).json();\n        const list = this.querySelector('ul')!;\n        const render = () => {\n          const q = input.value.trim().toLowerCase();\n          const hits = q ? posts.filter((p) => (p.title + ' ' + p.description + ' ' + p.tags.join(' ')).toLowerCase().includes(q)) : [];\n          list.replaceChildren(...hits.map((p) => {\n            const li = document.createElement('li');\n            const a = document.createElement('a');\n            a.href = `/blog/${p.slug}`;\n            a.textContent = p.title;\n            li.append(a, ' - ' + p.description);\n            return li;\n          }));\n        };\n        input.addEventListener('input', render);\n      };\n      'requestIdleCallback' in window ? requestIdleCallback(start) : setTimeout(start, 200);\n    }\n  }\n  customElements.define('site-search', SiteSearch);\n</script>\n"
+    }
+   ],
+   "note": "Bloodstro 118 lines, Astro 42 lines (+76 for Bloodstro). 4% of the non-blank lines are the same after trimming. Browser script inside the file: Bloodstro 0 lines, Astro 33 lines. The island logic is Blood (112 lines in Search.island.blood) compiled to a wasm module; the twin ships 33 lines of browser script instead."
+  }
+ ],
+ "uses_shared": [
+  "src/components/Footer.bstro",
+  "src/components/Header.bstro",
+  "src/islands/ThemeToggle.bstro",
+  "src/islands/ThemeToggle.island.blood",
+  "src/layouts/Base.bstro",
+  "src/lib/posts.blood",
+  "src/styles/global.css"
+ ],
+ "weight": {
+  "bs": {
+   "present": true,
+   "html": {
+    "raw": 8479,
+    "gzip": 2851,
+    "br": 2309
+   },
+   "css": {
+    "raw": 41771,
+    "gzip": 9795,
+    "br": 8718
+   },
+   "js": {
+    "raw": 8111,
+    "gzip": 3890,
+    "br": 3376
+   },
+   "wasm": {
+    "raw": 22410,
+    "gzip": 11611,
+    "br": 10644
+   },
+   "total": {
+    "raw": 80771,
+    "gzip": 28147,
+    "br": 25047
+   },
+   "requests": 6,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 398,
+    "gzip": 259,
+    "br": 193
+   }
+  },
+  "astro": {
+   "present": true,
+   "html": {
+    "raw": 9410,
+    "gzip": 3320,
+    "br": 2679
+   },
+   "css": {
+    "raw": 41310,
+    "gzip": 9804,
+    "br": 8761
+   },
+   "js": {
+    "raw": 17324,
+    "gzip": 5888,
+    "br": 5260
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 68044,
+    "gzip": 19012,
+    "br": 16700
+   },
+   "requests": 3,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 1558,
+    "gzip": 794,
+    "br": 627
+   }
+  }
+ },
+ "project": false
+}

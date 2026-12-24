@@ -1,0 +1,184 @@
+{
+ "route": "/blog",
+ "slug": "blog",
+ "title": "Blog index",
+ "check": "",
+ "feature": "",
+ "twin": true,
+ "server_only": false,
+ "bs_page": "src/pages/blog/index.bstro",
+ "astro_page": "src/pages/blog/index.astro",
+ "pairs": [
+  {
+   "name": "blog",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/blog/index.bstro",
+     "snap": "bs__src_pages_blog_index.bstro.txt",
+     "lines": 12,
+     "bytes": 705,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../../layouts/Base.bstro\"\nimport PostCard from \"../../components/PostCard.bstro\"\nlet posts = site.lib.posts.all_posts()?\nlet pages = site.lib.posts.page_count(posts.len())\nlet shown = site.lib.posts.take(posts, site.lib.posts.PER_PAGE)\n---\n<Base title=\"Blog\" description=\"All Field Notes posts, newest first.\">\n  <h1>Blog</h1>\n  {shown.map { p => <PostCard id={p.id.clone()} title={p.data.title.clone()} description={p.data.description.clone()} pub_date={p.data.pubDate.clone()} tags={p.data.tags.clone()} minutes={site.lib.posts.reading_time(p.raw)} /> }}\n  <nav aria-label=\"Pagination\"><span>Page 1 of {pages}</span> <a rel=\"next\" href=\"/blog/page/2\">Next &rarr;</a></nav>\n</Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/pages/blog/index.astro",
+     "snap": "astro__src_pages_blog_index.astro.txt",
+     "lines": 12,
+     "bytes": 521,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from '../../layouts/Base.astro';\nimport PostCard from '../../components/PostCard.astro';\nimport { allPosts, PER_PAGE } from '../../lib/posts';\nconst posts = await allPosts();\nconst pages = Math.ceil(posts.length / PER_PAGE);\n---\n<Base title=\"Blog\" description=\"All Field Notes posts, newest first.\">\n  <h1>Blog</h1>\n  {posts.slice(0, PER_PAGE).map((p) => <PostCard post={p} />)}\n  <nav aria-label=\"Pagination\"><span>Page 1 of {pages}</span> <a rel=\"next\" href=\"/blog/page/2\">Next &rarr;</a></nav>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 12 lines, Astro 12 lines (0 for Bloodstro). 50% of the non-blank lines are the same after trimming. Frontmatter: 5 lines of Blood against 5 lines of TypeScript."
+  },
+  {
+   "name": "PostCard",
+   "kind": "component",
+   "bs": [
+    {
+     "path": "src/components/PostCard.bstro",
+     "snap": "bs__src_components_PostCard.bstro.txt",
+     "lines": 12,
+     "bytes": 537,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport TagList from \"./TagList.bstro\"\nstruct Props { id: str, title: str, description: str, pub_date: str, tags: Vec<str>, minutes: u64 }\nlet { id, title, description, pub_date, tags, minutes } = props\nlet date_text = site.lib.posts.fmt_date(pub_date)\n---\n<article class=\"card\">\n  <h3><a href={\"/blog/$id\"}>{title}</a></h3>\n  <p class=\"meta\" style={\"--m:$minutes\"}><time datetime={site.lib.posts.iso_datetime(pub_date)}>{date_text}</time> \u00b7 {minutes} min read</p>\n  <p>{description}</p>\n  <TagList tags={tags.clone()} />\n</article>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/components/PostCard.astro",
+     "snap": "astro__src_components_PostCard.astro.txt",
+     "lines": 12,
+     "bytes": 522,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport TagList from './TagList.astro';\nimport { fmtDate, readingTime, type Post } from '../lib/posts';\ninterface Props { post: Post; }\nconst { post } = Astro.props;\n---\n<article class=\"card\">\n  <h3><a href={`/blog/${post.id}`}>{post.data.title}</a></h3>\n  <p class=\"meta\" style={`--m:${readingTime(post.body)}`}><time datetime={post.data.pubDate.toISOString()}>{fmtDate(post.data.pubDate)}</time> \u00b7 {readingTime(post.body)} min read</p>\n  <p>{post.data.description}</p>\n  <TagList tags={post.data.tags} />\n</article>\n"
+    }
+   ],
+   "note": "Bloodstro 12 lines, Astro 12 lines (0 for Bloodstro). 33% of the non-blank lines are the same after trimming. Frontmatter: 4 lines of Blood against 4 lines of TypeScript."
+  },
+  {
+   "name": "TagList",
+   "kind": "component",
+   "bs": [
+    {
+     "path": "src/components/TagList.bstro",
+     "snap": "bs__src_components_TagList.bstro.txt",
+     "lines": 5,
+     "bytes": 142,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nstruct Props { tags: Vec<str> }\nlet { tags } = props\n---\n<ul class=\"tags\">{tags.map { t => <li><a href={\"/tags/$t\"}>#{t}</a></li> }}</ul>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/components/TagList.astro",
+     "snap": "astro__src_components_TagList.astro.txt",
+     "lines": 5,
+     "bytes": 156,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\ninterface Props { tags: string[]; }\nconst { tags } = Astro.props;\n---\n<ul class=\"tags\">{tags.map((t) => <li><a href={`/tags/${t}`}>#{t}</a></li>)}</ul>\n"
+    }
+   ],
+   "note": "Bloodstro 5 lines, Astro 5 lines (0 for Bloodstro). 40% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript."
+  }
+ ],
+ "uses_shared": [
+  "src/components/Footer.bstro",
+  "src/components/Header.bstro",
+  "src/islands/ThemeToggle.bstro",
+  "src/islands/ThemeToggle.island.blood",
+  "src/layouts/Base.bstro",
+  "src/lib/posts.blood",
+  "src/styles/global.css"
+ ],
+ "weight": {
+  "bs": {
+   "present": true,
+   "html": {
+    "raw": 10353,
+    "gzip": 3401,
+    "br": 2740
+   },
+   "css": {
+    "raw": 41771,
+    "gzip": 9795,
+    "br": 8718
+   },
+   "js": {
+    "raw": 8111,
+    "gzip": 3890,
+    "br": 3376
+   },
+   "wasm": {
+    "raw": 8825,
+    "gzip": 4585,
+    "br": 4210
+   },
+   "total": {
+    "raw": 69060,
+    "gzip": 21671,
+    "br": 19044
+   },
+   "requests": 5,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 398,
+    "gzip": 259,
+    "br": 193
+   }
+  },
+  "astro": {
+   "present": true,
+   "html": {
+    "raw": 10559,
+    "gzip": 3512,
+    "br": 2810
+   },
+   "css": {
+    "raw": 41310,
+    "gzip": 9804,
+    "br": 8761
+   },
+   "js": {
+    "raw": 17324,
+    "gzip": 5888,
+    "br": 5260
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 69193,
+    "gzip": 19204,
+    "br": 16831
+   },
+   "requests": 3,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 711,
+    "gzip": 391,
+    "br": 300
+   }
+  }
+ },
+ "project": false
+}

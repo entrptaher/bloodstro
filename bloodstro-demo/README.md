@@ -72,7 +72,8 @@ real twin in `~/.cache/bs-demo/` and compares what a visitor gets: HTML text, he
 On-demand pages live in `ondemand/pages/` (a static build refuses them, as Astro does without an adapter) and are copied into `src/pages`
 for server builds only (`scripts/build.sh server`, the conformance `SsrDemo`); the twin's `astro.config.mjs` injects the same routes when
 `ASTRO_OUTPUT=server`. The home page's "Parity with Astro" table is `src/data/parity.json`, written by `scripts/parity.py` from the check
-results and screenshot diffs (`scripts/parity/`).
+results and full-page screenshot diffs at 1280 and 390 px (`scripts/parity/shots-all.sh`, `fullshot.py`). A row is green only when
+its checks pass and, for pages with a twin, every diff is at most 0.5% of the pixels. The demo checks copy only git-tracked files.
 
 | Page | Feature | Check |
 |---|---|---|

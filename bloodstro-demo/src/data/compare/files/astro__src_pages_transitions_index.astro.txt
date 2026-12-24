@@ -1,0 +1,13 @@
+---
+import Base from '../../layouts/Base.astro';
+import { allPosts } from '../../lib/posts';
+const posts = (await allPosts()).slice(0, 4);
+---
+<Base title="View transitions" description="Shared-element transitions between a list and its detail pages.">
+  <h1>View transitions</h1>
+  <p class="lede">Click a title. The heading flies to the detail page, the body slides in, and the scratchpad below keeps its text because it is marked <code>transition:persist</code>.</p>
+  <ul class="vt-list">
+    {posts.map((p) => <li class="vt-card" transition:name={`card-${p.id}`}><h2 transition:name={`title-${p.id}`}><a href={`/transitions/${p.id}`}>{p.data.title}</a></h2><p>{p.data.description}</p></li>)}
+  </ul>
+  <label class="vt-pad">Scratchpad (persisted)<input type="text" name="pad" placeholder="type here, then open a post" transition:persist="scratchpad" /></label>
+</Base>

@@ -1,0 +1,40 @@
+---
+import Base from "../../layouts/Base.bstro"
+@derive(std.Json)
+pub struct T { code_files: u64, code_loc: u64, content_files: u64, content_loc: u64, asset_files: u64, files: u64 }
+@derive(std.Json)
+pub struct Row { depth: u64, name: str, kind: str, code_files: u64, code_loc: u64, content_files: u64, content_loc: u64, asset_files: u64, files: u64 }
+@derive(std.Json)
+pub struct Side { rows: Vec<Row>, total: T }
+@derive(std.Json)
+pub struct Tr { bs: Side, astro: Side }
+let zero = T { code_files: 0, code_loc: 0, content_files: 0, content_loc: 0, asset_files: 0, files: 0 }
+let tr = try { std.json.decode<Tr>(import_raw("../../data/compare/tree.json"))? } catch { _ => Tr { bs: Side { rows: [], total: zero.clone() }, astro: Side { rows: [], total: zero.clone() } } }
+let sides = [("Bloodstro", "bloodstro-demo/", tr.bs.clone()), ("Astro", "astro-compare/", tr.astro.clone())]
+fn info(r: Row) -> str {
+    if r.kind == "dir" {
+        if r.code_files > 0 { "${r.files} files, ${r.code_loc} loc" } else { "${r.files} files" }
+    } else if r.code_files > 0 { "${r.code_loc} loc" } else if r.content_files > 0 { "${r.content_loc} lines" } else { "asset" }
+}
+---
+<Base title="Compare: folder structure" description="The Bloodstro demo and the Astro twin as file trees, with file counts and lines of code, read from the file system at build time.">
+  <p class="cmp-crumb"><a href="/compare">Compare</a> / Folder structure</p>
+  <h1>Folder structure</h1>
+  <p class="lede">Both projects as they are on disk when the demo is built: config files, <code>src/</code> (pages, layouts, components, islands, content, data, styles) and <code>public/</code>. Code is .bstro, .blood, .astro, .ts, .js and .css; content is Markdown, data and text files; assets are fonts and images. Content and data folders are folded.</p>
+  <div class="cmp-wide cmp-cols">
+    {sides.map { s => <section class="cmp-col"><h2>{s.0}</h2><p class="cmp-tot">{s.2.total.files} files: {s.2.total.code_files} code files with {s.2.total.code_loc} lines, {s.2.total.content_files} content files with {s.2.total.content_loc} lines, {s.2.total.asset_files} assets.</p><ul class="cmp-tree"><li class="d0 dir"><span>{s.1}</span></li>{s.2.rows.map { r => <li class={"d${r.depth + 1} ${r.kind}"} style={"--d:${r.depth + 1}"}><span>{r.name}</span><small>{info(r.clone())}</small></li> }}</ul></section> }}
+  </div>
+</Base>
+<style>
+  .cmp-crumb{font-size:.8rem;color:var(--ink2);margin:0}
+  .cmp-wide{width:min(96vw,80rem);position:relative;left:50%;transform:translateX(-50%)}
+  .cmp-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2rem}
+  .cmp-col{min-width:0}
+  .cmp-tot{color:var(--ink2);font-size:.85rem}
+  .cmp-tree{list-style:none;margin:0;padding:0;font-size:.82rem;line-height:1.6}
+  .cmp-tree li{display:flex;justify-content:space-between;gap:1rem;padding-left:calc(var(--d,0) * 1.1rem);border-bottom:1px solid var(--track)}
+  .cmp-tree li.dir>span{color:var(--ink);font-weight:600}
+  .cmp-tree li.file>span{color:var(--ink2)}
+  .cmp-tree small{color:var(--ink2);white-space:nowrap;font-variant-numeric:tabular-nums}
+  @media (max-width:52rem){.cmp-cols{grid-template-columns:minmax(0,1fr)}}
+</style>

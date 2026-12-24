@@ -1,0 +1,131 @@
+{
+ "route": "/sitemap-index.xml",
+ "slug": "sitemap-index-xml",
+ "title": "Sitemap index",
+ "check": "demo_sitemap",
+ "feature": "sitemap-index.xml and sitemap-0.xml with i18n alternates",
+ "twin": true,
+ "server_only": false,
+ "bs_page": "src/pages/sitemap-index.xml.blood",
+ "astro_page": "",
+ "pairs": [
+  {
+   "name": "sitemap-index.xml",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/sitemap-index.xml.blood",
+     "snap": "bs__src_pages_sitemap-index.xml.blood.txt",
+     "lines": 11,
+     "bytes": 710,
+     "lang": "blood",
+     "lang_shiki": "rust",
+     "text": "namespace site.sitemap_index\n\n// written at build time also in server output (Astro's sitemap is a build artifact); the page list reads src/ (FRAMEWORK_BUGS #22)\npub const prerender: bool = true\n\n// sitemap-index.xml, the same file @astrojs/sitemap writes (site.lib.posts.sitemap_parts)\npub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random } {\n    let parts = try { site.lib.posts.sitemap_parts(ctx.site)? } catch { _ => return http.Response.text(500, \"sitemap error\") }\n    if parts.len() <= 0 { return http.Response.text(500, \"sitemap error\") }\n    http.Response.text(200, parts[0].1.clone()).with_content_type(\"application/xml\")\n}\n"
+    }
+   ],
+   "astro": [],
+   "note": "Astro has no page file for this: the @astrojs/sitemap integration in astro.config.mjs generates sitemap-index.xml and sitemap-0.xml. Bloodstro writes both from two endpoint files and one library call."
+  },
+  {
+   "name": "sitemap-0.xml",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/sitemap-0.xml.blood",
+     "snap": "bs__src_pages_sitemap-0.xml.blood.txt",
+     "lines": 11,
+     "bytes": 702,
+     "lang": "blood",
+     "lang_shiki": "rust",
+     "text": "namespace site.sitemap_0\n\n// written at build time also in server output (Astro's sitemap is a build artifact); the page list reads src/ (FRAMEWORK_BUGS #22)\npub const prerender: bool = true\n\n// sitemap-0.xml, the same file @astrojs/sitemap writes (site.lib.posts.sitemap_parts)\npub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random } {\n    let parts = try { site.lib.posts.sitemap_parts(ctx.site)? } catch { _ => return http.Response.text(500, \"sitemap error\") }\n    if parts.len() <= 1 { return http.Response.text(500, \"sitemap error\") }\n    http.Response.text(200, parts[1].1.clone()).with_content_type(\"application/xml\")\n}\n"
+    }
+   ],
+   "astro": [],
+   "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+  }
+ ],
+ "uses_shared": [
+  "src/lib/posts.blood"
+ ],
+ "weight": {
+  "bs": {
+   "present": false,
+   "html": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "requests": 0,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "inline_js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   }
+  },
+  "astro": {
+   "present": false,
+   "html": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "requests": 0,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "inline_js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   }
+  }
+ },
+ "project": false
+}

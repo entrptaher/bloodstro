@@ -1,0 +1,29 @@
+---
+import Base from '../../layouts/Base.astro';
+import { allPosts } from '../../lib/posts';
+export async function getStaticPaths({ paginate }: any) {
+  return paginate(await allPosts(), { pageSize: 4 });
+}
+const { page } = Astro.props;
+const first = page.start + 1;
+const last = page.end + 1;
+---
+<Base title={`Pagination, page ${page.currentPage}`} description="Astro-shaped paginate(): data, start, end, size, total and the five urls.">
+  <h1>Pagination</h1>
+  <p class="lede">The page object is Astro's <code>paginate()</code> result. This page shows items {first} to {last} of {page.total}.</p>
+  <ol class="pg-list" start={first}>
+    {page.data.map((p: any) => <li><a href={`/blog/${p.id}`}>{p.data.title}</a></li>)}
+  </ol>
+  <nav aria-label="Pagination">
+    {page.url.prev && <a rel="prev" href={page.url.prev}>&larr; Previous</a>}
+    <span>Page {page.currentPage} of {page.lastPage}</span>
+    {page.url.next && <a rel="next" href={page.url.next}>Next &rarr;</a>}
+  </nav>
+  <dl class="pg-facts">
+    <dt>size</dt><dd>{page.size}</dd>
+    <dt>total</dt><dd>{page.total}</dd>
+    <dt>url.current</dt><dd><code>{page.url.current}</code></dd>
+    <dt>url.first</dt><dd><code>{page.url.first ?? 'none'}</code></dd>
+    <dt>url.last</dt><dd><code>{page.url.last ?? 'none'}</code></dd>
+  </dl>
+</Base>

@@ -1,0 +1,69 @@
+---
+// reads src/data/compare/pages/*.json (written by scripts/compare/snapshot.py) while rendering: prerendered in every output
+export prerender = true
+import Base from "../../layouts/Base.bstro"
+@derive(std.Json)
+pub struct F { path: str, snap: str, lines: u64, bytes: u64, lang: str, lang_shiki: str, text: str }
+@derive(std.Json)
+pub struct Pr { name: str, kind: str, bs: Vec<F>, astro: Vec<F>, note: str }
+@derive(std.Json)
+pub struct S { raw: u64, gzip: u64, br: u64 }
+@derive(std.Json)
+pub struct W { present: bool, html: S, css: S, js: S, wasm: S, total: S, requests: u64, inline_css: S, inline_js: S }
+@derive(std.Json)
+pub struct Wp { bs: W, astro: W }
+@derive(std.Json)
+pub struct Pg { route: str, slug: str, title: str, check: str, feature: str, twin: bool, server_only: bool, bs_page: str, astro_page: str, pairs: Vec<Pr>, uses_shared: Vec<str>, weight: Wp, project: bool }
+fn entries() -> Vec<bloodstro.content.DataEntry<Pg>> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
+    bloodstro.content.data_collection<Pg>("src/data/compare/pages")?
+}
+fn kb(n: u64) -> str {
+    if n < 1000 { return "$n B" }
+    let t = (n * 10 + 500) / 1000
+    "${t / 10}.${t % 10} KB"
+}
+fn cells(label: str, a: S, b: S) -> str {
+    "<tr><th scope=\"row\">$label</th><td>${kb(a.raw)}</td><td>${kb(a.gzip)}</td><td>${kb(a.br)}</td><td>${kb(b.raw)}</td><td>${kb(b.gzip)}</td><td>${kb(b.br)}</td></tr>"
+}
+fn weight_rows(w: Wp) -> str {
+    let n = "<tr><th scope=\"row\">requests</th><td colspan=\"3\">${w.bs.requests}</td><td colspan=\"3\">${w.astro.requests}</td></tr>"
+    "${cells("HTML", w.bs.html.clone(), w.astro.html.clone())}${cells("CSS", w.bs.css.clone(), w.astro.css.clone())}${cells("JS", w.bs.js.clone(), w.astro.js.clone())}${cells("wasm", w.bs.wasm.clone(), w.astro.wasm.clone())}${cells("total", w.bs.total.clone(), w.astro.total.clone())}${cells("inline script (in HTML)", w.bs.inline_js.clone(), w.astro.inline_js.clone())}$n"
+}
+fn code(text: str, lang: str) -> str {
+    bloodstro.extras.code.render(text, bloodstro.extras.code.Options { lang: lang.clone(), theme: "css-variables" })
+}
+pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
+    let out: Vec<bloodstro.rt.StaticPath> = []
+    for e in entries()? { out.push(bloodstro.rt.StaticPath.of("slug", e.id.clone())) }
+    out
+}
+let slug = ctx.param("slug")
+let found = bloodstro.content.find_entry(entries()?, slug)
+if found is .None { ctx.set_status(404) }
+let page: Pg = match found { .Some(e) => e.data, .None => Pg { route: "", slug: "", title: "Not found", check: "", feature: "", twin: false, server_only: false, bs_page: "", astro_page: "", pairs: [], uses_shared: [], weight: Wp { bs: W { present: false, html: S { raw: 0, gzip: 0, br: 0 }, css: S { raw: 0, gzip: 0, br: 0 }, js: S { raw: 0, gzip: 0, br: 0 }, wasm: S { raw: 0, gzip: 0, br: 0 }, total: S { raw: 0, gzip: 0, br: 0 }, requests: 0, inline_css: S { raw: 0, gzip: 0, br: 0 }, inline_js: S { raw: 0, gzip: 0, br: 0 } }, astro: W { present: false, html: S { raw: 0, gzip: 0, br: 0 }, css: S { raw: 0, gzip: 0, br: 0 }, js: S { raw: 0, gzip: 0, br: 0 }, wasm: S { raw: 0, gzip: 0, br: 0 }, total: S { raw: 0, gzip: 0, br: 0 }, requests: 0, inline_css: S { raw: 0, gzip: 0, br: 0 }, inline_js: S { raw: 0, gzip: 0, br: 0 } } }, project: false } }
+let is_project = page.project
+let has_w = page.weight.bs.present && page.weight.astro.present
+---
+<Base title={"Compare: ${page.title}"} description="The source of one showcase page in Bloodstro and in Astro, side by side, with line counts and shipped weight.">
+  <p class="cmp-crumb"><a href="/compare">Compare</a> / {page.title}</p>
+  <h1>{page.title}</h1>
+  {!is_project && <p class="lede">Route <code>{page.route}</code>{!page.feature.is_empty() && <span>. {page.feature}</span>}. {page.pairs.len()} file pairs below. Files every page shares (the layout, header, footer, libraries, config, styles) are on <a href="/compare/project">Project files</a>.</p>}
+  {is_project && <p class="lede">The files every page shares, side by side: config, content schema, middleware, actions, layout, header and footer, libraries and global styles.</p>}
+  {has_w && <div class="cmp-wide"><h2>Shipped weight</h2><table class="cmp-w"><thead><tr><th></th><th colspan="3">Bloodstro</th><th colspan="3">Astro</th></tr><tr><th></th><th>raw</th><th>gzip</th><th>brotli</th><th>raw</th><th>gzip</th><th>brotli</th></tr></thead><tbody><Fragment set:html={weight_rows(page.weight.clone())} /></tbody></table><p class="cmp-note">Built output, as delivered. <a href="/compare/weight">All pages and the method</a>.</p></div>}
+  {!is_project && !has_w && <p class="cmp-note">No static weight for this page: it is rendered by a server build or has no twin. <a href="/compare/weight">Weights of the other pages</a>.</p>}
+  {page.pairs.map { pr => <section class="cmp-pair cmp-wide"><h2>{pr.name} <small>{pr.kind}</small></h2><p class="cmp-note">{pr.note}</p><div class="cmp-cols"><div class="cmp-col"><h3>Bloodstro</h3>{pr.bs.map { f => <figure class="cmp-file"><figcaption><code>{f.path}</code> <span>{f.lines} lines, {kb(f.bytes)}</span></figcaption><Fragment set:html={code(f.text.clone(), f.lang.clone())} /></figure> }}{pr.bs.is_empty() && <p class="cmp-none">No file.</p>}</div><div class="cmp-col"><h3>Astro</h3>{pr.astro.map { f => <figure class="cmp-file"><figcaption><code>{f.path}</code> <span>{f.lines} lines, {kb(f.bytes)}</span></figcaption><Fragment set:html={code(f.text.clone(), f.lang.clone())} /></figure> }}{pr.astro.is_empty() && <p class="cmp-none">No file.</p>}</div></div></section> }}
+</Base>
+<style>
+  .cmp-crumb{font-size:.8rem;color:var(--ink2);margin:0}
+  .cmp-wide{width:min(96vw,92rem);position:relative;left:50%;transform:translateX(-50%)}
+  .cmp-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem}
+  .cmp-col{min-width:0}
+  .cmp-file{margin:0 0 1rem}
+  .cmp-file figcaption{font-size:.78rem;color:var(--ink2);display:flex;flex-wrap:wrap;gap:.2rem 1rem;justify-content:space-between}
+  .cmp-pair h2 small{font-size:.7rem;color:var(--ink2);letter-spacing:.12em;margin-left:.6rem}
+  .cmp-note{color:var(--ink2);font-size:.85rem}
+  .cmp-none{color:var(--ink2);font-style:italic}
+  .cmp-w{width:100%}
+  .cmp-w td{font-variant-numeric:tabular-nums;white-space:nowrap}
+  @media (max-width:52rem){.cmp-cols{grid-template-columns:minmax(0,1fr)}}
+</style>

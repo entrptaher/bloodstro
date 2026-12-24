@@ -1,0 +1,83 @@
+---
+import Base from "./Base.bstro"
+struct Props { title: str, description: str, current: str, sidebar: Vec<(str, Vec<(str, str)>)>, toc: Vec<bloodstro.content.Heading>, prev: (str, str), next: (str, str) }
+let { title, description, current, sidebar, toc, prev, next } = props
+---
+<Base title={"$title | Docs"} description={description}>
+  <div class="docs">
+    <nav class="docs-side" aria-label="Docs">
+      <div class="docs-search" role="search">
+        <label for="docs-q" class="sr-only">Search the docs</label>
+        <input id="docs-q" type="search" placeholder="Search the docs" autocomplete="off" />
+        <ul id="docs-hits" class="docs-hits" hidden></ul>
+      </div>
+      {sidebar.map { g => <details open><summary>{g.0}</summary><ul>{g.1.map { l => <li><a href={l.0} aria-current={site.lib.posts.current(current, l.0)}>{l.1}</a></li> }}</ul></details> }}
+    </nav>
+    <article class="docs-main">
+      <h1 id="_top">{title}</h1>
+      <slot />
+      <nav class="docs-pager" aria-label="Pages">
+        {!prev.0.is_empty() && <a rel="prev" href={prev.0}><span>Previous</span>{prev.1}</a>}
+        {!next.0.is_empty() && <a rel="next" href={next.0}><span>Next</span>{next.1}</a>}
+      </nav>
+    </article>
+    <aside class="docs-toc" aria-label="On this page">
+      <h2>On this page</h2>
+      <ul><li><a href="#_top">Overview</a></li>{toc.map { h => <li class={"d${h.depth}"}><a href={"#${h.slug}"}>{h.text}</a></li> }}</ul>
+    </aside>
+  </div>
+</Base>
+<script>
+  // run on the first load and after every client-router navigation (bs:page-load), binding each element once
+  function initDocs() {
+    // tabs: click or arrow keys select a tab, like Starlight's <Tabs>
+    for (const box of document.querySelectorAll("[data-bs-tabs]:not([data-bound])")) {
+      box.dataset.bound = ""
+      const tabs = [...box.querySelectorAll('[role="tab"]')]
+      const pick = (t) => {
+        for (const o of tabs) {
+          const on = o === t
+          o.setAttribute("aria-selected", String(on))
+          o.tabIndex = on ? 0 : -1
+          document.getElementById(o.getAttribute("aria-controls")).hidden = !on
+        }
+      }
+      tabs.forEach((t, i) => {
+        t.addEventListener("click", () => pick(t))
+        t.addEventListener("keydown", (e) => {
+          const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0
+          if (d) { const n = tabs[(i + d + tabs.length) % tabs.length]; pick(n); n.focus() }
+        })
+      })
+    }
+    // search over the build-time index /docs/search.json: page titles and h2/h3 headings
+    const q = document.getElementById("docs-q")
+    const hits = document.getElementById("docs-hits")
+    if (!q || q.dataset.bound !== undefined) return
+    q.dataset.bound = ""
+    q.addEventListener("input", async () => {
+      window.__docsIndex = window.__docsIndex || (await (await fetch("/docs/search.json")).json())
+      const s = q.value.trim().toLowerCase()
+      hits.replaceChildren()
+      if (!s) { hits.hidden = true; return }
+      const found = []
+      for (const p of window.__docsIndex) {
+        if (p.title.toLowerCase().includes(s)) found.push([p.url, p.title, ""])
+        for (const h of p.headings) if (h.text.toLowerCase().includes(s)) found.push([p.url + "#" + h.id, h.text, p.title])
+      }
+      for (const [href, text, page] of found.slice(0, 8)) {
+        const li = document.createElement("li")
+        const a = document.createElement("a")
+        a.href = href
+        a.textContent = text
+        if (page) { const small = document.createElement("small"); small.textContent = page; a.append(" ", small) }
+        li.append(a)
+        hits.append(li)
+      }
+      if (!found.length) { const li = document.createElement("li"); li.textContent = "No results"; hits.append(li) }
+      hits.hidden = false
+    })
+  }
+  initDocs()
+  document.addEventListener("bs:page-load", initDocs)
+</script>

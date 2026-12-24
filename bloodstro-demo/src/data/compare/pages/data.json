@@ -1,0 +1,130 @@
+{
+ "route": "/data",
+ "slug": "data",
+ "title": "Data collections",
+ "check": "demo_data",
+ "feature": "JSON, YAML with reference(), TOML",
+ "twin": true,
+ "server_only": false,
+ "bs_page": "src/pages/data.bstro",
+ "astro_page": "src/pages/data.astro",
+ "pairs": [
+  {
+   "name": "data",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/data.bstro",
+     "snap": "bs__src_pages_data.bstro.txt",
+     "lines": 40,
+     "bytes": 2247,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\n// reads project files (data, images, fonts) while rendering: built once even in server output, so the server needs\n// no source tree (FRAMEWORK_BUGS #22)\nexport prerender = true\nimport Base from \"../layouts/Base.bstro\"\n@derive(std.Json)\npub struct Author { name: str, role: str, bio: str }\n@derive(std.Json)\npub struct Tag { label: str, author: bloodstro.content.Ref, blurb: str }\n@derive(std.Json)\npub struct Color { name: str, hex: str, use: str }\nlet authors: Vec<bloodstro.content.DataEntry<Author>> = bloodstro.content.data_collection<Author>(\"src/data/authors\")?\nlet tag_entries: Vec<bloodstro.content.DataEntry<Tag>> = bloodstro.content.file_collection<Tag>(\"src/data/tags.yaml\")?\nlet author_raw = bloodstro.content.glob_raw(\"src/data/authors\")?\nlet tags: Vec<(str, str, str, str)> = []\nfor t in tag_entries {\n    let who: bloodstro.content.DataEntry<Author> = bloodstro.content.resolve_reference<Author>(author_raw.clone(), t.data.author.clone(), t.path.clone(), \"author\")?\n    tags.push((t.id.clone(), t.data.label.clone(), t.data.blurb.clone(), who.data.name.clone()))\n}\ntags.sort_by { a, b => a.0.cmp(b.0) }\nlet palette: Vec<bloodstro.content.DataEntry<Color>> = bloodstro.content.file_collection<Color>(\"src/data/palette.toml\")?\n// collection order is not specified (Astro docs); show entries by id, like the twin\npalette.sort_by { a, b => a.id.cmp(b.id) }\n---\n<Base title=\"Data\" description=\"JSON, YAML and TOML data collections with a reference between them.\">\n  <h1>Data</h1>\n  <p class=\"lede\">Three data collections. Authors are JSON files, one per entry. Tags live in one YAML file and point at their author with a reference. The palette is a TOML file, one table per color.</p>\n  <h2>Authors</h2>\n  <ul class=\"notes\">\n    {authors.map { a => <li><strong>{a.data.name}</strong> <code>{a.id}</code> \u00b7 {a.data.role}<br />{a.data.bio}</li> }}\n  </ul>\n  <h2>Tags</h2>\n  <ul class=\"notes\">\n    {tags.map { t => <li><a href={\"/tags/${t.0}\"}>#{t.1}</a> by {t.3}<br />{t.2}</li> }}\n  </ul>\n  <h2>Palette</h2>\n  <ul class=\"swatches\">\n    {palette.map { c => <li><span class=\"sw\" style={\"--c:${c.data.hex}\"}></span><strong>{c.data.name}</strong> <code>{c.data.hex}</code> <code>{c.id}</code><br />{c.data.use}</li> }}\n  </ul>\n</Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/pages/data.astro",
+     "snap": "astro__src_pages_data.astro.txt",
+     "lines": 24,
+     "bytes": 1367,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport { getCollection, getEntry } from 'astro:content';\nimport Base from '../layouts/Base.astro';\nconst byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);\nconst authors = (await getCollection('authors')).sort(byId);\nconst tags = await Promise.all((await getCollection('tags')).sort(byId).map(async (t) => [t.id, t.data.label, t.data.blurb, (await getEntry(t.data.author))!.data.name]));\nconst palette = (await getCollection('palette')).sort(byId);\n---\n<Base title=\"Data\" description=\"JSON, YAML and TOML data collections with a reference between them.\">\n  <h1>Data</h1>\n  <p class=\"lede\">Three data collections. Authors are JSON files, one per entry. Tags live in one YAML file and point at their author with a reference. The palette is a TOML file, one table per color.</p>\n  <h2>Authors</h2>\n  <ul class=\"notes\">\n    {authors.map((a) => <li><strong>{a.data.name}</strong> <code>{a.id}</code> \u00b7 {a.data.role}<br />{a.data.bio}</li>)}\n  </ul>\n  <h2>Tags</h2>\n  <ul class=\"notes\">\n    {tags.map((t) => <li><a href={`/tags/${t[0]}`}>#{t[1]}</a> by {t[3]}<br />{t[2]}</li>)}\n  </ul>\n  <h2>Palette</h2>\n  <ul class=\"swatches\">\n    {palette.map((c) => <li><span class=\"sw\" style={`--c:${c.data.hex}`}></span><strong>{c.data.name}</strong> <code>{c.data.hex}</code> <code>{c.id}</code><br />{c.data.use}</li>)}\n  </ul>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 40 lines, Astro 24 lines (+16 for Bloodstro). 38% of the non-blank lines are the same after trimming. Frontmatter: 22 lines of Blood against 6 lines of TypeScript."
+  }
+ ],
+ "uses_shared": [
+  "src/components/Footer.bstro",
+  "src/components/Header.bstro",
+  "src/islands/ThemeToggle.bstro",
+  "src/islands/ThemeToggle.island.blood",
+  "src/layouts/Base.bstro",
+  "src/lib/posts.blood",
+  "src/styles/global.css"
+ ],
+ "weight": {
+  "bs": {
+   "present": true,
+   "html": {
+    "raw": 9557,
+    "gzip": 3247,
+    "br": 2646
+   },
+   "css": {
+    "raw": 41771,
+    "gzip": 9795,
+    "br": 8718
+   },
+   "js": {
+    "raw": 8111,
+    "gzip": 3890,
+    "br": 3376
+   },
+   "wasm": {
+    "raw": 8825,
+    "gzip": 4585,
+    "br": 4210
+   },
+   "total": {
+    "raw": 68264,
+    "gzip": 21517,
+    "br": 18950
+   },
+   "requests": 5,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 398,
+    "gzip": 259,
+    "br": 193
+   }
+  },
+  "astro": {
+   "present": true,
+   "html": {
+    "raw": 9763,
+    "gzip": 3356,
+    "br": 2713
+   },
+   "css": {
+    "raw": 41310,
+    "gzip": 9804,
+    "br": 8761
+   },
+   "js": {
+    "raw": 17324,
+    "gzip": 5888,
+    "br": 5260
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 68397,
+    "gzip": 19048,
+    "br": 16734
+   },
+   "requests": 3,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 711,
+    "gzip": 391,
+    "br": 300
+   }
+  }
+ },
+ "project": false
+}

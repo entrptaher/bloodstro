@@ -1,0 +1,130 @@
+{
+ "route": "/paginate",
+ "slug": "paginate",
+ "title": "Pagination",
+ "check": "demo_paginate",
+ "feature": "Astro-shaped paginate()",
+ "twin": true,
+ "server_only": false,
+ "bs_page": "src/pages/paginate/[...page].bstro",
+ "astro_page": "src/pages/paginate/[...page].astro",
+ "pairs": [
+  {
+   "name": "paginate/[...page]",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/paginate/[...page].bstro",
+     "snap": "bs__src_pages_paginate_...page_.bstro.txt",
+     "lines": 31,
+     "bytes": 1661,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../../layouts/Base.bstro\"\nlet opts = bloodstro.rt.PaginateOptions { pattern: \"/paginate/[...page]\", size: 4 }\npub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {\n    bloodstro.rt.paginate_data_paths(site.lib.posts.all_posts()?.len(), bloodstro.rt.PaginateOptions { pattern: \"/paginate/[...page]\", size: 4 })\n}\nlet rows: Vec<(str, str)> = []\nfor p in site.lib.posts.all_posts()? { rows.push((p.id.clone(), p.data.title.clone())) }\nlet page = bloodstro.rt.paginate_data(rows, opts, bloodstro.rt.current_page_of(ctx))\nlet first = page.start + 1\nlet last = page.end + 1\n---\n<Base title={\"Pagination, page ${page.current_page}\"} description=\"Astro-shaped paginate(): data, start, end, size, total and the five urls.\">\n  <h1>Pagination</h1>\n  <p class=\"lede\">The page object is Astro's <code>paginate()</code> result. This page shows items {first} to {last} of {page.total}.</p>\n  <ol class=\"pg-list\" start={first}>\n    {page.data.map { r => <li><a href={\"/blog/${r.0}\"}>{r.1}</a></li> }}\n  </ol>\n  <nav aria-label=\"Pagination\">\n    {page.url.prev is .Some(u) && <a rel=\"prev\" href={u}>&larr; Previous</a>}\n    <span>Page {page.current_page} of {page.last_page}</span>\n    {page.url.next is .Some(u) && <a rel=\"next\" href={u}>Next &rarr;</a>}\n  </nav>\n  <dl class=\"pg-facts\">\n    <dt>size</dt><dd>{page.size}</dd>\n    <dt>total</dt><dd>{page.total}</dd>\n    <dt>url.current</dt><dd><code>{page.url.current}</code></dd>\n    <dt>url.first</dt><dd><code>{page.url.first ?? \"none\"}</code></dd>\n    <dt>url.last</dt><dd><code>{page.url.last ?? \"none\"}</code></dd>\n  </dl>\n</Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/pages/paginate/[...page].astro",
+     "snap": "astro__src_pages_paginate_...page_.astro.txt",
+     "lines": 29,
+     "bytes": 1308,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from '../../layouts/Base.astro';\nimport { allPosts } from '../../lib/posts';\nexport async function getStaticPaths({ paginate }: any) {\n  return paginate(await allPosts(), { pageSize: 4 });\n}\nconst { page } = Astro.props;\nconst first = page.start + 1;\nconst last = page.end + 1;\n---\n<Base title={`Pagination, page ${page.currentPage}`} description=\"Astro-shaped paginate(): data, start, end, size, total and the five urls.\">\n  <h1>Pagination</h1>\n  <p class=\"lede\">The page object is Astro's <code>paginate()</code> result. This page shows items {first} to {last} of {page.total}.</p>\n  <ol class=\"pg-list\" start={first}>\n    {page.data.map((p: any) => <li><a href={`/blog/${p.id}`}>{p.data.title}</a></li>)}\n  </ol>\n  <nav aria-label=\"Pagination\">\n    {page.url.prev && <a rel=\"prev\" href={page.url.prev}>&larr; Previous</a>}\n    <span>Page {page.currentPage} of {page.lastPage}</span>\n    {page.url.next && <a rel=\"next\" href={page.url.next}>Next &rarr;</a>}\n  </nav>\n  <dl class=\"pg-facts\">\n    <dt>size</dt><dd>{page.size}</dd>\n    <dt>total</dt><dd>{page.total}</dd>\n    <dt>url.current</dt><dd><code>{page.url.current}</code></dd>\n    <dt>url.first</dt><dd><code>{page.url.first ?? 'none'}</code></dd>\n    <dt>url.last</dt><dd><code>{page.url.last ?? 'none'}</code></dd>\n  </dl>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 31 lines, Astro 29 lines (+2 for Bloodstro). 48% of the non-blank lines are the same after trimming. Frontmatter: 10 lines of Blood against 8 lines of TypeScript."
+  }
+ ],
+ "uses_shared": [
+  "src/components/Footer.bstro",
+  "src/components/Header.bstro",
+  "src/islands/ThemeToggle.bstro",
+  "src/islands/ThemeToggle.island.blood",
+  "src/layouts/Base.bstro",
+  "src/lib/posts.blood",
+  "src/styles/global.css"
+ ],
+ "weight": {
+  "bs": {
+   "present": true,
+   "html": {
+    "raw": 8990,
+    "gzip": 3056,
+    "br": 2507
+   },
+   "css": {
+    "raw": 41771,
+    "gzip": 9795,
+    "br": 8718
+   },
+   "js": {
+    "raw": 8111,
+    "gzip": 3890,
+    "br": 3376
+   },
+   "wasm": {
+    "raw": 8825,
+    "gzip": 4585,
+    "br": 4210
+   },
+   "total": {
+    "raw": 67697,
+    "gzip": 21326,
+    "br": 18811
+   },
+   "requests": 5,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 398,
+    "gzip": 259,
+    "br": 193
+   }
+  },
+  "astro": {
+   "present": true,
+   "html": {
+    "raw": 9196,
+    "gzip": 3164,
+    "br": 2577
+   },
+   "css": {
+    "raw": 41310,
+    "gzip": 9804,
+    "br": 8761
+   },
+   "js": {
+    "raw": 17324,
+    "gzip": 5888,
+    "br": 5260
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 67830,
+    "gzip": 18856,
+    "br": 16598
+   },
+   "requests": 3,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 711,
+    "gzip": 391,
+    "br": 300
+   }
+  }
+ },
+ "project": false
+}

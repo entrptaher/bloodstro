@@ -1,0 +1,11 @@
+namespace site.middleware
+
+pub fn before(mut ctx: bloodstro.rt.Ctx) -> Option<http.Response> {
+    .None
+}
+
+/// Adds `X-Powered-By: bloodstro` and an `X-Request-Id` to every response (server output).
+pub fn after(mut ctx: bloodstro.rt.Ctx, mut res: http.Response) {
+    ctx.add_header("X-Powered-By", "bloodstro")
+    ctx.add_header("X-Request-Id", "${ctx.request_id}")
+}

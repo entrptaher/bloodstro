@@ -1,0 +1,36 @@
+---
+import Base from "../layouts/Base.bstro"
+import md from "../data/hooks.md?raw"
+// remark-style source hook: runs on the Markdown text
+pub fn bleed(t: str) -> str { t.replace("BLEED", "bleed \u{1FA78}") }
+// rehype-style HTML hook: wraps tables whose first column is Group
+pub fn wrap_group_tables(h: str) -> str {
+    let parts = h.split("<table>")
+    let out = std.bytes.Bytes.new()
+    for i in 0..parts.len() {
+        if i == 0 { out.push_str(parts[0]); continue }
+        let head = parts[i].split("</th>")
+        let first_col = head[0].replace("\n", "").replace("<thead>", "").replace("<tr>", "").replace("<th>", "").trim().clone()
+        if first_col != "Group" {
+            out.push_str("<table>")
+            out.push_str(parts[i])
+            continue
+        }
+        let rest = parts[i].split("</table>")
+        out.push_str("<div class=\"bank-table\"><table>")
+        for j in 0..rest.len() {
+            out.push_str(rest[j])
+            if j + 1 < rest.len() { out.push_str(if j == 0 { "</table></div>" } else { "</table>" }) }
+        }
+    }
+    out.to_str() ?? h.clone()
+}
+// heading id hook: headings that start with the section sign get `wound-<slug>`
+pub fn wound_ids(text: str, depth: u64) -> str {
+    if text.starts_with("\u{a7} ") { "wound-${bloodstro.content.heading_slug(text.replace("\u{a7} ", ""))}" } else { bloodstro.content.heading_slug(text) }
+}
+let hooks = bloodstro.content.MarkdownHooks { source: [bleed], html: [wrap_group_tables], heading_id: .Some(wound_ids) }
+let sl = bloodstro.content.Slugger.new()
+let r = bloodstro.content.render_markdown_hooked(md, bloodstro.content.MarkdownOptions.default(), hooks, mut sl)
+---
+<Base title="Markdown hooks" description="Source, HTML and heading-id hooks over Markdown, the remark and rehype plugins of Astro."><h1>Markdown hooks</h1><div class="prose" set:html={r.html}></div></Base>

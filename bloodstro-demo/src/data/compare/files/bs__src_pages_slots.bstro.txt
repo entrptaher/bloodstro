@@ -1,0 +1,13 @@
+---
+import Base from "../layouts/Base.bstro"
+import Ledger from "../components/Ledger.bstro"
+let items: Vec<str> = ["Arterial", "Venous", "Capillary", "Clot"]
+---
+<Base title="Slots" description="A component that renders a function slot once per item, with arguments.">
+  <h1>Slots</h1>
+  <p class="lede">The ledger component calls its default slot once per item with <code>slots.render("default", [item, number])</code>. The slot is a function of those two values, written where the component is used. The note is a named slot rendered to a string.</p>
+  <Ledger items={items}>
+    {(name, n) => <span class="ledger-row"><b>#{n}</b> <em title={name}>{name}</em></span>}
+    <p slot="note">Rendered by <code>slots.render("note")</code>: a named slot as an HTML string.</p>
+  </Ledger>
+</Base>

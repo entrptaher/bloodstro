@@ -1,0 +1,9 @@
+---
+// PUBLIC_EDITION: typed public env field (astro.config.mjs env.schema); set it in the build environment
+import { PUBLIC_EDITION } from 'astro:env/client';
+const year = 2025;
+const edition = PUBLIC_EDITION;
+---
+<footer>
+  <p>&copy; {year} Field Notes, {edition}. <a href="/rss.xml">RSS</a> · <a href="/sitemap.xml">Sitemap</a></p>
+</footer>

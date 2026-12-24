@@ -1,0 +1,13 @@
+---
+interface Props { items: string[]; }
+const { items } = Astro.props;
+const rows: string[] = [];
+let n = 0;
+for (const it of items) {
+  n += 1;
+  rows.push(await Astro.slots.render('default', [it, String(n)]));
+}
+const note = await Astro.slots.render('note');
+---
+<ol class="ledger">{rows.map((r) => <li set:html={r}></li>)}</ol>
+<aside class="ledger-note" set:html={note}></aside>

@@ -1,0 +1,130 @@
+{
+ "route": "/404",
+ "slug": "404",
+ "title": "404 page",
+ "check": "",
+ "feature": "",
+ "twin": true,
+ "server_only": false,
+ "bs_page": "src/pages/404.bstro",
+ "astro_page": "src/pages/404.astro",
+ "pairs": [
+  {
+   "name": "404",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/404.bstro",
+     "snap": "bs__src_pages_404.bstro.txt",
+     "lines": 9,
+     "bytes": 1285,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nctx.set_status(404)\n---\n<Base title=\"Not found\" description=\"This page does not exist.\">\n  <div class=\"scene\" aria-hidden=\"true\"><div class=\"tape\"></div><svg viewBox=\"0 0 800 210\" focusable=\"false\"><g filter=\"url(#ink)\"><circle cx=\"400\" cy=\"70\" r=\"46\"/><circle cx=\"352\" cy=\"58\" r=\"26\"/><circle cx=\"452\" cy=\"52\" r=\"30\"/><circle cx=\"410\" cy=\"112\" r=\"28\"/><circle cx=\"330\" cy=\"92\" r=\"14\"/><circle cx=\"480\" cy=\"98\" r=\"16\"/><path d=\"M360 40l-60-16 56 30zM450 30l70-20-60 46zM400 118l-12 40 24-36zM300 70l-70 6 76 12zM500 78l80 14-84 4z\"/><circle cx=\"236\" cy=\"78\" r=\"7\"/><circle cx=\"588\" cy=\"96\" r=\"8\"/><circle cx=\"518\" cy=\"14\" r=\"6\"/><circle cx=\"296\" cy=\"22\" r=\"5\"/><circle cx=\"640\" cy=\"40\" r=\"4\"/><circle cx=\"170\" cy=\"60\" r=\"4\"/><circle cx=\"560\" cy=\"150\" r=\"5\"/><circle cx=\"260\" cy=\"140\" r=\"6\"/><rect class=\"run\" x=\"394\" y=\"90\" width=\"12\" height=\"96\" rx=\"6\"/><rect class=\"run\" x=\"346\" y=\"70\" width=\"8\" height=\"64\" rx=\"4\"/><rect class=\"run\" x=\"458\" y=\"70\" width=\"9\" height=\"116\" rx=\"4.5\"/><circle cx=\"400\" cy=\"196\" r=\"8\"/><circle cx=\"462\" cy=\"196\" r=\"6\"/></g></svg><div class=\"tape\"></div></div>\n  <h1>404: Page not found</h1>\n  <p>That address does not exist. Try the <a href=\"/blog\">blog index</a> or <a href=\"/search\">search</a>.</p>\n</Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/pages/404.astro",
+     "snap": "astro__src_pages_404.astro.txt",
+     "lines": 9,
+     "bytes": 1295,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from '../layouts/Base.astro';\nAstro.response.status = 404;\n---\n<Base title=\"Not found\" description=\"This page does not exist.\">\n  <div class=\"scene\" aria-hidden=\"true\"><div class=\"tape\"></div><svg viewBox=\"0 0 800 210\" focusable=\"false\"><g filter=\"url(#ink)\"><circle cx=\"400\" cy=\"70\" r=\"46\"/><circle cx=\"352\" cy=\"58\" r=\"26\"/><circle cx=\"452\" cy=\"52\" r=\"30\"/><circle cx=\"410\" cy=\"112\" r=\"28\"/><circle cx=\"330\" cy=\"92\" r=\"14\"/><circle cx=\"480\" cy=\"98\" r=\"16\"/><path d=\"M360 40l-60-16 56 30zM450 30l70-20-60 46zM400 118l-12 40 24-36zM300 70l-70 6 76 12zM500 78l80 14-84 4z\"/><circle cx=\"236\" cy=\"78\" r=\"7\"/><circle cx=\"588\" cy=\"96\" r=\"8\"/><circle cx=\"518\" cy=\"14\" r=\"6\"/><circle cx=\"296\" cy=\"22\" r=\"5\"/><circle cx=\"640\" cy=\"40\" r=\"4\"/><circle cx=\"170\" cy=\"60\" r=\"4\"/><circle cx=\"560\" cy=\"150\" r=\"5\"/><circle cx=\"260\" cy=\"140\" r=\"6\"/><rect class=\"run\" x=\"394\" y=\"90\" width=\"12\" height=\"96\" rx=\"6\"/><rect class=\"run\" x=\"346\" y=\"70\" width=\"8\" height=\"64\" rx=\"4\"/><rect class=\"run\" x=\"458\" y=\"70\" width=\"9\" height=\"116\" rx=\"4.5\"/><circle cx=\"400\" cy=\"196\" r=\"8\"/><circle cx=\"462\" cy=\"196\" r=\"6\"/></g></svg><div class=\"tape\"></div></div>\n  <h1>404: Page not found</h1>\n  <p>That address does not exist. Try the <a href=\"/blog\">blog index</a> or <a href=\"/search\">search</a>.</p>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 9 lines, Astro 9 lines (0 for Bloodstro). 78% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript."
+  }
+ ],
+ "uses_shared": [
+  "src/components/Footer.bstro",
+  "src/components/Header.bstro",
+  "src/islands/ThemeToggle.bstro",
+  "src/islands/ThemeToggle.island.blood",
+  "src/layouts/Base.bstro",
+  "src/lib/posts.blood",
+  "src/styles/global.css"
+ ],
+ "weight": {
+  "bs": {
+   "present": true,
+   "html": {
+    "raw": 9314,
+    "gzip": 3045,
+    "br": 2462
+   },
+   "css": {
+    "raw": 41771,
+    "gzip": 9795,
+    "br": 8718
+   },
+   "js": {
+    "raw": 8111,
+    "gzip": 3890,
+    "br": 3376
+   },
+   "wasm": {
+    "raw": 8825,
+    "gzip": 4585,
+    "br": 4210
+   },
+   "total": {
+    "raw": 68021,
+    "gzip": 21315,
+    "br": 18766
+   },
+   "requests": 5,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 398,
+    "gzip": 259,
+    "br": 193
+   }
+  },
+  "astro": {
+   "present": true,
+   "html": {
+    "raw": 9520,
+    "gzip": 3159,
+    "br": 2549
+   },
+   "css": {
+    "raw": 41310,
+    "gzip": 9804,
+    "br": 8761
+   },
+   "js": {
+    "raw": 17324,
+    "gzip": 5888,
+    "br": 5260
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 68154,
+    "gzip": 18851,
+    "br": 16570
+   },
+   "requests": 3,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 711,
+    "gzip": 391,
+    "br": 300
+   }
+  }
+ },
+ "project": false
+}

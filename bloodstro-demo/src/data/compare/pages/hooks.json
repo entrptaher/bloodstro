@@ -1,0 +1,130 @@
+{
+ "route": "/hooks",
+ "slug": "hooks",
+ "title": "Markdown hooks",
+ "check": "demo_hooks",
+ "feature": "source, HTML and heading-id hooks",
+ "twin": true,
+ "server_only": false,
+ "bs_page": "src/pages/hooks.bstro",
+ "astro_page": "src/pages/hooks.md",
+ "pairs": [
+  {
+   "name": "hooks",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/hooks.bstro",
+     "snap": "bs__src_pages_hooks.bstro.txt",
+     "lines": 36,
+     "bytes": 1876,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nimport md from \"../data/hooks.md?raw\"\n// remark-style source hook: runs on the Markdown text\npub fn bleed(t: str) -> str { t.replace(\"BLEED\", \"bleed \\u{1FA78}\") }\n// rehype-style HTML hook: wraps tables whose first column is Group\npub fn wrap_group_tables(h: str) -> str {\n    let parts = h.split(\"<table>\")\n    let out = std.bytes.Bytes.new()\n    for i in 0..parts.len() {\n        if i == 0 { out.push_str(parts[0]); continue }\n        let head = parts[i].split(\"</th>\")\n        let first_col = head[0].replace(\"\\n\", \"\").replace(\"<thead>\", \"\").replace(\"<tr>\", \"\").replace(\"<th>\", \"\").trim().clone()\n        if first_col != \"Group\" {\n            out.push_str(\"<table>\")\n            out.push_str(parts[i])\n            continue\n        }\n        let rest = parts[i].split(\"</table>\")\n        out.push_str(\"<div class=\\\"bank-table\\\"><table>\")\n        for j in 0..rest.len() {\n            out.push_str(rest[j])\n            if j + 1 < rest.len() { out.push_str(if j == 0 { \"</table></div>\" } else { \"</table>\" }) }\n        }\n    }\n    out.to_str() ?? h.clone()\n}\n// heading id hook: headings that start with the section sign get `wound-<slug>`\npub fn wound_ids(text: str, depth: u64) -> str {\n    if text.starts_with(\"\\u{a7} \") { \"wound-${bloodstro.content.heading_slug(text.replace(\"\\u{a7} \", \"\"))}\" } else { bloodstro.content.heading_slug(text) }\n}\nlet hooks = bloodstro.content.MarkdownHooks { source: [bleed], html: [wrap_group_tables], heading_id: .Some(wound_ids) }\nlet sl = bloodstro.content.Slugger.new()\nlet r = bloodstro.content.render_markdown_hooked(md, bloodstro.content.MarkdownOptions.default(), hooks, mut sl)\n---\n<Base title=\"Markdown hooks\" description=\"Source, HTML and heading-id hooks over Markdown, the remark and rehype plugins of Astro.\"><h1>Markdown hooks</h1><div class=\"prose\" set:html={r.html}></div></Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/pages/hooks.md",
+     "snap": "astro__src_pages_hooks.md.txt",
+     "lines": 24,
+     "bytes": 711,
+     "lang": "md",
+     "lang_shiki": "md",
+     "text": "---\nlayout: ../layouts/Md.astro\ntitle: \"Markdown hooks\"\ndescription: \"Source, HTML and heading-id hooks over Markdown, the remark and rehype plugins of Astro.\"\n---\n\nMarkdown on this page goes through three hooks. Each one acts only where its marker appears, so the rest of the site is untouched. The source hook turns the word BLEED into a drop of red ink before parsing.\n\n## \u00a7 Wounds\n\nA heading that starts with \u00a7 gets an id from the heading hook: `wound-` plus the slug, numbered when it repeats.\n\n| Group | Units |\n|---|---|\n| A+ | 3 |\n| O- | 27 |\n\nThe HTML hook wrapped the table above in a scroll box because its first column is Group.\n\n## \u00a7 Wounds\n\n## Plain heading\n\nThis heading keeps the default id.\n"
+    }
+   ],
+   "note": "Bloodstro 36 lines, Astro 24 lines (+12 for Bloodstro). 6% of the non-blank lines are the same after trimming. Frontmatter: 33 lines of Blood against 3 lines of TypeScript."
+  }
+ ],
+ "uses_shared": [
+  "src/components/Footer.bstro",
+  "src/components/Header.bstro",
+  "src/islands/ThemeToggle.bstro",
+  "src/islands/ThemeToggle.island.blood",
+  "src/layouts/Base.bstro",
+  "src/lib/posts.blood",
+  "src/styles/global.css"
+ ],
+ "weight": {
+  "bs": {
+   "present": true,
+   "html": {
+    "raw": 8989,
+    "gzip": 3120,
+    "br": 2534
+   },
+   "css": {
+    "raw": 41771,
+    "gzip": 9795,
+    "br": 8718
+   },
+   "js": {
+    "raw": 8111,
+    "gzip": 3890,
+    "br": 3376
+   },
+   "wasm": {
+    "raw": 8825,
+    "gzip": 4585,
+    "br": 4210
+   },
+   "total": {
+    "raw": 67696,
+    "gzip": 21390,
+    "br": 18838
+   },
+   "requests": 5,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 398,
+    "gzip": 259,
+    "br": 193
+   }
+  },
+  "astro": {
+   "present": true,
+   "html": {
+    "raw": 9220,
+    "gzip": 3236,
+    "br": 2606
+   },
+   "css": {
+    "raw": 41310,
+    "gzip": 9804,
+    "br": 8761
+   },
+   "js": {
+    "raw": 17324,
+    "gzip": 5888,
+    "br": 5260
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 67854,
+    "gzip": 18928,
+    "br": 16627
+   },
+   "requests": 3,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 711,
+    "gzip": 391,
+    "br": 300
+   }
+  }
+ },
+ "project": false
+}

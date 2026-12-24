@@ -1,0 +1,7 @@
+---
+// On-demand only: injected as /cache/now; cached by routeRules (maxAge 5, swr 30).
+export const prerender = false;
+const ms = Date.now();
+const render = crypto.randomUUID();
+---
+<p id="now" data-ms={String(ms)} data-render={render}>rendered</p>
