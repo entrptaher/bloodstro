@@ -14,7 +14,25 @@ pub struct Cfg {
     pub hsts_max_age: u64 = 0
     /// `build_format`: 0 directory (default), 1 file, 2 preserve.
     pub build_format: u8 = 0
+    /// Astro `srcDir`, `publicDir`, `outDir`, `cacheDir` (relative to the project root; `./` and a trailing `/` are dropped).
+    pub src_dir: str = "src"
+    pub public_dir: str = "public"
+    pub out_dir: str = "dist"
+    pub cache_dir: str = ".bloodstro"
+    /// Astro `build.assets`: the directory (under the output) that holds fingerprinted files. Default `_bs`.
+    pub build_assets: str = "_bs"
+    /// Astro `build.assetsPrefix`: a CDN origin or path put in front of the asset URLs, `""` for none.
+    pub assets_prefix: str = ""
+    /// Astro `build.serverEntry`: file name of the server binary in `dist/server`.
+    pub server_entry: str = "server"
+    /// Astro `build.inlineStylesheets`: `""` (use `inline_limit`), `"always"`, `"never"` or `"auto"` (4096 bytes, Astro's limit).
+    pub inline_stylesheets: str = ""
+    /// Problems found while reading the config (a bad directory name), one per line.
+    pub problems: Vec<str> = []
 }
+
+/// Astro's `assetsInlineLimit` default, which `inlineStylesheets: "auto"` uses.
+pub const AUTO_INLINE_LIMIT: u64 = 4096
 
 /// One `key: value` field of the config's `Config { .. }` literal; `val` is the source text of the value
 /// with comments removed.
@@ -278,7 +296,102 @@ pub fn parse_cfg(text: str) -> Cfg {
     let bf = cfg_value(f.clone(), k.clone(), "build_format")
     if is_variant(bf, "File") { c.build_format = 1 }
     if is_variant(bf, "Preserve") { c.build_format = 2 }
+    cfg_dir(f.clone(), k.clone(), "src_dir", mut c.src_dir, mut c.problems)
+    cfg_dir(f.clone(), k.clone(), "public_dir", mut c.public_dir, mut c.problems)
+    cfg_dir(f.clone(), k.clone(), "out_dir", mut c.out_dir, mut c.problems)
+    cfg_dir(f.clone(), k.clone(), "cache_dir", mut c.cache_dir, mut c.problems)
+    let ba = cfg_str_field(f.clone(), k.clone(), "build_assets")
+    if !ba.is_empty() {
+        let name = trim_slashes(ba.clone())
+        if name.is_empty() || name.contains("/") || name == "." || name == ".." {
+            c.problems.push("build_assets must be one directory name, got \"$ba\"")
+        } else { c.build_assets = name }
+    }
+    c.assets_prefix = cfg_str_field(f.clone(), k.clone(), "assets_prefix")
+    while c.assets_prefix.ends_with("/") { c.assets_prefix = sub(c.assets_prefix, 0, c.assets_prefix.len() - 1) }
+    let se = cfg_str_field(f.clone(), k.clone(), "server_entry")
+    if !se.is_empty() {
+        if se.contains("/") || se == "." || se == ".." { c.problems.push("server_entry must be a file name, got \"$se\"") } else { c.server_entry = se }
+    }
+    let is = cfg_str_field(f.clone(), k.clone(), "inline_stylesheets")
+    if is == "always" { c.inline_limit = 18446744073709551615 }
+    else if is == "never" { c.inline_limit = 0 }
+    else if is == "auto" { c.inline_limit = AUTO_INLINE_LIMIT }
+    else if !is.is_empty() { c.problems.push("inline_stylesheets must be \"always\", \"never\" or \"auto\", got \"$is\"") }
+    if !is.is_empty() { c.inline_stylesheets = is }
     c
+}
+
+/// The config of this run (the `--config` file, else `bloodstro.config.blood`), parsed; defaults when it is missing.
+pub fn load_cfg(root: str) -> Cfg needs { std.sys.Fs } {
+    let p = config_file(root)
+    let has = try { std.sys.Fs.exists(p.clone())? } catch { _ => false }
+    if !has { return Cfg {} }
+    let t = try { std.sys.Fs.read_text(p)? } catch { _ => "" }
+    if t.is_empty() { Cfg {} } else { parse_cfg(t) }
+}
+
+/// `cacheDir`: generated sources, binaries and fingerprinted assets (default `<root>/.bloodstro`).
+pub fn cache_root(root: str) -> str needs { std.sys.Fs } {
+    std.path.join(root, load_cfg(root).cache_dir)
+}
+
+/// `<cacheDir>/<rel>`.
+pub fn cache_path(root: str, rel: str) -> str needs { std.sys.Fs } {
+    std.path.join(cache_root(root), rel)
+}
+
+/// Where fingerprinted assets are written before they are copied into the output: `<cacheDir>/assets/<build.assets>`.
+pub fn asset_dir(root: str) -> str needs { std.sys.Fs } {
+    let c = load_cfg(root)
+    std.path.join(std.path.join(root, c.cache_dir), "assets/${c.build_assets}")
+}
+
+/// `outDir` (default `<root>/dist`).
+pub fn out_root(root: str) -> str needs { std.sys.Fs } {
+    std.path.join(root, load_cfg(root).out_dir)
+}
+
+/// `publicDir` (default `<root>/public`).
+pub fn public_root(root: str) -> str needs { std.sys.Fs } {
+    std.path.join(root, load_cfg(root).public_dir)
+}
+
+/// Real path of a project file named the way the compiler names it (`src/pages/x.bstro`, `public/a.txt`): a leading `src/`
+/// is the configured `srcDir` and `public/` the `publicDir`. Any other path is relative to the root.
+pub fn phys(root: str, rel: str) -> str needs { std.sys.Fs } {
+    if rel.starts_with("src/") { return std.path.join(std.path.join(root, load_cfg(root).src_dir), sub(rel, 4, rel.len())) }
+    if rel == "src" { return std.path.join(root, load_cfg(root).src_dir) }
+    if rel == "public" { return std.path.join(root, load_cfg(root).public_dir) }
+    if rel.starts_with("public/") { return std.path.join(std.path.join(root, load_cfg(root).public_dir), sub(rel, 7, rel.len())) }
+    std.path.join(root, rel)
+}
+
+/// A string-literal field's content, "" when unset or not a string.
+fn cfg_str_field(f: Vec<CfgField>, k: Vec<CfgField>, key: str) -> str {
+    cfg_string(cfg_value(f, k, key)) ?? ""
+}
+
+/// `./app/` becomes `app`; the root itself (`.` or empty) and anything that leaves the project (`..`, absolute) are rejected.
+pub fn clean_rel_dir(v: str) -> Option<str> {
+    let t = v.trim().clone()
+    while t.starts_with("./") { t = sub(t, 2, t.len()) }
+    t = trim_slashes(t)
+    if t.is_empty() || t == "." || t.starts_with("/") { return .None }
+    for seg in t.split("/") { if seg == ".." { return .None } }
+    .Some(t)
+}
+
+fn trim_slashes(v: str) -> str {
+    let t = v.clone()
+    while t.ends_with("/") { t = sub(t, 0, t.len() - 1) }
+    t
+}
+
+fn cfg_dir(f: Vec<CfgField>, k: Vec<CfgField>, key: str, mut slot: str, mut problems: Vec<str>) {
+    let raw = cfg_str_field(f, k, key)
+    if raw.is_empty() { return }
+    if clean_rel_dir(raw.clone()) is .Some(d) { slot = d } else { problems.push("$key must be a directory inside the project root, got \"$raw\"") }
 }
 
 test "one-line config values stop at the closing brace" {
@@ -317,6 +430,30 @@ test "the return type of the config function is not the literal" {
     let c = parse_cfg("namespace site.config\npub fn config() -> bloodstro.rt.Config {\n    bloodstro.rt.Config {\n        site: \"s\"\n        output: .Server\n        base: \"/b\"\n    }\n}\n")
     assert c.server
     assert c.base == "/b"
+}
+
+test "directory keys, build keys and inline_stylesheets" {
+    let c = parse_cfg("Config {\n  src_dir: \"./app/\"\n  public_dir: \"static\"\n  out_dir: \"build/out\"\n  cache_dir: \".cache/bs\"\n  build_assets: \"assets\"\n  assets_prefix: \"https://cdn.test/x/\"\n  server_entry: \"main\"\n  inline_stylesheets: \"always\"\n}")
+    assert c.src_dir == "app"
+    assert c.public_dir == "static"
+    assert c.out_dir == "build/out"
+    assert c.cache_dir == ".cache/bs"
+    assert c.build_assets == "assets"
+    assert c.assets_prefix == "https://cdn.test/x"
+    assert c.server_entry == "main"
+    assert c.inline_limit == 18446744073709551615
+    assert c.problems.len() == 0
+    let d = parse_cfg("Config { }")
+    assert d.src_dir == "src" && d.public_dir == "public" && d.out_dir == "dist" && d.cache_dir == ".bloodstro"
+    assert d.build_assets == "_bs" && d.assets_prefix == "" && d.server_entry == "server" && d.inline_limit == 0
+    assert parse_cfg("Config { inline_stylesheets: \"never\", inline_limit: 9 }").inline_limit == 0
+    assert parse_cfg("Config { inline_stylesheets: \"auto\" }").inline_limit == 4096
+}
+
+test "bad directory names are reported, not used" {
+    let c = parse_cfg("Config { src_dir: \"../x\", out_dir: \"/abs\", build_assets: \"a/b\", server_entry: \"d/e\", inline_stylesheets: \"sometimes\" }")
+    assert c.src_dir == "src" && c.out_dir == "dist" && c.build_assets == "_bs" && c.server_entry == "server"
+    assert c.problems.len() == 5
 }
 
 test "enum values with a path prefix" {
