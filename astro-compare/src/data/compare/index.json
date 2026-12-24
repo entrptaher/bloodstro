@@ -1,9 +1,9 @@
 {
  "astro_version": "7.5.3",
- "source_commit": "79737e6",
- "source_date": "2026-12-24T10:06:20Z",
- "weights_commit": "79737e6",
- "weights_date": "2026-12-24T10:06:20Z",
+ "source_commit": "c4eef7c",
+ "source_date": "2026-12-24T10:25:24Z",
+ "weights_commit": "c4eef7c",
+ "weights_date": "2026-12-24T10:25:24Z",
  "pages": [
   {
    "slug": "home",
@@ -18,9 +18,9 @@
    "astro_files": 5,
    "astro_lines": 112,
    "weighed": true,
-   "bs_br": 25049,
-   "astro_br": 20021,
-   "bs_script_br": 10863,
+   "bs_br": 25179,
+   "astro_br": 20043,
+   "bs_script_br": 10934,
    "astro_script_br": 5868
   },
   {
@@ -36,9 +36,9 @@
    "astro_files": 2,
    "astro_lines": 39,
    "weighed": true,
-   "bs_br": 19946,
-   "astro_br": 17356,
-   "bs_script_br": 8275,
+   "bs_br": 20080,
+   "astro_br": 17380,
+   "bs_script_br": 8346,
    "astro_script_br": 5699
   },
   {
@@ -54,9 +54,9 @@
    "astro_files": 3,
    "astro_lines": 29,
    "weighed": true,
-   "bs_br": 17679,
-   "astro_br": 17557,
-   "bs_script_br": 5696,
+   "bs_br": 17806,
+   "astro_br": 17582,
+   "bs_script_br": 5767,
    "astro_script_br": 5560
   },
   {
@@ -72,9 +72,9 @@
    "astro_files": 3,
    "astro_lines": 59,
    "weighed": true,
-   "bs_br": 21282,
-   "astro_br": 18135,
-   "bs_script_br": 8833,
+   "bs_br": 21402,
+   "astro_br": 18153,
+   "bs_script_br": 8904,
    "astro_script_br": 5752
   },
   {
@@ -90,9 +90,9 @@
    "astro_files": 2,
    "astro_lines": 51,
    "weighed": true,
-   "bs_br": 21475,
-   "astro_br": 17424,
-   "bs_script_br": 9924,
+   "bs_br": 21602,
+   "astro_br": 17451,
+   "bs_script_br": 9995,
    "astro_script_br": 5887
   },
   {
@@ -108,9 +108,9 @@
    "astro_files": 1,
    "astro_lines": 9,
    "weighed": true,
-   "bs_br": 17409,
-   "astro_br": 17294,
-   "bs_script_br": 5696,
+   "bs_br": 17535,
+   "astro_br": 17314,
+   "bs_script_br": 5767,
    "astro_script_br": 5560
   },
   {
@@ -126,9 +126,9 @@
    "astro_files": 2,
    "astro_lines": 30,
    "weighed": true,
-   "bs_br": 17996,
-   "astro_br": 18340,
-   "bs_script_br": 5696,
+   "bs_br": 18096,
+   "astro_br": 18362,
+   "bs_script_br": 5767,
    "astro_script_br": 5560
   },
   {
@@ -144,9 +144,9 @@
    "astro_files": 2,
    "astro_lines": 62,
    "weighed": true,
-   "bs_br": 20365,
-   "astro_br": 17847,
-   "bs_script_br": 8441,
+   "bs_br": 20491,
+   "astro_br": 17870,
+   "bs_script_br": 8512,
    "astro_script_br": 5952
   },
   {
@@ -162,9 +162,9 @@
    "astro_files": 6,
    "astro_lines": 64,
    "weighed": true,
-   "bs_br": 17356,
-   "astro_br": 17245,
-   "bs_script_br": 5696,
+   "bs_br": 17484,
+   "astro_br": 17269,
+   "bs_script_br": 5767,
    "astro_script_br": 5560
   },
   {
@@ -180,9 +180,9 @@
    "astro_files": 1,
    "astro_lines": 29,
    "weighed": true,
-   "bs_br": 17446,
-   "astro_br": 17338,
-   "bs_script_br": 5696,
+   "bs_br": 17574,
+   "astro_br": 17358,
+   "bs_script_br": 5767,
    "astro_script_br": 5560
   },
   {
@@ -198,9 +198,9 @@
    "astro_files": 2,
    "astro_lines": 26,
    "weighed": true,
-   "bs_br": 17369,
-   "astro_br": 17252,
-   "bs_script_br": 5696,
+   "bs_br": 17493,
+   "astro_br": 17276,
+   "bs_script_br": 5767,
    "astro_script_br": 5560
   },
   {
@@ -216,9 +216,9 @@
    "astro_files": 2,
    "astro_lines": 53,
    "weighed": true,
-   "bs_br": 18021,
-   "astro_br": 17621,
-   "bs_script_br": 6254,
+   "bs_br": 18147,
+   "astro_br": 17654,
+   "bs_script_br": 6325,
    "astro_script_br": 5842
   },
   {
@@ -234,9 +234,9 @@
    "astro_files": 1,
    "astro_lines": 24,
    "weighed": true,
-   "bs_br": 17633,
-   "astro_br": 17509,
-   "bs_script_br": 5696,
+   "bs_br": 17753,
+   "astro_br": 17536,
+   "bs_script_br": 5767,
    "astro_script_br": 5560
   },
   {
@@ -252,9 +252,9 @@
    "astro_files": 1,
    "astro_lines": 24,
    "weighed": true,
-   "bs_br": 17461,
-   "astro_br": 17358,
-   "bs_script_br": 5696,
+   "bs_br": 17588,
+   "astro_br": 17386,
+   "bs_script_br": 5767,
    "astro_script_br": 5560
   },
   {
@@ -270,9 +270,9 @@
    "astro_files": 1,
    "astro_lines": 11,
    "weighed": true,
-   "bs_br": 17461,
-   "astro_br": 17357,
-   "bs_script_br": 5696,
+   "bs_br": 17585,
+   "astro_br": 17381,
+   "bs_script_br": 5767,
    "astro_script_br": 5560
   },
   {
@@ -288,9 +288,9 @@
    "astro_files": 2,
    "astro_lines": 26,
    "weighed": true,
-   "bs_br": 17354,
-   "astro_br": 17241,
-   "bs_script_br": 5696,
+   "bs_br": 17482,
+   "astro_br": 17271,
+   "bs_script_br": 5767,
    "astro_script_br": 5560
   },
   {
@@ -306,9 +306,9 @@
    "astro_files": 2,
    "astro_lines": 24,
    "weighed": true,
-   "bs_br": 17506,
-   "astro_br": 17446,
-   "bs_script_br": 5696,
+   "bs_br": 17568,
+   "astro_br": 17481,
+   "bs_script_br": 5767,
    "astro_script_br": 5560
   },
   {
@@ -324,9 +324,9 @@
    "astro_files": 1,
    "astro_lines": 19,
    "weighed": true,
-   "bs_br": 17700,
-   "astro_br": 17573,
-   "bs_script_br": 5696,
+   "bs_br": 17833,
+   "astro_br": 17597,
+   "bs_script_br": 5767,
    "astro_script_br": 5560
   },
   {
@@ -360,9 +360,9 @@
    "astro_files": 0,
    "astro_lines": 0,
    "weighed": false,
-   "bs_br": 18318,
+   "bs_br": 18445,
    "astro_br": 0,
-   "bs_script_br": 6345,
+   "bs_script_br": 6416,
    "astro_script_br": 0
   },
   {
@@ -493,19 +493,19 @@
   }
  ],
  "project_pairs": 11,
- "project_bs_lines": 1357,
- "project_astro_lines": 786,
+ "project_bs_lines": 1358,
+ "project_astro_lines": 787,
  "bs_total": {
-  "code_files": 77,
-  "code_loc": 2523,
+  "code_files": 81,
+  "code_loc": 2603,
   "content_files": 36,
   "content_loc": 1342,
   "asset_files": 14,
-  "files": 127
+  "files": 131
  },
  "astro_total": {
   "code_files": 65,
-  "code_loc": 1734,
+  "code_loc": 1735,
   "content_files": 29,
   "content_loc": 1177,
   "asset_files": 14,
