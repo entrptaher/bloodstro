@@ -24,17 +24,22 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 FW = os.path.dirname(ROOT)
 BIN = os.environ.get("BLOODSTRO", os.path.join(FW, "cli/out/bloodstro"))
 PORT = int(os.environ.get("DOCS_PORT", "4431"))
-WORK = tempfile.mkdtemp(prefix="bs-docs-")
+os.makedirs(os.path.expanduser("~/.cache/bloodstro-docs"), exist_ok=True)
+WORK = tempfile.mkdtemp(prefix="work-", dir=os.path.expanduser("~/.cache/bloodstro-docs"))
 ENV = dict(os.environ)
 ENV["PATH"] = os.path.expanduser("~/.blood/bin") + ":" + os.path.dirname(BIN) + ":" + ENV["PATH"]
 # A blood store accepts only the first --store-branch (= project path) that used it (REQUESTS.md),
 # so every snippet runs in the same project directory PROJ with a store reserved for it.
-PROJ = os.environ.get("DOCS_PROJECT", "/tmp/bs-docs-project")
-ENV["BLOODSTRO_STORE"] = os.environ.get("BLOODSTRO_STORE", "/tmp/bs-docs-store-v2")
+PROJ = os.environ.get("DOCS_PROJECT", os.path.expanduser("~/.cache/bloodstro-docs/project"))
+ENV["BLOODSTRO_STORE"] = os.environ.get("BLOODSTRO_STORE", os.path.expanduser("~/.cache/bloodstro-docs/store"))
 ENV["BLOODSTRO_HOME"] = FW
 SHIM = os.path.join(WORK, "bin"); os.makedirs(SHIM)
 os.symlink(BIN, os.path.join(SHIM, "bloodstro"))
 ENV["PATH"] = SHIM + ":" + ENV["PATH"]
+# docker snippets: use `sudo -n docker` when the user cannot reach the docker socket directly
+if subprocess.run(["docker", "info"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:
+    with open(os.path.join(SHIM, "docker"), "w") as f: f.write('#!/bin/sh\nexec sudo -n docker "$@"\n')
+    os.chmod(os.path.join(SHIM, "docker"), 0o755)
 
 LISTING = {"text", "txt", "console", "tree", "output", "html", "css", "json", "xml", "diff", "yaml", "toml", "js", "ts", "nginx", "dockerfile", "ini", "make"}
 EXEC_LANGS = {"bstro", "blood", "md", "mdx", "sh", "bash", "expect"}
@@ -153,10 +158,9 @@ counter = [0]
 
 
 def fresh_project():
-    """Empties PROJ (keeping .bloodstro, whose store branch is tied to the path) and runs `bloodstro new`."""
+    """Empties PROJ (the store branch is tied to the path, not to its contents) and runs `bloodstro new`."""
     os.makedirs(PROJ, exist_ok=True)
     for n in os.listdir(PROJ):
-        if n == ".bloodstro": continue
         p = os.path.join(PROJ, n)
         shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
     rc, out = run([BIN, "new", PROJ], WORK)
@@ -201,7 +205,7 @@ def run_sh(b):
         if cwd is None: return False, "bloodstro new failed"
     else:
         cwd = tempfile.mkdtemp(dir=WORK)
-    rc, out = run(["bash", "-e", "-c", b["body"]], cwd, shell=False)
+    rc, out = run(["bash", "-ex" if os.environ.get("DOCS_DEBUG") else "-e", "-c", b["body"]], cwd, shell=False)
     if rc != 0: return False, "exit %d:\n%s" % (rc, out[-1500:])
     for need in b["attrs"].get("prints", "").split("|"):
         if need and need not in out: return False, "output lacks %r:\n%s" % (need, out[-600:])
