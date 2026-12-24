@@ -136,19 +136,20 @@ pub fn lower(s: str) -> str {
 /// Whether the comma separated header value `h` lists `token` (ASCII case-insensitive, ignores `;q=` parameters,
 /// treats `q=0` as absent).
 pub fn header_has_token(h: str, token: str) -> bool {
+    let star = false
     for part in h.split(",") {
         let p = part.trim()
         let semi = find_opt(p, ";")
         let name: str = if semi is .Some(i) { p[0..i].trim().clone() } else { p.clone() }
-        if lower(name) == token {
-            if semi is .Some(i) {
-                let q = p[i + 1..p.len()].trim().replace(" ", "")
-                if q == "q=0" || q == "q=0.0" || q == "q=0.00" || q == "q=0.000" { return false }
-            }
-            return true
+        let refused = false
+        if semi is .Some(i) {
+            let q = p[i + 1..p.len()].trim().replace(" ", "")
+            if q == "q=0" || q == "q=0.0" || q == "q=0.00" || q == "q=0.000" { refused = true }
         }
+        if lower(name.clone()) == token { return !refused }
+        if name == "*" && !refused { star = true }
     }
-    false
+    star
 }
 
 /// Index of the first occurrence of `pat` in `s`.
@@ -260,4 +261,12 @@ test "file stem" {
     assert file_stem("src/assets/hero.photo.png") == "hero.photo"
     assert file_stem("a.png") == "a"
     assert file_stem("noext") == "noext"
+}
+
+test "accept-encoding tokens: q=0 refuses, star accepts the rest" {
+    assert header_has_token("gzip, br", "br")
+    assert !header_has_token("br;q=0, gzip", "br")
+    assert header_has_token("*", "br")
+    assert !header_has_token("*, br;q=0", "br")
+    assert header_has_token("gzip;q=0.5, *;q=0.1", "br")
 }
