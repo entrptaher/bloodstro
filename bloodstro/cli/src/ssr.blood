@@ -22,6 +22,11 @@ pub struct SsrIsland {
     pub props: str
     /// false for client:only: only the bundle URL is filled in, no server HTML
     pub render: bool
+    /// what the page wrote inside the element: the slots as `<template data-astro-template>` (codegen); kept after the
+    /// server HTML for the island loader, and sent to the worker, which renders them into the component
+    pub inner: str = ""
+    /// props in Astro's tagged encoding (the element has `tagged`)
+    pub tagged: bool = false
 }
 
 @derive(std.Json)
@@ -70,7 +75,8 @@ pub fn find_ssr_islands(file: str, html: str) -> Vec<SsrIsland> {
         if src.is_empty() || fw.is_empty() { continue }
         let props = tag_attr(open, "props")
         out.push(SsrIsland { file: file.clone(), start: a, end, open_tag: open.clone(), framework: fw, src, component: tag_attr(open, "component"),
-            props: if props.is_empty() { "{}" } else { props }, render: tag_attr(open, "client") != "only" })
+            props: if props.is_empty() { "{}" } else { props }, render: tag_attr(open, "client") != "only",
+            inner: if close >= html.len() { "" } else { sub(html, gt + 1, close) }, tagged: open.contains(" tagged ") || open.contains(" tagged>") })
     }
     out
 }
@@ -151,7 +157,7 @@ pub fn ssr_pass(root: str, out_dir: str, skip: Vec<str>) -> Vec<str> needs { std
                 path = r.0.clone()
                 bundles.push((key, path.clone()))
             }
-            req.push_str("{\"id\":$id,\"bundle\":${std.json.encode(path)},\"props\":${x.props}}\n")
+            req.push_str("{\"id\":$id,\"bundle\":${std.json.encode(path)},\"props\":${x.props},\"tagged\":${if x.tagged { "true" } else { "false" }},\"inner\":${std.json.encode(x.inner)}}\n")
             id += 1
         }
     }
@@ -196,7 +202,9 @@ pub fn ssr_pass(root: str, out_dir: str, skip: Vec<str>) -> Vec<str> needs { std
             }
             let open = if x.render { "${sub(tag, 0, tag.len() - 1)} ssr>" } else { tag.clone() }
             let inner = if x.render { html_by_id[ids[j]].clone() } else { "" }
-            text = "${sub(text, 0, x.start)}$open$inner</bloodstro-island>${sub(text, x.end, text.len())}"
+            // client:only keeps the slot templates as written; a rendered island gets the worker's HTML, which ends with
+            // the templates of slots the component did not render (Astro render/component.js unrenderedSlots)
+            text = "${sub(text, 0, x.start)}$open${if x.render { inner } else { x.inner.clone() }}</bloodstro-island>${sub(text, x.end, text.len())}"
         }
         let _ = try { std.sys.Fs.write(p.0.clone(), std.bytes.of_str(text))? } catch { _ => errors.push("cannot write ${p.0}") }
     }
