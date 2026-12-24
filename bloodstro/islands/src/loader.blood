@@ -7,7 +7,7 @@ namespace bloodstro.islands
 pub fn loader_tag(mut out: http.HtmlBuf, m: Manifest, used: Vec<str>) {
     if used.is_empty() { return }
     let b = std.bytes.Bytes.new()
-    islands_object(mut b, m.entries.view_of(), used)
+    page_islands_object(mut b, m, used)
     out.raw("<script type=\"application/json\" id=\"bs-islands\">")
     out.raw(b.to_str() ?? "{}")
     if !m.inline.is_empty() {

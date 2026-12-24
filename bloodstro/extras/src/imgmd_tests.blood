@@ -102,3 +102,22 @@ test "svg and gif are copied unchanged with their size; a bigger re-encode keeps
         assert o2.html.contains("width=\"2\" height=\"2\"")
     }
 }
+
+test "resolve_page_images: md page image markers become static optimized imgs at build time" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsimgmdb")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let root = t.path()
+        try { std.sys.Fs.make_dir_all(std.path.join(root, "src/assets"))? } catch { _ => assert false }
+        put_bytes(std.path.join(root, "src/assets/x.png"), photo_png(64, 48))
+        let r = bloodstro.content.mdx_compile("src/pages/blog/p.md", "![a \"q\" b](../../assets/x.png)\n", bloodstro.content.MarkdownOptions { allow_html: true })?
+        assert r.bstro.contains("page_img(")
+        let out = resolve_page_images(r.bstro, root, std.path.join(root, "dist/_bs/img"), "/_bs/img/")
+        assert out.1.rewritten == 1
+        assert !out.0.contains("page_img(")
+        assert out.0.contains("<Fragment set:html={\"<img src=\\\"/_bs/img/x-")
+        assert out.0.contains("width=\\\"64\\\" height=\\\"48\\\"")
+        let f = out.1.files[0].clone()
+        assert std.sys.Fs.exists(std.path.join(root, "dist/_bs/img/${f}"))?
+    }
+}

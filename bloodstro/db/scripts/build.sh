@@ -9,7 +9,7 @@ STORE=${DB_STORE:-$HOME/.cache/bs-db/store}
 mkdir -p "$WS"
 cat > "$WS/workspace.blood" <<'W'
 Workspace {
-    members: ["db", "db/runner", "db/driver"]
+    members: ["db", "db/runner", "db/driver", "db/bench"]
     grants: [
         Grant { via: ["sql.sqlite", "bsqlite"], caps: [.Clock, .Fs, .Stdio] }
     ]

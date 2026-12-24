@@ -30,6 +30,7 @@ flags:
   --host [addr]   dev/preview: listen on all addresses (0.0.0.0), or on <addr> (an IPv4 address or localhost)
   --open [path]   dev/preview: open the site in the browser ($$BROWSER, else xdg-open) once it is ready
   --mode <name>   the mode (default development in dev, production otherwise): loads .env.<name>
+  --precompress   build: also write .br/.gz copies for a static build (server builds always have them)
   --outDir <dir>  build: write the output there (relative to the project root; overrides the config)
   --force         build: clear .bloodstro caches and this project's compile databases first
   --timings       build: print where the time went (phases)
@@ -209,7 +210,7 @@ fn run_stdout(program: str, args: Vec<str>) -> str needs { std.sys.Process } {
 }
 
 /// `bloodstro build`.
-fn cmd_build(root: str, output: str, force: bool, out_arg: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
     let t0 = std.sys.Clock.now()
     auto_prune()
     if force { clear_project_caches(root)? }
@@ -271,7 +272,11 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str) -> u8 needs { st
     let ms = if res.cfg.compress_html { minify_html_dir(out_dir.clone(), copied)? } else { MinifyStats { files: 0, before: 0, after: 0 } }
     let t_min = ms_since(t3)
     let t3b = std.sys.Clock.now()
-    let cs = precompress(out_dir)?
+    // .br/.gz copies: the bloodstro server serves them (it does not compress static files per request), so server
+    // output always gets them; a static build matches Astro (none; static hosts and nginx compress themselves) unless
+    // `--precompress` / BLOODSTRO_PRECOMPRESS=1 asks for them (nginx gzip_static, hosts that serve .br files)
+    let pc = res.cfg.server || want_pc
+    let cs = if pc { precompress(out_dir)? } else { CompressStats { files: 0, raw_bytes: 0, gz_bytes: 0, br_bytes: 0, br_files: 0 } }
     let t_comp = ms_since(t3b)
     if res.cfg.server {
         std.sys.Fs.copy_file(binary, std.path.join(dist, res.cfg.server_entry))?
@@ -292,7 +297,11 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str) -> u8 needs { st
     std.sys.Stdio.eprintln("  blood build              $t_build ms")
     std.sys.Stdio.eprintln("  prerender                $t_pre ms  ($n_public public files, $n_assets bundles, $n_moved renamed by build_format)")
     std.sys.Stdio.eprintln("  minify html              $t_min ms  (${ms.files} files, ${ms.before} -> ${ms.after} bytes)")
-    std.sys.Stdio.eprintln("  precompress              $t_comp ms  (${cs.files} files, gzip ${cs.gz_bytes}/${cs.raw_bytes} bytes, brotli ${cs.br_files} files ${cs.br_bytes} bytes)")
+    if pc {
+        std.sys.Stdio.eprintln("  precompress              $t_comp ms  (${cs.files} files, gzip ${cs.gz_bytes}/${cs.raw_bytes} bytes, brotli ${cs.br_files} files ${cs.br_bytes} bytes)")
+    } else {
+        std.sys.Stdio.eprintln("  precompress              off (static output; --precompress writes .br/.gz copies)")
+    }
     std.sys.Stdio.eprintln("  output: ${if res.cfg.server { "$out_name/client + $out_name/${res.cfg.server_entry}" } else { "$out_name/" }}")
     0
 }
@@ -625,7 +634,8 @@ pub fn main() -> u8 {
                 write_if_changed(mode_file, mode)?
             }
             match cmd {
-                "build" => cmd_build(root, output, has_flag(args, "--force"), opt_value(args, "--outDir"))?,
+                "build" => cmd_build(root, output, has_flag(args, "--force"), opt_value(args, "--outDir"),
+                    has_flag(args, "--precompress") || (std.sys.Env.var("BLOODSTRO_PRECOMPRESS") ?? "") == "1")?,
                 "dev" => cmd_dev(root, opt_value(args, "--port"), output, host_arg(args), open_arg(args), args)?,
                 "preview" => cmd_preview(root, opt_value(args, "--port"), host_arg(args), open_arg(args), args)?,
                 "sync" => cmd_sync(root, output)?,

@@ -378,7 +378,10 @@ eq "build_format directory (default layout)" "$([ -e $SD/dist/about/index.html ]
 # no brotli executable: the extras encoder writes .br files that `brotli -d` accepts
 mkdir -p $T/e2e-nobrotli && printf '#!/bin/sh\nexit 127\n' > $T/e2e-nobrotli/brotli && chmod +x $T/e2e-nobrotli/brotli
 rm -rf $SD/dist
-(cd $SD && PATH=$T/e2e-nobrotli:$PATH "$BIN" build >$T/e2e-static-build5.log 2>&1)
+# a static build writes no .br/.gz copies by default (as Astro); --precompress adds them
+(cd $SD && "$BIN" build >$T/e2e-static-build5.log 2>&1)
+eq "static build has no precompressed copies (Astro)" "$(find $SD/dist -name '*.br' -o -name '*.gz' | head -1)" ""
+(cd $SD && PATH=$T/e2e-nobrotli:$PATH "$BIN" build --precompress >$T/e2e-static-build5.log 2>&1)
 has "extras brotli fallback: .br written" "$(ls $SD/dist/about 2>&1)" 'index.html.br'
 eq "extras brotli fallback: decodes" "$(/usr/bin/brotli -dc $SD/dist/index.html.br 2>&1 | cmp - $SD/dist/index.html && echo same)" same
 rm -rf $SD $T/e2e-nobrotli

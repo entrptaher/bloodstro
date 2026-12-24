@@ -242,4 +242,5 @@ let l = one(ctx.out_dir.clone(), ctx.base.clone(), "src/assets/n.png", .Webp, 10
         ok = a.status == 200 and info == b"VP8 " and dec.size == (400, 300) and len(a.body) < len(b.body)
         return ok, "chunk=%r size=%s lossy=%d lossless=%d dwebp=%s" % (info, dec.size, len(a.body), len(b.body), d and d.returncode)
     su3.t("format webp at quality 60 is lossy VP8, decodes with libwebp (dwebp), smaller than lossless", "sharp webp() is lossy by default", "VP8 chunk, 400x300, smaller", webp)
+
     return [su, su2, su3]

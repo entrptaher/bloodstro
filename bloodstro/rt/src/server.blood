@@ -402,7 +402,7 @@ pub fn State.server_error(st: State, ctx: Ctx, msg: str) -> http.Response needs 
 }
 
 pub fn plain_not_found() -> http.Response {
-    http.Response { status: 404, content_type: "text/html; charset=utf-8", headers: "", body: .Text("<!doctype html><meta charset=\"utf-8\"><title>404</title><h1>404</h1><p>Not found</p>") }
+    http.Response { status: 404, content_type: "text/html", headers: "", body: .Text("<!doctype html><meta charset=\"utf-8\"><title>404</title><h1>404</h1><p>Not found</p>") }
 }
 
 /// Turns a rendered page into a response: redirects, status, headers set through the context.
@@ -422,12 +422,13 @@ pub fn finish_html(mut ctx: Ctx, move html: str) -> http.Response {
             let meta = pol.meta_tag()
             let at: u64 = if find_opt(out, "<head>") is .Some(i) { i + 6 } else { 0 }
             let withmeta: str = "${out[0..at]}$meta${out[at..out.len()]}"
-            return http.Response { status: ctx.status, content_type: "text/html; charset=utf-8", headers: ctx.headers.clone(), body: .Text(withmeta) }
+            return http.Response { status: ctx.status, content_type: "text/html", headers: ctx.headers.clone(), body: .Text(withmeta) }
         }
         let h = "${ctx.headers}Content-Security-Policy: ${pol.header_value()}\r\n"
-        return http.Response { status: ctx.status, content_type: "text/html; charset=utf-8", headers: h, body: .Text(out) }
+        return http.Response { status: ctx.status, content_type: "text/html", headers: h, body: .Text(out) }
     }
-    http.Response { status: ctx.status, content_type: "text/html; charset=utf-8", headers: ctx.headers.clone(), body: .Text(out) }
+    // an on-demand page is `text/html` like Astro's (the document carries its own <meta charset>)
+    http.Response { status: ctx.status, content_type: "text/html", headers: ctx.headers.clone(), body: .Text(out) }
 }
 
 /// Wraps an endpoint's response with headers/status set on the context (middleware adds headers there).
@@ -526,7 +527,7 @@ test "finish html applies status headers and redirects" {
     let r = finish_html(mut c, "<p>x</p>")
     assert r.status == 404
     assert r.headers == "X-Test: 1\r\n"
-    assert r.content_type == "text/html; charset=utf-8"
+    assert r.content_type == "text/html"
     let d = Ctx.bare("/", "")
     d.redirect("/go", 302)
     let rr = finish_html(mut d, "")

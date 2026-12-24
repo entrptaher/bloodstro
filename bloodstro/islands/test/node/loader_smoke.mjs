@@ -2,7 +2,7 @@
 // DOM, the demo's real ThemeToggle wasm, two clicks. The second click only works when the loader sends the island's
 // history and the module replays it (ABI 3, islands/client/island.blood dispatch). usage: node loader_smoke.mjs LOADER WASM
 import fs from "node:fs";
-const [, , loaderPath, wasmPath] = process.argv;
+const [, , loaderPath, wasmPath, frag = ""] = process.argv;  // frag "#2": the island is export 2 of a page module
 const els = new Map();
 class Node_ { constructor(tag) { this.tag = tag; this.attrs = {}; this.children = []; this.listeners = {}; this.textContent = ""; this.dataset = {}; this.classList = { toggle: () => {} } }
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null } setAttribute(k, v) { this.attrs[k] = String(v) } hasAttribute(k) { return k in this.attrs } removeAttribute(k) { delete this.attrs[k] }
@@ -11,7 +11,7 @@ class Node_ { constructor(tag) { this.tag = tag; this.attrs = {}; this.children 
 const btn = new Node_("button"); btn.attrs["data-bs"] = "btn"; btn.textContent = "Theme";
 let island;
 globalThis.HTMLElement = class extends Node_ { constructor() { super("bloodstro-island") } };
-globalThis.document = { documentElement: new Node_("html"), body: new Node_("body"), getElementById: () => ({ textContent: JSON.stringify({ ThemeToggle: "theme.wasm" }) }), createElement: t => new Node_(t), createTextNode: t => new Node_("#text") };
+globalThis.document = { documentElement: new Node_("html"), body: new Node_("body"), getElementById: () => ({ textContent: JSON.stringify({ ThemeToggle: "theme.wasm" + frag }) }), createElement: t => new Node_(t), createTextNode: t => new Node_("#text") };
 globalThis.localStorage = { s: {}, getItem(k) { return this.s[k] ?? null }, setItem(k, v) { this.s[k] = v } };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.addEventListener = () => {};

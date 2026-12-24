@@ -9,8 +9,17 @@ IN=$1 OUT=$2
 TMP=$OUT.slim.tmp
 if ! command -v wasm-opt >/dev/null 2>&1; then cp "$IN" "$OUT"; exit 0; fi
 wasm-opt -Oz --all-features --strip-debug --strip-producers "$IN" -o "$OUT"
-command -v wasm-metadce >/dev/null 2>&1 || exit 0
-printf '%s' '[{"name":"root","reaches":["m","e","x"],"root":true},{"name":"m","export":"bs_mount"},{"name":"e","export":"bs_event"},{"name":"x","export":"memory"}]' > "$TMP.json"
+command -v wasm-metadce >/dev/null 2>&1 && command -v wasm-objdump >/dev/null 2>&1 || exit 0
+# roots: memory and every bs_* export (bs_mount/bs_event, or bs_mount<k>/bs_event<k> of a page module)
+EXP=$(wasm-objdump -x -j Export "$OUT" 2>/dev/null | sed -n 's/.*-> "\(bs_[A-Za-z0-9_]*\)".*/\1/p')
+[ -n "$EXP" ] || exit 0
+{
+  printf '[{"name":"root","root":true,"reaches":["memory"'
+  for e in $EXP; do printf ',"%s"' "$e"; done
+  printf ']},{"name":"memory","export":"memory"}'
+  for e in $EXP; do printf ',{"name":"%s","export":"%s"}' "$e" "$e"; done
+  printf ']'
+} > "$TMP.json"
 if wasm-metadce --all-features -f "$TMP.json" "$OUT" -o "$TMP" >/dev/null 2>&1 && wasm-opt -Oz --all-features --strip-debug --strip-producers "$TMP" -o "$TMP.2"; then
   if command -v wasm-dis >/dev/null 2>&1 && ! wasm-dis "$TMP.2" 2>/dev/null | grep -q 'memory.grow'; then mv -f "$TMP.2" "$OUT"; fi
 fi

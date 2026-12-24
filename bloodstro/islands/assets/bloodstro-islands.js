@@ -19,7 +19,7 @@ customElements.define("bloodstro-island", class extends HTMLElement {
   }
   async h() {
     const el = this, only = el.getAttribute("client") == "only", hs = new Map([[0, el], [1, document.documentElement], [2, document.body]]);
-    let x, H, v, m, o, u = el.getAttribute("component-url");
+    let x, H, v, m, o, k, u = el.getAttribute("component-url");
     el.p = () => 0;
     if (el.hasAttribute("framework")) { // React/Preact/Vue/Solid bundle (cli fwbundle): default(el, props) mounts and returns the unmount function
       try {
@@ -45,7 +45,7 @@ customElements.define("bloodstro-island", class extends HTMLElement {
       const p = A(n), d = new DataView(x.memory.buffer, p, n), b = new Uint8Array(x.memory.buffer, p, n);
       d.setUint32(0, +only, 1); d.setUint32(4, P.length, 1); b.set(P, 8);
       for (const [t, r] of lg) { d.setUint32(i, t, 1); d.setUint32(i + 4, r.length, 1); b.set(r, i + 8); i += 8 + r.length }
-      try { x.bs_event(H, lg.length, p, n) } finally { x.blood_free?.(p, n) }
+      try { x["bs_event" + k](H, lg.length, p, n) } finally { x.blood_free?.(p, n) }
     }, later = (t, s) => queueMicrotask(() => send(t, s));
     const w = () => (o += 4, v.getUint32(o - 4, 1)), n = () => hs.get(w()), s = () => { const l = w(); return D.decode(m.subarray(o, o += l)) };
     const ops = [0,
@@ -79,6 +79,7 @@ customElements.define("bloodstro-island", class extends HTMLElement {
     ];
     try {
       u ||= mf()[el.getAttribute("component")];
+      [u, k = ""] = u.split("#"); // a page module holds all the page's islands: `file.wasm#<n>` picks bs_mount<n>/bs_event<n>
       const mod = await (M[u] ||= fetch(u).then(r => r.arrayBuffer()).then(WebAssembly.compile));
       x = (await WebAssembly.instantiate(mod, { env: { bs_flush: (p, l) => {
         v = new DataView(x.memory.buffer, p >>>= 0, l >>>= 0); m = new Uint8Array(x.memory.buffer, p, l); o = 0;
@@ -88,7 +89,7 @@ customElements.define("bloodstro-island", class extends HTMLElement {
       only && el.replaceChildren();
       const q = A(P.length + 1);
       new Uint8Array(x.memory.buffer).set(P, q);
-      H = x.bs_mount(q, P.length, +only);
+      H = x["bs_mount" + k](q, P.length, +only);
       x.blood_free?.(q, P.length + 1);
       el.p = send;
       el.setAttribute("hydrated", "");
