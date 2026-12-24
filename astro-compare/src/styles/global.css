@@ -333,10 +333,10 @@ pre.bs-code .line{display:inline-block;min-width:100%}
 .i{width:1.1em;height:1.1em;fill:currentColor;vertical-align:-.2em;margin-right:.45em;flex:none}
 .st{width:1.15em;height:1.15em;vertical-align:-.22em;margin-right:.5ch;fill:currentColor}
 .st.pass{color:var(--red)}.st.partial{color:#d29922}.st.fail{color:var(--ink2)}
-:root[data-theme=light] .st.partial{color:#8a5d00}
+:root[data-theme=light] .st.partial{color:#755000}
 .parity tr.ok td:nth-child(3)::before,.parity tr.bad td:nth-child(3)::before{content:none}
 .parity tr.part td:nth-child(3){color:#d29922}
-:root[data-theme=light] .parity tr.part td:nth-child(3){color:#8a5d00}
+:root[data-theme=light] .parity tr.part td:nth-child(3){color:#755000}
 header nav a .i{margin-right:.4em;vertical-align:-.18em}
 /* ink-bleed panels: the box sits on a pseudo-element with the ink filter, text stays crisp on top */
 .callout.warning,.callout.tip{border-left-color:transparent}
