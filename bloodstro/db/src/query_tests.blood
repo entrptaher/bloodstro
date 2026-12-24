@@ -1,0 +1,97 @@
+namespace bloodstro.db
+
+fn qcfg() -> DbConfig {
+    define_db([
+        define_table("Comment", [
+            text("author"),
+            text("body"),
+            boolean("flag").default_bool(false),
+            number("score").default_int(0),
+            text("note").optional(),
+        ]),
+    ])
+}
+
+@derive(sql.Row)
+struct CommentRow {
+    _id: i64
+    author: str
+    body: str
+    flag: bool
+    score: i64
+    note: Option<str>
+}
+
+fn seed_rows() needs { sql.Db } fails { sql.Error } {
+    recreate(qcfg())?
+    let _ = insert("Comment").set("author", "ada").set("body", "one").set("score", 5i64).exec()?
+    let _ = insert("Comment").set("author", "ada").set("body", "two").set("flag", true).set("score", 9i64).exec()?
+    let _ = insert("Comment").set("author", "bob").set("body", "three").set("note", "n").exec()?
+}
+
+test "select: typed rows, where, order, limit, offset, count, first" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        seed_rows()?
+        let all: Vec<CommentRow> = select("Comment").order_by(asc("_id")).all<CommentRow>()?
+        assert all.len() == 3
+        assert all[0].body == "one" && all[0].flag == false && all[0].note is .None
+        assert all[1].flag == true && all[2].note is .Some(_)
+        let ada: Vec<CommentRow> = select("Comment").filter(eq("author", "ada")).order_by(desc("score")).all<CommentRow>()?
+        assert ada.len() == 2 && ada[0].body == "two"
+        let page: Vec<CommentRow> = select("Comment").order_by(asc("_id")).limit(1).offset(1).all<CommentRow>()?
+        assert page.len() == 1 && page[0].body == "two"
+        assert select("Comment").filter(gt("score", 4i64)).filter(eq("author", "ada")).count()? == 2
+        assert select("Comment").filter(or([eq("author", "bob"), lt("score", 6i64)])).count()? == 2
+        let f: Option<CommentRow> = select("Comment").filter(eq("body", "three")).first<CommentRow>()?
+        assert f is .Some(_)
+        let none: Option<CommentRow> = select("Comment").filter(eq("body", "nope")).first<CommentRow>()?
+        assert none is .None
+        let ids: [str] = ["one", "three"]
+        assert select("Comment").filter(in_array("body", ids)).count()? == 2
+        assert select("Comment").filter(is_not_null("note")).count()? == 1
+        assert select("Comment").filter(like("body", "t%")).count()? == 2
+    }
+}
+
+test "insert, update, delete" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        seed_rows()?
+        let made: CommentRow = insert("Comment").set("author", "cy").set("body", "four").returning_one<CommentRow>()?
+        assert made.author == "cy" && made._id == 4
+        let n = update("Comment").set("score", 100i64).filter(eq("author", "ada")).exec()?
+        assert n == 2
+        assert select("Comment").filter(eq("score", 100i64)).count()? == 2
+        let gone = delete_from("Comment").filter(eq("author", "bob")).exec()?
+        assert gone == 1
+        assert select("Comment").count()? == 3
+    }
+}
+
+test "values are bound, never pasted: hostile text is data" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        seed_rows()?
+        let evil = "x'); DROP TABLE Comment; --"
+        let _ = insert("Comment").set("author", evil).set("body", "b").exec()?
+        let back: Vec<CommentRow> = select("Comment").filter(eq("author", evil)).all<CommentRow>()?
+        assert back.len() == 1 && back[0].author == evil
+        assert select("Comment").count()? == 4
+        let hit: Vec<CommentRow> = select("Comment").filter(eq("author", "ada' OR '1'='1")).all<CommentRow>()?
+        assert hit.is_empty()
+    }
+}
+
+test "unbounded update and delete are refused; bad identifiers are refused" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        seed_rows()?
+        let r1 = try { update("Comment").set("score", 1i64).exec()? }
+        assert r1 is .Err(_)
+        let r2 = try { delete_from("Comment").exec()? }
+        assert r2 is .Err(_)
+        let r3 = try { select("Comment; DROP TABLE Comment").count()? }
+        assert r3 is .Err(_)
+        let r4 = try { select("Comment").filter(eq("author\" OR 1=1 --", "x")).count()? }
+        assert r4 is .Err(_)
+        assert select("Comment").count()? == 3
+        assert delete_from("Comment").all_rows().exec()? == 3
+    }
+}

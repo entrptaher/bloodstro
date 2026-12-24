@@ -1,0 +1,25 @@
+namespace bloodstro.db
+
+test "page: the value, or a logged failure that becomes std.Malformed" {
+    let ok: Result<i64, sql.Error> = .Ok(5)
+    let bad: Result<i64, sql.Error> = .Err(sql.Error.Usage)
+    provide { std.sys.Stdio.Null } {
+        assert (try { page(ok)? }) is .Ok(5)
+        assert (try { page(bad)? }) is .Err(_)
+    }
+}
+
+test "iso_from_ns matches Date.toISOString" {
+    assert iso_from_ns(0) == "1970-01-01T00:00:00.000Z"
+    assert iso_from_ns(1_704_164_645_678_000_000) == "2024-01-02T03:04:05.678Z"
+    assert iso_from_ns(951_782_400_000_000_000) == "2000-02-29T00:00:00.000Z"
+    assert iso_from_ns(-1_000_000) == "1969-12-31T23:59:59.999Z"
+}
+
+test "db_file honours BLOODSTRO_DATABASE_FILE" {
+    provide { std.sys.Env.Test } {
+        assert db_file() == ".bloodstro/content.db"
+        std.sys.Env.Test.set("BLOODSTRO_DATABASE_FILE", "/data/x.db")
+        assert db_file() == "/data/x.db"
+    }
+}

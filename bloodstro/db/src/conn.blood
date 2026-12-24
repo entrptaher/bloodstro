@@ -1,0 +1,69 @@
+namespace bloodstro.db
+
+// Connecting from pages, endpoints and actions.
+//
+// Page code runs with the framework's fixed services (clock, files, env, stdio) and cannot name `sql.Db` itself, so a
+// page opens the database around the queries it makes:
+//
+//     let rows = bloodstro.db.page(try {
+//         provide { sql.sqlite.Open(bloodstro.db.db_file(), .{}) } {
+//             bloodstro.db.select("Comment").order_by(bloodstro.db.asc("_id")).all<Comment>()?
+//         }
+//     })?
+//
+// `page` turns a database failure into `std.Malformed` (a 500 answer) after logging it.
+
+/// The database file a running site reads: `BLOODSTRO_DATABASE_FILE`, else `.bloodstro/content.db` in the working
+/// directory (the project root in dev, build and preview).
+pub fn db_file() -> str needs { std.sys.Env } {
+    match std.sys.Env.var("BLOODSTRO_DATABASE_FILE") {
+        .Some(p) => if p.is_empty() { LOCAL_DB_PATH.clone() } else { p },
+        .None => LOCAL_DB_PATH.clone(),
+    }
+}
+
+/// Unwraps the result of `try { ... }` around database calls: the value, or a logged failure that becomes a 500.
+pub fn page<T>(move r: Result<T, sql.Error>) -> T needs { std.sys.Stdio } fails { std.Malformed } {
+    match r {
+        .Ok(v) => v,
+        .Err(e) => {
+            std.sys.Stdio.eprintln("bloodstro db error: ${std.text.show(e)}")
+            fail std.Malformed { at: 0 }
+        },
+    }
+}
+
+/// `new Date().toISOString()`: the current time as `2024-01-02T03:04:05.678Z`, the text format of date columns.
+pub fn now_iso() -> str needs { std.sys.Clock } {
+    iso_from_ns(std.sys.Clock.wall().ns.to_i64())
+}
+
+/// ISO 8601 UTC text, millisecond precision, of `ns` nanoseconds since the Unix epoch.
+pub fn iso_from_ns(ns: i64) -> str {
+    let ms_total = ns / 1_000_000
+    let days = ms_total / 86_400_000
+    let rem = ms_total - days * 86_400_000
+    if rem < 0 { rem += 86_400_000; days -= 1 }
+    // civil from days (Howard Hinnant)
+    let z = days + 719_468
+    let era = (if z >= 0 { z } else { z - 146_096 }) / 146_097
+    let doe = z - era * 146_097
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365
+    let y = yoe + era * 400
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    let mp = (5 * doy + 2) / 153
+    let d = doy - (153 * mp + 2) / 5 + 1
+    let m = if mp < 10 { mp + 3 } else { mp - 9 }
+    if m <= 2 { y += 1 }
+    let hh = rem / 3_600_000
+    let mi = (rem / 60_000) % 60
+    let ss = (rem / 1_000) % 60
+    let ms = rem % 1_000
+    "${pad(y, 4)}-${pad(m, 2)}-${pad(d, 2)}T${pad(hh, 2)}:${pad(mi, 2)}:${pad(ss, 2)}.${pad(ms, 3)}Z"
+}
+
+fn pad(n: i64, width: u64) -> str {
+    let s = "$n"
+    while s.len() < width { s = "0$s" }
+    s
+}

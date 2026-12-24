@@ -78,3 +78,44 @@ def dump(path):
             out.append((t,) + tuple(r))
     c.close()
     return out
+
+
+# the bloodstro CLI the db fixtures build with: $BLOODSTRO_DB_CLI (a CLI that applies db/patches/gen-uses-db.py), else the
+# conformance CLI
+def cli():
+    c = os.environ.get("BLOODSTRO_DB_CLI") or os.environ.get("BLOODSTRO") or os.path.join(HERE, "..", "out", "bloodstro")
+    # the framework copy next to a private CLI (cli/out/bloodstro -> <fw>/db) gets the current db sources
+    fw = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(c))))
+    if os.path.isdir(os.path.join(fw, "db")) and os.path.abspath(fw) != os.path.dirname(SRC):
+        subprocess.run(["rsync", "-a", "--delete", "--exclude", "out", SRC + "/", os.path.join(fw, "db") + "/"], check=True)
+    return c
+
+
+def site(name, files, output="static", prepare=True, **kw):
+    """A lib.Site fixture whose build first runs `bsdb prepare` (the db hook of `bloodstro build`) when prepare=True; the
+    hook belongs to the CLI (REQUESTS: build-agent), which makes prepare=False enough once it is wired."""
+    import lib
+    lib.BIN = cli()
+
+    class DbSite(lib.Site):
+        def build(self):
+            self.generate()
+            if prepare:
+                rc, out, err = tool("prepare", "--root", self.dir)
+                if rc != 0:
+                    self.build_log = out + err
+                    self.build_ok = False
+                    return False
+            return self._build_only()
+
+        def _build_only(self):
+            import time
+            t0 = time.time()
+            r = subprocess.run([lib.BIN, "build", *self.build_args], cwd=self.dir, env=dict(ENV, BLOODSTRO_STORE=os.environ.get("BLOODSTRO_STORE", os.path.join(CACHE, "cli-store"))),
+                               capture_output=True, text=True, timeout=1500)
+            self.build_log = (r.stdout or "") + (r.stderr or "")
+            self.build_ms = int((time.time() - t0) * 1000)
+            self.build_ok = r.returncode == 0
+            return self.build_ok
+
+    return DbSite(name, files, output=output, **kw)
