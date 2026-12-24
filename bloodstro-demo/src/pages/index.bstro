@@ -8,6 +8,7 @@ let latest = site.lib.posts.take(posts, 3)
 let tags = site.lib.posts.tag_counts(posts)
 // build-time import, like Astro's `import par from "../data/parity.json"`
 let par = site.lib.posts.parity_of(import_raw("../data/parity.json"))
+let rows = site.lib.posts.parity_rows(par.clone(), ctx.prerender)
 ---
 <Base title="Field Notes">
   <section class="hero">
@@ -20,11 +21,11 @@ let par = site.lib.posts.parity_of(import_raw("../data/parity.json"))
   <h2>Latest posts</h2>
   {latest.map { p => <PostCard id={p.id.clone()} title={p.data.title.clone()} description={p.data.description.clone()} pub_date={p.data.pubDate.clone()} tags={p.data.tags.clone()} minutes={site.lib.posts.reading_time(p.raw)} /> }}
   <h2>Parity with Astro</h2>
-  <p class="meta">Every page below has an Astro 7.5.3 twin. A check compares what a visitor gets from both: HTML text, headers and behavior in a browser. The diff column is the share of pixels that differ between screenshots of the two pages. {par.passed}/{par.total} checks pass; generated {par.generated} from the check runs.</p>
+  <p class="meta">Each row is a showcase page and its check. Rows marked twin or server build have an Astro 7.5.3 page built from the same content, and the check compares what a visitor gets from both: the page text, and headers or browser behavior where the row says so. Rows marked no twin are checked against documented behavior. Server build rows are rendered on demand and exist only in the server builds. A row is green only when its checks pass and, for pages with a twin, its full-page screenshots at 1280 px and 390 px differ from the twin's by at most {par.bound} of the pixels. {par.green} of {par.pages.len()} rows are green; {par.passed}/{par.total} checks pass; generated {par.generated} from the check runs.</p>
   <table class="parity">
-    <thead><tr><th>Page</th><th>Shows</th><th>Checks</th><th>Pixel diff</th></tr></thead>
+    <thead><tr><th>Page</th><th>Shows</th><th>Twin</th><th>Checks</th><th>Pixel diff, 1280 / 390 px</th></tr></thead>
     <tbody>
-      {par.pages.map { r => <tr class={if r.ok { "ok" } else { "bad" }}><td><a href={r.link}>{r.title}</a></td><td>{r.feature}</td><td title={r.check}>{r.passed}/{r.total}</td><td>{r.diff}</td></tr> }}
+      {rows.map { x => <tr class={if x.0.ok { "ok" } else if x.0.passed > 0 { "part" } else { "bad" }} title={x.0.why}><td>{!x.1.is_empty() && <a href={x.1}>{x.0.title}</a>}{x.1.is_empty() && <span>{x.0.title}</span>}</td><td>{x.0.feature}{!x.0.note.is_empty() && <small class="pnote">{x.0.note}</small>}</td><td>{x.2}</td><td title={x.0.check}><svg class={if x.0.ok { "st pass" } else if x.0.passed > 0 { "st partial" } else { "st fail" }} aria-hidden="true" focusable="false"><use href={if x.0.ok { "/icons.svg#pass" } else if x.0.passed > 0 { "/icons.svg#partial" } else { "/icons.svg#fail" }}/></svg>{x.0.passed}/{x.0.total}</td><td>{x.0.diff} / {x.0.diff_mobile}</td></tr> }}
     </tbody>
   </table>
   <h2>Benchmarks</h2>

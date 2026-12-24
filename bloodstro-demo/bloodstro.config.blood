@@ -19,6 +19,9 @@ pub fn config() -> bloodstro.rt.Config {
         cache: bloodstro.rt.CacheConfig { enabled: true, rules: [bloodstro.rt.CacheRule { pattern: "/cache/now", max_age: 5, swr: 30 }, bloodstro.rt.CacheRule { pattern: "/api/time.json", max_age: 5, swr: 30 }] }
         // typed env (astro:env): the footer reads PUBLIC_EDITION, validated at build
         env_schema: [bloodstro.rt.env.Field { name: "PUBLIC_EDITION", context: "client", default: .Some("first edition"), max_length: .Some(40) }]
-        redirects: [bloodstro.rt.Redirect { from: "/posts/[slug]", to: "/blog/[slug]" }]
+        // the pattern redirect takes its paths from blog/[slug] (Markdown posts); the two MDX posts are their own pages
+        redirects: [bloodstro.rt.Redirect { from: "/posts/[slug]", to: "/blog/[slug]" },
+            bloodstro.rt.Redirect { from: "/posts/callouts-in-mdx", to: "/blog/callouts-in-mdx" },
+            bloodstro.rt.Redirect { from: "/posts/mixing-components-and-data", to: "/blog/mixing-components-and-data" }]
     }
 }

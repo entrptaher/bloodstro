@@ -375,3 +375,20 @@ h2::after,header::before{content:"";position:absolute;display:none;pointer-event
   @keyframes sdrop{0%{opacity:0;transform:scale(.2)}25%{opacity:1;transform:scale(1)}40%{opacity:1;transform:translateY(0)}85%{opacity:0;transform:translateY(3.2rem)}100%{opacity:0;transform:translateY(3.2rem)}}
 }
 @media (max-width:40rem){header::before{display:none!important}}
+.pnote{display:block;color:var(--ink2);font-size:.75rem;margin-top:.2rem}
+
+/* narrow screens: nothing may push the page wider than the viewport */
+main{overflow-wrap:break-word}
+dd,li,p,td,h1,h2,h3{overflow-wrap:anywhere}
+:not(pre)>code{overflow-wrap:anywhere}
+@media (max-width:40rem){
+  .routes{display:block;overflow-x:auto}
+  .parity,.parity tbody,.parity tr,.parity td{display:block}
+  .parity thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .parity tr{padding:.7rem 0;border-bottom:1px solid var(--rule)}
+  .parity th,.parity td{padding:.1rem 0;border:0}
+  .parity td:nth-child(1){font-weight:600}
+  .parity td:nth-child(2){color:var(--ink2)}
+  .parity td:nth-child(3),.parity td:nth-child(4){display:inline-block;margin:.2rem 1rem 0 0}
+  .parity td:nth-child(4)::before{content:"diff ";color:var(--ink2)}
+}

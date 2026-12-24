@@ -1,38 +1,50 @@
 #!/usr/bin/env python3
 """Writes src/data/parity.json (and the Astro twin's copy) from the demo check results, for the "Parity with Astro" section of
 the home page. Nothing here is a measured number: check results come from conformance/areas/demo_*.py runs (one JSON per area,
-written by scripts/parity/conf.sh), pixel differences from scripts/parity/shot.sh (Bloodstro and Astro screenshots of the same
-page, PIL difference with 5% tolerance). usage: parity.py [results_dir]   (default ~/.cache/bs-demo/results)"""
+written by scripts/parity/conf.sh), pixel differences from scripts/parity/fullshot.py (full-page screenshots of the Bloodstro page
+and its Astro twin at 1280 px and at 390 px wide, PIL difference with 5% tolerance; a height difference counts as differing pixels).
+
+A row is green (`ok`) only when every check of its area passes AND, for rows with a twin, every measured pixel difference is at
+most BOUND_PERMILLE. Rows without a twin are green on their checks alone and say so. usage: parity.py [results_dir]"""
 import json, os, sys, time
 
 RES = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/.cache/bs-demo/results")
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUTS = [os.path.join(HERE, "..", "src", "data", "parity.json"), os.path.join(HERE, "..", "..", "astro-compare", "src", "data", "parity.json")]
+# documented bound: at most 0.5% of the pixels of a page may differ (font rasterization and animation frames stay well below)
+BOUND_PERMILLE = 5
 
-# page registry: (title, link, feature, check area, screenshot names). The numbers come from the result files.
-PAGES = [
-    ("View transitions", "/transitions", "transition:name, animate, persist, client router", "demo_transitions", ["transitions", "transitions-detail"]),
-    ("Client directives", "/directives", "load, idle, visible with options, custom directive, client:only", "demo_directives", ["directives"]),
-    ("Route priority", "/routes", "static before [slug] before [...rest]", "demo_routes", ["routes", "routes-rest"]),
-    ("Pagination", "/paginate", "Astro-shaped paginate()", "demo_paginate", ["paginate"]),
-    ("i18n", "/hello", "locale URLs, switcher, fallback", "demo_i18n", ["i18n-en", "i18n-fr"]),
-    ("Scripts", "/scripts", "bundled TypeScript module, raw glob", "demo_scripts", ["scripts"]),
-    ("Data collections", "/data", "JSON, YAML with reference(), TOML", "demo_data", ["data"]),
-    ("Styles", "/styles", "attribute-scoped styles, define:vars, a .html page", "demo_styles", ["styles", "styles-plain"]),
-    ("Markdown hooks", "/hooks", "source, HTML and heading-id hooks", "demo_hooks", ["hooks"]),
-    ("Fonts", "/fonts", "local font through the Fonts API, preload", "demo_fonts", ["fonts"]),
-    ("Slots", "/slots", "function slots with arguments, slots.render", "demo_slots", ["slots"]),
-    ("Gallery", "/gallery", "<Picture>, Markdown images", "demo_gallery", ["gallery", "gallery-notes"]),
-    ("Sitemap index", "/sitemap-index.xml", "sitemap-index.xml and sitemap-0.xml with i18n alternates", "demo_sitemap", []),
-    ("Docs theme", "/docs", "Starlight-like: sidebar, TOC, asides, tabs, search (no twin)", "demo_docs", []),
-    ("Server build from any cwd", "/", "server output serves the same pages from another directory", "demo_cwd", []),
-    ("Env footer", "/", "typed PUBLIC_EDITION field in every footer", "demo_env", ["home"]),
-    ("Cookies and CSP", "/cookies", "on demand: cookies, hashed Content-Security-Policy", "demo_cookies", ["cookies"]),
-    ("Server island", "/island", "on demand: server:defer with a fallback", "demo_island", ["island"]),
-    ("Session", "/session", "on demand: server-side session", "demo_session", ["session"]),
-    ("Live collection", "/live", "on demand: loader per request, errors as values", "demo_live", ["live"]),
-    ("Route cache", "/cache", "on demand: maxAge, swr, X-Astro-Cache", "demo_cache", ["cache"]),
-]
+# page registry: (title, link, feature, check area, screenshot names, twin, server_only, note). Numbers come from result files.
+P = []
+def page(title, link, feature, area, shots, twin=True, server_only=False, note="", parity=True):
+    P.append(dict(title=title, link=link, feature=feature, check=area, shots=shots, twin=twin, server_only=server_only, note=note, parity=parity))
+
+page("View transitions", "/transitions", "transition:name, animate, persist, client router", "demo_transitions", ["transitions", "transitions-detail"])
+page("Client directives", "/directives", "load, idle, visible with options, custom directive, client:only", "demo_directives", ["directives"],
+     note="not parity yet: the twin is a hand-written custom element, not Astro's client:* directives", parity=False)
+page("Route priority", "/routes", "static before [slug] before [...rest]", "demo_routes", ["routes", "routes-rest"])
+page("Pagination", "/paginate", "Astro-shaped paginate()", "demo_paginate", ["paginate"])
+page("i18n", "/hello", "locale URLs, switcher, fallback", "demo_i18n", ["i18n-en", "i18n-fr"])
+page("Scripts", "/scripts", "bundled TypeScript module, raw glob", "demo_scripts", ["scripts"])
+page("Data collections", "/data", "JSON, YAML with reference(), TOML", "demo_data", ["data"])
+page("Markdown hooks", "/hooks", "source, HTML and heading-id hooks", "demo_hooks", ["hooks"])
+page("Fonts", "/fonts", "local font through the Fonts API, preload", "demo_fonts", ["fonts"])
+page("Slots", "/slots", "function slots with arguments, slots.render", "demo_slots", ["slots"])
+page("Styles", "/styles", "attribute-scoped styles, define:vars, a .html page", "demo_styles", ["styles", "styles-plain"])
+page("Gallery", "/gallery", "<Picture>, Markdown images, get_image()", "demo_gallery", ["gallery", "gallery-notes"])
+page("Sitemap index", "/sitemap-index.xml", "sitemap-index.xml and sitemap-0.xml with i18n alternates", "demo_sitemap", [])
+page("Env footer", "/", "typed PUBLIC_EDITION field in every footer", "demo_env", [])
+page("Back/Forward", "/about", "islands and the router after history navigation", "demo_history", [])
+page("Theme after navigation", "/about", "data-theme kept across client-router swaps", "demo_theme", [])
+page("Docs theme", "/docs", "Starlight-like: sidebar, TOC, asides, tabs, search", "demo_docs", [], twin=False,
+     note="no Astro twin; checked against Starlight's documented behavior")
+page("Cookies and CSP", "/cookies", "cookies, hashed Content-Security-Policy", "demo_cookies", ["cookies"], server_only=True)
+page("Server island", "/island", "server:defer with a fallback", "demo_island", ["island"], server_only=True)
+page("Session", "/session", "server-side session", "demo_session", ["session"], server_only=True)
+page("Live collection", "/live", "loader per request, errors as values", "demo_live", ["live"], server_only=True)
+page("Route cache", "/cache", "maxAge, swr, X-Astro-Cache", "demo_cache", ["cache"], server_only=True)
+page("Server build from any cwd", "/", "server output serves the same pages from another directory", "demo_cwd", [], twin=False,
+     note="compares the server build with itself")
 
 
 def load(name):
@@ -40,23 +52,41 @@ def load(name):
     return json.load(open(p)) if os.path.exists(p) else None
 
 
+def pm(d):
+    return round(1000.0 * d["ae"] / d["total"]) if d else -1
+
+
+def pct(v):
+    return ("%.1f%%" % (v / 10.0)) if v >= 0 else "n/a"
+
+
 rows, heads = [], set()
-for title, link, feature, area, shots in PAGES:
-    r = load(area)
+for p in P:
+    r = load(p["check"])
     passed = sum(1 for x in r["results"] if x["ok"]) if r else 0
     total = len(r["results"]) if r else 0
     if r:
         heads.add(r.get("head", "?"))
-    diffs = [load("shot-" + n) for n in shots]
-    diffs = [d for d in diffs if d]
-    # the largest difference of the page's screenshot pairs, in tenths of a percent (integer for the template)
-    pd = max((round(1000.0 * d["ae"] / d["total"]) for d in diffs), default=-1)
-    rows.append(dict(title=title, link=link, feature=feature, check=area, passed=passed, total=total, failing=[x["name"] for x in (r or {"results": []})["results"] if not x["ok"]],
-                     diff_permille=pd, diff=("%.1f%%" % (pd / 10.0)) if pd >= 0 else "n/a", ok=bool(r) and passed == total))
-out = dict(generated=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), framework=",".join(sorted(heads)),
-           passed=sum(r["passed"] for r in rows), total=sum(r["total"] for r in rows), pages=rows)
-for p in OUTS:
-    with open(p, "w") as f:
+    full = [pm(load("shot-%s-full" % n)) for n in p["shots"]]
+    mob = [pm(load("shot-%s-390" % n)) for n in p["shots"]]
+    dfull, dmob = max(full, default=-1), max(mob, default=-1)
+    measured = [d for d in full + mob if d >= 0]
+    within = all(d <= BOUND_PERMILLE for d in measured) and (len(measured) == 2 * len(p["shots"]))
+    checks_ok = bool(r) and passed == total and total > 0
+    ok = checks_ok and (within if p["twin"] and p["shots"] else True) and p["parity"]
+    reason = "" if ok else ("checks fail" if not checks_ok else "not parity" if not p["parity"]
+                            else "pixel diff above %.1f%%" % (BOUND_PERMILLE / 10.0) if measured else "not measured")
+    rows.append(dict(title=p["title"], link=p["link"], feature=p["feature"], check=p["check"], passed=passed, total=total,
+                     failing=[x["name"] for x in (r or {"results": []})["results"] if not x["ok"]],
+                     diff_full_permille=dfull, diff_mobile_permille=dmob, diff=pct(dfull), diff_mobile=pct(dmob),
+                     twin=p["twin"], server_only=p["server_only"], note=p["note"], ok=ok, why=reason))
+out = dict(generated=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), framework=",".join(sorted(heads)), bound=pct(BOUND_PERMILLE),
+           passed=sum(r["passed"] for r in rows), total=sum(r["total"] for r in rows), green=sum(1 for r in rows if r["ok"]), pages=rows)
+for path in OUTS:
+    with open(path, "w") as f:
         json.dump(out, f, indent=1, ensure_ascii=False)
         f.write("\n")
-print("%d/%d checks over %d pages -> %s" % (out["passed"], out["total"], len(rows), ", ".join(OUTS)))
+print("%d/%d checks, %d/%d rows green -> %s" % (out["passed"], out["total"], out["green"], len(rows), ", ".join(OUTS)))
+for r in rows:
+    if not r["ok"]:
+        print("  red: %-26s %s (%d/%d, full %s, 390px %s)" % (r["title"], r["why"], r["passed"], r["total"], r["diff"], r["diff_mobile"]))

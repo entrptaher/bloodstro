@@ -1,0 +1,12 @@
+---
+import Base from '../layouts/Base.astro';
+import par from '../data/parity.json';
+const rows = par.pages.map((r) => [r, (r.server_only && Astro.isPrerendered) || !r.twin ? '' : r.link, !r.twin ? 'no twin' : r.server_only ? 'server build' : 'twin']);
+---
+<Base title="Showcase" description="Every parity page of the demo with its icon, what it shows and its Astro check status.">
+  <h1>Showcase</h1>
+  <p class="show-sum">{par.passed} of {par.total} checks pass. Each card is a showcase page; cards marked no twin have no Astro page, server build cards exist only in the server builds. The drop shows the check result and the full-page pixel diff against the twin.</p>
+  <ul class="show">
+    {rows.map(([r, link, kind]) => <li class={r.ok ? 'ok' : r.passed > 0 ? 'part' : 'bad'}><svg class="ic" aria-hidden="true" focusable="false"><use href={`/icons.svg#c-${r.check}`} /></svg><h3>{link ? <a href={link}>{r.title}</a> : <span>{r.title}</span>}</h3><p>{r.feature}</p><span class="stat"><svg class={r.ok ? 'st pass' : r.passed > 0 ? 'st partial' : 'st fail'} aria-hidden="true" focusable="false"><use href={r.ok ? '/icons.svg#pass' : r.passed > 0 ? '/icons.svg#partial' : '/icons.svg#fail'} /></svg>{r.passed}/{r.total} checks, diff {r.diff}, {kind}</span></li>)}
+  </ul>
+</Base>

@@ -1,0 +1,12 @@
+---
+import Base from "../layouts/Base.bstro"
+let par = site.lib.posts.parity_of(import_raw("../data/parity.json"))
+let rows = site.lib.posts.parity_rows(par.clone(), ctx.prerender)
+---
+<Base title="Showcase" description="Every parity page of the demo with its icon, what it shows and its Astro check status.">
+  <h1>Showcase</h1>
+  <p class="show-sum">{par.passed} of {par.total} checks pass. Each card is a showcase page; cards marked no twin have no Astro page, server build cards exist only in the server builds. The drop shows the check result and the full-page pixel diff against the twin.</p>
+  <ul class="show">
+    {rows.map { x => <li class={if x.0.ok { "ok" } else if x.0.passed > 0 { "part" } else { "bad" }}><svg class="ic" aria-hidden="true" focusable="false"><use href={"/icons.svg#c-${x.0.check}"}/></svg><h3>{!x.1.is_empty() && <a href={x.1}>{x.0.title}</a>}{x.1.is_empty() && <span>{x.0.title}</span>}</h3><p>{x.0.feature}</p><span class="stat"><svg class={if x.0.ok { "st pass" } else if x.0.passed > 0 { "st partial" } else { "st fail" }} aria-hidden="true" focusable="false"><use href={if x.0.ok { "/icons.svg#pass" } else if x.0.passed > 0 { "/icons.svg#partial" } else { "/icons.svg#fail" }}/></svg>{x.0.passed}/{x.0.total} checks, diff {x.0.diff}, {x.2}</span></li> }}
+  </ul>
+</Base>
