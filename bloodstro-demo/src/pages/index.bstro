@@ -6,6 +6,7 @@ import PostCard from "../components/PostCard.bstro"
 let posts = site.lib.posts.all_posts()?
 let latest = site.lib.posts.take(posts, 3)
 let tags = site.lib.posts.tag_counts(posts)
+let par = site.lib.posts.parity()
 ---
 <Base title="Field Notes">
   <section class="hero">
@@ -17,6 +18,14 @@ let tags = site.lib.posts.tag_counts(posts)
   </section>
   <h2>Latest posts</h2>
   {latest.map { p => <PostCard id={p.id.clone()} title={p.data.title.clone()} description={p.data.description.clone()} pub_date={p.data.pubDate.clone()} tags={p.data.tags.clone()} minutes={site.lib.posts.reading_time(p.raw)} /> }}
+  <h2>Parity with Astro</h2>
+  <p class="meta">Every page below has an Astro 7.5.3 twin. A check compares what a visitor gets from both: HTML text, headers and behavior in a browser. The diff column is the share of pixels that differ between screenshots of the two pages. {par.passed}/{par.total} checks pass; generated {par.generated} from the check runs.</p>
+  <table class="parity">
+    <thead><tr><th>Page</th><th>Shows</th><th>Checks</th><th>Pixel diff</th></tr></thead>
+    <tbody>
+      {par.pages.map { r => <tr class={if r.ok { "ok" } else { "bad" }}><td><a href={r.link}>{r.title}</a></td><td>{r.feature}</td><td title={r.check}>{r.passed}/{r.total}</td><td>{r.diff}</td></tr> }}
+    </tbody>
+  </table>
   <h2>Benchmarks</h2>
   <BenchCard client:visible />
   <h2>Tags</h2>

@@ -1,0 +1,158 @@
+{
+ "generated": "2026-12-24 06:04 UTC",
+ "framework": "1289ce0",
+ "passed": 50,
+ "total": 54,
+ "pages": [
+  {
+   "title": "View transitions",
+   "link": "/transitions",
+   "feature": "transition:name, animate, persist, client router",
+   "check": "demo_transitions",
+   "passed": 6,
+   "total": 6,
+   "failing": [],
+   "diff_permille": 0,
+   "diff": "0.0%",
+   "ok": true
+  },
+  {
+   "title": "Client directives",
+   "link": "/directives",
+   "feature": "load, idle, visible with options, custom directive, client:only",
+   "check": "demo_directives",
+   "passed": 3,
+   "total": 3,
+   "failing": [],
+   "diff_permille": 0,
+   "diff": "0.0%",
+   "ok": true
+  },
+  {
+   "title": "Route priority",
+   "link": "/routes",
+   "feature": "static before [slug] before [...rest]",
+   "check": "demo_routes",
+   "passed": 8,
+   "total": 8,
+   "failing": [],
+   "diff_permille": 2,
+   "diff": "0.2%",
+   "ok": true
+  },
+  {
+   "title": "Pagination",
+   "link": "/paginate",
+   "feature": "Astro-shaped paginate()",
+   "check": "demo_paginate",
+   "passed": 5,
+   "total": 5,
+   "failing": [],
+   "diff_permille": 2,
+   "diff": "0.2%",
+   "ok": true
+  },
+  {
+   "title": "i18n",
+   "link": "/hello",
+   "feature": "locale URLs, switcher, fallback",
+   "check": "demo_i18n",
+   "passed": 4,
+   "total": 4,
+   "failing": [],
+   "diff_permille": 0,
+   "diff": "0.0%",
+   "ok": true
+  },
+  {
+   "title": "Scripts",
+   "link": "/scripts",
+   "feature": "bundled TypeScript module, raw glob",
+   "check": "demo_scripts",
+   "passed": 3,
+   "total": 3,
+   "failing": [],
+   "diff_permille": 0,
+   "diff": "0.0%",
+   "ok": true
+  },
+  {
+   "title": "Data collections",
+   "link": "/data",
+   "feature": "JSON, YAML with reference(), TOML",
+   "check": "demo_data",
+   "passed": 3,
+   "total": 3,
+   "failing": [],
+   "diff_permille": 0,
+   "diff": "0.0%",
+   "ok": true
+  },
+  {
+   "title": "Gallery",
+   "link": "/gallery",
+   "feature": "<Picture>, Markdown images",
+   "check": "demo_gallery",
+   "passed": 3,
+   "total": 4,
+   "failing": [
+    "no sizes attribute without an image layout"
+   ],
+   "diff_permille": 4,
+   "diff": "0.4%",
+   "ok": false
+  },
+  {
+   "title": "Cookies and CSP",
+   "link": "/cookies",
+   "feature": "on demand: cookies, hashed Content-Security-Policy",
+   "check": "demo_cookies",
+   "passed": 6,
+   "total": 6,
+   "failing": [],
+   "diff_permille": 0,
+   "diff": "0.0%",
+   "ok": true
+  },
+  {
+   "title": "Server island",
+   "link": "/island",
+   "feature": "on demand: server:defer with a fallback",
+   "check": "demo_island",
+   "passed": 4,
+   "total": 4,
+   "failing": [],
+   "diff_permille": 0,
+   "diff": "0.0%",
+   "ok": true
+  },
+  {
+   "title": "Session",
+   "link": "/session",
+   "feature": "on demand: server-side session",
+   "check": "demo_session",
+   "passed": 4,
+   "total": 4,
+   "failing": [],
+   "diff_permille": 0,
+   "diff": "0.0%",
+   "ok": true
+  },
+  {
+   "title": "Route cache",
+   "link": "/cache",
+   "feature": "on demand: maxAge, swr, X-Astro-Cache",
+   "check": "demo_cache",
+   "passed": 1,
+   "total": 4,
+   "failing": [
+    "page /cache/now: MISS, HIT, HIT, (after 5 s) STALE copy, then HIT of the refreshed copy, same on both",
+    "endpoint /api/time.json: same sequence as the page",
+    "Chromium: the button shows the same X-Astro-Cache states"
+   ],
+   "diff_permille": 2,
+   "diff": "0.2%",
+   "ok": false
+  }
+ ]
+}

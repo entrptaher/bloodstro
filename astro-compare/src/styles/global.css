@@ -252,3 +252,10 @@ pre.bs-code .line{display:inline-block;min-width:100%}
 .cache-log li{padding:.35rem 0;border-bottom:1px solid var(--rule)}
 .cache-log .c-miss{color:var(--red-hi)}
 .cache-log .c-stale{color:var(--ink2)}
+.parity{width:100%;border-collapse:collapse;margin:1rem 0 2rem;font-size:.85rem}
+.parity th,.parity td{padding:.5rem .6rem;text-align:left;border-bottom:1px solid var(--rule);vertical-align:top}
+.parity th{font:600 .72rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--ink2)}
+.parity td:nth-child(3),.parity td:nth-child(4){white-space:nowrap;font-variant-numeric:tabular-nums}
+.parity tr.ok td:nth-child(3)::before{content:"\25CF  ";color:var(--red)}
+.parity tr.bad td:nth-child(3){color:var(--red-hi)}
+.parity tr.bad td:nth-child(3)::before{content:"\25CB  "}

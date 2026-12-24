@@ -164,3 +164,32 @@ pub fn bench() -> Bench needs { std.sys.Fs } {
     let text = try { std.sys.Fs.read_text("src/data/bench.json")? } catch { _ => "" }
     try { std.json.decode<Bench>(text)? } catch { _ => Bench { title: "", tabs: [] } }
 }
+
+// ---- parity section of the home page: src/data/parity.json, written by scripts/parity.py from the demo check results ----
+@derive(std.Json)
+pub struct ParityRow {
+    title: str
+    link: str
+    feature: str
+    check: str
+    passed: u64
+    total: u64
+    failing: Vec<str>
+    diff_permille: i64
+    diff: str
+    ok: bool
+}
+
+@derive(std.Json)
+pub struct Parity {
+    generated: str
+    framework: str
+    passed: u64
+    total: u64
+    pages: Vec<ParityRow>
+}
+
+pub fn parity() -> Parity needs { std.sys.Fs } {
+    let text = try { std.sys.Fs.read_text("src/data/parity.json")? } catch { _ => "" }
+    try { std.json.decode<Parity>(text)? } catch { _ => Parity { generated: "", framework: "", passed: 0, total: 0, pages: [] } }
+}
