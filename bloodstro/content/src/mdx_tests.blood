@@ -140,3 +140,22 @@ test "export const components maps html elements to components in the compiled p
     assert r.bstro.contains("<MyLink href=\"/y\">x</MyLink>")
     assert !r.bstro.contains("let components")
 }
+
+priv fn mdx_loud(t: str) -> str { t.replace("SHOUT", "LOUD") }
+priv fn mdx_ids(text: str, depth: u64) -> str { "h${depth}-${heading_slug(text)}" }
+priv fn mdx_mark(h: str) -> str { h.replace("<p>", "<p class=\"m\">") }
+
+test "mdx: markdown hooks apply to .mdx like .md (extendMarkdownConfig)" {
+    let hooks = MarkdownHooks { source: [mdx_loud], html: [mdx_mark], heading_id: .Some(mdx_ids) }
+    let src = "---\ntitle: T\n---\n# Intro\n\nSHOUT {1 + 1}\n"
+    let r = mdx_compile_hooked("p.mdx", src, MarkdownOptions.default(), hooks, true)?
+    assert r.bstro.contains("<h1 id=\"h1-intro\">Intro</h1>")
+    assert r.bstro.contains("<p class=\"m\">LOUD {1 + 1}</p>")
+    assert r.headings[0].slug == "h1-intro"
+    assert r.bstro.contains("let frontmatter_json")
+    let md = render_markdown_hooked("# Intro\n\nSHOUT\n", MarkdownOptions.default(), hooks, mut Slugger.new())
+    assert md.html.contains("LOUD")
+    let off = mdx_compile_hooked("p.mdx", src, MarkdownOptions.default(), hooks, false)?
+    assert off.bstro.contains("SHOUT")
+    assert off.bstro.contains("<h1 id=\"intro\">")
+}

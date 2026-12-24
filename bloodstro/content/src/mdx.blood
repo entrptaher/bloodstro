@@ -666,3 +666,35 @@ priv fn comp_map_of(stmt: str) -> Vec<(str, str)> {
     }
     out
 }
+
+/// `mdx_compile` with the markdown hooks applied, like `@astrojs/mdx` inheriting `markdown.remarkPlugins`,
+/// `rehypePlugins` and heading ids from the markdown config (`extendMarkdownConfig: true`, the default):
+/// `source` hooks run over the MDX body before compiling, `heading_id` renames the heading ids, `html` hooks run over
+/// the compiled markup. With `extend_markdown_config` false the hooks and `opts` are ignored and the default markdown
+/// options are used (Astro: `.mdx` then uses only its own `remarkPlugins`).
+pub fn mdx_compile_hooked(path: str, src: str, opts: MarkdownOptions, hooks: MarkdownHooks, extend_markdown_config: bool) -> MdxResult fails { ContentError } {
+    if !extend_markdown_config { return mdx_compile(path, src, MarkdownOptions.default())? }
+    if hooks.is_empty() { return mdx_compile(path, src, opts)? }
+    let sp = split_frontmatter(path, src)?
+    let body = run_hooks(hooks.source, sp.body)
+    let rebuilt = if sp.has_frontmatter { "---\n${sp.yaml}---\n${body}" } else { body }
+    let r = mdx_compile(path, rebuilt, opts)?
+    // the markup part of the .bstro text starts after the second `---` line
+    let fm_end = (find_bytes(r.bstro, 4, "\n---\n") ?? 0) + 5
+    let head = r.bstro[0..fm_end].clone()
+    let markup = r.bstro[fm_end..r.bstro.len()].clone()
+    let headings = r.headings.clone()
+    if hooks.heading_id is .Some(idf) {
+        let sl = Slugger.new()
+        let fixed: Vec<Heading> = []
+        for k in 0..headings.len() {
+            let h = headings[k].clone()
+            let id = sl.slug_raw(idf(h.text.clone(), h.depth).clone())
+            markup = replace_nth_heading_id(markup, k, id.clone())
+            fixed.push(Heading { depth: h.depth, slug: id, text: h.text.clone() })
+        }
+        headings = fixed
+    }
+    markup = run_hooks(hooks.html, markup)
+    MdxResult { bstro: "${head}${markup}", headings, frontmatter_json: r.frontmatter_json.clone(), layout: r.layout.clone(), words: r.words, reading_minutes: r.reading_minutes }
+}

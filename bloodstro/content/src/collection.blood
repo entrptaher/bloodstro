@@ -148,10 +148,12 @@ pub struct Loader {
     /// Tags, variables and partials for `.mdoc` entries (Astro's `markdoc.config`). Entries render without the
     /// `<article>` wrapper, like Astro's `<Content />` for Markdoc.
     pub markdoc: MarkdocConfig = MarkdocConfig { article: false }
+    /// `@astrojs/mdx`'s `extendMarkdownConfig` (default true): `.mdx` entries use `opts` and `hooks` too.
+    pub mdx_extend_markdown_config: bool = true
 }
 
 pub fn Loader.new() -> Loader {
-    Loader { opts: MarkdownOptions.default(), include_drafts: false, cache: Cache.memory(), hooks: MarkdownHooks {}, markdoc: MarkdocConfig { article: false } }
+    Loader { opts: MarkdownOptions.default(), include_drafts: false, cache: Cache.memory(), hooks: MarkdownHooks {}, markdoc: MarkdocConfig { article: false }, mdx_extend_markdown_config: true }
 }
 
 /// Fingerprint of the options that change rendered output.
@@ -276,7 +278,7 @@ pub fn load_entry<T: std.Json>(root: str, rel: str, mut loader: Loader) -> Entry
     } else {
         loader.cache.misses += 1
         if is_mdx {
-            let m = mdx_compile(path, src, loader.opts)?
+            let m = mdx_compile_hooked(path, src, loader.opts, loader.hooks, loader.mdx_extend_markdown_config)?
             CacheRecord { path: path.clone(), hash: key.clone(), mtime, size: src.len(), html: "", bstro: m.bstro.clone(), headings: m.headings.clone(), words: m.words, reading_minutes: m.reading_minutes, excerpt: "" }
         } else if rel.ends_with(".mdoc") {
             let h = render_markdoc(sp.body, MarkdocConfig { article: false, ..loader.markdoc.clone() })

@@ -66,4 +66,36 @@ def suites():
     su.t("hooks: remark text hook, rehype wrap, custom heading ids give Astro's HTML",
          "docs.astro.build/en/guides/markdown-content/#markdown-plugins (remarkPlugins, rehypePlugins)",
          "same HTML as Astro with equivalent plugins", same)
-    return [su]
+
+    # extendMarkdownConfig: the same mdast plugin changes .md and .mdx (Astro: @astrojs/mdx inherits markdown.processor)
+    tw2 = Twin("chooksmdx")
+    cfg2 = ASTRO_CONFIG.replace("export default { devToolbar: { enabled: false },", "import mdx from '@astrojs/mdx';\nexport default { devToolbar: { enabled: false }, integrations: [mdx()],")
+    tw2.build({"../astro.config.mjs": cfg2}, {"m": (".md", "# Intro\n\nSHOUT here\n"), "x": (".mdx", "# Intro\n\nSHOUT here {1 + 1}\n")})
+    page2 = """---
+export prerender = true
+pub fn loud(t: str) -> str { t.replace("SHOUT", "LOUD") }
+pub fn ids(text: str, depth: u64) -> str { "s${depth}-${bloodstro.content.heading_slug(text)}" }
+pub fn both() -> (str, str) {
+    let hooks = bloodstro.content.MarkdownHooks { source: [loud], heading_id: .Some(ids) }
+    let sl = bloodstro.content.Slugger.new()
+    let md = bloodstro.content.render_markdown_hooked("# Intro\\n\\nSHOUT here\\n", bloodstro.content.MarkdownOptions.default(), hooks, mut sl).html
+    let mx = try { bloodstro.content.mdx_compile_hooked("x.mdx", "# Intro\\n\\nSHOUT here\\n", bloodstro.content.MarkdownOptions.default(), hooks, true)?.bstro } catch { _ => "error" }
+    (md, mx)
+}
+let r = both()
+---
+<pre id="md">{r.0}</pre><pre id="mx">{r.1}</pre>
+"""
+    su2 = Suite(Site("content-hooks-mdx", {"src/pages/h.bstro": page2}, output="static"), "content_hooks", SUSPECT)
+
+    def both(s):
+        import html as H
+        t = s.get("/h").text
+        md = H.unescape((re.search(r'<pre id="md">(.*?)</pre>', t, re.S) or [None, ""])[1] if re.search(r'<pre id="md">(.*?)</pre>', t, re.S) else "")
+        mx = H.unescape(re.search(r'<pre id="mx">(.*?)</pre>', t, re.S).group(1)) if re.search(r'<pre id="mx">(.*?)</pre>', t, re.S) else ""
+        a_md, a_mx = tw2.pages.get("m") or "", tw2.pages.get("x") or ""
+        ok = "LOUD here" in md and "LOUD here" in mx and "LOUD here" in a_md and "LOUD here" in a_mx and 'id="s1-intro"' in md and 'id="s1-intro"' in mx and 'id="s1-intro"' in a_md and 'id="s1-intro"' in a_mx
+        return ok, "ours md=%r mx=%r | astro md=%r mx=%r" % (md[:120], mx[-160:], a_md[-120:], a_mx[-120:])
+    su2.t("hooks: the same source and heading-id plugins change both .md and .mdx (extendMarkdownConfig)", "docs.astro.build/en/guides/integrations-guide/mdx/#extendmarkdownconfig",
+          "LOUD and s1-intro in both, like Astro", both)
+    return [su, su2]
