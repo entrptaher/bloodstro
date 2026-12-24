@@ -77,7 +77,7 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [x] `import.meta.glob`-style helper and `?raw`/`?url`/`?inline` imports: `compiler_assets.py` reads a glob of 3 files and a raw import, equal to Astro (cb2f444; check is `compiler_glob.py` 7/7 vs Astro: 3-file glob, raw, url; `?inline` not implemented)
 - [~] `slots.render(name, args)` and function-child slots: `compiler_expr.py` renders a callback slot with args (d4fc072; check is `compiler_slots.py` 4/4 vs Astro; args are values only, see GAPS.md)
 - [ ] `scopedStyleStrategy` `attribute|class|where` (config read from project): `compiler_styles.py` compares selectors with Astro for each
-- [x] `define:vars` on `<style>` scoped to the element, as Astro does: `styles.py` fixture (HASH; check is `compiler_styles.py` 6/6 vs an Astro build; cli/fixtures/e2e.sh line 69 needs the new expected text, requested from build-agent)
+- [x] `define:vars` on `<style>` scoped to the element, as Astro does: `styles.py` fixture (ef9db0f; check is `compiler_styles.py` 6/6 vs an Astro build; cli/fixtures/e2e.sh line 69 needs the new expected text, requested from build-agent)
 - [x] `.html` pages: `compiler_routes.py` serves `src/pages/x.html` verbatim (cfd3ba5; compiler_routes 13/13 incl. html_page_verbatim vs an Astro build)
 - [ ] Island props with `Date`, `Map`, `Set`, `URL`, `BigInt`, and named slots into client islands: `_islands_browser.py` checks values round-trip
 - [ ] Template access to `ctx.generator/route_pattern/origin_pathname` and public env: compile test with a missing/secret name gives a `.bstro` line-mapped error
