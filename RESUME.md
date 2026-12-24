@@ -9,10 +9,15 @@
 - PATH: `export PATH=$HOME/.blood/bin:$PATH`. Plan: /home/ubuntu/dev/CONTRACT.md. Gaps: append to bloodstro/GAPS.md.
 - Nothing faked; every claim has a proving command.
 
+- Git identity is set in repo config (Md. Abu Taher). Never pass --author or change git config.
+- CPU: `nice -n 10` for builds, at most ONE blood build at a time per agent. No benchmarks (lead runs them at the end on an idle machine).
+
 ## Agents and ownership
 | agent | owns | progress file | ports |
 |---|---|---|---|
-| core-fix | bloodstro/rt, bloodstro/cli, bloodstro/workspace.blood, bloodstro/package.lock, bloodstro/STATUS.md | bloodstro/STATUS.md | 4400-4419 |
+| core-compiler | bloodstro/cli/src/{parse,codegen,gen,css,front,ast}.blood (+ their unit tests) | BACKLOG.md compiler section | 4400-4409 |
+| core-runtime | bloodstro/rt, bloodstro/cli/src/{main,build,project,scaffold,islands,util}.blood, cli/fixtures, cli/scripts, workspace.blood, package.lock, STATUS.md | BACKLOG.md runtime section | 4410-4419 |
+| content-islands | bloodstro/content, bloodstro/islands, bloodstro-demo/src/islands, demo+twin UI for copy/shortcut (identical in astro-compare/src) | BACKLOG.md content+islands section | 4420-4429 |
 | weight | bloodstro/islands, bloodstro-demo | bloodstro/islands/WEIGHT.md | 4420-4429 |
 | docs | bloodstro/docs, bloodstro/README.md | bloodstro/docs/PROGRESS.md | 4430-4439 |
 | conformance | bloodstro/conformance | bloodstro/conformance/PROGRESS.md | 4440-4459 |
