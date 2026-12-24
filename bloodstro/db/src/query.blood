@@ -74,7 +74,7 @@ pub fn Select.build(s: Select) -> sql.Query {
         let o = s.offset_n
         sql" LIMIT $n OFFSET $o"
     } else { sql.frag("") }
-    sql"SELECT ${dist}${cols} FROM ${sql.ident(s.table)} ${wh} ${ord}${lim}"
+    sql"SELECT ${dist}${cols} FROM ${sql.ident(s.table)} ${wh} ${ord}${lim}".with_prepare(sql.PrepareMode.Always)
 }
 
 pub fn Select.all<T: sql.Row>(s: Select) -> Vec<T> needs { sql.Db } fails { sql.Error } {
@@ -97,7 +97,7 @@ pub fn Select.one<T: sql.Row>(s: Select) -> T needs { sql.Db } fails { sql.Error
 /// `SELECT count(*)` with the same filters.
 pub fn Select.count(s: Select) -> i64 needs { sql.Db } fails { sql.Error } {
     let wh = s.where_part()
-    sql"SELECT count(*) FROM ${sql.ident(s.table)} ${wh}".scalar<i64>()?
+    sql"SELECT count(*) FROM ${sql.ident(s.table)} ${wh}".with_prepare(sql.PrepareMode.Always).scalar<i64>()?
 }
 
 // ---- insert
@@ -132,7 +132,7 @@ pub fn Insert.build(i: Insert) -> sql.Query {
     if i.cols.is_empty() {
         return sql"${verb}${sql.ident(i.table)} DEFAULT VALUES"
     }
-    sql"${verb}${sql.ident(i.table)} (${sql.join_queries(names.view_of(), ", ")}) VALUES (${sql.join_queries(marks.view_of(), ", ")})"
+    sql"${verb}${sql.ident(i.table)} (${sql.join_queries(names.view_of(), ", ")}) VALUES (${sql.join_queries(marks.view_of(), ", ")})".with_prepare(sql.PrepareMode.Always)
 }
 
 /// Rows changed.

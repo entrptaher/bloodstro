@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Builds db/out/bsdb (the driver behind `bloodstro db ...`) and runs the db unit tests (TEST=1) from a private workspace
-# copy (~/.cache/bs-db/ws by default). The driver is std-only, so this takes seconds.
+# copy ($BLOODSTRO_STORE/dbbuild/ws by default). The driver is std-only, so this takes seconds.
 set -eu
 export PATH=$HOME/.blood/bin:$PATH
 FW=$(cd "$(dirname "$0")/../.." && pwd)
-WS=${DB_WS:-$HOME/.cache/bs-db/ws}
-STORE=${DB_STORE:-$HOME/.cache/bs-db/store}
+BASE=${BLOODSTRO_STORE:-$HOME/.cache/bloodstro/store}/dbbuild  # one workspace per machine, not any agent's private one
+WS=${DB_WS:-$BASE/ws}
+STORE=${DB_STORE:-$BASE/db}
 mkdir -p "$WS"
 cat > "$WS/workspace.blood" <<'W'
 Workspace {
-    members: ["db", "db/runner", "db/driver"]
+    members: ["db", "db/runner", "db/driver", "db/bench"]
     grants: [
         Grant { via: ["sql.sqlite", "bsqlite"], caps: [.Clock, .Fs, .Stdio] }
     ]
