@@ -133,6 +133,7 @@ def suites():
     for seed in (1, 2, 3, 4, 5, 6):
         out.append(table_suite("cr_random_%d" % seed, random_table(seed), paths))
     out.append(html_suite())
+    out.append(StaticOnDemand())
     return _cmp.pin_ports(out)
 
 
@@ -157,3 +158,18 @@ def html_suite():
     su.t("html_page_verbatim", "docs.astro.build/en/basics/astro-pages#html-pages: .html files are pages, served as markup",
          "same canonical HTML as Astro, braces and $ untouched", fn)
     return su
+
+
+class StaticOnDemand:
+    """Astro 7.5.3 `astro build` with `output: 'static'` and a page `export const prerender = false` fails (NoAdapterInstalled)."""
+    def __init__(self):
+        self.site = Site("cstaticod", {"src/pages/index.bstro": "---\nexport prerender = false\n---\n<p>x</p>\n"}, output="static")
+
+    def run(self):
+        built = self.site.build()
+        log = self.site.build_log
+        ok = (not built) and "prerender = false" in log and "output: .Server" in log
+        record("compiler_routes", "static output with an on-demand page fails the build",
+               "Astro 7.5.3: NoAdapterInstalled, `Cannot use server-rendered pages without an adapter`",
+               "build fails and the message names the page option and `output: .Server`", ok,
+               "built=%s log=%s" % (built, tail(log, 300)), "", "cli/src/gen.blood (prerender decision)")

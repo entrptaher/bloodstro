@@ -347,8 +347,8 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     let gen_dir = std.path.join(root, ".bloodstro/gen")
     let assets_dir = std.path.join(root, ".bloodstro/assets/_bs")
     let errors: Vec<CompileError> = []
-    let cfg_text: str = if std.sys.Fs.exists(std.path.join(root, "bloodstro.config.blood"))? {
-        try { std.sys.Fs.read_text(std.path.join(root, "bloodstro.config.blood"))? } catch { std.Malformed { .. } => "", _ => ? }
+    let cfg_text: str = if std.sys.Fs.exists(config_file(root))? {
+        try { std.sys.Fs.read_text(config_file(root))? } catch { std.Malformed { .. } => "", _ => ? }
     } else { "" }
     let cfg = if cfg_text.is_empty() { Cfg {} } else { parse_cfg(cfg_text) }
     // Astro `scopedStyleStrategy`: `scoped_style_strategy: .Class` / `.Attribute` / `.Where` (default) in the config
@@ -531,7 +531,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             if pages[pi].file == "src/$rel" { ep.push((pi, ub.1.clone(), method_mask(text) | mut_ctx_bits(text))) }
         }
     }
-    let cfg_path = std.path.join(root, "bloodstro.config.blood")
+    let cfg_path = config_file(root)
     if cfg_text.len() > 0 {
         let ub = user_blood(cfg_text, "config.blood")
         gen_files.push(("site/u/bloodstro_config.blood", ub.0.clone()))
@@ -709,6 +709,9 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         } else {
             let ui = find_unit(units, pg.file).unwrap_or(0)
             if units[ui].compiled.prerender is .Some(p) { pre = p } else { pre = !cfg.server }
+        }
+        if !dev && !cfg.server && !pre && output.is_empty() {
+            errors.push(CompileError { file: pg.file.clone(), line: 1, col: 1, message: "this page is rendered on demand (`export prerender = false`) but the site is static: set `output: .Server` in bloodstro.config.blood, or remove the export (Astro: NoAdapterInstalled)" })
         }
         let has_paths = if pg.kind != PK_ENDPOINT { units[find_unit(units, pg.file).unwrap_or(0)].compiled.has_static_paths } else { false }
         let kind: u8 = if pg.kind == PK_ENDPOINT { 1 } else { 0 }
