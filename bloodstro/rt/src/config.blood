@@ -236,6 +236,25 @@ pub fn RunOpts.with_default_client(o: RunOpts) -> RunOpts needs { std.sys.Fs } {
     r
 }
 
+/// A project-relative path (`src/assets/a.png`) for code that reads project files at request time: as given when it
+/// exists from the working directory, else under the project of the running server binary (`<project>/dist/server`
+/// -> `<project>/<rel>`), so an on-demand page works whatever directory the server was started from.
+pub fn project_path(rel: str) -> str needs { std.sys.Fs } {
+    if rel.starts_with("/") { return rel.clone() }
+    let here = try { std.sys.Fs.exists(rel)? } catch { _ => false }
+    if here { return rel.clone() }
+    let exe: str = try { std.sys.Fs.read_link("/proc/self/exe")? } catch { _ => "" }
+    let slash = last_index_of(exe, '/') ?? 0
+    if slash == 0 { return rel.clone() }
+    // <project>/dist/server -> <project>
+    let dist: str = exe[0..slash].clone()
+    let up = last_index_of(dist, '/') ?? 0
+    if up == 0 { return rel.clone() }
+    let cand = path_join(dist[0..up].clone(), rel)
+    let there = try { std.sys.Fs.exists(cand)? } catch { _ => false }
+    if there { cand } else { rel.clone() }
+}
+
 /// Parses `--prerender --dev --static --port N --host H --client DIR --out DIR --build-id ID`.
 pub fn RunOpts.parse(args: Vec<str>) -> RunOpts {
     let o = RunOpts {}
@@ -312,4 +331,16 @@ test "run options parse" {
     assert o.host == "0.0.0.0"
     let d = RunOpts.parse([])
     assert !d.dev && d.port == 0 && d.client == "dist/client"
+}
+
+test "project_path keeps absolute and missing paths, finds files from the working directory" {
+    provide { std.sys.Host } {
+        assert project_path("/etc/hostname") == "/etc/hostname"
+        assert project_path("no/such/file.png") == "no/such/file.png"
+        let t = std.r#test.TempDir.with_prefix("bsproj")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let f = path_join(t.path(), "x.txt")
+        std.sys.Fs.write(f, std.bytes.of_str("x"))?
+        assert project_path(f) == f
+    }
 }
