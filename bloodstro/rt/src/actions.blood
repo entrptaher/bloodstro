@@ -59,8 +59,18 @@ pub fn ActionError.new(code: str, message: str) -> ActionError { ActionError { c
 
 /// An input error with one custom issue for `field` (Zod `code: "custom"`).
 pub fn ActionError.input(field: str, message: str) -> ActionError {
-    let issue = "{\"code\":\"custom\",\"path\":[${json_str(field)}],\"message\":${json_str(message)}}"
-    input_error([issue], [(field.clone(), message.clone())])
+    input_error([custom_issue(field, message)], [(field.clone(), message.clone())])
+}
+
+/// An input error with one custom issue per `(field, message)` pair, in order (several fields, like Zod refinements).
+pub fn ActionError.inputs(pairs: Vec<(str, str)>) -> ActionError {
+    let issues: Vec<str> = []
+    for p in pairs { issues.push(custom_issue(p.0, p.1)) }
+    input_error(issues, pairs)
+}
+
+fn custom_issue(field: str, message: str) -> str {
+    "{\"code\":\"custom\",\"path\":[${json_str(field)}],\"message\":${json_str(message)}}"
 }
 
 pub fn ActionError.status(e: ActionError) -> u16 { if e.input { 400 } else { action_code_status(e.code) } }
@@ -283,7 +293,25 @@ fn invalid_type(path: str, expected: str, received: str) -> str {
 /// Decodes `value` into `I`, collecting one Zod-style issue per field of the wrong type (Zod reports every field;
 /// the decoder stops at the first, so each bad field is replaced by a placeholder and decoding runs again). For a form
 /// body, fields the decoder wants as numbers or booleans are converted as Astro's `formDataToObject` does.
+/// The input decoded so far: the value (fields of the wrong type hold placeholders), the type issues and the schema
+/// field order.
+struct Decoded<I> {
+    value: Option<I>
+    issues: Vec<str>
+    field_msgs: Vec<(str, str)>
+    order: Vec<str>
+}
+
 fn decode_input<I: std.Json>(value: std.json.Value, form: Option<Vec<(str, str)>>) -> Result<I, ActionError> {
+    let d = decode_parts<I>(value, form)
+    if d.issues.len() == 0 {
+        if d.value is .Some(x) { return .Ok(x) }
+    }
+    if d.order.len() > 0 { return .Err(input_error_sorted(d.issues, d.field_msgs, d.order)) }
+    .Err(input_error(d.issues, d.field_msgs))
+}
+
+fn decode_parts<I: std.Json>(value: std.json.Value, form: Option<Vec<(str, str)>>) -> Decoded<I> {
     let v = value.clone()
     let issues: Vec<str> = []
     let field_msgs: Vec<(str, str)> = []
@@ -295,17 +323,16 @@ fn decode_input<I: std.Json>(value: std.json.Value, form: Option<Vec<(str, str)>
             .None
         } }
         if ok is .Some(x) {
-            if issues.len() == 0 { return .Ok(x) }
             // Zod reports in schema order: the field order of the decoded struct
             let order = key_order(std.json.encode(x))
-            return .Err(input_error_sorted(issues, field_msgs, order))
+            return Decoded { value: .Some(x), issues, field_msgs, order }
         }
         let .Some(b) = bad else { break }
         let exp = expected_name(b.expected)
         let .Some(f) = b.field else {
             // the whole input has the wrong type
             issues.push(invalid_type("", exp, kind_name(v)))
-            return .Err(input_error(issues, field_msgs))
+            return Decoded { value: .None, issues, field_msgs, order: [] }
         }
         let current = obj_get(v, f)
         if form is .Some(pairs) {
@@ -347,23 +374,25 @@ fn decode_input<I: std.Json>(value: std.json.Value, form: Option<Vec<(str, str)>
         field_msgs.push((f.clone(), "Invalid input: expected $exp, received $received"))
         v = obj_set(v, f, placeholder(exp))
     }
-    .Err(input_error(issues, field_msgs))
+    Decoded { value: .None, issues, field_msgs, order: [] }
 }
 
 // ---------------------------------------------------------------- running an action
 
 /// Runs one action: reads the body as `accept` says, decodes it into `I`, calls `handler`, serializes the result.
-pub fn action<I: std.Json, O: std.Json>(mut ctx: Ctx, accept: Accept, handler: (mut Ctx, I) -> Result<O, ActionError>) -> ActionResult {
+/// The request body as a JSON value for decoding (form fields converted like `formDataToObject` starts them), or the
+/// error result Astro gives before validation (media type, size, bad JSON, no body).
+fn read_input(ctx: Ctx, accept: Accept) -> Result<(std.json.Value, Option<Vec<(str, str)>>), ActionResult> {
     let ct = content_type_of(ctx)
     let body = ctx.body_text()
     if body.len() > ACTION_BODY_LIMIT {
-        return error_result(ActionError.new("CONTENT_TOO_LARGE", "Request body exceeds $ACTION_BODY_LIMIT bytes"))
+        return .Err(error_result(ActionError.new("CONTENT_TOO_LARGE", "Request body exceeds $ACTION_BODY_LIMIT bytes")))
     }
     let is_form = ct == "application/x-www-form-urlencoded" || ct == "multipart/form-data"
     let is_json = ct == "application/json"
-    if !ct.is_empty() && !is_form && !is_json { return error_result(ActionError.new("UNSUPPORTED_MEDIA_TYPE", "")) }
-    let input: Result<I, ActionError> = if accept == .Form {
-        if !is_form { return error_result(ActionError.new("UNSUPPORTED_MEDIA_TYPE", "This action only accepts FormData.")) }
+    if !ct.is_empty() && !is_form && !is_json { return .Err(error_result(ActionError.new("UNSUPPORTED_MEDIA_TYPE", ""))) }
+    if accept == .Form {
+        if !is_form { return .Err(error_result(ActionError.new("UNSUPPORTED_MEDIA_TYPE", "This action only accepts FormData."))) }
         let pairs = form_fields(ctx.header("content-type") ?? "", body)
         let b = std.json.object()
         let seen: Vec<str> = []
@@ -373,31 +402,59 @@ pub fn action<I: std.Json, O: std.Json>(mut ctx: Ctx, accept: Accept, handler: (
             // handleFormDataGet: an empty value is null
             if kv.1.is_empty() { b.push(kv.0, std.json.Value.Null) } else { b.push(kv.0, std.json.Value.Str { value: kv.1.clone() }) }
         }
-        decode_input<I>(b.finish(), .Some(pairs))
-    } else {
-        if is_form { return error_result(ActionError.new("UNSUPPORTED_MEDIA_TYPE", "This action only accepts JSON.")) }
-        if ct.is_empty() || body.is_empty() {
-            let e = input_error([invalid_type("", "object", "undefined")], [])
-            .Err(e)
-        } else {
-            let parsed: Option<std.json.Value> = try { .Some(std.json.Value.parse(body)?) } catch { _ => .None }
-            let .Some(v) = parsed else { return error_result(ActionError.new("BAD_REQUEST", "Invalid JSON request body")) }
-            decode_input<I>(v, .None)
-        }
+        return .Ok((b.finish(), .Some(pairs)))
     }
-    match input {
+    if is_form { return .Err(error_result(ActionError.new("UNSUPPORTED_MEDIA_TYPE", "This action only accepts JSON."))) }
+    if ct.is_empty() || body.is_empty() { return .Err(error_result(input_error([invalid_type("", "object", "undefined")], []))) }
+    let parsed: Option<std.json.Value> = try { .Some(std.json.Value.parse(body)?) } catch { _ => .None }
+    let .Some(v) = parsed else { return .Err(error_result(ActionError.new("BAD_REQUEST", "Invalid JSON request body"))) }
+    .Ok((v, .None))
+}
+
+fn output_result<O: std.Json>(r: Result<O, ActionError>) -> ActionResult {
+    match r {
         .Err(e) => error_result(e),
-        .Ok(i) => match handler(mut ctx, i) {
-            .Err(e) => error_result(e),
-            .Ok(out) => {
-                let j = std.json.encode(out)
-                if j == "null" { return ActionResult { kind: "empty", status: 204 } }
-                let v: Option<std.json.Value> = try { .Some(std.json.Value.parse(j)?) } catch { _ => .None }
-                let .Some(val) = v else { return error_result(ActionError.new("INTERNAL_SERVER_ERROR", "action returned invalid data")) }
-                ActionResult { kind: "data", status: 200, content_type: "application/json+devalue", body: devalue(val), data_json: j }
-            },
+        .Ok(out) => {
+            let j = std.json.encode(out)
+            if j == "null" { return ActionResult { kind: "empty", status: 204 } }
+            let v: Option<std.json.Value> = try { .Some(std.json.Value.parse(j)?) } catch { _ => .None }
+            let .Some(val) = v else { return error_result(ActionError.new("INTERNAL_SERVER_ERROR", "action returned invalid data")) }
+            ActionResult { kind: "data", status: 200, content_type: "application/json+devalue", body: devalue(val), data_json: j }
         },
     }
+}
+
+/// Runs one action: reads the body as `accept` says, decodes it into `I`, calls `handler`, serializes the result.
+pub fn action<I: std.Json, O: std.Json>(mut ctx: Ctx, accept: Accept, handler: (mut Ctx, I) -> Result<O, ActionError>) -> ActionResult {
+    let input = match read_input(ctx, accept) { .Err(r) => return r, .Ok(x) => x }
+    match decode_input<I>(input.0, input.1) {
+        .Err(e) => error_result(e),
+        .Ok(i) => output_result(handler(mut ctx, i)),
+    }
+}
+
+/// `action` with field rules (Zod refinements such as `.min(1)`): `rules` gets the decoded input and returns
+/// `(field, message)` pairs. Like Zod, the rules run even when another field has the wrong type (that field holds a
+/// placeholder and its own rule messages are dropped), and every issue is reported in schema order.
+pub fn action_validated<I: std.Json, O: std.Json>(mut ctx: Ctx, accept: Accept, rules: (I) -> Vec<(str, str)>, handler: (mut Ctx, I) -> Result<O, ActionError>) -> ActionResult {
+    let input = match read_input(ctx, accept) { .Err(r) => return r, .Ok(x) => x }
+    let d = decode_parts<I>(input.0, input.1)
+    let .Some(x) = d.value else {
+        if d.order.len() > 0 { return error_result(input_error_sorted(d.issues, d.field_msgs, d.order)) }
+        return error_result(input_error(d.issues, d.field_msgs))
+    }
+    let issues = d.issues.clone()
+    let msgs = d.field_msgs.clone()
+    let typed: Vec<str> = []
+    for m in d.field_msgs { typed.push(m.0.clone()) }
+    for r in rules(x) {
+        if bloodstro.rt.xutil.contains_str(typed, r.0) { continue }
+        issues.push(custom_issue(r.0, r.1))
+        msgs.push((r.0.clone(), r.1.clone()))
+    }
+    if issues.len() > 0 { return error_result(input_error_sorted(issues, msgs, d.order)) }
+    // the value decoded without placeholders: no type issue was found
+    output_result(handler(mut ctx, x))
 }
 
 /// An action without an input schema (Astro `defineAction({ handler })`): the body is not read. Return `.Ok(.None)`
@@ -632,4 +689,27 @@ test "error json" {
     let e = ActionError.input("name", "too short")
     assert e.to_json() == "{\"type\":\"AstroActionInputError\",\"issues\":[{\"code\":\"custom\",\"path\":[\"name\"],\"message\":\"too short\"}],\"fields\":{\"name\":[\"too short\"]}}"
     assert action_error_from_json(e.to_json()).field_errors("name")[0] == "too short"
+}
+
+@derive(std.Json)
+struct TContact {
+    pub name: str
+    pub age: u64
+    pub message: str
+}
+
+fn contact_rules(c: TContact) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    if c.name.is_empty() { out.push(("name", "name is required")) }
+    if c.age < 18 { out.push(("age", "too young")) }
+    if c.message.len() < 3 { out.push(("message", "message too short")) }
+    out
+}
+
+test "field rules run beside type errors, in schema order, like zod refinements" {
+    let d = decode_parts<TContact>(parse_or_null("{\"name\":\"\",\"age\":\"x\",\"message\":\"hi\"}"), .None)
+    assert d.value is .Some(_)
+    assert d.issues.len() == 1
+    let e = ActionError.inputs([("b", "one"), ("a", "two"), ("b", "three")])
+    assert e.input && e.field_errors("b").len() == 2 && e.fields[0].0 == "b"
 }

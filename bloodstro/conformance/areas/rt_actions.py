@@ -21,6 +21,11 @@ export const server = {
   }),
   secret: defineAction({ handler: async () => { throw new ActionError({ code: 'UNAUTHORIZED', message: 'log in first' }); } }),
   nothing: defineAction({ handler: async () => {} }),
+  contact: defineAction({
+    accept: 'form',
+    input: z.object({ name: z.string().min(2, 'name too short'), age: z.number().min(18, 'too young'), message: z.string().min(3, 'message too short') }),
+    handler: async ({ name }) => ({ hello: name }),
+  }),
 };
 """
 
@@ -62,12 +67,33 @@ fn signup(mut ctx: bloodstro.rt.Ctx, i: SignupIn) -> Result<SignupOut, bloodstro
     .Ok(SignupOut { hello: i.name.clone(), age: i.age, agree: i.agree })
 }
 
+@derive(std.Json)
+pub struct ContactIn {
+    pub name: str
+    pub age: u64
+    pub message: str
+}
+
+@derive(std.Json)
+pub struct ContactOut {
+    pub hello: str
+}
+
+fn contact_rules(c: ContactIn) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    if c.name.len() < 2 { out.push(("name", "name too short")) }
+    if c.age < 18 { out.push(("age", "too young")) }
+    if c.message.len() < 3 { out.push(("message", "message too short")) }
+    out
+}
+
 pub fn server(mut ctx: bloodstro.rt.Ctx, name: str) -> bloodstro.rt.ActionResult {
     match name {
         "like" => bloodstro.rt.action<LikeIn, LikeOut>(mut ctx, .Json, { c, i => like(mut c, i) }),
         "signup" => bloodstro.rt.action<SignupIn, SignupOut>(mut ctx, .Form, { c, i => signup(mut c, i) }),
         "secret" => bloodstro.rt.action_raw<u64>(mut ctx, { c => .Err(bloodstro.rt.ActionError.new("UNAUTHORIZED", "log in first")) }),
         "nothing" => bloodstro.rt.action_raw<Option<u64>>(mut ctx, { c => .Ok(.None) }),
+        "contact" => bloodstro.rt.action_validated<ContactIn, ContactOut>(mut ctx, .Form, { i => contact_rules(i) }, { c, i => .Ok(ContactOut { hello: i.name.clone() }) }),
         _ => bloodstro.rt.action_not_found(),
     }
 }
@@ -115,6 +141,14 @@ RPC = [
     ("form input errors: NaN, missing field as null, missing checkbox is false", "POST", "/_actions/signup", F, "age=abc"),
     ("multipart form input", "POST", "/_actions/signup", {"Content-Type": "multipart/form-data; boundary=XB"},
      "--XB\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\nBo\r\n--XB\r\nContent-Disposition: form-data; name=\"age\"\r\n\r\n7\r\n--XB--\r\n"),
+]
+# field rules (Zod refinements) beside type errors: compared on `fields` and the order of issue paths, because Zod's own
+# refinement issues carry extra keys (origin, minimum, inclusive) that a Blood rule does not produce
+FIELDS = [
+    ("rules run on fields that decoded while another field has a type error (form)", "name=A&age=abc&message=hi"),
+    ("only rule failures", "name=A&age=12&message=hi"),
+    ("empty form values are type errors (null), not rule failures", "name=&age=&message="),
+    ("all fields valid", "name=Ada&age=36&message=hello"),
 ]
 PAGE = [
     ("page without a form post: no result", "GET", "/signup", {}, None),
@@ -207,6 +241,22 @@ class ActionsSuite:
         built = s.build()
         started = built and s.start()
         try:
+            for name, data in FIELDS:
+                if not (a_ok and started):
+                    record("rt_actions", name, DOC, "same as Astro", False, "servers not up")
+                    continue
+                def shape(r):
+                    try:
+                        j = json.loads(r.text)
+                    except Exception:  # noqa
+                        return "%d %s" % (r.status, r.text[:80])
+                    if r.status == 200:
+                        return "200 data"
+                    return "%d fields=%s paths=%s" % (r.status, json.dumps(j.get("fields"), sort_keys=False), [i.get("path") for i in j.get("issues", [])])
+                theirs = shape(a.req("/_actions/contact", method="POST", headers=F, data=data))
+                ours = shape(s.req("/_actions/contact", method="POST", headers=F, data=data))
+                record("rt_actions", "action_validated: " + name, DOC + " (live Astro server, Zod refinements with messages)", theirs, ours == theirs, ours,
+                       s.dir, "rt/src/actions.blood action_validated")
             for group, fn in ((RPC, rpc_outcome), (PAGE, page_outcome)):
                 for name, method, path, hdrs, data in group:
                     if not (a_ok and started):
