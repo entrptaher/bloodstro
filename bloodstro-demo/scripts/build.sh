@@ -12,8 +12,13 @@ cd "$(dirname "$0")/.."
 mode=${1:-static}
 scripts/sync-mdx.sh
 # the /compare pages render the source files of both twins: refresh their snapshot first (sources only; the shipped weights
-# are measured by compare-agent from finished builds)
-python3 scripts/compare/snapshot.py --no-weights
+# are measured by compare-agent from finished builds). The snapshot reads HEAD with git archive, so an exported tree
+# (no .git, demo_clean) builds with the committed snapshot.
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  python3 scripts/compare/snapshot.py --no-weights
+else
+  echo "build.sh: not a git checkout, using the committed /compare snapshot (src/data/compare)"
+fi
 if [ "$mode" = static ]; then
   exec "$BS" build
 fi
