@@ -1369,6 +1369,8 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             for l in seg_split_lines(pg.pattern, "st.not_found_ctx(ctx)") { out_line(mut r, l) }
         }
         out_line(mut r, "    ctx.head.push(st.heads[$pi])")
+        // template text is compressed at generation (codegen compress_text, like Astro's compressHTML): no per-request minify pass
+        out_line(mut r, "    ctx.minify = false")
         if pg.pattern == "/404" { out_line(mut r, "    ctx.status = 404") }
         if units[ui].compiled.has_static_paths && (units[ui].compiled.prerender ?? !cfg.server) {
             out_line(mut r, "    if !st.opts.prerender && !st.opts.dev && !ctx.rewritten { return st.not_found_ctx(ctx) }")
