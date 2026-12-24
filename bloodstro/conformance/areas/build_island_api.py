@@ -72,4 +72,7 @@ class IslandApiSuite:
 
 
 def suites():
+    # browser-only area: final visual phase (BS_VISUAL=1, RESUME.md PHASES)
+    if os.environ.get("BS_VISUAL") != "1":
+        return []
     return [IslandApiSuite()]

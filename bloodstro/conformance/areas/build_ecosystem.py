@@ -5,6 +5,8 @@ once)."""
 import filecmp, json
 from lib import *
 HERE_AREAS = os.path.dirname(os.path.abspath(__file__))
+# Browser checks (Chromium) run only in the final visual phase: BS_VISUAL=1 (RESUME.md PHASES); without it they are not registered.
+VISUAL = os.environ.get("BS_VISUAL") == "1"
 import lib
 
 SUSPECT = "islands/src/partytown.blood, islands/src/integration.blood (copy_vendor, vendor_text), cli/src/integrations.blood"
@@ -209,7 +211,7 @@ class EcosystemSuite:
                     pass
             ok = out.get("first") == "1" and out.get("second") == "6" and out.get("class") == "on" and out.get("back") == "1" and out.get("errors") == []
             return ok, json.dumps(out)[:500]
-        t("alpine: x-data counters work on the first page, after a router navigation and after Back", "@astrojs/alpinejs: Alpine starts on every page of a view-transition site",
+        if VISUAL: t("alpine: x-data counters work on the first page, after a router navigation and after Back", "@astrojs/alpinejs: Alpine starts on every page of a view-transition site",
           "+1 on /, `x-text` 5 -> 6 and x-bind:class `on` on /two, +1 again on / after Back, no console errors", alpine_browser)
         # ---- extended hooks and the dev toolbar (one project with an island)
         DEMO_ISL = "/home/ubuntu/dev/bloodstro-demo/src/islands/"
@@ -304,7 +306,7 @@ pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {
             ok = (out.get("buttons") == ["inspect", "audit", "settings", "hello"] and out.get("islands") == ["Counter:true"]
                   and any("images without an alt" in a for a in out.get("audit", [])) and out.get("app") == "hello from an integration" and out.get("errors") == [])
             return ok, json.dumps(out)[:600]
-        t("dev toolbar: Inspect lists the islands, Audit flags an image without alt, an integration's app is added", "Astro dev toolbar: Inspect, Audit, Settings apps; `addDevToolbarApp` adds one",
+        if VISUAL: t("dev toolbar: Inspect lists the islands, Audit flags an image without alt, an integration's app is added", "Astro dev toolbar: Inspect, Audit, Settings apps; `addDevToolbarApp` adds one",
           "buttons inspect/audit/settings/hello, the Counter island hydrated in Inspect, an `images without an alt` audit row, the app panel text, no console errors", toolbar)
         if os.path.exists(xd) and all(r["ok"] for r in RESULTS if r["area"] == AREA and r["name"].startswith(("hooks:", "dev toolbar"))):
             shutil.rmtree(xd, ignore_errors=True)
