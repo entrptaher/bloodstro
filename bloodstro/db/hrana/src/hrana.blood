@@ -1,0 +1,168 @@
+namespace bloodstro.db.hrana
+
+// A `sql.Db` over libSQL's HTTP protocol (Hrana over HTTP, `POST /v2/pipeline`): what `libsql://` / `http(s)://` remotes
+// of Astro DB (ASTRO_DB_REMOTE_URL + ASTRO_DB_APP_TOKEN) speak. Cleartext http:// only: the client in pkg/http writes
+// plain HTTP
+// Statements outside a transaction use one stream each (baton null, closed after the request); `begin` keeps the
+// stream open and its baton until `commit` or `rollback`.
+
+fn val_json(v: sql.Val) -> str fails { sql.Error } {
+    match v {
+        .Null => "{\"type\":\"null\"}",
+        .Bool(b) => if b { "{\"type\":\"integer\",\"value\":\"1\"}" } else { "{\"type\":\"integer\",\"value\":\"0\"}" },
+        .Int(i) => "{\"type\":\"integer\",\"value\":\"$i\"}",
+        .Real(f) => "{\"type\":\"float\",\"value\":$f}",
+        .Text(s) => "{\"type\":\"text\",\"value\":${std.json.encode(s.clone())}}",
+        _ => fail sql.Error.Usage,
+    }
+}
+
+fn execute_json(s: str, params: [sql.Val]) -> str fails { sql.Error } {
+    let args: Vec<str> = []
+    for p in params { args.push(val_json(p.clone())?) }
+    "{\"type\":\"execute\",\"stmt\":{\"sql\":${std.json.encode(s.clone())},\"args\":[${std.text.join(args, ",")}],\"want_rows\":true}}"
+}
+
+/// POST one pipeline; returns the parsed response.
+fn post(url: str, token: str, baton: str, requests: str) -> std.json.Value needs { http.Client } fails { sql.Error } {
+    let b: str = if baton.is_empty() { "null" } else { std.json.encode(baton.clone()) }
+    let body = "{\"baton\":$b,\"requests\":[$requests]}"
+    let req = http.ClientRequest.post("${url}/v2/pipeline").with_json_body(body)
+    let req2 = if token.is_empty() { req } else { try { req.with_bearer(token)? } catch { _ => fail sql.Error.Usage } }
+    let resp = try { http.Client.execute(req2)? } catch { _ => fail sql.Error.Connection }
+    if !resp.is_ok() { fail sql.Error.Connection }
+    let text = try { resp.text()? } catch { _ => fail sql.Error.Decode }
+    let parsed = try { std.json.Value.parse(text)? } catch { _ => fail sql.Error.Decode }
+    parsed
+}
+
+fn obj_get(v: std.json.Value, key: str) -> Option<std.json.Value> {
+    match v.get_view(key) {
+        .Some(x) => Option<std.json.Value>.Some(x.to_owned()),
+        .None => Option<std.json.Value>.None,
+    }
+}
+
+fn at(v: std.json.Value, i: u64) -> Option<std.json.Value> {
+    match v.at_view(i) {
+        .Some(x) => Option<std.json.Value>.Some(x.to_owned()),
+        .None => Option<std.json.Value>.None,
+    }
+}
+
+fn cell(c: std.json.Value) -> sql.Val {
+    let ty = match obj_get(c.clone(), "type") { .Some(t) => t.as_str() ?? "null", .None => "null" }
+    let value = obj_get(c.clone(), "value")
+    if ty == "integer" {
+        let s = match value { .Some(x) => x.as_str() ?? "0", .None => "0" }
+        return sql.int(std.num.parse_i64(s) ?? 0)
+    }
+    if ty == "float" { return sql.real(match value { .Some(x) => x.as_f64() ?? 0.0, .None => 0.0 }) }
+    if ty == "text" { return sql.text(match value { .Some(x) => x.as_str() ?? "", .None => "" }) }
+    sql.null()
+}
+
+/// The `execute` result of request `i` of a pipeline response: rows and the changed count.
+fn result_of(resp: std.json.Value, i: u64) -> sql.BatchOut fails { sql.Error } {
+    let .Some(results) = obj_get(resp, "results") else { fail sql.Error.Decode }
+    let .Some(item) = at(results, i) else { fail sql.Error.Decode }
+    let ty = match obj_get(item.clone(), "type") { .Some(t) => t.as_str() ?? "", .None => "" }
+    if ty != "ok" {
+        let msg = match obj_get(item.clone(), "error") { .Some(e) => match obj_get(e, "message") { .Some(m) => m.as_str() ?? "", .None => "" }, .None => "" }
+        if msg.contains("UNIQUE") { fail sql.Error.UniqueViolation }
+        if msg.contains("constraint") { fail sql.Error.Constraint }
+        if msg.contains("no such") { fail sql.Error.NotFound }
+        fail sql.Error.Syntax { at: 0 }
+    }
+    let .Some(r1) = obj_get(item, "response") else { fail sql.Error.Decode }
+    let .Some(r2) = obj_get(r1, "result") else { fail sql.Error.Decode }
+    let cols: Vec<str> = []
+    if obj_get(r2.clone(), "cols") is .Some(cs) {
+        for k in 0..cs.len() {
+            if at(cs.clone(), k) is .Some(c) { cols.push(match obj_get(c.clone(), "name") { .Some(n) => n.as_str() ?? "", .None => "" }) }
+        }
+    }
+    let items: Vec<sql.Record> = []
+    if obj_get(r2.clone(), "rows") is .Some(rs) {
+        for k in 0..rs.len() {
+            let vals: Vec<sql.Val> = []
+            if at(rs.clone(), k) is .Some(row) {
+                for j in 0..row.len() { if at(row.clone(), j) is .Some(c) { vals.push(cell(c.clone())) } }
+            }
+            items.push(sql.Record { vals })
+        }
+    }
+    let changed: i64 = match obj_get(r2, "affected_row_count") { .Some(n) => n.as_i64() ?? 0, .None => 0 }
+    if cols.is_empty() && items.is_empty() { sql.BatchOut.Exec { changes: changed } } else { sql.BatchOut.Rows { rows: sql.Rows { columns: cols, items } } }
+}
+
+fn baton_of(resp: std.json.Value) -> str {
+    match obj_get(resp, "baton") { .Some(b) => b.as_str() ?? "", .None => "" }
+}
+
+pub layer Open(url: str, token: str): sql.Db needs { http.Client } fails { sql.Error } {
+    let baton: std.sync.Mutex<str> = std.sync.Mutex.new("")
+
+    fn dialect() -> sql.Dialect { .Sqlite }
+
+    fn run(tx: sql.TxScope, kind: sql.BatchKind, s: str, params: [sql.Val], stmt_id: u64) -> sql.BatchOut fails { sql.Error } {
+        let ex = execute_json(s, params)?
+        match tx {
+            .Auto => {
+                let resp = post(url, token, "", "$ex,{\"type\":\"close\"}")?
+                let out = result_of(resp, 0)?
+                if kind is sql.BatchKind.Exec {
+                    return match out { .Rows { rows } => sql.BatchOut.Exec { changes: rows.len().to_i64() }, .Exec { changes } => sql.BatchOut.Exec { changes } }
+                }
+                match out { .Exec { changes } => sql.BatchOut.Rows { rows: sql.Rows { columns: [], items: [] } }, .Rows { rows } => sql.BatchOut.Rows { rows } }
+            },
+            .In(_) => {
+                let b: str = baton.with({ mut x => x.clone() })
+                let resp = post(url, token, b, ex)?
+                let nb = baton_of(resp.clone())
+                baton.with({ mut x => { x = nb.clone() } })
+                let out = result_of(resp, 0)?
+                if kind is sql.BatchKind.Exec {
+                    return match out { .Rows { rows } => sql.BatchOut.Exec { changes: rows.len().to_i64() }, .Exec { changes } => sql.BatchOut.Exec { changes } }
+                }
+                match out { .Exec { changes } => sql.BatchOut.Rows { rows: sql.Rows { columns: [], items: [] } }, .Rows { rows } => sql.BatchOut.Rows { rows } }
+            },
+        }
+    }
+
+    fn exec_script(s: str) fails { sql.Error } {
+        let resp = post(url, token, "", "{\"type\":\"sequence\",\"sql\":${std.json.encode(s.clone())}},{\"type\":\"close\"}")?
+        let _ = result_of_sequence(resp)?
+    }
+
+    fn begin(mode: sql.TxMode) -> u64 fails { sql.Error } {
+        let resp = post(url, token, "", "{\"type\":\"execute\",\"stmt\":{\"sql\":\"BEGIN\",\"args\":[],\"want_rows\":false}}")?
+        let _ = result_of(resp.clone(), 0)?
+        let nb = baton_of(resp)
+        baton.with({ mut x => { x = nb.clone() } })
+        1
+    }
+
+    fn commit(tx_id: u64) fails { sql.Error } {
+        let b: str = baton.with({ mut x => x.clone() })
+        let resp = post(url, token, b, "{\"type\":\"execute\",\"stmt\":{\"sql\":\"COMMIT\",\"args\":[],\"want_rows\":false}},{\"type\":\"close\"}")?
+        baton.with({ mut x => { x = "" } })
+        let _ = result_of(resp, 0)?
+    }
+
+    fn rollback(tx_id: u64) fails { sql.Error } {
+        let b: str = baton.with({ mut x => x.clone() })
+        let resp = post(url, token, b, "{\"type\":\"execute\",\"stmt\":{\"sql\":\"ROLLBACK\",\"args\":[],\"want_rows\":false}},{\"type\":\"close\"}")?
+        baton.with({ mut x => { x = "" } })
+        let _ = result_of(resp, 0)?
+    }
+}
+
+fn result_of_sequence(resp: std.json.Value) -> bool fails { sql.Error } {
+    let .Some(results) = obj_get(resp, "results") else { fail sql.Error.Decode }
+    if at(results, 0) is .Some(item) {
+        let ty = match obj_get(item.clone(), "type") { .Some(t) => t.as_str() ?? "", .None => "" }
+        if ty != "ok" { fail sql.Error.Syntax { at: 0 } }
+    }
+    true
+}

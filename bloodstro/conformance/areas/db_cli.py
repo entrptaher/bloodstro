@@ -113,8 +113,8 @@ class Suite:
                "push=%s exec=%s shell=%s %r local=%s %s" % (rc1, rc2, rc3, o3, local_after, (e1 + e2 + e3)[-200:]))
         rc, o, e = _db.tool("shell", "--remote", "--query", "select 1", "--root", proj, env={"BLOODSTRO_DB_REMOTE_URL": ""})
         record(AREA, "--remote without the URL variable fails and names it", "astro: missing ASTRO_DB_REMOTE_URL", "exit 1 names BLOODSTRO_DB_REMOTE_URL", rc == 1 and "BLOODSTRO_DB_REMOTE_URL" in (o + e), "rc=%s %s" % (rc, (o + e)[-200:]))
-        rc, o, e = _db.tool("shell", "--remote", "--query", "select 1", "--root", proj, env={"BLOODSTRO_DB_REMOTE_URL": "libsql://x.turso.io"})
-        record(AREA, "--remote with a scheme this build does not speak (libsql://) is refused with a message", "n/a", "exit 1, unsupported scheme", rc == 1 and "unsupported" in (o + e).lower(), "rc=%s %s" % (rc, (o + e)[-200:]))
+        rc, o, e = _db.tool("shell", "--remote", "--query", "select 1", "--root", proj, env={"BLOODSTRO_DB_REMOTE_URL": "ftp://x.example"})
+        record(AREA, "--remote with a scheme this build does not speak (ftp://) is refused with a message", "n/a", "exit 1, unsupported scheme", rc == 1 and "unsupported" in (o + e).lower(), "rc=%s %s" % (rc, (o + e)[-200:]))
         # local database path override
         alt = os.path.join(_db.CACHE, "alt-local.db")
         for ext in ("", "-wal", "-shm"):

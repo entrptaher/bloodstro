@@ -113,12 +113,15 @@ pub fn main() -> u8 {
         }
         let remote = a.remote || a.cmd == "push" || a.cmd == "verify"
         if remote {
-            let url = std.sys.Env.var("BLOODSTRO_DB_REMOTE_URL") ?? ""
+            let url = std.sys.Env.var("BLOODSTRO_DB_REMOTE_URL") ?? (std.sys.Env.var("DATABASE_URL") ?? "")
             if url.is_empty() {
                 err("db: no remote database: set BLOODSTRO_DB_REMOTE_URL (a SQLite file such as file:./remote.db, or postgres://user:password@host:5432/name)")
                 return 1
             }
             if url.starts_with("postgres://") || url.starts_with("postgresql://") { return run_pg(url, a) }
+            if url.starts_with("libsql://") || url.starts_with("http://") || url.starts_with("https://") || url.starts_with("wss://") {
+                return run_hrana(url, std.sys.Env.var("BLOODSTRO_DB_APP_TOKEN") ?? "", a)
+            }
             if url.contains("://") && !url.starts_with("file://") && !url.starts_with("sqlite://") {
                 err("db: unsupported remote database URL scheme (use file:, sqlite: or postgres://)")
                 return 1

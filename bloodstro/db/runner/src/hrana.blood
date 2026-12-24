@@ -1,0 +1,7 @@
+namespace dbtool
+
+// Replaced by runner/hrana/hrana.blood (real libSQL HTTP support) when the driver builds a tool for a libsql://, http:// or https:// remote.
+pub fn run_hrana(url: str, token: str, a: Args) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("db: this tool was built without libSQL (Hrana) support")
+    1
+}

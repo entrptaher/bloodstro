@@ -1,0 +1,51 @@
+namespace hranatest
+
+// `hranatest <http url>`: exercises the Hrana layer; prints one result line per step (the conformance area compares them).
+
+@derive(sql.Row)
+struct Item { pub id: i64, pub name: str, pub score: Option<f64> }
+
+fn out(s: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out(std.bytes.of_str("$s\n")) catch { _ => () }
+}
+
+fn steps() needs { sql.Db, std.sys.Stdio } fails { sql.Error } {
+    sql.exec_script("CREATE TABLE Item (id INTEGER PRIMARY KEY, name TEXT NOT NULL, score REAL)")?
+    let n = sql.exec("INSERT INTO Item(name, score) VALUES(?, ?)", [sql.text("it's \"quoted\" \u{e9}"), sql.real(1.5)])?
+    out("insert $n")
+    let _ = sql.exec("INSERT INTO Item(name, score) VALUES(?, ?)", [sql.text("b"), sql.null()])?
+    let rows = sql.query_as<Item>("SELECT id, name, score FROM Item WHERE id >= ? ORDER BY id", [sql.int(1)])?
+    for r in rows {
+        let sc = match r.score { .Some(f) => "$f", .None => "null" }
+        out("row ${r.id} ${r.name} $sc")
+    }
+    let c = sql.scalar<i64>("SELECT count(*) FROM Item", [])?
+    out("count $c")
+    // a transaction that fails rolls back
+    let failed = try {
+        sql.tx_write(|mut tx: sql.Tx| -> i64 {
+            let _ = tx.exec(sql.frag("INSERT INTO Item(name) VALUES('in tx')"))?
+            let _ = tx.exec(sql.frag("INSERT INTO NoSuch(x) VALUES(1)"))?
+            0
+        })?
+    }
+    out("failed tx rolled back: ${failed is .Err(_)} count ${sql.scalar<i64>("SELECT count(*) FROM Item", [])?}")
+    let ok = sql.tx_write(|mut tx: sql.Tx| -> i64 {
+        let _ = tx.exec(sql.frag("INSERT INTO Item(name) VALUES('committed')"))?
+        tx.scalar<i64>(sql.frag("SELECT count(*) FROM Item"))?
+    })?
+    out("tx count $ok after ${sql.scalar<i64>("SELECT count(*) FROM Item", [])?}")
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }) } {
+        let args = std.os.args()
+        let r = try {
+            provide { bloodstro.db.hrana.Open(args[0].clone(), "tok") } {
+                steps()?
+            }
+        }
+        if r is .Err(_) { out("error"); return 1 }
+        0
+    }
+}

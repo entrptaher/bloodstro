@@ -21,8 +21,17 @@ class _Stub:
 
 
 def sync():
+    """Copies the db sources into the private workspace; its workspace.blood is the one scripts/build.sh writes."""
     os.makedirs(WS, exist_ok=True)
-    subprocess.run(["rsync", "-a", "--delete", SRC + "/", WS + "/db/"], check=True)
+    subprocess.run(["rsync", "-a", "--delete", "--exclude", "out", "--exclude", "scripts", SRC + "/", WS + "/db/"], check=True)
+    sh = open(os.path.join(SRC, "scripts", "build.sh")).read()
+    ws = sh.split("<<'W'\n", 1)[1].split("\nW\n", 1)[0] + "\n"
+    p = os.path.join(WS, "workspace.blood")
+    if not os.path.exists(p) or open(p).read() != ws:
+        open(p, "w").write(ws)
+        if os.path.exists(os.path.join(WS, "package.lock")):
+            os.remove(os.path.join(WS, "package.lock"))
+        subprocess.run(["blood", "pkg", "lock"], cwd=WS, env=ENV, capture_output=True)
 
 
 def build_tool():
@@ -47,8 +56,10 @@ def astro_ref(script, *args):
 
 def tool(*args, env=None, cwd=None, inp=None):
     e = dict(ENV)
+    for k in ("BLOODSTRO_DB_REMOTE_URL", "DATABASE_URL", "BLOODSTRO_DB_APP_TOKEN"):
+        e.pop(k, None)
     e.update(BLOODSTRO_STORE=os.path.join(CACHE, "pstore"), BLOODSTRO_HOME=os.path.dirname(SRC))
-    e.update(env or {})
+    e.update({k: v for k, v in (env or {}).items() if v != ""})
     r = subprocess.run([BSRUN, BSDB, *args], capture_output=True, text=True, timeout=1500, env=e, cwd=cwd, input=inp)
     return r.returncode, r.stdout, r.stderr
 

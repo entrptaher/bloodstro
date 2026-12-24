@@ -10,9 +10,12 @@ STORE=${DB_STORE:-$BASE/db}
 mkdir -p "$WS"
 cat > "$WS/workspace.blood" <<'W'
 Workspace {
-    members: ["db", "db/runner", "db/driver", "db/bench"]
+    members: ["db", "db/runner", "db/driver", "db/bench", "db/hrana", "db/hranatest"]
     grants: [
         Grant { via: ["sql.sqlite", "bsqlite"], caps: [.Clock, .Fs, .Stdio] }
+        Grant { via: ["http", "schedule"], caps: [.Clock] }
+        Grant { via: ["http", "tls"], caps: [.Fs] }
+        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
     ]
 }
 W

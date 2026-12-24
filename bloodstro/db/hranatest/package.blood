@@ -1,0 +1,12 @@
+Package {
+    name: "bloodstro.db.hranatest"
+    version: "0.1.0"
+    src: "src"
+    entry: "hranatest.main"
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+    deps: [
+        Dep { name: "bloodstro.db.hrana", source: .Path { path: "../hrana" }, caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio] }
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+}
