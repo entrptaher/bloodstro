@@ -62,6 +62,9 @@ pub struct Options {
     pub position: str = ""
     /// Layout breakpoints; empty = Astro's limited list for local services.
     pub breakpoints: Vec<u32> = []
+    /// Astro's image service: "" (encode, like sharp) or "noop" (`passthroughImageService()`: the original file is
+    /// copied unchanged, only the attributes describe the requested size).
+    pub service: str = ""
 }
 
 pub struct Variant {
@@ -380,6 +383,14 @@ pub fn Optimizer.variants(op: Optimizer, src: [u8], stem: str, o: Options, f: Fm
     let (sw, sh) = oriented_size(src, hd0.w, hd0.h)
     let (tw, th, widths) = plan(sw, sh, with_layout_widths(o, sw, sh))?
     let out: Vec<Variant> = []
+    if o.service == "noop" {
+        let orig = op.passthrough(src, stem)?
+        for w in widths {
+            let h = height_for(w, tw, th, sw, sh, o)
+            out.push(Variant { url: orig.url.clone(), file_name: orig.file_name.clone(), width: w, height: h, format: orig.format, bytes: orig.bytes, cache_hit: orig.cache_hit })
+        }
+        return out
+    }
     for w in widths {
         let h = height_for(w, tw, th, sw, sh, o)
         out.push(op.transform(src, stem, w, h, f, o)?)
@@ -406,6 +417,28 @@ fn layout_dims(src: [u8], o: Options) -> (u32, u32) {
     let w = if o.width is .Some(x) { x } else if o.height is .Some(h) { (h.to_u64() * hd.w.to_u64() / hd.h.to_u64()).to_u32() } else { hd.w }
     let h = if o.height is .Some(hh) { if o.width is .Some(_) { hh } else { (w.to_u64() * hd.h.to_u64() / hd.w.to_u64()).to_u32() } } else { round_div(w.to_u64() * hd.h.to_u64(), hd.w.to_u64()).to_u32() }
     (w, h)
+}
+
+/// Width/height attributes: the layout size, or for the noop service the requested size (no resize happens, so the
+/// attributes carry the size, like Astro's passthrough service).
+fn shown_dims(src: [u8], o: Options) -> (u32, u32) {
+    if o.service != "noop" { return layout_dims(src, o) }
+    let hd0 = image.inspect(src, image.Caps.default()) catch { _ => return (0, 0) }
+    let (sw, sh) = oriented_size(src, hd0.w, hd0.h)
+    let p = try { plan(sw, sh, Options { widths: [], densities: [], ..o.clone() })? } catch { _ => return (0, 0) }
+    (p.0, p.1)
+}
+
+/// The source file copied unchanged under a content-hashed name (the noop service).
+pub fn Optimizer.passthrough(op: Optimizer, src: [u8], stem: str) -> Variant needs { std.sys.Fs } fails { Error } {
+    let hd = image.inspect(src, image.Caps.default()) catch { _ => fail Error.Decode }
+    let ext = if src.len() > 4 && src[0] == 0x89 && src[1] == 'P' { "png" } else if src.len() > 2 && src[0] == 0xFF && src[1] == 0xD8 { "jpg" } else if src.len() > 12 && src[8] == 'W' && src[9] == 'E' { "webp" } else if src.len() > 3 && src[0] == 'G' && src[1] == 'I' { "gif" } else { "bin" }
+    let digest = bloodstro.extras.util.blake3_hex(src.to_vec(), 10)
+    let name = "${safe_stem(stem)}-${digest}.${ext}"
+    try { std.sys.Fs.make_dir_all(op.out_dir)? } catch { _ => fail Error.Io }
+    let have = try { std.sys.Fs.exists(std.path.join(op.out_dir, name))? } catch { _ => false }
+    if !have { if !write_if_missing(std.path.join(op.out_dir, name), src.to_vec()) { fail Error.Io } }
+    Variant { url: "${op.url_prefix}${name}", file_name: name, width: hd.w, height: hd.h, format: fmt_of_ext(ext), bytes: src.len(), cache_hit: have }
 }
 
 /// Astro's `getWidths` (assets/layout.js). `width` 0 = unknown, `original` 0 = unknown.
@@ -526,7 +559,7 @@ pub struct ImageResult {
 pub fn Optimizer.get_image(op: Optimizer, src: [u8], stem: str, o: Options) -> ImageResult needs { std.sys.Fs } fails { Error } {
     let vs = op.variants(src, stem, o, o.format)?
     let v = vs[vs.len() - 1].clone()
-    let dims = layout_dims(src, o)
+    let dims = shown_dims(src, o)
     let attrs = attrs_list(o, v.clone(), vs.clone(), dims)
     ImageResult { src: v.url.clone(), srcset: if vs.len() > 1 { srcset_of(vs.clone()) } else { "" }, width: if dims.0 > 0 { dims.0 } else { v.width }, height: if dims.0 > 0 { dims.1 } else { v.height }, format: v.format, attributes: attrs, variants: vs }
 }
@@ -536,7 +569,7 @@ pub fn Optimizer.get_image(op: Optimizer, src: [u8], stem: str, o: Options) -> I
 pub fn Optimizer.img(op: Optimizer, src: [u8], stem: str, o: Options) -> (str, Vec<Variant>) needs { std.sys.Fs } fails { Error } {
     let vs = op.variants(src, stem, o, o.format)?
     let v = vs[vs.len() - 1].clone()
-    ("<img${img_attrs(o, v, vs, true, layout_dims(src, o))}>", vs)
+    ("<img${img_attrs(o, v, vs, true, shown_dims(src, o))}>", vs)
 }
 
 /// `<picture>` with one `<source type=...>` per format in `formats` (most preferred first) and an `<img>`

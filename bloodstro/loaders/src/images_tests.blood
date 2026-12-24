@@ -1,0 +1,31 @@
+namespace bloodstro.loaders.images
+
+fn rpng(w: u32, h: u32) -> Vec<u8> {
+    let px: Vec<u8> = []
+    for y in 0..h { for x in 0..w { px.push((x & 255).to_u8()); px.push((y & 255).to_u8()); px.push(90); px.push(255) } }
+    image.png_encode(image.Image { w, h, pixels: px }) catch { _ => [] }
+}
+
+test "remote: allowed host fetched and resized, others 403, upstream error 404, inferSize" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsremote")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let root = t.path()
+        let p = rpng(120, 80)
+        provide { http.Client.Stub(.empty()) } {
+            http.ClientStubCtrl.on_bytes(http.Method.Get, http.StubMatch.Exact { path: "/a.png" }, 200, p.clone())
+            http.ClientStubCtrl.on_get("/gone.png", 404, "no")
+            let c = bloodstro.extras.imgsvc.ImageConfig { domains: ["images.example.com"], public_dir: root.clone() }
+            let ok = respond_with_fetch("href=https%3A%2F%2Fimages.example.com%2Fa.png&w=60&f=png", c)
+            assert ok.status == 200
+            let hd = image.inspect(ok.body.view_of(), image.Caps.default()) catch { _ => assert false }
+            assert hd.w == 60 && hd.h == 40
+            assert respond_with_fetch("href=https://evil.test/a.png", c).status == 403
+            assert respond_with_fetch("href=https://images.example.com/gone.png", c).status == 404
+            let sz = infer_remote_size("https://images.example.com/a.png", c)?
+            assert sz.0 == 120 && sz.1 == 80 && sz.2 == "png"
+            let e = try { infer_remote_size("https://evil.test/a.png", c)?; "ok" } catch { e => e.message }
+            assert e.contains("is not allowed")
+        }
+    }
+}

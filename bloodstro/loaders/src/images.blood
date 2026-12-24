@@ -1,0 +1,43 @@
+namespace bloodstro.loaders.images
+
+// Remote images for the image service (`image.domains` / `remotePatterns`): fetch, `inferSize`, and the
+// `/_bs/image` endpoint with remote `href`s. Lives here because it needs `http.Client` (extras stays network-free).
+
+/// Why a remote image could not be fetched.
+pub struct RemoteError {
+    pub url: str
+    pub status: u16 = 0
+    pub message: str
+}
+
+/// Astro's `loadRemoteImage`: GET `url` (it must pass the allowlist), refuse non-2xx answers and bodies over
+/// `max_bytes`. `RemoteImageNotAllowed`-style failure when the host is not listed.
+pub fn fetch_remote(url: str, cfg: bloodstro.extras.imgsvc.ImageConfig, max_bytes: u64) -> Vec<u8> needs { http.Client } fails { RemoteError } {
+    let u = if url.starts_with("//") { "https:${url}" } else { url.clone() }
+    if !bloodstro.extras.imgsvc.is_remote_allowed(u, cfg) { fail RemoteError { url: u.clone(), message: "Remote image ${u} is not allowed by `image.domains` / `image.remotePatterns`" } }
+    let req = http.ClientRequest.get(u).with_max_response_bytes(max_bytes)
+    let resp = try { http.Client.execute(req)? } catch { _ => fail RemoteError { url: u.clone(), message: "request failed" } }
+    if !resp.is_ok() { fail RemoteError { url: u.clone(), status: resp.status, message: "Failed to load remote image ${u}. The request did not return a 200 OK response. (received ${resp.status})" } }
+    resp.bytes().to_vec()
+}
+
+/// Astro's `inferRemoteSize(url)`: width, height and format of a remote image (fetched, then probed).
+pub fn infer_remote_size(url: str, cfg: bloodstro.extras.imgsvc.ImageConfig) -> (u32, u32, str) needs { http.Client } fails { RemoteError } {
+    let b = fetch_remote(url, cfg, 32 * 1024 * 1024)?
+    let info = bloodstro.content.image_info(b)
+    let .Some(i) = info else { fail RemoteError { url: url.clone(), message: "Failed to get the dimensions for ${url}." } }
+    (i.width.to_u32(), i.height.to_u32(), i.format.clone())
+}
+
+/// `respond` with remote sources fetched (Astro's generic endpoint with an allowed remote `href`): same answers as
+/// `respond` for local files; a listed remote image is downloaded, transformed and returned; 404 when the remote
+/// answers non-2xx.
+pub fn respond_with_fetch(query: str, cfg: bloodstro.extras.imgsvc.ImageConfig) -> bloodstro.extras.imgsvc.Reply needs { std.sys.Fs, http.Client } {
+    let .Some(t) = bloodstro.extras.imgsvc.parse_query(query) else { return bloodstro.extras.imgsvc.fail_reply(500, "Internal Server Error") }
+    if t.src.starts_with("http:") || t.src.starts_with("https:") || t.src.starts_with("//") {
+        if !bloodstro.extras.imgsvc.is_remote_allowed(if t.src.starts_with("//") { "https:${t.src}" } else { t.src.clone() }, cfg) { return bloodstro.extras.imgsvc.fail_reply(403, "Forbidden") }
+        let bytes = try { fetch_remote(t.src, cfg, 32 * 1024 * 1024)? } catch { _ => return bloodstro.extras.imgsvc.fail_reply(404, "Not Found") }
+        return bloodstro.extras.imgsvc.transform_reply(t, bytes, cfg)
+    }
+    bloodstro.extras.imgsvc.respond(query, cfg)
+}

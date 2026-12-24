@@ -113,4 +113,51 @@ def suites():
             return False, "Astro build has no astro.images layer"
         return norm(o) == norm(acss), "ours %d bytes, astro %d bytes" % (len(norm(o)), len(norm(acss)))
     su.t("layout stylesheet is Astro's generateImageStylesCSS output", "astro/dist/assets/utils/generateImageStylesCSS.js", "same CSS", css)
-    return [su]
+
+    # noop (passthroughImageService): original file, requested size in the attributes, same URL in srcset
+    tw2 = Twin("cnoop")
+    tw2.build({}, {})
+    open(os.path.join(tw2.dir, "astro.config.mjs"), "w").write("import { defineConfig, passthroughImageService } from 'astro/config';\nexport default defineConfig({ devToolbar: { enabled: false }, image: { service: passthroughImageService() } });\n")
+    os.makedirs(os.path.join(tw2.dir, "src", "assets"), exist_ok=True)
+    open(os.path.join(tw2.dir, "src", "assets", "x.png"), "wb").write(png)
+    open(os.path.join(tw2.dir, "src", "pages", "n.astro"), "w").write("""---
+import { Image } from 'astro:assets';
+import x from '../assets/x.png';
+---
+<div id="a"><Image src={x} alt="a" width={200} /></div><div id="b"><Image src={x} alt="b" widths={[100, 200]} format="webp" /></div>
+""")
+    subprocess.run(["node_modules/.bin/astro", "build"], cwd=tw2.dir, env=ENV, capture_output=True, text=True, timeout=300)
+    np_ = os.path.join(tw2.dir, "dist", "n", "index.html")
+    nhtml = open(np_).read() if os.path.exists(np_) else ""
+    page2 = """---
+export prerender = true
+pub fn one(out: str, base: str, o: bloodstro.extras.img.Options) -> str needs { std.sys.Fs } {
+    let op = bloodstro.extras.img.Optimizer { out_dir: "${out}/_bs/img", url_prefix: "${base}/_bs/img/", cache_dir: ".bloodstro/cache/img" }
+    let bytes: Vec<u8> = try { std.sys.Fs.read("src/assets/x.png")? } catch { _ => [] }
+    try { op.img(bytes.view_of(), "x", o)?.0 } catch { _ => "error" }
+}
+let a = one(ctx.out_dir.clone(), ctx.base.clone(), bloodstro.extras.img.Options { alt: "a", width: .Some(200), service: "noop" })
+let b = one(ctx.out_dir.clone(), ctx.base.clone(), bloodstro.extras.img.Options { alt: "b", widths: [100, 200], format: .Webp, service: "noop" })
+---
+<div id="a" set:html={a}></div><div id="b" set:html={b}></div>
+"""
+    su2 = Suite(Site("content-noop", {"src/assets/x.png": png, "src/pages/n.bstro": page2, "src/lib/uses.blood": "// bloodstro.extras\n"}, output="static"), "content_imgsvc", SUSPECT)
+
+    def noop(div):
+        def fn(s):
+            t = s.get("/n").text
+            def shape(h):
+                m = re.search(r'<div id="%s">(.*?)</div>' % div, h, re.S)
+                tag = re.search(r"<img\b[^>]*>", m.group(1)).group(0) if m and re.search(r"<img\b[^>]*>", m.group(1)) else ""
+                a = dict(re.findall(r'([\w-]+)="([^"]*)"', tag))
+                ss = a.get("srcset", "")
+                urls = set(re.findall(r"(\S+) \d+w", ss))
+                return {"w": a.get("width"), "h": a.get("height"), "widths": re.findall(r"\s(\d+)w", ss), "one_file": len(urls) <= 1,
+                        "ext": a.get("src", "").rsplit(".", 1)[-1], "sizes": a.get("sizes")}
+            o, a = shape(t), shape(nhtml)
+            f = s.get(re.search(r'src="([^"]+)"', re.search(r'<div id="%s">(.*?)</div>' % div, t, re.S).group(1)).group(1))
+            return o == a and f.body == png, "ours=%s astro=%s same-bytes=%s" % (o, a, f.body == png)
+        return fn
+    su2.t("noop service: width given -> original file, requested size", "astro/dist/assets/services/noop.js", "same attributes, original bytes", noop("a"))
+    su2.t("noop service: widths -> one file in every srcset entry, format ignored", "astro/dist/assets/services/noop.js", "same attributes, original bytes", noop("b"))
+    return [su, su2]

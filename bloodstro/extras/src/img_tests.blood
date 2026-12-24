@@ -220,3 +220,21 @@ test "get_image returns src, srcset and attributes like Astro's getImage" {
         assert one.height == 67
     }
 }
+
+test "noop service: original bytes, requested size in attributes, same file in srcset" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsnoop")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let op = Optimizer { out_dir: std.path.join(t.path(), "o"), url_prefix: "/_bs/img/", cache_dir: std.path.join(t.path(), "c") }
+        let src = photo_png(400, 300)
+        let a = op.img(src.view_of(), "x", Options { width: .Some(200), alt: "a", service: "noop" })?
+        assert a.0.contains(" width=\"200\" height=\"150\"")
+        assert a.1[0].file_name.ends_with(".png")
+        let f = std.sys.Fs.read(std.path.join(op.out_dir, a.1[0].file_name))?
+        assert f.len() == src.len()
+        let b = op.img(src.view_of(), "x", Options { widths: [100, 200], alt: "b", format: .Webp, service: "noop" })?
+        assert b.0.contains(" 100w, ")
+        assert b.0.contains(" width=\"400\" height=\"300\"")
+        assert b.1[0].url == b.1[1].url
+    }
+}

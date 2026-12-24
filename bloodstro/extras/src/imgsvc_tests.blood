@@ -104,3 +104,4 @@ test "svg component merges props over root attributes and drops xmlns/version" {
     assert r == "<svg width=\"40\" viewBox=\"0 0 1 1\" class=\"a&quot;b\"><path d=\"M0 0\" /></svg>"
     assert svg_component("<p>x</p>", []) is .None
 }
+

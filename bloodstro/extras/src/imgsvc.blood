@@ -204,7 +204,7 @@ pub struct Reply {
     pub etag: str
 }
 
-fn fail_reply(status: u32, msg: str) -> Reply {
+pub fn fail_reply(status: u32, msg: str) -> Reply {
     Reply { status, mime: "text/plain; charset=utf-8", body: [], message: msg.clone(), etag: "" }
 }
 
@@ -237,6 +237,11 @@ pub fn respond(query: str, cfg: ImageConfig) -> Reply needs { std.sys.Fs } {
     let ex = try { std.sys.Fs.exists(path)? } catch { _ => false }
     if !ex { return fail_reply(404, "Not Found") }
     let bytes = try { std.sys.Fs.read(path)? } catch { _ => return fail_reply(404, "Not Found") }
+    transform_reply(t, bytes, cfg)
+}
+
+/// Resize/encode `bytes` for the parsed request.
+pub fn transform_reply(t: Transform, bytes: Vec<u8>, cfg: ImageConfig) -> Reply {
     if t.width is .Some(w) { if w > cfg.max_width { return fail_reply(400, "Bad Request") } }
     let fmt = if t.format.is_empty() { bloodstro.extras.img.Fmt.Auto } else { bloodstro.extras.img.parse_format(t.format) ?? bloodstro.extras.img.Fmt.Auto }
     let q: u32 = parse_u32(t.quality) ?? 80
@@ -370,3 +375,4 @@ pub fn svg_component(svg_text: str, props: Vec<(str, str)>) -> Option<str> {
     out.push(">${space_selfclose(parts.1)}</svg>")
     .Some(out)
 }
+
