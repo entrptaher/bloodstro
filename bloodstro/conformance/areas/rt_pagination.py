@@ -29,7 +29,7 @@ FILES = {
         "let items: Vec<str> = [\"a\", \"b\", \"c\", \"d\", \"e\", \"f\", \"g\"]\n"
         "let p = bloodstro.rt.paginate_data(items, bloodstro.rt.PaginateOptions { pattern: \"/s/[...page]\", size: 3 }, bloodstro.rt.current_page_of(ctx))\n"
         "let nxt = p.url.next ?? \"\"\n"
-        "---\n<p id=\"pg\">{p.current_page}/{p.last_page}</p><a href={nxt}>next</a>\n"),
+        "---\n<p id=\"pg\">{p.current_page}/{p.last_page}</p><a href={nxt}>next</a><i id=\"path\">{ctx.path}|{p.url.current}</i>\n"),
 }
 
 
@@ -58,4 +58,11 @@ def suites():
         ok = a is not None and b is not None and c is not None and b"1/3" in a and b"2/3" in b and b"3/3" in c and b"/s/2" in a
         return ok, "files %r %r %r" % (a and a[:80], b and b[:80], c and c[:80])
     su.t("static build writes /s, /s/2, /s/3 from paginate_data_paths with the right page object", A, "3 files with 1/3, 2/3, 3/3", static_files)
+
+    def bare_path(s):
+        a = s.file("dist/client/s/index.html") or b""
+        b = s.file("dist/client/s/2/index.html") or b""
+        return b'id="path">/s|/s<' in a and b'id="path">/s/2|/s/2<' in b, "first %r second %r" % (a[-80:], b[-80:])
+    su.t("[...page] static: the bare first page is prerendered as /s (ctx.path has no trailing slash), like Astro.url.pathname",
+         A + " (getStaticPaths with page undefined gives /s)", "/s|/s and /s/2|/s/2", bare_path)
     return [su]

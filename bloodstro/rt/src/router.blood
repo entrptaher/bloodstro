@@ -109,26 +109,37 @@ pub fn Route.from_def(def: RouteDef) -> Route {
 
 /// Fills `[x]` and `[...x]` in `pattern` from `params` (used for static paths and redirects).
 pub fn fill_pattern(pattern: str, params: [Param]) -> str {
-    let out = std.bytes.Bytes.with_capacity(pattern.len() + 16)
+    let out: str = ""
+    let run: u64 = 0
     let i: u64 = 0
     while i < pattern.len() {
-        let c = pattern.byte(i)
-        if c == '[' {
+        if pattern.byte(i) == '[' {
             let close = find_from_opt(pattern, "]", i)
             if close is .Some(j) {
+                out.push(pattern[run..i])
                 let inner: str = pattern[i + 1..j].clone()
-                let name: str = if inner.starts_with("...") { inner[3..inner.len()].clone() } else { inner }
+                let rest = inner.starts_with("...")
+                let name: str = if rest { inner[3..inner.len()].clone() } else { inner }
+                let v: str = ""
                 for p in params {
-                    if p.name == name { out.push_str(p.value) }
+                    if p.name == name { v = p.value.clone() }
+                }
+                // an empty `[...rest]` segment disappears with its slash, as in Astro (`/blog/[...page]` -> `/blog`)
+                let whole_segment = out.ends_with("/") && (j + 1 == pattern.len() || pattern.byte(j + 1) == '/')
+                if rest && v.is_empty() && whole_segment {
+                    out = out[0..out.len() - 1].clone()
+                } else {
+                    out.push(v)
                 }
                 i = j + 1
+                run = i
                 continue
             }
         }
-        out.push_byte(c)
         i += 1
     }
-    try { out.to_str()? } catch { std.Malformed { .. } => pattern.clone() }
+    out.push(pattern[run..pattern.len()])
+    if out.is_empty() { "/" } else { out }
 }
 
 /// A redirect rule after analysis.
@@ -417,6 +428,10 @@ test "fill pattern substitutes params" {
     let ps = [Param { name: "slug", value: "hello" }, Param { name: "rest", value: "a/b" }]
     assert fill_pattern("/blog/[slug]", ps) == "/blog/hello"
     assert fill_pattern("/docs/[...rest]", ps) == "/docs/a/b"
+    let empty = [Param { name: "page", value: "" }]
+    assert fill_pattern("/paginate/[...page]", empty) == "/paginate"
+    assert fill_pattern("/a/[...page]/b", empty) == "/a/b"
+    assert fill_pattern("/[...page]", empty) == "/"
     assert fill_pattern("/about", ps) == "/about"
 }
 

@@ -26,12 +26,14 @@ pub fn worker_count(opts: RunOpts) -> u64 needs { std.sys.Fs } {
 const WORKER_LOOP: str = "P=$$PPID; exe=$$(readlink /proc/$$PPID/exe 2>/dev/null); n=$$1; shift; i=0; while [ $$i -lt $$n ]; do ( while kill -0 $$P 2>/dev/null; do e=\"$$exe\"; [ \"$$e\" -ef /proc/$$P/exe ] || e=/proc/$$P/exe; \"$$e\" \"$$@\" </dev/null; sleep 0.2; done ) </dev/null & i=$$((i+1)); done"
 
 /// Opens the listening socket, starts the workers and then only waits. Never returns normally.
-pub fn supervise(opts: RunOpts, host: str, port: u16, addr: u32) needs { std.sys.Net, std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.os.Libc } fails { std.sys.IoError } {
+pub fn supervise(opts: RunOpts, host: str, port: u16, addr: u32) needs { std.sys.Net, std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Random, std.os.Libc } fails { std.sys.IoError } {
     let l = http.listen_on(addr, port)?
     defer { std.sys.Net.close(move l) ?? () }
     let fd: i32 = l.borrow().raw_fd()
     // sockets are close-on-exec; workers must inherit this one
     let _ = try std.os.Libc.fcntl(fd, std.os.F_SETFD, 0)
+    // the site key is created here, once, before any worker starts: workers then all read the same `.bs-key`
+    prepare_key_file(opts)
     let me = std.sys.Process.pid()
     let sh: Vec<str> = ["-c", WORKER_LOOP, "sh", "${worker_count(opts)}"]
     for a in std.os.args() { sh.push(a.clone()) }

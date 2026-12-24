@@ -51,6 +51,14 @@ pub fn load_key(cfg: Config, opts: RunOpts) -> str needs { std.sys.Fs, std.sys.E
     key
 }
 
+/// Creates `<client dir>/../.bs-key` unless `BLOODSTRO_KEY` is set (the supervisor calls it before it starts
+/// workers; `Config.secret_key` is not known there, an unused key file is harmless).
+pub fn prepare_key_file(opts: RunOpts) needs { std.sys.Fs, std.sys.Env, std.sys.Random } {
+    if std.sys.Env.var("BLOODSTRO_KEY") is .Some(k) { if !k.is_empty() { return } }
+    if opts.prerender || opts.static_only { return }
+    let _ = read_or_create_key(path_join(path_join(opts.client.clone(), ".."), ".bs-key"))
+}
+
 fn read_or_create_key(file: str) -> str needs { std.sys.Fs, std.sys.Random } {
     let have: Option<str> = try { .Some(std.sys.Fs.read_text(file.clone())?) } catch { _ => .None }
     if have is .Some(t) { if t.trim().len() >= 32 { return t.trim().clone() } }

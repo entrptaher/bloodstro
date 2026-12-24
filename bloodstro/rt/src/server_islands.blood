@@ -115,7 +115,7 @@ pub fn server_island_response(html: str) -> http.Response {
 
 /// Last step for a server island response. Security headers are added around `handle` by the generated main, so this
 /// leaves the response as it is.
-pub fn State.finish_server_island(st: State, res: http.Response) -> http.Response { res }
+pub fn State.finish_server_island(st: State, move res: http.Response) -> http.Response { res }
 
 test "island names" {
     assert is_ident_name("Counter") && is_ident_name("my-card_2")
