@@ -44,3 +44,4 @@ bench/work/
 .env.*
 !.env.example
 bench/.running
+design/ref/
