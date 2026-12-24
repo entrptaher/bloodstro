@@ -1,0 +1,14 @@
+namespace site.lib.sitemap
+
+// the sitemap files of a build (@astrojs/sitemap equivalent). The server build overlays this file with
+// ondemand/src/lib/sitemap.blood, whose pages need the database.
+
+pub fn sitemap_parts(site_url: str) -> Vec<(str, str)> needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random, bloodstro.rt.Stream } fails { std.sys.IoError, bloodstro.content.ContentError, std.NotFound, std.Malformed, std.json.Bad, bloodstro.rt.PrerenderError, bloodstro.extras.img.Error } {
+    // every page the build writes (the stable generated API), like the pages Astro hands to the sitemap integration
+    let paths = provide { bloodstro.rt.Stream.Off } { site.routes.build_pages(site.config.config())? }
+    let base = if site_url.ends_with("/") { site_url[0..site_url.len() - 1].clone() } else { site_url.clone() }
+    let pages: Vec<str> = []
+    for p in paths { if site.lib.posts.sitemap_page(p) { pages.push(if p == "/" { "$base/" } else { "$base$p" }) } }
+    let o = bloodstro.content.SitemapOptions { default_locale: "en", locales: [("en", "en-US"), ("fr", "fr-FR")] }
+    bloodstro.content.sitemap_files(base, pages, o)?
+}
