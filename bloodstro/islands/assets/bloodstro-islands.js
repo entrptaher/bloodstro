@@ -6,7 +6,38 @@
 // navigation, so every read merges what it finds into one remembered manifest.
 const R = {}, mf = () => { try { Object.assign(R, JSON.parse(document.getElementById("bs-islands")?.textContent || "{}")) } catch { } return R };
 const D = new TextDecoder, E = new TextEncoder, M = {}, cp = t => navigator.clipboard?.writeText(t).catch(() => 0);
-customElements.define("bloodstro-island", class extends HTMLElement {
+// Op table factory of this loader file (0 = op left out of this page loader), see `ops` in h().
+(globalThis.__bsW ||= []).push((hs, el, send, later) => [0,
+    ["ws", (i, q) => hs.set(i, [...el.querySelectorAll(`[data-bs="${q}"]`)].find(n => n.closest("bloodstro-island") == el))],
+    ["ws", (i, t) => hs.set(i, document.createElement(t))],
+    ["ws", (i, t) => hs.set(i, document.createTextNode(t))],
+    ["nnw", (p, c, b) => p.insertBefore(c, hs.get(b) ?? null)],
+    ["w", i => { hs.get(i)?.remove(); hs.delete(i) }],
+    ["nss", (n, k, t) => n[k] !== t && (n[k] = t)],
+    ["nss", (n, k, t) => n.getAttribute(k) !== t && n.setAttribute(k, t)],
+    ["ns", (n, k) => n.removeAttribute(k)],
+    ["nsw", (n, k, f) => n.classList.toggle(k, !!f)],
+    ["nsw", (n, t, k) => n.addEventListener(t, e => (t == "submit" && e.preventDefault(), send(k, e.key ?? e.target.value ?? "")))],
+    ["ss", (k, t) => { try { localStorage.setItem(k, t) } catch { } }],
+    ["sww", (k, a, b) => { let t; try { t = localStorage.getItem(k) } catch { } later(t == null ? b : a, t ?? "") }],
+    ["sw", (q, t) => later(t, +matchMedia(q).matches + "")],
+    ["sww", (q, a, b) => fetch(q).then(r => r.ok ? r.text().then(t => send(a, t)) : send(b, "HTTP " + r.status), e => send(b, "" + e))],
+    ["nw", (n, t) => later(t, n.value ?? "")],
+    ["s", t => console.log(t)],
+    ["ns", (n, t) => n.textContent = JSON.parse(t)],
+    ["n", n => n.focus()],
+    ["s", cp],
+    ["sw", (k, t) => addEventListener("keydown", e => e.key == k && !(e.ctrlKey || e.metaKey || e.altKey || e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) && (e.preventDefault(), send(t, k)))],
+    ["w", t => addEventListener("scroll", () => send(t, scrollY + ""), { passive: 1 })],
+    ["ww", (x, y) => scrollTo(x, y)],
+    ["n", n => n.scrollIntoView()],
+    ["wnsw", (i, p, q, k) => hs.set(i, p.querySelectorAll(q)[k])],
+    ["nsw", (p, q, t) => later(t, p.querySelectorAll(q).length + "")],
+    ["n", n => cp(n.textContent)],
+    ["ww", (ms, t) => setTimeout(() => send(t, ""), ms)],
+]);
+const W = globalThis.__bsW;
+customElements.get("bloodstro-island") || customElements.define("bloodstro-island", class extends HTMLElement {
   static observedAttributes = ["props"];
   attributeChangedCallback(n, a, b) { b != null && this.p?.(4294967295, b) }
   connectedCallback() {
@@ -48,35 +79,14 @@ customElements.define("bloodstro-island", class extends HTMLElement {
       try { x["bs_event" + k](H, lg.length, p, n) } finally { x.blood_free?.(p, n) }
     }, later = (t, s) => queueMicrotask(() => send(t, s));
     const w = () => (o += 4, v.getUint32(o - 4, 1)), n = () => hs.get(w()), s = () => { const l = w(); return D.decode(m.subarray(o, o += l)) };
-    const ops = [0,
-      ["ws", (i, q) => hs.set(i, [...el.querySelectorAll(`[data-bs="${q}"]`)].find(n => n.closest("bloodstro-island") == el))],
-      ["ws", (i, t) => hs.set(i, document.createElement(t))],
-      ["ws", (i, t) => hs.set(i, document.createTextNode(t))],
-      ["nnw", (p, c, b) => p.insertBefore(c, hs.get(b) ?? null)],
-      ["w", i => { hs.get(i)?.remove(); hs.delete(i) }],
-      ["nss", (n, k, t) => n[k] !== t && (n[k] = t)],
-      ["nss", (n, k, t) => n.getAttribute(k) !== t && n.setAttribute(k, t)],
-      ["ns", (n, k) => n.removeAttribute(k)],
-      ["nsw", (n, k, f) => n.classList.toggle(k, !!f)],
-      ["nsw", (n, t, k) => n.addEventListener(t, e => (t == "submit" && e.preventDefault(), send(k, e.key ?? e.target.value ?? "")))],
-      ["ss", (k, t) => { try { localStorage.setItem(k, t) } catch { } }],
-      ["sww", (k, a, b) => { let t; try { t = localStorage.getItem(k) } catch { } later(t == null ? b : a, t ?? "") }],
-      ["sw", (q, t) => later(t, +matchMedia(q).matches + "")],
-      ["sww", (q, a, b) => fetch(q).then(r => r.ok ? r.text().then(t => send(a, t)) : send(b, "HTTP " + r.status), e => send(b, "" + e))],
-      ["nw", (n, t) => later(t, n.value ?? "")],
-      ["s", t => console.log(t)],
-      ["ns", (n, t) => n.textContent = JSON.parse(t)],
-      ["n", n => n.focus()],
-      ["s", cp],
-      ["sw", (k, t) => addEventListener("keydown", e => e.key == k && !(e.ctrlKey || e.metaKey || e.altKey || e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) && (e.preventDefault(), send(t, k)))],
-      ["w", t => addEventListener("scroll", () => send(t, scrollY + ""), { passive: 1 })],
-      ["ww", (x, y) => scrollTo(x, y)],
-      ["n", n => n.scrollIntoView()],
-      ["wnsw", (i, p, q, k) => hs.set(i, p.querySelectorAll(q)[k])],
-      ["nsw", (p, q, t) => later(t, p.querySelectorAll(q).length + "")],
-      ["n", n => cp(n.textContent)],
-      ["ww", (ms, t) => setTimeout(() => send(t, ""), ms)],
-    ];
+    // every loader script loaded in this visit registers its op table (a page loader keeps only the ops of its islands,
+    // and the client router keeps the first loader's element class): an island takes, per op, the first that has it
+    const ops = [];
+    // the page's own loader file (`__loader`) has run before its islands use it: a client-router visit may have
+    // inserted it into <head> just now, and its op table must be in W first
+    const lf = mf().__loader;
+    if (lf) try { await import(lf) } catch { }
+    for (const mk of W) mk(hs, el, send, later).forEach((f, i) => ops[i] ||= f);
     try {
       u ||= mf()[el.getAttribute("component")];
       [u, k = ""] = u.split("#"); // a page module holds all the page's islands: `file.wasm#<n>` picks bs_mount<n>/bs_event<n>

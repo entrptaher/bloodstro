@@ -181,6 +181,51 @@ pub fn loader_parts_lines(root: str, fw: str) -> Vec<str> needs { std.sys.Fs } {
     out
 }
 
+/// Writes one loader file per page island set into `assets_dir` (only the ops those islands use) and returns
+/// (set key, file name). `sets` are the island names of each page (the key is islands/src `island_set_key`).
+pub fn write_loader_variants(root: str, fw: str, sets: Vec<Vec<str>>, assets_dir: str) -> Vec<(str, str)> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<(str, str)> = []
+    let .Some(p) = loader_parts(fw) else { return out }
+    let lists = island_op_lists(root, fw)
+    for st in sets {
+        let v: Vec<str> = []
+        for u in st { if !u.starts_with("client:") && !v.contains(u) { v.push(u.clone()) } }
+        if v.is_empty() { continue }
+        v.sort()
+        let key = std.text.join(v.clone(), ",")
+        let have = false
+        for o in out { if o.0 == key { have = true } }
+        if have { continue }
+        let need: Vec<bool> = []
+        for _i in 0..p.ops.len() { need.push(false) }
+        for u in v {
+            let found = false
+            for e in lists {
+                if e.0 == u {
+                    found = true
+                    for op in e.1 { let k = op.to_u64(); if k >= 1 && k <= need.len() { need[k - 1] = true } }
+                }
+            }
+            if !found { for i in 0..need.len() { need[i] = true } }
+        }
+        let b = std.bytes.Bytes.new()
+        b.push_str(p.head)
+        for i in 0..p.ops.len() {
+            if i > 0 { b.push_byte(',') }
+            if need[i] { b.push_str(p.ops[i]) } else { b.push_byte('0') }
+        }
+        b.push_str(p.tail)
+        b.push_byte('\n')
+        let h = std.bytes.Bytes.new()
+        h.push_hex(std.hash.xxh64(b.view_of(), 0), 16, std.enc.Case.Lower)
+        let fname = "bloodstro-islands.${sub(h.to_str() ?? "x", 0, 10)}.js"
+        std.sys.Fs.make_dir_all(assets_dir.clone())?
+        write_bytes_if_changed(std.path.join(assets_dir, fname.clone()), b.view_of().to_vec())?
+        out.push((key, fname))
+    }
+    out
+}
+
 test "ctx op table and island ops" {
     let ops = "pub const OP_ADOPT: u8 = 1\npub const OP_CREATE: u8 = 2\npub const OP_INSERT: u8 = 4\npub const OP_SET_ATTR: u8 = 7\npub const OP_LISTEN: u8 = 10\n"
     let ctx = "pub fn Ctx.el(mut c: Ctx, p: Node) -> Node {\n    if c.render {\n        let n = c.create(\"x\")\n        c.set_attr(n, \"data-bs\", \"{\")\n        c.append(p, n)\n        return n\n    }\n    c.op(OP_ADOPT)\n    n\n}\npub fn Ctx.create(mut c: Ctx, t: [u8]) -> Node { c.op(OP_CREATE) }\npub fn Ctx.append(mut c: Ctx, p: Node, n: Node) { c.insert(p, n) }\npub fn Ctx.insert(mut c: Ctx, p: Node, n: Node) { c.op(OP_INSERT) }\npub fn Ctx.set_attr(mut c: Ctx, n: Node) { c.op(OP_SET_ATTR) }\npub fn Ctx.on(mut c: Ctx, n: Node) { c.op(OP_LISTEN) }\npriv fn Ctx.op(mut c: Ctx, code: u8) {}\n"

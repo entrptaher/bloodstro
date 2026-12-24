@@ -7,5 +7,15 @@ OUT=${1:-$HOME/.cache/bs-islands-node}
 bash tools/weight.sh "$OUT" >/dev/null
 node test/node/loader_smoke.mjs "$PWD/assets/bloodstro-islands.min.js" "$OUT/wasm/ThemeToggle.wasm"
 echo "ok: lean loader hydrates and replays the island history"
+# a page loader with no ops loaded first (client router: its element class stays), then the full loader
+python3 - "$PWD/assets/bloodstro-islands.parts.json" "$OUT/no-ops.js" <<'PY'
+import json, sys
+p = json.load(open(sys.argv[1]))
+open(sys.argv[2], "w").write(p["head"] + ",".join("0" for _ in p["ops"]) + p["tail"])
+PY
+FIRST="$OUT/no-ops.js" node test/node/loader_smoke.mjs "$PWD/assets/bloodstro-islands.min.js" "$OUT/wasm/ThemeToggle.wasm"
+echo "ok: a second loader adds its ops to the element of the first"
+FIRST="$OUT/no-ops.js" LATE="$PWD/assets/bloodstro-islands.min.js" node test/node/loader_smoke.mjs "$PWD/assets/bloodstro-islands.min.js" "$OUT/wasm/ThemeToggle.wasm"
+echo "ok: the page's loader named in the manifest is imported before its island runs"
 # a page module with three islands: ThemeToggle is export 2 (islands/src/entry.blood entry_exports_many)
 if [ -n "${PAGE_MODULE:-}" ]; then node test/node/loader_smoke.mjs "$PWD/assets/bloodstro-islands.min.js" "$PAGE_MODULE" "#2"; echo "ok: page module export #2"; fi

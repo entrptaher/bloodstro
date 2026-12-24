@@ -23,6 +23,9 @@ pub struct Manifest {
     loader_head: str = ""
     loader_ops: Vec<str> = []
     loader_tail: str = ""
+    /// Loader files per page island set: (sorted island names joined by ",", url). A page whose island set has one
+    /// links that file (a loader with only the ops those islands use) instead of `loader`.
+    loader_variants: Vec<(str, str)> = []
     /// Op numbers each island can emit (cli/src/islandops.blood); an island without an entry keeps every op.
     island_ops: Vec<(str, Vec<u8>)> = []
 }
@@ -35,6 +38,28 @@ pub fn Manifest.with_loader_parts(mut m: Manifest, head: str, ops: Vec<str>, tai
     m.loader_head = head.clone()
     m.loader_ops = ops.clone()
     m.loader_tail = tail.clone()
+}
+
+/// The key of a page's island set: its island names (no `client:` directive modules), sorted, joined by ",".
+pub fn island_set_key(used: Vec<str>) -> str {
+    let v: Vec<str> = []
+    for u in used { if !u.starts_with("client:") && !v.contains(u) { v.push(u.clone()) } }
+    v.sort()
+    std.text.join(v, ",")
+}
+
+/// Registers the loader file for the pages whose island set is `key` (see `island_set_key`).
+pub fn Manifest.add_loader_variant(mut m: Manifest, key: str, url: str) {
+    m.loader_variants.push((key.clone(), url.clone()))
+}
+
+/// The loader URL for a page: its island set's variant, else the site variant (key `*`), else the full loader.
+/// With the client router a visit keeps the first page's loader, so sites with view transitions use one `*` variant.
+pub fn Manifest.loader_url_for(m: Manifest, used: Vec<str>) -> str {
+    let k = island_set_key(used)
+    for v in m.loader_variants { if v.0 == k { return v.1.clone() } }
+    for v in m.loader_variants { if v.0 == "*" { return v.1.clone() } }
+    m.loader.clone()
 }
 
 /// Records the op numbers island `name` can emit.
@@ -182,7 +207,7 @@ priv fn islands_object(mut b: std.bytes.Bytes, entries: [Entry], only: Vec<str>)
 
 /// Writes `s` as a JSON string. `<`, `>`, `&` and U+2028/9 are `\u` escaped, so the result is also
 /// safe inside a `<script>` element.
-priv fn json_string(mut b: std.bytes.Bytes, s: str) {
+pub fn json_string(mut b: std.bytes.Bytes, s: str) {
     b.push_str("\"")
     for i in 0..s.len() {
         let c: u8 = s.byte(i)

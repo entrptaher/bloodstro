@@ -2,6 +2,7 @@
 // DOM, the demo's real ThemeToggle wasm, two clicks. The second click only works when the loader sends the island's
 // history and the module replays it (ABI 3, islands/client/island.blood dispatch). usage: node loader_smoke.mjs LOADER WASM
 import fs from "node:fs";
+import { pathToFileURL } from "node:url";
 const [, , loaderPath, wasmPath, frag = ""] = process.argv;  // frag "#2": the island is export 2 of a page module
 const els = new Map();
 class Node_ { constructor(tag) { this.tag = tag; this.attrs = {}; this.children = []; this.listeners = {}; this.textContent = ""; this.dataset = {}; this.classList = { toggle: () => {} } }
@@ -11,13 +12,18 @@ class Node_ { constructor(tag) { this.tag = tag; this.attrs = {}; this.children 
 const btn = new Node_("button"); btn.attrs["data-bs"] = "btn"; btn.textContent = "Theme";
 let island;
 globalThis.HTMLElement = class extends Node_ { constructor() { super("bloodstro-island") } };
-globalThis.document = { documentElement: new Node_("html"), body: new Node_("body"), getElementById: () => ({ textContent: JSON.stringify({ ThemeToggle: "theme.wasm" + frag }) }), createElement: t => new Node_(t), createTextNode: t => new Node_("#text") };
+globalThis.document = { documentElement: new Node_("html"), body: new Node_("body"), getElementById: () => ({ textContent: JSON.stringify(Object.assign({ ThemeToggle: "theme.wasm" + frag }, process.env.LATE ? { __loader: pathToFileURL(process.env.LATE).href } : {})) }), createElement: t => new Node_(t), createTextNode: t => new Node_("#text") };
 globalThis.localStorage = { s: {}, getItem(k) { return this.s[k] ?? null }, setItem(k, v) { this.s[k] = v } };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.addEventListener = () => {};
 globalThis.fetch = async () => ({ arrayBuffer: async () => fs.readFileSync(wasmPath) });
-globalThis.customElements = { define: (n, C) => { globalThis.IslandClass = C } };
-await import(loaderPath);
+globalThis.customElements = { get: () => globalThis.IslandClass, define: (n, C) => { if (globalThis.IslandClass) throw Error("defined twice"); globalThis.IslandClass = C } };
+// FIRST (optional, env): a loader loaded before, e.g. a page loader without the ops this island needs; the client router
+// keeps its element class, and the second loader must still contribute its op table.
+// LATE (optional, env): the page's own loader, named by the manifest (`__loader`) but not loaded yet, as after a
+// client-router swap; the first loader must import it before the island runs.
+if (process.env.FIRST) await import(process.env.FIRST);
+if (!process.env.LATE) await import(loaderPath);
 island = new IslandClass(); island.attrs = { client: "load", component: "ThemeToggle", props: "{}" }; island.children = [btn];
 island.connectedCallback();
 for (let i = 0; i < 50 && !island.hasAttribute("hydrated"); i++) await new Promise(r => setTimeout(r, 20));

@@ -223,3 +223,23 @@ test "the page loader keeps only the ops of the page's islands" {
     loader_tag(mut b, m, ["A"])
     assert b.finish().into_str().contains("<script type=\"module\">H[0,o1,0,o3,0]T</script>")
 }
+
+test "a page links the loader file of its island set" {
+    let m = Manifest.new("/_bs/full.js")
+    m.add("A", "/_bs/A.wasm")
+    m.add("B", "/_bs/B.wasm")
+    m.add_loader_variant("A,B", "/_bs/lab.js")
+    assert island_set_key(["B", "A", "client:hover", "A"]) == "A,B"
+    let b = http.HtmlBuf.new()
+    loader_tag(mut b, m, ["B", "A"])
+    let h = b.finish().into_str()
+    assert h.contains("src=\"/_bs/lab.js\"")
+    assert h.contains("{\"A\":\"/_bs/A.wasm\",\"B\":\"/_bs/B.wasm\",\"__loader\":\"/_bs/lab.js\"}")
+    let c = http.HtmlBuf.new()
+    loader_tag(mut c, m, ["A"])
+    assert c.finish().into_str().contains("src=\"/_bs/full.js\"")
+    m.add_loader_variant("*", "/_bs/site.js")
+    let d = http.HtmlBuf.new()
+    loader_tag(mut d, m, ["A"])
+    assert d.finish().into_str().contains("src=\"/_bs/site.js\"")
+}

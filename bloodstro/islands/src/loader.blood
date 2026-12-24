@@ -8,6 +8,16 @@ pub fn loader_tag(mut out: http.HtmlBuf, m: Manifest, used: Vec<str>) {
     if used.is_empty() { return }
     let b = std.bytes.Bytes.new()
     page_islands_object(mut b, m, used)
+    let lurl = m.loader_url_for(used)
+    if !m.loader_variants.is_empty() && b.len() > 1 {
+        // `__loader`: the page's loader file, which the loader imports before an island runs (client-router visits)
+        let t = b.to_str() ?? "{}"
+        b = std.bytes.Bytes.new()
+        b.push_str(sub_text(t, 0, t.len() - 1))
+        b.push_str(if t.len() > 2 { ",\"__loader\":" } else { "\"__loader\":" })
+        json_string(mut b, lurl)
+        b.push_str("}")
+    }
     out.raw("<script type=\"application/json\" id=\"bs-islands\">")
     out.raw(b.to_str() ?? "{}")
     if !m.loader_head.is_empty() {
@@ -23,7 +33,7 @@ pub fn loader_tag(mut out: http.HtmlBuf, m: Manifest, used: Vec<str>) {
         return
     }
     out.raw("</script><script type=\"module\" src=\"")
-    out.text(m.loader)
+    out.text(lurl)
     out.raw("\"></script>")
 }
 
@@ -92,4 +102,9 @@ priv fn last_index(s: str, needle: str) -> u64 {
 /// the round trip exact).
 priv fn unescape(s: str) -> str {
     s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
+}
+
+priv fn sub_text(s: str, a: u64, b: u64) -> str {
+    if a >= b || a >= s.len() { return "" }
+    s[a..(if b > s.len() { s.len() } else { b })].clone()
 }
