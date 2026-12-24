@@ -1419,19 +1419,66 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     let lv_files = write_loader_variants(root, fw, lv_sets, assets_dir)?
     // router_merged: with the client router each loader file is merged with the router (one request less per page)
     let merged: Vec<(str, str)> = []
+    // custom directives (`client:<name>`) whose code is appended to a merged file: name -> merged url
+    let dir_inline: Vec<(str, str)> = []
     if !router_tag.is_empty() {
         let rb = router_bytes(fw)?
+        // loader file name -> merged url (sets that share a loader file share its merged file)
+        let done: Vec<(str, str)> = []
+        // directive -> the loader files of the pages that use it
         for lv in lv_files {
+            let have = merged_url(done, lv.1.clone())
+            if !have.is_empty() {
+                merged.push((lv.0.clone(), have))
+                continue
+            }
             let lb = std.sys.Fs.read(std.path.join(assets_dir, lv.1.clone()))?
             // the merged file replaces the loader file, which would only ship unreferenced
             std.sys.Fs.remove(std.path.join(assets_dir, lv.1.clone()))?
             let cb = std.bytes.Bytes.new()
             cb.push_bytes(rb.view_of())
             cb.push_bytes(lb.view_of())
+            // a custom directive used only by pages of this file travels inside it: the loader imports the manifest
+            // url of `client:<name>`, which is this very module (already loaded, no request), and calls its default export
+            let inl: Vec<str> = []
+            for cu in custom_urls {
+                let pages_files: Vec<str> = []
+                for ls in lv_sets {
+                    if !ls.contains("client:${cu.0}") { continue }
+                    let k = island_set_key_of(std.text.join(ls.clone(), ","))
+                    for l2 in lv_files { if l2.0 == k && !pages_files.contains(l2.1) { pages_files.push(l2.1.clone()) } }
+                }
+                if pages_files.len() != 1 || pages_files[0] != lv.1 { continue }
+                let dtext = try { std.sys.Fs.read_text(phys(root, "src/directives/${cu.0}.js"))? } catch { std.Malformed { .. } => "", _ => ? }
+                if dtext.is_empty() || dtext.contains("import ") || dtext.contains("import(") || dtext.trim().split("export").len() != 2 || !dtext.trim().starts_with("export default") { continue }
+                inl.push(cu.0.clone())
+            }
+            // one directive per file (the loader reads the default export)
+            if inl.len() == 1 {
+                let dtext = try { std.sys.Fs.read_text(phys(root, "src/directives/${inl[0]}.js"))? } catch { std.Malformed { .. } => "", _ => ? }
+                cb.push_str("\n")
+                cb.push_str(dtext.trim())
+                cb.push_str("\n")
+            }
             let cname = "bs-page.${hash_hex(cb.view_of())}.js"
             write_bytes_if_changed(std.path.join(assets_dir, cname.clone()), cb.view_of().to_vec())?
             if !asset_names.contains(cname) { asset_names.push(cname.clone()) }
-            merged.push((lv.0.clone(), "/${std.path.file_name(assets_dir) ?? "_bs"}/$cname"))
+            let murl = "/${std.path.file_name(assets_dir) ?? "_bs"}/$cname"
+            merged.push((lv.0.clone(), murl.clone()))
+            done.push((lv.1.clone(), murl.clone()))
+            if inl.len() == 1 { dir_inline.push((inl[0].clone(), murl.clone())) }
+        }
+        // the directive files that now travel inside a merged file are not shipped
+        if dir_inline.len() > 0 {
+            let keep_names: Vec<str> = []
+            for an in asset_names {
+                let drop = false
+                for di in dir_inline { if an.starts_with("dir-${di.0}.") { drop = true } }
+                if drop {
+                    let _ = try { std.sys.Fs.remove(std.path.join(assets_dir, an.clone()))? } catch { _ => {} }
+                } else { keep_names.push(an.clone()) }
+            }
+            asset_names = keep_names
         }
     }
     // heads: one per page
@@ -1487,7 +1534,10 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         out_line(mut r, "    m.with_before_hydration(${blood_str("$abase/$aseg/$bh")})")
     }
     for iu in island_urls { if iu.0 != "__loader" { out_line(mut r, "    m.add(${blood_str(iu.0)}, ${blood_str("$abase${iu.1}")})") } }
-    for cu in custom_urls { out_line(mut r, "    m.add(${blood_str("client:${cu.0}")}, ${blood_str("$abase${cu.1}")})") }
+    for cu in custom_urls {
+        let inl_url = merged_url(dir_inline, cu.0.clone())
+        out_line(mut r, "    m.add(${blood_str("client:${cu.0}")}, ${blood_str(if inl_url.is_empty() { "$abase${cu.1}" } else { "$abase$inl_url" })})")
+    }
     // per-page modules: the island sets of the pages (two or more islands) each become one wasm module
     let page_sets: Vec<Vec<str>> = []
     let page_singles: Vec<str> = []

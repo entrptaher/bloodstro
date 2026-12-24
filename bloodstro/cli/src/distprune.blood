@@ -1,0 +1,49 @@
+namespace bloodstro.cli
+
+// Static builds ship only the generated scripts and wasm modules that some file of the output refers to. The asset
+// cache keeps every fingerprinted file of earlier builds and of loader/island variants no page ended up using (an
+// island module nobody uses alone, a router copy a merged page file replaced), and `prune_stale_assets` only knows
+// gen's own `<hash>.css|js` names.
+
+/// `<stem>.<10 hex>.js|wasm` or `<10 hex>.js`: a name the build generated from content.
+fn is_hashed_script(n: str) -> bool {
+    let ext_ok = n.ends_with(".js") || n.ends_with(".wasm")
+    if !ext_ok { return false }
+    let stem = if n.ends_with(".js") { sub(n, 0, n.len() - 3) } else { sub(n, 0, n.len() - 5) }
+    if stem.len() < 10 { return false }
+    let h = sub(stem, stem.len() - 10, stem.len())
+    for i in 0..10 {
+        let c = h.byte(i)
+        if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) { return false }
+    }
+    stem.len() == 10 || stem.byte(stem.len() - 11) == '.'
+}
+
+/// Removes the hashed scripts and wasm modules in `<out_dir>/<seg>` that no HTML, script, stylesheet, JSON, XML or text
+/// file of `out_dir` mentions by name. Returns how many files it removed.
+pub fn prune_unreferenced_assets(out_dir: str, seg: str) -> u64 needs { std.sys.Fs } {
+    let dir = std.path.join(out_dir.clone(), seg)
+    let es = try { std.sys.Fs.list(dir.clone())? } catch { _ => return 0 }
+    let cands: Vec<str> = []
+    for e in es {
+        if e.kind is .File && is_hashed_script(e.name) { cands.push(e.name.clone()) }
+    }
+    if cands.is_empty() { return 0 }
+    let files = try { list_files(out_dir.clone())? } catch { _ => return 0 }
+    let text = std.bytes.Bytes.new()
+    for f in files {
+        let ok = f.ends_with(".html") || f.ends_with(".js") || f.ends_with(".css") || f.ends_with(".json") || f.ends_with(".xml") || f.ends_with(".txt") || f.ends_with(".webmanifest") || f.ends_with(".map")
+        if !ok { continue }
+        let t = try { std.sys.Fs.read_text(std.path.join(out_dir.clone(), f.clone()))? } catch { _ => "" }
+        text.push_str(t)
+        text.push_byte('\n')
+    }
+    let all = text.to_str() ?? ""
+    let removed: u64 = 0
+    for c in cands {
+        if all.contains(c) { continue }
+        let _ = try { std.sys.Fs.remove(std.path.join(dir.clone(), c.clone()))? } catch { _ => {} }
+        removed += 1
+    }
+    removed
+}

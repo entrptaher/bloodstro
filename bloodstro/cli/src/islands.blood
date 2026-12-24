@@ -60,6 +60,12 @@ fn island_files(root: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoEr
     out
 }
 
+/// Which of the tools wasm-slim.sh uses are on PATH, with the wasm-opt version: part of the module cache key.
+fn slim_tools_id() -> str needs { std.sys.Process } {
+    let o = try { run_cmd("sh", ["-c", "for t in wasm-opt wasm-metadce wasm-dis wasm-objdump; do command -v $$t >/dev/null 2>&1 && echo $$t; done; wasm-opt --version 2>/dev/null | head -1"], "", false)? } catch { _ => return "" }
+    hash_hex_of(std.bytes.of_str(o.stdout))
+}
+
 /// Builds every island to a fingerprinted wasm file in `.bloodstro/assets/_bs`, copies the loader, and
 /// returns (component name, url). Nothing is written when the site has no islands.
 pub fn build_islands(root: str, fw: str) -> Vec<(str, str)> needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
@@ -124,6 +130,9 @@ pub fn build_islands(root: str, fw: str) -> Vec<(str, str)> needs { std.sys.Fs, 
     }
     let slim = try { std.sys.Fs.read(std.path.join(fw, "islands/tools/wasm-slim.sh"))? } catch { _ => [] }
     rt_digest.push_str(hash_hex_of(slim.view_of()))
+    // the size pipeline's tools are part of the key: a module cached by a build without binaryen on PATH must not be
+    // served to one with it (or the other way round), the two differ by about 30%
+    rt_digest.push_str(slim_tools_id())
     let keep: Vec<str> = [lname.clone()]
     // shared across projects: final wasm bytes by digest of (toolchain + client runtime + island source)
     let shared = std.path.join(store_dir(), "islands-cache")

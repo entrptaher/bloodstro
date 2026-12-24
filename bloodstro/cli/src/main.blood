@@ -273,6 +273,11 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool) -
     // CSS output pass (cli/src/cssout.blood): union prune of the shared module files, inline under the limit
     let cst = css_output(root, out_dir.clone(), with_verbatim(copied.clone(), res))?
     if !silent && cst.modules > 0 { std.sys.Stdio.eprintln("  css modules  ${cst.modules} (${cst.before} -> ${cst.after} bytes, ${cst.inlined} inlined)") }
+    // scripts and wasm modules no page refers to (loader variants, island modules nobody uses alone) stay out of dist
+    if !res.cfg.server {
+        let pruned = prune_unreferenced_assets(out_dir.clone(), std.path.file_name(asset_dir(root)) ?? "_bs")
+        if !silent && pruned > 0 { std.sys.Stdio.eprintln("  unreferenced scripts/wasm not shipped: $pruned") }
+    }
     // no whole-document minify pass: template text is compressed at generation exactly like Astro 7.5.3's default
     // compressHTML "jsx" (codegen compress_text), and Astro writes expression output and comments as rendered
     // @astrojs/sitemap's astro:build:done (cli/src/sitemap.blood), before the .br/.gz copies

@@ -12,7 +12,9 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 DEMO=$(cd "$HERE/../.." && pwd)
 DEV=$(cd "$DEMO/.." && pwd)
 WS=${1:-$HOME/.cache/bs-compare}
-export PATH="$HOME/.blood/bin:$PATH"
+# ~/.local/bin holds binaryen (wasm-opt, wasm-metadce, wasm-dis) and wabt (wasm-objdump): islands/tools/wasm-slim.sh uses them and
+# the island wasm is about 30% bigger without them, so the referee must build with them on PATH like every other build
+export PATH="$HOME/.blood/bin:$HOME/.local/bin:$PATH"
 command -v esbuild >/dev/null || export ESBUILD=${ESBUILD:-$(ls "$HOME"/.npm/_npx/*/node_modules/esbuild/bin/esbuild 2>/dev/null | head -1)}
 unset PUBLIC_EDITION
 mkdir -p "$WS/demo" "$WS/astro"

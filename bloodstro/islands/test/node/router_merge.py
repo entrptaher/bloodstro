@@ -29,6 +29,17 @@ for f in glob.glob(d + "/_bs/bs-page.*.js") + glob.glob(d + "/_bs/bs-router.*.js
         tf.write(t); tf.flush()
         if subprocess.run(["node", "--check", tf.name], capture_output=True).returncode:
             bad.append((f, "does not parse as a module"))
+# every hashed script/wasm of _bs is referenced by some page (no orphan router, loader or island module in dist), and a
+# custom directive manifest entry points at an existing file
+alltext = "".join(open(f, errors="replace").read() for f in glob.glob(d + "/**/*", recursive=True) if os.path.isfile(f) and f.endswith((".html", ".js", ".css", ".json")))
+for f in sorted(os.listdir(d + "/_bs")) if os.path.isdir(d + "/_bs") else []:
+    if re.search(r"\.[0-9a-f]{10}\.(js|wasm)$", f) and f not in alltext:
+        bad.append((f, "unreferenced file in dist/_bs"))
+for h in glob.glob(d + "/**/*.html", recursive=True):
+    m = re.search(r'<script type="application/json" id="bs-islands">(.*?)</script>', open(h, errors="replace").read(), re.S)
+    for k, u in (json.loads(m.group(1)).items() if m else []):
+        if not os.path.exists(d + u.split("#")[0]):
+            bad.append((h, "manifest entry %s points at a missing file" % k, u))
 if island_pages < want:
     bad.append(("", "only %d island pages found" % island_pages))
 for b in bad: print("FAIL", *b)

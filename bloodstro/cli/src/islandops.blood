@@ -184,12 +184,19 @@ pub fn loader_parts_lines(root: str, fw: str) -> Vec<str> needs { std.sys.Fs } {
     out
 }
 
-/// Writes one loader file per page island set into `assets_dir` (only the ops those islands use) and returns
-/// (set key, file name). `sets` are the island names of each page (the key is islands/src `island_set_key`).
+/// Writes one loader file per distinct page island set into `assets_dir` (only the ops those islands use) and returns
+/// (set key, file name). `sets` are the island names of each page (the key is islands/src `island_set_key`). A set
+/// whose ops, directive and framework needs are all covered by another set's file and whose file is at most
+/// `LOADER_SHARE_MAX` bytes smaller shares that file (one file in dist instead of one per set). Pages that share a
+/// key get the union of their needs (`client:` entries in a set mark a custom directive).
 pub fn write_loader_variants(root: str, fw: str, sets: Vec<Vec<str>>, assets_dir: str) -> Vec<(str, str)> needs { std.sys.Fs } fails { std.sys.IoError } {
     let out: Vec<(str, str)> = []
     let .Some(p) = loader_parts(fw) else { return out }
     let lists = island_op_lists(root, fw)
+    let keys: Vec<str> = []
+    let need_of: Vec<Vec<bool>> = []
+    let dir_of: Vec<bool> = []
+    let fw_of: Vec<bool> = []
     for st in sets {
         let v: Vec<str> = []
         let directive = false
@@ -200,9 +207,6 @@ pub fn write_loader_variants(root: str, fw: str, sets: Vec<Vec<str>>, assets_dir
         if v.is_empty() { continue }
         v.sort()
         let key = std.text.join(v.clone(), ",")
-        let have = false
-        for o in out { if o.0 == key { have = true } }
-        if have { continue }
         // an island without an op list is not a wasm island of src/islands (a framework island, say): keep everything
         let framework = false
         let need: Vec<bool> = []
@@ -220,28 +224,72 @@ pub fn write_loader_variants(root: str, fw: str, sets: Vec<Vec<str>>, assets_dir
                 for i in 0..need.len() { need[i] = true }
             }
         }
+        let at: u64 = keys.len()
+        for ki in 0..keys.len() { if keys[ki] == key { at = ki } }
+        if at == keys.len() {
+            keys.push(key.clone())
+            need_of.push(need.clone())
+            dir_of.push(directive)
+            fw_of.push(framework)
+        } else {
+            let un = need_of[at].clone()
+            for i in 0..un.len() { if need[i] { un[i] = true } }
+            need_of[at] = un
+            if directive { dir_of[at] = true }
+            if framework { fw_of[at] = true }
+        }
+    }
+    // the text of each key's loader file
+    let texts: Vec<Vec<u8>> = []
+    for ki in 0..keys.len() {
         let b = std.bytes.Bytes.new()
         b.push_str(p.head)
         for i in 0..p.ops.len() {
             if i > 0 { b.push_byte(',') }
-            if need[i] { b.push_str(p.ops[i]) } else { b.push_byte('0') }
+            if need_of[ki][i] { b.push_str(p.ops[i]) } else { b.push_byte('0') }
         }
         if p.segs.is_empty() { b.push_str(p.tail) }
         for sg in p.segs {
             if sg.len() != 3 { continue }
-            let keep = sg[0].is_empty() || (sg[0] == "directive" && directive) || (sg[0] == "framework" && framework)
+            let keep = sg[0].is_empty() || (sg[0] == "directive" && dir_of[ki]) || (sg[0] == "framework" && fw_of[ki])
             b.push_str(if keep { sg[1].clone() } else { sg[2].clone() })
         }
         b.push_byte('\n')
+        texts.push(b.view_of().to_vec())
+    }
+    // each key's file: itself, or the biggest other file that covers its needs and is at most LOADER_SHARE_MAX larger
+    let share: Vec<u64> = []
+    for ki in 0..keys.len() {
+        let best = ki
+        for kj in 0..keys.len() {
+            if kj == ki { continue }
+            let covers = (!dir_of[ki] || dir_of[kj]) && (!fw_of[ki] || fw_of[kj])
+            for i in 0..p.ops.len() { if need_of[ki][i] && !need_of[kj][i] { covers = false } }
+            if !covers { continue }
+            if texts[kj].len() < texts[ki].len() || texts[kj].len() - texts[ki].len() > LOADER_SHARE_MAX { continue }
+            // equal needs: the lower index keeps its own file
+            if texts[kj].len() == texts[ki].len() && kj > ki { continue }
+            if best == ki || texts[kj].len() > texts[best].len() { best = kj }
+        }
+        share.push(best)
+    }
+    for ki in 0..keys.len() {
+        // follow the chain to a file that shares with nobody
+        let t = share[ki]
+        let hops: u64 = 0
+        while share[t] != t && hops < 8 { t = share[t]; hops += 1 }
         let h = std.bytes.Bytes.new()
-        h.push_hex(std.hash.xxh64(b.view_of(), 0), 16, std.enc.Case.Lower)
+        h.push_hex(std.hash.xxh64(texts[t].view_of(), 0), 16, std.enc.Case.Lower)
         let fname = "bloodstro-islands.${sub(h.to_str() ?? "x", 0, 10)}.js"
         std.sys.Fs.make_dir_all(assets_dir.clone())?
-        write_bytes_if_changed(std.path.join(assets_dir, fname.clone()), b.view_of().to_vec())?
-        out.push((key, fname))
+        write_bytes_if_changed(std.path.join(assets_dir, fname.clone()), texts[t].clone())?
+        out.push((keys[ki].clone(), fname))
     }
     out
 }
+
+/// A set may share a bigger set's loader file when the file is at most this many bytes larger.
+const LOADER_SHARE_MAX: u64 = 400
 
 test "ctx op table and island ops" {
     let ops = "pub const OP_ADOPT: u8 = 1\npub const OP_CREATE: u8 = 2\npub const OP_INSERT: u8 = 4\npub const OP_SET_ATTR: u8 = 7\npub const OP_LISTEN: u8 = 10\n"
