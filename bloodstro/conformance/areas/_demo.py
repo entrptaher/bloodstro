@@ -8,6 +8,15 @@ DEV = "/home/ubuntu/dev"
 WS = os.path.expanduser(os.environ.get("BS_DEMO_WS", "~/.cache/bs-demo"))
 _P = int(os.environ.get("BS_DEMO_PORT", "4440"))
 PORTS = [_P, _P + 1, _P + 2, _P + 3]
+# Browser checks (Chromium/Playwright) run only in the lead's final visual phase: BS_VISUAL=1 (RESUME.md PHASES).
+# Without it they are not registered at all, so they count neither as passed nor as failed.
+VISUAL = os.environ.get("BS_VISUAL") == "1"
+
+
+def browser_t(su, *args, **kw):
+    """`su.t(...)` for a check that starts a browser: registered only when BS_VISUAL=1."""
+    if VISUAL:
+        su.t(*args, **kw)
 # typed public env read by both footers (demo_env): the demo checks build both sites with this value
 EDITION = "winter 2026 edition"
 lib.ENV["PUBLIC_EDITION"] = EDITION

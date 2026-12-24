@@ -53,7 +53,7 @@ def suites():
               and g("bloodstro/none") == g("astro/none") and (g("astro/none") or "").startswith("Welcome to Field Notes.")
               and all(v.get("island_requests") == 1 and not v.get("errors") for v in out.values()))
         return ok, json.dumps(out)
-    su.t("Chromium: the island replaces the fallback with the same per-visitor greeting", DOC, "3 visits / no cookie greetings equal, one island request", need(browser))
+    _demo.browser_t(su, "Chromium: the island replaces the fallback with the same per-visitor greeting", DOC, "3 visits / no cookie greetings equal, one island request", need(browser))
 
     def tamper(site):
         u = island_url(site.req("/island").text)

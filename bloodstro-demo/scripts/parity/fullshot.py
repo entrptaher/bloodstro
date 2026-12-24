@@ -34,6 +34,9 @@ def compare_files(name, label):
 
 
 def main():
+    if os.environ.get("BS_VISUAL") != "1" and sys.argv[1] != "--compare":
+        print("fullshot.py: skipped (browser phase; set BS_VISUAL=1)")
+        return
     if sys.argv[1] == "--compare":
         for spec in sys.argv[2:]:
             compare_files(*spec.split(":"))
@@ -47,7 +50,8 @@ def main():
     lock = open("/tmp/bloodstro-shot.lock", "w")
     fcntl.flock(lock, fcntl.LOCK_EX)   # one chrome at a time, machine-wide
     with sync_playwright() as p:
-        b = p.chromium.launch(args=["--no-sandbox"])
+        # one Chromium for the whole run; reduced motion so the drips' timing never shows up as a diff
+        b = p.chromium.launch(args=["--no-sandbox", "--force-prefers-reduced-motion"])
         for spec in sys.argv[3:]:
             name, paths = spec.split("=", 1)
             pb, _, pa = paths.partition(",")
@@ -55,9 +59,18 @@ def main():
             for label, width in (("full", 1280), ("390", 390)):
                 for side, url in (("bs", bs + pb), ("astro", astro + pa)):
                     ctx = b.new_context(viewport={"width": width, "height": 900}, reduced_motion="reduce", device_scale_factor=1)
+                    ctx.add_init_script("document.documentElement.dataset.shot = ''")   # design-agent's still mode
                     pg = ctx.new_page()
                     pg.goto(url, wait_until="networkidle")
-                    pg.wait_for_timeout(600)
+                    # scroll through the page so client:visible islands start, then wait until every island has hydrated
+                    # (bloodstro-island[hydrated]; Astro's astro-island drops `ssr`), so hydration timing is not a diff
+                    pg.evaluate("async () => { for (let y = 0; y < document.body.scrollHeight; y += 600) { scrollTo(0, y); await new Promise(r => setTimeout(r, 60)); } scrollTo(0, 0); }")
+                    try:
+                        pg.wait_for_function("""() => [...document.querySelectorAll('bloodstro-island:not([client=only])')].every(e => e.hasAttribute('hydrated'))
+                                                && [...document.querySelectorAll('astro-island')].every(e => !e.hasAttribute('ssr'))""", timeout=8000)
+                    except Exception as e:  # noqa: a page whose island never starts is shot as it is
+                        print("%s %s %s: islands not all hydrated (%s)" % (name, side, label, str(e).splitlines()[0][:80]))
+                    pg.wait_for_timeout(400)
                     pg.screenshot(path=os.path.join(tmp, "%s-%s-%s.png" % (name, side, label)), full_page=True)
                     ctx.close()
                 todo.append("%s:%s" % (name, label))

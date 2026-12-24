@@ -5,7 +5,7 @@ scripts/parity/run-all.sh             # every demo_*.py check, every screenshot 
 scripts/parity/run-all.sh demo_data   # only these checks (screenshots and the table are always refreshed)
 scripts/parity/conf.sh demo_data      # one check -> $BS_DEMO_WS/results/demo_data.json
 scripts/parity/shots-all.sh           # full-page 1280/390 px pairs -> _work/shots/demo-<page>-{bs,astro}-{full,390}.webp + results
-python3 scripts/parity.py             # results -> src/data/parity.json and astro-compare/src/data/parity.json
+python3 scripts/parity.py             # results -> both repo parity.json files (default workspace or --write; else $BS_DEMO_WS/parity.json)
 ```
 
 Environment: `BS_DEMO_WS` (workspace, default `~/.cache/bs-demo`; use your own), `BS_DEMO_PORT` (first of 5 ports, default 4440;

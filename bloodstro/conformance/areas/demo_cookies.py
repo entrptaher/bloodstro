@@ -177,7 +177,7 @@ def suites():
             and all(v.get("violations") == [] for v in out.values())
         return ok, json.dumps({k: [v.get("first"), v.get("second"), v.get("after_reset"), v.get("js_cookie_visible"), len(v.get("violations", [])),
                                    sorted(set(x[:60] for x in v.get("violations", [])))[:3], v.get("fail")] for k, v in out.items()})
-    su.t("Chromium: counter counts, HttpOnly hides the cookie from JS, no CSP violation", DOC, "1, 2, 0 and no CSP violation on both", both(browser))
+    _demo.browser_t(su, "Chromium: counter counts, HttpOnly hides the cookie from JS, no CSP violation", DOC, "1, 2, 0 and no CSP violation on both", both(browser))
 
     orig_run = su.run
     def run():

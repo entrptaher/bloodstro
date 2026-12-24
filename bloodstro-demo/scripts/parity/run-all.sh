@@ -6,5 +6,5 @@ H=$(cd "$(dirname "$0")" && pwd)
 areas=("$@")
 [ ${#areas[@]} -gt 0 ] || areas=($(ls /home/ubuntu/dev/bloodstro/conformance/areas/demo_*.py | xargs -n1 basename | sed 's/\.py$//'))
 for a in "${areas[@]}"; do echo "$a $(bash "$H/conf.sh" "$a" 2>&1 | tail -1)"; done
-bash "$H/shots-all.sh"
-python3 "$H/../parity.py"
+bash "$H/shots-all.sh"   # skipped unless BS_VISUAL=1
+python3 "$H/../parity.py"   # repo files only from the default workspace (or add --write)

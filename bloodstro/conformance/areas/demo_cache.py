@@ -80,7 +80,7 @@ def suites():
         # a fresh ?run= key per probe: independent of the other checks; the log shows the newest response first
         ok = all(v.get("log") == ["HIT", "MISS"] and not v.get("errors") for v in out.values())
         return ok, json.dumps(out)
-    su.t("Chromium: the button shows MISS then HIT for a fresh key", DOC, "log [HIT, MISS] (newest first) on both", need(browser))
+    _demo.browser_t(su, "Chromium: the button shows MISS then HIT for a fresh key", DOC, "log [HIT, MISS] (newest first) on both", need(browser))
 
     orig = su.run
     def run():

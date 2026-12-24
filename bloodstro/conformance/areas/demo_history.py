@@ -26,6 +26,8 @@ def probe(site, tw, cache):
 
 
 def suites():
+    if not _demo.VISUAL:   # browser-only area: final visual phase (BS_VISUAL=1)
+        return []
     s = _demo.DemoSite()
     tw = _demo.AstroTwin()
     su = Suite(s, "demo_history", "extras/assets/bs-router.js (history swap), islands loader (re-mount)")

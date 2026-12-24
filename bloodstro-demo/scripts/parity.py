@@ -5,14 +5,24 @@ written by scripts/parity/conf.sh), pixel differences from scripts/parity/fullsh
 and its Astro twin at 1280 px and at 390 px wide, PIL difference with 5% tolerance; a height difference counts as differing pixels).
 
 A row is green (`ok`) only when every check of its area passes AND, for rows with a twin, every measured pixel difference is at
-most BOUND_PERMILLE. Rows without a twin are green on their checks alone and say so. usage: parity.py [results_dir]"""
+most BOUND_PERMILLE. Rows without a twin are green on their checks alone and say so.
+usage: parity.py [results_dir] [--write]   (repo files only from the default workspace or with --write)"""
 import json, os, sys, time
 
-RES = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.expanduser(os.environ.get("BS_DEMO_WS", "~/.cache/bs-demo")), "results")
+ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+WS = os.path.expanduser(os.environ.get("BS_DEMO_WS", "~/.cache/bs-demo"))
+RES = ARGS[0] if ARGS else os.path.join(WS, "results")
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUTS = [os.path.join(HERE, "..", "src", "data", "parity.json"), os.path.join(HERE, "..", "..", "astro-compare", "src", "data", "parity.json")]
+# the repo's parity.json files are written only from the default workspace or with --write; another agent's run writes
+# $BS_DEMO_WS/parity.json and leaves the committed tables alone
+REPO = "--write" in sys.argv or "BS_DEMO_WS" not in os.environ or os.path.realpath(WS) == os.path.realpath(os.path.expanduser("~/.cache/bs-demo"))
+OUTS = ([os.path.join(HERE, "..", "src", "data", "parity.json"), os.path.join(HERE, "..", "..", "astro-compare", "src", "data", "parity.json")]
+        if REPO else [os.path.join(WS, "parity.json")])
 # documented bound: at most 0.5% of the pixels of a page may differ (font rasterization and animation frames stay well below)
 BOUND_PERMILLE = 5
+# screenshots are taken only in the final visual phase (BS_VISUAL=1); before it a row's color follows its checks and the
+# diff columns say "deferred"
+VISUAL = os.environ.get("BS_VISUAL") == "1"
 
 # page registry: (title, link, feature, check area, screenshot names, twin, server_only, note). Numbers come from result files.
 P = []
@@ -70,20 +80,20 @@ for p in P:
     total = len(r["results"]) if r else 0
     if r:
         heads.add(r.get("head", "?"))
-    full = [pm(load("shot-%s-full" % n)) for n in p["shots"]]
-    mob = [pm(load("shot-%s-390" % n)) for n in p["shots"]]
+    full = [pm(load("shot-%s-full" % n)) for n in p["shots"]] if VISUAL else []
+    mob = [pm(load("shot-%s-390" % n)) for n in p["shots"]] if VISUAL else []
     dfull, dmob = max(full, default=-1), max(mob, default=-1)
     measured = [d for d in full + mob if d >= 0]
     within = all(d <= BOUND_PERMILLE for d in measured) and (len(measured) == 2 * len(p["shots"]))
     checks_ok = bool(r) and passed == total and total > 0
-    ok = checks_ok and (within if p["twin"] and p["shots"] else True) and p["parity"]
+    ok = checks_ok and (within if p["twin"] and p["shots"] and VISUAL else True) and p["parity"]
     reason = "" if ok else ("checks fail" if not checks_ok else "not parity" if not p["parity"]
                             else "pixel diff above %.1f%%" % (BOUND_PERMILLE / 10.0) if measured else "not measured")
     if checks_ok and not within and measured and p["twin"]:
         reason = "pixel diff above %.1f%%" % (BOUND_PERMILLE / 10.0)
     rows.append(dict(title=p["title"], link=p["link"], feature=p["feature"], check=p["check"], passed=passed, total=total,
                      failing=[x["name"] for x in (r or {"results": []})["results"] if not x["ok"]],
-                     diff_full_permille=int(round(dfull)), diff_mobile_permille=int(round(dmob)), diff=pct(dfull), diff_mobile=pct(dmob),
+                     diff_full_permille=int(round(dfull)), diff_mobile_permille=int(round(dmob)), diff=pct(dfull) if VISUAL else "deferred", diff_mobile=pct(dmob) if VISUAL else "deferred",
                      twin=p["twin"], server_only=p["server_only"], note=p["note"], ok=ok, why=reason))
 out = dict(generated=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), framework=",".join(sorted(heads)), bound="%.1f%%" % (BOUND_PERMILLE / 10.0),
            passed=sum(r["passed"] for r in rows), total=sum(r["total"] for r in rows), green=sum(1 for r in rows if r["ok"]), pages=rows)

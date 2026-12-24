@@ -79,7 +79,7 @@ def suites():
               and v["tabs_after_click"] == [False, True] and v["selected_after_click"] == ["false", "true"]
               and v["tabs_after_key"] == [True, False] and v["focus"] == "Static" and not v["errors"])
         return ok, json.dumps(v)
-    su.t("Chromium: the search box finds a heading and goes there; tabs switch by click and arrow key", DOC,
+    _demo.browser_t(su, "Chromium: the search box finds a heading and goes there; tabs switch by click and arrow key", DOC,
          "routing#route-priority first, No results for nonsense, tabs [T,F] -> [F,T] -> [T,F]", browser)
     return [su]
 

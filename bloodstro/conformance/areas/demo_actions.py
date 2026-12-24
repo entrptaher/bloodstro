@@ -93,7 +93,7 @@ def suites():
         a, b = out["bloodstro"], out["astro"]
         ok = a == b and a.get("errs") == [["email", "This is not an email address."]] and a.get("done") == "Thanks, Ada. Your message is in." and a.get("soft") is True
         return ok, json.dumps(out)
-    su.t("Chromium: the enhanced form shows the error, then the thanks, without a reload", DOC, "same on both", need(browser))
+    _demo.browser_t(su, "Chromium: the enhanced form shows the error, then the thanks, without a reload", DOC, "same on both", need(browser))
 
     def text(site):
         a, b = site.req("/contact"), tw.get("/contact")

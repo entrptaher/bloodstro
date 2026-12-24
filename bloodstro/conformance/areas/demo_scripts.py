@@ -49,7 +49,7 @@ def suites():
         ok = b.get("one") == "12" and b.get("two") == "24" and b.get("drops") == 24 and b.get("mopped") == ["0", 0] and not b.get("errors") \
             and all(a.get(k) == b.get(k) for k in ("one", "two", "drops", "first", "mopped")) and not a.get("errors")
         return ok, json.dumps(out)
-    su.t("Chromium: Spill twice draws the same 24 drops at the same places, Mop clears", DOC, "12, 24, same first drop, 0 on both", browser)
+    _demo.browser_t(su, "Chromium: Spill twice draws the same 24 drops at the same places, Mop clears", DOC, "12, 24, same first drop, 0 on both", browser)
     return [su]
 
 

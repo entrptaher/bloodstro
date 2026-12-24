@@ -66,7 +66,7 @@ def suites():
         ok = all(v.get("no_reload") is True and v.get("value_kept") == "kept text" and v.get("same_node") is True and not v.get("errors")
                  and v.get("path", "").startswith("/transitions/") for v in out.values())
         return ok, json.dumps(out)
-    su.t("list to detail navigation keeps the persisted input, no reload", DOC + "#maintaining-state", "same node, value kept, no reload on both", browser)
+    _demo.browser_t(su, "list to detail navigation keeps the persisted input, no reload", DOC + "#maintaining-state", "same node, value kept, no reload on both", browser)
     return [su]
 
 

@@ -88,7 +88,7 @@ def suites():
         ok = all(v.get("initial") == WANT_INITIAL and all((v.get("after") or {"x": False}).values()) and v.get("counts") == WANT_COUNTS and not v.get("errors")
                  for v in out.values())
         return ok, json.dumps(out)
-    su.t("each directive hydrates at its trigger, on Bloodstro and on Astro's <astro-island>", DOC,
+    _demo.browser_t(su, "each directive hydrates at its trigger, on Bloodstro and on Astro's <astro-island>", DOC,
          "load, idle, only and the 4000px margin hydrated at load; hover and visible wait for hover/scroll; every counter counts", browser)
     return [su]
 
