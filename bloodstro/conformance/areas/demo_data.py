@@ -39,7 +39,7 @@ def suites():
         a, b, err = page(site)
         if b is None:
             return False, err
-        sa, sb = re.findall(r'style="--c:([^"]+)"', a), re.findall(r'style="--c:([^"]+)"', b)
+        sa, sb = re.findall(r'<rect [^>]*fill="([^"]+)"', a), re.findall(r'<rect [^>]*fill="([^"]+)"', b)
         return sa == sb == ["#0a0a0a", "#f2f2f2", "#dc1f3a", "#ea3b52"], "ours=%r astro=%r" % (sa, sb)
     su.t("TOML tables become entries in id order with their values", DOC, "ground, ink, red, stamp colors", swatches)
     return [su]

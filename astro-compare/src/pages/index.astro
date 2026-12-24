@@ -33,6 +33,6 @@ const rows = par.pages.map((r) => [r, (r.server_only && Astro.isPrerendered) || 
   <BenchCard />
   <h2>Tags</h2>
   <ul class="cloud">
-    {tags.map(([tag, n]) => <li style={`--n:${n}`}><a href={`/tags/${tag}`}>{tag} ({n})</a></li>)}
+    {tags.map(([tag, n]) => <li class={`n${n}`}><a href={`/tags/${tag}`}>{tag} ({n})</a></li>)}
   </ul>
 </Base>
