@@ -25,6 +25,7 @@ flags:
   --host [addr]   dev/preview: listen on all addresses (0.0.0.0), or on <addr> (an IPv4 address or localhost)
   --open [path]   dev/preview: open the site in the browser ($$BROWSER, else xdg-open) once it is ready
   --mode <name>   the mode (default development in dev, production otherwise): loads .env.<name>
+  --outDir <dir>  build: write the output there (relative to the project root; overrides the config)
   --force         build: clear .bloodstro caches and this project's compile databases first
   --timings       build: print where the time went (phases)
   --verbose       print the phase timings and more detail
@@ -58,7 +59,7 @@ fn is_open_value(v: str) -> bool {
 fn flag_arity(args: Vec<str>, i: u64) -> u64 {
     let a = args[i].clone()
     if a.contains("=") { return 0 }
-    if a == "--port" || a == "--output" || a == "--root" || a == "--config" || a == "--mode" { return 1 }
+    if a == "--port" || a == "--output" || a == "--root" || a == "--config" || a == "--mode" || a == "--outDir" { return 1 }
     if i + 1 < args.len() {
         if a == "--host" && is_host_value(args[i + 1].clone()) { return 1 }
         if a == "--open" && is_open_value(args[i + 1].clone()) { return 1 }
@@ -199,7 +200,7 @@ fn run_stdout(program: str, args: Vec<str>) -> str needs { std.sys.Process } {
 }
 
 /// `bloodstro build`.
-fn cmd_build(root: str, output: str, force: bool) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+fn cmd_build(root: str, output: str, force: bool, out_arg: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
     let t0 = std.sys.Clock.now()
     if force { clear_project_caches(root)? }
     let fw = framework_home()
@@ -221,13 +222,15 @@ fn cmd_build(root: str, output: str, force: bool) -> u8 needs { std.sys.Fs, std.
     }
     let .Some(binary) = bin else { return 1 }
     let t_build = ms_since(t1)
-    let dist = std.path.join(root, "dist")
+    // `--outDir <dir>` (Astro build flag) overrides the config's out_dir; relative paths start at the project root
+    let dist = if out_arg.is_empty() { out_root(root) } else if out_arg.starts_with("/") { out_arg.clone() } else { std.path.join(root, out_arg) }
+    let out_name = if out_arg.is_empty() { res.cfg.out_dir.clone() } else { out_arg.clone() }
     if std.sys.Fs.exists(dist)? { std.sys.Fs.remove_tree(dist)? }
     let out_dir = if res.cfg.server { std.path.join(dist, "client") } else { dist.clone() }
     std.sys.Fs.make_dir_all(out_dir)?
     let t2 = std.sys.Clock.now()
-    let n_public = copy_tree(std.path.join(root, "public"), out_dir)?
-    let n_assets = copy_tree(std.path.join(root, ".bloodstro/assets"), out_dir)?
+    let n_public = copy_tree(public_root(root), out_dir)?
+    let n_assets = copy_tree(cache_path(root, "assets"), out_dir)?
     let args: Vec<str> = ["--prerender", "--out", out_dir.clone(), "--client", out_dir.clone()]
     let silent = run_flag(root, "silent")
     let pm = with_mode(root, binary.clone(), args)
@@ -246,7 +249,7 @@ fn cmd_build(root: str, output: str, force: bool) -> u8 needs { std.sys.Fs, std.
     let cs = precompress(out_dir)?
     let t_comp = ms_since(t3b)
     if res.cfg.server {
-        std.sys.Fs.copy_file(binary, std.path.join(dist, "server"))?
+        std.sys.Fs.copy_file(binary, std.path.join(dist, res.cfg.server_entry))?
     }
     // files written by the toolchain are mode 0600; web servers running as another user need to read them
     run_cmd("chmod", ["-R", "u+rwX,go+rX", dist.clone()], "", false)?
@@ -259,7 +262,7 @@ fn cmd_build(root: str, output: str, force: bool) -> u8 needs { std.sys.Fs, std.
     std.sys.Stdio.eprintln("  prerender                $t_pre ms  ($n_public public files, $n_assets bundles, $n_moved renamed by build_format)")
     std.sys.Stdio.eprintln("  minify html              $t_min ms  (${ms.files} files, ${ms.before} -> ${ms.after} bytes)")
     std.sys.Stdio.eprintln("  precompress              $t_comp ms  (${cs.files} files, gzip ${cs.gz_bytes}/${cs.raw_bytes} bytes, brotli ${cs.br_files} files ${cs.br_bytes} bytes)")
-    std.sys.Stdio.eprintln("  output: ${if res.cfg.server { "dist/client + dist/server" } else { "dist/" }}")
+    std.sys.Stdio.eprintln("  output: ${if res.cfg.server { "$out_name/client + $out_name/${res.cfg.server_entry}" } else { "$out_name/" }}")
     0
 }
 
@@ -268,13 +271,13 @@ fn cmd_build(root: str, output: str, force: bool) -> u8 needs { std.sys.Fs, std.
 /// store, so everything is regenerated and recompiled (from the seed when there is one).
 pub fn clear_project_caches(root: str) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
     for d in ["gen", "isl", "assets", "bin", "cache", "ts", "check-store"] {
-        let p = std.path.join(root, ".bloodstro/$d")
+        let p = cache_path(root, d)
         if std.sys.Fs.exists(p.clone())? { std.sys.Fs.remove_tree(p)? }
     }
     // database names as in `project_db`: p<hash of the gen dir> and p<hash of the island workspace>-isl
-    for kd in [(".bloodstro/gen", ""), (".bloodstro/isl", "-isl")] {
+    for kd in [("gen", ""), ("isl", "-isl")] {
         let b = std.bytes.Bytes.new()
-        b.push_hex(std.hash.xxh64(std.path.join(root, kd.0), 0), 16, std.enc.Case.Lower)
+        b.push_hex(std.hash.xxh64(cache_path(root, kd.0), 0), 16, std.enc.Case.Lower)
         let db = std.path.join(std.path.join(store_dir(), "db"), "p${b.to_str() ?? "x"}${kd.1}")
         if std.sys.Fs.exists(db.clone())? { std.sys.Fs.remove_tree(db)? }
     }
@@ -372,12 +375,12 @@ fn cmd_check(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, 
 
 /// `bloodstro preview`.
 fn cmd_preview(root: str, port: str, host: str, open: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
-    let dist = std.path.join(root, "dist")
+    let dist = out_root(root)
     if !std.sys.Fs.exists(dist)? {
-        std.sys.Stdio.eprintln("no dist/ yet: run `bloodstro build` first")
+        std.sys.Stdio.eprintln("no ${load_cfg(root).out_dir}/ yet: run `bloodstro build` first")
         return 1
     }
-    let server = std.path.join(dist, "server")
+    let server = std.path.join(dist, load_cfg(root).server_entry)
     let args: Vec<str> = []
     let bin = ""
     if std.sys.Fs.exists(server)? {
@@ -385,7 +388,7 @@ fn cmd_preview(root: str, port: str, host: str, open: Option<str>) -> u8 needs {
         args.push("--client")
         args.push(std.path.join(dist, "client"))
     } else {
-        bin = std.path.join(root, ".bloodstro/bin/site")
+        bin = cache_path(root, "bin/site")
         if !std.sys.Fs.exists(bin)? {
             std.sys.Stdio.eprintln("missing .bloodstro/bin/site: run `bloodstro build` first")
             return 1
@@ -427,7 +430,7 @@ fn cmd_preview(root: str, port: str, host: str, open: Option<str>) -> u8 needs {
 /// so killing `bloodstro preview` never leaves the server holding its port. Returns the server's exit code
 /// (or 128 + signal number when stopped by a signal).
 fn supervise(root: str, bin: str, args: Vec<str>, w: std.sys.SignalWatcher) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
-    let dir = std.path.join(root, ".bloodstro")
+    let dir = cache_root(root)
     std.sys.Fs.make_dir_all(dir.clone())?
     let status = std.path.join(dir, "child.status")
     if std.sys.Fs.exists(status.clone())? { std.sys.Fs.remove(status.clone())? }
@@ -509,7 +512,7 @@ pub fn main() -> u8 {
                 write_if_changed(mode_file, mode)?
             }
             match cmd {
-                "build" => cmd_build(root, output, has_flag(args, "--force"))?,
+                "build" => cmd_build(root, output, has_flag(args, "--force"), opt_value(args, "--outDir"))?,
                 "dev" => cmd_dev(root, opt_value(args, "--port"), output, host_arg(args), open_arg(args))?,
                 "preview" => cmd_preview(root, opt_value(args, "--port"), host_arg(args), open_arg(args))?,
                 "sync" => cmd_sync(root, output)?,
@@ -576,4 +579,5 @@ test "cli: boolean flags" {
     assert !has_flag(["build", "--forced"], "--force")
     assert dir_arg(["build", "--force", "s"]) == "s"
     assert dir_arg(["build", "--mode", "staging", "s"]) == "s"
+    assert dir_arg(["build", "--outDir", "out", "s"]) == "s"
 }

@@ -1,6 +1,6 @@
 """Build/CLI: Astro 7.5.3 CLI flags and commands (`astro --help`, docs.astro.build/en/reference/cli-reference/):
 `--root <path>`, `--config <path>`, `--host [address]`, `--open`, `astro info`, `astro sync`, `astro create-key`,
-`build --force`, `build --timings`, `--verbose`, `--silent`, `--mode <mode>`. Each check runs the real CLI."""
+`build --force`, `build --timings`, `--verbose`, `--silent`, `--mode <mode>`, `build --outDir <dir>`. Each check runs the real CLI."""
 import stat
 from lib import *
 import lib
@@ -220,6 +220,18 @@ class CliSuite:
             return ok, out
         t("--mode <mode> loads .env.<mode> for that run", "`--mode`: Specify the mode of the project (build default production); .env.[mode] files are loaded",
           "default build G:base, --mode staging G:staging, next plain build G:base again", mode)
+
+        # build --outDir
+        def outdir():
+            od = os.path.join(d, "out-alt")
+            shutil.rmtree(od, ignore_errors=True)
+            r = subprocess.run([BIN, "build", "--outDir", "out-alt"], cwd=d, env=ENV, capture_output=True, text=True, timeout=900)
+            f = os.path.join(od, "index.html")
+            ok = r.returncode == 0 and os.path.exists(f) and "HOME 2" in open(f).read() and "output: out-alt/" in r.stderr
+            shutil.rmtree(od, ignore_errors=True)
+            return ok, "rc=%d %s" % (r.returncode, tail(r.stderr, 200))
+        t("build --outDir <dir> writes the output there", "`astro build --outDir <directory>`: Specify the output directory for the build",
+          "<root>/out-alt/index.html with HOME 2, summary names out-alt/", outdir)
 
         # --config: another config file for this run only
         def config_alt():

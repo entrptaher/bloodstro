@@ -53,7 +53,7 @@ pub fn entry_exports_text(entry_ns: str, ty: str) -> str {
 }
 
 fn island_files(root: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
-    let dir = std.path.join(root, "src/islands")
+    let dir = phys(root, "src/islands")
     let out: Vec<str> = []
     if !std.sys.Fs.exists(dir)? { return out }
     for f in list_files(dir)? {
@@ -68,7 +68,7 @@ pub fn build_islands(root: str, fw: str) -> Vec<(str, str)> needs { std.sys.Fs, 
     let out: Vec<(str, str)> = []
     let files = island_files(root)?
     if files.len() == 0 { return out }
-    let assets = std.path.join(root, ".bloodstro/assets/_bs")
+    let assets = asset_dir(root)
     std.sys.Fs.make_dir_all(assets)?
     let min = std.path.join(fw, "islands/assets/bloodstro-islands.min.js")
     let plain = std.path.join(fw, "islands/assets/bloodstro-islands.js")
@@ -76,14 +76,14 @@ pub fn build_islands(root: str, fw: str) -> Vec<(str, str)> needs { std.sys.Fs, 
     let loader = std.sys.Fs.read(src)?
     let lname = "bloodstro-islands.${sub(hash_hex_of(loader.view_of()), 0, 10)}.js"
     std.sys.Fs.write(std.path.join(assets, lname.clone()), loader)?
-    out.push(("__loader", "/_bs/$lname"))
+    out.push(("__loader", "/${std.path.file_name(assets) ?? "_bs"}/$lname"))
 
     // Private workspace with a fixed layout: `client` (the runtime), `isl` (every island source, one file each,
     // `i0.blood`, `i1.blood`, ... in file order) and `entry` (the wasm exports). Each island is built by pointing
     // `entry/exports.blood` at it and running `blood build entry`: one root, so the second and later islands
     // re-check only what changed (about 0.4 s each instead of 1.4 s), and a seed made from a one-island site
     // matches the layout of every site (Blood falls back to a full re-check when a file disappears).
-    let ws_dir = std.path.join(root, ".bloodstro/isl")
+    let ws_dir = cache_path(root, "isl")
     let client_src = std.path.join(fw, "islands/client")
     write_if_changed(std.path.join(ws_dir, "client/package.blood"), (try { std.sys.Fs.read_text(std.path.join(client_src, "package.blood"))? } catch { std.Malformed { .. } => "", _ => ? }))?
     for f in list_files(client_src)? {
@@ -95,7 +95,7 @@ pub fn build_islands(root: str, fw: str) -> Vec<(str, str)> needs { std.sys.Fs, 
     let keep_src: Vec<str> = []
     for f in files {
         let name = island_stem(f)
-        let text = try { std.sys.Fs.read_text(std.path.join(std.path.join(root, "src/islands"), f))? } catch { std.Malformed { .. } => "", _ => ? }
+        let text = try { std.sys.Fs.read_text(std.path.join(phys(root, "src/islands"), f))? } catch { std.Malformed { .. } => "", _ => ? }
         let ns = island_namespace(text)
         if ns.is_empty() {
             std.sys.Stdio.eprintln("error: src/islands/$f has no `namespace` line")
@@ -139,7 +139,7 @@ pub fn build_islands(root: str, fw: str) -> Vec<(str, str)> needs { std.sys.Fs, 
         let itext = try { std.sys.Fs.read_text(std.path.join(ws_dir, "isl/i$k.blood"))? } catch { std.Malformed { .. } => "", _ => ? }
         let dig = hash_hex_of(std.bytes.of_str("$tool\n${rt_digest.to_str() ?? ""}${isl[k].2}$itext"))
         let fname = "$name.${sub(dig, 0, 10)}.wasm"
-        out.push((name.clone(), "/_bs/$fname"))
+        out.push((name.clone(), "/${std.path.file_name(assets) ?? "_bs"}/$fname"))
         keep.push(fname.clone())
         let dst = std.path.join(assets, fname.clone())
         if std.sys.Fs.exists(dst.clone())? { continue }
@@ -188,7 +188,7 @@ pub fn build_islands(root: str, fw: str) -> Vec<(str, str)> needs { std.sys.Fs, 
 /// Shell command that runs the pending island builds and records their exit status in `build.done`, or `None`
 /// when no island needs building.
 pub fn pending_islands(root: str) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
-    let ws_dir = std.path.join(root, ".bloodstro/isl")
+    let ws_dir = cache_path(root, "isl")
     if !std.sys.Fs.exists(std.path.join(ws_dir, "build.jobs"))? { return .None }
     let done = std.path.join(ws_dir, "build.done")
     if std.sys.Fs.exists(done.clone())? { return .None }
@@ -198,7 +198,7 @@ pub fn pending_islands(root: str) -> Option<str> needs { std.sys.Fs } fails { st
 /// Result of the island builds: runs them now if nothing has (see `blood_with_islands`), then returns the
 /// compiler output of the islands that failed, empty when all were built.
 pub fn finish_islands(root: str) -> str needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
-    let ws_dir = std.path.join(root, ".bloodstro/isl")
+    let ws_dir = cache_path(root, "isl")
     let job_file = std.path.join(ws_dir, "build.jobs")
     if !std.sys.Fs.exists(job_file.clone())? { return "" }
     let done = std.path.join(ws_dir, "build.done")

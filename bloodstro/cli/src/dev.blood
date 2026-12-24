@@ -5,12 +5,12 @@ namespace bloodstro.cli
 // generation on the same socket, waits until it reports ready, then retires the old one, so the port
 // never stops accepting. A failed build keeps the old generation serving and shows the error in the browser.
 
-fn log_path(root: str) -> str {
-    std.path.join(root, ".bloodstro/dev-server.log")
+fn log_path(root: str) -> str needs { std.sys.Fs } {
+    cache_path(root, "dev-server.log")
 }
 
-fn error_page_path(root: str) -> str {
-    std.path.join(root, ".bloodstro/dev-error.html")
+fn error_page_path(root: str) -> str needs { std.sys.Fs } {
+    cache_path(root, "dev-error.html")
 }
 
 /// One running copy of the site binary.
@@ -26,9 +26,9 @@ struct Generation {
 fn tree_signature(root: str) -> u64 needs { std.sys.Fs } {
     let h = std.hash.Fnv64.new()
     for dir in ["src", "public", "islands"] {
-        let files = list_files(std.path.join(root, dir)) catch { _ => [] }
+        let files = list_files(phys(root, dir)) catch { _ => [] }
         for f in files {
-            let full = std.path.join(std.path.join(root, dir), f)
+            let full = std.path.join(phys(root, dir), f)
             let st = std.sys.Fs.stat(full) catch { _ => continue }
             h.update(std.bytes.of_str(full))
             h.update(std.bytes.of_str("${st.len}:${st.modified.ns}"))
@@ -71,9 +71,9 @@ pub fn strip_style_bodies(t: str) -> str {
 pub fn source_snapshot(root: str) -> Vec<SrcFile> needs { std.sys.Fs } {
     let out: Vec<SrcFile> = []
     for dir in ["src", "public"] {
-        let files = list_files(std.path.join(root, dir)) catch { _ => [] }
+        let files = list_files(phys(root, dir)) catch { _ => [] }
         for f in files {
-            let bytes = std.sys.Fs.read(std.path.join(std.path.join(root, dir), f)) catch { _ => continue }
+            let bytes = std.sys.Fs.read(std.path.join(phys(root, dir), f)) catch { _ => continue }
             let full = std.hash.xxh64(bytes.view_of(), 0)
             let text = std.text.from_utf8_lossy(bytes.view_of())
             let nostyle = if f.ends_with(".bstro") { std.hash.xxh64(strip_style_bodies(text), 0) } else { full }
@@ -137,11 +137,11 @@ fn read_pid(path: str) -> u64 needs { std.sys.Fs } {
 
 /// Starts the site binary (copied to its own file, so a later build cannot replace it) as a worker on `fd`.
 fn start_generation(root: str, built: str, port: str, id: str, fd: i32) -> Generation needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
-    let bin = std.path.join(root, ".bloodstro/bin/site-$id")
+    let bin = cache_path(root, "bin/site-$id")
     std.sys.Fs.copy_file(built, bin.clone())?
-    let pid_file = std.path.join(root, ".bloodstro/gen-$id.pid")
-    let stop_file = std.path.join(root, ".bloodstro/gen-$id.stop")
-    let client = std.path.join(root, ".bloodstro/assets")
+    let pid_file = cache_path(root, "gen-$id.pid")
+    let stop_file = cache_path(root, "gen-$id.stop")
+    let client = cache_path(root, "assets")
     let me = std.sys.Process.pid()
     let m = run_mode(root)
     let menv = if m.is_empty() { "" } else { "BLOODSTRO_MODE='$m' " }
@@ -304,7 +304,7 @@ fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, w: 
                 let isl_err = finish_islands(root)?
                 let built = if isl_err.is_empty() { built0 } else { BinaryBuild { bin: .None, errors: "${built0.errors}$isl_err" } }
                 if built.bin is .Some(bin) {
-                    copy_tree(std.path.join(root, "public"), std.path.join(root, ".bloodstro/assets"))?
+                    copy_tree(public_root(root), cache_path(root, "assets"))?
                     build_no += 1
                     // the kind rides on the build id: the dev client swaps styles or re-mounts islands instead of reloading
                     let kind = if served is .Some(prev) { classify_change(prev, snap.clone()) } else { "full" }

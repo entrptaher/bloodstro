@@ -318,12 +318,12 @@ pub struct BinaryBuild {
 
 /// Builds the site binary from the generated sources and returns the errors as text instead of printing them.
 pub fn build_binary_report(root: str, release: bool) -> BinaryBuild needs { std.sys.Process, std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock } fails { std.sys.IoError } {
-    let gen_dir = std.path.join(root, ".bloodstro/gen")
+    let gen_dir = cache_path(root, "gen")
     let t0 = std.sys.Clock.now()
     if !ensure_lock(gen_dir)? { return BinaryBuild { bin: .None, errors: "blood pkg lock failed" } }
     phase_time(root, "pkg lock", (std.sys.Clock.now() - t0) / 1_000_000)
     let t1 = std.sys.Clock.now()
-    let bin_dir = std.path.join(root, ".bloodstro/bin")
+    let bin_dir = cache_path(root, "bin")
     std.sys.Fs.make_dir_all(bin_dir)?
     let bin = std.path.join(bin_dir, "site")
     let args: Vec<str> = ["build", "site.main", "-o", bin.clone()]
@@ -343,10 +343,10 @@ pub fn build_binary(root: str, release: bool) -> Option<str> needs { std.sys.Pro
 
 /// Type-checks the generated project (`bloodstro check`).
 pub fn check_generated(root: str) -> bool needs { std.sys.Process, std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
-    let gen_dir = std.path.join(root, ".bloodstro/gen")
+    let gen_dir = cache_path(root, "gen")
     if !ensure_lock(gen_dir)? { return false }
     // `blood check` admits a store only for the branch that owns it, so each project keeps a small store of its own for it.
-    let check_store = std.path.join(root, ".bloodstro/check-store")
+    let check_store = cache_path(root, "check-store")
     let o = run_cmd("blood", ["--db", check_store, "--store-branch", "check", "check", "site"], gen_dir, false)?
     if !exit_ok(o) {
         std.sys.Stdio.eprintln(remap_output(gen_dir, o.stdout))
