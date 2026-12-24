@@ -19,6 +19,8 @@ FILES = {
 
 
 def suites():
+    if os.environ.get("BS_VISUAL") != "1":
+        return []  # browser-only area: runs in the visual phase (BS_VISUAL=1)
     s = Site("build-dev-hmr", FILES, output="static", mode="dev")
 
     def gen_only():

@@ -152,8 +152,12 @@ has "wasm content-type" "$(hdrs $B$WASM)" 'Content-Type: application/wasm'
 has "wasm immutable" "$(hdrs $B$WASM)" 'immutable'
 has "wasm br" "$(hdrs -H 'Accept-Encoding: br' $B$WASM)" 'Content-Encoding: br'
 eq "wasm magic" "$(curl -s $B$WASM | head -c4 | od -An -tx1 | tr -d ' \n')" 0061736d
+# browser checks run only in the visual phase (BS_VISUAL=1); the rest of the suite is HTTP + HTML
+CHROME=""
+if [ "${BS_VISUAL:-}" = 1 ]; then
 CHROME=$(command -v chromium chromium-browser google-chrome 2>/dev/null | head -1)
 [ -z "$CHROME" ] && CHROME=$(ls /home/ubuntu/.cache/ms-playwright/chromium-*/chrome-linux*/chrome 2>/dev/null | head -1)
+fi
 if [ -n "$CHROME" ]; then
   PW=${PLAYWRIGHT_PY:-$HERE/../../islands/.venv/bin/python}
   if [ -x "$PW" ] && "$PW" -c 'import playwright' 2>/dev/null; then
@@ -177,7 +181,7 @@ PY
     done
   fi
   has "island hydrates in chromium" "$DOM" 'hydrated'
-else echo "skip chromium hydration (no browser)"; fi
+else echo "skip chromium hydration (set BS_VISUAL=1 to run browser checks)"; fi
 H=$(hdrs $B/about)
 ET=$(echo "$H" | grep -i '^etag' | cut -d' ' -f2 | tr -d '\r')
 has "ETag present" "$H" "ETag:"

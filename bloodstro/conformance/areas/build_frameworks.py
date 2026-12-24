@@ -180,7 +180,8 @@ class FwSuite:
             want = {"r3": "react 4", "p": "preact 6", "r7": "react 8", "v": "vue 3", "s": "solid 5"}
             ok = all(res.get(k) == v for k, v in want.items()) and not res["errors"] and res["before_js"][:2] == ["react 3", "preact 5"]
             return ok, res
-        t("islands hydrate (react, preact) or mount (client:only react, vue, solid) and respond in Chromium", "client:load hydrates the server HTML (hydrateRoot / hydrate); client:only mounts on the client",
+        if os.environ.get("BS_VISUAL") == "1":  # browser case: visual phase only
+          t("islands hydrate (react, preact) or mount (client:only react, vue, solid) and respond in Chromium", "client:load hydrates the server HTML (hydrateRoot / hydrate); client:only mounts on the client",
           "server text visible before JS, no hydration or page errors, each counter increments once per click", browser)
 
         def no_node():
