@@ -94,6 +94,8 @@ class Twins(lib.Site):
         # the build the weights were measured on: that commit of demo, twin and framework, with compare-agent's own committed
         # files (pages, scripts, data) from HEAD
         subprocess.run("git -C %s archive %s bloodstro-demo astro-compare bloodstro | tar -x -C %s" % (DEV, self.wcommit, exp), shell=True, check=True)
+        for o in OWNED:  # replace, not merge: files HEAD deleted must go
+            shutil.rmtree(os.path.join(exp, o), ignore_errors=True)
         subprocess.run("git -C %s archive HEAD %s | tar -x -C %s" % (DEV, " ".join(OWNED), exp), shell=True, check=True)
         subprocess.run(["rsync", "-a", "-c", "--delete", "--exclude", "dist", "--exclude", ".bloodstro", "--exclude", ".ssr",
                         exp + "/bloodstro-demo/", self.dir + "/"], check=True)
