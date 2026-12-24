@@ -1,0 +1,112 @@
+{
+ "route": "/guestbook",
+ "slug": "guestbook",
+ "title": "Guestbook",
+ "check": "demo_guestbook",
+ "feature": "SQLite database: seed, insert from a form",
+ "twin": false,
+ "server_only": true,
+ "bs_page": "ondemand/pages/guestbook.bstro",
+ "astro_page": "",
+ "pairs": [
+  {
+   "name": "guestbook",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "ondemand/pages/guestbook.bstro",
+     "snap": "bs__ondemand_pages_guestbook.bstro.txt",
+     "lines": 31,
+     "bytes": 1941,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nexport prerender = false\n// A guestbook over the local database (db/config.blood + db/seed.blood, Astro DB's shape). A POST with valid fields\n// inserts one row and redirects back (303, so a reload does not post twice); a bad POST renders the page with the problem.\nlet posted = ctx.method == \"POST\"\nlet fields: Vec<(str, str)> = if posted { bloodstro.rt.form_fields(ctx.header(\"content-type\") ?? \"\", ctx.body_text()) } else { [] }\nlet author = site.lib.guestbook.field(fields, \"author\").trim().clone()\nlet message = site.lib.guestbook.field(fields, \"message\").trim().clone()\nlet problem = if posted { site.lib.guestbook.problem(author, message) } else { \"\" }\nlet store = posted && problem.is_empty()\nlet rows: Vec<site.lib.guestbook.Entry> = bloodstro.db.page(try {\n    provide { sql.sqlite.Open(bloodstro.db.db_file(), .{}) } {\n        if store { site.lib.guestbook.sign(author, message)? }\n        site.lib.guestbook.latest()?\n    }\n})?\nif store { ctx.redirect(\"/guestbook\", 303) }\nif posted && !problem.is_empty() { ctx.set_status(400) }\n---\n<Base title=\"Guestbook\" description=\"Sign the book: a form that writes a row into the site's SQLite database.\">\n  <h1>Guestbook</h1>\n  <p class=\"lede\">Entries live in the site's local database, created from <code>db/config.blood</code> and seeded by <code>db/seed.blood</code> on every build. The form posts to this page, which inserts a row and sends you back here.</p>\n  {!problem.is_empty() && <p class=\"ferr\" role=\"alert\">{problem}</p>}\n  <form class=\"contact\" method=\"POST\" action=\"/guestbook\">\n    <label>Name<input name=\"author\" autocomplete=\"name\" value={author} /></label>\n    <label>Message<textarea name=\"message\" rows=\"3\">{message}</textarea></label>\n    <p><button type=\"submit\" class=\"btn-red\">Sign</button></p>\n  </form>\n  <ol class=\"book\">{rows.map { r => <li><strong>{r.author}</strong> <span>{r.message}</span></li> }}</ol>\n</Base>\n"
+    }
+   ],
+   "astro": [],
+   "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+  }
+ ],
+ "uses_shared": [],
+ "weight": {
+  "bs": {
+   "present": false,
+   "html": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "requests": 0,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "inline_js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   }
+  },
+  "astro": {
+   "present": false,
+   "html": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "requests": 0,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "inline_js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   }
+  }
+ },
+ "project": false
+}

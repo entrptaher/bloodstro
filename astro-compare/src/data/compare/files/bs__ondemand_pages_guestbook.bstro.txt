@@ -1,0 +1,31 @@
+---
+import Base from "../layouts/Base.bstro"
+export prerender = false
+// A guestbook over the local database (db/config.blood + db/seed.blood, Astro DB's shape). A POST with valid fields
+// inserts one row and redirects back (303, so a reload does not post twice); a bad POST renders the page with the problem.
+let posted = ctx.method == "POST"
+let fields: Vec<(str, str)> = if posted { bloodstro.rt.form_fields(ctx.header("content-type") ?? "", ctx.body_text()) } else { [] }
+let author = site.lib.guestbook.field(fields, "author").trim().clone()
+let message = site.lib.guestbook.field(fields, "message").trim().clone()
+let problem = if posted { site.lib.guestbook.problem(author, message) } else { "" }
+let store = posted && problem.is_empty()
+let rows: Vec<site.lib.guestbook.Entry> = bloodstro.db.page(try {
+    provide { sql.sqlite.Open(bloodstro.db.db_file(), .{}) } {
+        if store { site.lib.guestbook.sign(author, message)? }
+        site.lib.guestbook.latest()?
+    }
+})?
+if store { ctx.redirect("/guestbook", 303) }
+if posted && !problem.is_empty() { ctx.set_status(400) }
+---
+<Base title="Guestbook" description="Sign the book: a form that writes a row into the site's SQLite database.">
+  <h1>Guestbook</h1>
+  <p class="lede">Entries live in the site's local database, created from <code>db/config.blood</code> and seeded by <code>db/seed.blood</code> on every build. The form posts to this page, which inserts a row and sends you back here.</p>
+  {!problem.is_empty() && <p class="ferr" role="alert">{problem}</p>}
+  <form class="contact" method="POST" action="/guestbook">
+    <label>Name<input name="author" autocomplete="name" value={author} /></label>
+    <label>Message<textarea name="message" rows="3">{message}</textarea></label>
+    <p><button type="submit" class="btn-red">Sign</button></p>
+  </form>
+  <ol class="book">{rows.map { r => <li><strong>{r.author}</strong> <span>{r.message}</span></li> }}</ol>
+</Base>
