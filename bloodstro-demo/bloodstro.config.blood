@@ -5,6 +5,7 @@ pub fn config() -> bloodstro.rt.Config {
         site: "https://fieldnotes.example"
         output: .Static
         trailing_slash: .Never
+        view_transitions: true
         redirects: [bloodstro.rt.Redirect { from: "/posts/[slug]", to: "/blog/[slug]" }]
     }
 }

@@ -21,7 +21,7 @@
 html{background:var(--ground)}
 body{margin:0;background:var(--ground);color:var(--ink);font:400 var(--bs-fs,15.5px)/1.7 var(--text);-webkit-font-smoothing:antialiased}
 ::selection{background:var(--red);color:#fff}
-main{max-width:var(--max);margin:0 auto;padding:2rem 1.25rem 4rem}
+main{max-width:var(--max);margin:0 auto;padding:4.6rem 1.25rem 4rem}
 a{color:var(--link);text-decoration:none;text-underline-offset:.25em}
 a:hover{text-decoration:underline;text-decoration-thickness:2px}
 .prose a,.hero a,footer a,.toc a{text-decoration:none;background:linear-gradient(currentColor,currentColor) 0 100%/0 2px no-repeat;transition:background-size .25s}
@@ -180,3 +180,13 @@ site-search{display:block}
   [role=search]::after{animation:cdrip 5s ease-in-out infinite}
   @keyframes cdrip{0%{clip-path:inset(0 0 100% 0)}45%,85%{clip-path:inset(0)}100%{clip-path:inset(0);opacity:0}}
 }
+.lede{max-width:40rem;color:var(--ink2)}
+.vt-list{list-style:none;margin:1.5rem 0;padding:0}
+.vt-card{padding:1rem 1.1rem;margin:0 0 .9rem;background:var(--panel);border-left:3px solid var(--red)}
+.vt-card h2{margin:0 0 .3rem;font:400 1.5rem/1.15 var(--display);text-transform:uppercase}
+.vt-card h2 a{text-decoration:none}
+.vt-card p{margin:.2rem 0}
+.vt-body{padding:1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}
+.vt-pad{display:block;margin:2rem 0;color:var(--ink2);font-size:.85rem}
+.vt-pad input{display:block;width:100%;margin-top:.4rem;padding:.7rem .9rem;font:400 1rem/1.4 var(--text);color:var(--ink);background:var(--panel);border:0;border-left:3px solid var(--red);border-radius:0}
+.vt-pad input:focus-visible{outline:2px solid var(--red-hi);outline-offset:2px}

@@ -1,0 +1,24 @@
+---
+import Base from "../../layouts/Base.bstro"
+import NotFound from "../404.bstro"
+pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
+    let out: Vec<bloodstro.rt.StaticPath> = []
+    for p in site.lib.posts.take(site.lib.posts.all_posts()?, 4) {
+        out.push(bloodstro.rt.StaticPath.of("slug", p.id))
+    }
+    out
+}
+let found = site.lib.posts.find(site.lib.posts.take(site.lib.posts.all_posts()?, 4), ctx.param("slug"))
+let has = found.len() > 0
+if !has { ctx.set_status(404) }
+---
+{!has && <NotFound />}
+{has && found.map { p => <Base title={p.data.title.clone()} description={p.data.description.clone()}>
+  <h1 transition:name={"title-${p.id}"}>{p.data.title}</h1>
+  <div class="vt-body" transition:name={"card-${p.id}"} transition:animate="slide">
+    <p class="meta"><time datetime={site.lib.posts.iso_datetime(p.data.pubDate.clone())}>{site.lib.posts.fmt_date(p.data.pubDate.clone())}</time> · {site.lib.posts.reading_time(p.raw)} min read</p>
+    <p>{p.data.description}</p>
+    <p><a href="/transitions">&larr; Back to the list</a></p>
+  </div>
+  <label class="vt-pad">Scratchpad (persisted)<input type="text" name="pad" placeholder="still here" transition:persist="scratchpad" /></label>
+</Base> }}

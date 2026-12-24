@@ -1,0 +1,88 @@
+"""Shared helpers for the demo_*.py areas (demo-agent). Builds the REAL demo (bloodstro-demo/) and the REAL Astro twin
+(astro-compare/) into ~/.cache/bs-demo/ (one reused workspace each) and serves both. Not an area (leading underscore).
+Ports 4440-4449 (RESUME.md)."""
+import http.server, os, re, subprocess, threading, html
+import lib
+
+DEV = "/home/ubuntu/dev"
+WS = os.path.expanduser("~/.cache/bs-demo")
+PORTS = [4440, 4441, 4442, 4443]
+
+
+class DemoSite(lib.Site):
+    """The real demo project, synced (rsync, changed files only) into a reused workspace and built there."""
+    def __init__(self, name="demo-conf", **kw):
+        super().__init__(name, {}, output="static", **kw)
+        self.dir = os.path.join(WS, name)
+        self.port = PORTS[0]
+
+    def generate(self):
+        os.makedirs(self.dir, exist_ok=True)
+        subprocess.run(["rsync", "-a", "--delete", "--exclude", "dist", "--exclude", ".bloodstro", "--exclude", ".ssr",
+                        DEV + "/bloodstro-demo/", self.dir + "/"], check=True)
+
+
+class AstroTwin:
+    """The real Astro twin, built once per process in a reused workspace; pages are read from its dist."""
+    def __init__(self, name="astro-conf"):
+        self.dir = os.path.join(WS, name)
+        self.built = None
+        self.log = ""
+
+    def build(self):
+        if self.built is not None:
+            return self.built
+        os.makedirs(self.dir, exist_ok=True)
+        subprocess.run(["rsync", "-a", "--delete", "--exclude", "dist*", "--exclude", "node_modules",
+                        DEV + "/astro-compare/", self.dir + "/"], check=True)
+        nm = os.path.join(self.dir, "node_modules")
+        if not os.path.exists(nm):
+            os.symlink(DEV + "/astro-compare/node_modules", nm)
+        r = subprocess.run(["node_modules/.bin/astro", "build"], cwd=self.dir, env=lib.ENV, capture_output=True, text=True, timeout=600)
+        self.log = r.stdout + r.stderr
+        self.built = r.returncode == 0
+        return self.built
+
+    @property
+    def dist(self):
+        return os.path.join(self.dir, "dist-static")
+
+    def page(self, path):
+        p = os.path.join(self.dist, path.strip("/"), "index.html") if path != "/" else os.path.join(self.dist, "index.html")
+        return open(p).read() if os.path.exists(p) else None
+
+
+class StaticServer:
+    """Serves a built directory the way a static host does for build.format=directory (`/x` -> `/x/index.html`)."""
+    def __init__(self, root, port):
+        class H(http.server.SimpleHTTPRequestHandler):
+            def translate_path(s, path):
+                path = path.split("?")[0].split("#")[0]
+                f = os.path.join(root, path.strip("/"))
+                if os.path.isdir(f):
+                    f = os.path.join(f, "index.html")
+                elif not os.path.exists(f) and os.path.exists(f + "/index.html"):
+                    f += "/index.html"
+                return f
+            def log_message(s, *a): pass
+        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", port), H)
+        self.port = port
+        self.t = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.t.start()
+
+    def stop(self):
+        self.httpd.shutdown(); self.httpd.server_close()
+
+
+def main_text(h):
+    """Visible text of <main> (scripts, styles removed), whitespace collapsed; same rule as scripts/compare.py."""
+    m = re.search(r"<main[^>]*>(.*)</main>", h, re.S)
+    t = m.group(1) if m else ""
+    t = re.sub(r"<(script|style)\b.*?</\1>", "", t, flags=re.S)
+    t = re.sub(r"<[^>]+>", " ", t)
+    return re.sub(r"\s+", " ", html.unescape(t)).strip()
+
+
+def head_fields(h):
+    f = lambda p: html.unescape((re.search(p, h) or [None, ""])[1])
+    return (f(r"<title>(.*?)</title>"), f(r'name="description" content="(.*?)"'), f(r'rel="canonical" href="(.*?)"'))
