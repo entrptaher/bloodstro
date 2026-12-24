@@ -111,6 +111,10 @@ pub struct Config {
     /// Secret for session cookies, action payloads and server islands. `BLOODSTRO_KEY` in the environment wins;
     /// when both are empty a random key is created in `<client dir>/../.bs-key` at first start.
     pub secret_key: str = ""
+    /// Static host adapter: `"netlify"`, `"vercel"`, `"cloudflare"` or `""`. Read by the CLI (the files each host reads).
+    pub adapter: str = ""
+    /// Dev toolbar in `bloodstro dev` (Astro `devToolbar.enabled`). Read by the CLI.
+    pub dev_toolbar: bool = true
     /// Astro `srcDir` (relative to the project root). Read by the CLI.
     pub src_dir: str = "src"
     /// Astro `publicDir`. Read by the CLI.
