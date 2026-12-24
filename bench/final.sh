@@ -58,7 +58,10 @@ if [ ! -x tools/oha ]; then
   curl -sSfL -o tools/oha https://github.com/hatoo/oha/releases/download/v1.17.0/oha-linux-amd64 && chmod +x tools/oha || { echo "cannot install oha" >&2; exit 2; }
 fi
 # Bun (the Astro competitors A2..A5, astro_variants.py): installed per user from the official release, nothing outside BUN_HOME is touched
-export BUN_HOME="${BUN_HOME:-$HOME/.cache/bs-perf/bun}" BUN="${BUN_HOME:-$HOME/.cache/bs-perf/bun}/bin/bun"
+# A system-wide bun (command -v bun, e.g. /usr/local/bin/bun on the 16-core machine) is used as is; BUN=/path overrides.
+export BUN_HOME="${BUN_HOME:-$HOME/.cache/bs-perf/bun}"
+if [ -z "${BUN:-}" ]; then BUN=$(command -v bun || true); [ -n "$BUN" ] || BUN="$BUN_HOME/bin/bun"; fi
+export BUN
 if [ ! -x "$BUN" ]; then
   mkdir -p "$BUN_HOME/bin" && curl -sSfL -o "$BUN_HOME/bun.zip" https://github.com/oven-sh/bun/releases/latest/download/bun-linux-x64.zip \
     && (cd "$BUN_HOME" && unzip -qo bun.zip && mv bun-linux-x64/bun bin/bun && chmod +x bin/bun && rm -rf bun.zip bun-linux-x64) \

@@ -15,7 +15,8 @@ Bun is installed per user by final.sh (~/.cache/bs-perf/bun, no system changes);
 import os, re, shutil, subprocess
 
 BUN_HOME = os.environ.get('BUN_HOME', os.path.expanduser('~/.cache/bs-perf/bun'))
-BUN = os.environ.get('BUN', f'{BUN_HOME}/bin/bun')
+import shutil as _sh
+BUN = os.environ.get('BUN') or _sh.which('bun') or f'{BUN_HOME}/bin/bun'
 VARIANT_KEYS = ['astro-bun-build', 'astro-bun-runtime', 'astro-bun-adapter', 'astro-bun-compile', 'astro-bun-compile-aot', 'astro-bun-static']
 LABELS = {
     'astro-bun-build': 'Astro built with Bun (A2)',
