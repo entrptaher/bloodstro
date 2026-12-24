@@ -104,7 +104,7 @@ def hdrs(server, path):
 
 class HeaderSuite:
     def __init__(self):
-        self.site = Site("rt-headers", BLOOD, output="server")
+        self.site = Site("rt-headers", BLOOD, output="server", config_extra='        inline_stylesheets: "never"')  # the Astro twin builds with inlineStylesheets: never
         self.astro = AstroServer()
 
     def run(self):
