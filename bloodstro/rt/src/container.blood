@@ -1,0 +1,31 @@
+namespace bloodstro.rt
+
+// The Container API (`experimental_AstroContainer.renderToString(Component, { props, slots })`): render one component
+// outside a page, for tests and for endpoints that return HTML fragments. A compiled component is
+// `site.c.<path>.render(mut out, mut ctx, props, slots)` (`src/components/Card.bstro` is `site.c.components__Card`).
+//
+//     let html = bloodstro.rt.render_to_string(mut ctx) { out, c =>
+//         site.c.components__Card.render(mut out, mut c, site.c.components__Card.Props { title: "Hi" }, bloodstro.rt.Slots.new())?
+//     }
+
+/// A context for rendering outside a request (`AstroContainer.create()`): path `/`, no request.
+pub fn container_ctx() -> Ctx { Ctx.bare("/", "") }
+
+/// Renders what `render` writes and returns it as a string; failures of `render` pass through.
+pub fn render_to_string(mut ctx: Ctx, render: (mut http.HtmlBuf, mut Ctx) -> () fails E) -> str fails E {
+    let out = http.HtmlBuf.new()
+    // a component's styles and scripts go to the page head; a fragment has none
+    ctx.head_done = true
+    render(mut out, mut ctx)?
+    out.finish().into_str()
+}
+
+test "render_to_string returns what the component writes" {
+    let ctx = container_ctx()
+    let s = render_to_string(mut ctx, { out, c =>
+        out.raw("<div class=\"card\">")
+        emit(mut out, "a<b")
+        out.raw("</div>")
+    })
+    assert s == "<div class=\"card\">a&lt;b</div>"
+}
