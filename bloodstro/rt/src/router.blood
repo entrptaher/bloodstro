@@ -146,7 +146,12 @@ pub fn fill_pattern(pattern: str, params: [Param]) -> str {
 pub struct RedirectRule {
     pub from: str
     pub to: str
+    /// The configured status (301 when none was given).
     pub status: u16
+    /// A status was configured (Astro's object form).
+    pub explicit: bool
+    /// `to` is a route of the site: only then Astro uses the configured status.
+    pub to_route: bool
     pub http_pattern: str
     pub names: Vec<str>
 }
@@ -200,14 +205,23 @@ fn plan_rule(mut plan: Vec<Reg>, pattern: str, idx: u32) {
 /// its bare prefix. Trailing slash variants follow the policy: `Ignore` serves both,
 /// `Never`/`Always` answer 308 on the other form.
 pub fn Router.build(defs: Vec<RouteDef>, redirects: Vec<Redirect>, trailing: TrailingSlash) -> Router {
+    Router.build_in(defs, redirects, trailing, "")
+}
+
+/// `Router.build` for a site under `base` (the route patterns carry it, a redirect destination does not).
+pub fn Router.build_in(defs: Vec<RouteDef>, redirects: Vec<Redirect>, trailing: TrailingSlash, base: str) -> Router {
     let routes: Vec<Route> = []
     for d in defs { routes.push(Route.from_def(d.clone())) }
     let rules: Vec<RedirectRule> = []
     for r in redirects {
+        let to_route = false
+        for d in defs { if d.pattern == r.to || (!base.is_empty() && d.pattern == join_base(base, r.to)) { to_route = true } }
         rules.push(RedirectRule {
             from: r.from.clone(),
             to: r.to.clone(),
-            status: r.status,
+            status: if r.status == 0 { 301 } else { r.status },
+            explicit: r.status != 0,
+            to_route,
             http_pattern: to_http_pattern(r.from),
             names: param_names(r.from),
         })
@@ -313,11 +327,11 @@ pub fn Router.resolve(r: Router, req: http.Request) -> Resolved {
     if reg.kind == REG_RULE {
         let rule = r.redirects[reg.idx.to_u64()]
         let params = read_params(req, rule.names)
-        let target = fill_pattern(rule.to, params)
-        let q = raw_query(req)
-        let loc = if q.is_empty() { target } else { "$target?$q" }
-        // Astro answers non-GET requests with 308 so the method and body survive the redirect
-        let status: u16 = if req.method() == .Get || req.method() == .Head { rule.status } else { 308 }
+        // Astro (core/redirects/render.js): the query is not carried over, the Location is encodeURI of the filled target,
+        // an external destination is sent as written, and the configured status counts only for a destination that is a route
+        let external = rule.to.starts_with("http://") || rule.to.starts_with("https://") || rule.to.starts_with("//")
+        let loc = if external { rule.to.clone() } else { encode_uri(fill_pattern(rule.to, params)) }
+        let status: u16 = if rule.explicit && rule.to_route { rule.status } else if req.method() == .Get { 301 } else { 308 }
         return .Answer { response: redirect_response(status, loc) }
     }
     if reg.kind == REG_SLASH {
@@ -527,8 +541,9 @@ test "redirect rules with params and query" {
         let r = http.call(.Get, "/posts/hello")
         assert r.status == 301
         assert r.header("Location") is .Some("/blog/hello")
+        // Astro drops the query of a redirected request
         let q = http.call(.Get, "/posts/a?x=1")
-        assert q.header("Location") is .Some("/blog/a?x=1")
+        assert q.header("Location") is .Some("/blog/a")
         let o = http.call(.Get, "/old")
         assert o.status == 302
         assert o.header("Location") is .Some("/about")
@@ -558,6 +573,32 @@ test "trailing slash always redirects bare form" {
     }
 }
 
+test "redirects follow Astro: status rule, encodeURI, no query, external destination" {
+    let router = Router.build([RouteDef { pattern: "/new" }, RouteDef { pattern: "/new/[slug]" }], [
+        Redirect { from: "/s", to: "/new" },
+        Redirect { from: "/n", to: "/nonroute", status: 302 },
+        Redirect { from: "/e", to: "https://example.com/x?y=1", status: 302 },
+        Redirect { from: "/c", to: "/new", status: 301 },
+        Redirect { from: "/d/[slug]", to: "/new/[slug]", status: 302 },
+    ], .Ignore)
+    provide { TestApp(router) } {
+        assert http.call(.Head, "/s").status == 308
+        assert http.call(.Post, "/s").status == 308
+        assert http.call(.Get, "/s?q=1").header("Location") is .Some("/new")
+        // a status for a destination that is not a route is ignored: 301 for GET, 308 otherwise
+        assert http.call(.Get, "/n").status == 301
+        assert http.call(.Post, "/n").status == 308
+        assert http.call(.Get, "/e").status == 301
+        assert http.call(.Get, "/e?z=1").header("Location") is .Some("https://example.com/x?y=1")
+        // an explicit 301 keeps 301 for POST
+        assert http.call(.Post, "/c").status == 301
+        let r = http.call(.Head, "/d/a%20b")
+        assert r.status == 302
+        assert r.header("Location") is .Some("/new/a%20b")
+        assert encode_uri("/a b/\u{e9}?x=1&y=%#") == "/a%20b/%C3%A9?x=1&y=%25#"
+    }
+}
+
 test "redirect statuses: 308 stays 308, slash form, non-GET uses 308" {
     let router = Router.build([RouteDef { pattern: "/new" }], [
         Redirect { from: "/old", to: "/new", status: 308 },
@@ -572,9 +613,10 @@ test "redirect statuses: 308 stays 308, slash form, non-GET uses 308" {
         assert b.header("Location") is .Some("/new")
         let c = http.call(.Get, "/tmp/?x=1")
         assert c.status == 302
-        assert c.header("Location") is .Some("/new?x=1")
+        assert c.header("Location") is .Some("/new")
+        // a configured status applies to every method when the destination is a route (Astro computeRedirectStatus)
         let p = http.call(.Post, "/tmp")
-        assert p.status == 308
+        assert p.status == 302
         assert p.header("Location") is .Some("/new")
         assert http.call(.Delete, "/old/").status == 308
         assert http.call(.Head, "/tmp").status == 302

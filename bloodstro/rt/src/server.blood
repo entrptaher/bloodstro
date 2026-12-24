@@ -43,7 +43,7 @@ pub fn State.init(cfg: Config, given: RunOpts, defs: Vec<RouteDef>, heads: Vec<s
     if emb is .Some(_) && cfg.output == .Static { g.static_only = true }
     let opts = g.with_default_client()
     let store = if opts.prerender { Store.empty() } else if emb is .Some(es) { es.clone() } else { Store.load_in(opts.client, cfg.build_assets)? }
-    let router = Router.build(defs, cfg.redirects.clone(), cfg.trailing_slash)
+    let router = Router.build_in(defs, cfg.redirects.clone(), cfg.trailing_slash, cfg.base.clone())
     let n_routes: u64 = router.routes.len()
     let started = std.sys.Clock.wall().ns.to_u64()
     let env = load_env(cfg, opts)

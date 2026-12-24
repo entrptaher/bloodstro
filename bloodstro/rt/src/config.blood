@@ -41,7 +41,9 @@ pub enum ScopedStyleStrategy {
 pub struct Redirect {
     pub from: str
     pub to: str
-    pub status: u16 = 301
+    /// 0 (not written): Astro's string form, 301 for GET and 308 for any other method. A status is Astro's
+    /// `{ status, destination }` form: it applies to every method when `to` is a route of the site, otherwise it is ignored.
+    pub status: u16 = 0
 }
 
 /// Site configuration, returned by `pub fn config()` in `bloodstro.config.blood`.

@@ -1,5 +1,6 @@
 """URL policy: trailingSlash, base, build.format, redirects, rewrite, 404."""
 from lib import *
+import os, re, shutil, signal, subprocess, types
 
 SUSPECT = "rt/src/server.blood, rt/src/router.blood"
 
@@ -131,7 +132,7 @@ def redirect_suite():
              "src/pages/posts/[slug].bstro": P("<p>POST:{s}</p>", 'let s = ctx.param("slug")'),
              "src/pages/d/[...p].bstro": P("<p>D:{p}</p>", 'let p = ctx.param("p")')}
     reds = [("/old", "/new", None), ("/tmp", "/new", 302), ("/t307", "/new", 307), ("/t308", "/new", 308), ("/t303", "/new", 303),
-            ("/blog/[slug]", "/posts/[slug]", None), ("/docs/[...p]", "/d/[p]", 302), ("/ext", "https://example.com/x?y=1", None)]
+            ("/blog/[slug]", "/posts/[slug]", None), ("/docs/[...p]", "/d/[...p]", 302), ("/ext", "https://example.com/x?y=1", None)]
     s = Site("redirects", files, redirects=reds)
     su = Suite(s, "redirects", "rt/src/router.blood (redirect rules), rt/src/server.blood")
     A = "docs.astro.build/en/guides/routing/#configured-redirects"
@@ -144,7 +145,7 @@ def redirect_suite():
     su.t("dynamic redirect rest + status", A, "302 /d/a/b/c", lambda s: redirect_ok(s, "/docs/a/b/c", (302,), "/d/a/b/c"))
     su.t("redirect to absolute URL", A + ": external destination", "301 https://example.com/x?y=1", lambda s: redirect_ok(s, "/ext", (301,), "https://example.com/x?y=1"))
     su.t("redirect target page is reachable", A, "200 POST:hello", lambda s: ("POST:hello" in s.get("/posts/hello").text, s.get("/posts/hello")))
-    su.t("redirect on HEAD", A, "301 + Location", lambda s: redirect_ok(s, "/old", (301,), "/new", method="HEAD"))
+    su.t("redirect on HEAD", A + " (verified with astro 7.5.3 + @astrojs/node: only GET gets 301)", "308 + Location", lambda s: redirect_ok(s, "/old", (308,), "/new", method="HEAD"))
     su.t("redirect with POST uses 308", "Astro redirects non-GET requests with 308 (core/redirects: method GET ? 301 : 308)",
          "308 /new", lambda s: redirect_ok(s, "/old", (308,), "/new", method="POST", extra=("-d", "x=1")))
     su.t("redirect with trailing slash /old/", A, "301 /new (slash ignored)",
@@ -162,6 +163,177 @@ def redirect_suite():
     su2.t("static: preview serves redirect page 200/301", "static hosts serve the generated html", "status 200|301",
           lambda s: (s.get("/old").status in (200, 301), s.get("/old")))
     return [su, su2]
+
+
+# ---- dynamic redirects against real Astro 7.5.3 (static: output files and errors, server: live status codes)
+RA = "docs.astro.build/en/guides/routing/#configured-redirects + astro 7.5.3 core/routing/create-manifest.js createRedirectRoutes"
+GSP_BLOOD = ('---\npub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> {\n    [bloodstro.rt.StaticPath.of("slug", "a"), '
+             'bloodstro.rt.StaticPath.of("slug", "b")]\n}\n---\n<p>{ctx.param("slug")}</p>\n')
+GSP_ASTRO = "---\nexport function getStaticPaths() { return [{ params: { slug: 'a' } }, { params: { slug: 'b' } }]; }\n---\n<p>{Astro.params.slug}</p>\n"
+NOGSP_BLOOD = '---\n---\n<p>{ctx.param("slug")}</p>\n'
+NOGSP_ASTRO = "---\n---\n<p>{Astro.params.slug}</p>\n"
+
+
+def _astro_dir(name, files, config):
+    d = os.path.join(TMP, "astro-" + name)
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
+    os.symlink(ASTRO_DIR + "/node_modules", os.path.join(d, "node_modules"))
+    open(os.path.join(d, "package.json"), "w").write('{"name":"twin","type":"module"}')
+    open(os.path.join(d, "astro.config.mjs"), "w").write(config)
+    for rel, text in files.items():
+        fp = os.path.join(d, rel)
+        os.makedirs(os.path.dirname(fp), exist_ok=True)
+        open(fp, "w").write(text)
+    return d
+
+
+def _astro_build(d):
+    r = subprocess.run(["node_modules/.bin/astro", "build"], cwd=d, env=ENV, capture_output=True, text=True, timeout=600)
+    return r.returncode, r.stdout + r.stderr
+
+
+def _html_files(dist):
+    out = {}
+    for root, dirs, fs in os.walk(dist):
+        dirs[:] = [x for x in dirs if x != ".prerender"]
+        for f in fs:
+            if f.endswith(".html"):
+                out[os.path.relpath(os.path.join(root, f), dist)] = open(os.path.join(root, f), "rb").read()
+    return out
+
+
+def _astro_msg(log, name):
+    m = re.search(r"\[%s\] (.*)" % name, log)
+    return m.group(1).strip() if m else None
+
+
+class DynamicRedirects:
+    """Static scenarios build the same project with Astro and Bloodstro; the server scenario asks both live servers."""
+
+    def __init__(self):
+        self.site = types.SimpleNamespace(mode="preview")
+
+    def static_case(self, label, a_pages, b_pages, reds, a_conf, want_err=None, red_dirs=("old/", "g/")):
+        area = "redirects"
+        name = "dynredir-" + label
+        adir = _astro_dir(name, a_pages, "export default { site: 'https://fixture.test', redirects: %s };\n" % a_conf)
+        s = Site(name, b_pages, output="static", redirects=reds)
+        try:
+            arc, alog = _astro_build(adir)
+            b_ok = s.build()
+            if want_err is None:
+                ah, bh = _html_files(os.path.join(adir, "dist")), _html_files(os.path.join(s.dir, "dist"))
+                record(area, "static dynamic redirect (%s): same html files as Astro" % label, RA, str(sorted(ah)), arc == 0 and b_ok and sorted(ah) == sorted(bh),
+                       "astro rc=%d, bloodstro built=%s: %s | %s" % (arc, b_ok, sorted(bh), tail(s.build_log, 300)), s.dir, "rt/src/prerender.blood redirect pages, cli/src/gen.blood")
+                # the redirect pages (`old/`, `g/`) must be byte-equal; the destination pages only have to exist (doctype is another area)
+                rp = [k for k in sorted(ah) if k.startswith(red_dirs)]
+                diff = [k for k in rp if ah[k] != bh.get(k)]
+                record(area, "static dynamic redirect (%s): meta refresh pages are byte-equal to Astro" % label, RA,
+                       "%d redirect pages equal" % len(rp), bool(rp) and not diff and arc == 0, "differ: %s" % [(k, ah[k][:160], bh.get(k, b"")[:160]) for k in diff[:2]],
+                       s.dir, "rt/src/prerender.blood redirect_page")
+            else:
+                msg = _astro_msg(alog, want_err)
+                record(area, "static dynamic redirect (%s): Astro fails with %s" % (label, want_err), RA, want_err, arc != 0 and msg is not None, "astro rc=%d: %s" % (arc, msg))
+                bl = s.build_log
+                ok = (not b_ok) and want_err in bl
+                if ok and want_err == "InvalidRedirectDestination":
+                    ok = msg in bl
+                record(area, "static dynamic redirect (%s): Bloodstro fails the build with the same error" % label, RA,
+                       "build fails with %s%s" % (want_err, (": " + msg) if want_err == "InvalidRedirectDestination" else ""), ok,
+                       "bloodstro built=%s: %s" % (b_ok, tail(bl, 400)), s.dir, "cli/src/gen.blood redirect_problems / GetStaticPathsRequired")
+                has_dist = bool(_html_files(os.path.join(s.dir, "dist"))) if os.path.isdir(os.path.join(s.dir, "dist")) else False
+                record(area, "static dynamic redirect (%s): no page is written when the build fails" % label, RA, "no html in dist/",
+                       not has_dist, "html in dist: %s" % has_dist, s.dir, "cli build")
+        finally:
+            shutil.rmtree(adir, ignore_errors=True)
+            if not os.environ.get("KEEP_FIXTURES"):
+                shutil.rmtree(s.dir, ignore_errors=True)
+
+    def server_case(self):
+        area = "redirects"
+        reds = [("/old/[slug]", "/new/[slug]", None), ("/r/[slug]", "/new/[slug]", 302), ("/g/[...p]", "/new/[...p]", None)]
+        conf = ("import node from '@astrojs/node'; export default { output: 'server', adapter: node({ mode: 'standalone' }), site: 'https://fixture.test', "
+                "redirects: { '/old/[slug]': '/new/[slug]', '/r/[slug]': { status: 302, destination: '/new/[slug]' }, '/g/[...p]': '/new/[...p]' } };\n")
+        adir = _astro_dir("dynredir-server", {"src/pages/new/[slug].astro": "---\nexport const prerender = false\n---\n<p>{Astro.params.slug}</p>\n",
+                                              "src/pages/new/[...p].astro": "---\nexport const prerender = false\n---\n<p>{Astro.params.p}</p>\n"}, conf)
+        s = Site("dynredir-server", {"src/pages/new/[slug].bstro": P("<p>{s}</p>", 'let s = ctx.param("slug")'),
+                                     "src/pages/new/[...p].bstro": P("<p>{p}</p>", 'let p = ctx.param("p")')}, redirects=reds)
+        proc = None
+        try:
+            arc, alog = _astro_build(adir)
+            b_ok = s.build()
+            started = s.start() if b_ok else False
+            port = next_port()
+            if arc == 0:
+                proc = subprocess.Popen(["node", "dist/server/entry.mjs"], cwd=adir, env=dict(ENV, HOST="127.0.0.1", PORT=str(port)),
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                for _ in range(100):
+                    try:
+                        socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+                        break
+                    except OSError:
+                        time.sleep(0.1)
+            if not (arc == 0 and b_ok and started):
+                record(area, "server dynamic redirect: both build and start", RA, "both build", False, "astro rc=%d %s | bloodstro %s" % (arc, tail(alog, 200), tail(s.build_log, 300)))
+                return
+
+            def astro_req(path, method="GET"):
+                cmd = ["curl", "-s", "-i", "-m", "10", "-X", method, "http://127.0.0.1:%d%s" % (port, path)]
+                return parse_response(subprocess.run(cmd, capture_output=True).stdout)
+            cases = [("/old/hello", "GET"), ("/old/hello/", "GET"), ("/r/hi", "GET"), ("/g/a/b", "GET"), ("/g/one", "GET"), ("/old/a%20b", "GET"),
+                     ("/old/hello?x=1", "GET"), ("/old/hello", "HEAD"), ("/old/hello", "POST"), ("/r/hi", "POST")]
+            for path, method in cases:
+                a = astro_req(path, method)
+                b = s.req(path, method=method, args=("-d", "x=1") if method == "POST" else ())
+                record(area, "server dynamic redirect: %s %s status and Location equal Astro's" % (method, path), RA,
+                       "%d %r" % (a.status, a.h("location")), (a.status, a.h("location")) == (b.status, b.h("location")),
+                       "%d %r" % (b.status, b.h("location")), s.dir, "rt/src/router.blood redirect rules, rt/src/server.blood")
+        finally:
+            if proc:
+                try:
+                    os.killpg(proc.pid, signal.SIGTERM)
+                except OSError:
+                    pass
+            s.stop()
+            shutil.rmtree(adir, ignore_errors=True)
+            if not os.environ.get("KEEP_FIXTURES"):
+                shutil.rmtree(s.dir, ignore_errors=True)
+
+    def server_unchecked_destination(self):
+        """Astro only validates a dynamic redirect's destination for static output: a server build accepts it."""
+        area = "redirects"
+        adir = _astro_dir("dynredir-server-bad", {"src/pages/new/x.astro": "<p>x</p>\n"},
+                          "import node from '@astrojs/node'; export default { output: 'server', adapter: node({ mode: 'standalone' }), redirects: { '/old/[slug]': '/nope/[slug]' } };\n")
+        s = Site("dynredir-server-bad", {"src/pages/new/x.bstro": P("<p>x</p>")}, redirects=[("/old/[slug]", "/nope/[slug]", None)])
+        try:
+            arc, alog = _astro_build(adir)
+            b_ok = s.build()
+            record(area, "server dynamic redirect to a missing route: builds in both (the check is static-only)", RA, "both build", arc == 0 and b_ok,
+                   "astro rc=%d, bloodstro built=%s %s" % (arc, b_ok, tail(s.build_log, 200)), s.dir, "cli/src/gen.blood redirect_problems is static-only")
+        finally:
+            shutil.rmtree(adir, ignore_errors=True)
+            if not os.environ.get("KEEP_FIXTURES"):
+                shutil.rmtree(s.dir, ignore_errors=True)
+
+    def run(self):
+        red = [("/old/[slug]", "/new/[slug]", None)]
+        ac = "{ '/old/[slug]': '/new/[slug]' }"
+        self.static_case("getStaticPaths on the destination", {"src/pages/new/[slug].astro": GSP_ASTRO}, {"src/pages/new/[slug].bstro": GSP_BLOOD}, red, ac)
+        self.static_case("status 302 and rest parameter",
+                         {"src/pages/new/[slug].astro": GSP_ASTRO, "src/pages/d/[...p].astro": "---\nexport function getStaticPaths() { return [{ params: { p: 'x/y' } }]; }\n---\n<p>{Astro.params.p}</p>\n"},
+                         {"src/pages/new/[slug].bstro": GSP_BLOOD, "src/pages/d/[...p].bstro": '---\npub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> {\n    [bloodstro.rt.StaticPath.of("p", "x/y")]\n}\n---\n<p>{ctx.param("p")}</p>\n'},
+                         [("/old/[slug]", "/new/[slug]", 302), ("/g/[...p]", "/d/[...p]", None)],
+                         "{ '/old/[slug]': { status: 302, destination: '/new/[slug]' }, '/g/[...p]': '/d/[...p]' }")
+        self.static_case("destination without getStaticPaths", {"src/pages/new/[slug].astro": NOGSP_ASTRO}, {"src/pages/new/[slug].bstro": NOGSP_BLOOD}, red, ac,
+                         want_err="GetStaticPathsRequired")
+        self.static_case("destination is not a route", {"src/pages/new/x.astro": "<p>x</p>\n"}, {"src/pages/new/x.bstro": P("<p>x</p>", prerender="true")}, red, ac,
+                         want_err="InvalidRedirectDestination")
+        self.static_case("destination lacks the parameter", {"src/pages/two/[a].astro": GSP_ASTRO.replace("slug", "a")},
+                         {"src/pages/two/[a].bstro": GSP_BLOOD.replace('"slug"', '"a"').replace('"slug"', '"a"').replace('ctx.param("slug")', 'ctx.param("a")')},
+                         [("/o/[slug]", "/two/[a]", None)], "{ '/o/[slug]': '/two/[a]' }", want_err="InvalidRedirectDestination")
+        self.server_case()
+        self.server_unchecked_destination()
 
 
 def notfound_suite():
@@ -206,4 +378,4 @@ def rewrite_suite():
 
 
 def suites():
-    return trailing_suites() + base_suite() + format_suite() + redirect_suite() + notfound_suite() + rewrite_suite()
+    return trailing_suites() + base_suite() + format_suite() + redirect_suite() + [DynamicRedirects()] + notfound_suite() + rewrite_suite()

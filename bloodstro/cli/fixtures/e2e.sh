@@ -244,11 +244,13 @@ if [ -n "$W" ]; then
   eq "shard count restored" "$([ $(pgrep -fc "dist/server --client .* --port $PORT") -gt 1 ] && echo many || echo one)" many
   eq "still serving after shard death" "$(for i in 1 2 3 4 5 6; do curl -s -o /dev/null -w '%{http_code}' $B/about; done)" 200200200200200200
 else ok "worker present" no "no --worker process found"; fi
-# redirects: 308 stays 308, slash form, non-GET answers 308 (Astro)
+# redirects: 308 stays 308, slash form; Astro 7.5.3 (core/redirects/render.js computeRedirectStatus): a configured status
+# to a route of the site applies to every method, otherwise GET gets 301 and any other method (HEAD too) 308
 eq "redirect 308 status" "$(status $B/perm)" 308
 has "redirect 308 location" "$(hdrs $B/perm)" "Location: /about"
 eq "redirect slash form" "$(status $B/old/)" 302
-eq "redirect POST is 308" "$(curl -s -o /dev/null -w '%{http_code}' -X POST $B/old)" 308
+eq "redirect POST keeps the configured status of a route destination" "$(curl -s -o /dev/null -w '%{http_code}' -X POST $B/old)" 302
+eq "redirect POST without a status is 308" "$(curl -s -o /dev/null -w '%{http_code}' -X POST $B/legacy/one)" 308
 # ctx.rewrite: URL unchanged, target route renders
 has "middleware rewrite serves target" "$(body /mw-rewrite)" "Post two"
 eq "middleware rewrite status" "$(status $B/mw-rewrite)" 200
@@ -318,6 +320,9 @@ SD=$T/e2e-static-site
 rm -rf $SD; mkdir -p $SD; rsync -a --exclude dist --exclude .bloodstro "$HERE/site/" $SD/
 (cd $SD && "$BIN" build --output static >$T/e2e-static-build.log 2>&1)
 eq "--output static: exit ok" "$?" 0
+# what cannot be static is left out with a warning (a config with output .Static fails instead, like Astro: conformance redirects)
+has "--output static: dynamic redirect without a destination route is left out" "$(cat $T/e2e-static-build.log)" 'redirect /posts/[...rest] -> /blog/[rest]: the target is not a route with `get_static_paths`'
+has "--output static: dynamic route without get_static_paths is left out" "$(cat $T/e2e-static-build.log)" 'skipping dynamic route /live/[slug]'
 eq "--output static: no server binary" "$([ -e $SD/dist/server ] && echo yes || echo no)" no
 eq "--output static: files in dist/" "$([ -e $SD/dist/index.html ] && echo yes || echo no)" yes
 eq "--output static: pages prerendered by default" "$([ -e $SD/dist/dyn/index.html ] && echo yes || echo no)" yes
@@ -339,7 +344,18 @@ rm -rf $SD/src/pages/ssrws.bstro $SD/src/pages/fail.bstro $SD/src/pages/docs.bst
 # compress_html: false keeps the markup as rendered
 sed -i 's/output: .Server,\?/output: .Static,\n        compress_html: false,/;s/output: .Server$/output: .Static\n        compress_html: false/' $SD/bloodstro.config.blood
 rm -rf $SD/dist
+# a static config fails like Astro on a prerendered dynamic route without get_static_paths (GetStaticPathsRequired) and on
+# a dynamic redirect without a destination route (InvalidRedirectDestination); then both are removed
 (cd $SD && "$BIN" build >$T/e2e-static-build3.log 2>&1)
+eq "static config: invalid dynamic redirect fails the build" "$?" 1
+has "static config: InvalidRedirectDestination" "$(cat $T/e2e-static-build3.log)" 'InvalidRedirectDestination: The redirect from "/posts/[...rest]" to "/blog/[rest]" is invalid. The destination "/blog/[rest]" does not match any existing route in your project.'
+sed -i 's|bloodstro.rt.Redirect { from: "/posts/\[...rest\]", to: "/blog/\[rest\]" }, ||' $SD/bloodstro.config.blood
+(cd $SD && "$BIN" build >$T/e2e-static-build3.log 2>&1)
+eq "static config: dynamic route without get_static_paths fails the build" "$?" 1
+has "static config: GetStaticPathsRequired" "$(cat $T/e2e-static-build3.log)" 'src/pages/live/[slug].bstro:1:1: error: GetStaticPathsRequired'
+rm -rf "$SD/src/pages/live"
+(cd $SD && "$BIN" build >$T/e2e-static-build3.log 2>&1)
+eq "static config: builds once both are removed" "$?" 0
 has "compress_html false: comment kept" "$(cat $SD/dist/ws/index.html)" 'build comment'
 # view transitions + prefetch (config): fingerprinted /_bs/ scripts only when enabled
 sed -i 's/compress_html: false/view_transitions: true\n        prefetch: "hover"/' $SD/bloodstro.config.blood

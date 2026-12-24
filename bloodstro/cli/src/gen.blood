@@ -842,6 +842,61 @@ pub fn attrs_source_with(with_slots: bool, with_strs: bool) -> str {
     s.to_str() ?? ""
 }
 
+/// Names of the `[param]` and `[...rest]` parts of a route pattern, in order.
+fn route_param_names(pattern: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let parts = pattern.split("[")
+    for k in 1..parts.len() {
+        let end = index_from(parts[k], "]", 0)
+        let name = sub(parts[k], 0, end)
+        out.push(if name.starts_with("...") { sub(name, 3, name.len()) } else { name })
+    }
+    out
+}
+
+/// A destination `URL.canParse` accepts (`https://x`, `mailto:a`): `scheme:` first, then anything.
+fn has_url_scheme(to: str) -> bool {
+    if to.is_empty() { return false }
+    let c0 = to.byte(0)
+    if !((c0 >= 'a' && c0 <= 'z') || (c0 >= 'A' && c0 <= 'Z')) { return false }
+    let i: u64 = 1
+    while i < to.len() {
+        let c = to.byte(i)
+        if c == ':' { return true }
+        if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.') { return false }
+        i += 1
+    }
+    false
+}
+
+/// Astro `InvalidRedirectDestination` (core/routing/create-manifest.js createRedirectRoutes, static output only): a redirect
+/// whose source has parameters needs a destination that is an existing route (the route pattern, written the same way) with
+/// all of them. One message per bad redirect, Astro's wording.
+fn redirect_problems(rules: Vec<(str, str, str)>, patterns: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for r in rules {
+        let from_params = route_param_names(r.0)
+        if from_params.is_empty() || has_url_scheme(r.1) { continue }
+        let found = false
+        let missing: Vec<str> = []
+        for pat in patterns {
+            if pat != r.1 { continue }
+            found = true
+            let have = route_param_names(pat)
+            for fp in from_params { if !have.contains(fp) { missing.push("[$fp]") } }
+        }
+        let head = "InvalidRedirectDestination: The redirect from \"${r.0}\" to \"${r.1}\" is invalid."
+        if !found {
+            out.push("$head The destination \"${r.1}\" does not match any existing route in your project.")
+        } else if !missing.is_empty() {
+            let names = ""
+            for k in 0..missing.len() { names = if k == 0 { missing[k].clone() } else { "$names, ${missing[k]}" } }
+            out.push("$head The destination route is missing dynamic parameter(s) $names required by the source route \"${r.0}\".")
+        }
+    }
+    out
+}
+
 pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, output: str) -> GenResult needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
     let gen_dir = cache_path(root, "gen")
     let assets_dir = asset_dir(root)
@@ -1063,6 +1118,14 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         let ss: Vec<str> = []
         for s in units[ui].compiled.strings { ss.push(resolve_fw_markers(root, abase_dir, units[ui].file, s, mut errors, mut asset_names_early)?) }
         units[ui].compiled.strings = ss
+    }
+    // `--output static` over a server site leaves out what cannot be static (warnings), so these errors are for a static config
+    if !cfg.server && output.is_empty() {
+        let route_patterns: Vec<str> = []
+        for pg in pages { route_patterns.push(pg.pattern.clone()) }
+        for msg in redirect_problems(parse_redirects(cfg_raw(cfg_fields(cfg_text), "redirects")), route_patterns) {
+            errors.push(CompileError { file: "bloodstro.config.blood", line: 1, col: 1, message: msg.clone() })
+        }
     }
     if errors.len() > 0 { return GenResult { errors, cfg, routes: 0, pages, assets: [], changed: false } }
     // component sources
@@ -1629,7 +1692,9 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
                 out_line(mut r, "    let sp$pi: Vec<bloodstro.rt.StaticPath> = $ns.get_static_paths()$q")
                 out_line(mut r, "    for x in bloodstro.rt.expand_paths(${blood_str(pat_nobase)}, sp$pi) { p.push(site.bs_attrs.enc_reserved(x)) }")
             } else {
-                out_line(mut r, "    std.sys.Stdio.eprintln(${blood_str("skipping dynamic route ${pg.pattern}: add `pub fn get_static_paths()` to prerender it")})")
+                if !dev && output.is_empty() { errors.push(CompileError { file: pg.file.clone(), line: 1, col: 1, message: "GetStaticPathsRequired: `pub fn get_static_paths()` is required for the dynamic route ${pg.pattern} because it is prerendered: add it, or render the route on demand (`export prerender = false` with `output: .Server`)" }) } else {
+                    out_line(mut r, "    std.sys.Stdio.eprintln(${blood_str("skipping dynamic route ${pg.pattern}: add `pub fn get_static_paths()` to prerender it")})")
+                }
             }
         } else {
             out_line(mut r, "    p.push(${blood_str(pat_nobase)})")
@@ -2233,6 +2298,17 @@ test "optional bs_attrs helpers are left out when unused" {
     assert full.contains("slot_render") && full.contains("pub fn strs(")
     // budget: the always-present part of the package stays small (every generated line costs compile time)
     assert lean.split("\n").len() < 110
+}
+
+test "dynamic redirects need a destination route with their parameters" {
+    let pats: Vec<str> = ["/new/[slug]", "/d/[...p]", "/x", "/two/[a]"]
+    assert redirect_problems([("/old/[slug]", "/new/[slug]", "301"), ("/g/[...p]", "/d/[...p]", "302"), ("/s", "/nope", "301")], pats).is_empty()
+    assert redirect_problems([("/old/[slug]", "https://example.com/[slug]", "301")], pats).is_empty()
+    let a = redirect_problems([("/old/[slug]", "/new/x", "301")], pats)
+    assert a == ["InvalidRedirectDestination: The redirect from \"/old/[slug]\" to \"/new/x\" is invalid. The destination \"/new/x\" does not match any existing route in your project."]
+    let b = redirect_problems([("/o/[slug]", "/two/[a]", "301")], pats)
+    assert b == ["InvalidRedirectDestination: The redirect from \"/o/[slug]\" to \"/two/[a]\" is invalid. The destination route is missing dynamic parameter(s) [slug] required by the source route \"/o/[slug]\"."]
+    assert route_param_names("/a-[x]-[...y]/z") == ["x", "y"]
 }
 
 test "framework detection from imports" {
