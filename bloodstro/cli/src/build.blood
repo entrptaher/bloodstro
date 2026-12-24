@@ -102,16 +102,32 @@ pub fn ensure_lock(gen_dir: str) -> bool needs { std.sys.Process, std.sys.Fs, st
     let need = !std.sys.Fs.exists(lock)?
     if !need {
         let lt = std.sys.Fs.stat(lock)?.modified.ns
-        for f in [site_pkg, ws, std.path.join(gen_dir, "_fw/rt/package.blood"), std.path.join(gen_dir, "_fw/islands/package.blood"), std.path.join(gen_dir, "_fw/content/package.blood")] {
+        for f in [site_pkg.clone(), ws.clone(), std.path.join(gen_dir, "_fw/rt/package.blood"), std.path.join(gen_dir, "_fw/islands/package.blood"), std.path.join(gen_dir, "_fw/content/package.blood")] {
             if std.sys.Fs.stat(f)?.modified.ns > lt { need = true }
         }
     }
     if !need { return true }
+    // `blood pkg lock` takes about 1.8 s; the result depends only on the manifests, so it is kept by digest
+    // next to the compile store and shared by every site with the same dependency set
+    let key = std.bytes.Bytes.new()
+    for f in [ws.clone(), site_pkg.clone(), std.path.join(gen_dir, "_fw/rt/package.blood"), std.path.join(gen_dir, "_fw/islands/package.blood"), std.path.join(gen_dir, "_fw/content/package.blood"), std.path.join(gen_dir, "_fw/extras/package.blood")] {
+        if std.sys.Fs.exists(f.clone())? { key.push_bytes(std.sys.Fs.read(f)?.view_of()) }
+    }
+    let h = std.bytes.Bytes.new()
+    h.push_hex(std.hash.xxh64(key.view_of(), 0), 16, std.enc.Case.Lower)
+    let cache_dir = std.path.join(std.path.join(store_dir(), ".."), "lock-cache")
+    let cached = std.path.join(cache_dir.clone(), "${h.to_str() ?? "x"}.lock")
+    if std.sys.Fs.exists(cached.clone())? {
+        std.sys.Fs.write(lock.clone(), std.sys.Fs.read(cached.clone())?)?
+        return true
+    }
     let o = run_cmd("blood", ["pkg", "lock"], gen_dir, false)?
     if !exit_ok(o) {
         std.sys.Stdio.eprintln("blood pkg lock failed:\n${remap_output(gen_dir, o.stdout)}")
         return false
     }
+    std.sys.Fs.make_dir_all(cache_dir)?
+    std.sys.Fs.write(cached, std.sys.Fs.read(lock)?)?
     true
 }
 
@@ -214,10 +230,11 @@ pub struct CompressStats {
 pub fn precompress(dir: str) -> CompressStats needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
     let st = CompressStats { files: 0, raw_bytes: 0, gz_bytes: 0, br_bytes: 0, br_files: 0 }
     let have_br = brotli_available()
+    let names: Vec<str> = []
     for f in list_files(dir)? {
         if f.ends_with(".gz") || f.ends_with(".br") || !compressible(f) { continue }
         let full = std.path.join(dir, f)
-        let bytes = std.sys.Fs.read(full)?
+        let bytes = std.sys.Fs.read(full.clone())?
         if bytes.len() < 256 { continue }
         st.files += 1
         st.raw_bytes += bytes.len()
@@ -238,19 +255,31 @@ pub fn precompress(dir: str) -> CompressStats needs { std.sys.Fs, std.sys.Proces
             } else {
                 st.br_bytes += bytes.len()
             }
+        } else {
+            names.push(f.clone())
         }
-        if have_br {
-            let o = run_cmd("brotli", ["-q", "11", "-f", "-o", "$full.br", full.clone()], "", false)?
-            if exit_ok(o) {
+    }
+    if names.len() > 0 {
+        // one xargs with several brotli processes instead of one spawn per file
+        let list = std.bytes.Bytes.new()
+        for f in names { list.push_str(std.path.join(dir, f)); list.push_str("\n") }
+        let list_path = "$dir.br-list.tmp"
+        std.sys.Fs.write(list_path.clone(), std.bytes.of_str(list.to_str() ?? ""))?
+        let o = run_cmd("/bin/sh", ["-c", "xargs -d '\\n' -P 6 -n 8 brotli -q 11 -f < \"$$1\"", "sh", list_path.clone()], "", false)?
+        std.sys.Fs.remove(list_path)?
+        for f in names {
+            let full = std.path.join(dir, f)
+            let raw = std.sys.Fs.stat(full.clone())?.len
+            if exit_ok(o) && std.sys.Fs.exists("$full.br")? {
                 let n = std.sys.Fs.stat("$full.br")?.len
-                if n < bytes.len() {
+                if n < raw {
                     st.br_bytes += n
                     st.br_files += 1
-                } else {
-                    std.sys.Fs.remove("$full.br")?
-                    st.br_bytes += bytes.len()
+                    continue
                 }
+                std.sys.Fs.remove("$full.br")?
             }
+            st.br_bytes += raw
         }
     }
     st
