@@ -1,0 +1,7 @@
+- 06:42 db item 1 (schema+DDL, identical to @astrojs/db 0.21.3): ~/.cache/bs-db/conf.sh db_schema -> 2/2
+- 07:11 db item 2 (local db + seed via bsdb prepare, equal to @astrojs/db): ~/.cache/bs-db/conf.sh db_local -> 5/5; dev/build hook requested from build-agent
+- 07:45 db item 3 (query API select/insert/update/delete bound params): conf.sh db_query 2/2 identical to drizzle; gen packaging patch requested from compiler-agent
+- 08:38 db item 4 (push/verify/execute/shell + SQLite remote, migrations ported): db_push 28/28 (after expectation fix), db_cli 11/11; clean-HEAD check of unit tests (18) + db_schema/db_local 7/7; PostgreSQL remote still todo
+- 08:53 db item 4 PostgreSQL: db_pg 6/6 (private PG18 via ~/.cache/bs-db/pg.sh, stopped after)
+- 09:16 db item 5: db_build 5/5 (private CLI + gen-uses-db patch, build runs bsdb prepare); items 4,5 ticked
+- 09:43 db items 6,7: db_sync 2/2, unit tests 21; sync wiring requested

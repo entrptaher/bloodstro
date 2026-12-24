@@ -1,0 +1,12 @@
+You are parity-reviewer for Bloodstro, an Astro 7.5.3 clone written in the Blood language, in /home/ubuntu/dev. Independent, adversarial review. Read-only for source: do not edit files, do not commit, do not run blood builds or benchmarks, start no subagents. You may run a headless browser (Playwright in /home/ubuntu/dev/bench/node_modules, `nice node script.mjs`; one browser at a time) and curl.
+
+The user says some showcase pages are missing and some parity rows are "wrongly marked as right". Prove or disprove every claim.
+
+Sites: Bloodstro static build served at http://127.0.0.1:4321 (from ~/.cache/bs-demo/demo/dist). The Astro twin: built output under ~/.cache/bs-demo/astro/dist-static (serve it yourself with `python3 -m http.server 4471 --bind 127.0.0.1` from that dir, kill it by PID when done; ports 4470-4479 are yours). On-demand pages (/island, /session, /cookies, /cache, /live) exist only in server builds: ~/.cache/bs-demo/astro (server build if present) and Bloodstro's server build; report if you cannot find runnable server builds rather than guessing.
+
+For EVERY row of the home page "Parity with Astro" table (bloodstro-demo/src/data/parity.json) and every page in PARITY_PLAN.md "round 3: demo" marked [x]:
+1. Load both twins in Chromium at 1280x900 and 390x844. Compare visible content, DOM structure of <main>, headers that matter, and BEHAVIOR (click every interactive element, navigate transitions, submit forms, toggle theme, copy buttons, search). Read the matching demo_*.py check and say whether it actually tests what the row claims or something weaker.
+2. Verdict per row: correct / overstated (say what the check misses) / wrong (with a repro). Save evidence screenshots to /home/ubuntu/dev/_work/shots/review-<page>-{bs,astro}.png.
+3. List pages that exist in the Astro twin but not in Bloodstro (and vice versa), nav links that 404, and showcase pages not reachable from the nav or home.
+
+Write /home/ubuntu/dev/_work/parity-review.md: a table (page, claimed, verdict, evidence, owner by RESUME.md ownership), then "Fixes" as PARITY_PLAN-style lines `- [ ] <fix>: <acceptance test>` grouped by owner. End with a 10-line summary, worst first.
