@@ -50,3 +50,23 @@ Targets (PARITY_PLAN.md): cold < 5 s (met with a seed), peak RSS < 450 MB (not m
   page's static markup 1.06 s (check 244 ms, emit 226 ms, LLVM 130 ms, close 117 ms), because the markup is a string
   literal in compiled code. Getting under 0.5 s for text edits needs the page's static HTML out of the compiled
   unit (e.g. loaded from a data file the binary reads at start in dev), which is codegen (compiler-agent's files).
+
+## Seed and staging (blood 0.0.19, `blood --self-profile`)
+
+Starting from a copy of the seed database:
+
+| change against the seed project | stage | full re-stage | peak RSS |
+|---|---|---|---|
+| none (same project, another path: the database is path-independent) | 106 ms | no | - |
+| one page body edited | 67 ms | no | - |
+| 64 stub files `namespace site.slot_NN` added | - | no | 213 MB |
+| one stub gets `pub fn f() -> u64 { 3 }` | - | yes, 940 ms | 356 MB |
+| one stub changes its namespace | - | yes, 853 ms | 372 MB |
+| one new page file | 1710 ms | yes, 1426 ms | 315 MB at stage |
+| the demo's 37 files moved into those 64 slots | 1046 ms | yes, 809 ms | 554 MB |
+
+So any new declaration re-stages every package, which is why mapping generated files onto fixed slot names
+does not help and why the cold peak stays around 555 MB (GAPS.md). Islands: 5 demo islands cost 3.4 s CPU in
+blood (the first 1.3 s with a full re-stage, then about 0.7 s each) plus 0.17 s each in wasm-opt; BLOOD_THREADS=1 and
+BLOOD_JOBS=1 do not change it. A cold seeded demo build is therefore about 4 s CPU for the site, 4.2 s for the
+islands and 1 s for the rest (9.2 s total, 3.4-4.4 s wall).
