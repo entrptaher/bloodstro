@@ -1,126 +1,60 @@
-// bloodstro-islands: defines <bloodstro-island>. Loaded as a module only on pages that contain
-// islands. Every island is its own wasm instance; the whole import surface is env.bs_flush, which
-// runs a batch of DOM operations (format: islands/client/ops.blood, design: islands/README.md).
-const D = new TextDecoder(), E = new TextEncoder(), mods = {}, C = "bloodstro:", NONE = 4294967295;
-const manifest = () => { try { return JSON.parse(document.getElementById("bs-islands").textContent) } catch { return {} } };
-const emit = (el, n, detail) => el.dispatchEvent(new CustomEvent(C + n, { bubbles: 1, detail }));
-const fail = (el, e) => (console.error(C, el.getAttribute("component"), e), emit(el, "error", e));
-const compile = async u => {
-  const r = await fetch(u);
-  if (!r.ok) throw Error(u + " " + r.status);
-  try { return await WebAssembly.compileStreaming(r.clone()) } catch { return WebAssembly.compile(await r.arrayBuffer()) }
-};
-
-// Instantiates one island and returns its control handle.
-async function boot(el, mod, mode) {
-  let x, H, dead = 0;
-  const hs = new Map([[0, el], [1, document.documentElement], [2, document.body]]), L = new Map(), on = {};
-  // Copies text into wasm memory for the duration of f(ptr, len).
-  const withStr = (s, f) => {
-    const b = E.encode(s), n = b.length, p = x.blood_alloc(n || 1, 16) >>> 0;
-    new Uint8Array(x.memory.buffer).set(b, p);
-    try { return f(p, n) } finally { x.blood_free(p, n || 1) }
-  };
-  const send = (tok, s) => { if (!dead) try { withStr(s, (p, n) => x.bs_event(H, tok, p, n)) } catch (e) { fail(el, e) } };
-  const later = (tok, s) => queueMicrotask(() => send(tok, s));
-  // Delegation: one listener per event type on the island; walk target -> island and dispatch.
-  const fire = e => {
-    for (let n = e.target; n; n = n.parentNode) {
-      const t = L.get(n);
-      if (t && t[e.type] != null) {
-        if (e.type == "submit") e.preventDefault();
-        send(t[e.type], e.key ?? e.target.value ?? "");
-      }
-      if (n == el) break;
-    }
-  };
-  // Operation decoder: each op is [argument kinds, handler]; kinds are u = u32, s = string, n = node
-  // (an op whose node is unknown is skipped). Opcode = index.
-  let v, m, o;
-  const u = () => (o += 4, v.getUint32(o - 4, true)), g = () => hs.get(u());
-  const s = () => { const l = u(); return D.decode(m.subarray(o, o += l)) };
-  const ops = [0,
-    ["us", (i, q) => { // 1 ADOPT
-      const n = [...el.querySelectorAll(`[data-bs="${q}"]`)].find(n => n.closest("bloodstro-island") == el);
-      n ? hs.set(i, n) : console.warn(C, "no server node data-bs=" + q);
-    }],
-    ["us", (i, t) => hs.set(i, document.createElement(t))], // 2 CREATE
-    ["us", (i, t) => hs.set(i, document.createTextNode(t))], // 3 TEXT_NODE
-    ["nnu", (p, c, b) => p.insertBefore(c, hs.get(b) ?? null)], // 4 INSERT
-    ["u", i => { const n = hs.get(i); n && n.remove(); L.delete(n); hs.delete(i) }], // 5 REMOVE
-    ["nss", (n, k, t) => n[k] !== t && (n[k] = t)], // 6 SET_PROP (textContent, value)
-    ["nss", (n, k, t) => n.getAttribute(k) !== t && n.setAttribute(k, t)], // 7 SET_ATTR
-    ["ns", (n, k) => n.removeAttribute(k)], // 8 REMOVE_ATTR
-    ["nsu", (n, k, f) => n.classList.toggle(k, !!f)], // 9 CLASS
-    ["nsu", (n, t, k) => { (L.get(n) || L.set(n, {}).get(n))[t] = k; on[t] || el.addEventListener(t, fire, on[t] = 1) }], // 10 LISTEN
-    ["ss", (k, t) => { try { localStorage.setItem(k, t) } catch { } }], // 11 STORAGE_SET
-    ["suu", (k, a, b) => { let t; try { t = localStorage.getItem(k) } catch { } later(t == null ? b : a, t ?? "") }], // 12 STORAGE_GET
-    ["su", (q, t) => later(t, +matchMedia(q).matches + "")], // 13 MEDIA
-    ["suu", (q, a, b) => fetch(q).then(r => r.ok ? r.text().then(t => send(a, t)) : send(b, "HTTP " + r.status), e => send(b, String(e)))], // 14 FETCH
-    ["nu", (n, t) => later(t, n.value ?? "")], // 15 READ_VALUE
-    ["s", t => console.log(C, t)], // 16 LOG
-    ["ns", (n, t) => n.textContent = JSON.parse(t)], // 17 SET_JSON (text from a JSON string literal)
-  ];
-  const run = (p, n) => {
-    v = new DataView(x.memory.buffer, p, n); m = new Uint8Array(x.memory.buffer, p, n); o = 0;
-    while (o < n) {
-      const [k, f] = ops[v.getUint8(o++)], a = [...k].map(c => c == "s" ? s() : c == "u" ? u() : g());
-      a.includes(undefined) || f(...a);
-    }
-  };
-  x = (await WebAssembly.instantiate(mod, { env: { bs_flush: (p, n) => run(p >>> 0, n >>> 0) } })).exports;
-  if (!x.bs_mount || !x.bs_event) throw Error("island ABI mismatch"); // ABI 2 = bs_mount + bs_event (a bs_abi export from older builds is ignored)
-  x.__wasm_call_ctors?.();
-  if (mode) el.replaceChildren();
-  H = withStr(el.getAttribute("props") || "{}", (p, n) => x.bs_mount(p, n, mode));
-  return {
-    props: s => send(NONE, s), // token 0xFFFFFFFF: props changed
-    stop() {
-      dead = 1; // the instance is dropped with this closure; ABI 2 has no bs_unmount
-      for (const t in on) el.removeEventListener(t, fire);
-      hs.clear(); L.clear();
-    },
-  };
-}
-
-class Island extends HTMLElement {
+// bloodstro-islands (lean): defines <bloodstro-island>, once per page that has islands. One wasm
+// instance per island; the only import is env.bs_flush(ptr, len), a batch of DOM ops (client/ops.blood).
+// Left out for size, kept in bloodstro-islands.full.js: unmount/rehydrate, bloodstro:* events, error
+// reporting through events, missing-node warnings, StorageEvent-safe try/catch around localStorage reads.
+const D = new TextDecoder, E = new TextEncoder, M = {};
+customElements.define("bloodstro-island", class extends HTMLElement {
   static observedAttributes = ["props"];
-  constructor() { super().addEventListener(C + "rehydrate", () => { this.unmount(); this.hydrate() }) }
+  attributeChangedCallback(n, a, b) { b != null && this.p?.(4294967295, b) }
   connectedCallback() {
-    if (this._i) return; // moved within the document while running
-    const t = this.getAttribute("client"), go = () => this.isConnected && !this._i && this.hydrate();
-    if (t == "load" || t == "only") go();
-    else if (t == "idle") (self.requestIdleCallback || setTimeout)(go, { timeout: 2000 });
-    else if (t == "visible") {
-      const o = new IntersectionObserver(e => e.some(i => i.isIntersecting) && (o.disconnect(), go()));
-      o.observe(this);
-    } else if (t == "media") {
-      const m = matchMedia(this.getAttribute("media"));
-      m.matches ? go() : m.addEventListener("change", go, { once: true });
-    }
+    const t = this.getAttribute("client"), q = this.getAttribute("media"), go = () => this.p || this.h();
+    if (t == "idle") (self.requestIdleCallback || setTimeout)(go, { timeout: 2e3 });
+    else if (t == "visible") { const o = new IntersectionObserver(e => e.some(i => i.isIntersecting) && (o.disconnect(), go())); o.observe(this) }
+    else if (t == "media") matchMedia(q).matches ? go() : matchMedia(q).addEventListener("change", go, { once: 1 });
+    else go();
   }
-  disconnectedCallback() { this.unmount() }
-  attributeChangedCallback(n, a, b) { this._i && b != null && this._i.then(i => i && i.props(b)) }
-  hydrate() {
-    if (this._i) return this._i;
-    const name = this.getAttribute("component"), url = this.getAttribute("component-url") || manifest()[name], only = this.getAttribute("client") == "only";
-    const p = this._i = (async () => {
-      if (!url) throw Error("no wasm url for island " + name);
-      const m = await (mods[url] ||= compile(url).catch(e => (delete mods[url], Promise.reject(e))));
-      const i = await boot(this, m, +only);
-      if (this._i != p) return i.stop(); // unmounted while loading
-      this.setAttribute("hydrated", "");
-      emit(this, "hydrated");
-      return i;
-    })();
-    p.catch(e => { if (this._i == p) this._i = 0; fail(this, e) });
-    return p;
+  async h() {
+    const el = this, only = el.getAttribute("client") == "only", hs = new Map([[0, el], [1, document.documentElement], [2, document.body]]);
+    let x, H, v, m, o, u = el.getAttribute("component-url");
+    el.p = () => 0;
+    const put = (s, f) => {
+      const b = E.encode(s), n = b.length, p = x.blood_alloc(n || 1, 16) >>> 0;
+      new Uint8Array(x.memory.buffer).set(b, p);
+      try { return f(p, n) } finally { x.blood_free(p, n || 1) }
+    };
+    const send = (t, s) => put(s, (p, n) => x.bs_event(H, t, p, n)), later = (t, s) => queueMicrotask(() => send(t, s));
+    const w = () => (o += 4, v.getUint32(o - 4, 1)), n = () => hs.get(w()), s = () => { const l = w(); return D.decode(m.subarray(o, o += l)) };
+    const ops = [0,
+      ["ws", (i, q) => hs.set(i, [...el.querySelectorAll(`[data-bs="${q}"]`)].find(n => n.closest("bloodstro-island") == el))],
+      ["ws", (i, t) => hs.set(i, document.createElement(t))],
+      ["ws", (i, t) => hs.set(i, document.createTextNode(t))],
+      ["nnw", (p, c, b) => p.insertBefore(c, hs.get(b) ?? null)],
+      ["w", i => { hs.get(i)?.remove(); hs.delete(i) }],
+      ["nss", (n, k, t) => n[k] !== t && (n[k] = t)],
+      ["nss", (n, k, t) => n.getAttribute(k) !== t && n.setAttribute(k, t)],
+      ["ns", (n, k) => n.removeAttribute(k)],
+      ["nsw", (n, k, f) => n.classList.toggle(k, !!f)],
+      ["nsw", (n, t, k) => n.addEventListener(t, e => (t == "submit" && e.preventDefault(), send(k, e.key ?? e.target.value ?? "")))],
+      ["ss", (k, t) => { try { localStorage.setItem(k, t) } catch { } }],
+      ["sww", (k, a, b) => { let t; try { t = localStorage.getItem(k) } catch { } later(t == null ? b : a, t ?? "") }],
+      ["sw", (q, t) => later(t, +matchMedia(q).matches + "")],
+      ["sww", (q, a, b) => fetch(q).then(r => r.ok ? r.text().then(t => send(a, t)) : send(b, "HTTP " + r.status), e => send(b, "" + e))],
+      ["nw", (n, t) => later(t, n.value ?? "")],
+      ["s", t => console.log(t)],
+      ["ns", (n, t) => n.textContent = JSON.parse(t)],
+    ];
+    try {
+      u ||= JSON.parse(document.getElementById("bs-islands").textContent)[el.getAttribute("component")];
+      const mod = await (M[u] ||= fetch(u).then(r => r.arrayBuffer()).then(WebAssembly.compile));
+      x = (await WebAssembly.instantiate(mod, { env: { bs_flush: (p, l) => {
+        v = new DataView(x.memory.buffer, p >>>= 0, l >>>= 0); m = new Uint8Array(x.memory.buffer, p, l); o = 0;
+        while (o < l) { const [k, f] = ops[v.getUint8(o++)], a = [...k].map(c => c == "s" ? s() : c == "w" ? w() : n()); a.includes(undefined) || f(...a) }
+      } } })).exports;
+      x.__wasm_call_ctors?.();
+      only && el.replaceChildren();
+      H = put(el.getAttribute("props") || "{}", (p, l) => x.bs_mount(p, l, +only));
+      el.p = send;
+      el.setAttribute("hydrated", "");
+    } catch (e) { console.error(e) }
   }
-  unmount() {
-    const p = this._i; this._i = 0;
-    if (!p) return;
-    this.removeAttribute("hydrated");
-    p.then(i => i && (i.stop(), emit(this, "unmount"))).catch(() => { });
-  }
-}
-customElements.get("bloodstro-island") || customElements.define("bloodstro-island", Island);
+});

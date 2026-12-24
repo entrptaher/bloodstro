@@ -16,6 +16,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--site", required=True, help="site binary (blood build examples/site)")
 ap.add_argument("--root", required=True, help="directory served under /_bs/")
 ap.add_argument("--only", help="run scenarios whose name contains this")
+ap.add_argument("--lean", action="store_true", help="loader is the lean one: skip scenarios that need unmount/rehydrate/events")
 args = ap.parse_args()
 
 with socket.socket() as s:
@@ -268,7 +269,7 @@ def text_typed_before_hydration_is_kept(browser):
     page = browser.new_page()
 
     def slow(route):
-        time.sleep(0.6)
+        time.sleep(1.5)
         route.continue_()
 
     page.route("**/search.wasm", slow)
@@ -371,12 +372,16 @@ def sizes():
     return out
 
 
+FULL_ONLY = {"unmount_rehydrate_and_props_events", "broken_module_url_reports_error_and_keeps_server_html"}
 failed = 0
 try:
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         for fn in results:
             if args.only and args.only not in fn.__name__:
+                continue
+            if args.lean and fn.__name__ in FULL_ONLY:
+                print(f"SKIP {fn.__name__} (full loader only)")
                 continue
             t0 = time.time()
             try:
