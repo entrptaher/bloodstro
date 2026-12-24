@@ -10,6 +10,12 @@ pub struct Node {
 pub fn Node.none() -> Node { Node { id: NO_NODE } }
 pub fn Node.is_none(n: Node) -> bool { n.id == NO_NODE }
 
+/// The node with id `id`, and the id of a node: islands that create nodes in a fixed pattern can keep one id and
+/// compute the others instead of storing them in a `Vec` (a module without Vec code and allocator is much smaller:
+/// the demo's CopyCode drops from 3143 to 1646 B brotli). Ids come out the same on every replay (ABI 3).
+pub fn Node.of(id: u32) -> Node { Node { id } }
+pub fn Node.raw(n: Node) -> u32 { n.id }
+
 /// The island element, `document.documentElement` and `document.body`.
 pub fn root() -> Node { Node { id: 0 } }
 pub fn document_element() -> Node { Node { id: 1 } }
