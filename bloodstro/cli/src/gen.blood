@@ -170,6 +170,42 @@ fn extras_asset(fw: str, name: str, assets_dir: str, mut names: Vec<str>) -> str
     "/${std.path.file_name(assets_dir) ?? "_bs"}/$fname"
 }
 
+const ROUTER_GUARD_OPEN: str = "if(!globalThis.__bsRouter){globalThis.__bsRouter=1;"
+
+/// The client router, guarded so that a second copy (another page's file) never starts it twice.
+fn router_bytes(fw: str) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let src = std.sys.Fs.read(std.path.join(fw, "extras/assets/dist/bs-router.min.js"))?
+    let b = std.bytes.Bytes.new()
+    b.push_str(ROUTER_GUARD_OPEN)
+    b.push_bytes(src.view_of())
+    b.push_str("\n}\n")
+    b.view_of().to_vec()
+}
+
+fn router_asset(fw: str, assets_dir: str, mut names: Vec<str>) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let bytes = router_bytes(fw)?
+    let fname = "bs-router.${sub(hash_hex(bytes.view_of()), 0, 10)}.js"
+    write_bytes_if_changed(std.path.join(assets_dir, fname.clone()), bytes)?
+    if !names.contains(fname) { names.push(fname.clone()) }
+    "/${std.path.file_name(assets_dir) ?? "_bs"}/$fname"
+}
+
+/// The island set key of a page's marks ("A,B,client:x," -> "A,B"), as write_loader_variants computes it.
+fn island_set_key_of(marks: str) -> str {
+    let v: Vec<str> = []
+    for n in marks.split(",") {
+        if n.is_empty() || n.starts_with("client:") { continue }
+        if !v.contains(n) { v.push(n.clone()) }
+    }
+    v.sort()
+    std.text.join(v.clone(), ",")
+}
+
+fn merged_url(merged: Vec<(str, str)>, key: str) -> str {
+    for m in merged { if m.0 == key { return m.1.clone() } }
+    ""
+}
+
 fn hash_str(t: str) -> str {
     let h = std.hash.xxh64(t, 0)
     let b = std.bytes.Bytes.new()
@@ -937,10 +973,11 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     let base = cfg.base.clone()
     // client router and prefetch scripts from extras, fingerprinted like every other asset
     let nav_head = std.bytes.Bytes.new()
-    nav_head.push_str(injected_before(root))
+    let router_tag = ""
     if cfg.view_transitions {
-        let u = extras_asset(fw, "bs-router", assets_dir, mut asset_names)?
-        nav_head.push_str("<meta name=\"view-transition\" content=\"same-origin\"><script type=\"module\" src=\"$abase$u\"></script>")
+        let u = router_asset(fw, assets_dir, mut asset_names)?
+        router_tag = "<script type=\"module\" src=\"$abase$u\"></script>"
+        nav_head.push_str("<meta name=\"view-transition\" content=\"same-origin\">$router_tag")
     }
     if !cfg.prefetch.is_empty() {
         let u = extras_asset(fw, "bs-prefetch", assets_dir, mut asset_names)?
@@ -1113,6 +1150,37 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "    d")
     out_line(mut r, "}")
     out_line(mut r, "")
+    // loader files with only the ops the islands can emit, one per page island set (with the client router a later
+    // page's loader adds its ops to the first one's element: the page manifest's `__loader` is imported first)
+    let lv_sets: Vec<Vec<str>> = []
+    let lvi: u64 = 0
+    while lvi + 1 < heads.len() {
+        let lst: Vec<str> = []
+        for n in heads[lvi + 1].split(",") {
+            if n.is_empty() { continue }
+            lst.push(n.clone())
+        }
+        if !lst.is_empty() { lv_sets.push(lst) }
+        lvi += 2
+    }
+    let lv_files = write_loader_variants(root, fw, lv_sets, assets_dir)?
+    // router_merged: with the client router each loader file is merged with the router (one request less per page)
+    let merged: Vec<(str, str)> = []
+    if !router_tag.is_empty() {
+        let rb = router_bytes(fw)?
+        for lv in lv_files {
+            let lb = std.sys.Fs.read(std.path.join(assets_dir, lv.1.clone()))?
+            // the merged file replaces the loader file, which would only ship unreferenced
+            std.sys.Fs.remove(std.path.join(assets_dir, lv.1.clone()))?
+            let cb = std.bytes.Bytes.new()
+            cb.push_bytes(rb.view_of())
+            cb.push_bytes(lb.view_of())
+            let cname = "bs-page.${hash_hex(cb.view_of())}.js"
+            write_bytes_if_changed(std.path.join(assets_dir, cname.clone()), cb.view_of().to_vec())?
+            if !asset_names.contains(cname) { asset_names.push(cname.clone()) }
+            merged.push((lv.0.clone(), "/${std.path.file_name(assets_dir) ?? "_bs"}/$cname"))
+        }
+    }
     // heads: one per page
     out_line(mut r, "pub fn heads() -> Vec<str> {")
     out_line(mut r, "    let h: Vec<str> = []")
@@ -1125,9 +1193,11 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             hi += 2
             continue
         }
-        let head_text = heads[hi]
+        let head_text = heads[hi].clone()
         let marks = heads[hi + 1]
         hi += 2
+        let mkey = island_set_key_of(marks)
+        if !mkey.is_empty() && !merged_url(merged, mkey).is_empty() { head_text = head_text.replace(router_tag, "") }
         if marks.is_empty() {
             out_line(mut r, "    h.push(${blood_str(head_text)})")
         } else {
@@ -1152,8 +1222,38 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     let loader_url = "/$aseg/bloodstro-islands.js"
     for iu in island_urls { if iu.0 == "__loader" { loader_url = iu.1.clone() } }
     out_line(mut r, "    let m = bloodstro.islands.Manifest.new(${blood_str("$abase$loader_url")})")
+    // loader files per page island set: see `lv_files` above
+    for lv in lv_files {
+        let murl = merged_url(merged, lv.0)
+        if murl.is_empty() && !asset_names.contains(lv.1) { asset_names.push(lv.1.clone()) }
+        out_line(mut r, "    m.add_loader_variant(${blood_str(lv.0)}, ${blood_str(if murl.is_empty() { "$abase/$aseg/${lv.1}" } else { "$abase$murl" })})")
+    }
+    let bh = before_hydration_asset(root, assets_dir)?
+    if !bh.is_empty() {
+        if !asset_names.contains(bh) { asset_names.push(bh.clone()) }
+        out_line(mut r, "    m.with_before_hydration(${blood_str("$abase/$aseg/$bh")})")
+    }
     for iu in island_urls { if iu.0 != "__loader" { out_line(mut r, "    m.add(${blood_str(iu.0)}, ${blood_str("$abase${iu.1}")})") } }
     for cu in custom_urls { out_line(mut r, "    m.add(${blood_str("client:${cu.0}")}, ${blood_str("$abase${cu.1}")})") }
+    // per-page modules: the island sets of the pages (two or more islands) each become one wasm module
+    let page_sets: Vec<Vec<str>> = []
+    let page_singles: Vec<str> = []
+    let hj: u64 = 0
+    while hj + 1 < heads.len() {
+        let pset: Vec<str> = []
+        for n in heads[hj + 1].split(",") { if !n.is_empty() && !n.starts_with("client:") && !pset.contains(n) { pset.push(n.clone()) } }
+        pset.sort()
+        if pset.len() == 1 { if !page_singles.contains(pset[0]) { page_singles.push(pset[0].clone()) } }
+        if pset.len() >= 2 && !page_sets.contains(pset) { page_sets.push(pset.clone()) }
+        hj += 2
+    }
+    if page_sets.len() > 0 {
+        for st in build_page_modules(root, fw, page_sets, page_singles)? {
+            let lst = std.bytes.Bytes.new()
+            for k in 0..st.0.len() { if k > 0 { lst.push_str(", ") }; lst.push_str(blood_str(st.0[k])) }
+            out_line(mut r, "    m.add_set([${lst.to_str() ?? ""}], ${blood_str("$abase${st.1}")})")
+        }
+    }
     out_line(mut r, "    m")
     out_line(mut r, "}")
     out_line(mut r, "")
