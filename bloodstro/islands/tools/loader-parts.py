@@ -106,5 +106,27 @@ assert len(ops) == NOPS, "expected %d ops, found %d" % (NOPS, len(ops))
 head, tail = js[:start] + "[0,", "]" + js[end + 1:]
 assert head + ",".join(ops) + tail == js or head + ",".join(ops) + "," + tail == js, "reassembly differs"
 sep_tail = tail if head + ",".join(ops) + tail == js else "," + tail
-json.dump({"head": head, "ops": ops, "tail": sep_tail}, open(OUT, "w"))
-print("%s: %d ops, head %d B, tail %d B" % (OUT, len(ops), len(head), len(sep_tail)))
+
+
+# features a page loader can leave out, located in the tail: [feature, text, replacement]; feature "" is always kept
+import re
+segs, rest = [], sep_tail
+d = rest.find('import(')
+while d >= 0 and '"client:"' not in rest[d:d + 40]:
+    d = rest.find('import(', d + 1)
+assert d >= 0, "custom directive import not found"
+de = skip_balanced(rest, d + 6)
+assert rest[de + 1:de + 6] == ".then", rest[de:de + 20]
+de = skip_balanced(rest, de + 6)
+segs.append(["", rest[:d], ""])
+segs.append(["directive", rest[d:de + 1], "0"])
+rest = rest[de + 1:]
+m = re.search(r'if\((\w+)\.p=\(\)=>0,\1\.hasAttribute\("framework"\)\)\{', rest)
+assert m, "framework branch not found"
+fe = skip_balanced(rest, m.end() - 1)
+segs.append(["", rest[:m.start()], ""])
+segs.append(["framework", rest[m.start():fe + 1], m.group(1) + ".p=()=>0;"])
+segs.append(["", rest[fe + 1:], ""])
+assert "".join(x[1] for x in segs) == sep_tail
+json.dump({"head": head, "ops": ops, "tail": sep_tail, "segs": segs}, open(OUT, "w"))
+print("%s: %d ops, head %d B, tail %d B, features %s" % (OUT, len(ops), len(head), len(sep_tail), [x[0] for x in segs if x[0]]))

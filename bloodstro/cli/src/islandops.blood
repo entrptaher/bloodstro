@@ -153,6 +153,9 @@ pub struct LoaderParts {
     pub head: str
     pub ops: Vec<str>
     pub tail: str
+    /// `tail` as [feature, text, replacement] (feature "" always kept): `directive` (custom client directives) and
+    /// `framework` (React/Preact/Vue/Solid islands) are left out of pages that have none.
+    pub segs: Vec<Vec<str>> = []
 }
 
 pub fn loader_parts(fw: str) -> Option<LoaderParts> needs { std.sys.Fs } {
@@ -189,13 +192,19 @@ pub fn write_loader_variants(root: str, fw: str, sets: Vec<Vec<str>>, assets_dir
     let lists = island_op_lists(root, fw)
     for st in sets {
         let v: Vec<str> = []
-        for u in st { if !u.starts_with("client:") && !v.contains(u) { v.push(u.clone()) } }
+        let directive = false
+        for u in st {
+            if u.starts_with("client:") { directive = true; continue }
+            if !v.contains(u) { v.push(u.clone()) }
+        }
         if v.is_empty() { continue }
         v.sort()
         let key = std.text.join(v.clone(), ",")
         let have = false
         for o in out { if o.0 == key { have = true } }
         if have { continue }
+        // an island without an op list is not a wasm island of src/islands (a framework island, say): keep everything
+        let framework = false
         let need: Vec<bool> = []
         for _i in 0..p.ops.len() { need.push(false) }
         for u in v {
@@ -206,7 +215,10 @@ pub fn write_loader_variants(root: str, fw: str, sets: Vec<Vec<str>>, assets_dir
                     for op in e.1 { let k = op.to_u64(); if k >= 1 && k <= need.len() { need[k - 1] = true } }
                 }
             }
-            if !found { for i in 0..need.len() { need[i] = true } }
+            if !found {
+                framework = true
+                for i in 0..need.len() { need[i] = true }
+            }
         }
         let b = std.bytes.Bytes.new()
         b.push_str(p.head)
@@ -214,7 +226,12 @@ pub fn write_loader_variants(root: str, fw: str, sets: Vec<Vec<str>>, assets_dir
             if i > 0 { b.push_byte(',') }
             if need[i] { b.push_str(p.ops[i]) } else { b.push_byte('0') }
         }
-        b.push_str(p.tail)
+        if p.segs.is_empty() { b.push_str(p.tail) }
+        for sg in p.segs {
+            if sg.len() != 3 { continue }
+            let keep = sg[0].is_empty() || (sg[0] == "directive" && directive) || (sg[0] == "framework" && framework)
+            b.push_str(if keep { sg[1].clone() } else { sg[2].clone() })
+        }
         b.push_byte('\n')
         let h = std.bytes.Bytes.new()
         h.push_hex(std.hash.xxh64(b.view_of(), 0), 16, std.enc.Case.Lower)
