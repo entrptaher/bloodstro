@@ -32,6 +32,7 @@ const fullTitle = title === 'Field Notes' ? title : `${title} | Field Notes`;
       const t = localStorage.getItem('theme');
       if (t) document.documentElement.dataset.theme = t;
     </script>
+    <slot name="head" />
   </head>
   <body>
     <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><filter id="ink" x="-10%" y="-25%" width="120%" height="150%"><feTurbulence type="fractalNoise" baseFrequency=".8 .15" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="4" xChannelSelector="R" yChannelSelector="G"/></filter></svg>

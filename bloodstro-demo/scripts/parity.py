@@ -20,6 +20,7 @@ PAGES = [
     ("Data collections", "/data", "JSON, YAML with reference(), TOML", "demo_data", ["data"]),
     ("Styles", "/styles", "attribute-scoped styles, define:vars, a .html page", "demo_styles", ["styles", "styles-plain"]),
     ("Markdown hooks", "/hooks", "source, HTML and heading-id hooks", "demo_hooks", ["hooks"]),
+    ("Fonts", "/fonts", "local font through the Fonts API, preload", "demo_fonts", ["fonts"]),
     ("Slots", "/slots", "function slots with arguments, slots.render", "demo_slots", ["slots"]),
     ("Gallery", "/gallery", "<Picture>, Markdown images", "demo_gallery", ["gallery", "gallery-notes"]),
     ("Sitemap index", "/sitemap-index.xml", "sitemap-index.xml and sitemap-0.xml with i18n alternates", "demo_sitemap", []),

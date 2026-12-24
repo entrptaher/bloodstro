@@ -89,6 +89,7 @@ results and screenshot diffs (`scripts/parity/`).
 | `/gallery`, `/gallery/notes` | `<Picture>`, Markdown images, `get_image()` thumbnail | `demo_gallery` 5/5 |
 | `/sitemap-index.xml`, `/sitemap-0.xml` | every prerendered page (`site.routes.prerender_paths`), i18n alternates; byte-equal to `@astrojs/sitemap` | `demo_sitemap` 3/3 |
 | `/hooks` | Markdown source, HTML and heading-id hooks (twin: Sätteri plugins acting on the same markers) | `demo_hooks` 3/3 |
+| `/fonts` | local font via the Fonts API (`render_family` / `<Font>`), preload | `demo_fonts` 3/3 |
 | `/slots` | function slot rendered per item with `slots.render(name, args)`, named slot as a string | `demo_slots` 2/2 |
 | `/styles`, `/styles/plain` | `scoped_style_strategy: .Attribute` (site-wide), `define:vars`, `.html` page | `demo_styles` 2/3 (#19) |
 | footer (every page) | typed public env `PUBLIC_EDITION` (set it in the build environment; default "first edition") | `demo_env` 1/1 |

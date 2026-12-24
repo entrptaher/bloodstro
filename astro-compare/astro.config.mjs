@@ -1,5 +1,5 @@
 // @ts-check
-import { defineConfig, envField } from 'astro/config';
+import { defineConfig, envField, fontProviders } from 'astro/config';
 import mdx from '@astrojs/mdx';
 import node from '@astrojs/node';
 import sitemap from '@astrojs/sitemap';
@@ -58,6 +58,9 @@ export default defineConfig({
     scriptDirective: { resources: ["'self'", "'wasm-unsafe-eval'"] }, styleDirective: { resources: ["'self'"] } } } : {},
   // fallback only in the server build: a static build would write a /fr/* redirect copy of every English page
   i18n: { defaultLocale: 'en', locales: ['en', 'fr'], routing: { prefixDefaultLocale: false }, ...(ssr ? { fallback: { fr: 'en' } } : {}) },
+  // Fonts API, local provider: the /fonts page
+  fonts: [{ provider: fontProviders.local(), name: 'Field Serif', cssVariable: '--font-quote', fallbacks: ['serif'],
+    options: { variants: [{ weight: 400, style: 'italic', src: ['./src/assets/fonts/FieldSerifItalic.ttf'] }] } }],
   // typed env: the footer reads PUBLIC_EDITION, validated at build
   env: { schema: { PUBLIC_EDITION: envField.string({ context: 'client', access: 'public', default: 'first edition', max: 40 }) } },
   redirects: { '/posts/[slug]': '/blog/[slug]' },
