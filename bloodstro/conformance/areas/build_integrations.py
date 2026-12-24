@@ -1,0 +1,327 @@
+"""Build/integrations: the Astro 7.5.3 integrations API (docs.astro.build/en/reference/integrations-reference/) against
+an Astro build of the same integration. The integration injects a route and scripts in `config:setup`, logs in
+`routes:resolved` and `build:start`, writes a file in `build:done`. Each check runs the real CLI and the real `astro build`."""
+from lib import *
+import lib
+
+SUSPECT = "cli/src/integrations.blood, islands/src/integration.blood, hook calls in cli/src/main.blood (prepare, cmd_build), gen.blood (list_src_files, injected_head)"
+AREA = "build_integrations"
+
+INDEX_BSTRO = "<html><head><title>T</title></head><body><p>HOME</p></body></html>\n"
+INDEX_ASTRO = "---\n---\n" + INDEX_BSTRO
+
+BLOOD_CONFIG = """namespace site.config
+
+pub fn config() -> bloodstro.rt.Config {
+    bloodstro.rt.Config {
+        site: "https://fixture.test"
+        output: .Static
+        integrations: ["site.integrations.demo"]
+    }
+}
+"""
+
+BLOOD_DEMO = """namespace site.integrations.demo
+
+pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {
+    api.inject_route_with("/robots.txt", "integrations/robots_route.blood", true)
+    api.inject_script(.HeadInline, "window.__integ = 'head'")
+    api.inject_script(.Page, "window.__page = 2")
+    api.log("setup ${api.mode}")
+}
+
+pub fn routes_resolved(mut api: bloodstro.islands.IntegrationApi) {
+    api.log("routes=${api.routes.len()}")
+}
+
+pub fn build_start(mut api: bloodstro.islands.IntegrationApi) {
+    api.log("build starting")
+}
+
+pub fn build_done(mut api: bloodstro.islands.IntegrationApi) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let t = std.bytes.Bytes.new()
+    for r in api.routes {
+        if !t.is_empty() { t.push_byte(',') }
+        t.push_str(r.clone())
+    }
+    std.sys.write_text(std.path.join(api.out_dir, "build-done.txt"), t.to_str() ?? "")?
+    api.log("done")
+}
+"""
+
+BLOOD_ROBOTS = """namespace site.integrations.robots_route
+
+pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response {
+    http.Response.text(200, "User-agent: *\\nAllow: /\\n")
+}
+"""
+
+ASTRO_CONFIG = """const demo = {
+  name: 'demo',
+  hooks: {
+    'astro:config:setup': ({ injectRoute, injectScript, logger, command }) => {
+      injectRoute({ pattern: '/robots.txt', entrypoint: './integrations/robots.js', prerender: true });
+      injectScript('head-inline', "window.__integ = 'head'");
+      injectScript('page', "window.__page = 2");
+      logger.info('setup ' + (command === 'dev' ? 'development' : 'production'));
+    },
+    'astro:routes:resolved': ({ routes, logger }) => { logger.info('routes=' + routes.length); },
+    'astro:build:start': ({ logger }) => logger.info('build starting'),
+    'astro:build:done': ({ dir, pages, logger }) => {
+      writeFileSync(new URL('build-done.txt', dir), pages.map(p => '/' + p.pathname.replace(/\\/$/, '')).join(','));
+      logger.info('done');
+    },
+  },
+};
+import { writeFileSync } from 'node:fs';
+export default { devToolbar: { enabled: false }, site: 'https://fixture.test', integrations: [demo] };
+"""
+
+ASTRO_DEV_CONFIG = """export default { devToolbar: { enabled: false }, integrations: [{ name: 'demo', hooks: {
+  'astro:config:setup': ({ addMiddleware, logger }) => { addMiddleware({ entrypoint: './integrations/mw.js', order: 'pre' }); logger.info('setup'); },
+  'astro:server:setup': ({ logger }) => logger.info('server setup'),
+  'astro:server:start': ({ logger }) => logger.info('server start'),
+  'astro:server:done': ({ logger }) => logger.info('server done'),
+} }] };
+"""
+
+ASTRO_MW = "export const onRequest = async (ctx, next) => { const r = await next(); r.headers.set('x-from-mw', '1'); return r; };\n"
+
+BLOOD_DEV_CONFIG = BLOOD_CONFIG.replace("site.integrations.demo", "site.integrations.dev")
+
+BLOOD_DEV = """namespace site.integrations.dev
+
+pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {
+    api.add_middleware("integrations/mw.blood", "pre")
+    api.log("setup")
+}
+
+pub fn server_setup(mut api: bloodstro.islands.IntegrationApi) { api.log("server setup") }
+pub fn server_start(mut api: bloodstro.islands.IntegrationApi) { api.log("server start") }
+pub fn server_done(mut api: bloodstro.islands.IntegrationApi) { api.log("server done") }
+"""
+
+BLOOD_MW = """namespace site.middleware
+
+pub fn after(mut ctx: bloodstro.rt.Ctx, mut res: http.Response) {
+    ctx.add_header("x-from-mw", "1")
+}
+"""
+
+ASTRO_ROBOTS = 'export function GET() { return new Response("User-agent: *\\nAllow: /\\n"); }\n'
+
+ASTRO_FAIL_CONFIG = """export default { devToolbar: { enabled: false }, integrations: [{ name: 'bad', hooks: {
+  'astro:config:setup': ({ logger }) => { throw new Error('boom from integration'); } } }] };
+"""
+
+BLOOD_FAIL = """namespace site.integrations.bad
+
+pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {
+    api.fail("boom from integration")
+}
+"""
+
+
+def write_files(d, files):
+    shutil.rmtree(d, ignore_errors=True)
+    for rel, text in files.items():
+        p = os.path.join(d, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w") as f:
+            f.write(text)
+
+
+def astro_build(name, files):
+    d = os.path.join(TMP, name)
+    write_files(d, dict(files, **{"package.json": '{"name":"twin","type":"module"}'}))
+    os.symlink(ASTRO_DIR + "/node_modules", os.path.join(d, "node_modules"))
+    r = subprocess.run(["node_modules/.bin/astro", "build"], cwd=d, env=ENV, capture_output=True, text=True, timeout=300)
+    return d, r.returncode, r.stdout + r.stderr
+
+
+def blood_build(name, files):
+    d = os.path.join(TMP, name)
+    write_files(d, files)
+    r = None
+    for attempt in range(6):
+        if attempt:
+            time.sleep(4)
+        r = subprocess.run([BIN, "build"], cwd=d, env=ENV, capture_output=True, text=True, timeout=900)
+        if r.returncode == 0 or "superseded" not in (r.stdout + r.stderr):
+            break
+    return d, r.returncode, r.stdout + r.stderr
+
+
+def read(d, rel):
+    p = os.path.join(d, rel)
+    return open(p, errors="replace").read() if os.path.exists(p) else None
+
+
+def head_scripts(html, dist):
+    """The JS that every <head> script contributes, in order, whitespace and semicolons removed (Astro bundles
+    `page` scripts into /_astro/page.<hash>.js, Bloodstro inlines them as module scripts)."""
+    head = re.search(r"<head>(.*?)</head>", html, re.S)
+    out = []
+    for m in re.finditer(r"<script([^>]*)>(.*?)</script>", head.group(1) if head else "", re.S):
+        attrs, body = m.group(1), m.group(2)
+        src = re.search(r'src="([^"]+)"', attrs)
+        if src:
+            body = read(dist, src.group(1).lstrip("/")) or ""
+        out.append(re.sub(r"[\s;]+", "", body))
+    return out
+
+
+def messages(log):
+    """Hook log messages, in order, from `[demo] msg` (Astro) or `[integration] msg` (Bloodstro) lines. Astro calls
+    `routes:resolved` a second time with its internal routes (`routes=5`); only the first call is compared."""
+    out = []
+    for m in re.finditer(r"\[(?:demo|integration)\]\s+(.*)", log):
+        msg = m.group(1).strip()
+        if msg.startswith("routes=") and any(x.startswith("routes=") for x in out):
+            continue
+        out.append(msg)
+    return out
+
+
+class IntegrationSuite:
+    def __init__(self):
+        self.site = Site("build-integrations", {}, output="static")
+        self.mode = "preview"
+
+    def rec(self, name, astro, expected, fn):
+        try:
+            ok, actual = fn()
+        except Exception as e:  # noqa
+            ok, actual = False, "exception: %r" % (e,)
+        record(AREA, name, astro, expected, ok, actual, "fixture %s" % os.path.join(TMP, "bi-*"), SUSPECT)
+
+    def run(self):
+        names = []
+
+        def t(name, astro, expected, fn):
+            names.append(name)
+            self.rec(name, astro, expected, fn)
+
+        ad, arc, alog = astro_build("bi-astro", {"astro.config.mjs": ASTRO_CONFIG, "integrations/robots.js": ASTRO_ROBOTS,
+                                                  "src/pages/index.astro": INDEX_ASTRO})
+        bd, brc, blog = blood_build("bi-blood", {"bloodstro.config.blood": BLOOD_CONFIG, "integrations/demo.blood": BLOOD_DEMO,
+                                                  "integrations/robots_route.blood": BLOOD_ROBOTS, "src/pages/index.bstro": INDEX_BSTRO})
+
+        def built():
+            return arc == 0 and brc == 0, "astro rc=%d %s | bloodstro rc=%d %s" % (arc, tail(alog, 200), brc, tail(blog, 400))
+
+        def route():
+            a, b = read(ad, "dist/robots.txt"), read(bd, "dist/robots.txt")
+            return built()[0] and a is not None and a == b, "astro=%r ours=%r" % (a, b)
+        t("injectRoute: the injected endpoint is built at its pattern", "`injectRoute({ pattern, entrypoint })`: adds a route to the project",
+          "dist/robots.txt equals the one Astro writes for the same integration", route)
+
+        def scripts():
+            a = head_scripts(read(ad, "dist/index.html") or "", os.path.join(ad, "dist"))
+            b = head_scripts(read(bd, "dist/index.html") or "", os.path.join(bd, "dist"))
+            return built()[0] and a == b and len(a) == 2, "astro=%r ours=%r" % (a, b)
+        t("injectScript: page and head-inline scripts land in every <head>, in Astro's order",
+          "`injectScript('page' | 'head-inline', content)`: page scripts load as a module, head-inline is an inline <script>",
+          "the same two scripts (page module, then head-inline) with the same JS", scripts)
+
+        def order():
+            a, b = messages(alog), messages(blog)
+            return built()[0] and a == b and len(a) == 4, "astro=%r ours=%r" % (a, b)
+        t("hooks run in Astro's order with the same context", "config:setup (mode), routes:resolved (route count), build:start, build:done",
+          "log lines `setup production`, `routes=2`, `build starting`, `done` in that order", order)
+
+        def done_file():
+            a, b = read(ad, "dist/build-done.txt"), read(bd, "dist/build-done.txt")
+            na = sorted(x for x in (a or "").split(",")) if a is not None else None
+            nb = sorted(x for x in (b or "").split(",")) if b is not None else None
+            return built()[0] and na is not None and na == nb, "astro=%r ours=%r" % (a, b)
+        t("build:done sees the output directory and every route", "`astro:build:done({ dir, pages })`: dir is the output, pages the built pages",
+          "a file written into the output lists the same routes (`/`, `/robots.txt`)", done_file)
+
+        def failing():
+            _, arc2, alog2 = astro_build("bi-astro-fail", {"astro.config.mjs": ASTRO_FAIL_CONFIG, "src/pages/index.astro": INDEX_ASTRO})
+            fcfg = BLOOD_CONFIG.replace("site.integrations.demo", "site.integrations.bad")
+            _, brc2, blog2 = blood_build("bi-blood-fail", {"bloodstro.config.blood": fcfg, "integrations/bad.blood": BLOOD_FAIL,
+                                                           "src/pages/index.bstro": INDEX_BSTRO})
+            ok = arc2 != 0 and brc2 != 0 and "boom from integration" in alog2 and "boom from integration" in blog2
+            for n in ("bi-astro-fail", "bi-blood-fail"):
+                if ok:
+                    shutil.rmtree(os.path.join(TMP, n), ignore_errors=True)
+            return ok, "astro rc=%d ours rc=%d %s" % (arc2, brc2, tail(blog2, 300))
+        t("an integration that fails stops the build with its message", "an error thrown in a hook fails `astro build`",
+          "non-zero exit and the message in the output", failing)
+
+        def missing():
+            cfg = BLOOD_CONFIG.replace("site.integrations.demo", "site.integrations.nope")
+            d, rc, log = blood_build("bi-blood-missing", {"bloodstro.config.blood": cfg, "src/pages/index.bstro": INDEX_BSTRO})
+            ok = rc != 0 and "site.integrations.nope" in log
+            if ok:
+                shutil.rmtree(d, ignore_errors=True)
+            return ok, "rc=%d %s" % (rc, tail(log, 300))
+        t("a listed integration without a module is an error naming it", "an integration that cannot be loaded fails the build with its name",
+          "non-zero exit, message names site.integrations.nope", missing)
+
+        def no_cost():
+            # without `integrations:` nothing is built or written
+            d, rc, log = blood_build("bi-blood-none", {"bloodstro.config.blood": BLOOD_CONFIG.replace('        integrations: ["site.integrations.demo"]\n', ""),
+                                                      "src/pages/index.bstro": INDEX_BSTRO})
+            ok = rc == 0 and not os.path.exists(os.path.join(d, ".bloodstro/integ")) and not os.path.exists(os.path.join(d, ".bloodstro/injected"))
+            if ok:
+                shutil.rmtree(d, ignore_errors=True)
+            return ok, "rc=%d integ=%s" % (rc, os.path.exists(os.path.join(d, ".bloodstro/integ")))
+        t("a project without integrations builds no runner", "no integrations: no hooks run",
+          "build succeeds, no .bloodstro/integ and no .bloodstro/injected", no_cost)
+
+        def dev_run(argv, cwd, port, ready_wait=240):
+            """Starts a dev server, fetches `/`, stops it with SIGTERM; returns (log, headers of /)."""
+            f = open(os.path.join(cwd, "dev-%d.log" % port), "w")
+            p = subprocess.Popen(argv + ["--port", str(port)], cwd=cwd, env=ENV, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
+            hdr = ""
+            try:
+                t_end = time.time() + ready_wait
+                while time.time() < t_end and p.poll() is None:
+                    r = subprocess.run(["curl", "-s", "-i", "--max-time", "5", "http://127.0.0.1:%d/" % port], capture_output=True, text=True)
+                    if r.stdout.startswith("HTTP/1.1 200") or r.stdout.startswith("HTTP/1.0 200"):
+                        hdr = r.stdout.split("\r\n\r\n")[0].lower()
+                        break
+                    time.sleep(0.5)
+            finally:
+                try:
+                    os.killpg(p.pid, signal.SIGTERM)
+                    p.wait(10)
+                except Exception:  # noqa
+                    try:
+                        os.killpg(p.pid, signal.SIGKILL)
+                    except Exception:
+                        pass
+            f.flush()
+            return open(os.path.join(cwd, "dev-%d.log" % port), errors="replace").read(), hdr
+
+        def dev_hooks():
+            adir = os.path.join(TMP, "bi-astro-dev")
+            write_files(adir, {"astro.config.mjs": ASTRO_DEV_CONFIG, "integrations/mw.js": ASTRO_MW, "src/pages/index.astro": INDEX_ASTRO,
+                               "package.json": '{"name":"twin","type":"module"}'})
+            os.symlink(ASTRO_DIR + "/node_modules", os.path.join(adir, "node_modules"))
+            bdir = os.path.join(TMP, "bi-blood-dev")
+            write_files(bdir, {"bloodstro.config.blood": BLOOD_DEV_CONFIG, "integrations/dev.blood": BLOOD_DEV, "integrations/mw.blood": BLOOD_MW,
+                               "src/pages/index.bstro": INDEX_BSTRO})
+            alog2, ah = dev_run([os.path.join(adir, "node_modules/.bin/astro"), "dev"], adir, next_port())
+            blog2, bh = dev_run([BIN, "dev"], bdir, next_port())
+            a, b = messages(alog2), messages(blog2)
+            # Astro does not log `server done` when the dev process is killed by SIGTERM; ours runs it on a clean stop
+            ok = a == b[:3] and b == ["setup", "server setup", "server start", "server done"] and "x-from-mw: 1" in bh
+            if ok:
+                shutil.rmtree(adir, ignore_errors=True)
+                shutil.rmtree(bdir, ignore_errors=True)
+            return ok, "astro=%r hdr=%s | ours=%r hdr=%s log=%s" % (a, "x-from-mw: 1" in ah, b, "x-from-mw: 1" in bh, tail(blog2, 300))
+        t("dev: server hooks run in order and an injected middleware answers", "astro:config:setup (addMiddleware pre), astro:server:setup, astro:server:start, astro:server:done",
+          "log `setup`, `server setup`, `server start` as in Astro, then `server done` on stop; the injected middleware's header is on /", dev_hooks)
+
+        if all(r["ok"] for r in RESULTS if r["area"] == AREA and r["name"] in names):
+            for dd in (ad, bd):
+                shutil.rmtree(dd, ignore_errors=True)
+        lib._cleanup(self.site, AREA, names)
+
+
+def suites():
+    return [IntegrationSuite()]

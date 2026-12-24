@@ -27,6 +27,10 @@ pub struct Cfg {
     pub server_entry: str = "server"
     /// Astro `build.inlineStylesheets`: `""` (use `inline_limit`), `"always"`, `"never"` or `"auto"` (4096 bytes, Astro's limit).
     pub inline_stylesheets: str = ""
+    /// `site`: the absolute origin of the site (may be empty).
+    pub site: str = ""
+    /// Namespaces of the integration modules in `integrations/` (config field `integrations`).
+    pub integrations: Vec<str> = []
     /// Problems found while reading the config (a bad directory name), one per line.
     pub problems: Vec<str> = []
 }
@@ -39,6 +43,9 @@ pub const AUTO_INLINE_LIMIT: u64 = 4096
 pub struct CfgField {
     pub key: str
     pub val: str
+    /// Byte range of the value in the config text (`at..end`, end before the separator), used to edit a field in place.
+    pub at: u64 = 0
+    pub end: u64 = 0
 }
 
 /// Source with comments and string contents blanked, so that structure (braces, commas, newlines) can be
@@ -184,9 +191,94 @@ pub fn cfg_fields(text: str) -> Vec<CfgField> {
             } else if depth == 0 && (c == ',' || c == '\n') { break }
             i += 1
         }
-        out.push(CfgField { key, val: sub(sc.code, vs, i).trim().clone() })
+        out.push(CfgField { key, val: sub(sc.code, vs, i).trim().clone(), at: vs, end: i })
     }
     out
+}
+
+/// Offset of the `}` that closes the first `Config { .. }` literal.
+pub fn cfg_literal_end(text: str) -> Option<u64> {
+    let sc = scan_source(text)
+    let .Some(start) = config_literal_start(sc.mask) else { return .None }
+    let depth: u64 = 0
+    let i = start
+    while i < sc.mask.len() {
+        let c = sc.mask.byte(i)
+        if c == '{' || c == '[' || c == '(' { depth += 1 }
+        else if c == '}' || c == ']' || c == ')' {
+            if depth == 0 { return .Some(i) }
+            depth -= 1
+        }
+        i += 1
+    }
+    .None
+}
+
+/// The string literals of a list value (`["a", "b"]`).
+pub fn cfg_string_list(v: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let i: u64 = 0
+    while i < v.len() {
+        if v.byte(i) == '"' {
+            let j = i + 1
+            while j < v.len() && v.byte(j) != '"' {
+                if v.byte(j) == '\\' { j += 1 }
+                j += 1
+            }
+            if cfg_string(sub(v, i, j + 1)) is .Some(s) { out.push(s) }
+            i = j + 1
+        } else { i += 1 }
+    }
+    out
+}
+
+/// Returns `text` with `item` (a string) added to the list field `key` of the config literal: appended to an existing
+/// list, or a new `key: ["item"]` line before the closing brace. `None` when there is no `Config { .. }` literal.
+/// An item that is already in the list leaves the text unchanged.
+pub fn cfg_add_to_list(text: str, key: str, item: str) -> Option<str> {
+    let f = cfg_fields(text)
+    for x in f {
+        if x.key == key {
+            if cfg_string_list(x.val.clone()).contains(item) { return .Some(text.clone()) }
+            let q = "\"$item\""
+            let close = x.end
+            while close > x.at && is_space(text.byte(close - 1)) { close -= 1 }
+            if close <= x.at || text.byte(close - 1) != ']' { return .None }
+            let before = sub(text, 0, close - 1)
+            let bt = before.trim_end().clone()
+            let sep = if bt.ends_with("[") { "" } else if bt.ends_with(",") { " " } else { ", " }
+            let cut = before.len()
+            while cut > 0 && is_space(before.byte(cut - 1)) { cut -= 1 }
+            return .Some("${sub(before, 0, cut)}$sep$q${sub(text, close - 1, text.len())}")
+        }
+    }
+    let .Some(end) = cfg_literal_end(text) else { return .None }
+    // indentation of the last field, else eight spaces
+    let indent = "        "
+    if f.len() > 0 {
+        let ls = f[f.len() - 1].at
+        let k = ls
+        while k > 0 && text.byte(k - 1) != '\n' { k -= 1 }
+        let w = k
+        while w < ls && (text.byte(w) == ' ' || text.byte(w) == '\t') { w += 1 }
+        if w > k { indent = sub(text, k, w) }
+    }
+    let head = sub(text, 0, end)
+    let hcut = head.len()
+    while hcut > 0 && is_space(head.byte(hcut - 1)) { hcut -= 1 }
+    let one_line = !head.contains("\n")
+    if one_line {
+        let lead = sub(head, 0, hcut)
+        return .Some("$lead${if lead.ends_with("{") { " " } else { ", " }}$key: [\"$item\"] ${sub(text, end, text.len())}")
+    }
+    .Some("${sub(head, 0, hcut)}\n$indent$key: [\"$item\"]\n${sub(text, end - closing_indent(head), text.len())}")
+}
+
+/// Length of the whitespace that precedes the closing brace on its own line (so `}` keeps its indentation).
+fn closing_indent(head: str) -> u64 {
+    let k = head.len()
+    while k > 0 && (head.byte(k - 1) == ' ' || head.byte(k - 1) == '\t') { k -= 1 }
+    head.len() - k
 }
 
 /// Raw value text of a top-level field, "" when the field is not set.
@@ -319,6 +411,8 @@ pub fn parse_cfg(text: str) -> Cfg {
     else if is == "auto" { c.inline_limit = AUTO_INLINE_LIMIT }
     else if !is.is_empty() { c.problems.push("inline_stylesheets must be \"always\", \"never\" or \"auto\", got \"$is\"") }
     if !is.is_empty() { c.inline_stylesheets = is }
+    c.site = cfg_str_field(f.clone(), k.clone(), "site")
+    c.integrations = cfg_string_list(cfg_value(f.clone(), k.clone(), "integrations"))
     c
 }
 
@@ -358,13 +452,33 @@ pub fn public_root(root: str) -> str needs { std.sys.Fs } {
 }
 
 /// Real path of a project file named the way the compiler names it (`src/pages/x.bstro`, `public/a.txt`): a leading `src/`
-/// is the configured `srcDir` and `public/` the `publicDir`. Any other path is relative to the root.
+/// is the configured `srcDir` and `public/` the `publicDir`. A `src/` file that does not exist in the project but was
+/// injected by an integration (`injectRoute`, `addMiddleware`) is found in `<cacheDir>/injected/src`.
+/// Any other path is relative to the root.
 pub fn phys(root: str, rel: str) -> str needs { std.sys.Fs } {
-    if rel.starts_with("src/") { return std.path.join(std.path.join(root, load_cfg(root).src_dir), sub(rel, 4, rel.len())) }
+    if rel.starts_with("src/") {
+        let c = load_cfg(root)
+        let own = std.path.join(std.path.join(root, c.src_dir), sub(rel, 4, rel.len()))
+        let inj = std.path.join(std.path.join(root, c.cache_dir), "injected/${rel}")
+        if !(try { std.sys.Fs.exists(own.clone())? } catch { _ => false }) && (try { std.sys.Fs.exists(inj.clone())? } catch { _ => false }) { return inj }
+        return own
+    }
     if rel == "src" { return std.path.join(root, load_cfg(root).src_dir) }
     if rel == "public" { return std.path.join(root, load_cfg(root).public_dir) }
     if rel.starts_with("public/") { return std.path.join(std.path.join(root, load_cfg(root).public_dir), sub(rel, 7, rel.len())) }
     std.path.join(root, rel)
+}
+
+/// Every file of the project's `src` directory plus the files integrations injected (relative to `src`, sorted); a
+/// project file wins over an injected one of the same name.
+pub fn list_src_files(root: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let files = list_files(phys(root, "src"))?
+    let inj = std.path.join(cache_root(root), "injected/src")
+    if std.sys.Fs.exists(inj.clone())? {
+        for f in list_files(inj)? { if !files.contains(f) { files.push(f.clone()) } }
+        files.sort()
+    }
+    files
 }
 
 /// A string-literal field's content, "" when unset or not a string.
@@ -454,6 +568,20 @@ test "bad directory names are reported, not used" {
     let c = parse_cfg("Config { src_dir: \"../x\", out_dir: \"/abs\", build_assets: \"a/b\", server_entry: \"d/e\", inline_stylesheets: \"sometimes\" }")
     assert c.src_dir == "src" && c.out_dir == "dist" && c.build_assets == "_bs" && c.server_entry == "server"
     assert c.problems.len() == 5
+}
+
+test "integrations list and in-place edits" {
+    let t = "Config {\n    site: \"s\"\n    integrations: [\"site.integrations.a\"]\n}"
+    assert parse_cfg(t).integrations.len() == 1 && parse_cfg(t).integrations[0] == "site.integrations.a"
+    let u = cfg_add_to_list(t, "integrations", "site.integrations.b") ?? ""
+    assert u == "Config {\n    site: \"s\"\n    integrations: [\"site.integrations.a\", \"site.integrations.b\"]\n}"
+    assert (cfg_add_to_list(u, "integrations", "site.integrations.b") ?? "") == u
+    let e = cfg_add_to_list("Config {\n    site: \"s\"\n    integrations: []\n}", "integrations", "x") ?? ""
+    assert e == "Config {\n    site: \"s\"\n    integrations: [\"x\"]\n}"
+    let n = cfg_add_to_list("pub fn config() -> bloodstro.rt.Config {\n    bloodstro.rt.Config {\n        site: \"s\"\n        output: .Static\n    }\n}\n", "integrations", "x") ?? ""
+    assert n == "pub fn config() -> bloodstro.rt.Config {\n    bloodstro.rt.Config {\n        site: \"s\"\n        output: .Static\n        integrations: [\"x\"]\n    }\n}\n"
+    assert (cfg_add_to_list("Config { site: \"s\" }", "integrations", "x") ?? "") == "Config { site: \"s\", integrations: [\"x\"] }"
+    assert cfg_add_to_list("fn f() {}", "integrations", "x") is .None
 }
 
 test "enum values with a path prefix" {

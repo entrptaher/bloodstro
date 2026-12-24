@@ -1,0 +1,517 @@
+namespace bloodstro.cli
+
+// Integrations (Astro integrations API). An integration is a Blood module under `<root>/integrations/`, listed in
+// the config as `integrations: ["site.integrations.name"]`. The CLI compiles the listed modules, with a generated
+// `main`, into a runner binary in `<cacheDir>/integ` and runs it once per hook. The hook names are Astro's with `:`
+// and `-` turned into `_`; see islands/src/integration.blood for the API a hook receives.
+//
+// Only `config:setup` may inject (routes, scripts, middleware). What it injects is written to `<cacheDir>/injected`:
+//   src/<route file>   a copy of each injected route's entrypoint, named so the router sees the pattern
+//   src/middleware.blood   the injected middleware (when the project has none)
+//   before.html, head.html   scripts for every page head (see `injected_before`, `injected_head`)
+//   watch.txt          files `bloodstro dev` also watches
+
+/// Astro hook name and the Blood function a module declares for it.
+fn hooks() -> Vec<(str, str)> {
+    [
+        ("config:setup", "config_setup"), ("config:done", "config_done"), ("routes:resolved", "routes_resolved"),
+        ("server:setup", "server_setup"), ("server:start", "server_start"), ("server:done", "server_done"),
+        ("build:start", "build_start"), ("build:done", "build_done"),
+    ]
+}
+
+/// The runner binary, or why there is none.
+struct Runner {
+    bin: str
+    error: str
+}
+
+/// One `route` line of a hook's output.
+pub struct InjRoute {
+    pub pattern: str
+    pub entry: str
+    /// "", "true" or "false"
+    pub prerender: str
+}
+
+/// What a hook run produced.
+pub struct HookResult {
+    pub routes: Vec<InjRoute>
+    /// (stage, content)
+    pub scripts: Vec<(str, str)>
+    /// (entrypoint, order)
+    pub middleware: Vec<(str, str)>
+    pub watch: Vec<str>
+    pub logs: Vec<str>
+    pub errors: Vec<str>
+}
+
+fn empty_result() -> HookResult {
+    HookResult { routes: [], scripts: [], middleware: [], watch: [], logs: [], errors: [] }
+}
+
+fn unescape_field(s: str) -> str {
+    let b = std.bytes.Bytes.with_capacity(s.len())
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == '\\' && i + 1 < s.len() {
+            let d = s.byte(i + 1)
+            if d == 't' { b.push_byte('\t') } else if d == 'n' { b.push_byte('\n') } else if d == 'r' { b.push_byte('\r') } else { b.push_byte(d) }
+            i += 2
+        } else {
+            b.push_byte(c)
+            i += 1
+        }
+    }
+    b.to_str() ?? ""
+}
+
+/// Parses the runner's output. Lines that are not protocol lines are kept as log lines.
+pub fn parse_hook_output(out: str) -> HookResult {
+    let r = empty_result()
+    for line in out.split("\n") {
+        if line.is_empty() { continue }
+        let f: Vec<str> = []
+        for p in line.split("\t") { f.push(unescape_field(p)) }
+        let kind = f[0].clone()
+        if kind == "route" && f.len() >= 3 {
+            r.routes.push(InjRoute { pattern: f[1].clone(), entry: f[2].clone(), prerender: if f.len() > 3 { f[3].clone() } else { "" } })
+        } else if kind == "script" && f.len() >= 3 {
+            r.scripts.push((f[1].clone(), f[2].clone()))
+        } else if kind == "middleware" && f.len() >= 2 {
+            r.middleware.push((f[1].clone(), if f.len() > 2 { f[2].clone() } else { "pre" }))
+        } else if kind == "watch" && f.len() >= 2 {
+            r.watch.push(f[1].clone())
+        } else if kind == "log" && f.len() >= 2 {
+            r.logs.push(f[1].clone())
+        } else if kind == "error" && f.len() >= 2 {
+            r.errors.push(f[1].clone())
+        } else {
+            r.logs.push(line.clone())
+        }
+    }
+    r
+}
+
+/// The file under `src/` that makes `pattern` a route: `/robots.txt` with a `.blood` entrypoint is
+/// `pages/robots.txt.blood`, `/blog/[slug]` with a `.bstro` entrypoint is `pages/blog/[slug].bstro`, `/` is `pages/index.<ext>`.
+pub fn route_file(pattern: str, entry: str) -> str {
+    let ext = if entry.ends_with(".bstro") { ".bstro" } else if entry.ends_with(".mdx") { ".mdx" } else if entry.ends_with(".md") { ".md" } else { ".blood" }
+    let p = pattern.trim().clone()
+    while p.starts_with("/") { p = sub(p, 1, p.len()) }
+    while p.ends_with("/") { p = sub(p, 0, p.len() - 1) }
+    if p.is_empty() { return "pages/index$ext" }
+    "pages/$p$ext"
+}
+
+/// `</script` inside inline script text would end the element early.
+fn script_safe(js: str) -> str {
+    js.replace("</script", "<\\/script").replace("</SCRIPT", "<\\/SCRIPT")
+}
+
+/// Head markup for the scripts a hook injected: (before the island loader and router, rest). As in Astro, `page`
+/// module scripts come before the inline `head-inline` ones.
+pub fn script_markup(scripts: Vec<(str, str)>) -> (str, str) {
+    let before = std.bytes.Bytes.new()
+    let modules = std.bytes.Bytes.new()
+    let inline = std.bytes.Bytes.new()
+    for sc in scripts {
+        if sc.0 == "before-hydration" { before.push_str("<script>${script_safe(sc.1.clone())}</script>") }
+        else if sc.0 == "page" { modules.push_str("<script type=\"module\">${script_safe(sc.1.clone())}</script>") }
+        else { inline.push_str("<script>${script_safe(sc.1.clone())}</script>") }
+    }
+    modules.push_str(inline.to_str() ?? "")
+    (before.to_str() ?? "", modules.to_str() ?? "")
+}
+
+/// Source of the runner's `main`: calls the hook functions that the modules declare. `mods` holds (namespace, source).
+pub fn runner_main(mods: Vec<(str, str)>) -> str {
+    let b = std.bytes.Bytes.new()
+    b.push_str("namespace site\n\n")
+    b.push_str("fn run_hook(name: str, mut api: bloodstro.islands.IntegrationApi) needs { std.sys.Fs, std.sys.Stdio, std.sys.Process, std.sys.Env, std.sys.Clock, std.sys.Random } fails { std.sys.IoError, std.Malformed, std.NotFound } {\n")
+    for h in hooks() {
+        let calls = std.bytes.Bytes.new()
+        for m in mods {
+            if has_fn(m.1.clone(), h.1.clone()) { calls.push_str("        ${m.0}.${h.1}(mut api)${if hook_fails(m.1.clone(), h.1.clone()) { "?" } else { "" }}\n") }
+        }
+        if calls.len() > 0 {
+            b.push_str("    if name == \"${h.0}\" {\n")
+            b.push_str(calls.to_str() ?? "")
+            b.push_str("    }\n")
+        }
+    }
+    b.push_str("}\n\n")
+    b.push_str("pub fn main() -> u8 {\n")
+    b.push_str("    provide { std.sys.Host, std.os.Libc } {\n")
+    b.push_str("        let args = std.os.args()\n")
+    b.push_str("        if args.is_empty() { return 2 }\n")
+    b.push_str("        let api = bloodstro.islands.IntegrationApi.new(args[0])\n")
+    b.push_str("        api.with_args(args)\n")
+    b.push_str("        try { run_hook(args[0], mut api)? } catch { _ => api.fail(\"the $${args[0]} hook failed (I/O or data error)\") }\n")
+    b.push_str("        try { std.sys.Stdio.write_out(std.bytes.of_str(api.output()))? } catch { _ => { return 1 } }\n")
+    b.push_str("        0\n")
+    b.push_str("    }\n")
+    b.push_str("}\n")
+    b.to_str() ?? ""
+}
+
+/// True when the hook function's signature has a `fails` row (the runner then propagates with `?`).
+fn hook_fails(text: str, name: str) -> bool {
+    let at = index_from(text, "fn $name(", 0)
+    if at >= text.len() { return false }
+    sub(text, at, sig_end(text, at)).contains("fails")
+}
+
+/// True when some module declares a function for `hook`.
+fn declares_hook(mods: Vec<(str, str)>, hook: str) -> bool {
+    for h in hooks() {
+        if h.0 == hook {
+            for m in mods { if has_fn(m.1.clone(), h.1.clone()) { return true } }
+        }
+    }
+    false
+}
+
+/// (namespace, source) of every module listed in the config, and the problems found (a listed namespace without a
+/// module, a namespace outside `site`).
+pub fn find_modules(root: str, listed: Vec<str>) -> (Vec<(str, str)>, Vec<str>) needs { std.sys.Fs } {
+    let mods: Vec<(str, str)> = []
+    let problems: Vec<str> = []
+    if listed.is_empty() { return (mods, problems) }
+    let dir = std.path.join(root, "integrations")
+    let files: Vec<str> = try { list_files(dir)? } catch { _ => [] }
+    let found: Vec<(str, str)> = []
+    for f in files {
+        if !f.ends_with(".blood") { continue }
+        let t = try { std.sys.Fs.read_text(std.path.join(dir.clone(), f.clone()))? } catch { _ => "" }
+        if declared_namespace(t.clone()) is .Some(ns) { found.push((ns, t)) }
+    }
+    for ns in listed {
+        if !ns.starts_with("site.") { problems.push("integration `$ns`: the namespace must start with `site.`"); continue }
+        let hit = false
+        for x in found { if x.0 == ns { mods.push((x.0.clone(), x.1.clone())); hit = true } }
+        if !hit { problems.push("integration `$ns` is listed in the config but no file in integrations/ declares `namespace $ns`") }
+    }
+    (mods, problems)
+}
+
+/// Runner workspace in `<cacheDir>/integ`, built when the sources changed. Returns the binary, or the error text.
+fn ensure_runner(root: str, fw: str, mods: Vec<(str, str)>) -> Runner needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let dir = cache_path(root, "integ")
+    let ws = std.bytes.Bytes.new()
+    ws.push_str("Workspace {\n    members: [\"_fw/islands\", \"site\"]\n    grants: [\n")
+    ws.push_str("        Grant { via: [\"http\", \"schedule\"], caps: [.Clock] }\n")
+    ws.push_str("        Grant { via: [\"http\", \"tls\"], caps: [.Fs] }\n")
+    ws.push_str("        Grant { via: [\"http\", \"tls.io\"], caps: [.Fs, .Net] }\n    ]\n}\n")
+    let pk = "Package {\n    name: \"site\"\n    version: \"0.1.0\"\n    entry: \"site.main\"\n    ffi: Ffi {}\n    deps: [\n        Dep { name: \"bloodstro.islands\", source: .Path { path: \"../_fw/islands\" }, caps: $CAPS }\n        Dep { name: \"http\", source: .Blood, caps: $CAPS }\n    ]\n}\n"
+    write_if_changed(std.path.join(dir.clone(), "workspace.blood"), ws.to_str() ?? "")?
+    write_if_changed(std.path.join(dir.clone(), "site/package.blood"), pk)?
+    // the API package: only integration.blood is needed, the rest of islands is copied as is
+    let isl_src = std.path.join(fw, "islands")
+    write_bytes_if_changed(std.path.join(dir.clone(), "_fw/islands/package.blood"), std.sys.Fs.read(std.path.join(isl_src.clone(), "package.blood"))?)?
+    let keep: Vec<str> = []
+    for f in list_files(std.path.join(isl_src.clone(), "src"))? {
+        if f.ends_with("_tests.blood") || !f.ends_with(".blood") { continue }
+        keep.push(f.clone())
+        write_bytes_if_changed(std.path.join(dir.clone(), "_fw/islands/src/$f"), std.sys.Fs.read(std.path.join(std.path.join(isl_src.clone(), "src"), f))?)?
+    }
+    let have: Vec<str> = try { list_files(std.path.join(dir.clone(), "_fw/islands/src"))? } catch { _ => [] }
+    for f in have { if !keep.contains(f) { std.sys.Fs.remove(std.path.join(dir.clone(), "_fw/islands/src/$f"))? } }
+    let digest = std.bytes.Bytes.new()
+    digest.push_str(runner_main(mods.clone()))
+    let want: Vec<str> = []
+    for i in 0..mods.len() {
+        let name = "m$i.blood"
+        want.push(name.clone())
+        write_if_changed(std.path.join(dir.clone(), "site/$name"), mods[i].1.clone())?
+        digest.push_str(mods[i].1.clone())
+    }
+    write_if_changed(std.path.join(dir.clone(), "site/integ_main.blood"), runner_main(mods.clone()))?
+    for f in try { list_files(std.path.join(dir.clone(), "site"))? } catch { _ => [] } {
+        if f.starts_with("m") && f.ends_with(".blood") && !want.contains(f) { std.sys.Fs.remove(std.path.join(dir.clone(), "site/$f"))? }
+    }
+    let bin = std.path.join(dir.clone(), "bin/run")
+    let stamp = std.path.join(dir.clone(), "bin/digest")
+    digest.push_bytes(std.sys.Fs.read(std.path.join(std.path.join(isl_src, "src"), "integration.blood"))?.view_of())
+    let dg = hash_hex(digest.view_of())
+    if std.sys.Fs.exists(bin.clone())? && (try { std.sys.Fs.read_text(stamp.clone())? } catch { _ => "" }) == dg { return Runner { bin, error: "" } }
+    if !ensure_runner_lock(dir.clone())? { return Runner { bin: "", error: "blood pkg lock failed for the integrations runner" } }
+    std.sys.Fs.make_dir_all(std.path.join(dir.clone(), "bin"))?
+    let args: Vec<str> = ["build", "site.main", "-o", bin.clone(), "--dev"]
+    let o = run_blood_retry_in(root, dir.clone(), args)?
+    if !exit_ok(o) { return Runner { bin: "", error: "integrations do not compile:\n${o.stdout}" } }
+    write_if_changed(stamp, dg)?
+    Runner { bin, error: "" }
+}
+
+fn ensure_runner_lock(dir: str) -> bool needs { std.sys.Process, std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    let lock = std.path.join(dir.clone(), "package.lock")
+    let key = std.bytes.Bytes.new()
+    for f in [std.path.join(dir.clone(), "workspace.blood"), std.path.join(dir.clone(), "site/package.blood"), std.path.join(dir.clone(), "_fw/islands/package.blood")] {
+        key.push_bytes(std.sys.Fs.read(f)?.view_of())
+    }
+    let h = std.bytes.Bytes.new()
+    h.push_hex(std.hash.xxh64(key.view_of(), 0), 16, std.enc.Case.Lower)
+    let cache_dir = std.path.join(store_dir(), "lock-cache")
+    let cached = std.path.join(cache_dir.clone(), "integ-${h.to_str() ?? "x"}.lock")
+    if std.sys.Fs.exists(lock.clone())? && std.sys.Fs.exists(cached.clone())? && std.sys.Fs.read(lock.clone())? == std.sys.Fs.read(cached.clone())? { return true }
+    if std.sys.Fs.exists(cached.clone())? {
+        std.sys.Fs.write(lock, std.sys.Fs.read(cached)?)?
+        return true
+    }
+    let o = run_cmd("blood", ["pkg", "lock", "--offline"], dir.clone(), false)?
+    if !exit_ok(o) { o = run_cmd("blood", ["pkg", "lock"], dir.clone(), false)? }
+    if !exit_ok(o) { return false }
+    std.sys.Fs.make_dir_all(cache_dir)?
+    std.sys.Fs.write(cached, std.sys.Fs.read(lock)?)?
+    true
+}
+
+/// `blood args` in `dir` with this project's database for integrations (`kind` "integ").
+fn run_blood_retry_in(root: str, dir: str, args: Vec<str>) -> std.sys.Output needs { std.sys.Process, std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+    let full = blood_args_in(root, "integ", args.clone())?
+    let o = run_cmd("blood", full, dir.clone(), false)?
+    let tries: u32 = 0
+    while !exit_ok(o) && tries < 8 && o.stdout.contains("superseded by a newer owner") {
+        tries += 1
+        run_cmd("sleep", ["2"], dir.clone(), false)?
+        o = run_cmd("blood", blood_args_in(root, "integ", args.clone())?, dir.clone(), false)?
+    }
+    o
+}
+
+/// Runs `hook` of every listed integration. `routes` and `out_dir` fill the API's read-only fields. Never fails:
+/// problems come back in `errors`.
+pub fn run_integration_hook(root: str, fw: str, hook: str, routes: Vec<str>, out_dir: str, dev: bool) -> HookResult needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } {
+    let r = empty_result()
+    let cfg = load_cfg(root)
+    if cfg.integrations.is_empty() { return r }
+    let found = find_modules(root, cfg.integrations.clone())
+    for p in found.1 { r.errors.push(p.clone()) }
+    if !r.errors.is_empty() { return r }
+    if !declares_hook(found.0.clone(), hook) { return r }
+    let built = try { ensure_runner(root, fw, found.0.clone())? } catch { std.sys.IoError { path, .. } => Runner { bin: "", error: "could not prepare the integrations runner: I/O failure at $path" } }
+    if !built.error.is_empty() { r.errors.push(built.error.clone()); return r }
+    let bin = built.bin.clone()
+    let args: Vec<str> = [hook.clone(), "--root", root.clone(), "--site", cfg.site.clone(), "--base", cfg.base.clone(), "--output", if cfg.server { "server" } else { "static" }, "--mode", if dev { "development" } else { "production" }]
+    if !out_dir.is_empty() { args.push("--out-dir"); args.push(out_dir.clone()) }
+    for k in 0..routes.len() { args.push("--route"); args.push(routes[k].clone()) }
+    let o = try { run_cmd(bin, args, root, false)? } catch { _ => { r.errors.push("could not run the integrations runner"); return r } }
+    let parsed = parse_hook_output(o.stdout.clone())
+    if !exit_ok(o) { parsed.errors.push("the `$hook` hook crashed:\n${o.stdout.trim()}") }
+    parsed
+}
+
+fn print_logs(r: HookResult) needs { std.sys.Stdio } {
+    for l in r.logs { std.sys.Stdio.eprintln("  [integration] $l") }
+}
+
+/// The injected state directory.
+pub fn injected_dir(root: str) -> str needs { std.sys.Fs } {
+    cache_path(root, "injected")
+}
+
+/// Scripts for every page head, before the island loader and the client router.
+pub fn injected_before(root: str) -> str needs { std.sys.Fs } {
+    try { std.sys.Fs.read_text(std.path.join(injected_dir(root), "before.html"))? } catch { _ => "" }
+}
+
+/// Scripts for every page head, after them.
+pub fn injected_head(root: str) -> str needs { std.sys.Fs } {
+    try { std.sys.Fs.read_text(std.path.join(injected_dir(root), "head.html"))? } catch { _ => "" }
+}
+
+/// Files that integrations asked `bloodstro dev` to watch (absolute paths).
+pub fn injected_watch(root: str) -> Vec<str> needs { std.sys.Fs } {
+    let t = try { std.sys.Fs.read_text(std.path.join(injected_dir(root), "watch.txt"))? } catch { _ => "" }
+    let out: Vec<str> = []
+    for l in t.split("\n") { if !l.trim().is_empty() { out.push(std.path.join(root, l.trim().clone())) } }
+    out
+}
+
+/// Writes what `config:setup` injected, and removes what an earlier run injected and this one did not.
+fn write_injected(root: str, r: HookResult) -> Vec<str> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let errors: Vec<str> = []
+    let dir = injected_dir(root)
+    let want: Vec<str> = []
+    let own: Vec<str> = list_files(phys(root, "src"))?
+    for rt in r.routes {
+        let entry_path = std.path.join(root, rt.entry.clone())
+        if !std.sys.Fs.exists(entry_path.clone())? {
+            errors.push("injectRoute(${rt.pattern}): entrypoint ${rt.entry} does not exist")
+            continue
+        }
+        let rel = route_file(rt.pattern.clone(), rt.entry.clone())
+        if own.contains(rel.clone()) {
+            // Astro: a route of the project has priority over an injected one
+            std.sys.Stdio.eprintln("  [integration] route ${rt.pattern} is already a page of the project (src/$rel); the injected route is ignored")
+            continue
+        }
+        if want.contains(rel.clone()) {
+            errors.push("injectRoute(${rt.pattern}): two integrations inject the same route")
+            continue
+        }
+        want.push(rel.clone())
+        let text = try { std.sys.Fs.read_text(entry_path)? } catch { std.Malformed { .. } => "", _ => ? }
+        let text2 = if rt.prerender == "true" || rt.prerender == "false" { with_prerender(text, rt.entry.clone(), rt.prerender == "true") } else { text }
+        write_if_changed(std.path.join(dir.clone(), "src/$rel"), text2)?
+    }
+    for mw in r.middleware {
+        let entry_path = std.path.join(root, mw.0.clone())
+        if !std.sys.Fs.exists(entry_path.clone())? { errors.push("addMiddleware: entrypoint ${mw.0} does not exist"); continue }
+        if own.contains("middleware.blood") {
+            std.sys.Stdio.eprintln("  [integration] the project has src/middleware.blood; the middleware ${mw.0} is ignored (chaining needs `sequence`, see GAPS.md)")
+            continue
+        }
+        if want.contains("middleware.blood") { errors.push("addMiddleware: only one integration middleware is supported (see GAPS.md)"); continue }
+        want.push("middleware.blood")
+        write_if_changed(std.path.join(dir.clone(), "src/middleware.blood"), try { std.sys.Fs.read_text(entry_path)? } catch { std.Malformed { .. } => "", _ => ? })?
+    }
+    let have: Vec<str> = try { list_files(std.path.join(dir.clone(), "src"))? } catch { _ => [] }
+    for f in have { if !want.contains(f) { std.sys.Fs.remove(std.path.join(dir.clone(), "src/$f"))? } }
+    let m = script_markup(r.scripts.clone())
+    write_or_remove(std.path.join(dir.clone(), "before.html"), m.0)?
+    write_or_remove(std.path.join(dir.clone(), "head.html"), m.1)?
+    let w = std.bytes.Bytes.new()
+    for x in r.watch { w.push_str(x.clone()); w.push_byte('\n') }
+    write_or_remove(std.path.join(dir, "watch.txt"), w.to_str() ?? "")?
+    errors
+}
+
+fn write_or_remove(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if text.is_empty() {
+        if std.sys.Fs.exists(path.clone())? { std.sys.Fs.remove(path)? }
+    } else { write_if_changed(path, text)? }
+}
+
+/// `pub const prerender` set by `inject_route_with`: adds or replaces the declaration in an endpoint, `export prerender`
+/// in a page's frontmatter is left to the page, so only endpoints are rewritten.
+fn with_prerender(text: str, entry: str, on: bool) -> str {
+    if !entry.ends_with(".blood") { return text.clone() }
+    let out = std.bytes.Bytes.new()
+    let first = true
+    for l in text.split("\n") {
+        let t = l.trim()
+        if t.starts_with("pub const prerender") || t.starts_with("const prerender") { continue }
+        if !first { out.push_byte('\n') }
+        first = false
+        out.push_str(l.clone())
+    }
+    let body = out.to_str() ?? ""
+    // after the namespace line
+    let nl = index_from(body, "\n", 0)
+    "${sub(body, 0, nl)}\npub const prerender: bool = ${if on { "true" } else { "false" }}${sub(body, nl, body.len())}"
+}
+
+fn stage_errors(root: str, r: HookResult, hook: str) -> Vec<str> needs { std.sys.Stdio } {
+    print_logs(r.clone())
+    let errs: Vec<str> = []
+    for e in r.errors { errs.push("integration ($hook): $e") }
+    errs
+}
+
+/// `config:setup` and `config:done` (before the sources are generated). Writes the injected files. Returns errors.
+pub fn integrations_setup(root: str, fw: str, dev: bool) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let cfg = load_cfg(root)
+    if cfg.integrations.is_empty() {
+        let d = injected_dir(root)
+        if std.sys.Fs.exists(d.clone())? { std.sys.Fs.remove_tree(d)? }
+        return []
+    }
+    let r = run_integration_hook(root, fw, "config:setup", [], "", dev)
+    let errs = stage_errors(root, r.clone(), "config:setup")
+    if !errs.is_empty() { return errs }
+    for e in write_injected(root, r)? { errs.push("integration (config:setup): $e") }
+    if !errs.is_empty() { return errs }
+    let d = run_integration_hook(root, fw, "config:done", [], "", dev)
+    stage_errors(root, d, "config:done")
+}
+
+/// `routes:resolved`, once the route table is known (`patterns` are the route patterns).
+pub fn integrations_routes_resolved(root: str, fw: str, patterns: Vec<str>, dev: bool) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } {
+    stage_errors(root, run_integration_hook(root, fw, "routes:resolved", patterns, "", dev), "routes:resolved")
+}
+
+/// `build:start`, before the site is compiled.
+pub fn integrations_build_start(root: str, fw: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } {
+    stage_errors(root, run_integration_hook(root, fw, "build:start", [], "", false), "build:start")
+}
+
+/// `build:done`, after `out_dir` is complete.
+pub fn integrations_build_done(root: str, fw: str, out_dir: str, patterns: Vec<str>) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } {
+    stage_errors(root, run_integration_hook(root, fw, "build:done", patterns, out_dir, false), "build:done")
+}
+
+/// `server:setup` / `server:start` / `server:done` of `bloodstro dev`.
+pub fn integrations_server_hook(root: str, fw: str, hook: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } {
+    stage_errors(root, run_integration_hook(root, fw, hook, [], "", true), hook)
+}
+
+test "parse_hook_output reads every action" {
+    let r = parse_hook_output("route\t/robots.txt\tintegrations/r.blood\t\nroute\t/a\tx.bstro\tfalse\nscript\thead-inline\tvar a=1;\\nb()\nmiddleware\tm.blood\tpost\nwatch\td.json\nlog\thi\\tthere\nerror\tbroke\nplain text\n")
+    assert r.routes.len() == 2 && r.routes[0].pattern == "/robots.txt" && r.routes[0].prerender == "" && r.routes[1].prerender == "false"
+    assert r.scripts.len() == 1 && r.scripts[0].0 == "head-inline" && r.scripts[0].1 == "var a=1;\nb()"
+    assert r.middleware.len() == 1 && r.middleware[0].1 == "post"
+    assert r.watch.len() == 1 && r.watch[0] == "d.json"
+    assert r.logs.len() == 2 && r.logs[0] == "hi\tthere" && r.logs[1] == "plain text"
+    assert r.errors.len() == 1 && r.errors[0] == "broke"
+}
+
+test "route_file names the file for a pattern" {
+    assert route_file("/robots.txt", "integrations/r.blood") == "pages/robots.txt.blood"
+    assert route_file("/blog/[slug]", "integrations/p.bstro") == "pages/blog/[slug].bstro"
+    assert route_file("/", "x.bstro") == "pages/index.bstro"
+    assert route_file("/docs/", "x.md") == "pages/docs.md"
+}
+
+test "script markup per stage and script end tags" {
+    let m = script_markup([("before-hydration", "a()"), ("head-inline", "b()"), ("page", "c(\"</script>\")")])
+    assert m.0 == "<script>a()</script>"
+    assert m.1 == "<script type=\"module\">c(\"<\\/script>\")</script><script>b()</script>"
+}
+
+test "runner main calls only the declared hooks" {
+    let src = runner_main([("site.integrations.a", "namespace site.integrations.a\npub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {}\n"), ("site.integrations.b", "namespace site.integrations.b\npub fn build_done(mut api: bloodstro.islands.IntegrationApi) {}\n")])
+    assert src.contains("if name == \"config:setup\" {\n        site.integrations.a.config_setup(mut api)\n")
+    assert src.contains("if name == \"build:done\" {\n        site.integrations.b.build_done(mut api)")
+    assert !src.contains("server:setup")
+    let f = runner_main([("site.integrations.c", "namespace site.integrations.c\npub fn build_done(mut api: bloodstro.islands.IntegrationApi) needs { std.sys.Fs } fails { std.sys.IoError } {\n}\n")])
+    assert f.contains("site.integrations.c.build_done(mut api)?\n")
+    assert src.contains("pub fn main() -> u8")
+}
+
+test "with_prerender replaces the constant in an endpoint" {
+    let t = with_prerender("namespace site.x\npub const prerender: bool = true\npub fn get() {}\n", "x.blood", false)
+    assert t == "namespace site.x\npub const prerender: bool = false\npub fn get() {}\n"
+    assert with_prerender("<p>x</p>", "x.bstro", false) == "<p>x</p>"
+}
+
+/// Route patterns of the pages (for the `routes` of `routes:resolved` and `build:done`).
+pub fn route_patterns(pages: Vec<PageFile>) -> Vec<str> {
+    let out: Vec<str> = []
+    for p in pages { if !out.contains(p.pattern.clone()) { out.push(p.pattern.clone()) } }
+    out
+}
+
+/// Patterns of the pages that are not endpoints (Astro's `build:done` `pages`).
+pub fn page_patterns(pages: Vec<PageFile>) -> Vec<str> {
+    let out: Vec<str> = []
+    for p in pages { if p.kind != PK_ENDPOINT && !out.contains(p.pattern.clone()) { out.push(p.pattern.clone()) } }
+    out
+}
+
+/// Integration problems as compile errors, so `show_errors` prints them like any other build error.
+pub fn integration_compile_errors(msgs: Vec<str>) -> Vec<CompileError> {
+    let out: Vec<CompileError> = []
+    for m in msgs { out.push(CompileError { file: "integrations", line: 0, col: 0, message: m.clone() }) }
+    out
+}
+
+test "route_patterns lists each pattern once" {
+    let a = PageFile { file: "src/pages/a.bstro", pattern: "/a", kind: 0 }
+    let b = PageFile { file: "src/pages/a.md", pattern: "/a", kind: 1 }
+    let c = PageFile { file: "src/pages/index.bstro", pattern: "/", kind: 0 }
+    let p = route_patterns([a, b, c])
+    assert p.len() == 2 && p[0] == "/a" && p[1] == "/"
+}

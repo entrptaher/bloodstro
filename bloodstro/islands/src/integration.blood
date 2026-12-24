@@ -1,0 +1,203 @@
+namespace bloodstro.islands
+
+// Integration API (Astro integrations, https://docs.astro.build/en/reference/integrations-reference/).
+// An integration is a Blood module under `<project>/integrations/`, listed in the config as
+// `integrations: ["site.integrations.name"]`. `bloodstro build` compiles those modules into a small runner and
+// calls the hooks that the module declares, each with a `mut IntegrationApi`:
+//
+//   pub fn config_setup(mut api: bloodstro.islands.IntegrationApi)    // Astro `astro:config:setup`
+//   pub fn config_done(mut api: bloodstro.islands.IntegrationApi)     // `astro:config:done`
+//   pub fn routes_resolved(mut api: bloodstro.islands.IntegrationApi) // `astro:routes:resolved` (api.routes is filled)
+//   pub fn server_setup(mut api: bloodstro.islands.IntegrationApi)    // `astro:server:setup` (dev)
+//   pub fn server_start(mut api: bloodstro.islands.IntegrationApi)    // `astro:server:start` (dev)
+//   pub fn server_done(mut api: bloodstro.islands.IntegrationApi)     // `astro:server:done` (dev)
+//   pub fn build_start(mut api: bloodstro.islands.IntegrationApi)     // `astro:build:start`
+//   pub fn build_done(mut api: bloodstro.islands.IntegrationApi)      // `astro:build:done` (api.out_dir, api.routes)
+//
+// The runner prints what a hook did as tab separated lines (`bloodstro integration protocol`):
+//   route<TAB>pattern<TAB>entrypoint<TAB>prerender      inject_route
+//   script<TAB>stage<TAB>content                        inject_script
+//   middleware<TAB>entrypoint<TAB>order                 add_middleware
+//   watch<TAB>path                                      add_watch_file
+//   log<TAB>message                                     log
+//   error<TAB>message                                   fail (the build stops)
+// Fields escape `\`, tab and newline as `\\`, `\t`, `\n`.
+
+/// Where `inject_script` puts the script (Astro `stage`).
+pub enum ScriptStage {
+    /// An inline `<script>` in every page's `<head>`.
+    HeadInline
+    /// An inline `<script>` in every page's `<head>`, before the island loader and the client router.
+    BeforeHydration
+    /// An inline `<script type="module">` in every page's `<head>`.
+    Page
+}
+
+/// What a hook can read (the fields before `lines`) and the actions it has recorded.
+pub struct IntegrationApi {
+    /// The hook being run, e.g. `config:setup`.
+    pub hook: str
+    pub root: str
+    /// `site` from the config (may be empty).
+    pub site: str
+    pub base: str
+    /// `static` or `server`.
+    pub output: str
+    /// The build output directory (absolute) for `build:done`; empty before.
+    pub out_dir: str
+    /// `development` or `production`.
+    pub mode: str
+    /// Route patterns, filled for `routes:resolved` and `build:done`.
+    pub routes: Vec<str>
+    /// The protocol lines this run has produced.
+    pub lines: Vec<str>
+}
+
+pub fn IntegrationApi.new(hook: str) -> IntegrationApi {
+    IntegrationApi { hook: hook.clone(), root: "", site: "", base: "", output: "static", out_dir: "", mode: "production", routes: [], lines: [] }
+}
+
+/// Escapes a protocol field.
+pub fn integration_escape(s: str) -> str {
+    let b = std.bytes.Bytes.with_capacity(s.len() + 8)
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        if c == '\\' { b.push_str("\\\\") }
+        else if c == '\t' { b.push_str("\\t") }
+        else if c == '\n' { b.push_str("\\n") }
+        else if c == '\r' { b.push_str("\\r") }
+        else { b.push_byte(c) }
+    }
+    b.to_str() ?? ""
+}
+
+/// Reverses `integration_escape`.
+pub fn integration_unescape(s: str) -> str {
+    let b = std.bytes.Bytes.with_capacity(s.len())
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == '\\' && i + 1 < s.len() {
+            let d = s.byte(i + 1)
+            if d == 't' { b.push_byte('\t') } else if d == 'n' { b.push_byte('\n') } else if d == 'r' { b.push_byte('\r') } else { b.push_byte(d) }
+            i += 2
+        } else {
+            b.push_byte(c)
+            i += 1
+        }
+    }
+    b.to_str() ?? ""
+}
+
+fn integration_line(mut api: IntegrationApi, parts: Vec<str>) {
+    let b = std.bytes.Bytes.new()
+    for i in 0..parts.len() {
+        if i > 0 { b.push_byte('\t') }
+        b.push_str(integration_escape(parts[i].clone()))
+    }
+    api.lines.push(b.to_str() ?? "")
+}
+
+/// Astro `injectRoute({ pattern, entrypoint })`: serves `entrypoint` (a `.bstro` page or a `.blood` endpoint, path
+/// relative to the project root) at `pattern` (`/robots.txt`, `/blog/[slug]`), prerendered when the output is static.
+pub fn IntegrationApi.inject_route(mut api: IntegrationApi, pattern: str, entrypoint: str) {
+    integration_line(mut api, ["route", pattern.clone(), entrypoint.clone(), ""])
+}
+
+/// `inject_route` with an explicit `prerender` setting.
+pub fn IntegrationApi.inject_route_with(mut api: IntegrationApi, pattern: str, entrypoint: str, prerender: bool) {
+    integration_line(mut api, ["route", pattern.clone(), entrypoint.clone(), if prerender { "true" } else { "false" }])
+}
+
+/// Astro `injectScript(stage, content)`.
+pub fn IntegrationApi.inject_script(mut api: IntegrationApi, stage: ScriptStage, content: str) {
+    let name: str = match stage {
+        .HeadInline => "head-inline",
+        .BeforeHydration => "before-hydration",
+        .Page => "page",
+    }
+    integration_line(mut api, ["script", name, content.clone()])
+}
+
+/// Astro `addMiddleware({ entrypoint, order })`: `entrypoint` is a `.blood` file with `before` and/or `after`
+/// (`order` is `pre` or `post`).
+pub fn IntegrationApi.add_middleware(mut api: IntegrationApi, entrypoint: str, order: str) {
+    integration_line(mut api, ["middleware", entrypoint.clone(), order.clone()])
+}
+
+/// Astro `addWatchFile`: a path (relative to the project root) whose change restarts `bloodstro dev`.
+pub fn IntegrationApi.add_watch_file(mut api: IntegrationApi, path: str) {
+    integration_line(mut api, ["watch", path.clone()])
+}
+
+/// Prints `message` with the integration's output.
+pub fn IntegrationApi.log(mut api: IntegrationApi, message: str) {
+    integration_line(mut api, ["log", message.clone()])
+}
+
+/// Stops the build with `message`.
+pub fn IntegrationApi.fail(mut api: IntegrationApi, message: str) {
+    integration_line(mut api, ["error", message.clone()])
+}
+
+/// All lines, newline terminated.
+pub fn IntegrationApi.output(api: IntegrationApi) -> str {
+    let b = std.bytes.Bytes.new()
+    for l in api.lines {
+        b.push_str(l)
+        b.push_byte('\n')
+    }
+    b.to_str() ?? ""
+}
+
+/// Fills the readable fields from the runner's arguments: `--root R --site S --base B --output O --out-dir D --mode M
+/// --route PATTERN` (repeatable).
+pub fn IntegrationApi.with_args(mut api: IntegrationApi, args: Vec<str>) {
+    let i: u64 = 0
+    while i + 1 < args.len() {
+        let a = args[i].clone()
+        let v = args[i + 1].clone()
+        if a == "--root" { api.root = v }
+        else if a == "--site" { api.site = v }
+        else if a == "--base" { api.base = v }
+        else if a == "--output" { api.output = v }
+        else if a == "--out-dir" { api.out_dir = v }
+        else if a == "--mode" { api.mode = v }
+        else if a == "--route" { api.routes.push(v) }
+        else { i += 1; continue }
+        i += 2
+    }
+}
+
+test "inject_route and inject_script lines" {
+    let api = IntegrationApi.new("config:setup")
+    api.inject_route("/robots.txt", "integrations/robots_route.blood")
+    api.inject_route_with("/a/[id]", "integrations/a.bstro", false)
+    api.inject_script(.HeadInline, "console.log(1)\nx")
+    api.add_middleware("integrations/mw.blood", "pre")
+    api.add_watch_file("data/x.json")
+    api.log("hello\tworld")
+    api.fail("bad")
+    assert api.lines.len() == 7
+    assert api.lines[0] == "route\t/robots.txt\tintegrations/robots_route.blood\t"
+    assert api.lines[1] == "route\t/a/[id]\tintegrations/a.bstro\tfalse"
+    assert api.lines[2] == "script\thead-inline\tconsole.log(1)\\nx"
+    assert api.lines[3] == "middleware\tintegrations/mw.blood\tpre"
+    assert api.lines[4] == "watch\tdata/x.json"
+    assert api.lines[5] == "log\thello\\tworld"
+    assert api.lines[6] == "error\tbad"
+}
+
+test "escape round trip" {
+    let s = "a\\b\tc\nd\re"
+    assert integration_unescape(integration_escape(s)) == s
+    assert !integration_escape(s).contains("\n")
+    assert !integration_escape(s).contains("\t")
+}
+
+test "with_args reads the context" {
+    let api = IntegrationApi.new("build:done")
+    api.with_args(["--root", "/p", "--site", "https://x.test", "--output", "server", "--route", "/", "--route", "/a", "--mode", "development"])
+    assert api.root == "/p" && api.site == "https://x.test" && api.output == "server" && api.mode == "development"
+    assert api.routes.len() == 2 && api.routes[1] == "/a"
+}
