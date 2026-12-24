@@ -616,7 +616,7 @@ def main():
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--commit", default="", help="commit the --bs/--astro trees were exported from (and, when measuring, the measured commit)")
     ap.add_argument("--date", default="", help="commit date of --commit")
-    ap.add_argument("--cli", default="", help="md5 prefix of the bloodstro CLI the measured demo was built with (pinned copy in the workspace)")
+    ap.add_argument("--cli", default="", help="commit the bloodstro CLI of the measured build was built from (cached in ~/.cache/bs-compare/cli/<commit>)")
     ap.add_argument("--out", action="append", help="output dirs (default: <bs>/src/data/compare and <astro>/src/data/compare)")
     a = ap.parse_args()
     outs = [Path(o) for o in a.out] if a.out else [DEV / "bloodstro-demo/src/data/compare", DEV / "astro-compare/src/data/compare"]

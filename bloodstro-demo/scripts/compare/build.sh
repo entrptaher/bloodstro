@@ -13,7 +13,6 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 DEMO=$(cd "$HERE/../.." && pwd)
 DEV=$(cd "$DEMO/.." && pwd)
 WS=${1:-$HOME/.cache/bs-compare}
-BS=${BLOODSTRO:-$DEV/bloodstro/cli/out/bloodstro}
 export PATH="$HOME/.blood/bin:$PATH"
 command -v esbuild >/dev/null || export ESBUILD=${ESBUILD:-$(ls "$HOME"/.npm/_npx/*/node_modules/esbuild/bin/esbuild 2>/dev/null | head -1)}
 unset PUBLIC_EDITION
@@ -35,15 +34,18 @@ rsync -a "$DEV/bloodstro/extras/assets/dist/" "$WS/fw/extras/assets/dist/"
 rm -rf "$WS/export.tmp"
 export BLOODSTRO_HOME="$WS/fw"
 ln -sfn "$DEV/astro-compare/node_modules" "$WS/astro/node_modules"
-# pin the CLI used for the measurement: demo_compare rebuilds with this exact binary, whatever BLOODSTRO its runner sets
-CLI_MD5=$(md5sum "$BS" | cut -c1-12)
-mkdir -p "$WS/cli"
-[ -x "$WS/cli/bloodstro-$CLI_MD5" ] || cp "$BS" "$WS/cli/bloodstro-$CLI_MD5"
-BS="$WS/cli/bloodstro-$CLI_MD5"
+# the CLI is built from the same exported framework (HEAD), once per commit, cached in $WS/cli/<commit>/bloodstro:
+# the weights never depend on uncommitted CLI edits, and demo_compare rebuilds with the same binary
+CLI_DIR="$WS/cli/$COMMIT"
+if [ ! -x "$CLI_DIR/bloodstro" ]; then
+  BS_WS="$WS/cli-ws" bash "$WS/fw/cli/scripts/build.sh" >"$WS/cli-build.log" 2>&1 || { tail -30 "$WS/cli-build.log"; exit 1; }
+  mkdir -p "$CLI_DIR" && cp "$WS/fw/cli/out/bloodstro" "$CLI_DIR/bloodstro.new" && mv -f "$CLI_DIR/bloodstro.new" "$CLI_DIR/bloodstro"
+fi
+BS="$CLI_DIR/bloodstro"
 OUTS=(--out "$DEMO/src/data/compare" --out "$DEV/astro-compare/src/data/compare" --out "$WS/demo/src/data/compare" --out "$WS/astro/src/data/compare")
 python3 "$HERE/snapshot.py" --bs "$WS/demo" --astro "$WS/astro" --no-weights --commit "$COMMIT" --date "$DATE" "${OUTS[@]}"
 (cd "$WS/demo" && "$BS" build >"$WS/demo-build.log" 2>&1) || { tail -30 "$WS/demo-build.log"; exit 1; }
 (cd "$WS/astro" && node_modules/.bin/astro build >"$WS/astro-build.log" 2>&1) || { tail -30 "$WS/astro-build.log"; exit 1; }
 python3 "$HERE/snapshot.py" --bs "$WS/demo" --astro "$WS/astro" --bs-dist "$WS/demo/dist" --astro-dist "$WS/astro/dist-static" \
-  --commit "$COMMIT" --date "$DATE" --cli "$CLI_MD5" "${OUTS[@]}"
+  --commit "$COMMIT" --date "$DATE" --cli "$COMMIT" "${OUTS[@]}"
 echo "measured HEAD $COMMIT ($DATE), framework from HEAD"

@@ -75,9 +75,8 @@ class Twins(lib.Site):
             m = {}
         self.source, self.source_date = m.get("source_commit") or "", m.get("source_date") or ""
         self.wcommit, self.wdate = m.get("weights_commit") or "", m.get("weights_date") or ""
-        # the CLI the weights were measured with (scripts/compare/build.sh keeps a copy); else whatever this run was given
-        pinned = os.path.join(WS, "cli", "bloodstro-" + (m.get("weights_cli") or "none"))
-        self.cli = pinned if os.access(pinned, os.X_OK) else lib.BIN
+        # the CLI of the measurement: built from the framework of its commit (cached per commit by scripts/compare/build.sh and here)
+        self.cli_commit = m.get("weights_cli") or ""
         for c, what in ((self.source, "source"), (self.wcommit, "weights")):
             if not c or subprocess.run(["git", "-C", DEV, "cat-file", "-e", c + "^{commit}"], capture_output=True).returncode:
                 self.build_log = "committed manifest names no %s commit (%r)" % (what, c)
@@ -106,6 +105,22 @@ class Twins(lib.Site):
         subprocess.run(["rsync", "-a", "-c", "--delete", exp + "/bloodstro/", self.fw + "/"], check=True)
         subprocess.run(["rsync", "-a", DEV + "/bloodstro/extras/assets/dist/", self.fw + "/extras/assets/dist/"], check=True)
         shutil.rmtree(exp, ignore_errors=True)
+        if not self.cli_commit:
+            self.build_log = "committed manifest names no CLI commit (weights_cli)"
+            return False
+        self.cli = os.path.join(WS, "cli", self.cli_commit, "bloodstro")
+        if not os.access(self.cli, os.X_OK):
+            if self.cli_commit != self.wcommit:
+                self.build_log = "CLI commit %s differs from the weights commit %s and is not cached" % (self.cli_commit, self.wcommit)
+                return False
+            r = subprocess.run(["bash", os.path.join(self.fw, "cli/scripts/build.sh")], env=dict(env(), BS_WS=os.path.join(WS, "cli-ws")),
+                               capture_output=True, text=True, timeout=1500)
+            if r.returncode != 0:
+                self.build_log = "CLI build: " + r.stdout + r.stderr
+                return False
+            os.makedirs(os.path.dirname(self.cli), exist_ok=True)
+            shutil.copy2(os.path.join(self.fw, "cli/out/bloodstro"), self.cli + ".new")
+            os.replace(self.cli + ".new", self.cli)
         nm = os.path.join(self.astro, "node_modules")
         if not os.path.exists(nm):
             os.symlink(TWIN + "/node_modules", nm)
@@ -250,7 +265,7 @@ def suites():
                 args = ["--bs", site.src_demo, "--astro", site.src_twin, "--commit", site.source, "--date", site.source_date, "--no-weights"]
             else:
                 args = ["--bs", D(), "--astro", T(), "--commit", site.wcommit, "--date", site.wdate, "--bs-dist", site.bs_dist, "--astro-dist", site.astro_dist,
-                        "--cli", os.path.basename(site.cli)[len("bloodstro-"):] if os.path.basename(site.cli).startswith("bloodstro-") else ""]
+                        "--cli", site.cli_commit]
             r = subprocess.run(["python3", D() + "/scripts/compare/snapshot.py", "--out", out] + args, capture_output=True, text=True, timeout=600)
             fresh[label] = out
             fresh["log"] = r.stdout + r.stderr
