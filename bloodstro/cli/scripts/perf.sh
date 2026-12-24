@@ -5,6 +5,9 @@
 # devedit: what a user feels in `bloodstro dev` (SCOREBOARD #14, same method as cli/scripts/devedit.sh): start dev on
 # the project, change the <h1> text of about.bstro ${EDITS:-4} times and time each edit until the new text is served;
 # over budget when the slowest edit > ${EDIT_BUDGET:-0.5} s. Sets up a fresh site like cold (dev starts cold too).
+# devstart: SCOREBOARD #15 like bench/run.py: ${RUNS:-3} cold starts of `bloodstro dev` (project cache, store and blood
+# cache removed before each, downloaded pkgs kept, the seed as configured) timed from spawn to the first 200 on /,
+# then one restart with unchanged sources; over budget when the median cold start > ${START_BUDGET:-3} s.
 # Exits 1 when the build is over budget (PARITY_PLAN round 3): cold user+sys CPU > ${CPU_BUDGET:-5} s or peak RSS
 # > ${RSS_BUDGET_MB:-450} MB; edit/warm wall > ${EDIT_BUDGET:-0.5} s; disk (store + blood cache without package
 # sources + the project's .bloodstro) > ${DISK_BUDGET_MB:-600} MB. BUDGET=0 only reports.
@@ -17,7 +20,7 @@ mode=${1:-cold}
 W=${2:-$HOME/.cache/bs-build/perf}
 SITE=${SITE:-}   # default: bloodstro-demo as committed at HEAD (other agents' work in progress is not measured)
 mkdir -p "$W"
-if [ "$mode" = cold ] || [ "$mode" = devedit ]; then
+if [ "$mode" = cold ] || [ "$mode" = devedit ] || [ "$mode" = devstart ]; then
   rm -rf "$W/site" "$W/cache" "$W/xdg"
   mkdir -p "$W/xdg/blood" "$W/site"
   if [ -n "$SITE" ]; then
@@ -31,6 +34,48 @@ export BLOODSTRO_STORE="$W/cache/store" XDG_CACHE_HOME="$W/xdg"
 # the demo has `<script lang="ts">`, which needs esbuild; same lookup as bloodstro-demo/scripts/build.sh (npx copy)
 command -v esbuild >/dev/null || export ESBUILD=${ESBUILD:-$(ls "$HOME"/.npm/_npx/*/node_modules/esbuild/bin/esbuild 2>/dev/null | head -1)}
 cd "$W/site"
+# spawn `bloodstro dev` on port $P (pid in DP); UP = seconds until / answers 200
+dev_up() {
+  local t0 i
+  t0=$(date +%s.%N)
+  nice -n 10 "$BS" dev --port "$P" > "$W/dev.log" 2>&1 &
+  DP=$!
+  for i in $(seq 1 6000); do [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$P/")" = 200 ] && break; sleep 0.02; done
+  [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$P/")" = 200 ] || { tail -20 "$W/dev.log" >&2; echo "dev did not start" >&2; return 2; }
+  UP=$(awk "BEGIN{printf \"%.2f\", $(date +%s.%N)-$t0}")
+}
+dev_down() {
+  set +e; kill "$DP" 2>/dev/null; sleep 1; pkill -P "$DP" 2>/dev/null; kill $(cat "$W"/site/.bloodstro/*.pid 2>/dev/null) 2>/dev/null
+  for i in $(seq 1 100); do curl -s -o /dev/null "http://127.0.0.1:$P/" || break; sleep 0.1; done
+  curl -s -o /dev/null "http://127.0.0.1:$P/" && { echo "port $P still answers after stopping dev" >&2; exit 2; }; set -e
+}
+if [ "$mode" = devstart ]; then
+  P=${DEV_PORT:-4419}; DP=0
+  trap 'dev_down' EXIT
+  echo "load before: $(cut -d' ' -f1-3 /proc/loadavg)"
+  times=""
+  for n in $(seq 1 "${RUNS:-3}"); do
+    rm -rf "$W/site/.bloodstro" "$W/site/dist" "$W/cache"
+    find "$W/xdg/blood" -mindepth 1 -maxdepth 1 ! -name pkgs -exec rm -rf {} +
+    dev_up || exit 2
+    d=$UP
+    echo "cold start $n: $d s ($(grep -o 'started in [0-9]* ms' "$W/dev.log"))"
+    grep -E '^\s*\[' "$W/dev.log" | head -12 || true
+    times="$times $d"
+    dev_down
+  done
+  dev_up || exit 2
+  r=$UP
+  echo "restart, sources unchanged: $r s ($(grep -o 'started in [0-9]* ms' "$W/dev.log"); $(grep -c 'blood build skipped' "$W/dev.log") blood build skipped)"
+  dev_down
+  echo "load after: $(cut -d' ' -f1-3 /proc/loadavg)"
+  med=$(echo $times | tr ' ' '\n' | sort -n | awk '{a[NR]=$1} END {print (NR%2) ? a[(NR+1)/2] : (a[NR/2]+a[NR/2+1])/2}')
+  over=""
+  awk "BEGIN{exit !($med > ${START_BUDGET:-3})}" && over=" OVER: median ${med}s > ${START_BUDGET:-3}s;"
+  echo "budget (devstart): cold start -> first 200 median ${med}s (runs:$times), restart ${r}s$over"
+  [ -z "$over" ] || [ "${BUDGET:-1}" = 0 ] || exit 1
+  exit 0
+fi
 if [ "$mode" = devedit ]; then
   P=${DEV_PORT:-4419}
   echo "load before: $(cut -d' ' -f1-3 /proc/loadavg)"

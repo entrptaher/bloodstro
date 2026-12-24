@@ -279,8 +279,9 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool) -
     let t3b = std.sys.Clock.now()
     // .br/.gz copies: the bloodstro server serves them (it does not compress static files per request), so server
     // output always gets them; a static build matches Astro (none; static hosts and nginx compress themselves) unless
-    // `--precompress` / BLOODSTRO_PRECOMPRESS=1 asks for them (nginx gzip_static, hosts that serve .br files)
-    let pc = res.cfg.server || want_pc
+    // `--precompress` / BLOODSTRO_PRECOMPRESS=1 / config `precompress: true` asks for them (nginx gzip_static, hosts
+    // that serve .br files)
+    let pc = res.cfg.server || want_pc || res.cfg.precompress
     let cs = if pc { precompress(out_dir)? } else { CompressStats { files: 0, raw_bytes: 0, gz_bytes: 0, br_bytes: 0, br_files: 0 } }
     let t_comp = ms_since(t3b)
     if res.cfg.server {

@@ -7,6 +7,8 @@ pub struct Cfg {
     pub has_config: bool = false
     pub inline_limit: u64 = 0
     pub compress_html: bool = true
+    /// `precompress: true`: .br/.gz copies in static output too (rt-precompress.py; `--precompress` does the same).
+    pub precompress: bool = false
     pub view_transitions: bool = false
     /// "" (off) or a strategy name.
     pub prefetch: str = ""
@@ -389,6 +391,7 @@ pub fn parse_cfg(text: str) -> Cfg {
     if cfg_string(cfg_value(f.clone(), k.clone(), "base")) is .Some(b) { c.base = if b == "/" { "" } else { b } }
     if cfg_u64(cfg_value(f.clone(), k.clone(), "inline_limit")) is .Some(n) { c.inline_limit = n }
     if cfg_value(f.clone(), k.clone(), "compress_html") == "false" { c.compress_html = false }
+    if cfg_value(f.clone(), k.clone(), "precompress") == "true" { c.precompress = true }
     if cfg_value(f.clone(), k.clone(), "view_transitions") == "true" { c.view_transitions = true }
     if cfg_string(cfg_value(f.clone(), k.clone(), "prefetch")) is .Some(p) { c.prefetch = p }
     if cfg_value(f.clone(), k.clone(), "security_headers") == "true" { c.security_headers = true }
@@ -634,6 +637,12 @@ test "bad directory names are reported, not used" {
     let c = parse_cfg("Config { src_dir: \"../x\", out_dir: \"/abs\", build_assets: \"a/b\", server_entry: \"d/e\", inline_stylesheets: \"sometimes\" }")
     assert c.src_dir == "src" && c.out_dir == "dist" && c.build_assets == "_bs" && c.server_entry == "server"
     assert c.problems.len() == 5
+}
+
+test "config: precompress flag" {
+    assert !parse_cfg("Config {\n    site: \"s\"\n}").precompress
+    assert parse_cfg("Config {\n    precompress: true\n}").precompress
+    assert !parse_cfg("Config {\n    precompress: false\n}").precompress
 }
 
 test "integrations list and in-place edits" {

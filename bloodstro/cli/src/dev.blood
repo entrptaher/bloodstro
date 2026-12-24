@@ -311,6 +311,17 @@ fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, all
     let built_sig: u64 = 0
     let db_sig: u64 = 0
     let built_bin: str = ""
+    // the last dev session's build (dev-last.sig: generated-source hash and toolchain), so a restart with unchanged
+    // sources skips blood build too
+    let last_bin = cache_path(root, "bin/dev-last")
+    let last_sig_file = cache_path(root, "dev-last.sig")
+    let tool = toolchain_id()
+    let ls = try { std.sys.Fs.read_text(last_sig_file.clone())? } catch { _ => "" }
+    let lsp = ls.split("\n")
+    if lsp.len() >= 2 && lsp[1].trim() == tool && (std.sys.Fs.exists(last_bin.clone()) ?? false) {
+        let n = std.num.parse_u64(lsp[0].trim()) ?? 0
+        if n != 0 { built_sig = n; built_bin = last_bin.clone() }
+    }
     // sources of the generation the browser shows; .None after a failed build (the browser shows the error page)
     let served: Option<Vec<SrcFile>> = .None
     let logpos: u64 = 0
@@ -352,7 +363,13 @@ fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, all
                 let gsig = gen_signature(root)
                 let reuse = gsig == built_sig && !built_bin.is_empty() && (std.sys.Fs.exists(built_bin.clone()) ?? false)
                 let built0 = if reuse { BinaryBuild { bin: .Some(built_bin.clone()), errors: "" } } else { build_binary_report(root, false)? }
-                if !reuse && built0.bin is .Some(b) { built_sig = gsig; built_bin = b.clone() }
+                if !reuse && built0.bin is .Some(b) {
+                    // a copy: `bloodstro build` writes bin/site too
+                    std.sys.Fs.copy_file(b, last_bin.clone())?
+                    write_if_changed(last_sig_file.clone(), "$gsig\n$tool\n")?
+                    built_sig = gsig
+                    built_bin = last_bin.clone()
+                }
                 if reuse { std.sys.Stdio.eprintln("generated sources unchanged: blood build skipped") }
                 let isl_err = finish_islands(root)?
                 let built = if isl_err.is_empty() { built0 } else { BinaryBuild { bin: .None, errors: "${built0.errors}$isl_err" } }

@@ -388,6 +388,15 @@ eq "static build has no precompressed copies (Astro)" "$(find $SD/dist -name '*.
 (cd $SD && PATH=$T/e2e-nobrotli:$PATH "$BIN" build --precompress >$T/e2e-static-build5.log 2>&1)
 has "extras brotli fallback: .br written" "$(ls $SD/dist/about 2>&1)" 'index.html.br'
 eq "extras brotli fallback: decodes" "$(/usr/bin/brotli -dc $SD/dist/index.html.br 2>&1 | cmp - $SD/dist/index.html && echo same)" same
+# config `precompress: true` does what --precompress does (rt Config field from cli/scripts/patches/rt-precompress.py)
+if grep -q "pub precompress: bool" "$HERE/../../rt/src/config.blood"; then
+  rm -rf $SD/dist
+  sed -i 's/build_format: .Directory/build_format: .Directory\n        precompress: true/' $SD/bloodstro.config.blood
+  (cd $SD && "$BIN" build >$T/e2e-static-build9.log 2>&1)
+  has "config precompress: true writes .br/.gz" "$(ls $SD/dist 2>&1)" 'index.html.gz'
+else
+  echo "skip config precompress (rt Config has no precompress field yet: rt-precompress.py)"
+fi
 rm -rf $SD $T/e2e-nobrotli
 # starter template uses the Bloodstro design system
 rm -rf $T/e2e-starter; "$BIN" new $T/e2e-starter >/dev/null 2>&1
