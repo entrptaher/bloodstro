@@ -1,0 +1,10 @@
+---
+interface Props { labels: string[]; group?: number }
+const { labels, group = 1 } = Astro.props;
+---
+<div class="bs-tabs" data-bs-tabs>
+  <div class="bs-tabs__list" role="tablist">
+    {labels.map((label, k) => <button type="button" role="tab" id={`tab-${group}-${k}`} aria-controls={`tab-panel-${group}-${k}`} aria-selected={k === 0 ? 'true' : 'false'} tabindex={k === 0 ? '0' : '-1'}>{label}</button>)}
+  </div>
+  {labels.map((_, k) => <div class="bs-tabs__panel" role="tabpanel" id={`tab-panel-${group}-${k}`} aria-labelledby={`tab-${group}-${k}`} hidden={k !== 0}><slot name={`tab-${k}`} /></div>)}
+</div>

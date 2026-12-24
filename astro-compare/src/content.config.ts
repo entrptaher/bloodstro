@@ -12,6 +12,16 @@ const blog = defineCollection({
   }),
 });
 
+const docs = defineCollection({
+  loader: glob({ pattern: '**/*.{md,mdx}', base: './src/content/docs' }),
+  schema: z.object({
+    title: z.string(),
+    description: z.string(),
+    section: z.string().default(''),
+    order: z.number().default(0),
+  }),
+});
+
 // data collections for /data: JSON glob, YAML file() with reference(), TOML file()
 const authors = defineCollection({
   loader: glob({ pattern: '*.json', base: './src/data/authors' }),
@@ -26,4 +36,4 @@ const palette = defineCollection({
   schema: z.object({ name: z.string(), hex: z.string(), use: z.string() }),
 });
 
-export const collections = { blog, authors, tags, palette };
+export const collections = { blog, docs, authors, tags, palette };

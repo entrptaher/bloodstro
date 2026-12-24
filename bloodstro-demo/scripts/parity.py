@@ -51,8 +51,8 @@ page("HTML audits", "/", "Lighthouse's HTML-only audits on every page (no browse
 page("Lighthouse", "/", "100 in all four categories, mobile and desktop, every page", "demo_lighthouse", [], visual_only=True)
 page("React and Tailwind", "", "client:only=\"react\" counter via esbuild; Tailwind CSS 4 via the tailwindcss binary", "demo_frameworks", [],
      note="separate build (bloodstro-demo/frameworks: needs node_modules and the tailwindcss binary); twin: astro-compare/frameworks-twin")
-page("Docs theme", "/docs", "Starlight-like: sidebar, TOC, asides, tabs, search", "demo_docs", [], twin=False,
-     note="no Astro twin; checked against Starlight's documented behavior")
+page("Docs theme", "/docs", "Starlight-like: sidebar, TOC, asides, tabs, search", "demo_docs", ["docs", "docs-guide"],
+     note="twin: astro-compare docs collection (MDX, <Aside>/<Tabs> components), same 6 pages and /docs/search.json; checked against Starlight's documented behavior; code blocks use the default Shiki theme in the twin, css-variables in the demo")
 page("Cookies and CSP", "/cookies", "cookies, hashed Content-Security-Policy", "demo_cookies", ["cookies"], server_only=True)
 page("Server island", "/island", "server:defer with a fallback", "demo_island", ["island"], server_only=True)
 page("Session", "/session", "server-side session", "demo_session", ["session"], server_only=True)

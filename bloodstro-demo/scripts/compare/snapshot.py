@@ -60,6 +60,7 @@ PAGE_ALIAS = {"now": "cache/now", "time.json": "api/time.json"}
 EXTRA_FILES = {
     "/directives": dict(bs=["src/directives/hover.js"], astro=[]),
     "/sitemap-index.xml": dict(bs=["src/pages/sitemap-0.xml.blood"], astro=[]),
+    "/docs": dict(bs=["src/pages/docs/search.json.blood"], astro=["src/pages/docs/search.json.ts"]),
     "/cache": dict(bs=["ondemand/pages/cache/now.bstro", "ondemand/pages/api/time.json.blood"], astro=["src/ondemand/now.astro", "src/ondemand/time.json.ts"]),
 }
 # routes made of a directory of pages
@@ -715,7 +716,7 @@ def main():
             g = stem_of(f)
             project_pair(g, "component", with_siblings(bs, f, "bs"), [f"src/components/{g}.astro"])
     project_pair("posts library", "lib", ["src/lib/posts.blood"], ["src/lib/posts.ts"])
-    project_pair("docs library", "lib", ["src/lib/docs.blood"], [])
+    project_pair("docs library", "lib", ["src/lib/docs.blood"], ["src/lib/docs.ts"])
     project_pair("global styles", "style", ["src/styles/global.css"], ["src/styles/global.css"])
 
     # weights

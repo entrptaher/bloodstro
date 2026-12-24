@@ -1,0 +1,20 @@
+---
+import { render } from 'astro:content';
+import Docs from '../../layouts/Docs.astro';
+import Aside from '../../components/Aside.astro';
+import Tabs from '../../components/Tabs.astro';
+import { allDocs, sidebar, neighbors } from '../../lib/docs';
+export async function getStaticPaths() {
+  return (await allDocs()).map((d) => ({ params: { slug: d.id === 'index' ? undefined : d.id } }));
+}
+const docs = await allDocs();
+const want = Astro.params.slug ?? 'index';
+const doc = docs.find((d) => d.id === want);
+if (!doc) return Astro.rewrite('/404');
+const { Content, headings } = await render(doc);
+const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
+const { prev, next } = neighbors(docs, want);
+---
+<Docs title={doc.data.title} description={doc.data.description} current={Astro.url.pathname} sidebar={sidebar(docs)} toc={toc} prev={prev} next={next}>
+  <div class="prose"><Content components={{ Aside, Tabs }} /></div>
+</Docs>

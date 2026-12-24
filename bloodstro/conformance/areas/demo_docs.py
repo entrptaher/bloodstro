@@ -2,7 +2,9 @@
 prev/next links, asides (`:::note|tip|caution|danger`, Starlight's aside markup: aside[aria-label] > title + content), tabs
 (`::::tabs` / `:::tab[Label]`, Starlight's <Tabs> roles), and search over an index written at build time (/docs/search.json).
 Starlight itself is not installed in the twin (it would change the shared node_modules other agents' checks use), so the
-expectations are Starlight's documented behavior; the search and tabs run in Chromium."""
+expectations are Starlight's documented behavior; the search and tabs run in Chromium. The Astro twin (astro-compare) builds the
+same six pages and /docs/search.json from a `docs` content collection (MDX with <Aside> and <Tabs> components); the last two checks
+compare its output with ours."""
 import json, os, re, subprocess
 from lib import *
 import _demo
@@ -68,6 +70,34 @@ def suites():
             chain.append(nxt.group(1) if nxt else None)
         return chain == PAGES[1:] + [None], "next links %r" % chain
     su.t("next links walk the sidebar order", DOC, "docs -> introduction -> ... -> configuration -> none", pager)
+
+    tw = _demo.AstroTwin()
+
+    def twin_index(site):
+        if not tw.build():
+            return False, "twin build failed: " + tw.log[-300:]
+        a = open(os.path.join(tw.dist, "docs", "search.json")).read()
+        return json.loads(a) == json.loads(site.get("/docs/search.json").text), "twin %d bytes, ours %d bytes" % (len(a), len(site.get("/docs/search.json").text))
+    su.t("the Astro twin's /docs/search.json has the same records as ours", "same content collection, same URLs", "equal JSON", twin_index)
+
+    def shell(h):
+        m = re.search(r'<div class="docs">.*?</footer>', h, re.S)
+        if not m:
+            return None
+        # code blocks differ by design: the demo's docs loader uses the css-variables Shiki theme, the twin the site-wide github-dark
+        t = re.sub(r"<pre\b.*?</pre>", "<pre/>", m.group(0), flags=re.S)
+        return canon(re.sub(r' data-(astro|bs)-cid-[a-z0-9]+(="")?', "", t))
+
+    def twin_pages(site):
+        if not tw.build():
+            return False, "twin build failed: " + tw.log[-300:]
+        bad = []
+        for p in PAGES:
+            a, b = shell(site.get(p).text), shell(tw.page(p) or "")
+            if a is None or a != b:
+                bad.append((p, (a or "")[:200], (b or "")[:200]))
+        return not bad, "differing pages: %r" % bad[:2]
+    su.t("the Astro twin renders the same six pages (sidebar, content, asides, tabs, pager, On this page) as ours, code blocks aside", "same markup", "6 equal pages", twin_pages)
 
     def browser(site):
         r = subprocess.run([PY, os.path.join(HERE, "_demo_docs_browser.py"), site.url], capture_output=True, text=True, timeout=120)

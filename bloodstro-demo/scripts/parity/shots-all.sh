@@ -16,7 +16,7 @@ import _demo, time; _demo.StaticServer('$W/astro-conf/dist-static', $((B+1))); t
 sleep 4
 /home/ubuntu/dev/_work/bin/bsrun $PY $T http://127.0.0.1:$((B+0)) http://127.0.0.1:$((B+1)) home=/ transitions=/transitions transitions-detail=/transitions/mixing-components-and-data \
   routes=/routes routes-rest=/routes/x/y paginate=/paginate/2 i18n-en=/hello i18n-fr=/fr/hello scripts=/scripts \
-  data=/data hooks=/hooks fonts=/fonts slots=/slots styles=/styles styles-plain=/styles/plain gallery=/gallery gallery-notes=/gallery/notes
+  data=/data hooks=/hooks fonts=/fonts slots=/slots styles=/styles styles-plain=/styles/plain gallery=/gallery gallery-notes=/gallery/notes docs=/docs docs-guide=/docs/guides/routing
 # the directives twin is its own Astro project (astro-compare/directives-twin): its dist on $((B+4))
 (cd $W && exec setsid python3 -c "
 import sys; sys.path.insert(0,'/home/ubuntu/dev/bloodstro/conformance'); sys.path.insert(0,'/home/ubuntu/dev/bloodstro/conformance/areas')
