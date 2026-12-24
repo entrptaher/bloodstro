@@ -129,7 +129,7 @@ has "paginate page 3" "$(body /list/page/3)" '<h1>Page 3 of 3</h1><ul><li>g</li>
 eq "paginate out of range 404" "$(status $B/list/page/4)" 404
 # markdown, MDX, content collections
 has "md page" "$(body /readme)" '<h1 id="readme">Readme</h1>'
-has "md code highlight" "$(body /readme)" 'tok-keyword'
+has "md code highlight" "$(body /readme)" 'class="astro-code github-dark"'
 has "mdx component+expr" "$(body /post)" '<span class="badge">new</span>'
 has "mdx frontmatter binding" "$(body /post)" 'MDX with a Callout.'
 has "mdx slot markdown" "$(body /post)" '<div class="callout-body"><p>This is <strong>markdown</strong> inside.</p></div>'
@@ -179,7 +179,7 @@ lacks "no router unless enabled" "$H" 'bs-router'
 has "ssr html minified" "$(curl -s $B/ssrws)" '<p>ssr spaces</p>'
 # built-in components and security headers (config security_headers, hsts_max_age)
 X=$(curl -s $B/ext)
-has "<Code> block markup" "$X" '<pre class="bs-code bs-ln" data-language="rust"'
+has "<Code> block markup" "$X" '<pre class="bs-ln astro-code github-dark"'
 has "<Code> line mark" "$X" '<span class="line highlighted">'
 has "<Code> title" "$X" '<figcaption>main.rs</figcaption>'
 has "<Code> inline" "$X" '<code class="bs-code-inline"'
