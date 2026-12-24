@@ -21,6 +21,7 @@ PAGES = [
     ("Styles", "/styles", "attribute-scoped styles, define:vars, a .html page", "demo_styles", ["styles", "styles-plain"]),
     ("Slots", "/slots", "function slots with arguments, slots.render", "demo_slots", ["slots"]),
     ("Gallery", "/gallery", "<Picture>, Markdown images", "demo_gallery", ["gallery", "gallery-notes"]),
+    ("Env footer", "/", "typed PUBLIC_EDITION field in every footer", "demo_env", ["home"]),
     ("Cookies and CSP", "/cookies", "on demand: cookies, hashed Content-Security-Policy", "demo_cookies", ["cookies"]),
     ("Server island", "/island", "on demand: server:defer with a fallback", "demo_island", ["island"]),
     ("Session", "/session", "on demand: server-side session", "demo_session", ["session"]),

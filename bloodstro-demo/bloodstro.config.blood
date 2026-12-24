@@ -17,6 +17,8 @@ pub fn config() -> bloodstro.rt.Config {
         session: bloodstro.rt.SessionConfig { enabled: true, driver: "file" }
         // route cache for /cache/now and /api/time.json (server output; ignored when prerendering)
         cache: bloodstro.rt.CacheConfig { enabled: true, rules: [bloodstro.rt.CacheRule { pattern: "/cache/now", max_age: 5, swr: 30 }, bloodstro.rt.CacheRule { pattern: "/api/time.json", max_age: 5, swr: 30 }] }
+        // typed env (astro:env): the footer reads PUBLIC_EDITION, validated at build
+        env_schema: [bloodstro.rt.env.Field { name: "PUBLIC_EDITION", context: "client", default: .Some("first edition"), max_length: .Some(40) }]
         redirects: [bloodstro.rt.Redirect { from: "/posts/[slug]", to: "/blog/[slug]" }]
     }
 }

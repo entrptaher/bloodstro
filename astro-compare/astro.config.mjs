@@ -1,5 +1,5 @@
 // @ts-check
-import { defineConfig } from 'astro/config';
+import { defineConfig, envField } from 'astro/config';
 import mdx from '@astrojs/mdx';
 import node from '@astrojs/node';
 import { memoryCache } from 'astro/config';
@@ -34,5 +34,7 @@ export default defineConfig({
     scriptDirective: { resources: ["'self'", "'wasm-unsafe-eval'"] }, styleDirective: { resources: ["'self'"] } } } : {},
   // fallback only in the server build: a static build would write a /fr/* redirect copy of every English page
   i18n: { defaultLocale: 'en', locales: ['en', 'fr'], routing: { prefixDefaultLocale: false }, ...(ssr ? { fallback: { fr: 'en' } } : {}) },
+  // typed env: the footer reads PUBLIC_EDITION, validated at build
+  env: { schema: { PUBLIC_EDITION: envField.string({ context: 'client', access: 'public', default: 'first edition', max: 40 }) } },
   redirects: { '/posts/[slug]': '/blog/[slug]' },
 });

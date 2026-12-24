@@ -7,6 +7,9 @@ import lib
 DEV = "/home/ubuntu/dev"
 WS = os.path.expanduser("~/.cache/bs-demo")
 PORTS = [4440, 4441, 4442, 4443]
+# typed public env read by both footers (demo_env): the demo checks build both sites with this value
+EDITION = "winter 2026 edition"
+lib.ENV["PUBLIC_EDITION"] = EDITION
 
 
 _orig_cleanup = lib._cleanup
