@@ -32,3 +32,16 @@ Proof for every row below: `bash cli/fixtures/e2e.sh` (exit non-zero on any fail
 | [x] server shards: N processes on one port (SO_REUSEPORT), `--shards N`, default CPUs (max 8), 1 under --dev | works | e2e "server runs several processes"; wrk numbers in reply |
 
 Known missing / partial: route priority beyond static>dynamic>rest not separately tested for mixed [slug] vs [...rest] collisions; `base` path option not covered by e2e; no `bloodstro dev` automated test (timings measured by hand); CSP/prefetch/i18n etc. live in extras (not core).
+
+## Update (resume)
+| feature | state | proof |
+|---|---|---|
+| [x] extras wired: html minifier (`compress_html`, default on, static output), brotli fallback via extras encoder when no `brotli` binary, `view_transitions`, `prefetch: "hover"` (fingerprinted `/_bs/bs-router.<hash>.js`, `/_bs/bs-prefetch.<hash>.js`, only when enabled), `security_headers` + `hsts_max_age`, `<Code>`, `<Image>`, `<Picture>` in .bstro | works | e2e "minify:*", "router/prefetch", "<Code>", "<Image>", "security headers on *", "extras brotli fallback" |
+| [x] root `blood test` covers extras (package.lock relocked) | 198 pass | `cd bloodstro && blood test` |
+| [x] second project builds/checks in one store (check uses a per-project store) | works | e2e "second project *" |
+| [x] output files world-readable (`chmod -R u+rwX,go+rX`) | works | e2e "dist files not mode 0600" |
+| [x] shards are restarted when they die (workers supervised; a trap in the primary shard still ends the server) | partial | e2e "dead shard replaced" |
+| [x] `:global()` after descendant combinator, `define:vars` on script, Accept-Encoding `*` | works | css unit test, e2e "define:vars script value", util unit test |
+| [x] ABI 2 island exports (weight request) | works | e2e island checks |
+
+Known / not done: HTML minify applies to prerendered files only (SSR responses are not minified); `<Image>` only works in prerendered pages (variants are written at render time and the running server does not reload its asset store); a trap in an on-demand page kills that shard (Blood cannot catch traps), shards restart, the primary does not; redirect status 308 / trailing-slash redirect pages / POST to redirected path (conformance FAILURES.md) not done; store seeding from a prebuilt store was tried and gave no measured gain (removed).

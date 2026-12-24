@@ -37,3 +37,5 @@
 - [core] Blood has no mutable global, so typed content entries cannot be cached across requests; the build-time store keeps rendered HTML as string literals and decodes frontmatter JSON into T per call.
 - editor: VS Code client (src/client.js) packaged but not exercised in a real VS Code; no formatter; check diagnostics only on open/save
 - [docs] A blood store accepts only the first `--store-branch` that uses it, so `bloodstro` projects at different paths cannot share the default store (`error: this store belongs to another branch`); docs/check.py reuses one project path and a private store.
+- [core] Blood cannot catch traps, so a panic in an on-demand page ends its shard process; worker shards are restarted by their supervisor shell, the primary shard is not.
+- [core] `blood check` only admits the store branch that owns it, so `bloodstro check` uses `<project>/.bloodstro/check-store`.
