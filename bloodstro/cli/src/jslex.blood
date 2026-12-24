@@ -1,0 +1,717 @@
+namespace bloodstro.cli
+
+// A small JavaScript tokenizer, a whitespace/comment minifier built on it, and the ES module rewriter the script
+// bundler uses (`jsbundle.blood`). It reads tokens, not syntax trees: enough to find top-level `import` / `export`
+// statements and to drop comments and whitespace without changing what the code does.
+
+pub const T_WS: u8 = 0
+pub const T_NL: u8 = 1
+pub const T_COMMENT: u8 = 2
+pub const T_STR: u8 = 3
+pub const T_TPL: u8 = 4
+pub const T_REGEX: u8 = 5
+pub const T_NUM: u8 = 6
+pub const T_IDENT: u8 = 7
+pub const T_PUNCT: u8 = 8
+
+pub struct Tok {
+    pub kind: u8
+    pub start: u64
+    pub end: u64
+    /// Whitespace or a comment with a line break came right before this token.
+    pub nl: bool = false
+}
+
+pub struct Lexed {
+    pub toks: Vec<Tok>
+    /// Empty when the source tokenized cleanly (an unterminated string, template, comment or regular expression).
+    pub error: str
+    pub error_at: u64
+}
+
+fn is_id_start(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '$' || c == '#' || c >= 128 || c == '\\'
+}
+
+fn is_id_part(c: u8) -> bool {
+    is_id_start(c) || (c >= '0' && c <= '9')
+}
+
+/// Keywords after which `/` starts a regular expression.
+fn regex_after_word(w: str) -> bool {
+    match w {
+        "return" | "typeof" | "instanceof" | "in" | "of" | "new" | "delete" | "void" | "throw" | "case" | "do" | "else" | "yield" | "await" => true,
+        _ => false,
+    }
+}
+
+/// Index after a template literal that starts with the backtick at `i`, or `src.len() + 1` when unterminated.
+fn scan_template(src: str, i: u64) -> u64 {
+    let j = i + 1
+    while j < src.len() {
+        let c = src.byte(j)
+        if c == '\\' {
+            j += 2
+            continue
+        }
+        if c == '`' { return j + 1 }
+        if c == '$' && j + 1 < src.len() && src.byte(j + 1) == '{' {
+            let e = scan_braces(src, j + 1)
+            if e > src.len() { return e }
+            j = e
+            continue
+        }
+        j += 1
+    }
+    src.len() + 1
+}
+
+/// Index after the `}` that closes the `{` at `i` (strings, templates and comments are skipped), or `src.len() + 1`.
+fn scan_braces(src: str, i: u64) -> u64 {
+    let depth: u64 = 0
+    let j = i
+    while j < src.len() {
+        let c = src.byte(j)
+        if c == '"' || c == '\'' {
+            let q = c
+            j += 1
+            while j < src.len() && src.byte(j) != q {
+                if src.byte(j) == '\\' { j += 1 }
+                j += 1
+            }
+            j += 1
+            continue
+        }
+        if c == '`' {
+            let e = scan_template(src, j)
+            if e > src.len() { return e }
+            j = e
+            continue
+        }
+        if c == '/' && j + 1 < src.len() && src.byte(j + 1) == '/' {
+            while j < src.len() && src.byte(j) != '\n' { j += 1 }
+            continue
+        }
+        if c == '/' && j + 1 < src.len() && src.byte(j + 1) == '*' {
+            let e = index_from(src, "*/", j + 2)
+            j = e + 2
+            continue
+        }
+        if c == '{' {
+            depth += 1
+        } else if c == '}' {
+            depth -= 1
+            if depth == 0 { return j + 1 }
+        }
+        j += 1
+    }
+    src.len() + 1
+}
+
+fn punct_len(src: str, i: u64) -> u64 {
+    let c = src.byte(i)
+    let rest = src.len() - i
+    if rest >= 4 && starts_at(src, i, ">>>=") { return 4 }
+    if rest >= 3 {
+        if starts_at(src, i, "...") || starts_at(src, i, "===") || starts_at(src, i, "!==") || starts_at(src, i, "**=") || starts_at(src, i, "<<=") || starts_at(src, i, ">>=") || starts_at(src, i, ">>>") || starts_at(src, i, "&&=") || starts_at(src, i, "||=") || starts_at(src, i, "??=") { return 3 }
+    }
+    if rest >= 2 {
+        if starts_at(src, i, "=>") || starts_at(src, i, "==") || starts_at(src, i, "!=") || starts_at(src, i, "<=") || starts_at(src, i, ">=") || starts_at(src, i, "&&") || starts_at(src, i, "||") || starts_at(src, i, "??") || starts_at(src, i, "++") || starts_at(src, i, "--") || starts_at(src, i, "+=") || starts_at(src, i, "-=") || starts_at(src, i, "*=") || starts_at(src, i, "/=") || starts_at(src, i, "%=") || starts_at(src, i, "&=") || starts_at(src, i, "|=") || starts_at(src, i, "^=") || starts_at(src, i, "<<") || starts_at(src, i, ">>") || starts_at(src, i, "**") { return 2 }
+        if starts_at(src, i, "?.") && !(rest >= 3 && is_digit(src.byte(i + 2))) { return 2 }
+    }
+    if c == 0 { return 1 }
+    1
+}
+
+pub fn js_lex(src: str) -> Lexed {
+    let toks: Vec<Tok> = []
+    let i: u64 = 0
+    let nl = false
+    // previous significant token: kind and text, to decide whether `/` starts a regular expression
+    let pk: u8 = 255
+    let pt = ""
+    let err = ""
+    let err_at: u64 = 0
+    while i < src.len() {
+        let c = src.byte(i)
+        let start = i
+        if is_space(c) {
+            let has_nl = false
+            while i < src.len() && is_space(src.byte(i)) {
+                if src.byte(i) == '\n' { has_nl = true }
+                i += 1
+            }
+            if has_nl { nl = true }
+            continue
+        }
+        if c == '/' && i + 1 < src.len() && src.byte(i + 1) == '/' {
+            while i < src.len() && src.byte(i) != '\n' { i += 1 }
+            continue
+        }
+        if c == '/' && i + 1 < src.len() && src.byte(i + 1) == '*' {
+            let e = index_from(src, "*/", i + 2)
+            if e >= src.len() {
+                err = "unterminated /* comment"
+                err_at = i
+                i = src.len()
+                continue
+            }
+            if sub(src, i, e).contains("\n") { nl = true }
+            i = e + 2
+            continue
+        }
+        let kind: u8 = T_PUNCT
+        if c == '"' || c == '\'' {
+            kind = T_STR
+            i += 1
+            while i < src.len() && src.byte(i) != c {
+                if src.byte(i) == '\\' { i += 1 }
+                if i < src.len() && src.byte(i) == '\n' { break }
+                i += 1
+            }
+            if i >= src.len() || src.byte(i) != c {
+                err = "unterminated string"
+                err_at = start
+                i = if i > src.len() { src.len() } else { i }
+            } else {
+                i += 1
+            }
+        } else if c == '`' {
+            kind = T_TPL
+            let e = scan_template(src, i)
+            if e > src.len() {
+                err = "unterminated template literal"
+                err_at = start
+                i = src.len()
+            } else {
+                i = e
+            }
+        } else if is_digit(c) || (c == '.' && i + 1 < src.len() && is_digit(src.byte(i + 1))) {
+            kind = T_NUM
+            let hex = c == '0' && i + 1 < src.len() && (src.byte(i + 1) == 'x' || src.byte(i + 1) == 'X')
+            i += 1
+            while i < src.len() {
+                let d = src.byte(i)
+                if is_id_part(d) || d == '.' {
+                    i += 1
+                } else if (d == '+' || d == '-') && !hex && (src.byte(i - 1) == 'e' || src.byte(i - 1) == 'E') {
+                    i += 1
+                } else {
+                    break
+                }
+            }
+        } else if is_id_start(c) {
+            kind = T_IDENT
+            i += 1
+            while i < src.len() && is_id_part(src.byte(i)) { i += 1 }
+        } else if c == '/' {
+            let allowed = false
+            if pk == 255 {
+                allowed = true
+            } else if pk == T_IDENT {
+                allowed = regex_after_word(pt)
+            } else if pk == T_PUNCT {
+                allowed = !(pt == ")" || pt == "]" || pt == "}")
+            }
+            if allowed {
+                kind = T_REGEX
+                i += 1
+                let in_class = false
+                while i < src.len() {
+                    let d = src.byte(i)
+                    if d == '\\' {
+                        i += 2
+                        continue
+                    }
+                    if d == '\n' { break }
+                    if d == '[' { in_class = true } else if d == ']' { in_class = false } else if d == '/' && !in_class { break }
+                    i += 1
+                }
+                if i >= src.len() || src.byte(i) != '/' {
+                    err = "unterminated regular expression"
+                    err_at = start
+                    i = if i > src.len() { src.len() } else { i }
+                } else {
+                    i += 1
+                    while i < src.len() && is_id_part(src.byte(i)) { i += 1 }
+                }
+            } else {
+                i += punct_len(src, i)
+            }
+        } else {
+            i += punct_len(src, i)
+        }
+        toks.push(Tok { kind, start, end: i, nl })
+        nl = false
+        pk = kind
+        pt = sub(src, start, i)
+    }
+    Lexed { toks, error: err, error_at: err_at }
+}
+
+// ---- minify ----
+
+fn is_word_tok(k: u8) -> bool {
+    k == T_IDENT || k == T_NUM
+}
+
+/// Whether a statement can end with this token (so a line break after it may be an automatic semicolon).
+fn can_end_stmt(kind: u8, text: str) -> bool {
+    if kind == T_PUNCT { return text == ")" || text == "]" || text == "}" || text == "++" || text == "--" }
+    true
+}
+
+/// Whether a statement can start with this token (so a line break before it may end the previous statement).
+fn can_start_stmt(kind: u8, text: str) -> bool {
+    // `(`, `[`, `+`, `-`, `/` and a template literal continue the previous expression, so a line break before them means nothing
+    if kind == T_PUNCT { return text == "{" || text == "!" || text == "~" || text == "++" || text == "--" || text == "@" }
+    if kind == T_TPL { return false }
+    if kind == T_IDENT { return !(text == "in" || text == "instanceof" || text == "of" || text == "as") }
+    true
+}
+
+/// Two punctuators that must not touch: `+ +`, `- -`, `/ /`, `/ *`, `< !`, `! --`.
+fn would_merge(a: str, b: str) -> bool {
+    if a == "+" { return b == "+" || b == "++" }
+    if a == "-" { return b == "-" || b == "--" }
+    if a == "/" { return b == "/" || b == "*" }
+    if a == "<" { return b == "!" }
+    if a == "!" { return b == "--" }
+    false
+}
+
+/// Source with comments and unneeded whitespace removed. A line break stays where removing it could change how the
+/// code parses (automatic semicolon insertion). `src` is returned unchanged when it does not tokenize.
+pub fn js_minify(src: str) -> str {
+    let lx = js_lex(src)
+    if !lx.error.is_empty() { return src.clone() }
+    let out = std.bytes.Bytes.with_capacity(src.len())
+    let pk: u8 = 255
+    let pt = ""
+    for t in lx.toks {
+        let text = sub(src, t.start, t.end)
+        if pk != 255 {
+            let sep = ""
+            if is_word_tok(pk) && (is_word_tok(t.kind) || (t.kind == T_PUNCT && text == "." && pk == T_NUM)) {
+                sep = if t.nl { "\n" } else { " " }
+            } else if pk == T_PUNCT && t.kind == T_PUNCT && would_merge(pt, text) {
+                sep = " "
+            } else if t.nl && can_end_stmt(pk, pt) && can_start_stmt(t.kind, text) {
+                sep = "\n"
+            } else if pk == T_PUNCT && (pt == "++" || pt == "--") && t.nl {
+                sep = "\n"
+            }
+            out.push_str(sep)
+        }
+        out.push_str(text)
+        pk = t.kind
+        pt = text
+    }
+    out.to_str() ?? src.clone()
+}
+
+// ---- ES module rewriting ----
+
+/// A module turned into a function body: `$$r(<marker>)` calls refer to its imports by position in `specs`.
+pub struct Rewritten {
+    pub code: str
+    /// Import specifiers in order of first use; `\u{3}<index>\u{4}` markers in `code` stand for their module ids.
+    pub specs: Vec<str>
+    pub error: str
+    pub error_at: u64
+}
+
+struct Edit {
+    start: u64
+    end: u64
+    text: str
+}
+
+fn spec_marker(specs: Vec<str>, spec: str) -> str {
+    let k = loop (j: u64 = 0) {
+        if j >= specs.len() { break j }
+        if specs[j] == spec { break j }
+        continue(j + 1)
+    }
+    "\u{3}${k}\u{4}"
+}
+
+fn unquote_js(t: str) -> str {
+    if t.len() >= 2 { sub(t, 1, t.len() - 1) } else { t.clone() }
+}
+
+/// End (exclusive, in significant-token index) of the statement or expression that starts at significant token `k`:
+/// a `;` at depth 0, a closing bracket of the enclosing block, or a line break between a token that can end a statement
+/// and one that can start the next.
+fn stmt_end(src: str, sig: Vec<Tok>, k: u64) -> u64 {
+    let depth: u64 = 0
+    let j = k
+    while j < sig.len() {
+        let t = sig[j]
+        let text = sub(src, t.start, t.end)
+        if t.kind == T_PUNCT {
+            if text == "(" || text == "[" || text == "{" {
+                depth += 1
+            } else if text == ")" || text == "]" || text == "}" {
+                if depth == 0 { return j }
+                depth -= 1
+            } else if text == ";" && depth == 0 {
+                return j + 1
+            }
+        }
+        if depth == 0 && j > k && t.nl {
+            let p = sig[j - 1]
+            if can_end_stmt(p.kind, sub(src, p.start, p.end)) && can_start_stmt(t.kind, text) && !(t.kind == T_IDENT && (text == "else" || text == "catch" || text == "finally" || text == "in" || text == "of" || text == "instanceof" || text == "as")) {
+                return j
+            }
+        }
+        j += 1
+    }
+    sig.len()
+}
+
+/// Rewrites ES module syntax so the code can run inside `(exports, $r) => { ... }`:
+/// `import` becomes `const ... = $$r(id)` (moved to the top, like ES), `export` becomes getters on `exports` (live bindings).
+pub fn js_rewrite_module(src: str) -> Rewritten {
+    let lx = js_lex(src)
+    if !lx.error.is_empty() { return Rewritten { code: "", specs: [], error: lx.error.clone(), error_at: lx.error_at } }
+    let sig = lx.toks
+    let specs: Vec<str> = []
+    let edits: Vec<Edit> = []
+    let prelude = std.bytes.Bytes.new()
+    let getters: Vec<(str, str)> = []
+    let depth: u64 = 0
+    let k: u64 = 0
+    let n = sig.len()
+    while k < n {
+        let t = sig[k]
+        let text = sub(src, t.start, t.end)
+        if t.kind == T_PUNCT {
+            if text == "{" || text == "(" || text == "[" { depth += 1 } else if (text == "}" || text == ")" || text == "]") && depth > 0 { depth -= 1 }
+            k += 1
+            continue
+        }
+        let prev_dot = k > 0 && sub(src, sig[k - 1].start, sig[k - 1].end) == "."
+        if t.kind != T_IDENT || depth != 0 || prev_dot || (text != "import" && text != "export") {
+            k += 1
+            continue
+        }
+        let nxt: str = if k + 1 < n { sub(src, sig[k + 1].start, sig[k + 1].end) } else { "" }
+        if text == "import" {
+            if nxt == "(" || nxt == "." {
+                k += 1
+                continue
+            }
+            // import clause up to the specifier string
+            let j = k + 1
+            let def_name = ""
+            let ns_name = ""
+            let named: Vec<(str, str)> = []
+            let spec = ""
+            let end_tok = k
+            if sig[j].kind == T_STR {
+                spec = unquote_js(sub(src, sig[j].start, sig[j].end))
+                end_tok = j
+            } else {
+                let in_braces = false
+                let want_local = false
+                let pending = ""
+                while j < n {
+                    let tt = sig[j]
+                    let tx = sub(src, tt.start, tt.end)
+                    if tt.kind == T_STR && !in_braces {
+                        spec = unquote_js(tx)
+                        end_tok = j
+                        break
+                    }
+                    if tx == "{" {
+                        in_braces = true
+                    } else if tx == "}" {
+                        if !pending.is_empty() { named.push((pending.clone(), pending.clone())); pending = "" }
+                        in_braces = false
+                    } else if tx == "from" && !in_braces && tt.kind == T_IDENT {
+                        // the specifier follows
+                    } else if tx == "*" {
+                        // `* as ns`
+                    } else if tx == "as" && tt.kind == T_IDENT && (in_braces || ns_name.is_empty()) && j + 1 < n {
+                        let nm = sub(src, sig[j + 1].start, sig[j + 1].end)
+                        if in_braces {
+                            named.push((pending.clone(), nm))
+                            pending = ""
+                        } else {
+                            ns_name = nm
+                        }
+                        j += 1
+                    } else if tx == "," {
+                        if in_braces && !pending.is_empty() { named.push((pending.clone(), pending.clone())); pending = "" }
+                    } else if tt.kind == T_IDENT || tt.kind == T_STR {
+                        if in_braces { pending = unquote_or_text(tx) } else { def_name = tx }
+                    }
+                    j += 1
+                }
+            }
+            if spec.is_empty() && end_tok == k { return Rewritten { code: "", specs: [], error: "cannot read this import statement", error_at: t.start } }
+            if !specs.contains(spec) { specs.push(spec.clone()) }
+            let m = spec_marker(specs, spec)
+            if def_name.is_empty() && ns_name.is_empty() && named.len() == 0 {
+                prelude.push_str("$$r($m);\n")
+            } else {
+                if !ns_name.is_empty() { prelude.push_str("const $ns_name=$$r($m);\n") }
+                if !def_name.is_empty() { prelude.push_str("const $def_name=$$r($m).default;\n") }
+                if named.len() > 0 {
+                    let parts: Vec<str> = []
+                    for p in named { parts.push(if p.0 == p.1 { p.0.clone() } else { "${p.0}:${p.1}" }) }
+                    prelude.push_str("const {${std.text.join(parts, ",")}}=$$r($m);\n")
+                }
+            }
+            let stop = sig[end_tok].end
+            if end_tok + 1 < n && sub(src, sig[end_tok + 1].start, sig[end_tok + 1].end) == ";" { stop = sig[end_tok + 1].end }
+            edits.push(Edit { start: t.start, end: stop, text: "" })
+            k = end_tok + 1
+            continue
+        }
+        // export
+        if nxt == "default" {
+            let after: str = if k + 2 < n { sub(src, sig[k + 2].start, sig[k + 2].end) } else { "" }
+            let fn_at = k + 2
+            if after == "async" && k + 3 < n { fn_at = k + 3 }
+            let word: str = if fn_at < n { sub(src, sig[fn_at].start, sig[fn_at].end) } else { "" }
+            if word == "function" || word == "class" {
+                let nm_at = fn_at + 1
+                if nm_at < n && sub(src, sig[nm_at].start, sig[nm_at].end) == "*" { nm_at += 1 }
+                let nm: str = if nm_at < n { sub(src, sig[nm_at].start, sig[nm_at].end) } else { "" }
+                let named_decl = nm_at < n && sig[nm_at].kind == T_IDENT && nm != "extends"
+                if named_decl {
+                    edits.push(Edit { start: t.start, end: sig[k + 2].start, text: "" })
+                    getters.push(("default", nm.clone()))
+                    k += 1
+                    continue
+                }
+            }
+            edits.push(Edit { start: t.start, end: sig[k + 1].end, text: "const $$default=" })
+            getters.push(("default", "$$default"))
+            k += 2
+            continue
+        }
+        if nxt == "{" {
+            // export { a, b as c } [from "x"]
+            let j = k + 2
+            let pairs: Vec<(str, str)> = []
+            let cur = ""
+            while j < n && sub(src, sig[j].start, sig[j].end) != "}" {
+                let tx = sub(src, sig[j].start, sig[j].end)
+                if tx == "as" && sig[j].kind == T_IDENT && j + 1 < n {
+                    pairs.push((cur.clone(), unquote_or_text(sub(src, sig[j + 1].start, sig[j + 1].end))))
+                    cur = ""
+                    j += 1
+                } else if tx == "," {
+                    if !cur.is_empty() { pairs.push((cur.clone(), cur.clone())); cur = "" }
+                } else {
+                    cur = unquote_or_text(tx)
+                }
+                j += 1
+            }
+            if !cur.is_empty() { pairs.push((cur.clone(), cur.clone())) }
+            let close = j
+            let stop = sig[close].end
+            let from_spec = ""
+            if close + 2 < n && sub(src, sig[close + 1].start, sig[close + 1].end) == "from" && sig[close + 2].kind == T_STR {
+                from_spec = unquote_js(sub(src, sig[close + 2].start, sig[close + 2].end))
+                stop = sig[close + 2].end
+                close += 2
+            }
+            if close + 1 < n && sub(src, sig[close + 1].start, sig[close + 1].end) == ";" { stop = sig[close + 1].end; close += 1 }
+            if from_spec.is_empty() {
+                for p in pairs { getters.push((p.1.clone(), p.0.clone())) }
+            } else {
+                if !specs.contains(from_spec) { specs.push(from_spec.clone()) }
+                let m = spec_marker(specs, from_spec)
+                for p in pairs { getters.push((p.1.clone(), "$$r($m).${p.0}")) }
+            }
+            edits.push(Edit { start: t.start, end: stop, text: "" })
+            k = close + 1
+            continue
+        }
+        if nxt == "*" {
+            // export * from "x" / export * as ns from "x"
+            let j = k + 2
+            let ns = ""
+            if j < n && sub(src, sig[j].start, sig[j].end) == "as" && j + 1 < n {
+                ns = sub(src, sig[j + 1].start, sig[j + 1].end)
+                j += 2
+            }
+            if j + 1 >= n || sub(src, sig[j].start, sig[j].end) != "from" || sig[j + 1].kind != T_STR {
+                return Rewritten { code: "", specs: [], error: "cannot read this export statement", error_at: t.start }
+            }
+            let spec = unquote_js(sub(src, sig[j + 1].start, sig[j + 1].end))
+            if !specs.contains(spec) { specs.push(spec.clone()) }
+            let m = spec_marker(specs, spec)
+            let stop = sig[j + 1].end
+            let close = j + 1
+            if close + 1 < n && sub(src, sig[close + 1].start, sig[close + 1].end) == ";" { stop = sig[close + 1].end; close += 1 }
+            if ns.is_empty() { prelude.push_str("$$s(exports,$$r($m));\n") } else { getters.push((ns.clone(), "$$r($m)")) }
+            edits.push(Edit { start: t.start, end: stop, text: "" })
+            k = close + 1
+            continue
+        }
+        // export const|let|var / function / async function / class
+        let decl_at = k + 1
+        if nxt == "async" { decl_at = k + 2 }
+        let kw: str = if decl_at < n { sub(src, sig[decl_at].start, sig[decl_at].end) } else { "" }
+        if kw == "const" || kw == "let" || kw == "var" {
+            let names: Vec<str> = []
+            let end = stmt_end(src, sig, decl_at)
+            let j = decl_at + 1
+            let d: u64 = 0
+            let expect_name = true
+            while j < end {
+                let tt = sig[j]
+                let tx = sub(src, tt.start, tt.end)
+                if tt.kind == T_PUNCT && (tx == "{" || tx == "[") && expect_name {
+                    return Rewritten { code: "", specs: [], error: "`export ${kw}` with a destructuring pattern is not supported; export each name", error_at: tt.start }
+                }
+                if tt.kind == T_PUNCT {
+                    if tx == "(" || tx == "[" || tx == "{" { d += 1 } else if tx == ")" || tx == "]" || tx == "}" { if d > 0 { d -= 1 } }
+                    else if tx == "," && d == 0 { expect_name = true }
+                } else if expect_name && tt.kind == T_IDENT {
+                    names.push(tx)
+                    expect_name = false
+                }
+                j += 1
+            }
+            for nm in names { getters.push((nm.clone(), nm.clone())) }
+            edits.push(Edit { start: t.start, end: sig[k + 1].start, text: "" })
+            k = decl_at + 1
+            continue
+        }
+        if kw == "function" || kw == "class" {
+            let nm_at = decl_at + 1
+            if nm_at < n && sub(src, sig[nm_at].start, sig[nm_at].end) == "*" { nm_at += 1 }
+            if nm_at >= n || sig[nm_at].kind != T_IDENT {
+                return Rewritten { code: "", specs: [], error: "an exported ${kw} needs a name", error_at: t.start }
+            }
+            getters.push((sub(src, sig[nm_at].start, sig[nm_at].end), sub(src, sig[nm_at].start, sig[nm_at].end)))
+            edits.push(Edit { start: t.start, end: sig[k + 1].start, text: "" })
+            k = nm_at + 1
+            continue
+        }
+        return Rewritten { code: "", specs: [], error: "cannot read this export statement", error_at: t.start }
+    }
+    // apply edits (they are in source order)
+    let out = std.bytes.Bytes.with_capacity(src.len() + 64)
+    if getters.len() > 0 {
+        let parts: Vec<str> = []
+        for g in getters { parts.push("${g.0}:()=>${g.1}") }
+        out.push_str("$$x(exports,{${std.text.join(parts, ",")}});\n")
+    }
+    out.push_bytes(prelude.view_of())
+    let at: u64 = 0
+    for e in edits {
+        out.push_str(sub(src, at, e.start))
+        out.push_str(e.text)
+        at = e.end
+    }
+    out.push_str(sub(src, at, src.len()))
+    Rewritten { code: out.to_str() ?? "", specs, error: "", error_at: 0 }
+}
+
+fn unquote_or_text(tx: str) -> str {
+    if tx.len() >= 2 && (tx.byte(0) == '"' || tx.byte(0) == '\'') { sub(tx, 1, tx.len() - 1) } else { tx.clone() }
+}
+
+// ---- tests ----
+
+fn lex_texts(src: str) -> Vec<str> {
+    let lx = js_lex(src)
+    let out: Vec<str> = []
+    for t in lx.toks { out.push(sub(src, t.start, t.end)) }
+    out
+}
+
+test "tokens: strings, templates with nested braces, regular expressions and division" {
+    assert lex_texts("a = \"x//y\" + 'q'") == ["a", "=", "\"x//y\"", "+", "'q'"]
+    assert lex_texts("t = `a$${ {b:`c$${d}`}.b }e`;") == ["t", "=", "`a$${ {b:`c$${d}`}.b }e`", ";"]
+    assert lex_texts("x = a / b / c") == ["x", "=", "a", "/", "b", "/", "c"]
+    assert lex_texts("x = /[/]\\//g.test(s)") == ["x", "=", "/[/]\\//g", ".", "test", "(", "s", ")"]
+    assert lex_texts("return /a/") == ["return", "/a/"]
+    assert lex_texts("a ?? b?.c ?. 1") == ["a", "??", "b", "?.", "c", "?.", "1"]
+    assert lex_texts("1.5e+3 0xFFn x.y") == ["1.5e+3", "0xFFn", "x", ".", "y"]
+}
+
+test "tokenizer reports unterminated input" {
+    assert js_lex("x = \"abc").error.contains("unterminated string")
+    assert js_lex("x = `abc").error.contains("template")
+    assert js_lex("/* abc").error.contains("comment")
+    assert js_lex("x = 1 /* ok */ // fine").error.is_empty()
+}
+
+test "minify removes comments and whitespace and keeps line breaks that matter" {
+    assert js_minify("// c\nconst a = 1; /* x */ const  b = 2;\n") == "const a=1;const b=2;"
+    assert js_minify("function f ( a , b ) {\n  return a + b\n}\n") == "function f(a,b){return a+b}"
+    assert js_minify("let a = 1\nlet b = 2\n") == "let a=1\nlet b=2"
+    assert js_minify("a\n(b)") == "a(b)"
+    assert js_minify("a\n++b") == "a\n++b"
+    assert js_minify("a\n!b") == "a\n!b"
+    assert js_minify("x = 1\n+ 2") == "x=1+2"
+    assert js_minify("a + +b - -c") == "a+ +b- -c"
+    assert js_minify("return\nx") == "return\nx"
+    assert js_minify("const s = \"a  b\"; const t = `x  $${ y }`;") == "const s=\"a  b\";const t=`x  $${ y }`;"
+    assert js_minify("if (a) {\n  b()\n} else {\n  c()\n}") == "if(a){b()}else{c()}"
+    assert js_minify("x = {\n  a: 1,\n  b: 2,\n}") == "x={a:1,b:2,}"
+    assert js_minify("1 .toString()") == "1 .toString()"
+    assert js_minify("x = \"unterminated") == "x = \"unterminated"
+}
+
+test "import statements become const bindings at the top" {
+    let r = js_rewrite_module("import a from \"./a.js\"\nimport {b, c as d} from './b.js';\nimport * as ns from \"./n.js\"\nimport \"./side.js\"\nuse(a, b, d, ns)\n")
+    assert r.error.is_empty()
+    assert r.specs == ["./a.js", "./b.js", "./n.js", "./side.js"]
+    assert r.code.starts_with("const a=$$r(\u{3}0\u{4}).default;\nconst {b,c:d}=$$r(\u{3}1\u{4});\nconst ns=$$r(\u{3}2\u{4});\n$$r(\u{3}3\u{4});\n")
+    assert r.code.contains("use(a, b, d, ns)")
+    assert !r.code.contains("import")
+}
+
+test "default plus named imports, dynamic import and import.meta are left alone" {
+    let r = js_rewrite_module("import d, {x} from \"./m.js\"\nconst m = await import(\"./lazy.js\")\nconsole.log(import.meta.url)\n")
+    assert r.error.is_empty()
+    assert r.specs == ["./m.js"]
+    assert r.code.contains("const d=$$r(\u{3}0\u{4}).default;")
+    assert r.code.contains("const {x}=$$r(\u{3}0\u{4});")
+    assert r.code.contains("import(\"./lazy.js\")")
+    assert r.code.contains("import.meta.url")
+}
+
+test "exports become getters" {
+    let r = js_rewrite_module("export const a = 1, b = [2, 3]\nexport function f() { return a }\nexport class K {}\nlet z = 4\nexport { z, z as zz }\n")
+    assert r.error.is_empty()
+    assert r.code == "$$x(exports,{a:()=>a,b:()=>b,f:()=>f,K:()=>K,z:()=>z,zz:()=>z});\nconst a = 1, b = [2, 3]\nfunction f() { return a }\nclass K {}\nlet z = 4\n\n"
+    assert r.code.contains("const a = 1, b = [2, 3]")
+    assert r.code.contains("function f() { return a }")
+    assert !r.code.contains("export ")
+}
+
+test "export default forms and re-exports" {
+    let a = js_rewrite_module("export default function main() {}\n")
+    assert a.code.starts_with("$$x(exports,{default:()=>main});\n")
+    assert a.code.contains("function main() {}")
+    let b = js_rewrite_module("export default { x: 1 }\nconsole.log(1)\n")
+    assert b.code.contains("const $$default= { x: 1 }")
+    assert b.code.starts_with("$$x(exports,{default:()=>$$default});\n")
+    let c = js_rewrite_module("export { q as w } from \"./q.js\"\nexport * from \"./all.js\"\nexport * as ns from \"./n.js\"\n")
+    assert c.specs == ["./q.js", "./all.js", "./n.js"]
+    assert c.code.contains("w:()=>$$r(\u{3}0\u{4}).q")
+    assert c.code.contains("ns:()=>$$r(\u{3}2\u{4})")
+    assert c.code.contains("$$s(exports,$$r(\u{3}1\u{4}));")
+}
+
+test "import and export inside functions or after a dot are not module syntax" {
+    let r = js_rewrite_module("function f() { return o.import + o.export }\nconst o = { import: 1, export: 2 }\n")
+    assert r.error.is_empty()
+    assert r.specs.len() == 0
+    assert r.code == "function f() { return o.import + o.export }\nconst o = { import: 1, export: 2 }\n"
+}
+
+test "unsupported export forms say so" {
+    let r = js_rewrite_module("export const {a, b} = obj\n")
+    assert r.error.contains("destructuring")
+}

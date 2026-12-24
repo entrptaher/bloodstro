@@ -1,0 +1,467 @@
+namespace bloodstro.cli
+
+// Script bundling for hoisted `<script>` blocks: relative `import`s are resolved, every module becomes a function
+// registered in one registry (`$d`, `$r`), modules shared by several pages go into shared chunk files, the rest is
+// inlined into the page's entry file, and everything is minified. TypeScript (`<script lang="ts">`, `.ts` imports)
+// is turned into JavaScript by esbuild when it is installed; nothing else here needs an external tool.
+
+pub struct Module {
+    pub key: str
+    /// Directory (project relative) that the module's imports are resolved from.
+    pub dir: str
+    /// Function body with `\u{3}<n>\u{4}` markers for the ids of the imported modules (`specs[n]`).
+    pub code: str
+    pub specs: Vec<str>
+    pub deps: Vec<u64>
+    /// Stylesheet text when the module is a `.css` import.
+    pub css: str
+}
+
+pub struct Bundle {
+    pub mods: Vec<Module>
+    pub errors: Vec<CompileError>
+    /// Files copied for `?url` / asset imports (names under `_bs`).
+    pub assets: Vec<str>
+    /// `esbuild` command, `""` = not looked up yet, `"-"` = not installed.
+    pub esbuild: str
+}
+
+pub fn Bundle.new() -> Bundle {
+    Bundle { mods: [], errors: [], assets: [], esbuild: "" }
+}
+
+fn find_mod(b: Bundle, key: str) -> Option<u64> {
+    for i in 0..b.mods.len() {
+        if b.mods[i].key == key { return .Some(i) }
+    }
+    .None
+}
+
+/// `"text"` as a JavaScript string literal.
+pub fn js_string(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len() + 2)
+    out.push_byte('"')
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        if c == '"' {
+            out.push_str("\\\"")
+        } else if c == '\\' {
+            out.push_str("\\\\")
+        } else if c == '\n' {
+            out.push_str("\\n")
+        } else if c == '\r' {
+            out.push_str("\\r")
+        } else if c == '\t' {
+            out.push_str("\\t")
+        } else if c < 32 {
+            out.push_str("\\u00")
+            out.push_hex(c.to_u64(), 2, std.enc.Case.Lower)
+        } else {
+            out.push_byte(c)
+        }
+    }
+    out.push_byte('"')
+    out.to_str() ?? "\"\""
+}
+
+fn ext_of_path(p: str) -> str {
+    let slash = loop (i: u64 = p.len()) {
+        if i == 0 { break 0 }
+        if p.byte(i - 1) == '/' { break i }
+        continue(i - 1)
+    }
+    let name = sub(p, slash, p.len())
+    let dot = last_dot(name)
+    if dot < name.len() { sub(name, dot + 1, name.len()) } else { "" }
+}
+
+/// Specifier without its `?raw` / `?url` query: (path, query).
+fn split_query(spec: str) -> (str, str) {
+    let q = index_from(spec, "?", 0)
+    if q < spec.len() { (sub(spec, 0, q), sub(spec, q + 1, spec.len())) } else { (spec.clone(), "") }
+}
+
+/// Project-relative file a specifier names, trying the usual extensions; `""` when nothing exists.
+fn resolve_file(root: str, dir: str, path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let base: str = if path.starts_with("/") { std.path.normalize(sub(path, 1, path.len())) } else { std.path.normalize(std.path.join(dir, path)) }
+    let cands: Vec<str> = [base.clone(), "$base.js", "$base.mjs", "$base.ts", "$base.mts", "$base.json", "$base/index.js", "$base/index.mjs", "$base/index.ts"]
+    for c in cands {
+        let full = std.path.join(root, c)
+        if std.sys.Fs.exists(full)? {
+            let st = std.sys.Fs.stat(full)?
+            if !(st.kind is std.sys.FileKind.Dir) { return c }
+        }
+    }
+    ""
+}
+
+fn js_error(mut b: Bundle, key: str, msg: str) {
+    b.errors.push(CompileError { file: key.clone(), line: 1, col: 1, message: msg.clone() })
+}
+
+/// esbuild `--loader=ts` over `text`; `""` plus an error entry when it is missing or fails.
+fn ts_to_js(root: str, mut b: Bundle, key: str, text: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
+    if b.esbuild.is_empty() {
+        let cmd: str = if std.sys.Env.var("ESBUILD") is .Some(e) { e } else { "esbuild" }
+        let ok = try { exit_ok(run_cmd(cmd, ["--version"], root, false)?) } catch { _ => false }
+        b.esbuild = if ok { cmd } else { "-" }
+    }
+    if b.esbuild == "-" {
+        js_error(mut b, key, "TypeScript in scripts needs esbuild, which was not found: install it (`npm i -g esbuild`) or point the ESBUILD environment variable at the binary. Plain JavaScript scripts need no tool.")
+        return ""
+    }
+    let dir = std.path.join(root, ".bloodstro/ts")
+    let tmp = std.path.join(dir, "${hash_text(text)}.ts")
+    write_if_changed(tmp, text)?
+    let o = run_cmd(b.esbuild, [tmp, "--format=esm", "--target=es2022", "--log-level=error"], root, false)?
+    if !exit_ok(o) {
+        js_error(mut b, key, "esbuild could not read this TypeScript: ${o.stdout.trim()}")
+        return ""
+    }
+    o.stdout.clone()
+}
+
+fn hash_text(s: str) -> str {
+    let h = std.hash.xxh64(s, 0)
+    let out = std.bytes.Bytes.new()
+    out.push_hex(h, 16, std.enc.Case.Lower)
+    sub(out.to_str() ?? "", 0, 10)
+}
+
+/// Adds the module `key` (project-relative file, or `file#n` for an inline script whose text is `text`) and everything it
+/// imports. Returns its id. `base` is the site base path (for `?url` imports).
+pub fn bundle_add(root: str, base: str, assets_dir: str, mut b: Bundle, key: str, dir: str, text: str, ts: bool) -> u64 needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
+    if find_mod(b, key) is .Some(id) { return id }
+    let id = b.mods.len()
+    b.mods.push(Module { key: key.clone(), dir: dir.clone(), code: "", specs: [], deps: [], css: "" })
+    let code = text.clone()
+    if ts {
+        code = ts_to_js(root, mut b, key, text)?
+        if code.is_empty() { return id }
+    }
+    let rw = js_rewrite_module(code)
+    if !rw.error.is_empty() {
+        let lc = line_col(code, rw.error_at)
+        b.errors.push(CompileError { file: key.clone(), line: lc.0, col: lc.1, message: rw.error.clone() })
+        return id
+    }
+    b.mods[id].code = rw.code.clone()
+    b.mods[id].specs = rw.specs.clone()
+    for spec in rw.specs {
+        let dep = bundle_import(root, base, assets_dir, mut b, key, dir, spec)?
+        b.mods[id].deps.push(dep)
+    }
+    id
+}
+
+/// Module id for one import specifier of `from` (`./x.js`, `./x.css`, `./data.json`, `./t.txt?raw`, `./a.png?url`).
+fn bundle_import(root: str, base: str, assets_dir: str, mut b: Bundle, from: str, dir: str, spec: str) -> u64 needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
+    let sq = split_query(spec)
+    let path = sq.0
+    let query = sq.1
+    if !(path.starts_with("./") || path.starts_with("../") || path.starts_with("/")) {
+        js_error(mut b, from, "cannot import `$spec`: only relative paths (`./x.js`) and project paths (`/src/x.js`) are bundled; copy the file into the project")
+        return fail_module(mut b, "missing:$spec")
+    }
+    let file = resolve_file(root, dir, path)?
+    if file.is_empty() {
+        js_error(mut b, from, "cannot find `$spec` (looked for ${std.path.normalize(std.path.join(dir, path))} with .js, .mjs, .ts, .json and index files)")
+        return fail_module(mut b, "missing:$spec")
+    }
+    let key: str = if query.is_empty() { file.clone() } else { "$file?$query" }
+    if find_mod(b, key) is .Some(id) { return id }
+    let ext = ext_of_path(file)
+    let full = std.path.join(root, file)
+    let fdir: str = std.path.parent(file) ?? ""
+    if query == "raw" {
+        let t = try { std.sys.Fs.read_text(full)? } catch { std.Malformed { .. } => "", _ => ? }
+        return bundle_synth(mut b, key, "exports.default=${js_string(t)};")
+    }
+    if query == "url" || !(ext == "js" || ext == "mjs" || ext == "ts" || ext == "mts" || ext == "json" || ext == "css") {
+        let bytes = std.sys.Fs.read(full)?
+        let stem = stem_of(file)
+        let name = "$stem.${hash_hex(bytes.view_of())}.$ext"
+        write_bytes_if_changed(std.path.join(assets_dir, name), bytes)?
+        if !b.assets.contains(name) { b.assets.push(name.clone()) }
+        return bundle_synth(mut b, key, "exports.default=${js_string("$base/_bs/$name")};")
+    }
+    let t = try { std.sys.Fs.read_text(full)? } catch { std.Malformed { .. } => "", _ => ? }
+    if ext == "css" {
+        let id = bundle_synth(mut b, key, "")
+        b.mods[id].css = minify_css(t)
+        return id
+    }
+    if ext == "json" { return bundle_synth(mut b, key, "exports.default=${t.trim()};") }
+    bundle_add(root, base, assets_dir, mut b, key, fdir, t, ext == "ts" || ext == "mts")?
+}
+
+fn bundle_synth(mut b: Bundle, key: str, code: str) -> u64 {
+    let id = b.mods.len()
+    b.mods.push(Module { key: key.clone(), dir: "", code: code.clone(), specs: [], deps: [], css: "" })
+    id
+}
+
+fn fail_module(mut b: Bundle, key: str) -> u64 {
+    if find_mod(b, key) is .Some(id) { return id }
+    bundle_synth(mut b, key, "")
+}
+
+// ---- assembling files ----
+
+pub struct Emitted {
+    /// (file name under `_bs`, text)
+    pub files: Vec<(str, str)>
+    /// Per page: the `<script>` (and `modulepreload`) tags, `""` for a page without scripts.
+    pub heads: Vec<str>
+    /// Per page: stylesheets imported from its scripts, in order.
+    pub css: Vec<Vec<str>>
+}
+
+const RUNTIME: str = "const $$m={},$$c={},$$d=(i,f)=>{$$m[i]=f},$$r=i=>$$c[i]||($$c[i]={},$$m[i]($$c[i],$$r),$$c[i]),$$x=(e,g)=>{for(const k in g)Object.defineProperty(e,k,{enumerable:true,get:g[k]})},$$s=(e,o)=>{for(const k in o)k!==\"default\"&&!(k in e)&&Object.defineProperty(e,k,{enumerable:true,get:()=>o[k]})};"
+
+/// Module text with import markers replaced by ids.
+fn linked_code(m: Module) -> str {
+    let out = std.bytes.Bytes.with_capacity(m.code.len())
+    let c = m.code
+    let i: u64 = 0
+    while i < c.len() {
+        let ch = c.byte(i)
+        if ch == 3 {
+            let j = i + 1
+            let n: u64 = 0
+            while j < c.len() && c.byte(j) != 4 {
+                n = n * 10 + (c.byte(j) - '0').to_u64()
+                j += 1
+            }
+            out.push_str("${if n < m.deps.len() { m.deps[n] } else { 0 }}")
+            i = j + 1
+            continue
+        }
+        out.push_byte(ch)
+        i += 1
+    }
+    out.to_str() ?? m.code.clone()
+}
+
+/// `$d(<id>,(exports,$r)=>{...});` minified.
+fn module_def(b: Bundle, id: u64) -> str {
+    let body = js_minify(linked_code(b.mods[id]))
+    "$$d($id,(exports,$$r)=>{$body});"
+}
+
+/// Modules reachable from `entry`, dependencies first.
+fn visit(b: Bundle, id: u64, mut seen: Set<u64>, mut order: Vec<u64>) {
+    if seen.contains(id) { return }
+    seen.insert(id)
+    for d in b.mods[id].deps { visit(b, d, mut seen, mut order) }
+    order.push(id)
+}
+
+/// A module used by several pages moves into a chunk, unless it is the entry of every page that uses it (then each
+/// page's entry file holds it and identical entry files are written once).
+fn is_shared(users: Vec<Vec<u64>>, page_entries: Vec<Vec<u64>>, m: u64) -> bool {
+    if users[m].len() < 2 { return false }
+    for p in users[m] {
+        if !page_entries[p].contains(m) { return true }
+    }
+    false
+}
+
+fn key_of(pages: Vec<u64>) -> str {
+    let out = std.bytes.Bytes.new()
+    for p in pages {
+        out.push_str("$p,")
+    }
+    out.to_str() ?? ""
+}
+
+/// Builds the files for pages whose scripts start at the given entry modules (ids from `bundle_add`, in page order).
+/// Modules reachable from two or more pages are grouped by the set of pages that use them; each group is a chunk file.
+/// A page without shared modules gets one self-contained file.
+pub fn bundle_emit(b: Bundle, page_entries: Vec<Vec<u64>>, base: str) -> Emitted {
+    let np = page_entries.len()
+    let orders: Vec<Vec<u64>> = []
+    for pe in page_entries {
+        let seen: Set<u64> = Set.new()
+        let order: Vec<u64> = []
+        for e in pe { visit(b, e, mut seen, mut order) }
+        orders.push(order)
+    }
+    // which pages use each module
+    let users: Vec<Vec<u64>> = []
+    for _m in 0..b.mods.len() { users.push([]) }
+    for p in 0..np {
+        for m in orders[p] { users[m].push(p) }
+    }
+    // chunk groups: distinct page sets of size >= 2, in order of first module
+    let group_keys: Vec<str> = []
+    let group_mods: Vec<Vec<u64>> = []
+    for p in 0..np {
+        for m in orders[p] {
+            if !is_shared(users, page_entries, m) || users[m][0] != p { continue }
+            let k = key_of(users[m])
+            let gi = loop (j: u64 = 0) {
+                if j >= group_keys.len() { break j }
+                if group_keys[j] == k { break j }
+                continue(j + 1)
+            }
+            if gi >= group_keys.len() {
+                group_keys.push(k.clone())
+                group_mods.push([m])
+            } else {
+                group_mods[gi].push(m)
+            }
+        }
+    }
+    let files: Vec<(str, str)> = []
+    let heads: Vec<str> = []
+    let css: Vec<Vec<str>> = []
+    let has_chunks = group_keys.len() > 0
+    let rt_name = ""
+    if has_chunks {
+        let rt_text = "${RUNTIME}export{$$d,$$r,$$x,$$s};"
+        rt_name = "rt-${hash_text(rt_text)}.js"
+        files.push((rt_name.clone(), rt_text))
+    }
+    let chunk_names: Vec<str> = []
+    for gi in 0..group_keys.len() {
+        // a group that holds only styles needs no file
+        let defs = std.bytes.Bytes.new()
+        defs.push_str("import{$$d,$$x,$$s}from\"./$rt_name\";")
+        for m in group_mods[gi] { defs.push_str(module_def(b, m)) }
+        let text = defs.to_str() ?? ""
+        let nm = "c-${hash_text(text)}.js"
+        files.push((nm.clone(), text))
+        chunk_names.push(nm)
+    }
+    for p in 0..np {
+        let page_css: Vec<str> = []
+        let own = std.bytes.Bytes.new()
+        let uses_chunks: Vec<str> = []
+        let any_js = false
+        for m in orders[p] {
+            if b.mods[m].css.len() > 0 { page_css.push(b.mods[m].css.clone()) }
+            if is_shared(users, page_entries, m) {
+                let k = key_of(users[m])
+                for gi in 0..group_keys.len() {
+                    if group_keys[gi] == k && !uses_chunks.contains(chunk_names[gi]) { uses_chunks.push(chunk_names[gi].clone()) }
+                }
+            } else if b.mods[m].code.len() > 0 {
+                own.push_str(module_def(b, m))
+            }
+        }
+        css.push(page_css)
+        let runs = std.bytes.Bytes.new()
+        for e in page_entries[p] {
+            if b.mods[e].code.len() > 0 {
+                runs.push_str("$$r($e);")
+                any_js = true
+            }
+        }
+        if !any_js {
+            heads.push("")
+            continue
+        }
+        let text = std.bytes.Bytes.new()
+        if has_chunks && uses_chunks.len() > 0 {
+            text.push_str("import{$$d,$$r,$$x,$$s}from\"./$rt_name\";")
+            for c in uses_chunks { text.push_str("import\"./$c\";") }
+        } else {
+            text.push_str(RUNTIME)
+        }
+        text.push_bytes(own.view_of())
+        text.push_bytes(runs.view_of())
+        let t = text.to_str() ?? ""
+        let nm = "${hash_text(t)}.js"
+        let have = false
+        for f in files { if f.0 == nm { have = true } }
+        if !have { files.push((nm.clone(), t)) }
+        let head = std.bytes.Bytes.new()
+        if has_chunks && uses_chunks.len() > 0 {
+            head.push_str("<link rel=\"modulepreload\" href=\"$base/_bs/$rt_name\">")
+            for c in uses_chunks { head.push_str("<link rel=\"modulepreload\" href=\"$base/_bs/$c\">") }
+        }
+        head.push_str("<script type=\"module\" src=\"$base/_bs/$nm\"></script>")
+        heads.push(head.to_str() ?? "")
+    }
+    Emitted { files, heads, css }
+}
+
+// ---- tests ----
+
+fn synth_mod(key: str, code: str, deps: Vec<u64>) -> Module {
+    let specs: Vec<str> = []
+    for _d in deps { specs.push("x") }
+    Module { key: key.clone(), dir: "", code: code.clone(), specs, deps: deps.clone(), css: "" }
+}
+
+fn first_text(e: Emitted, i: u64) -> str {
+    e.files[i].1.clone()
+}
+
+test "one page, no sharing: a single self-contained file" {
+    let b = Bundle.new()
+    b.mods.push(synth_mod("lib", "exports.v=1;", []))
+    b.mods.push(synth_mod("page#0", "const {v}=$$r(\u{3}0\u{4});\nconsole.log(v)", [0]))
+    let e = bundle_emit(b, [[1]], "")
+    assert e.files.len() == 1
+    let t = first_text(e, 0)
+    assert t.starts_with("const $$m={},")
+    assert t.contains("$$d(0,(exports,$$r)=>{exports.v=1;});")
+    assert t.contains("$$d(1,(exports,$$r)=>{const{v}=$$r(0);")
+    assert t.contains("console.log(v)});")
+    assert t.ends_with("$$r(1);")
+    assert e.heads[0] == "<script type=\"module\" src=\"/_bs/${e.files[0].0}\"></script>"
+}
+
+test "a module used by two pages moves into a shared chunk" {
+    let b = Bundle.new()
+    b.mods.push(synth_mod("shared", "exports.n=2;", []))
+    b.mods.push(synth_mod("a#0", "console.log($$r(\u{3}0\u{4}).n)", [0]))
+    b.mods.push(synth_mod("b#0", "console.log($$r(\u{3}0\u{4}).n+1)", [0]))
+    b.mods.push(synth_mod("c#0", "console.log(3)", []))
+    let e = bundle_emit(b, [[1], [2], [3]], "/base")
+    // runtime, one chunk, entry for a and b (differ), entry for c (self-contained)
+    assert e.files.len() == 5
+    assert e.files[0].0.starts_with("rt-")
+    assert e.files[1].0.starts_with("c-")
+    assert e.files[1].1.contains("$$d(0,(exports,$$r)=>{exports.n=2;});")
+    assert e.files[2].1.starts_with("import{$$d,$$r,$$x,$$s}from\"./rt-")
+    assert e.files[2].1.contains("import\"./c-")
+    assert !e.files[2].1.contains("exports.n=2")
+    assert e.heads[0].contains("<link rel=\"modulepreload\" href=\"/base/_bs/c-")
+    assert e.heads[0].contains("<script type=\"module\" src=\"/base/_bs/")
+    assert !e.heads[2].contains("modulepreload")
+    assert e.files[4].1.starts_with("const $$m={},")
+}
+
+test "pages with the same scripts share one entry file" {
+    let b = Bundle.new()
+    b.mods.push(synth_mod("layout#0", "console.log(1)", []))
+    let e = bundle_emit(b, [[0], [0]], "")
+    assert e.files.len() == 1
+    assert e.heads[0] == e.heads[1]
+}
+
+test "a page without scripts has no head" {
+    let b = Bundle.new()
+    b.mods.push(synth_mod("a#0", "x()", []))
+    let e = bundle_emit(b, [[], [0]], "")
+    assert e.heads[0] == ""
+    assert e.heads[1].contains("<script")
+}
+
+test "css imported from a script goes to the page stylesheet, not the script" {
+    let b = Bundle.new()
+    let c = synth_mod("s.css", "", [])
+    c.css = "a{color:red}"
+    b.mods.push(c)
+    b.mods.push(synth_mod("p#0", "$$r(\u{3}0\u{4});go()", [0]))
+    let e = bundle_emit(b, [[1]], "")
+    assert e.css[0] == ["a{color:red}"]
+    assert !e.files[0].1.contains("color")
+}
+
+test "js_string escapes quotes, backslashes and control characters" {
+    assert js_string("a\"b\\c\nd") == "\"a\\\"b\\\\c\\nd\""
+}
