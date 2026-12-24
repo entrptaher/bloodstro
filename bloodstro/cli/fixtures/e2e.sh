@@ -147,6 +147,24 @@ has "minify: text kept" "$WSF" 'two spaces inside'
 has "minify: pre untouched" "$WSF" '  keep   this
      as is'
 lacks "no router unless enabled" "$H" 'bs-router'
+# built-in components and security headers (config security_headers, hsts_max_age)
+X=$(curl -s $B/ext)
+has "<Code> block markup" "$X" '<pre class="bs-code bs-ln" data-language="rust"'
+has "<Code> line mark" "$X" '<span class="line highlighted">'
+has "<Code> title" "$X" '<figcaption>main.rs</figcaption>'
+has "<Code> inline" "$X" '<code class="bs-code-inline"'
+has "<Image> srcset" "$X" 'srcset="/_bs/img/grad-'
+has "<Image> alt and size" "$X" 'alt="gradient" width="64" height="48"'
+has "<Picture> webp source" "$X" '<source type="image/webp"'
+IMG=$(echo "$X" | grep -o '/_bs/img/grad-[0-9a-f]*-64x48\.png' | head -1)
+eq "image variant is a png" "$(curl -s $B$IMG | head -c4 | od -An -tx1 | tr -d ' \n')" 89504e47
+has "image variant immutable" "$(hdrs $B$IMG)" 'immutable'
+for U in /about /ext /nope-404 $IMG /dyn; do
+  SH=$(hdrs $B$U)
+  has "security headers on $U: nosniff" "$SH" 'X-Content-Type-Options: nosniff'
+  has "security headers on $U: HSTS" "$SH" 'Strict-Transport-Security: max-age=3600'
+  has "security headers on $U: COOP" "$SH" 'Cross-Origin-Opener-Policy: same-origin'
+done
 # multi-process serving: workers share the port (SO_REUSEPORT)
 eq "server runs several processes" "$([ $(pgrep -fc "dist/server --client .* --port $PORT") -gt 1 ] && echo many || echo one)" many
 # signals: killing the CLI stops its server child (#7)

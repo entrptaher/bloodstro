@@ -25,8 +25,10 @@ fn out_line(mut w: std.bytes.Bytes, s: str) {
 
 /// Copies the framework packages next to the generated site so path dependencies resolve
 /// (a package path must be a real directory inside the workspace).
-fn copy_framework(fw: str, gen_dir: str) needs { std.sys.Fs } fails { std.sys.IoError } {
-    for name in ["rt", "islands", "content"] {
+fn copy_framework(fw: str, gen_dir: str, extras: bool) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let names: Vec<str> = ["rt", "islands", "content"]
+    if extras { names.push("extras") }
+    for name in names {
         let src = std.path.join(fw, name)
         let dst = std.path.join(gen_dir, "_fw/$name")
         let pkg = std.sys.Fs.read(std.path.join(src, "package.blood"))?
@@ -163,6 +165,9 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     let blood_files: Vec<str> = []
     let gen_files: Vec<(str, str)> = []
     let maps: Vec<(str, str, Vec<u64>)> = []
+    // extras (image, brotli, highlighter wrappers) join the site build only when something calls them
+    let uses_extras = cfg.security_headers
+    let uses_builtins = false
     for rel in files {
         let file = "src/$rel"
         let full = std.path.join(root, file)
@@ -174,6 +179,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
                     continue
                 },
             }
+            if uses_builtin(text) { uses_builtins = true }
             units.push(Unit { file: file.clone(), compiled: c })
             if rel.starts_with("pages/") && !is_private_path(sub(rel, 6, rel.len())) {
                 pages.push(PageFile { file: file.clone(), pattern: route_pattern(sub(rel, 6, rel.len())), kind: PK_BSTRO })
@@ -192,11 +198,14 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
                     continue
                 },
             }
+            if uses_builtin(r.bstro) { uses_builtins = true }
             units.push(Unit { file: file.clone(), compiled: c })
             pages.push(PageFile { file: file.clone(), pattern: route_pattern(sub(rel, 6, rel.len())), kind: if rel.ends_with(".mdx") { PK_MDX } else { PK_MD } })
         } else if rel.ends_with(".blood") {
             if rel.ends_with(ISLAND_SUFFIX) { continue }
             blood_files.push(rel.clone())
+            let btext = try { std.sys.Fs.read_text(full)? } catch { std.Malformed { .. } => "", _ => ? }
+            if btext.contains("bloodstro.extras") { uses_extras = true }
             if rel.starts_with("pages/") && !is_private_path(sub(rel, 6, rel.len())) {
                 pages.push(PageFile { file: file.clone(), pattern: route_pattern(sub(rel, 6, rel.len())), kind: PK_ENDPOINT })
             }
@@ -577,7 +586,11 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut m, "        st.router.register(mut b)?")
     out_line(mut m, "    }")
     out_line(mut m, "    fn handle(mut req: http.Request) -> http.Response {")
-    out_line(mut m, "        site.routes.handle(st, mut req)")
+    if cfg.security_headers {
+        out_line(mut m, "        bloodstro.rt.add_headers(site.routes.handle(st, mut req), st.sec_headers)")
+    } else {
+        out_line(mut m, "        site.routes.handle(st, mut req)")
+    }
     out_line(mut m, "    }")
     out_line(mut m, "}")
     out_line(mut m, "")
@@ -585,6 +598,9 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut m, "    let opts = bloodstro.rt.RunOpts.parse(std.os.args())")
     out_line(mut m, "    let cfg = ${config_expr(cfg_ns)}")
     out_line(mut m, "    let st = bloodstro.rt.State.init(cfg, opts, site.routes.defs(), site.routes.heads())?")
+    if cfg.security_headers {
+        out_line(mut m, "    for kv in bloodstro.extras.security.security_headers(bloodstro.extras.security.HeaderOptions { hsts_max_age: cfg.hsts_max_age }) { st.sec_headers.push(\"$${kv.0}: $${kv.1}\\r\\n\") }")
+    }
     out_line(mut m, "    let port: u16 = if opts.port != 0 { opts.port } else { cfg.port }")
     out_line(mut m, "    let host: str = if opts.host.is_empty() { cfg.host.clone() } else { opts.host.clone() }")
     out_line(mut m, "    let addr: u32 = if host == \"0.0.0.0\" { http.ANY_ADDR } else { http.LOOPBACK }")
@@ -641,10 +657,17 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut m, "}")
     gen_files.push(("site/main.blood", m.to_str() ?? ""))
 
+    if uses_builtins {
+        uses_extras = true
+        gen_files.push(("site/builtins_code.blood", builtin_code_source()))
+        gen_files.push(("site/builtins_image.blood", builtin_image_source()))
+        gen_files.push(("site/builtins_picture.blood", builtin_picture_source()))
+    }
     // package files
     let ws = std.bytes.Bytes.new()
     out_line(mut ws, "Workspace {")
-    out_line(mut ws, "    members: [\"_fw/rt\", \"_fw/islands\", \"_fw/content\", \"site\"]")
+    let ex_member: str = if uses_extras { "\"_fw/extras\", " } else { "" }
+    out_line(mut ws, "    members: [\"_fw/rt\", \"_fw/islands\", \"_fw/content\", $ex_member\"site\"]")
     out_line(mut ws, "    grants: [")
     out_line(mut ws, "        Grant { via: [\"http\", \"schedule\"], caps: [.Clock] }")
     out_line(mut ws, "        Grant { via: [\"http\", \"tls\"], caps: [.Fs] }")
@@ -660,11 +683,12 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut pk, "        Dep { name: \"bloodstro.rt\", source: .Path { path: \"../_fw/rt\" }, caps: $CAPS }")
     out_line(mut pk, "        Dep { name: \"bloodstro.islands\", source: .Path { path: \"../_fw/islands\" }, caps: $CAPS }")
     out_line(mut pk, "        Dep { name: \"bloodstro.content\", source: .Path { path: \"../_fw/content\" }, caps: $CAPS }")
+    if uses_extras { out_line(mut pk, "        Dep { name: \"bloodstro.extras\", source: .Path { path: \"../_fw/extras\" }, caps: $CAPS }") }
     out_line(mut pk, "        Dep { name: \"http\", source: .Blood, caps: $CAPS }")
     out_line(mut pk, "    ]")
     out_line(mut pk, "}")
 
-    copy_framework(fw, gen_dir)?
+    copy_framework(fw, gen_dir, uses_extras)?
     write_if_changed(std.path.join(gen_dir, "workspace.blood"), ws.to_str() ?? "")?
     write_if_changed(std.path.join(gen_dir, "site/package.blood"), pk.to_str() ?? "")?
     // remove stale generated files

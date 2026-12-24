@@ -37,6 +37,8 @@ pub struct Ctx {
     pub dev: bool = false
     /// True while `--prerender` is writing files.
     pub prerender: bool = false
+    /// Directory that receives files a page generates (`<Image>` variants): `--out` while prerendering, else `--client`.
+    pub out_dir: str = ""
     /// Markup for `<head>` (stylesheet links, scripts, dev reload). Written by `head_here`.
     pub head: str = ""
     pub head_done: bool = false

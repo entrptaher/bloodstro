@@ -10,6 +10,8 @@ pub struct State {
     pub started: u64
     /// Per route: markup for `<head>` (stylesheets, scripts, island loader).
     pub heads: Vec<str>
+    /// Header lines (`Name: value\r\n`) added to every response; set by the generated main when `security_headers` is on.
+    pub sec_headers: str
 }
 
 /// Builds the state: routes from the compiler, assets from `opts.client` (empty while prerendering
@@ -18,7 +20,7 @@ pub fn State.init(cfg: Config, opts: RunOpts, defs: Vec<RouteDef>, heads: Vec<st
     let store = if opts.prerender { Store.empty() } else { Store.load(opts.client)? }
     let router = Router.build(defs, cfg.redirects.clone(), cfg.trailing_slash)
     let started = std.sys.Clock.wall().ns.to_u64()
-    State { cfg: cfg.clone(), opts: opts.clone(), router, store, counter: std.sync.Atomic.new(0u64), started, heads: heads.clone() }
+    State { cfg: cfg.clone(), opts: opts.clone(), router, store, counter: std.sync.Atomic.new(0u64), started, heads: heads.clone(), sec_headers: "" }
 }
 
 fn header_or(req: http.Request, name: str) -> str {
@@ -102,6 +104,7 @@ pub fn State.make_ctx(st: State, req: http.Request, idx: u64) -> Ctx {
         base: st.cfg.base.clone(),
         dev: st.opts.dev,
         prerender: st.opts.prerender,
+        out_dir: if st.opts.prerender { st.opts.out.clone() } else { st.opts.client.clone() },
         head: if st.opts.dev { dev_head(st.opts.build_id) } else { "" },
     }
 }
@@ -125,6 +128,12 @@ pub fn State.not_found(st: State, req: http.Request) -> http.Response {
 pub fn State.not_found_ctx(st: State, ctx: Ctx) -> http.Response {
     if ctx.req is .Some(req) { return st.not_found(req) }
     plain_not_found()
+}
+
+/// Adds preformatted header lines (`Name: value\r\n` each) to a response.
+pub fn add_headers(move r: http.Response, lines: str) -> http.Response {
+    if lines.is_empty() { return r }
+    http.Response { status: r.status, content_type: r.content_type.clone(), headers: "${r.headers}$lines", body: r.body }
 }
 
 /// Appends headers that the `after` middleware added once the response was already built.

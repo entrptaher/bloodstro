@@ -1,0 +1,11 @@
+---
+export prerender = true
+import Layout from "../layouts/Base.bstro"
+let snippet = "fn main() {\n    let x = 1\n}\n"
+---
+<Layout title="Ext">
+  <Code code={snippet} lang="rust" line_numbers mark="2" title="main.rs" />
+  <Code code="let a = 1" lang="rust" inline />
+  <Image src="src/assets/grad.png" alt="gradient" widths={[32, 64]} format="png" />
+  <Picture src="src/assets/grad.png" alt="pic" widths={[32]} formats="webp" fallback="png" />
+</Layout>

@@ -4,6 +4,8 @@ pub fn config() -> bloodstro.rt.Config {
     bloodstro.rt.Config {
         site: "https://fixture.test"
         output: .Server
+        security_headers: true
+        hsts_max_age: 3600
         trailing_slash: .Ignore
         redirects: [bloodstro.rt.Redirect { from: "/posts/[...rest]", to: "/blog/[rest]" }, bloodstro.rt.Redirect { from: "/legacy/[slug]", to: "/blog/[slug]" }, bloodstro.rt.Redirect { from: "/old", to: "/about", status: 302 }]
     }

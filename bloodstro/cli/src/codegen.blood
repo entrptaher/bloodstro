@@ -587,11 +587,12 @@ pub fn import_target(file: str, path: str) -> str {
 fn gen_component(mut g: Gen, n: Node) fails { CompileError } {
     let alias = n.tag.clone()
     let imp = find_import(g, alias)
-    let .Some(decl) = imp else {
+    let builtin = imp is .None && builtin_tags().contains(alias)
+    let decl: ImportDecl = if imp is .Some(d) { d } else if builtin { ImportDecl { alias: alias.clone(), path: "$alias.bstro", pos: n.pos } } else {
         fail gerr(g, n.pos, "unknown component `<$alias>`: import it in the frontmatter, e.g. `import $alias from \"../components/$alias.bstro\"`")
     }
-    if !g.used.contains(alias) { g.used.push(alias.clone()) }
-    let ns = namespace_of_import(g.file, decl.path)
+    if !builtin && !g.used.contains(alias) { g.used.push(alias.clone()) }
+    let ns = if builtin { builtin_ns(alias) } else { namespace_of_import(g.file, decl.path) }
     // directive
     let directive = ""
     let dir_pos: u64 = n.pos
