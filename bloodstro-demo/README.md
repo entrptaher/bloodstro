@@ -54,7 +54,7 @@ python3 scripts/compare.py                                                      
 
 * Scoped CSS uses `:where(.bs-hash)` classes; Astro uses `[data-astro-cid-hash]` attributes.
 * CSS: the framework inlines the merged stylesheet (3.7 KB, under the 4 KB `inline_limit`) in `<head>`; the twin links four files.
-* Code blocks: `pre.bs-code` with `tok-*` classes and one shared stylesheet; Astro/Shiki writes inline colors on every token. The 10-language lexer leaves other languages unclassed.
+* Code blocks: both use Astro's `css-variables` markup (`pre.astro-code.css-variables`, inline `var(--astro-code-*)` colors, set in `site.lib.posts` and `site.lib.docs`); token boundaries differ where the Bloodstro lexer and Shiki's grammars split differently.
 * Smart punctuation, heading ids and table markup follow Astro's processor (`bloodstro/content/scripts/parity.sh`).
 * Islands are Blood compiled to wasm (about 30-40 KB each) plus a 2 KB loader; the twin uses custom elements in a few hundred bytes of JS.
 

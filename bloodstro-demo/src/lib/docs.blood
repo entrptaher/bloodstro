@@ -116,6 +116,7 @@ pub fn all_docs() -> Vec<bloodstro.content.Entry<DocFm>> needs { std.sys.Fs } fa
     loader.hooks = bloodstro.content.MarkdownHooks { source: [tabs, asides], salt: "docs-theme-1" }
     // the hooks write HTML around Markdown; the docs are this repo's own trusted content
     loader.opts.allow_html = true
+    loader.opts.theme = bloodstro.content.THEME_CSS_VARIABLES
     let docs: Vec<bloodstro.content.Entry<DocFm>> = bloodstro.content.collection_with<DocFm>("src/content/docs", mut loader)?
     docs.sort_by { a, b => sort_key(a).cmp(sort_key(b)) }
     docs

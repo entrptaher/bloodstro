@@ -12,7 +12,10 @@ pub struct Fm {
 
 /// All posts, newest first, ties by id.
 pub fn all_posts() -> Vec<bloodstro.content.Entry<Fm>> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
-    let posts: Vec<bloodstro.content.Entry<Fm>> = bloodstro.content.collection<Fm>("src/content/blog")?
+    // Astro twin: markdown.shikiConfig.theme = 'css-variables' (same markup, colors from the --astro-code-* variables in global.css)
+    let loader = bloodstro.content.Loader.new()
+    loader.opts.theme = bloodstro.content.THEME_CSS_VARIABLES
+    let posts: Vec<bloodstro.content.Entry<Fm>> = bloodstro.content.collection_with<Fm>("src/content/blog", mut loader)?
     bloodstro.content.sort_by_date(mut posts, true)
     posts
 }
@@ -202,7 +205,7 @@ pub fn sitemap_page(path: str) -> bool {
     path != "/404" && !path.starts_with("/posts/") && !tail.contains(".")
 }
 
-pub fn sitemap_parts(site_url: str) -> Vec<(str, str)> needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random } fails { std.sys.IoError, bloodstro.content.ContentError, std.NotFound, std.Malformed, std.json.Bad } {
+pub fn sitemap_parts(site_url: str) -> Vec<(str, str)> needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random } fails { std.sys.IoError, bloodstro.content.ContentError, std.NotFound, std.Malformed, std.json.Bad, bloodstro.rt.PrerenderError } {
     // the generated route table lists what the build prerenders, like the pages Astro hands to the sitemap integration
     let paths = site.routes.prerender_paths(site.config.config())?
     let base = if site_url.ends_with("/") { site_url[0..site_url.len() - 1].clone() } else { site_url.clone() }
