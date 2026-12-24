@@ -354,7 +354,9 @@ has "prefetch meta" "$AB" '<meta name="bs-prefetch" content="hover">'
 has "prefetch script in head" "$AB" '<script type="module" src="/_bs/bs-prefetch.'
 eq "router asset written" "$([ -s $SD/dist$RJ ] && echo yes || echo no)" yes
 eq "prefetch asset written" "$([ -s $SD/dist$PJ ] && echo yes || echo no)" yes
-eq "router asset is extras bs-router.min.js" "$(cmp -s $SD/dist$RJ "$HERE/../../extras/assets/dist/bs-router.min.js" && echo same || echo differ)" same
+# the written router is the extras bs-router.min.js wrapped in the once-only guard (gen.blood router_bytes)
+{ printf '%s' 'if(!globalThis.__bsRouter){globalThis.__bsRouter=1;'; cat "$HERE/../../extras/assets/dist/bs-router.min.js"; printf '\n}\n'; } > $T/e2e-router-expected.js
+eq "router asset is extras bs-router.min.js in the once-only guard" "$(cmp -s $SD/dist$RJ $T/e2e-router-expected.js && echo same || echo differ)" same
 lacks "endpoint json untouched" "$(cat $SD/dist/api/posts.json)" 'bs-router'
 # dist files are world-readable (nginx as another user)
 eq "dist files not mode 0600" "$(find $SD/dist -type f ! -perm -o=r | head -1)" ""
