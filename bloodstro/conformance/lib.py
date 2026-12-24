@@ -123,7 +123,7 @@ class Site:
         self.logf = open(os.path.join(self.dir, "server.log"), "w")
         self.proc = subprocess.Popen(args, cwd=self.dir, env=ENV, stdout=self.logf, stderr=subprocess.STDOUT,
                                      start_new_session=True)
-        for _ in range(200):
+        for _ in range(1200 if self.mode == "dev" else 200):
             try:
                 socket.create_connection(("127.0.0.1", self.port), timeout=0.2).close()
                 return True
@@ -266,6 +266,15 @@ class Suite:
                        repro or ("fixture %s (%s), port %d" % (s.name, s.dir, s.port)), suspect)
         finally:
             s.stop()
+            _cleanup(s, self.area, [t[0] for t in self.tests])
+
+
+def _cleanup(site, area, names):
+    """Keep a fixture directory only when one of its tests failed (repro); /tmp is shared and small."""
+    with _rlock:
+        failed = any((not r["ok"]) for r in RESULTS if r["area"] == area and r["name"] in names)
+    if not failed and not os.environ.get("KEEP_FIXTURES"):
+        shutil.rmtree(site.dir, ignore_errors=True)
 
 
 def tail(s, n=500):
@@ -471,3 +480,4 @@ def _run_prebuilt(suite):
             record(suite.area, name, astro, expected, ok, actual, repro or ("fixture %s (%s), port %d" % (s.name, s.dir, s.port)), suspect)
     finally:
         s.stop()
+        _cleanup(s, suite.area, [t[0] for t in suite.tests])
