@@ -36,14 +36,26 @@ pub fn load_key(cfg: Config, opts: RunOpts) -> str needs { std.sys.Fs, std.sys.E
     if opts.prerender || opts.static_only { return "ephemeral-${random_hex(16)}" }
     let dir = path_join(opts.client.clone(), "..")
     let file = path_join(dir.clone(), ".bs-key")
+    // every worker process runs this at start: an exclusive lock makes the first one create the key and the rest
+    // read it, so all workers sign and seal with the same key
+    let lock: Option<std.os.Fd> = try { .Some(std.sys.Fs.open(path_join(dir, ".bs-key.lock"), .ReadWriteCreate)?) } catch { _ => .None }
+    let key = match lock {
+        .Some(fd) => {
+            let _ = try { std.sys.Fs.lock(fd, .Exclusive)? } catch { _ => () }
+            let k = read_or_create_key(file)
+            std.sys.Fs.close_quiet(move fd)
+            k
+        },
+        .None => read_or_create_key(file),
+    }
+    key
+}
+
+fn read_or_create_key(file: str) -> str needs { std.sys.Fs, std.sys.Random } {
     let have: Option<str> = try { .Some(std.sys.Fs.read_text(file.clone())?) } catch { _ => .None }
     if have is .Some(t) { if t.trim().len() >= 32 { return t.trim().clone() } }
     let fresh = random_hex(32)
-    let wrote = try { std.sys.Fs.write_atomic(file.clone(), fresh.clone())?; true } catch { _ => false }
-    if wrote {
-        let again: Option<str> = try { .Some(std.sys.Fs.read_text(file)?) } catch { _ => .None }
-        if again is .Some(t) { if t.trim().len() >= 32 { return t.trim().clone() } }
-    }
+    let _ = try { std.sys.Fs.write_atomic(file, fresh.clone())? } catch { _ => () }
     fresh
 }
 
@@ -235,12 +247,14 @@ pub fn State.load_session(st: State, mut ctx: Ctx) needs { std.sys.Fs, std.sys.C
     }
 }
 
-fn session_cookie_options(st: State, max_age: i64) -> bloodstro.rt.cookies.CookieOptions {
+fn session_cookie_options(st: State) -> bloodstro.rt.cookies.CookieOptions {
+    let secure: bool = st.cfg.session.secure_cookie ?? !st.opts.dev
+    let max_age: Option<i64> = match st.cfg.session.cookie_max_age { .Some(m) => .Some(m.to_i64()), .None => .None }
     bloodstro.rt.cookies.CookieOptions {
         http_only: true,
-        secure: st.cfg.session.secure_cookie,
+        secure,
         same_site: .Some("lax"),
-        max_age: .Some(max_age),
+        max_age,
     }
 }
 
@@ -263,7 +277,7 @@ pub fn State.save_session(st: State, mut ctx: Ctx) needs { std.sys.Fs, std.sys.C
     st.session_write(id.clone(), s.data.clone())
     ctx.session.id = id.clone()
     // the cookie is (re)issued whenever the id is new or the session was written, which renews its lifetime
-    let _ = ctx.cookies.set(name, sign_value(st.key, "session", id), session_cookie_options(st, st.cfg.session.ttl_seconds.to_i64()))
+    let _ = ctx.cookies.set(name, sign_value(st.key, "session", id), session_cookie_options(st))
 }
 
 // ---------------------------------------------------------------- route cache

@@ -98,10 +98,12 @@ pub struct SessionConfig {
     /// Directory of the file driver (one file per session).
     pub dir: str = ".bloodstro/sessions"
     pub cookie_name: str = "bs-session"
-    /// Idle lifetime in seconds (renewed on every write and read).
+    /// Lifetime of the stored data in seconds (renewed on every write), Astro's `session.ttl`.
     pub ttl_seconds: u64 = 604800
-    /// `Secure` attribute of the session cookie (set it behind https).
-    pub secure_cookie: bool = false
+    /// `Secure` attribute of the session cookie; `None` = on except under `bloodstro dev` (Astro: production only).
+    pub secure_cookie: Option<bool> = .None
+    /// `Max-Age` of the session cookie (Astro `session.cookie.maxAge`); `None` = a browser-session cookie, as Astro.
+    pub cookie_max_age: Option<u64> = .None
 }
 
 /// One `routeRules` entry of Astro 7 route caching. `pattern` uses route syntax (`/blog/[slug]`, `/api/[...rest]`).
