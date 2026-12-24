@@ -10,7 +10,6 @@ build)
   rsync -a --delete --exclude dist --exclude .bloodstro --exclude .ssr --exclude ondemand $D/bloodstro-demo/ demo/
   rsync -a --delete --exclude 'dist*' --exclude node_modules $D/astro-compare/ astro/
   [ -e astro/node_modules ] || ln -s $D/astro-compare/node_modules astro/node_modules
-  python3 $D/design/patches/apply.py demo astro && BENCH_ROOT=$W python3 $D/design/site/gen-bench.py >/dev/null && mkdir -p demo/src/data && cp bloodstro-demo/src/data/bench.json demo/src/data/ 2>/dev/null; cp -r $W/astro-compare/src/data/bench.json astro/src/data/ 2>/dev/null
   [ -d $D/design/overlay/demo ] && rsync -a $D/design/overlay/demo/ demo/
   [ -d $D/design/overlay/astro ] && rsync -a $D/design/overlay/astro/ astro/
   (cd demo && $D/_work/bin/bsrun $FW build 2>&1 | grep -E "complete|rror|warn")

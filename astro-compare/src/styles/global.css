@@ -392,3 +392,5 @@ dd,li,p,td,h1,h2,h3{overflow-wrap:anywhere}
   .parity td:nth-child(3),.parity td:nth-child(4){display:inline-block;margin:.2rem 1rem 0 0}
   .parity td:nth-child(4)::before{content:"diff ";color:var(--ink2)}
 }
+@media (max-width:30rem){img{max-width:100%;height:auto}}
+@media (max-width:22rem){.cloud li a{flex-basis:6.5rem}.cloud li::after{max-width:calc(100% - 7.5rem)}}
