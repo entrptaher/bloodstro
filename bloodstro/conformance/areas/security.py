@@ -1,4 +1,7 @@
-"""Hostile and malformed input. A pass means: no 5xx, no file outside the client root, no crash, no header injection."""
+"""Hostile and malformed input. A pass means: no 5xx, no file outside the client root, no crash, no header injection.
+Probes send `Host: localhost`: preview checks the Host like Astro 7.5.3 / Vite `preview.allowedHosts` (only localhost,
+*.localhost, IP addresses and --allowed-hosts pass; anything else gets 403 before the request reaches the site), so an
+arbitrary Host would only test that check. Probes about the Host header itself keep their own values."""
 from lib import *
 
 SUSPECT = "rt/src/server.blood and the http server package limits (pkg/http h1), rt/src/assets.blood (path handling)"
@@ -40,7 +43,7 @@ def suites():
         return f
 
     def get(path, **kw):
-        return probe(("GET %s HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n" % path), **kw)
+        return probe(("GET %s HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" % path), **kw)
 
     # traversal
     for name, p in [("literal /../etc/passwd", "/../etc/passwd"), ("/../../../../etc/passwd", "/../../../../../../etc/passwd"),
@@ -55,8 +58,8 @@ def suites():
                     ("project config direct", "/bloodstro.config.blood"), ("generated dir", "/.bloodstro/gen/pages__index.blood"),
                     ("dist/server binary", "/server"), ("dist path", "/dist/client/index.html")]:
         su.t("traversal: " + name, TR, "no file content outside client root, server alive", get(p))
-    su.t("traversal: absolute-form target with ..", TR, "no leak", probe("GET http://x/../../etc/passwd HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"))
-    su.t("traversal: request target without leading slash", TR, "400/404", probe("GET ../../etc/passwd HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", accept=(400, 404, 0)))
+    su.t("traversal: absolute-form target with ..", TR, "no leak", probe("GET http://x/../../etc/passwd HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"))
+    su.t("traversal: request target without leading slash", TR, "400/404", probe("GET ../../etc/passwd HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", accept=(400, 404, 0)))
     su.t("traversal through a dynamic route param does not read files", TR, "SLUG page only", get("/..%2f..%2fetc%2fpasswd"))
 
     # encoding
@@ -71,7 +74,7 @@ def suites():
 
     def no_inject(path):
         def f(s):
-            d = s.raw(("GET %s HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n" % path).encode(), timeout=8)
+            d = s.raw(("GET %s HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" % path).encode(), timeout=8)
             head = d.partition(b"\r\n\r\n")[0].lower()
             return b"\r\nx-injected" not in head and b"\r\nset-cookie" not in head, head[:300]
         return f
@@ -100,62 +103,62 @@ def suites():
 
     # NUL and control bytes
     NB = "RFC 9110 section 5.5 / 5.6.2 (field values and tokens); NUL and control bytes are rejected"
-    su.t("raw NUL byte in the request target", NB, "400/404", probe(b"GET /ab\x00out HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", accept=(400, 404, 0)))
-    su.t("raw NUL byte in a header value", NB, "400 or accepted without crash", probe(b"GET / HTTP/1.1\r\nHost: x\r\nX-A: a\x00b\r\nConnection: close\r\n\r\n", accept=(200, 400, 0)))
+    su.t("raw NUL byte in the request target", NB, "400/404", probe(b"GET /ab\x00out HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", accept=(400, 404, 0)))
+    su.t("raw NUL byte in a header value", NB, "400 or accepted without crash", probe(b"GET / HTTP/1.1\r\nHost: localhost\r\nX-A: a\x00b\r\nConnection: close\r\n\r\n", accept=(200, 400, 0)))
     su.t("raw NUL byte in the Host header", NB, "400/200 no crash", probe(b"GET / HTTP/1.1\r\nHost: x\x00y\r\nConnection: close\r\n\r\n", accept=(200, 400, 0)))
-    su.t("raw NUL byte in the method", NB, "400/501/0", probe(b"GE\x00T / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", accept=(400, 501, 405, 0)))
-    su.t("raw control bytes in the target", NB, "400/404", probe(b"GET /a\x01\x02b HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", accept=(400, 404, 0)))
-    su.t("space inside the target (too many request-line parts)", "RFC 9112 section 3", "400", probe(b"GET /a b HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", accept=(400, 404, 0)))
-    su.t("bare LF line endings", "RFC 9112 section 2.2 (a recipient MAY accept bare LF)", "400 or 200, no crash", probe(b"GET / HTTP/1.1\nHost: x\nConnection: close\n\n", accept=(200, 400, 0)))
-    su.t("header line without colon", "RFC 9112 section 5", "400", probe(b"GET / HTTP/1.1\r\nHost: x\r\nBadHeaderNoColon\r\nConnection: close\r\n\r\n", accept=(400, 0)))
-    su.t("header name with space before colon", "RFC 9112 section 5.1 (reject: request smuggling vector)", "400", probe(b"GET / HTTP/1.1\r\nHost: x\r\nX-A : 1\r\nConnection: close\r\n\r\n", accept=(400, 0)))
-    su.t("obsolete line folding", "RFC 9112 section 5.2 (reject or replace with SP)", "400 or 200", probe(b"GET / HTTP/1.1\r\nHost: x\r\nX-A: a\r\n b\r\nConnection: close\r\n\r\n", accept=(200, 400, 0)))
+    su.t("raw NUL byte in the method", NB, "400/501/0", probe(b"GE\x00T / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", accept=(400, 501, 405, 0)))
+    su.t("raw control bytes in the target", NB, "400/404", probe(b"GET /a\x01\x02b HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", accept=(400, 404, 0)))
+    su.t("space inside the target (too many request-line parts)", "RFC 9112 section 3", "400", probe(b"GET /a b HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", accept=(400, 404, 0)))
+    su.t("bare LF line endings", "RFC 9112 section 2.2 (a recipient MAY accept bare LF)", "400 or 200, no crash", probe(b"GET / HTTP/1.1\nHost: localhost\nConnection: close\n\n", accept=(200, 400, 0)))
+    su.t("header line without colon", "RFC 9112 section 5", "400", probe(b"GET / HTTP/1.1\r\nHost: localhost\r\nBadHeaderNoColon\r\nConnection: close\r\n\r\n", accept=(400, 0)))
+    su.t("header name with space before colon", "RFC 9112 section 5.1 (reject: request smuggling vector)", "400", probe(b"GET / HTTP/1.1\r\nHost: localhost\r\nX-A : 1\r\nConnection: close\r\n\r\n", accept=(400, 0)))
+    su.t("obsolete line folding", "RFC 9112 section 5.2 (reject or replace with SP)", "400 or 200", probe(b"GET / HTTP/1.1\r\nHost: localhost\r\nX-A: a\r\n b\r\nConnection: close\r\n\r\n", accept=(200, 400, 0)))
 
     # protocol form
     PF = "RFC 9112 section 3 and 3.2"
-    su.t("unknown HTTP version", PF, "505 or 400", probe(b"GET / HTTP/9.9\r\nHost: x\r\nConnection: close\r\n\r\n", accept=(400, 505, 0)))
+    su.t("unknown HTTP version", PF, "505 or 400", probe(b"GET / HTTP/9.9\r\nHost: localhost\r\nConnection: close\r\n\r\n", accept=(400, 505, 0)))
     su.t("garbage request line", PF, "400", probe(b"\x16\x03\x01\x02\x00\x01\x00\x01\xfc\x03\x03\r\n\r\n", accept=(400, 0)))
-    su.t("lowercase method", PF + " (method names are case-sensitive)", "400/405/501", probe(b"get / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", accept=(400, 405, 501, 0)))
+    su.t("lowercase method", PF + " (method names are case-sensitive)", "400/405/501", probe(b"get / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", accept=(400, 405, 501, 0)))
     su.t("HTTP/1.1 without Host", PF + " (a server MUST respond 400)", "400", probe(b"GET / HTTP/1.1\r\nConnection: close\r\n\r\n", accept=(400,)))
     su.t("two Host headers", PF + " (400 on duplicate Host)", "400", probe(b"GET / HTTP/1.1\r\nHost: a\r\nHost: b\r\nConnection: close\r\n\r\n", accept=(400,)))
-    su.t("very long method token", PF, "400/501/414", probe(b"A" * 20000 + b" / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", accept=(400, 414, 501, 405, 431, 0)))
+    su.t("very long method token", PF, "400/501/414", probe(b"A" * 20000 + b" / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", accept=(400, 414, 501, 405, 431, 0)))
     su.t("CONNECT request", PF, "no 5xx other than 501", probe(b"CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n", accept=(400, 403, 404, 405, 501, 0)))
     su.t("TRACE request is not echoed", "CWE-693 (XST); RFC 9110 section 9.3.8", "405/501/404 and no echo",
-         probe(b"TRACE / HTTP/1.1\r\nHost: x\r\nX-Secret: tok\r\nConnection: close\r\n\r\n", accept=(400, 404, 405, 501), extra=lambda d: (b"X-Secret" not in d, "echo check")))
+         probe(b"TRACE / HTTP/1.1\r\nHost: localhost\r\nX-Secret: tok\r\nConnection: close\r\n\r\n", accept=(400, 404, 405, 501), extra=lambda d: (b"X-Secret" not in d, "echo check")))
 
     # smuggling / framing
     SM = "RFC 9112 section 6.3 (message body length) and CWE-444"
     su.t("Content-Length and Transfer-Encoding together", SM, "400 or processed as one request",
          lambda s: ((lambda d: (len(re.findall(rb"HTTP/1\.1 \d+", d)) <= 1 and s.alive(), "responses %d" % len(re.findall(rb"HTTP/1\.1 \d+", d))))(
-             s.raw(b"POST /api/echo HTTP/1.1\r\nHost: x\r\nContent-Length: 4\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n0\r\n\r\nGET /smuggled HTTP/1.1\r\nHost: x\r\n\r\n", timeout=6))))
-    su.t("two different Content-Length values", SM, "400", probe(b"POST /api/echo HTTP/1.1\r\nHost: x\r\nContent-Length: 3\r\nContent-Length: 5\r\nConnection: close\r\n\r\nabcde", accept=(400, 0)))
-    su.t("negative Content-Length", SM, "400", probe(b"POST /api/echo HTTP/1.1\r\nHost: x\r\nContent-Length: -1\r\nConnection: close\r\n\r\n", accept=(400, 0)))
-    su.t("non-numeric Content-Length", SM, "400", probe(b"POST /api/echo HTTP/1.1\r\nHost: x\r\nContent-Length: abc\r\nConnection: close\r\n\r\n", accept=(400, 0)))
-    su.t("Content-Length with plus sign", SM, "400", probe(b"POST /api/echo HTTP/1.1\r\nHost: x\r\nContent-Length: +3\r\nConnection: close\r\n\r\nabc", accept=(400, 0)))
+             s.raw(b"POST /api/echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 4\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n0\r\n\r\nGET /smuggled HTTP/1.1\r\nHost: localhost\r\n\r\n", timeout=6))))
+    su.t("two different Content-Length values", SM, "400", probe(b"POST /api/echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 3\r\nContent-Length: 5\r\nConnection: close\r\n\r\nabcde", accept=(400, 0)))
+    su.t("negative Content-Length", SM, "400", probe(b"POST /api/echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: -1\r\nConnection: close\r\n\r\n", accept=(400, 0)))
+    su.t("non-numeric Content-Length", SM, "400", probe(b"POST /api/echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: abc\r\nConnection: close\r\n\r\n", accept=(400, 0)))
+    su.t("Content-Length with plus sign", SM, "400", probe(b"POST /api/echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: +3\r\nConnection: close\r\n\r\nabc", accept=(400, 0)))
     su.t("huge Content-Length (10 GB) is refused or closed, memory stays bounded", SM, "413/400/close",
-         probe(b"POST /api/echo HTTP/1.1\r\nHost: x\r\nContent-Length: 10737418240\r\nConnection: close\r\n\r\nabc", accept=(400, 413, 0)))
-    su.t("Content-Length overflow (2^64)", SM, "400/413/close", probe(b"POST /api/echo HTTP/1.1\r\nHost: x\r\nContent-Length: 18446744073709551616\r\nConnection: close\r\n\r\n", accept=(400, 413, 0)))
-    su.t("malformed chunk size", SM, "400/close", probe(b"POST /api/echo HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\nZZ\r\nabc\r\n0\r\n\r\n", accept=(400, 0)))
-    su.t("huge chunk size", SM, "400/413/close", probe(b"POST /api/echo HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\nFFFFFFFFFFFFFFFF\r\nabc\r\n0\r\n\r\n", accept=(400, 413, 0)))
-    su.t("unknown Transfer-Encoding", SM, "501/400", probe(b"POST /api/echo HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: foo\r\nConnection: close\r\n\r\nabc", accept=(400, 501, 0)))
-    su.t("body shorter than Content-Length then close", SM, "no hang, alive", probe(b"POST /api/echo HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\nabc", accept=(400, 408, 0, 200)))
-    su.t("Expect: 100-continue handled", "RFC 9110 section 10.1.1", "100 then final or final", probe(b"POST /api/echo HTTP/1.1\r\nHost: x\r\nExpect: 100-continue\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc", accept=(100, 200, 417, 400)))
+         probe(b"POST /api/echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 10737418240\r\nConnection: close\r\n\r\nabc", accept=(400, 413, 0)))
+    su.t("Content-Length overflow (2^64)", SM, "400/413/close", probe(b"POST /api/echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 18446744073709551616\r\nConnection: close\r\n\r\n", accept=(400, 413, 0)))
+    su.t("malformed chunk size", SM, "400/close", probe(b"POST /api/echo HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\nZZ\r\nabc\r\n0\r\n\r\n", accept=(400, 0)))
+    su.t("huge chunk size", SM, "400/413/close", probe(b"POST /api/echo HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\nFFFFFFFFFFFFFFFF\r\nabc\r\n0\r\n\r\n", accept=(400, 413, 0)))
+    su.t("unknown Transfer-Encoding", SM, "501/400", probe(b"POST /api/echo HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: foo\r\nConnection: close\r\n\r\nabc", accept=(400, 501, 0)))
+    su.t("body shorter than Content-Length then close", SM, "no hang, alive", probe(b"POST /api/echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 100\r\n\r\nabc", accept=(400, 408, 0, 200)))
+    su.t("Expect: 100-continue handled", "RFC 9110 section 10.1.1", "100 then final or final", probe(b"POST /api/echo HTTP/1.1\r\nHost: localhost\r\nExpect: 100-continue\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc", accept=(100, 200, 417, 400)))
 
     # size limits
     SZ = "RFC 9112 section 3 (414 URI Too Long) and RFC 6585 section 5 (431)"
-    su.t("request line 70 KB", SZ, "414/400/431/close", probe(b"GET /" + b"a" * 70000 + b" HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", accept=(400, 404, 414, 431, 0)))
-    su.t("request line 1 MB", SZ, "414/400/431/close", probe(b"GET /" + b"a" * 1000000 + b" HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", accept=(400, 414, 431, 0)))
-    su.t("query string 70 KB", SZ, "414/400/431/404/200", probe(b"GET /about?" + b"q=1&" * 17500 + b" HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", accept=(200, 400, 404, 414, 431, 0)))
-    su.t("single header value 100 KB", SZ, "431/400/close", probe(b"GET / HTTP/1.1\r\nHost: x\r\nX-Big: " + b"a" * 100000 + b"\r\nConnection: close\r\n\r\n", accept=(400, 431, 0)))
-    su.t("single header value 5 MB", SZ, "431/400/close", probe(b"GET / HTTP/1.1\r\nHost: x\r\nX-Big: " + b"a" * 5000000 + b"\r\nConnection: close\r\n\r\n", accept=(400, 431, 0)))
-    su.t("10 000 header lines", SZ, "431/400/close", probe(b"GET / HTTP/1.1\r\nHost: x\r\n" + b"".join(b"X-%d: v\r\n" % i for i in range(10000)) + b"Connection: close\r\n\r\n", accept=(400, 431, 0)))
-    su.t("1 000 cookies header", SZ, "no crash", probe(b"GET / HTTP/1.1\r\nHost: x\r\nCookie: " + b"; ".join(b"c%d=%d" % (i, i) for i in range(1000)) + b"\r\nConnection: close\r\n\r\n", accept=(200, 400, 431)))
+    su.t("request line 70 KB", SZ, "414/400/431/close", probe(b"GET /" + b"a" * 70000 + b" HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", accept=(400, 404, 414, 431, 0)))
+    su.t("request line 1 MB", SZ, "414/400/431/close", probe(b"GET /" + b"a" * 1000000 + b" HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", accept=(400, 414, 431, 0)))
+    su.t("query string 70 KB", SZ, "414/400/431/404/200", probe(b"GET /about?" + b"q=1&" * 17500 + b" HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", accept=(200, 400, 404, 414, 431, 0)))
+    su.t("single header value 100 KB", SZ, "431/400/close", probe(b"GET / HTTP/1.1\r\nHost: localhost\r\nX-Big: " + b"a" * 100000 + b"\r\nConnection: close\r\n\r\n", accept=(400, 431, 0)))
+    su.t("single header value 5 MB", SZ, "431/400/close", probe(b"GET / HTTP/1.1\r\nHost: localhost\r\nX-Big: " + b"a" * 5000000 + b"\r\nConnection: close\r\n\r\n", accept=(400, 431, 0)))
+    su.t("10 000 header lines", SZ, "431/400/close", probe(b"GET / HTTP/1.1\r\nHost: localhost\r\n" + b"".join(b"X-%d: v\r\n" % i for i in range(10000)) + b"Connection: close\r\n\r\n", accept=(400, 431, 0)))
+    su.t("1 000 cookies header", SZ, "no crash", probe(b"GET / HTTP/1.1\r\nHost: localhost\r\nCookie: " + b"; ".join(b"c%d=%d" % (i, i) for i in range(1000)) + b"\r\nConnection: close\r\n\r\n", accept=(200, 400, 431)))
     su.t("header block that never ends does not wedge the server", SZ, "alive meanwhile",
-         lambda s: ((lambda so: (so.sendall(b"GET / HTTP/1.1\r\nHost: x\r\nX-A: 1\r\n") or (s.alive(), "alive with a half-open request")))(socket.create_connection(("127.0.0.1", s.port), timeout=5))))
+         lambda s: ((lambda so: (so.sendall(b"GET / HTTP/1.1\r\nHost: localhost\r\nX-A: 1\r\n") or (s.alive(), "alive with a half-open request")))(socket.create_connection(("127.0.0.1", s.port), timeout=5))))
     su.t("100 idle half-open connections do not block new requests", "slowloris (CWE-400)", "GET / still 200",
          lambda s: ((lambda socks: (s.get("/").status == 200, "100 half-open sockets held; status %d" % s.get("/").status) if socks else (False, "no sockets"))(
              [(lambda c: (c.sendall(b"GET / HT"), c)[1])(socket.create_connection(("127.0.0.1", s.port), timeout=5)) for _ in range(100)])))
-    su.t("method token over 8 KB header names", SZ, "no crash", probe(b"GET / HTTP/1.1\r\nHost: x\r\n" + b"H" * 9000 + b": v\r\nConnection: close\r\n\r\n", accept=(200, 400, 431, 0)))
+    su.t("method token over 8 KB header names", SZ, "no crash", probe(b"GET / HTTP/1.1\r\nHost: localhost\r\n" + b"H" * 9000 + b": v\r\nConnection: close\r\n\r\n", accept=(200, 400, 431, 0)))
 
     # exposure
     EX = "production server must not expose dev tooling or listings"
