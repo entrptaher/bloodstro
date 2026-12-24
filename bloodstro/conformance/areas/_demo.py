@@ -94,7 +94,8 @@ def main_text(h):
     """Visible text of <main> (scripts, styles removed), whitespace collapsed; same rule as scripts/compare.py."""
     m = re.search(r"<main[^>]*>(.*)</main>", h, re.S)
     t = m.group(1) if m else ""
-    t = re.sub(r"<(script|style)\b.*?</\1>", "", t, flags=re.S)
+    # scripts, styles and <template> contents are not visible text
+    t = re.sub(r"<(script|style|template)\b.*?</\1>", "", t, flags=re.S)
     t = re.sub(r"<[^>]+>", " ", t)
     return re.sub(r"\s+", " ", html.unescape(t)).strip()
 

@@ -1,0 +1,16 @@
+---
+import Base from '../layouts/Base.astro';
+import PCounter from '../components/PCounter.jsx';
+---
+<Base title="Client directives" description="When an island wakes up: load, idle, visible, hover and only.">
+  <h1>Client directives</h1>
+  <p class="lede">Every counter below is the same island. Only the directive differs, so the page shows when each one starts. Hover the fourth, scroll for the last two.</p>
+  <section class="dir" id="d-load"><h2><code>client:load</code></h2><p>Starts as soon as the page loads.</p><PCounter client:load start={1} /></section>
+  <section class="dir" id="d-idle"><h2><code>client:idle</code></h2><p>Starts when the browser is idle, at the latest after 500 ms.</p><PCounter client:idle={{ timeout: 500 }} start={2} /></section>
+  <section class="dir" id="d-hover"><h2><code>client:hover</code></h2><p>A custom directive: starts on the first pointer enter, after 20 ms.</p><PCounter client:hover={{ delay: 20 }} start={3} /></section>
+  <section class="dir" id="d-only"><h2><code>client:only</code></h2><p>Rendered in the browser only. The server sends the fallback.</p><PCounter client:only="preact" start={4}><p slot="fallback">Loading counter</p></PCounter></section>
+  <div class="dir-gap" aria-hidden="true">scroll &darr;</div>
+  <section class="dir" id="d-margin"><h2><code>client:visible</code> with a margin</h2><p>Starts 4000 px before it scrolls into view.</p><PCounter client:visible={{ rootMargin: '4000px' }} start={5} /></section>
+  <div class="dir-gap" aria-hidden="true">scroll &darr;</div>
+  <section class="dir" id="d-visible"><h2><code>client:visible</code></h2><p>Starts when it scrolls into view.</p><PCounter client:visible start={6} /></section>
+</Base>

@@ -407,3 +407,4 @@ dd,li,p,td,h1,h2,h3{overflow-wrap:anywhere}
   header::after{display:block;left:1.25rem;width:118px;height:48px;-webkit-mask-size:118px 48px;mask-size:118px 48px}
   main{padding-top:3rem}
 }
+@media (max-width:30rem){.thumb{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}.thumb img{min-width:0}}

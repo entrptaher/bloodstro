@@ -21,7 +21,7 @@ def page(title, link, feature, area, shots, twin=True, server_only=False, note="
 
 page("View transitions", "/transitions", "transition:name, animate, persist, client router", "demo_transitions", ["transitions", "transitions-detail"])
 page("Client directives", "/directives", "load, idle, visible with options, custom directive, client:only", "demo_directives", ["directives"],
-     note="not parity yet: the twin is a hand-written custom element, not Astro's client:* directives", parity=False)
+     note="twin: Astro's real client:* directives on a Preact counter (astro-compare/directives-twin)")
 page("Route priority", "/routes", "static before [slug] before [...rest]", "demo_routes", ["routes", "routes-rest"])
 page("Pagination", "/paginate", "Astro-shaped paginate()", "demo_paginate", ["paginate"])
 page("i18n", "/hello", "locale URLs, switcher, fallback", "demo_i18n", ["i18n-en", "i18n-fr"])
