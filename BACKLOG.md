@@ -31,14 +31,14 @@ Mark `[x]` with the commit hash when done. Owners per RESUME.md table (updated b
 - [ ] `bloodstro new` starter template and dev error overlay styled with design/tokens.css + design/components.css + design/fonts
 
 ## content + islands (owner: content-islands; files: bloodstro/content/*, bloodstro/islands/*, bloodstro-demo/src/islands/*)
-- [ ] markdown raw `<script>`/HTML passthrough matches Astro (respecting `allow_html`; demo/Astro parity)
-- [ ] two-space hard break `a  \nb` -> `<br>`; backslash break without extra space
-- [ ] `<!-- c -->` in markdown matches Astro
-- [ ] smartypants closing apostrophe at end of text -> ’
-- [ ] `{x}` in a plain `.md` page is literal text (only MDX evaluates expressions)
-- [ ] island API: `focus`, clipboard write, global keydown listener, window scroll; then in the demo AND the Astro twin (identical UI text): copy buttons on code blocks and install command, `/` focuses search
-- [ ] ThemeToggle starts from the current theme (first click visibly toggles); update test/islands.py and design/site/islands-astro.py
-- [ ] dripping caret in the search panel (both twins, identical CSS)
+- [x] markdown raw `<script>`/HTML passthrough matches Astro (respecting `allow_html`; demo/Astro parity) (f7840eb, 54f5be2)
+- [x] two-space hard break `a  \nb` -> `<br>`; backslash break without extra space (already correct in content; conformance hr_break passes, 54f5be2)
+- [ ] `<!-- c -->` in markdown matches Astro (NOT done: minifier drops comments, request posted in REQUESTS.md)
+- [x] smartypants closing apostrophe at end of text -> ’ (f7840eb)
+- [x] `{x}` in a plain `.md` page is literal text (only MDX evaluates expressions) (f7840eb)
+- [x] island API: `focus`, clipboard write, global keydown listener, window scroll; then in the demo AND the Astro twin (identical UI text): copy buttons on code blocks and install command, `/` focuses search (f7f092d ops, e834736 demo+twin)
+- [x] ThemeToggle starts from the current theme (first click visibly toggles); update test/islands.py and design/site/islands-astro.py (e834736)
+- [x] dripping caret in the search panel (both twins, identical CSS) (e834736)
 
 ## after all of the above (owner: lead)
 - [ ] conformance re-run, docs/check.sh re-run
