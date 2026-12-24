@@ -17,7 +17,7 @@ First re-verify each row: some were fixed in round 1 (spread, dynamic tags, rewr
 - [ ] logger (levels, `--verbose`/`--silent`, request log line in dev)
 - [ ] route caching (Astro 7 `cache` / response cache headers helper, in-memory cache for on-demand routes with TTL + revalidate)
 - [ ] `HOST`/`PORT` env vars for the server binary; `Astro.clientAddress` equivalent; `ctx.cookies` set/delete with options
-- [ ] paginate shape: `data`, `start`, `end`, `total`, `current_page`, `size`, `last_page`, `url.{current,prev,next,first,last}`; Astro-like URL pattern option
+- [x] (6f45fdc) paginate shape: `data`, `start`, `end`, `total`, `current_page`, `size`, `last_page`, `url.{current,prev,next,first,last}`; Astro-like URL pattern option
 - [ ] server islands runtime (`/_server-islands/*` endpoint rendering a component with encrypted props)
 
 ## compiler (owner: compiler-agent; files: bloodstro/cli/src/{parse,codegen,gen,css,front,ast}.blood + unit tests, conformance/areas/compiler_*.py)
