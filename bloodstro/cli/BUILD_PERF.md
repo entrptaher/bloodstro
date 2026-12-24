@@ -73,7 +73,7 @@ islands and 1 s for the rest (9.2 s total, 3.4-4.4 s wall).
 
 ### What incremental staging would win (ceiling, measured without patching blood)
 
-`~/.cache/bs-build/ceil.sh` (blood 0.0.19, BLOOD_JOBS=1, the perf demo's generated workspace, one database, each case
+`bloodstro/cli/scripts/agent/ceil.sh` (blood 0.0.19, BLOOD_JOBS=1, the perf demo's generated workspace, one database, each case
 after the previous one, `blood --self-profile-json build site.main` under `/usr/bin/time`; 2026-12-24):
 
 | case | `fallback` | stage | emit | process peak RSS | CPU |
