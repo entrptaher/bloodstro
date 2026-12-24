@@ -170,8 +170,8 @@ db items: see "round 5: db" (db-agent; merge the audit list there).
 - [x] (b898fb0; unit + rt_image_service 4/4) Image service extension point: `ImageService` trait so users replace the encoder (`image.service.entrypoint` equivalent); test: a custom service marks every output with a header.
 
 ## round 5: compiler
-- [ ] Framework island syntax: `<Counter client:only="react" />` in `.bstro` with `.tsx/.vue/.jsx` imports is recognised and handed to the build (no JSX parsing in the compiler); test: compile error text for a missing esbuild names the tool.
-- [ ] Alpine pass-through: `x-data`, `@click`, `:class` attributes are accepted in `.bstro` templates unchanged; test: attributes appear verbatim in the output.
+- [x] Framework island syntax: `<Counter client:only="react" />` in `.bstro` with `.tsx/.vue/.jsx` imports is recognised and handed to the build (no JSX parsing in the compiler); test: compile error text for a missing esbuild names the tool. (1de990a; `compiler_frameworks` 4/4: server HTML equals the Astro react/preact twin, client:only empty, framework from client:only or the component's imports, props JSON, bundles written, missing esbuild names the tool and page, .vue SFC rejected; loader is platform-agent's, slots into framework islands not yet)
+- [x] Alpine pass-through: `x-data`, `@click`, `:class` attributes are accepted in `.bstro` templates unchanged; test: attributes appear verbatim in the output. (1de990a; `compiler_template` alpine_attrs equals Astro, unit test)
 - [ ] `bloodstro check --watch --minimumFailingSeverity --output json`: test: JSON diagnostics with file, line, col for a seeded error.
 
 ## round 5: demo
