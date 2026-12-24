@@ -25,6 +25,8 @@ const live = (s) => {
   return n
 }
 const fresh = (s) => !ran.has(key(s)) || s.hasAttribute("data-bs-rerun")
+// only executable scripts run once; JSON and other data scripts are plain elements (re-added when a page has them)
+const exe = (s) => s.localName == "script" && (!s.type || /module|javascript|ecmascript/i.test(s.type))
 
 async function load(url, init) {
   const r = await fetch(url, { ...init, signal: ctl.signal, headers: { "x-bs-router": "1" } })
@@ -59,7 +61,7 @@ async function go(url, o = {}) {
   const waits = []
   for (const e of nh) {
     if (e.localName == "title" || have.has(e.outerHTML)) continue
-    if (e.localName == "script") {
+    if (exe(e)) {
       if (!fresh(e)) continue
       ran.add(key(e))
       D.head.append(live(e))
@@ -89,7 +91,7 @@ async function go(url, o = {}) {
       if (t) t.replaceWith(p)
     }
     D.body.replaceWith(doc.body)
-    for (const s of q("script", D.body)) if (fresh(s)) { ran.add(key(s)); s.replaceWith(live(s)) }
+    for (const s of q("script", D.body)) if (exe(s) && fresh(s)) { ran.add(key(s)); s.replaceWith(live(s)) }
     fire("after-swap", d)
     const h = new URL(res[0]).hash
     const el = h && D.getElementById(decodeURIComponent(h.slice(1)))

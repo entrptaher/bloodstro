@@ -143,6 +143,24 @@ def router_size_budget(br):
 
 
 @t
+def data_scripts_follow_the_page(br):
+    # a JSON/data script is an element like any other: it leaves with its page and comes back with it
+    # (only executable scripts are deduplicated); bloodstro's island manifest is such a script
+    pg = open_page(br, "/")
+    ok(pg.evaluate("!!document.getElementById('data-home')"), "home data script missing at start")
+    pg.click("#to-a")
+    pg.wait_for_function("document.title==='Page A'")
+    ok(pg.evaluate("!!document.getElementById('data-a') && !document.getElementById('data-home')"), "data scripts after A")
+    pg.go_back()
+    pg.wait_for_function("document.title==='Home'")
+    settle(pg)
+    ok(pg.evaluate("!!document.getElementById('data-home')"), "home data script missing after Back")
+    ok(pg.evaluate("JSON.parse(document.getElementById('data-home').textContent).page") == "home")
+    ok(pg.evaluate("window.__homeRuns") == 1, "executable head script ran again")
+    ok(not pg.errs, pg.errs)
+
+
+@t
 def click_swaps_without_reload(br):
     pg = open_page(br, "/")
     pg.evaluate("window.__keep = 42")
