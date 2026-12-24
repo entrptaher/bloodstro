@@ -22,6 +22,7 @@ PAGES = [
     ("Markdown hooks", "/hooks", "source, HTML and heading-id hooks", "demo_hooks", ["hooks"]),
     ("Slots", "/slots", "function slots with arguments, slots.render", "demo_slots", ["slots"]),
     ("Gallery", "/gallery", "<Picture>, Markdown images", "demo_gallery", ["gallery", "gallery-notes"]),
+    ("Sitemap index", "/sitemap-index.xml", "sitemap-index.xml and sitemap-0.xml with i18n alternates", "demo_sitemap", []),
     ("Env footer", "/", "typed PUBLIC_EDITION field in every footer", "demo_env", ["home"]),
     ("Cookies and CSP", "/cookies", "on demand: cookies, hashed Content-Security-Policy", "demo_cookies", ["cookies"]),
     ("Server island", "/island", "on demand: server:defer with a fallback", "demo_island", ["island"]),

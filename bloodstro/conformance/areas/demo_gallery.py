@@ -1,7 +1,7 @@
 """Demo: `/gallery` (`<Picture>` with webp sources, png fallback, widths 480/960) and `/gallery/notes` (a Markdown page whose
 relative images are optimized, content d4de82d). Compared with the Astro twin (astro:assets `<Picture>`, sharp; markdown images):
 per picture the source types, srcset width descriptors, fallback format, alt, width/height, loading and decoding are equal,
-and every referenced file is served with the format and pixel size its descriptor claims. `get_image()` is not in this page yet."""
+and every referenced file is served with the format and pixel size its descriptor claims. The thumbnail comes from `get_image()` (Astro `getImage`)."""
 import io, re
 from lib import *
 import _demo
@@ -86,6 +86,22 @@ def suites():
         return len(ia) == 2 and ia == ib and ta == tb, "imgs ours=%r astro=%r | text equal %s" % (ia, ib, ta == tb)
     su.t("Markdown images: same attributes (alt, title, width, height, lazy, async, webp) and text", "docs.astro.build/en/guides/images/#images-in-markdown-files",
          "equal", md)
+    def thumb(site):
+        def tag(h):
+            m = re.search(r'<p class="thumb"[^>]*>(<img\b[^>]*>)', h)
+            return dict(re.findall(r'([\w-]+)="([^"]*)"', m.group(1))) if m else {}
+        a, b = tag(site.get("/gallery").text), tag(twin("/gallery") or "")
+        if not a.get("src") or not b.get("src"):
+            return False, "ours=%r astro=%r" % (a, b)
+        f = site.get(a["src"])
+        from PIL import Image
+        im = Image.open(io.BytesIO(f.body)) if f.status == 200 else None
+        keys = ("width", "height", "alt", "loading", "decoding")
+        ok = all(a.get(k) == b.get(k) for k in keys) and a["src"].endswith(".webp") and b["src"].endswith(".webp") and im is not None \
+            and im.format == "WEBP" and (im.width, im.height) == (int(a["width"]), int(a["height"]))
+        return ok, "ours=%r astro=%r file=%s" % ({k: a.get(k) for k in keys + ("src",)}, {k: b.get(k) for k in keys}, im and (im.format, im.size))
+    su.t("get_image(): same width/height for a 320 px WebP, the file has that size", "docs.astro.build/en/reference/modules/astro-assets/#getimage",
+         "320x213 webp on both", thumb)
     return [su]
 
 

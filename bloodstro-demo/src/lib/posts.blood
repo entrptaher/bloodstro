@@ -193,3 +193,21 @@ pub fn parity() -> Parity needs { std.sys.Fs } {
     let text = try { std.sys.Fs.read_text("src/data/parity.json")? } catch { _ => "" }
     try { std.json.decode<Parity>(text)? } catch { _ => Parity { generated: "", framework: "", passed: 0, total: 0, pages: [] } }
 }
+
+// ---- sitemap index (@astrojs/sitemap equivalent): every prerendered page of the build, i18n alternates en/fr ----
+/// Pages @astrojs/sitemap lists: every built page except the 404 page, endpoints (files with an extension) and redirects.
+pub fn sitemap_page(path: str) -> bool {
+    let last = path.split("/")
+    let tail = last[last.len() - 1]
+    path != "/404" && !path.starts_with("/posts/") && !tail.contains(".")
+}
+
+pub fn sitemap_parts(site_url: str) -> Vec<(str, str)> needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random } fails { std.sys.IoError, bloodstro.content.ContentError, std.NotFound, std.Malformed, std.json.Bad } {
+    // the generated route table lists what the build prerenders, like the pages Astro hands to the sitemap integration
+    let paths = site.routes.prerender_paths(site.config.config())?
+    let base = if site_url.ends_with("/") { site_url[0..site_url.len() - 1].clone() } else { site_url.clone() }
+    let pages: Vec<str> = []
+    for p in paths { if sitemap_page(p) { pages.push(if p == "/" { "$base/" } else { "$base$p" }) } }
+    let o = bloodstro.content.SitemapOptions { default_locale: "en", locales: [("en", "en-US"), ("fr", "fr-FR")] }
+    bloodstro.content.sitemap_files(base, pages, o)?
+}

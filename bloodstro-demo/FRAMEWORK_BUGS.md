@@ -88,7 +88,7 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   `/fr/about` -> `302 /about`, `/fr/nope`, `/fr`, `/hello`, `/fr/hello` are equal. rt's `rt_i18n.py` uses on-demand pages only, where both work.
 - Seen with the shared `cli/out/bloodstro` of 03:51; a CLI built from HEAD passes `demo_i18n.py` 4/4.
 
-## 17. `<Picture>` / `<Image>` write a `sizes` attribute without an image layout
+## 17. FIXED (d02031f): `<Picture>` / `<Image>` write a `sizes` attribute without an image layout
 - `<Picture src=... widths={[480, 960]} formats="webp" fallback="png" />` writes `sizes="(max-width: 960px) 100vw, 960px"` on the `<source>` and
   `<img>`. Astro 7.5.3 writes `sizes` only for `layout: "constrained" | "full-width"` (getSizesAttribute); with plain `widths` it has none.
   Everything else of the picture is equal (`demo_gallery.py`: types, srcset widths, fallback, alt, width/height, lazy/async; 12 files served at their widths).
@@ -115,3 +115,8 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   Astro 7.5.3, for a `loadCollection` that throws `new Error('blood bank offline')`: `LiveCollectionError` with message
   `Unexpected error loading collection bank: blood bank offline`. (A loader that *returns* `{ error }` gets its own error back unchanged.)
 - Proof: `demo_live.py` "/live?t=fail". Requested from content-agent.
+
+## 21. LOW: a page cannot propagate `bloodstro.extras.img.Error` from `get_image()`
+- `let r = op.get_image(...)?` in a `.bstro` frontmatter is refused: `bloodstro.extras.img.Error` is not in the generated render function's
+  `fails` row (std and content errors are). The gallery wraps it in `try`/`catch` with an empty result. Astro: a failing `getImage` fails the build.
+- Requested from compiler-agent (add the extras error kinds to the page `fails` row, like `bloodstro.content.ContentError`).

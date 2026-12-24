@@ -1,9 +1,11 @@
 ---
-import { Picture } from 'astro:assets';
+import { Picture, getImage } from 'astro:assets';
 import Base from '../../layouts/Base.astro';
 import arterial from '../../assets/gallery/arterial.png';
 import spatter from '../../assets/gallery/spatter.png';
 import drip from '../../assets/gallery/drip.png';
+// getImage(): the optimized file and attributes, for markup the page writes itself
+const thumb = await getImage({ src: drip, width: 320, format: 'webp' });
 ---
 <Base title="Gallery" description="Optimized pictures: WebP sources, PNG fallback, two widths, sizes from the files.">
   <h1>Gallery</h1>
@@ -11,4 +13,7 @@ import drip from '../../assets/gallery/drip.png';
   <figure class="shot"><Picture src={arterial} alt="Large red drops on black" widths={[480, 960]} formats={['webp']} fallbackFormat="png" /><figcaption>Arterial</figcaption></figure>
   <figure class="shot"><Picture src={spatter} alt="Fine red spatter on black" widths={[480, 960]} formats={['webp']} fallbackFormat="png" /><figcaption>Spatter</figcaption></figure>
   <figure class="shot"><Picture src={drip} alt="Red drips running down from a top bar" widths={[480, 960]} formats={['webp']} fallbackFormat="png" /><figcaption>Drip</figcaption></figure>
+  <h2>Thumbnail from get_image()</h2>
+  <p>The page asks for the drip picture at 320 px in WebP and writes the tag itself.</p>
+  <p class="thumb"><img src={thumb.src} width={String(thumb.attributes.width)} height={String(thumb.attributes.height)} alt="Drip, small" loading="lazy" decoding="async" /> <code>{thumb.attributes.width}&times;{thumb.attributes.height}</code></p>
 </Base>

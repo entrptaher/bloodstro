@@ -86,7 +86,8 @@ results and screenshot diffs (`scripts/parity/`).
 | `/data` | JSON glob, YAML `file()` with `reference()`, TOML `file()` | `demo_data` 3/3 |
 | `/island` (on demand) | `server:defer` greeting from the visitor cookie | `demo_island` 4/4 |
 | `/session` (on demand) | session visit counter, regenerate, destroy | `demo_session` 4/4 |
-| `/gallery`, `/gallery/notes` | `<Picture>`, Markdown images | `demo_gallery` 3/4 (#17) |
+| `/gallery`, `/gallery/notes` | `<Picture>`, Markdown images, `get_image()` thumbnail | `demo_gallery` 5/5 |
+| `/sitemap-index.xml`, `/sitemap-0.xml` | every prerendered page (`site.routes.prerender_paths`), i18n alternates; byte-equal to `@astrojs/sitemap` | `demo_sitemap` 3/3 |
 | `/hooks` | Markdown source, HTML and heading-id hooks (twin: Sätteri plugins acting on the same markers) | `demo_hooks` 3/3 |
 | `/slots` | function slot rendered per item with `slots.render(name, args)`, named slot as a string | `demo_slots` 2/2 |
 | `/styles`, `/styles/plain` | `scoped_style_strategy: .Attribute` (site-wide), `define:vars`, `.html` page | `demo_styles` 2/3 (#19) |

@@ -2,6 +2,7 @@
 import { defineConfig, envField } from 'astro/config';
 import mdx from '@astrojs/mdx';
 import node from '@astrojs/node';
+import sitemap from '@astrojs/sitemap';
 import { memoryCache } from 'astro/config';
 import { satteri } from '@astrojs/markdown-satteri';
 
@@ -37,7 +38,7 @@ export default defineConfig({
   trailingSlash: 'never',
   build: { format: 'directory', inlineStylesheets: 'never' },
   markdown: { shikiConfig: { theme: 'css-variables' }, processor: satteri({ mdastPlugins: [bleed], hastPlugins: [wounds] }) },
-  integrations: [mdx(), ...(ssr ? [{
+  integrations: [mdx(), sitemap({ i18n: { defaultLocale: 'en', locales: { en: 'en-US', fr: 'fr-FR' } } }), ...(ssr ? [{
     // on-demand demo pages exist only in the server build (the static twin has no adapter)
     name: 'demo-ondemand',
     hooks: { 'astro:config:setup': ({ injectRoute }) => {

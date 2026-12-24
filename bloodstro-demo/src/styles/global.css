@@ -271,3 +271,4 @@ pre.bs-code .line{display:inline-block;min-width:100%}
 .bank-n{font-variant-numeric:tabular-nums}
 .bank-err,.bank-one{padding:.9rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}
 .bank-table{overflow-x:auto;margin:1rem 0;padding:.4rem;border:1px dashed var(--red)}
+.thumb{display:flex;align-items:end;gap:1rem}.thumb img{width:320px;height:auto;border-left:3px solid var(--red)}
