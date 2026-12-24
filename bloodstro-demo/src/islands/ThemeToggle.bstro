@@ -1,4 +1,1 @@
 <button type="button" aria-label="Toggle theme" data-bs="btn">Theme</button>
-<style>
-  button { cursor:pointer; background:var(--card); color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:.25rem .6rem; }
-</style>

@@ -2,8 +2,4 @@
 struct Props { tags: Vec<str> }
 let { tags } = props
 ---
-<ul>{tags.map { t => <li><a href={"/tags/$t"}>#{t}</a></li> }}</ul>
-<style>
-  ul { list-style:none; display:flex; flex-wrap:wrap; gap:.5rem; padding:0; margin:.25rem 0; }
-  a { font-size:.8rem; padding:.1rem .5rem; border:1px solid var(--border); border-radius:999px; text-decoration:none; }
-</style>
+<ul class="tags">{tags.map { t => <li><a href={"/tags/$t"}>#{t}</a></li> }}</ul>

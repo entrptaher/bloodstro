@@ -13,6 +13,7 @@ export default defineConfig({
   outDir: ssr ? './dist-ssr' : './dist-static',
   trailingSlash: 'never',
   build: { format: 'directory', inlineStylesheets: 'never' },
+  markdown: { shikiConfig: { theme: 'css-variables' } },
   integrations: [mdx()],
   redirects: { '/posts/[slug]': '/blog/[slug]' },
 });

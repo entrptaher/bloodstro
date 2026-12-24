@@ -3,6 +3,3 @@ struct Props { start: i64 = 0 }
 let { start } = props
 ---
 <button type="button" data-bs="dec" aria-label="Decrement">-</button> <output data-bs="count">{start}</output> <button type="button" data-bs="inc" aria-label="Increment">+</button>
-<style>
-  button { cursor:pointer; background:var(--card); color:var(--fg); border:1px solid var(--border); border-radius:6px; width:2rem; }
-</style>

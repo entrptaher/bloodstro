@@ -8,18 +8,13 @@ let tags = site.lib.posts.tag_counts(posts)
 <Base title="Field Notes">
   <section class="hero">
     <h1>Field Notes</h1>
-    <p>Short essays on building fast websites that ship almost no JavaScript.</p>
+    <p>Short essays on building <mark>fast websites</mark> that ship <mark>almost no JavaScript</mark>.</p>
     <p><a href="/blog">Read the blog</a> · <a href="/about">About</a></p>
   </section>
   <h2>Latest posts</h2>
   {latest.map { p => <PostCard id={p.id.clone()} title={p.data.title.clone()} description={p.data.description.clone()} pub_date={p.data.pubDate.clone()} tags={p.data.tags.clone()} minutes={site.lib.posts.reading_time(p.raw)} /> }}
   <h2>Tags</h2>
   <ul class="cloud">
-    {tags.map { t => <li><a href={"/tags/${t.0}"}>{t.0} ({t.1})</a></li> }}
+    {tags.map { t => <li style={"--n:${t.1}"}><a href={"/tags/${t.0}"}>{t.0} ({t.1})</a></li> }}
   </ul>
 </Base>
-<style>
-  .hero { padding:2rem 0 1rem; }
-  .hero h1 { font-size:2.5rem; margin:0; }
-  .cloud { list-style:none; padding:0; display:flex; flex-wrap:wrap; gap:.75rem; }
-</style>
