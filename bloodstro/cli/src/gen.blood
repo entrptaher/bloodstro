@@ -824,6 +824,9 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         let sub_text = try { std.sys.Fs.read_text(cache_path(root, "dev-subset"))? } catch { std.Malformed { .. } => "", _ => ? }
         for l in sub_text.split("\n") { if !l.trim().is_empty() { subset.push(l.trim().clone()) } }
     }
+    let subset_hit = false
+    for pg in pages { if subset.contains(pg.pattern) { subset_hit = true } }
+    if !subset_hit { subset = [] }
     if subset.len() > 0 {
         let sub_pages: Vec<PageFile> = []
         for pg in pages { if subset.contains(pg.pattern) { sub_pages.push(pg.clone()) } }

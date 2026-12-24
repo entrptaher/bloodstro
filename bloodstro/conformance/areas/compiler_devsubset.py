@@ -58,5 +58,25 @@ class DevSubset:
             s.stop()
 
 
+class DevSubsetUnknown:
+    """A subset that names no page is ignored: the first generation is the full one."""
+    def __init__(self):
+        self.site = Site("cdevsubset2", FILES, output="server", mode="dev")
+
+    def run(self):
+        s = self.site
+        s.generate()
+        s.build_ok = True
+        os.makedirs(os.path.join(s.dir, ".bloodstro"), exist_ok=True)
+        open(os.path.join(s.dir, ".bloodstro", "dev-subset"), "w").write("/nope\n")
+        try:
+            started = s.start()
+            r = s.get("/about") if started else None
+            record("compiler_devsubset", "a subset naming no page is ignored", "REQUESTS #15", "/about answers 200 from the first generation",
+                   bool(started) and r.status == 200, "started=%s about=%s" % (started, r and r.status), "", "cli/src/gen.blood (dev subset)")
+        finally:
+            s.stop()
+
+
 def suites():
-    return _cmp.pin_ports([DevSubset()])
+    return _cmp.pin_ports([DevSubset(), DevSubsetUnknown()])
