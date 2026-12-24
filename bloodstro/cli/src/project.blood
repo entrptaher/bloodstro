@@ -16,57 +16,268 @@ pub struct Cfg {
     pub build_format: u8 = 0
 }
 
-/// The text after `key:` on its line (first match), trimmed.
-fn field_value(text: str, key: str) -> str {
+/// One `key: value` field of the config's `Config { .. }` literal; `val` is the source text of the value
+/// with comments removed.
+pub struct CfgField {
+    pub key: str
+    pub val: str
+}
+
+/// Source with comments and string contents blanked, so that structure (braces, commas, newlines) can be
+/// scanned without being fooled by text inside values. `mask` has the same byte length as the input.
+/// `code` keeps the strings and blanks only the comments.
+struct Scanned {
+    code: str
+    mask: str
+}
+
+fn scan_source(text: str) -> Scanned {
+    let code = std.bytes.Bytes.with_capacity(text.len())
+    let mask = std.bytes.Bytes.with_capacity(text.len())
+    let n = text.len()
     let i: u64 = 0
-    while i < text.len() {
-        let at = index_from(text, key, i)
-        if at >= text.len() { return "" }
-        let before_ok = at == 0 || !is_ident_char(text.byte(at - 1))
-        let k = at + key.len()
-        let j = k
-        while j < text.len() && (text.byte(j) == ' ') { j += 1 }
-        if before_ok && j < text.len() && text.byte(j) == ':' {
-            let e = index_from(text, "\n", j)
-            let rest = sub(text, j + 1, e).trim()
-            // the value ends at a comma or at the `}` closing a one-line struct
-            let c0 = index_from(rest, ",", 0)
-            let c1 = index_from(rest, "}", 0)
-            let c = if c0 < c1 { c0 } else { c1 }
-            // cut a trailing comma but keep commas inside strings
-            if rest.starts_with("\"") {
-                let q = index_from(rest, "\"", 1)
-                return sub(rest, 0, q + 1)
+    while i < n {
+        let c = text.byte(i)
+        if c == '/' && i + 1 < n && text.byte(i + 1) == '/' {
+            while i < n && text.byte(i) != '\n' {
+                code.push_byte(' ')
+                mask.push_byte(' ')
+                i += 1
             }
-            return sub(rest, 0, c).trim().clone()
+        } else if c == 'r' && (i == 0 || !is_ident_char(text.byte(i - 1))) && raw_string_hashes(text, i) is .Some(h) {
+            // r#"..."#
+            let open = i + 1 + h + 1
+            let cp = std.bytes.Bytes.new()
+            cp.push_byte('"')
+            for _k in 0..h { cp.push_byte('#') }
+            let close_pat = cp.to_str() ?? "\""
+            let e = index_from(text, close_pat, open)
+            let end = if e >= n { n } else { e + close_pat.len() }
+            let j = i
+            while j < end {
+                code.push_byte(text.byte(j))
+                let edge = j < open || j + close_pat.len() >= end
+                mask.push_byte(if edge { text.byte(j) } else if text.byte(j) == '\n' { '\n' } else { ' ' })
+                j += 1
+            }
+            i = end
+        } else if c == '"' {
+            code.push_byte('"')
+            mask.push_byte('"')
+            i += 1
+            while i < n && text.byte(i) != '"' {
+                if text.byte(i) == '\\' && i + 1 < n {
+                    code.push_byte('\\')
+                    code.push_byte(text.byte(i + 1))
+                    mask.push_byte(' ')
+                    mask.push_byte(' ')
+                    i += 2
+                } else {
+                    code.push_byte(text.byte(i))
+                    mask.push_byte(if text.byte(i) == '\n' { '\n' } else { ' ' })
+                    i += 1
+                }
+            }
+            if i < n {
+                code.push_byte('"')
+                mask.push_byte('"')
+                i += 1
+            }
+        } else if c == '\'' && i + 2 < n && ((text.byte(i + 1) != '\\' && text.byte(i + 2) == '\'') || (text.byte(i + 1) == '\\' && i + 3 < n && text.byte(i + 3) == '\'')) {
+            // char literal such as '{' or '\n'
+            let len: u64 = if text.byte(i + 1) == '\\' { 4 } else { 3 }
+            for k in 0..len {
+                code.push_byte(text.byte(i + k))
+                mask.push_byte(if k == 0 || k == len - 1 { '\'' } else { ' ' })
+            }
+            i += len
+        } else {
+            code.push_byte(c)
+            mask.push_byte(c)
+            i += 1
         }
-        i = at + key.len()
     }
+    Scanned { code: code.to_str() ?? "", mask: mask.to_str() ?? "" }
+}
+
+/// `r"` gives 0, `r#"` gives 1, and so on; `None` when `text[at..]` does not start a raw string.
+fn raw_string_hashes(text: str, at: u64) -> Option<u64> {
+    let j = at + 1
+    let h: u64 = 0
+    while j < text.len() && text.byte(j) == '#' {
+        h += 1
+        j += 1
+    }
+    if j < text.len() && text.byte(j) == '"' { .Some(h) } else { .None }
+}
+
+/// Offset just past the `{` of the first `Config {` literal (any path prefix), or `None`.
+fn config_literal_start(mask: str) -> Option<u64> {
+    let i: u64 = 0
+    while i < mask.len() {
+        let at = index_from(mask, "Config", i)
+        if at >= mask.len() { return .None }
+        let before_ok = at == 0 || !is_ident_char(mask.byte(at - 1))
+        let k = at + 6
+        let j = k
+        while j < mask.len() && (mask.byte(j) == ' ' || mask.byte(j) == '\n' || mask.byte(j) == '\t' || mask.byte(j) == '\r') { j += 1 }
+        // a type position (`-> bloodstro.rt.Config {` or `struct Config {`) is not a literal: back up over the path
+        let p = at
+        while p > 0 && (is_ident_char(mask.byte(p - 1)) || mask.byte(p - 1) == '.') { p -= 1 }
+        while p > 0 && is_space(mask.byte(p - 1)) { p -= 1 }
+        let kw = (p >= 2 && sub(mask, p - 2, p) == "->") || (p >= 6 && sub(mask, p - 6, p) == "struct")
+        if before_ok && !kw && j < mask.len() && mask.byte(j) == '{' { return .Some(j + 1) }
+        i = at + 6
+    }
+    .None
+}
+
+/// The top-level fields of the first `Config { .. }` literal in `text`. Values end at a comma, a newline or
+/// the closing brace at nesting depth 0, so braces, commas and comments inside strings, nested literals,
+/// lists and comments do not change the result.
+pub fn cfg_fields(text: str) -> Vec<CfgField> {
+    let sc = scan_source(text)
+    let out: Vec<CfgField> = []
+    let .Some(start) = config_literal_start(sc.mask) else { return out }
+    let n = sc.mask.len()
+    let i = start
+    while i < n {
+        while i < n && (is_space(sc.mask.byte(i)) || sc.mask.byte(i) == ',') { i += 1 }
+        if i >= n || sc.mask.byte(i) == '}' { break }
+        let ks = i
+        while i < n && is_ident_char(sc.mask.byte(i)) { i += 1 }
+        let key = sub(sc.mask, ks, i)
+        while i < n && is_space(sc.mask.byte(i)) { i += 1 }
+        if key.is_empty() || i >= n || sc.mask.byte(i) != ':' {
+            // not a `key: value` pair (shorthand or spread): skip to the next separator
+            while i < n && sc.mask.byte(i) != ',' && sc.mask.byte(i) != '\n' && sc.mask.byte(i) != '}' { i += 1 }
+            continue
+        }
+        i += 1
+        while i < n && (sc.mask.byte(i) == ' ' || sc.mask.byte(i) == '\t') { i += 1 }
+        let vs = i
+        let depth: u64 = 0
+        while i < n {
+            let c = sc.mask.byte(i)
+            if c == '{' || c == '[' || c == '(' { depth += 1 }
+            else if c == '}' || c == ']' || c == ')' {
+                if depth == 0 { break }
+                depth -= 1
+            } else if depth == 0 && (c == ',' || c == '\n') { break }
+            i += 1
+        }
+        out.push(CfgField { key, val: sub(sc.code, vs, i).trim().clone() })
+    }
+    out
+}
+
+/// Raw value text of a top-level field, "" when the field is not set.
+pub fn cfg_raw(fields: Vec<CfgField>, key: str) -> str {
+    for f in fields { if f.key == key { return f.val.clone() } }
     ""
+}
+
+/// `const NAME ... = value` items at the top level of the config file, as fields.
+fn cfg_consts(text: str) -> Vec<CfgField> {
+    let sc = scan_source(text)
+    let out: Vec<CfgField> = []
+    let n = sc.mask.len()
+    let depth: u64 = 0
+    let i: u64 = 0
+    while i < n {
+        let c = sc.mask.byte(i)
+        if c == '{' { depth += 1 } else if c == '}' { if depth > 0 { depth -= 1 } }
+        if depth == 0 && is_alpha(c) && (i == 0 || !is_ident_char(sc.mask.byte(i - 1))) && starts_at(sc.mask, i, "const ") {
+            let j = i + 6
+            while j < n && sc.mask.byte(j) == ' ' { j += 1 }
+            let ns = j
+            while j < n && is_ident_char(sc.mask.byte(j)) { j += 1 }
+            let name = sub(sc.mask, ns, j)
+            let eq = index_from(sc.mask, "=", j)
+            let nl = index_from(sc.mask, "\n", j)
+            if eq < nl && !name.is_empty() {
+                out.push(CfgField { key: name, val: sub(sc.code, eq + 1, nl).trim().clone() })
+            }
+            i = if nl > i { nl } else { i + 1 }
+            continue
+        }
+        i += 1
+    }
+    out
+}
+
+/// Value of `key` with a bare identifier resolved against the file's top-level `const`s.
+fn cfg_value(fields: Vec<CfgField>, consts: Vec<CfgField>, key: str) -> str {
+    let v = cfg_raw(fields, key)
+    if !v.is_empty() && is_ident_start(v.byte(0)) {
+        let all_ident = true
+        for k in 0..v.len() { if !is_ident_char(v.byte(k)) { all_ident = false } }
+        if all_ident {
+            let r = cfg_raw(consts, v.clone())
+            if !r.is_empty() { return r }
+        }
+    }
+    v
+}
+
+fn is_ident_start(c: u8) -> bool { is_alpha(c) || c == '_' }
+
+/// The contents of a Blood string literal value (`"a\"b"`, `r#"x"#`); `None` when `v` is not a string literal.
+pub fn cfg_string(v: str) -> Option<str> {
+    if v.len() >= 2 && v.starts_with("\"") && v.ends_with("\"") {
+        let b = std.bytes.Bytes.new()
+        let i: u64 = 1
+        while i + 1 < v.len() {
+            let c = v.byte(i)
+            if c == '\\' && i + 2 < v.len() {
+                let d = v.byte(i + 1)
+                if d == 'n' { b.push_byte('\n') } else if d == 't' { b.push_byte('\t') } else if d == 'r' { b.push_byte('\r') } else if d == '0' { b.push_byte(0) } else { b.push_byte(d) }
+                i += 2
+            } else {
+                b.push_byte(c)
+                i += 1
+            }
+        }
+        return .Some(b.to_str() ?? "")
+    }
+    if v.starts_with("r") {
+        if raw_string_hashes(v, 0) is .Some(h) {
+            let open = 1 + h + 1
+            let close = v.len() - 1 - h
+            if close >= open { return .Some(sub(v, open, close)) }
+        }
+    }
+    .None
+}
+
+/// Integer literal with `_` separators.
+fn cfg_u64(v: str) -> Option<u64> {
+    if v.is_empty() { return .None }
+    try { .Some(std.num.parse_u64(v.replace("_", "").trim().clone())?) } catch { _ => .None }
+}
+
+/// True when the value is the variant `name`, written `.Name` or `a.b.Type.Name`.
+fn is_variant(v: str, name: str) -> bool {
+    v == ".$name" || v.ends_with(".$name")
 }
 
 pub fn parse_cfg(text: str) -> Cfg {
     let c = Cfg {}
     c.has_config = true
-    let out = field_value(text, "output")
-    if out.starts_with(".Server") || out.starts_with("bloodstro.rt.OutputMode.Server") { c.server = true }
-    let base = field_value(text, "base")
-    if base.starts_with("\"") && base.ends_with("\"") && base.len() >= 2 {
-        let b = sub(base, 1, base.len() - 1)
-        c.base = if b == "/" { "" } else { b }
-    }
-    let il = field_value(text, "inline_limit")
-    if !il.is_empty() { c.inline_limit = std.num.parse_u64(trim_both(il.replace(",", ""))) ?? 0 }
-    if field_value(text, "compress_html").starts_with("false") { c.compress_html = false }
-    if field_value(text, "view_transitions").starts_with("true") { c.view_transitions = true }
-    let pf = field_value(text, "prefetch")
-    if pf.starts_with("\"") && pf.ends_with("\"") && pf.len() >= 2 { c.prefetch = sub(pf, 1, pf.len() - 1) }
-    if field_value(text, "security_headers").starts_with("true") { c.security_headers = true }
-    let hs = field_value(text, "hsts_max_age")
-    if !hs.is_empty() { c.hsts_max_age = std.num.parse_u64(trim_both(hs.replace(",", "").replace("_", ""))) ?? 0 }
-    let bf = field_value(text, "build_format")
-    if bf.starts_with(".File") || bf.contains("BuildFormat.File") { c.build_format = 1 }
-    if bf.starts_with(".Preserve") || bf.contains("BuildFormat.Preserve") { c.build_format = 2 }
+    let f = cfg_fields(text)
+    let k = cfg_consts(text)
+    let out = cfg_value(f.clone(), k.clone(), "output")
+    if is_variant(out, "Server") { c.server = true }
+    if cfg_string(cfg_value(f.clone(), k.clone(), "base")) is .Some(b) { c.base = if b == "/" { "" } else { b } }
+    if cfg_u64(cfg_value(f.clone(), k.clone(), "inline_limit")) is .Some(n) { c.inline_limit = n }
+    if cfg_value(f.clone(), k.clone(), "compress_html") == "false" { c.compress_html = false }
+    if cfg_value(f.clone(), k.clone(), "view_transitions") == "true" { c.view_transitions = true }
+    if cfg_string(cfg_value(f.clone(), k.clone(), "prefetch")) is .Some(p) { c.prefetch = p }
+    if cfg_value(f.clone(), k.clone(), "security_headers") == "true" { c.security_headers = true }
+    if cfg_u64(cfg_value(f.clone(), k.clone(), "hsts_max_age")) is .Some(n) { c.hsts_max_age = n }
+    let bf = cfg_value(f.clone(), k.clone(), "build_format")
+    if is_variant(bf, "File") { c.build_format = 1 }
+    if is_variant(bf, "Preserve") { c.build_format = 2 }
     c
 }
 
@@ -76,6 +287,43 @@ test "one-line config values stop at the closing brace" {
     assert parse_cfg("Config {\n  inline_limit: 12,\n  build_format: .File\n}").build_format == 1
     assert parse_cfg("Config { build_format: .Preserve }").build_format == 2
     assert parse_cfg("Config { }").build_format == 0
+}
+
+test "braces, commas and comments inside values do not change the result" {
+    let c = parse_cfg("Config {\n  site: \"https://a.b/{x},y\" // output: .Server\n  base: \"/d}ocs\"\n  // inline_limit: 9\n  inline_limit: 7\n}")
+    assert !c.server
+    assert c.base == "/d}ocs"
+    assert c.inline_limit == 7
+}
+
+test "only top-level fields of the config literal count" {
+    // `base` and `output` inside the nested literal and the later struct belong to other types
+    let c = parse_cfg("Config {\n  redirects: [Redirect { from: \"/a\", to: \"/b\", output: .Server }]\n  session: SessionConfig { base: \"/x\" }\n  base: \"/y\"\n}\nstruct Other { output: .Server }")
+    assert !c.server
+    assert c.base == "/y"
+}
+
+test "strings, raw strings, char literals and consts" {
+    let c = parse_cfg("const LIM: u64 = 1_000\nconst B = \"/b\"\nfn f() -> Config {\n  Config { inline_limit: LIM, base: B, prefetch: r#\"ho}ver\"#, hsts_max_age: 60 }\n}")
+    assert c.inline_limit == 1000
+    assert c.base == "/b"
+    assert c.prefetch == "ho}ver"
+    assert c.hsts_max_age == 60
+    assert parse_cfg("Config { site: \"a\\\"}\", inline_limit: 5 }").inline_limit == 5
+    assert parse_cfg("fn x() { let c = '{' }\nConfig { output: .Server }").server
+}
+
+test "the return type of the config function is not the literal" {
+    let c = parse_cfg("namespace site.config\npub fn config() -> bloodstro.rt.Config {\n    bloodstro.rt.Config {\n        site: \"s\"\n        output: .Server\n        base: \"/b\"\n    }\n}\n")
+    assert c.server
+    assert c.base == "/b"
+}
+
+test "enum values with a path prefix" {
+    assert parse_cfg("Config { output: bloodstro.rt.OutputMode.Server }").server
+    assert parse_cfg("Config { build_format: bloodstro.rt.BuildFormat.File }").build_format == 1
+    // a comment mentioning a key must not set it
+    assert !parse_cfg("// output: .Server\nConfig { }").server
 }
 
 /// One entry of `src/pages`.
