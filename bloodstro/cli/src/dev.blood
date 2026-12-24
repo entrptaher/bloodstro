@@ -143,7 +143,9 @@ fn start_generation(root: str, built: str, port: str, id: str, fd: i32) -> Gener
     let stop_file = std.path.join(root, ".bloodstro/gen-$id.stop")
     let client = std.path.join(root, ".bloodstro/assets")
     let me = std.sys.Process.pid()
-    let script = "cd '$root' && ( while kill -0 $me 2>/dev/null && [ ! -e '$stop_file' ]; do '$bin' --dev --port $port --build-id $id --client '$client' --dev-error '${error_page_path(root)}' --retire-file '$stop_file' --worker $me --listen-fd $fd </dev/null & echo $$! > '$pid_file'; wait $$!; [ -e '$stop_file' ] || sleep 0.2; done ) >> '${log_path(root)}' 2>&1 & echo $$!"
+    let m = run_mode(root)
+    let menv = if m.is_empty() { "" } else { "BLOODSTRO_MODE='$m' " }
+    let script = "cd '$root' && ( while kill -0 $me 2>/dev/null && [ ! -e '$stop_file' ]; do $menv'$bin' --dev --port $port --build-id $id --client '$client' --dev-error '${error_page_path(root)}' --retire-file '$stop_file' --worker $me --listen-fd $fd </dev/null & echo $$! > '$pid_file'; wait $$!; [ -e '$stop_file' ] || sleep 0.2; done ) >> '${log_path(root)}' 2>&1 & echo $$!"
     let o = run_cmd("/bin/sh", ["-c", script], root, false)?
     Generation { id: id.clone(), loop_pid: std.num.parse_u64(o.stdout.trim()) ?? 0, pid_file, stop_file, bin }
 }

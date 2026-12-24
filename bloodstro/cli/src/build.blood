@@ -29,6 +29,23 @@ pub fn phase_time(root: str, name: str, ms: u64) needs { std.sys.Env, std.sys.St
     }
 }
 
+/// `--mode <mode>` of this run (recorded in `.bloodstro/mode`), "" when not given: the site binary then uses
+/// "development" in dev and "production" otherwise, as Astro does.
+pub fn run_mode(root: str) -> str needs { std.sys.Fs } {
+    let t = try { std.sys.Fs.read_text(std.path.join(root, ".bloodstro/mode"))? } catch { _ => "" }
+    t.trim().clone()
+}
+
+/// `program args` with `BLOODSTRO_MODE=<mode>` in its environment when this run has `--mode` (through `env`:
+/// std can only replace a child's whole environment).
+pub fn with_mode(root: str, program: str, args: Vec<str>) -> (str, Vec<str>) needs { std.sys.Fs } {
+    let m = run_mode(root)
+    if m.is_empty() { return (program.clone(), args.clone()) }
+    let a: Vec<str> = ["BLOODSTRO_MODE=$m", program.clone()]
+    for x in args { a.push(x.clone()) }
+    ("/usr/bin/env", a)
+}
+
 /// A per-run switch recorded as `.bloodstro/<name>` by `set_run_flag` (std has no setenv, and the steps that read
 /// it run in this process and in child processes).
 pub fn run_flag(root: str, name: str) -> bool needs { std.sys.Fs } {

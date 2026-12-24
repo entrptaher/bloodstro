@@ -1,0 +1,12 @@
+--- a/bloodstro/rt/src/server.blood	2026-12-24 05:49:31.545150857 +0000
++++ b/bloodstro/rt/src/server.blood	2026-12-24 05:49:31.551073534 +0000
+@@ -34,7 +34,8 @@
+     let router = Router.build(defs, cfg.redirects.clone(), cfg.trailing_slash)
+     let started = std.sys.Clock.wall().ns.to_u64()
+     // astro:env is validated before anything is served or prerendered, so a bad environment fails the build
+-    let mode: str = if opts.dev { "development" } else { "production" }
++    // `bloodstro --mode <m>` passes BLOODSTRO_MODE (Astro --mode); default development in dev, else production
++    let mode: str = if std.sys.Env.var("BLOODSTRO_MODE") is .Some(m) && !m.trim().is_empty() { m.trim().clone() } else if opts.dev { "development" } else { "production" }
+     let loaded = bloodstro.rt.env.load(cfg.env_schema.clone(), cfg.env_dir.clone(), mode)
+     if loaded.1.len() > 0 {
+         std.sys.Stdio.eprintln("environment variables do not match the env schema:\n${bloodstro.rt.env.format_errors(loaded.1.clone())}")

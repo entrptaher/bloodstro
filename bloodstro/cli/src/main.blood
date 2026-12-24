@@ -24,6 +24,7 @@ flags:
   --port <n>      dev/preview port (default 4321)
   --host [addr]   dev/preview: listen on all addresses (0.0.0.0), or on <addr> (an IPv4 address or localhost)
   --open [path]   dev/preview: open the site in the browser ($$BROWSER, else xdg-open) once it is ready
+  --mode <name>   the mode (default development in dev, production otherwise): loads .env.<name>
   --force         build: clear .bloodstro caches and this project's compile databases first
   --timings       build: print where the time went (phases)
   --verbose       print the phase timings and more detail
@@ -57,7 +58,7 @@ fn is_open_value(v: str) -> bool {
 fn flag_arity(args: Vec<str>, i: u64) -> u64 {
     let a = args[i].clone()
     if a.contains("=") { return 0 }
-    if a == "--port" || a == "--output" || a == "--root" || a == "--config" { return 1 }
+    if a == "--port" || a == "--output" || a == "--root" || a == "--config" || a == "--mode" { return 1 }
     if i + 1 < args.len() {
         if a == "--host" && is_host_value(args[i + 1].clone()) { return 1 }
         if a == "--open" && is_open_value(args[i + 1].clone()) { return 1 }
@@ -229,7 +230,8 @@ fn cmd_build(root: str, output: str, force: bool) -> u8 needs { std.sys.Fs, std.
     let n_assets = copy_tree(std.path.join(root, ".bloodstro/assets"), out_dir)?
     let args: Vec<str> = ["--prerender", "--out", out_dir.clone(), "--client", out_dir.clone()]
     let silent = run_flag(root, "silent")
-    let o = run_cmd(binary.clone(), args, root, !silent)?
+    let pm = with_mode(root, binary.clone(), args)
+    let o = run_cmd(pm.0, pm.1, root, !silent)?
     if !exit_ok(o) {
         if silent { std.sys.Stdio.eprintln(o.stdout) }
         std.sys.Stdio.eprintln("prerender failed")
@@ -404,7 +406,8 @@ fn cmd_preview(root: str, port: str, host: str, open: Option<str>) -> u8 needs {
     std.sys.Stdio.eprintln(address_lines(host, shown_port).trim_end())
     if open is .Some(path) { open_browser(host, shown_port, path) }
     let w = std.sys.Signals.open([std.sys.Signal.Int, std.sys.Signal.Term, std.sys.Signal.Hup])?
-    let code = try { supervise(root, bin, args, w)? } catch {
+    let pm = with_mode(root, bin, args)
+    let code = try { supervise(root, pm.0, pm.1, w)? } catch {
         std.sys.IoError { path, .. } => {
             std.sys.Stdio.eprintln("error: I/O failure at $path")
             1
@@ -496,6 +499,15 @@ pub fn main() -> u8 {
             set_config_file(root.clone(), cfg_arg)?
             set_run_flag(root.clone(), "timings", has_flag(args, "--timings") || has_flag(args, "--verbose"))?
             set_run_flag(root.clone(), "silent", has_flag(args, "--silent"))?
+            // `--mode <mode>`: .env.<mode> files and the mode the site sees (Astro: --mode, default development/production)
+            let mode = opt_value(args, "--mode")
+            let mode_file = std.path.join(root.clone(), ".bloodstro/mode")
+            if mode.is_empty() {
+                if std.sys.Fs.exists(mode_file.clone())? { std.sys.Fs.remove(mode_file)? }
+            } else {
+                ensure_parent(mode_file.clone())?
+                write_if_changed(mode_file, mode)?
+            }
             match cmd {
                 "build" => cmd_build(root, output, has_flag(args, "--force"))?,
                 "dev" => cmd_dev(root, opt_value(args, "--port"), output, host_arg(args), open_arg(args))?,
@@ -563,4 +575,5 @@ test "cli: boolean flags" {
     assert has_flag(["build", "--force"], "--force")
     assert !has_flag(["build", "--forced"], "--force")
     assert dir_arg(["build", "--force", "s"]) == "s"
+    assert dir_arg(["build", "--mode", "staging", "s"]) == "s"
 }

@@ -1,6 +1,6 @@
 """Build/CLI: Astro 7.5.3 CLI flags and commands (`astro --help`, docs.astro.build/en/reference/cli-reference/):
 `--root <path>`, `--config <path>`, `--host [address]`, `--open`, `astro info`, `astro sync`, `astro create-key`,
-`build --force`, `build --timings`, `--verbose`, `--silent`. Each check runs the real CLI."""
+`build --force`, `build --timings`, `--verbose`, `--silent`, `--mode <mode>`. Each check runs the real CLI."""
 import stat
 from lib import *
 import lib
@@ -195,6 +195,31 @@ class CliSuite:
             return ok, "rc=%d stale gone=%s %s" % (r.returncode, not os.path.exists(stale), tail(r.stderr, 200))
         t("build --force rebuilds from clean caches", "`astro build --force`: Clear the content layer and content collection cache, forcing a full rebuild",
           "a planted broken file in .bloodstro/gen is gone, build succeeds, says what it cleared", force)
+
+        # --mode: .env.<mode> is layered over .env (Astro: --mode, default production for build)
+        def mode():
+            md = os.path.join(TMP, "build-cli-mode")
+            shutil.rmtree(md, ignore_errors=True)
+            os.makedirs(os.path.join(md, "src/pages"))
+            open(os.path.join(md, "bloodstro.config.blood"), "w").write(
+                "namespace site.config\n\npub fn config() -> bloodstro.rt.Config {\n    bloodstro.rt.Config {\n"
+                "        site: \"https://fixture.test\"\n        output: .Static\n"
+                "        env_schema: [bloodstro.rt.env.Field { name: \"GREETING\" }]\n    }\n}\n")
+            open(os.path.join(md, ".env"), "w").write("GREETING=base\n")
+            open(os.path.join(md, ".env.staging"), "w").write("GREETING=staging\n")
+            open(os.path.join(md, "src/pages/index.bstro"), "w").write(
+                "---\nlet g = ctx.env_str(\"GREETING\") ?? \"none\"\n---\n<p>G:{g}</p>\n")
+            out = []
+            for extra in ([], ["--mode", "staging"], []):
+                r = subprocess.run([BIN, "build", *extra], cwd=md, env=ENV, capture_output=True, text=True, timeout=900)
+                f = os.path.join(md, "dist", "index.html")
+                out.append((r.returncode, re.findall(r"G:[a-z]+", open(f).read()) if os.path.exists(f) else tail(r.stderr, 200)))
+            ok = [o[1] for o in out] == [["G:base"], ["G:staging"], ["G:base"]] and all(o[0] == 0 for o in out)
+            if ok:
+                shutil.rmtree(md, ignore_errors=True)
+            return ok, out
+        t("--mode <mode> loads .env.<mode> for that run", "`--mode`: Specify the mode of the project (build default production); .env.[mode] files are loaded",
+          "default build G:base, --mode staging G:staging, next plain build G:base again", mode)
 
         # --config: another config file for this run only
         def config_alt():
