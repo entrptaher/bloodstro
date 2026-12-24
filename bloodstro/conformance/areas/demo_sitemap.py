@@ -1,7 +1,6 @@
 """Demo: sitemap index (content d02031f). The demo serves `sitemap-index.xml` and `sitemap-0.xml` from endpoints that list every
 prerendered page (`site.routes.prerender_paths`) through `bloodstro.content.sitemap_files`; the twin uses the @astrojs/sitemap
-integration with the same i18n locales. Both files must be byte-equal (the demo-only /docs pages are filtered out of the demo
-sitemap, like @astrojs/sitemap `filter`), with en/fr alternates on /hello; a negative test proves an extra URL is caught."""
+integration with the same i18n locales. Both files must be byte-equal (both sites build the six /docs pages), with en/fr alternates on /hello; a negative test proves an extra URL is caught."""
 import os, re
 from lib import *
 import _demo
@@ -35,16 +34,16 @@ def suites():
     su.t("sitemap-0.xml byte-equal to @astrojs/sitemap (every page, sort order)", DOC, "identical bytes", same("sitemap-0.xml"))
 
     def negative(site):
-        """The comparison must catch one extra page on one side (the review found 6 /docs URLs slipping through before)."""
+        """The comparison must catch one extra page on one side (the review found 6 /docs URLs slipping through before, when only one site had them)."""
         if not tw.build():
             return False, "twin did not build"
         want = open(os.path.join(tw.dist, "sitemap-0.xml"), "rb").read()
         extra = want.replace(b"<url><loc>https://fieldnotes.example/about</loc></url>",
-                             b"<url><loc>https://fieldnotes.example/about</loc></url><url><loc>https://fieldnotes.example/docs</loc></url>", 1)
+                             b"<url><loc>https://fieldnotes.example/about</loc></url><url><loc>https://fieldnotes.example/only-here</loc></url>", 1)
         ours = site.get("/sitemap-0.xml").body
         caught = extra != want and not compare(extra, want)[0] and not compare(ours, extra)[0]
-        return caught, "injected /docs detected: %s" % caught
-    su.t("negative: a /docs URL on one side only is a mismatch", DOC, "compare() reports it", negative)
+        return caught, "injected extra URL detected: %s" % caught
+    su.t("negative: a URL on one side only is a mismatch", DOC, "compare() reports it", negative)
 
     def alt(site):
         t = site.get("/sitemap-0.xml").text
