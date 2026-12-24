@@ -5,7 +5,7 @@ export const prerender = false;
 ---
 <Base title="Middleware" description="A request id, an auth gate and a timing header, chained with sequence.">
   <h1>Middleware</h1>
-  <p class="lede">Three middleware steps run around every request, chained with <code>sequence</code>: a request id, an auth gate for <a href="/admin">/admin</a>, and a timer that adds a <code>Server-Timing</code> header.</p>
+  <p class="lede">Three middleware steps run around every request: a timer that adds a <code>Server-Timing</code> header, then a request id and an auth gate for <a href="/admin">/admin</a>, chained with <code>sequence</code>.</p>
   <dl class="pg-facts">
     <dt>chain</dt><dd><code>{Astro.locals.chain}</code></dd>
     <dt>user</dt><dd><code>{Astro.locals.user}</code></dd>

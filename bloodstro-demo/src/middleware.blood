@@ -1,12 +1,12 @@
 namespace site.middleware
 
-// Three middleware steps chained with sequence (Astro: `sequence(requestId, authGate, timing)` in the twin's middleware.ts).
+// Three middleware steps (Astro: `sequence(timing, requestId, authGate)` in the twin's middleware.ts).
 // Each step records itself in locals.chain; the /middleware and /admin pages (server build) show the result.
 
 fn request_id(mut ctx: bloodstro.rt.Ctx, next: (mut bloodstro.rt.Ctx) -> http.Response) -> http.Response {
     let id = "r${ctx.request_id}"
     ctx.set_local("requestId", id)
-    ctx.set_local("chain", "request-id")
+    ctx.set_local("chain", "${ctx.local("chain")} > request-id")
     let r = next(mut ctx)
     r.with_added_header("X-Request-Id", id).with_added_header("X-Powered-By", "bloodstro")
 }
@@ -21,14 +21,12 @@ fn auth_gate(mut ctx: bloodstro.rt.Ctx, next: (mut bloodstro.rt.Ctx) -> http.Res
     next(mut ctx)
 }
 
-fn timing(mut ctx: bloodstro.rt.Ctx, next: (mut bloodstro.rt.Ctx) -> http.Response) -> http.Response {
-    ctx.set_local("chain", "${ctx.local("chain")} > timing")
+/// The timer is the first (outermost) step: steps passed to `sequenceN` cannot use the clock (FRAMEWORK_BUGS #25), so it
+/// wraps the sequence of the other two here; the twin runs `sequence(timing, requestId, authGate)`, the same order.
+pub fn on_request(mut ctx: bloodstro.rt.Ctx, next: (mut bloodstro.rt.Ctx) -> http.Response) -> http.Response needs { std.sys.Clock } {
+    ctx.set_local("chain", "timing")
     let t0 = std.sys.Clock.now()
-    let r = next(mut ctx)
+    let r = bloodstro.rt.sequence2(mut ctx, next, request_id, auth_gate)
     let ms = (std.sys.Clock.now() - t0) / 1_000_000
     r.with_added_header("Server-Timing", "total;dur=$ms")
-}
-
-pub fn on_request(mut ctx: bloodstro.rt.Ctx, next: (mut bloodstro.rt.Ctx) -> http.Response) -> http.Response {
-    bloodstro.rt.sequence3(mut ctx, next, request_id, auth_gate, timing)
 }
