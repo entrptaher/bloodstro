@@ -373,7 +373,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         errors.push(CompileError { file: "src", line: 0, col: 0, message: "no `src` directory in $root (run `bloodstro new`)" })
         return GenResult { errors, cfg, routes: 0, pages: [], assets: [], changed: false }
     }
-    let files = list_files(src_dir)?
+    let files = list_src_files(root)?
     let units: Vec<Unit> = []
     let pages: Vec<PageFile> = []
     let blood_files: Vec<str> = []
@@ -530,6 +530,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     let mw_ns = ""
     let mw_before = false
     let mw_after = false
+    let mw_on_request = false
     let cfg_ns = ""
     let ep: Vec<(u64, str, u32)> = []
     for rel in blood_files {
@@ -546,6 +547,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             mw_ns = ub.1.clone()
             mw_before = has_fn(text, "before")
             mw_after = has_fn(text, "after")
+            mw_on_request = has_fn(text, "on_request")
         }
         for pi in 0..pages.len() {
             if pages[pi].file == "src/$rel" { ep.push((pi, ub.1.clone(), method_mask(text) | mut_ctx_bits(text))) }
@@ -579,6 +581,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     let base = cfg.base.clone()
     // client router and prefetch scripts from extras, fingerprinted like every other asset
     let nav_head = std.bytes.Bytes.new()
+    nav_head.push_str(injected_before(root))
     if cfg.view_transitions {
         let u = extras_asset(fw, "bs-router", assets_dir, mut asset_names)?
         nav_head.push_str("<meta name=\"view-transition\" content=\"same-origin\"><script type=\"module\" src=\"$abase$u\"></script>")
@@ -587,6 +590,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         let u = extras_asset(fw, "bs-prefetch", assets_dir, mut asset_names)?
         nav_head.push_str("<meta name=\"bs-prefetch\" content=\"${cfg.prefetch}\"><meta name=\"bs-prefetch-all\"><script type=\"module\" src=\"$abase$u\"></script>")
     }
+    nav_head.push_str(injected_head(root))
     let nav_text = nav_head.to_str() ?? ""
     // custom client directives (`client:hover` runs `src/directives/hover.js`): one fingerprinted module each
     let custom_urls: Vec<(str, str)> = []
@@ -924,6 +928,20 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         out_line(mut r, "    }")
     }
     // `ctx.rewrite(path)` (middleware or page) serves another route under the same URL
+    if mw_on_request {
+        // Astro onRequest(context, next): next runs the route (and any rewrite) with the context the handler passes
+        out_line(mut r, "    let res = $mw_ns.on_request(mut ctx, { mut c => run_route(st, req, idx, mut c) })")
+    } else {
+        out_line(mut r, "    let res = run_route(st, req, idx, mut ctx)")
+    }
+    if mw_after {
+        out_line(mut r, "    let sent = ctx.headers.len()")
+        out_line(mut r, "    $mw_ns.after(mut ctx, mut res)")
+        out_line(mut r, "    bloodstro.rt.merge_late_headers(ctx, sent, res)")
+    } else { out_line(mut r, "    res") }
+    out_line(mut r, "}")
+    out_line(mut r, "")
+    out_line(mut r, "fn run_route(st: bloodstro.rt.State, req: http.Request, idx: u64, mut ctx: bloodstro.rt.Ctx) -> http.Response $NEEDS {")
     out_line(mut r, "    let ridx = if ctx.rewrite_to.is_empty() { idx } else { st.apply_rewrite(mut ctx) }")
     out_line(mut r, "    let res = route(st, req, ridx, mut ctx)")
     out_line(mut r, "    let hops: u64 = 0")
@@ -932,11 +950,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "        res = route(st, req, ridx, mut ctx)")
     out_line(mut r, "        hops += 1")
     out_line(mut r, "    }")
-    if mw_after {
-        out_line(mut r, "    let sent = ctx.headers.len()")
-        out_line(mut r, "    $mw_ns.after(mut ctx, mut res)")
-        out_line(mut r, "    bloodstro.rt.merge_late_headers(ctx, sent, res)")
-    } else { out_line(mut r, "    res") }
+    out_line(mut r, "    res")
     out_line(mut r, "}")
     out_line(mut r, "")
     out_line(mut r, "fn route(st: bloodstro.rt.State, req: http.Request, idx: u64, mut ctx: bloodstro.rt.Ctx) -> http.Response $NEEDS {")
