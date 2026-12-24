@@ -1,0 +1,38 @@
+namespace site.actions
+
+// Actions (server builds only: ondemand/src is copied into src/ there). Same rules and messages as the Astro twin's
+// `contact` action (astro-compare/src/ondemand/actions/index.ts).
+
+@derive(std.Json)
+pub struct ContactIn {
+    pub name: str
+    pub email: str
+    pub message: str
+}
+
+@derive(std.Json)
+pub struct ContactOut {
+    pub name: str
+}
+
+fn is_email(s: str) -> bool {
+    let parts = s.split("@")
+    if parts.len() != 2 || parts[0].is_empty() || s.contains(" ") { return false }
+    let dom = parts[1].split(".")
+    dom.len() >= 2 && !dom[0].is_empty() && !dom[dom.len() - 1].is_empty()
+}
+
+fn contact(mut ctx: bloodstro.rt.Ctx, i: ContactIn) -> Result<ContactOut, bloodstro.rt.ActionError> {
+    // one rule per field, in schema order; ActionError.input carries one field (Zod would report every failing field)
+    if i.name.trim().len() < 2 { return .Err(bloodstro.rt.ActionError.input("name", "Write at least 2 characters.")) }
+    if !is_email(i.email) { return .Err(bloodstro.rt.ActionError.input("email", "This is not an email address.")) }
+    if i.message.trim().len() < 10 { return .Err(bloodstro.rt.ActionError.input("message", "Write at least 10 characters.")) }
+    .Ok(ContactOut { name: i.name.trim().clone() })
+}
+
+pub fn server(mut ctx: bloodstro.rt.Ctx, name: str) -> bloodstro.rt.ActionResult {
+    match name {
+        "contact" => bloodstro.rt.action<ContactIn, ContactOut>(mut ctx, .Form, { c, i => contact(mut c, i) }),
+        _ => bloodstro.rt.action_not_found(),
+    }
+}

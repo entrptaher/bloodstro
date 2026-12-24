@@ -1,0 +1,46 @@
+---
+import Base from "../layouts/Base.bstro"
+export prerender = false
+let r = ctx.action_result<site.actions.ContactOut>("contact")
+let ok_name: str = match r { .Some(.Ok(.Some(d))) => d.name.clone(), _ => "" }
+let e_name: str = match r { .Some(.Err(e)) => std.text.join(e.field_errors("name"), " "), _ => "" }
+let e_email: str = match r { .Some(.Err(e)) => std.text.join(e.field_errors("email"), " "), _ => "" }
+let e_message: str = match r { .Some(.Err(e)) => std.text.join(e.field_errors("message"), " "), _ => "" }
+let act = bloodstro.rt.action_url("contact")
+---
+<Base title="Contact" description="A form backed by a server action, with validation and progressive enhancement.">
+  <h1>Contact</h1>
+  <p class="lede">The form posts to a server action that checks every field. Without JavaScript the browser posts the form and the page comes back with the result; with JavaScript the same action answers in place.</p>
+  <p class="contact-done" role="status" hidden={ok_name.is_empty()}>{if ok_name.is_empty() { "" } else { "Thanks, $ok_name. Your message is in." }}</p>
+  <form class="contact" method="POST" action={act} novalidate>
+    <label>Name<input name="name" autocomplete="name" /></label>{!e_name.is_empty() && <p class="ferr" data-for="name">{e_name}</p>}
+    <label>Email<input name="email" type="email" autocomplete="email" /></label>{!e_email.is_empty() && <p class="ferr" data-for="email">{e_email}</p>}
+    <label>Message<textarea name="message" rows="5"></textarea></label>{!e_message.is_empty() && <p class="ferr" data-for="message">{e_message}</p>}
+    <p><button type="submit" class="btn-red">Send</button></p>
+  </form>
+</Base>
+<script>
+  // progressive enhancement: with JavaScript the form posts to the action endpoint and the page updates in place
+  const form = document.querySelector("form.contact")
+  if (form) form.addEventListener("submit", async (e) => {
+    e.preventDefault()
+    const res = await fetch("/_actions/contact", { method: "POST", body: new FormData(form), headers: { Accept: "application/json" } })
+    for (const p of form.querySelectorAll(".ferr")) p.remove()
+    const done = document.querySelector(".contact-done")
+    if (res.ok) {
+      done.textContent = "Thanks, " + String(new FormData(form).get("name")).trim() + ". Your message is in."
+      done.hidden = false
+      form.reset()
+      return
+    }
+    done.hidden = true
+    const err = await res.json()
+    for (const [field, msgs] of Object.entries(err.fields || {})) {
+      const p = document.createElement("p")
+      p.className = "ferr"
+      p.dataset.for = field
+      p.textContent = msgs.join(" ")
+      form.querySelector("[name=" + field + "]").after(p)
+    }
+  })
+</script>

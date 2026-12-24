@@ -24,6 +24,7 @@ class SsrDemo(_demo.DemoSite):
         p = os.path.join(self.dir, "bloodstro.config.blood")
         # on-demand pages only in the server build (bloodstro-demo/ondemand/README.md)
         _demo.sync_tracked("bloodstro-demo/ondemand/pages", os.path.join(self.dir, "src", "pages"), delete=False)
+        _demo.sync_tracked("bloodstro-demo/ondemand/src", os.path.join(self.dir, "src"), delete=False)   # src/actions.blood
         text = open(p).read()
         assert "output: .Static" in text, "demo config has no `output: .Static` line"
         with open(p, "w") as f:
@@ -43,6 +44,8 @@ class SsrTwin:
         t = self.t
         os.makedirs(t.dir, exist_ok=True)
         _demo.sync_tracked("astro-compare", t.dir, keep=("dist-static", "dist-ssr", "node_modules", ".astro"))
+        # actions exist only in the server build (a static build with src/actions fails)
+        _demo.sync_tracked("astro-compare/src/ondemand/actions", os.path.join(t.dir, "src", "actions"), delete=False)
         if not os.path.exists(os.path.join(t.dir, "node_modules")):
             os.symlink(_demo.DEV + "/astro-compare/node_modules", os.path.join(t.dir, "node_modules"))
         r = subprocess.run(["node_modules/.bin/astro", "build"], cwd=t.dir, env=dict(ENV, ASTRO_OUTPUT="server"), capture_output=True, text=True, timeout=600)
