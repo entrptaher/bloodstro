@@ -6,14 +6,17 @@
 /* header blood: svg with goo filter, drips elongate, bulb swells, detaches, falls, regrows */
 header::before,header::after{display:none!important}
 header{position:relative}
-.blood{position:absolute;left:1.1rem;top:calc(100% - 7px);overflow:visible;pointer-events:none;z-index:3}
+.blood{position:absolute;left:1.1rem;top:calc(100% - 3px);overflow:visible;pointer-events:none;z-index:3}
 .blood .s{transform-box:view-box;transform-origin:var(--x) 0;transform:scaleY(.78)}
 .blood .b{transform-box:fill-box;transform-origin:50% 50%;transform:translateY(calc(var(--h)*-.2))}
 .blood .hs{fill:none;stroke:#fff;stroke-opacity:.28;stroke-width:1.1;stroke-linecap:round;transform-box:view-box;transform-origin:var(--x) 0;transform:scaleY(.78)}
+.blood .sp{fill:var(--b2);opacity:0;transform-box:fill-box;transform-origin:50% 50%}
 .blood .hb{fill:#fff;fill-opacity:.5;transform-box:fill-box;transform-origin:50% 50%;transform:translateY(calc(var(--h)*-.2))}
 @media (prefers-reduced-motion:no-preference){
   html:not([data-shot]) .blood .s,html:not([data-shot]) .blood .hs{animation:b-st var(--t) linear var(--d) infinite both}
   html:not([data-shot]) .blood .b,html:not([data-shot]) .blood .hb{animation:b-bulb var(--t) linear var(--d) infinite both}
+  html:not([data-shot]) .blood .sp{animation:b-sp var(--t) linear var(--d) infinite both}
+  @keyframes b-sp{0%,91%{opacity:0;transform:scale(.2)}93%{opacity:.95;transform:scale(1)}98%{opacity:.6;transform:scale(1)}100%{opacity:0;transform:scale(1)}}
   @keyframes b-st{0%{transform:scaleY(.12)}62%{transform:scaleY(1)}68%{transform:scaleY(1);animation-timing-function:ease-out}82%,100%{transform:scaleY(.12)}}
   @keyframes b-bulb{0%{opacity:0;transform:translateY(calc(var(--h)*-.88)) scale(.5)}6%{opacity:1;transform:translateY(calc(var(--h)*-.82)) scale(.8)}
     62%{opacity:1;transform:translateY(0) scale(1.3)}68%{opacity:1;transform:translateY(3px) scale(1.5,1.9);animation-timing-function:cubic-bezier(.55,0,.9,.55)}
@@ -52,12 +55,18 @@ html[data-shot] *,html[data-shot] *::before,html[data-shot] *::after{animation:n
   @keyframes b-ooze{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.5) translateY(1px)}}
   @keyframes fall{0%{transform:translateY(-.4rem);opacity:0}40%{opacity:.9}100%{transform:translateY(2.4rem) scale(1,1.3);opacity:0}}
 }}
+.bar.bs{position:relative;z-index:2}
+.bar.bs:not(.sh) .trk i::after{width:.7rem;height:1.3rem;right:.3rem;top:100%;margin-top:-.3rem;border-radius:0;
+  background:radial-gradient(circle at 40% calc(100% - .42rem),#fff9 0 1px,#0000 1.8px),radial-gradient(circle at 50% calc(100% - .34rem),#a3001b 0 .2rem,#6d0010 .25rem,#3d0008 .33rem,#0000 .35rem),linear-gradient(#8a0018,#6d0010) 50% 0/.26rem calc(100% - .5rem) no-repeat;transform-origin:50% 0;transform:scaleY(.55)}
+.bar.bs:not(.sh) .trk i::before{width:.55rem;height:.75rem;right:.33rem;top:100%;margin-top:.55rem;opacity:0}
 @media (prefers-reduced-motion:no-preference){
-  html:not([data-shot]) .row .bar.bs:not(.sh) .trk i::before{animation:b-fall 3.6s linear 1.1s infinite both;animation-timeline:auto}
-  html:not([data-shot]) .row:nth-child(2) .bar.bs .trk i::before{animation-delay:2.3s}
-  html:not([data-shot]) .row:nth-child(3) .bar.bs .trk i::before{animation-delay:3.4s}
-  @keyframes b-fall{0%,35%{opacity:0;transform:scale(.3)}55%{opacity:1;transform:scale(1)}62%{opacity:1;transform:translateY(1px) scale(1,1.25);animation-timing-function:cubic-bezier(.55,0,.9,.55)}
-    90%{opacity:.9;transform:translateY(2.6rem) scale(1,1.3)}96%,100%{opacity:0;transform:translateY(2.8rem) scale(1.6,.4)}}
+  html:not([data-shot]) .row .bar.bs:not(.sh) .trk i::after{animation:bb-hang 4.2s ease-in 1s infinite both;animation-timeline:auto}
+  html:not([data-shot]) .row .bar.bs:not(.sh) .trk i::before{animation:bb-fall 4.2s linear 1s infinite both;animation-timeline:auto}
+  html:not([data-shot]) .row:nth-child(2) .bar.bs .trk i::before,html:not([data-shot]) .row:nth-child(2) .bar.bs .trk i::after{animation-delay:2.4s}
+  html:not([data-shot]) .row:nth-child(3) .bar.bs .trk i::before,html:not([data-shot]) .row:nth-child(3) .bar.bs .trk i::after{animation-delay:3.6s}
+  @keyframes bb-hang{0%{transform:scaleY(.3)}60%{transform:scaleY(1.25)}66%{transform:scaleY(1.35)}72%{transform:scaleY(.4)}100%{transform:scaleY(.3)}}
+  @keyframes bb-fall{0%,64%{opacity:0;transform:translateY(0)}66%{opacity:1;transform:translateY(0) scale(1,1.2);animation-timing-function:cubic-bezier(.55,0,.9,.55)}
+    90%{opacity:.95;transform:translateY(5rem) scale(1,1.3)}95%,100%{opacity:0;transform:translateY(5.3rem) scale(1.7,.35)}}
 }
 /* 404 */
 .scene svg{fill:url(#bloodg)}
