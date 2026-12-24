@@ -1,0 +1,747 @@
+#!/usr/bin/env python3
+"""Final benchmark harness: Astro twin vs Bloodstro demo, same commands, same nginx config, pinned cores.
+Writes results/final.json. Exit code 1 when any correctness check fails (the JSON is still written).
+Env: QUICK=1 (tiny smoke run), RUNS (serve repeats, default 5), BUILD_RUNS (default 10), DUR (seconds per load run, default 10),
+WARM (warmup seconds, default 5), DEV_RUNS (default 5), ONLY=astro|bloodstro, SKIP=comma list of build,dev,static,ssr,weight,lighthouse."""
+import hashlib, json, math, os, re, resource, shutil, signal, socket, statistics, subprocess, sys, time, urllib.error, urllib.request, uuid
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+WORK = f'{HERE}/work'
+Q = os.environ.get('QUICK') == '1'
+RUNS = int(os.environ.get('RUNS', 2 if Q else 5))
+BUILD_RUNS = int(os.environ.get('BUILD_RUNS', 2 if Q else 10))
+DUR = int(os.environ.get('DUR', 2 if Q else 10))
+WARM = int(os.environ.get('WARM', 1 if Q else 5))
+DEV_RUNS = int(os.environ.get('DEV_RUNS', 2 if Q else 5))
+SKIP = set(filter(None, os.environ.get('SKIP', '').split(',')))
+ONLY = os.environ.get('ONLY', '')
+SRV_CORES, LOAD_CORES = '0-2', '3-5'
+CONNS = 64
+PORTS = {'astro': 4460, 'bloodstro': 4465}  # base ports; each uses base+0..4 (4460-4479 is the bench range)
+EDIT_REL = 'src/content/blog/why-static-first.md'
+EDIT_URL = '/blog/why-static-first'
+ROUTES = [('/', 200), ('/about', 200), ('/blog', 200), ('/blog/page/2', 200), ('/blog/page/3', 200),
+          ('/blog/why-static-first', 200), ('/blog/callouts-in-mdx', 200), ('/blog/mixing-components-and-data', 200),
+          ('/tags/css', 200), ('/rss.xml', 200), ('/sitemap.xml', 200), ('/api/posts.json', 200), ('/search', 200),
+          ('/404', 'any'), ('/nope', 404)]
+FAILS = []
+NOTES = []
+PREFIX = os.path.expanduser('~/.blood/bin')
+os.environ['PATH'] = PREFIX + ':' + os.environ['PATH']
+
+
+def log(*a):
+    print('[final]', *a, file=sys.stderr, flush=True)
+
+
+def fail(msg):
+    FAILS.append(msg)
+    log('CHECK FAILED:', msg)
+
+
+def stats(xs):
+    xs = [x for x in xs if x is not None]
+    if not xs:
+        return None
+    return {'n': len(xs), 'median': statistics.median(xs), 'min': min(xs), 'max': max(xs),
+            'mean': statistics.fmean(xs), 'stddev': statistics.stdev(xs) if len(xs) > 1 else 0.0, 'values': xs}
+
+
+# ---------------------------------------------------------------- noise accounting
+def cpu_busy_jiffies():
+    f = open('/proc/stat').readline().split()
+    u, n, s = int(f[1]), int(f[2]), int(f[3])
+    return u + n + s
+
+
+def tree_pids(pid):
+    out, todo = [], [pid]
+    while todo:
+        p = todo.pop()
+        out.append(p)
+        try:
+            for t in os.listdir(f'/proc/{p}/task'):
+                todo += [int(x) for x in open(f'/proc/{p}/task/{t}/children').read().split()]
+        except Exception:
+            pass
+    return list(dict.fromkeys(out))
+
+
+def proc_jiffies(pids):
+    t = 0
+    for p in pids:
+        try:
+            f = open(f'/proc/{p}/stat').read().rsplit(')', 1)[1].split()
+            t += int(f[11]) + int(f[12])
+        except Exception:
+            pass
+    return t
+
+
+def rss_mb(pid):
+    t = 0
+    for p in tree_pids(pid):
+        try:
+            for l in open(f'/proc/{p}/status'):
+                if l.startswith('VmRSS:'):
+                    t += int(l.split()[1])
+        except Exception:
+            pass
+    return t / 1024
+
+
+HZ = os.sysconf('SC_CLK_TCK')
+
+
+class Meter:
+    """Foreign CPU = machine busy (user+nice+system) minus what our server tree and waited children used. Unit: cores."""
+
+    def __init__(self, server_pid=None):
+        self.spid = server_pid
+
+    def __enter__(self):
+        self.t0 = time.perf_counter()
+        self.b0 = cpu_busy_jiffies()
+        self.r0 = resource.getrusage(resource.RUSAGE_CHILDREN)
+        self.sp = tree_pids(self.spid) if self.spid else []
+        self.s0 = proc_jiffies(self.sp)
+        return self
+
+    def __exit__(self, *a):
+        dt = time.perf_counter() - self.t0
+        r1 = resource.getrusage(resource.RUSAGE_CHILDREN)
+        ours_children = ((r1.ru_utime + r1.ru_stime) - (self.r0.ru_utime + self.r0.ru_stime)) * HZ
+        ours_server = proc_jiffies(self.sp) - self.s0
+        total = cpu_busy_jiffies() - self.b0
+        self.foreign_cores = max(0.0, (total - ours_children - ours_server) / HZ / dt)
+        self.wall = dt
+
+
+def quiet_gate(label, thresh=0.3, max_wait=90):
+    """Wait until the rest of the machine is quiet (other agents build constantly). Returns the last foreign-load reading."""
+    t0 = time.time()
+    while True:
+        b0 = cpu_busy_jiffies()
+        time.sleep(1.5)
+        fc = (cpu_busy_jiffies() - b0) / HZ / 1.5
+        if fc < thresh or time.time() - t0 > max_wait:
+            return {'foreign_cores_at_gate': round(fc, 2), 'waited_s': round(time.time() - t0, 1), 'quiet': fc < thresh}
+
+
+# ---------------------------------------------------------------- process helpers
+def sh(cmd, cwd, env, **kw):
+    return subprocess.run(cmd, shell=True, cwd=cwd, env=env, executable='/bin/bash', **kw)
+
+
+def spawn(cmd, cwd, env, logf, cores=None):
+    full = f'exec taskset -c {cores} {cmd}' if cores else f'exec {cmd}'
+    return subprocess.Popen(['/bin/bash', '-c', full], cwd=cwd, env=env, stdout=open(logf, 'w'), stderr=subprocess.STDOUT,
+                            preexec_fn=os.setsid)
+
+
+def killg(p):
+    try:
+        os.killpg(os.getpgid(p.pid), signal.SIGTERM)
+    except Exception:
+        pass
+    try:
+        p.wait(8)
+    except Exception:
+        try:
+            os.killpg(os.getpgid(p.pid), signal.SIGKILL)
+        except Exception:
+            pass
+        try:
+            p.wait(5)
+        except Exception:
+            pass
+
+
+def port_open(port):
+    try:
+        socket.create_connection(('127.0.0.1', port), 0.2).close()
+        return True
+    except OSError:
+        return False
+
+
+def get(url, timeout=10, headers=None):
+    req = urllib.request.Request(url, headers=headers or {})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, r.read(), dict(r.headers)
+    except urllib.error.HTTPError as e:
+        return e.code, e.read(), dict(e.headers)
+    except Exception:
+        return 0, b'', {}
+
+
+def wait_ready(port, limit=120, path='/'):
+    t0 = time.perf_counter()
+    while time.perf_counter() - t0 < limit:
+        if port_open(port) and get(f'http://127.0.0.1:{port}{path}', 30)[0] in (200, 404):
+            return time.perf_counter() - t0
+        time.sleep(0.02)
+    return None
+
+
+# ---------------------------------------------------------------- sites
+def sites():
+    astro_dir = f'{ROOT}/astro-compare'
+    blood_dir = f'{WORK}/bloodstro-demo'
+    bs = f'{WORK}/bin/bloodstro'
+    store = '/tmp/bs-bench-store'
+    xdg = '/tmp/bs-bench-xdg'
+    aenv = dict(os.environ)
+    benv = dict(os.environ, BLOODSTRO=bs, BLOODSTRO_STORE=store, XDG_CACHE_HOME=xdg)
+    astro = dict(
+        key='astro', label='Astro', dir=astro_dir, env=aenv, base=PORTS['astro'],
+        build_static=f'./node_modules/.bin/astro build', build_ssr='./node_modules/.bin/astro build',
+        clean_paths=[f'{astro_dir}/dist-static', f'{astro_dir}/dist-ssr', f'{astro_dir}/.astro',
+                     f'{astro_dir}/node_modules/.astro', f'{astro_dir}/node_modules/.vite'],
+        dist_static='dist-static', dist_ssr='dist-ssr', ssr_client='dist-ssr/client', deploy_ssr=['dist-ssr', 'node_modules'],
+        preview=lambda port: f'./node_modules/.bin/astro preview --host 127.0.0.1 --port {port}',
+        ssr_start=lambda port: f'HOST=127.0.0.1 PORT={port} node dist-ssr/server/entry.mjs',
+        dev=lambda port: f'./node_modules/.bin/astro dev --host 127.0.0.1 --port {port}',
+        proof_src=f'{HERE}/proof/astro-ssrproof.ts', proof_dst=f'{astro_dir}/src/pages/api/ssrproof.ts',
+        ssr_env={'ASTRO_OUTPUT': 'server'})
+    blood = dict(
+        key='bloodstro', label='Bloodstro', dir=blood_dir, env=benv, base=PORTS['bloodstro'],
+        build_static='scripts/build.sh static', build_ssr='scripts/build.sh server',
+        clean_paths=[f'{blood_dir}/dist', f'{blood_dir}/.bloodstro', f'{blood_dir}/.ssr', store, xdg],
+        dist_static='dist', dist_ssr='dist', ssr_client='dist/client', deploy_ssr=['dist/server', 'dist/client'],
+        preview=lambda port: f'{bs} preview --port {port}',
+        ssr_start=lambda port: f'./dist/server --port {port}',
+        dev=lambda port: f'{bs} dev --port {port}',
+        proof_src=f'{HERE}/proof/bloodstro-ssrproof.blood', proof_dst=f'{blood_dir}/src/pages/api/ssrproof.blood',
+        ssr_env={})
+    out = [astro, blood]
+    return [s for s in out if not ONLY or s['key'] == ONLY]
+
+
+def clean(site):
+    for p in site['clean_paths']:
+        shutil.rmtree(p, ignore_errors=True)
+    left = [p for p in site['clean_paths'] if os.path.exists(p)]
+    if left:
+        fail(f'{site["key"]}: clean left {left}')
+
+
+def cold_state(site):
+    """Evidence that a cold build starts from nothing: every clean path absent."""
+    return {p: os.path.exists(p) for p in site['clean_paths']}
+
+
+# ---------------------------------------------------------------- builds
+def timed_build(site, cmd, env_extra=None):
+    env = dict(site['env'], **(env_extra or {}))
+    with Meter() as m:
+        t0 = time.perf_counter()
+        p = sh(f'/usr/bin/time -f "%M" {cmd}', site['dir'], env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        dt = time.perf_counter() - t0
+    if p.returncode != 0:
+        fail(f'{site["key"]}: build failed ({cmd}): {p.stderr[-400:]}')
+    rss = None
+    m_ = re.findall(r'^(\d+)$', p.stderr.strip(), re.M)
+    if m_:
+        rss = int(m_[-1]) / 1024
+    return {'s': dt, 'peak_rss_mb': rss, 'rc': p.returncode, 'foreign_cores': round(m.foreign_cores, 2)}
+
+
+def build_suite(site, kind, with_edit):
+    cmd = site['build_static'] if kind == 'static' else site['build_ssr']
+    env_extra = site['ssr_env'] if kind == 'ssr' else {}
+    out = {'command': cmd + (f' (env {env_extra})' if env_extra else '')}
+    edit_path = f'{site["dir"]}/{EDIT_REL}'
+    orig = open(edit_path, 'rb').read()
+    try:
+        log(site['key'], kind, 'cold builds', BUILD_RUNS)
+        cold = []
+        cold_evidence = None
+        for i in range(BUILD_RUNS):
+            clean(site)
+            if i == 0:
+                cold_evidence = cold_state(site)
+            quiet_gate('cold')
+            cold.append(timed_build(site, cmd, env_extra))
+        out['cold'] = {'runs': cold, 'cleaned_paths_exist_before_build': cold_evidence}
+        log(site['key'], kind, 'warm builds')
+        warm = []
+        for i in range(BUILD_RUNS):
+            quiet_gate('warm')
+            warm.append(timed_build(site, cmd, env_extra))
+        out['warm'] = {'runs': warm}
+        if with_edit:
+            log(site['key'], kind, 'edit-one-post builds')
+            ed = []
+            for i in range(BUILD_RUNS):
+                with open(edit_path, 'ab') as f:
+                    f.write(f'\n\nedit-{uuid.uuid4().hex}\n'.encode())
+                quiet_gate('edit')
+                ed.append(timed_build(site, cmd, env_extra))
+            out['edit_one_post'] = {'runs': ed}
+    finally:
+        open(edit_path, 'wb').write(orig)
+    for k in ('cold', 'warm', 'edit_one_post'):
+        if k in out:
+            out[k]['s'] = stats([r['s'] for r in out[k]['runs']])
+            out[k]['peak_rss_mb'] = stats([r['peak_rss_mb'] for r in out[k]['runs']])
+    # final build so the served output is current
+    r = timed_build(site, cmd, env_extra)
+    return out
+
+
+# ---------------------------------------------------------------- nginx (ONE config for both frameworks)
+NGINX_TMPL = """worker_processes 3; daemon off; pid @TMP@/nginx.pid; error_log @TMP@/err.log;
+events { worker_connections 4096; }
+http {
+  access_log off; sendfile on; tcp_nopush on; tcp_nodelay on; keepalive_timeout 65; keepalive_requests 1000000;
+  open_file_cache max=2000 inactive=60s; open_file_cache_valid 60s; open_file_cache_min_uses 1; open_file_cache_errors on;
+  include /etc/nginx/mime.types;
+  gzip on; gzip_comp_level 5; gzip_min_length 256; gzip_types text/css application/javascript application/json application/xml image/svg+xml;
+  gzip_static on;
+  server {
+    listen 127.0.0.1:@PORT@; root @ROOT@; error_page 404 /404.html;
+    location / { try_files $uri $uri.html $uri/index.html =404; }
+  }
+}
+"""
+NGINX_SHA = hashlib.sha256(NGINX_TMPL.encode()).hexdigest()[:16]
+
+
+def start_nginx(root, port, tmp, cores=SRV_CORES):
+    os.makedirs(tmp, exist_ok=True)
+    conf = NGINX_TMPL.replace('@TMP@', tmp).replace('@PORT@', str(port)).replace('@ROOT@', root)
+    open(f'{tmp}/nginx.conf', 'w').write(conf)
+    return spawn(f'nginx -e {tmp}/err.log -c {tmp}/nginx.conf', tmp, os.environ, f'{tmp}/out.log', cores)
+
+
+# ---------------------------------------------------------------- load generators
+def paths_url(base, paths):
+    return [f'{base}{p}' for p in paths]
+
+
+def run_wrk(base_port, paths, dur, server_pid, conns=CONNS):
+    env = dict(os.environ, BENCH_PATHS=','.join(paths))
+    cmd = ['taskset', '-c', LOAD_CORES, 'wrk', '-t3', f'-c{conns}', f'-d{dur}s', '--latency', '-s', f'{HERE}/lua/load.lua',
+           f'http://127.0.0.1:{base_port}/']
+    peak = rss_mb(server_pid)
+    with Meter(server_pid) as m:
+        w = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+        while w.poll() is None:
+            peak = max(peak, rss_mb(server_pid))
+            time.sleep(0.5)
+        txt = w.stdout.read()
+    # wrk was reaped by Popen.poll(), so RUSAGE_CHILDREN includes it
+    mj = re.search(r'BENCHJSON (\{.*\})', txt)
+    if not mj:
+        fail(f'wrk produced no result: {txt[-300:]}')
+        return None
+    j = json.loads(mj.group(1))
+    secs = j['duration_us'] / 1e6
+    n = j['requests']
+    return {'tool': 'wrk', 'rps': n / secs, 'bytes_per_s': j['bytes'] / secs, 'bytes_per_response': j['bytes'] / n if n else 0,
+            'requests': n, 'c2xx': j['c2xx'], 'c3xx': j['c3xx'], 'c4xx': j['c4xx'], 'c5xx': j['c5xx'],
+            'socket_errors': j['err_connect'] + j['err_read'] + j['err_write'] + j['err_timeout'],
+            'lat_ms': {'mean': j['lat_mean'] / 1000, 'p50': j['p50'] / 1000, 'p75': j['p75'] / 1000, 'p90': j['p90'] / 1000,
+                       'p99': j['p99'] / 1000, 'p999': j['p999'] / 1000, 'max': j['lat_max'] / 1000},
+            'rss_peak_mb': peak, 'foreign_cores': round(m.foreign_cores, 2), 'duration_s': secs, 'conns': conns}
+
+
+OHA = f'{HERE}/tools/oha'
+
+
+def run_oha(base_port, paths, dur, server_pid, conns=CONNS):
+    urlfile = f'{WORK}/oha-urls.txt'
+    open(urlfile, 'w').write('\n'.join(f'http://127.0.0.1:{base_port}{p}' for p in paths) + '\n')
+    cmd = ['taskset', '-c', LOAD_CORES, OHA, '-z', f'{dur}s', '-c', str(conns), '--no-tui', '--output-format', 'json']
+    cmd += ['--urls-from-file', urlfile] if len(paths) > 1 else [f'http://127.0.0.1:{base_port}{paths[0]}']
+    with Meter(server_pid) as m:
+        o = subprocess.run(cmd, capture_output=True, text=True)
+    try:
+        d = json.loads(o.stdout)
+    except Exception:
+        fail(f'oha produced no JSON: {o.stderr[-300:]}')
+        return None
+    s = d['summary']
+    sc = d['statusCodeDistribution']
+    ok = sum(v for k, v in sc.items() if k.startswith('2'))
+    tot = sum(sc.values())
+    lp = d['latencyPercentiles']
+    return {'tool': 'oha', 'rps': s['requestsPerSec'], 'bytes_per_s': s['sizePerSec'], 'bytes_per_response': s['sizePerRequest'],
+            'requests': tot, 'c2xx': ok, 'c4xx': sum(v for k, v in sc.items() if k.startswith('4')),
+            'c5xx': sum(v for k, v in sc.items() if k.startswith('5')), 'c3xx': sum(v for k, v in sc.items() if k.startswith('3')),
+            'socket_errors': sum(v for k, v in d['errorDistribution'].items() if 'deadline' not in k),
+            'lat_ms': {'mean': s['average'] * 1000, 'p50': lp['p50'] * 1000, 'p75': lp['p75'] * 1000, 'p90': lp['p90'] * 1000,
+                       'p99': lp['p99'] * 1000, 'p999': lp['p99.9'] * 1000, 'max': s['slowest'] * 1000},
+            'foreign_cores': round(m.foreign_cores, 2), 'duration_s': s['total'], 'conns': conns}
+
+
+def check_load(vname, scen, r, expected_404_share):
+    if r is None:
+        return
+    if r['socket_errors']:
+        fail(f'{vname} {scen}: {r["socket_errors"]} socket errors')
+    if r['c5xx']:
+        fail(f'{vname} {scen}: {r["c5xx"]} 5xx responses')
+    bad = r['c4xx'] + r['c3xx']
+    share = bad / max(1, r['requests'])
+    if abs(share - expected_404_share) > 0.02:
+        fail(f'{vname} {scen}: non-2xx share {share:.3f}, expected {expected_404_share:.3f}')
+
+
+def load_suite(vname, port, server_pid, S):
+    mixed = [p for p, _ in ROUTES]
+    # every route in the mix that must be 4xx (checked in the route table) sets the expected share
+    n404 = sum(1 for p, st in ROUTES if S['routes'][p]['got'] >= 400)
+    scenarios = [('single:/', ['/'], 0.0), ('single:/blog/why-static-first', ['/blog/why-static-first'], 0.0),
+                 ('mixed:15routes', mixed, n404 / len(mixed))]
+    S['load'] = {}
+    for scen, paths, share in scenarios:
+        for tool, fn in (('wrk', run_wrk), ('oha', run_oha)):
+            if tool == 'oha' and scen == 'single:/blog/why-static-first':
+                continue
+            log(vname, scen, tool)
+            gate = quiet_gate(scen)
+            fn(port, paths, WARM, server_pid)  # warmup, reported nowhere because it is not a measurement
+            runs = []
+            for i in range(RUNS):
+                r = fn(port, paths, DUR, server_pid)
+                check_load(vname, f'{scen} {tool}', r, share)
+                if r:
+                    runs.append(r)
+            S['load'].setdefault(scen, {})[tool] = {
+                'paths': paths, 'warmup_s': WARM, 'gate': gate, 'runs': runs,
+                'rps': stats([r['rps'] for r in runs]), 'bytes_per_s': stats([r['bytes_per_s'] for r in runs]),
+                'bytes_per_response': stats([r['bytes_per_response'] for r in runs]),
+                'p50_ms': stats([r['lat_ms']['p50'] for r in runs]), 'p99_ms': stats([r['lat_ms']['p99'] for r in runs]),
+                'foreign_cores': stats([r['foreign_cores'] for r in runs]),
+                'rss_peak_mb': stats([r.get('rss_peak_mb') for r in runs])}
+
+
+# ---------------------------------------------------------------- route table + content sanity
+def route_check(port):
+    R = {}
+    base = f'http://127.0.0.1:{port}'
+    for path, want in ROUTES:
+        st, body, hd = get(base + path)
+        ok = st in (200, 404) if want == 'any' else st == want
+        ct = hd.get('Content-Type', hd.get('content-type', ''))
+        sane = True
+        if st == 200 or (want == 'any'):
+            if path.endswith('.xml'):
+                sane = body.lstrip().startswith(b'<?xml') or b'<rss' in body[:200] or b'<urlset' in body[:300]
+            elif path.endswith('.json'):
+                try:
+                    sane = isinstance(json.loads(body), list) and len(json.loads(body)) > 5
+                except Exception:
+                    sane = False
+            else:
+                sane = b'</html>' in body.lower() and b'<title' in body.lower()
+        R[path] = {'expected': want, 'got': st, 'ok': ok, 'sane_body': sane, 'bytes': len(body), 'content_type': ct}
+        if not ok or not sane:
+            fail(f'route {path}: status {st} (want {want}) sane={sane}')
+    return R
+
+
+# ---------------------------------------------------------------- SSR proof
+def ssr_proof(port, site, S, static=False):
+    base = f'http://127.0.0.1:{port}'
+    toks = [uuid.uuid4().hex for _ in range(20)]
+    seen, counters, rids = 0, [], []
+    for t in toks:
+        st, body, hd = get(f'{base}/api/ssrproof?t={t}')
+        if st == 200 and t.encode() in body:
+            seen += 1
+            m = re.search(rb'(?:counter["=:\s]+)(\d+)', body)
+            if m:
+                counters.append(int(m.group(1)))
+    for _ in range(10):
+        st, body, hd = get(f'{base}/')
+        rids.append({k.lower(): v for k, v in hd.items()}.get('x-request-id'))
+    P = {'tokens_sent': len(toks), 'tokens_echoed': seen, 'counters': counters, 'page_request_ids': rids}
+    if static:
+        P['expect'] = 'no echo (static files cannot execute code)'
+        if seen:
+            fail(f'{site["key"]} static: proof endpoint answered, so the check does not discriminate')
+    else:
+        P['expect'] = 'every token echoed; counters strictly vary/increase; page responses carry per-request ids'
+        if seen != len(toks):
+            fail(f'{site["key"]} SSR: only {seen}/{len(toks)} per-request tokens echoed')
+        if len(set(counters)) < 2:
+            fail(f'{site["key"]} SSR: request counter did not change across requests: {counters}')
+        if not all(rids) or len(set(rids)) < 2:
+            fail(f'{site["key"]} SSR: page `/` responses lack varying X-Request-Id: {rids}')
+        cl = f'{site["dir"]}/{site["ssr_client"]}'
+        htmls = [os.path.join(r, f) for r, _, fs in os.walk(cl) for f in fs if f.endswith('.html')]
+        P['prerendered_html_files_in_client_dir'] = len(htmls)
+        if htmls:
+            fail(f'{site["key"]} SSR: client dir contains prerendered html: {htmls[:3]}')
+    S['ssr_proof'] = P
+
+
+# ---------------------------------------------------------------- variants
+def serve_variant(site, vname, start_cmd, port, cores, S_all, static_nginx=False, nginx_root=None, tmp=None, weight=False):
+    key = f'{site["key"]}:{vname}'
+    S = {'server_cmd': start_cmd or f'nginx -c {tmp}/nginx.conf', 'server_cores': cores, 'load_cores': LOAD_CORES}
+    quiet_gate('start')
+    if static_nginx:
+        p = start_nginx(nginx_root, port, tmp, cores)
+    else:
+        p = spawn(start_cmd, site['dir'], site['env'], f'{WORK}/{site["key"]}-{vname}.log', cores)
+    try:
+        rdy = wait_ready(port, 90)
+        S['start_to_ready_s'] = rdy
+        if rdy is None:
+            fail(f'{key}: server never became ready; see {WORK}/{site["key"]}-{vname}.log')
+            return
+        S['routes'] = route_check(port)
+        S['rss_idle_mb'] = rss_mb(p.pid)
+        S['processes'] = len(tree_pids(p.pid))
+        S['ssr_proof_check'] = None
+        if vname.startswith('ssr'):
+            ssr_proof(port, site, S)
+        elif static_nginx:
+            ssr_proof(port, site, S, static=True)
+        # TTFB with new connections
+        xs = []
+        for _ in range(100):
+            o = subprocess.run(['curl', '-s', '-o', '/dev/null', '-w', '%{time_starttransfer}', f'http://127.0.0.1:{port}/'],
+                               capture_output=True, text=True).stdout
+            xs.append(float(o) * 1000)
+        S['ttfb_ms'] = stats(xs)
+        load_suite(key, port, p.pid, S)
+        if weight and 'weight' not in SKIP:
+            log(key, 'page weight + island checks')
+            base = f'http://127.0.0.1:{port}'
+            wp = ','.join(['/', '/blog', '/blog/why-static-first', '/blog/callouts-in-mdx', '/about', '/search'])
+            S['weight'] = json.loads(subprocess.check_output(['node', f'{HERE}/weight.mjs', base, wp], text=True))
+            for k, v in S['weight']['island_checks'].items():
+                if not v:
+                    fail(f'{key}: island check {k} failed')
+            if 'lighthouse' not in SKIP:
+                log(key, 'lighthouse')
+                S['lighthouse'] = json.loads(subprocess.check_output(
+                    ['node', f'{HERE}/lh.mjs', base, '/,/blog/why-static-first', '3' if not Q else '1'], text=True))
+    finally:
+        killg(p)
+        time.sleep(0.5)
+    S_all[vname] = S
+
+
+def dist_size(site, rel_list):
+    tot = n = 0
+    for rel in rel_list:
+        for r, _, fs in os.walk(f'{site["dir"]}/{rel}'):
+            for f in fs:
+                fp = os.path.join(r, f)
+                if not os.path.islink(fp):
+                    tot += os.path.getsize(fp)
+                    n += 1
+    return {'bytes': tot, 'files': n}
+
+
+# ---------------------------------------------------------------- dev server
+def poll_edit(port, edit_path, token_prefix='POLL'):
+    """Append a unique token to the post, then GET the post every 5 ms until the token is in the body."""
+    token = f'{token_prefix}{uuid.uuid4().hex}'
+    url = f'http://127.0.0.1:{port}{EDIT_URL}'
+    t0 = time.perf_counter()
+    with open(edit_path, 'ab') as f:
+        f.write(f'\n\n{token}\n'.encode())
+    polls = errors = 0
+    while time.perf_counter() - t0 < 90:
+        polls += 1
+        st, body, _ = get(url, 5)
+        if st == 0:
+            errors += 1
+        if st == 200 and token.encode() in body:
+            return {'s': time.perf_counter() - t0, 'polls': polls, 'connection_errors': errors}
+        time.sleep(0.005)
+    fail(f'dev edit token never appeared on {url}')
+    return {'s': None, 'polls': polls, 'connection_errors': errors}
+
+
+def dev_suite(site):
+    port = site['base'] + 4
+    edit_path = f'{site["dir"]}/{EDIT_REL}'
+    orig = open(edit_path, 'rb').read()
+    D = {'command': site['dev'](port), 'cold_runs': []}
+    try:
+        for i in range(DEV_RUNS):
+            log(site['key'], 'dev cold run', i)
+            clean(site)
+            quiet_gate('dev')
+            p = spawn(site['dev'](port), site['dir'], site['env'], f'{WORK}/{site["key"]}-dev.log')
+            t0 = time.perf_counter()
+            try:
+                ready = wait_ready(port, 180)
+                if ready is None:
+                    fail(f'{site["key"]} dev did not start')
+                    continue
+                url = f'http://127.0.0.1:{port}{EDIT_URL}'
+                t = time.perf_counter(); get(url, 90); first = time.perf_counter() - t
+                t = time.perf_counter(); get(url, 90); second = time.perf_counter() - t
+                time.sleep(1)
+                e = poll_edit(port, edit_path)
+                D['cold_runs'].append({'start_to_200_s': ready, 'first_request_s': first, 'second_request_s': second,
+                                       'first_edit_after_start': e, 'rss_idle_mb': rss_mb(p.pid)})
+            finally:
+                open(edit_path, 'wb').write(orig)
+                killg(p)
+                time.sleep(1)
+        for k in ('start_to_200_s', 'first_request_s', 'second_request_s', 'rss_idle_mb'):
+            D[k] = stats([r[k] for r in D['cold_runs']])
+        D['first_edit_s'] = stats([r['first_edit_after_start']['s'] for r in D['cold_runs']])
+        # warm session: caches kept, repeated edits polled at 5 ms, then Playwright for the browser reload event
+        log(site['key'], 'dev warm session')
+        quiet_gate('dev')
+        p = spawn(site['dev'](port), site['dir'], site['env'], f'{WORK}/{site["key"]}-dev.log')
+        try:
+            if wait_ready(port, 180) is None:
+                fail(f'{site["key"]} dev (warm) did not start')
+                return D
+            time.sleep(2)
+            polls = []
+            for i in range(DEV_RUNS):
+                time.sleep(1.5)
+                polls.append(poll_edit(port, edit_path))
+                open(edit_path, 'wb').write(orig)
+                time.sleep(1.5)
+            D['warm_edit_polls'] = polls
+            D['warm_edit_s'] = stats([x['s'] for x in polls])
+            D['warm_edit_connection_errors'] = stats([x['connection_errors'] for x in polls])
+            open(edit_path, 'wb').write(orig)
+            time.sleep(3)
+            o = subprocess.run(['node', f'{HERE}/devreload.mjs', f'http://127.0.0.1:{port}', EDIT_URL, edit_path, str(DEV_RUNS)],
+                               capture_output=True, text=True, cwd=HERE)
+            try:
+                B = json.loads(o.stdout)
+            except Exception:
+                fail(f'{site["key"]} devreload.mjs failed: {o.stderr[-300:]}')
+                B = {'runs': [], 'transports': {}}
+            D['browser'] = {'runs': B['runs'], 'transports': {k: sorted(set(v)) if isinstance(v, list) else v for k, v in B['transports'].items()},
+                            'token_in_dom_s': stats([r['token_in_dom_ms'] / 1000 for r in B['runs'] if r.get('token_in_dom_ms')]),
+                            'load_event_s': stats([r['load_event_ms'] / 1000 for r in B['runs'] if r.get('load_event_ms')]),
+                            'full_reload_runs': sum(1 for r in B['runs'] if r.get('full_reload'))}
+            if len(B['runs']) != DEV_RUNS or any(r.get('timeout') for r in B['runs']):
+                fail(f'{site["key"]} browser reload check: timeouts {B["runs"]}')
+        finally:
+            open(edit_path, 'wb').write(orig)
+            killg(p)
+    finally:
+        open(edit_path, 'wb').write(orig)
+    return D
+
+
+# ---------------------------------------------------------------- machine info
+def o(c):
+    try:
+        return subprocess.check_output(c, shell=True, text=True, stderr=subprocess.STDOUT, executable='/bin/bash').strip()
+    except Exception as e:
+        return None
+
+
+def machine():
+    gov = o('cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null')
+    pkg = lambda d, n: json.load(open(f'{d}/node_modules/{n}/package.json'))['version']
+    ad = f'{ROOT}/astro-compare'
+    bs = f'{WORK}/bin/bloodstro'
+    return {
+        'date_utc': o('date -u +%FT%TZ'), 'kernel': o('uname -srvm'), 'os': o('. /etc/os-release; echo $PRETTY_NAME'),
+        'cpu_model': o("lscpu | sed -n 's/^Model name: *//p'"), 'cpus': os.cpu_count(), 'lscpu': o('lscpu'),
+        'cpu_governor': gov or 'not exposed (no cpufreq sysfs; virtualized: ' + str(o('systemd-detect-virt')) + ')',
+        'virt': o('systemd-detect-virt'), 'meminfo': o('grep -E "MemTotal|SwapTotal" /proc/meminfo'),
+        'loadavg_at_start': o('cat /proc/loadavg'), 'ulimit_n': o('ulimit -n'),
+        'node': o('node -v'), 'npm': o('npm -v'),
+        'astro': pkg(ad, 'astro'), 'astrojs_node': pkg(ad, '@astrojs/node'), 'astrojs_mdx': pkg(ad, '@astrojs/mdx'),
+        'blood': o('blood --version 2>&1 | head -1'), 'bloodstro_cli': o(f'{bs} --help 2>&1 | head -1'),
+        'bloodstro_binary_sha256': hashlib.sha256(open(bs, 'rb').read()).hexdigest()[:16],
+        'bloodstro_git': o(f'git -C {ROOT} rev-parse --short HEAD') + (' (dirty)' if o(f'git -C {ROOT} status --porcelain bloodstro bloodstro-demo | head -1') else ''),
+        'nginx': o('nginx -v 2>&1'), 'nginx_config_sha256_prefix': NGINX_SHA, 'wrk': o('wrk --version 2>&1 | head -1'),
+        'oha': o(f'{OHA} --version'), 'oha_sha256': hashlib.sha256(open(OHA, 'rb').read()).hexdigest()[:16],
+        'chromium': o('ls ~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome | head -1 | xargs -I{} {} --version'),
+        'playwright': pkg(HERE, 'playwright'), 'lighthouse': pkg(HERE, 'lighthouse'),
+        'python': sys.version.split()[0], 'taskset': o('taskset --version | head -1'),
+        'pinning': f'server cores {SRV_CORES}, load generator cores {LOAD_CORES}',
+        'params': {'serve_runs': RUNS, 'build_runs': BUILD_RUNS, 'load_seconds': DUR, 'warmup_seconds': WARM, 'connections': CONNS,
+                   'dev_runs': DEV_RUNS, 'quick': Q},
+    }
+
+
+def prepare_bloodstro():
+    os.makedirs(f'{WORK}/bin', exist_ok=True)
+    src = os.environ.get('BLOODSTRO', f'{ROOT}/bloodstro/cli/out/bloodstro')
+    shutil.copy2(src, f'{WORK}/bin/bloodstro')
+    subprocess.run(['rsync', '-a', '--delete', '--exclude', 'dist', '--exclude', '.bloodstro', '--exclude', '.ssr',
+                    f'{ROOT}/bloodstro-demo/', f'{WORK}/bloodstro-demo/'], check=True)
+
+
+def main():
+    os.makedirs(WORK, exist_ok=True)
+    os.makedirs(f'{HERE}/results', exist_ok=True)
+    open(f'{HERE}/.running', 'w').write(f'{os.getpid()} final.py started {time.ctime()}\n')
+    ss = sites()
+    if any(s['key'] == 'bloodstro' for s in ss):
+        prepare_bloodstro()
+    R = {'machine': machine(), 'sites': {}}
+    try:
+        for site in ss:
+            k = site['key']
+            SR = {'label': site['label']}
+            R['sites'][k] = SR
+            os.makedirs(site['dir'], exist_ok=True)
+            if 'build' not in SKIP:
+                SR['build'] = {'static': build_suite(site, 'static', True)}
+            else:
+                clean(site)
+                timed_build(site, site['build_static'])
+            if 'static' not in SKIP:
+                SR['static'] = {'size': dist_size(site, [site['dist_static']]), 'variants': {}}
+                if 'build' in SKIP:
+                    pass
+                tmp = f'{WORK}/nginx-{k}'
+                port = site['base']
+                serve_variant(site, 'nginx', None, port, SRV_CORES, SR['static']['variants'], True,
+                              f'{site["dir"]}/{site["dist_static"]}', tmp, weight=True)
+                serve_variant(site, 'own-preview', site['preview'](port + 1), port + 1, SRV_CORES, SR['static']['variants'])
+            if 'ssr' not in SKIP:
+                os.makedirs(os.path.dirname(site['proof_dst']), exist_ok=True)
+                shutil.copy2(site['proof_src'], site['proof_dst'])
+                try:
+                    if 'build' not in SKIP:
+                        SR['build']['ssr'] = build_suite(site, 'ssr', False)
+                    else:
+                        clean(site)
+                        timed_build(site, site['build_ssr'], site['ssr_env'])
+                    SR['ssr'] = {'size': dist_size(site, site['deploy_ssr']), 'variants': {}}
+                    serve_variant(site, 'ssr-3cores', site['ssr_start'](site['base'] + 2), site['base'] + 2, SRV_CORES, SR['ssr']['variants'])
+                    serve_variant(site, 'ssr-1core', site['ssr_start'](site['base'] + 3), site['base'] + 3, SRV_CORES.split('-')[0], SR['ssr']['variants'])
+                finally:
+                    try:
+                        os.remove(site['proof_dst'])
+                    except OSError:
+                        pass
+            if 'dev' not in SKIP:
+                SR['dev'] = dev_suite(site)
+            # leave the working tree as a normal static build for whoever looks next
+    finally:
+        for site in ss:
+            try:
+                os.remove(site['proof_dst'])
+            except OSError:
+                pass
+        try:
+            os.remove(f'{HERE}/.running')
+        except OSError:
+            pass
+        R['failures'] = FAILS
+        R['notes'] = NOTES
+        json.dump(R, open(f'{HERE}/results/final.json', 'w'), indent=1)
+        log('wrote results/final.json; failures:', len(FAILS))
+    return 1 if FAILS else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

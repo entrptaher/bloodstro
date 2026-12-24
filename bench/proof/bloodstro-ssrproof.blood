@@ -1,0 +1,6 @@
+namespace site.api.ssrproof
+
+// Harness-only endpoint, copied into the private demo copy for the SSR build and removed afterwards.
+pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response {
+    http.Response.text(200, "token=${ctx.query} counter=${ctx.request_id}")
+}
