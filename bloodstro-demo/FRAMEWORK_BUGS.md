@@ -71,3 +71,13 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
 - `src/pages/paginate/[...page].bstro` with `paginate_data_paths`: the page written to `paginate/index.html` sees `ctx.path == "/paginate/"`,
   so `<link rel="canonical">` is `https://fieldnotes.example/paginate/` although `trailing_slash: .Never`. Astro: `/paginate`.
 - Proof: `demo_paginate.py` "bare first page: canonical URL" (fails; the other 4 checks pass). Requested from rt-agent.
+
+## 14. Static output silently drops `export prerender = false` pages
+- With `output: .Static`, `src/pages/cookies.bstro` (`export prerender = false`) builds without a message and `dist/` has no
+  `/cookies`; `bloodstro preview` still answers it on demand through `.bloodstro/bin/site --static`, with an empty `ctx.site`
+  (canonical `/cookies`). A static host would 404. Astro 7.5.3 fails the build ("NoAdapterInstalled") for the same page.
+- Demo: `/cookies` is checked against a server build (`demo_cookies.py` builds the demo with `output: .Server`). Requested from build-agent.
+
+## 15. Not a bug, a difference: CSP hashes `is:inline` scripts
+- Bloodstro hashes every inline script of the final page, so the layout's `<script is:inline>` theme snippet runs under the policy.
+  Astro 7.5.3 `security.csp` leaves `is:inline` scripts out of `script-src` and Chromium blocks the snippet (`demo_cookies.py` checks both).

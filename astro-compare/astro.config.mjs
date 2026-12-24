@@ -14,6 +14,13 @@ export default defineConfig({
   trailingSlash: 'never',
   build: { format: 'directory', inlineStylesheets: 'never' },
   markdown: { shikiConfig: { theme: 'css-variables' } },
-  integrations: [mdx()],
+  integrations: [mdx(), ...(ssr ? [{
+    // on-demand demo pages exist only in the server build (the static twin has no adapter)
+    name: 'demo-ondemand',
+    hooks: { 'astro:config:setup': ({ injectRoute }) => injectRoute({ pattern: '/cookies', entrypoint: './src/ondemand/cookies.astro', prerender: false }) },
+  }] : [])],
+  // CSP for the server build only (Bloodstro's /cookies sets its policy per page): same base directives as Csp.strict()
+  security: ssr ? { csp: { directives: ["default-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "img-src 'self' data:"],
+    scriptDirective: { resources: ["'self'", "'wasm-unsafe-eval'"] }, styleDirective: { resources: ["'self'"] } } } : {},
   redirects: { '/posts/[slug]': '/blog/[slug]' },
 });

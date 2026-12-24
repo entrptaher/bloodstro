@@ -9,8 +9,21 @@ WS = os.path.expanduser("~/.cache/bs-demo")
 PORTS = [4440, 4441, 4442, 4443]
 
 
+_orig_cleanup = lib._cleanup
+
+
+def _keep_demo_ws(site, area, names):
+    """Demo workspaces under ~/.cache/bs-demo are reused between runs (RESUME.md); other fixtures keep lib's rule."""
+    if not site.dir.startswith(WS + os.sep):
+        _orig_cleanup(site, area, names)
+
+
+lib._cleanup = _keep_demo_ws
+
+
 class DemoSite(lib.Site):
-    """The real demo project, synced (rsync, changed files only) into a reused workspace and built there."""
+    """The real demo project, synced (rsync, changed files only) into a reused workspace and built there.
+    The workspace is kept after a passing run (lib._cleanup would delete it) so the next build is incremental."""
     def __init__(self, name="demo-conf", **kw):
         super().__init__(name, {}, output="static", **kw)
         self.dir = os.path.join(WS, name)

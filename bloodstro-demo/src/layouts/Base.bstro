@@ -38,7 +38,7 @@ let full_title = if title == "Field Notes" { title.clone() } else { "$title | Fi
     <slot name="head" />
   </head>
   <body>
-    <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><filter id="ink" x="-10%" y="-25%" width="120%" height="150%"><feTurbulence type="fractalNoise" baseFrequency=".8 .15" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="4" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+    <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><filter id="ink" x="-10%" y="-25%" width="120%" height="150%"><feTurbulence type="fractalNoise" baseFrequency=".8 .15" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="4" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
     <Header />
     <main><slot /></main>
     <Footer />

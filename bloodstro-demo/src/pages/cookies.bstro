@@ -1,0 +1,30 @@
+---
+import Base from "../layouts/Base.bstro"
+export prerender = false
+let reset = ctx.query_param("reset") is .Some(_)
+let before = std.num.parse_u64(ctx.cookie("bs_visits") ?? "0") ?? 0
+let visits = if reset { 0 } else { before + 1 }
+if reset {
+    let _ = ctx.delete_cookie("bs_visits", "/")
+} else {
+    let _ = ctx.set_cookie("bs_visits", "$visits", bloodstro.rt.cookies.CookieOptions { path: .Some("/"), max_age: .Some(3600), http_only: true, same_site: .Some("Lax") })
+}
+let pol = bloodstro.rt.security.Csp.strict()
+pol.add("script-src", "'self'")
+pol.add("script-src", "'wasm-unsafe-eval'")
+pol.add("style-src", "'self'")
+pol.add("img-src", "'self'")
+pol.add("img-src", "data:")
+ctx.csp = .Some(pol)
+---
+<Base title="Cookies and CSP" description="An on-demand page that counts visits in a cookie and sends a hashed Content-Security-Policy.">
+  <h1>Cookies and CSP</h1>
+  <p class="lede">This page is rendered on demand. It reads a cookie, sets it again with one more visit, and sends a <code>Content-Security-Policy</code> header with the hashes of every inline script and style on the page.</p>
+  <div class="ck-count"><span class="ck-n">{visits}</span><span class="ck-l">{if visits == 1 { "visit" } else { "visits" }} in this browser</span></div>
+  <p><a href="/cookies">Reload</a> &middot; <a href="/cookies?reset=1">Delete the cookie</a></p>
+  <h2>What the response carries</h2>
+  <ul>
+    <li><code>Set-Cookie: bs_visits=&hellip;; Max-Age=3600; Path=/; HttpOnly; SameSite=Lax</code></li>
+    <li><code>Content-Security-Policy</code>: <code>default-src 'self'</code>, script and style hashes</li>
+  </ul>
+</Base>

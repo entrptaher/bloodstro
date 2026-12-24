@@ -219,3 +219,7 @@ pre.bs-code .line{display:inline-block;min-width:100%}
 .pg-facts{display:grid;grid-template-columns:max-content 1fr;gap:.3rem 1.5rem;margin:1.5rem 0;padding:1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}
 .pg-facts dt{color:var(--ink2);font-size:.85rem}
 .pg-facts dd{margin:0}
+.ck-count{display:flex;align-items:baseline;gap:1rem;margin:1.5rem 0;padding:1.2rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}
+.ck-n{font:400 4rem/1 var(--display);color:var(--red)}
+.ck-l{color:var(--ink2);text-transform:uppercase;letter-spacing:.14em;font-size:.8rem}
+.defs{position:absolute}
