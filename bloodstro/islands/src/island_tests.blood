@@ -185,3 +185,25 @@ test "an inlined loader replaces the loader link" {
     loader_tag(mut c, m2, ["A"])
     assert c.finish().into_str().contains("src=\"/_bs/l.js\"")
 }
+
+test "a page whose islands form a set module gets url#k for each" {
+    let m = Manifest.new("/_bs/l.js")
+    m.add("A", "/_bs/A.1.wasm")
+    m.add("B", "/_bs/B.2.wasm")
+    m.add("C", "/_bs/C.3.wasm")
+    m.add_set(["B", "A"], "/_bs/islands.9.wasm")
+    let b = http.HtmlBuf.new()
+    loader_tag(mut b, m, ["A", "B"])
+    let h = b.finish().into_str()
+    assert h.contains("{\"B\":\"/_bs/islands.9.wasm#0\",\"A\":\"/_bs/islands.9.wasm#1\"}")
+    let c = http.HtmlBuf.new()
+    loader_tag(mut c, m, ["A", "C"])
+    assert c.finish().into_str().contains("{\"A\":\"/_bs/A.1.wasm\",\"C\":\"/_bs/C.3.wasm\"}")
+    m.add("client:hover", "/_bs/dir-hover.1.js")
+    let e = http.HtmlBuf.new()
+    loader_tag(mut e, m, ["A", "B", "client:hover"])
+    assert e.finish().into_str().contains("{\"B\":\"/_bs/islands.9.wasm#0\",\"A\":\"/_bs/islands.9.wasm#1\",\"client:hover\":\"/_bs/dir-hover.1.js\"}")
+    let d = http.HtmlBuf.new()
+    loader_tag(mut d, m, ["A"])
+    assert d.finish().into_str().contains("{\"A\":\"/_bs/A.1.wasm\"}")
+}

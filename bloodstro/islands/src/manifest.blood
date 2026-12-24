@@ -13,6 +13,9 @@ pub struct Entry {
 pub struct Manifest {
     loader: str
     entries: Vec<Entry>
+    /// Per-page modules: (island names in export order, url). A page whose islands are exactly one of these sets loads
+    /// that one module (`url#k` picks `bs_mount<k>`/`bs_event<k>`), so the client runtime ships once per page.
+    sets: Vec<(Vec<str>, str)> = []
     /// The loader's source when the build inlines it (one request less per page, see `with_inline_loader`); "" links `loader`.
     inline: str = ""
 }
@@ -36,6 +39,26 @@ pub fn Manifest.add(mut m: Manifest, name: str, url: str) {
         }
     }
     m.entries.push(Entry { name: name.clone(), url: url.clone() })
+}
+
+/// Registers a module that holds every island of `names` (export `k` is `names[k]`).
+pub fn Manifest.add_set(mut m: Manifest, names: Vec<str>, url: str) {
+    m.sets.push((names.clone(), url.clone()))
+}
+
+/// The set module whose islands are exactly `used` (any order), as (names in export order, url).
+pub fn Manifest.set_for(m: Manifest, used: Vec<str>) -> Option<(Vec<str>, str)> {
+    // `client:<name>` directive modules are not islands
+    let isl: Vec<str> = []
+    for u in used { if !u.starts_with("client:") && !isl.contains(u) { isl.push(u.clone()) } }
+    if isl.len() < 2 { return .None }
+    for st in m.sets {
+        if st.0.len() != isl.len() { continue }
+        let all = true
+        for u in isl { if !st.0.contains(u) { all = false } }
+        if all { return .Some((st.0.clone(), st.1.clone())) }
+    }
+    .None
 }
 
 pub fn Manifest.url(m: Manifest, name: str) -> Option<str> {
@@ -75,6 +98,24 @@ priv fn read_islands(root: std.json.Cursor, mut m: Manifest) fails { std.json.Ba
         m.add(name, url)
         continue()
     }
+}
+
+/// The page's island object: the set module (`url#k`) when one matches `used` exactly, else one module per island.
+pub fn page_islands_object(mut b: std.bytes.Bytes, m: Manifest, used: Vec<str>) {
+    if m.set_for(used.clone()) is .Some(st) {
+        b.push_str("{")
+        for k in 0..st.0.len() {
+            if k > 0 { b.push_str(",") }
+            json_string(mut b, st.0[k])
+            b.push_str(":")
+            json_string(mut b, "${st.1}#$k")
+        }
+        // client:<name> directives are separate modules
+        for e in m.entries { if e.name.starts_with("client:") && used.contains(e.name) { b.push_str(","); json_string(mut b, e.name); b.push_str(":"); json_string(mut b, e.url) } }
+        b.push_str("}")
+        return
+    }
+    islands_object(mut b, m.entries.view_of(), used)
 }
 
 priv fn islands_object(mut b: std.bytes.Bytes, entries: [Entry], only: Vec<str>) {
