@@ -26,7 +26,10 @@ PORT = int(os.environ.get("DOCS_PORT", "4431"))
 WORK = tempfile.mkdtemp(prefix="bs-docs-")
 ENV = dict(os.environ)
 ENV["PATH"] = os.path.expanduser("~/.blood/bin") + ":" + os.path.dirname(BIN) + ":" + ENV["PATH"]
-ENV["BLOODSTRO_STORE"] = os.environ.get("BLOODSTRO_STORE", "/tmp/bs-docs-store")
+# A blood store accepts only the first --store-branch (= project path) that used it (REQUESTS.md),
+# so every snippet runs in the same project directory PROJ with a store reserved for it.
+PROJ = os.environ.get("DOCS_PROJECT", "/tmp/bs-docs-project")
+ENV["BLOODSTRO_STORE"] = os.environ.get("BLOODSTRO_STORE", "/tmp/bs-docs-store-v2")
 ENV["BLOODSTRO_HOME"] = FW
 SHIM = os.path.join(WORK, "bin"); os.makedirs(SHIM)
 os.symlink(BIN, os.path.join(SHIM, "bloodstro"))
@@ -145,12 +148,21 @@ def check_expect(body, root, errs):
 counter = [0]
 
 
+def fresh_project():
+    """Empties PROJ (keeping .bloodstro, whose store branch is tied to the path) and runs `bloodstro new`."""
+    os.makedirs(PROJ, exist_ok=True)
+    for n in os.listdir(PROJ):
+        if n == ".bloodstro": continue
+        p = os.path.join(PROJ, n)
+        shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
+    rc, out = run([BIN, "new", PROJ], WORK)
+    return PROJ if rc == 0 else None
+
+
 def run_group(name, blocks):
     """Returns (ok, message)."""
-    counter[0] += 1
-    root = os.path.join(WORK, "p%d" % counter[0])
-    rc, out = run([BIN, "new", root], WORK)
-    if rc != 0: return False, "bloodstro new failed: " + out
+    root = fresh_project()
+    if root is None: return False, "bloodstro new failed"
     errs = []
     expects = [b for b in blocks if b["lang"] == "expect"]
     fails = [b["attrs"]["fails"] for b in blocks if "fails" in b["attrs"]]
@@ -180,10 +192,8 @@ def run_group(name, blocks):
 
 def run_sh(b):
     if "in" in b["attrs"] and b["attrs"]["in"] == "project":
-        root = os.path.join(WORK, "s%d" % counter[0]); counter[0] += 1
-        rc, out = run([BIN, "new", root], WORK)
-        if rc != 0: return False, out
-        cwd = root
+        cwd = fresh_project()
+        if cwd is None: return False, "bloodstro new failed"
     else:
         cwd = tempfile.mkdtemp(dir=WORK)
     rc, out = run(["bash", "-e", "-c", b["body"]], cwd, shell=False)
