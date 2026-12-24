@@ -43,21 +43,25 @@ pub fn http_date(t: std.time.Timestamp) -> str {
     try { b.to_str()? } catch { std.Malformed { .. } => "" }
 }
 
-/// Cache policy for a file: fingerprinted `/_bs/` files are immutable for a year.
-pub fn cache_control_for(url_path: str, is_html: bool) -> str {
-    if url_path.starts_with("/_bs/") || url_path.contains("/_bs/") { return "public, max-age=31536000, immutable" }
+/// Cache policy for a file: fingerprinted files under `/_bs/` are immutable for a year.
+pub fn cache_control_for(url_path: str, is_html: bool) -> str { cache_control_in(url_path, is_html, "_bs") }
+
+/// `cache_control_for` with the fingerprinted directory named by `Config.build_assets` (Astro `build.assets`).
+pub fn cache_control_in(url_path: str, is_html: bool, assets_dir: str) -> str {
+    let d = if assets_dir.is_empty() { "_bs" } else { assets_dir.clone() }
+    if url_path.starts_with("/$d/") || url_path.contains("/$d/") { return "public, max-age=31536000, immutable" }
     if is_html { return "public, max-age=0, must-revalidate" }
     "public, max-age=3600"
 }
 
-fn build_variant(url_path: str, move body: Vec<u8>, suffix: str, encoding: str, is_html: bool, modified: str) -> Variant {
+fn build_variant(url_path: str, move body: Vec<u8>, suffix: str, encoding: str, is_html: bool, modified: str, assets_dir: str) -> Variant {
     let tag = fingerprint(body.view_of())
     let etag = if suffix.is_empty() { "\"$tag\"" } else { "\"$tag-$suffix\"" }
     let h = std.bytes.Bytes.with_capacity(192)
     h.push_str("ETag: ")
     h.push_str(etag)
     h.push_str("\r\nCache-Control: ")
-    h.push_str(cache_control_for(url_path, is_html))
+    h.push_str(cache_control_in(url_path, is_html, assets_dir))
     h.push_str("\r\n")
     if !modified.is_empty() {
         h.push_str("Last-Modified: ")
@@ -83,6 +87,11 @@ pub fn looks_like_redirect_page(body: [u8]) -> bool {
 
 /// Builds an `Asset` from file bytes. `br` and `gz` are the precompressed bodies (empty when absent).
 pub fn Asset.build(url_path: str, move body: Vec<u8>, move br: Vec<u8>, move gz: Vec<u8>, modified: str) -> Asset {
+    Asset.build_in(url_path, move body, move br, move gz, modified, "_bs")
+}
+
+/// `Asset.build` with the fingerprinted directory `assets_dir` (`Config.build_assets`).
+pub fn Asset.build_in(url_path: str, move body: Vec<u8>, move br: Vec<u8>, move gz: Vec<u8>, modified: str, assets_dir: str) -> Asset {
     let is_html = ext_of(url_path) == "html" || ext_of(url_path) == "htm"
     let ct = mime_for_ext(ext_of(url_path))
     let has_br = !br.is_empty()
@@ -91,11 +100,11 @@ pub fn Asset.build(url_path: str, move body: Vec<u8>, move br: Vec<u8>, move gz:
     Asset {
         path: url_path.clone(),
         content_type: ct,
-        ident: build_variant(url_path, move body, "", "", is_html, modified),
+        ident: build_variant(url_path, move body, "", "", is_html, modified, assets_dir),
         has_br,
-        br: build_variant(url_path, move br, "br", "br", is_html, modified),
+        br: build_variant(url_path, move br, "br", "br", is_html, modified, assets_dir),
         has_gz,
-        gz: build_variant(url_path, move gz, "gz", "gzip", is_html, modified),
+        gz: build_variant(url_path, move gz, "gz", "gzip", is_html, modified, assets_dir),
         is_html,
         is_redirect,
     }
@@ -149,7 +158,10 @@ fn walk_into(root: str, rel: str, mut out: Vec<str>) needs { std.sys.Fs } fails 
 
 /// Loads every file under `root` (missing directory gives an empty store). `x.br` and `x.gz`
 /// attach to `x` as precompressed variants.
-pub fn Store.load(root: str) -> Store needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn Store.load(root: str) -> Store needs { std.sys.Fs } fails { std.sys.IoError } { Store.load_in(root, "_bs")? }
+
+/// `Store.load` with the fingerprinted directory `assets_dir` (`Config.build_assets`).
+pub fn Store.load_in(root: str, assets_dir: str) -> Store needs { std.sys.Fs } fails { std.sys.IoError } {
     let store = Store.empty()
     if !std.sys.Fs.exists(root)? { return store }
     let files = walk_files(root)?
@@ -165,7 +177,7 @@ pub fn Store.load(root: str) -> Store needs { std.sys.Fs } fails { std.sys.IoErr
         let br: Vec<u8> = if present.contains("$f.br") { std.sys.Fs.read("$full.br")? } else { [] }
         let gz: Vec<u8> = if present.contains("$f.gz") { std.sys.Fs.read("$full.gz")? } else { [] }
         let keys = url_keys_for(f)
-        let asset = Asset.build(keys[0], body, br, gz, modified)
+        let asset = Asset.build_in(keys[0], body, br, gz, modified, assets_dir)
         store.add(asset, keys)
     }
     store
@@ -266,6 +278,8 @@ test "store conditional requests answer 304" {
 
 test "fingerprinted assets are immutable" {
     let s = test_store()
+    assert cache_control_in("/assets/x.css", false, "assets") == "public, max-age=31536000, immutable"
+    assert cache_control_in("/_bs/x.css", false, "assets") == "public, max-age=3600"
     let i = s.find("/_bs/abc.css").unwrap_or(99)
     let r = s.respond(i, "", "")
     assert r.headers.contains("Cache-Control: public, max-age=31536000, immutable")

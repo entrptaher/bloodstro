@@ -25,9 +25,9 @@ PAGES = {
     "none": ("", ""),
 }
 
-ASTRO_RULES = "{ '/r/[x]': { maxAge: 2, tags: ['r'] }, '/off': { maxAge: 60 } }"
+ASTRO_RULES = "{ '/r/[x]': { maxAge: 2, tags: ['r'] }, '/off': { maxAge: 60 }, '/api/time': { maxAge: 2, swr: 3 } }"
 BLOOD_CACHE = ("        cache: bloodstro.rt.CacheConfig { enabled: true, rules: [bloodstro.rt.CacheRule { pattern: \"/r/[x]\", max_age: 2, tags: [\"r\"] }, "
-               "bloodstro.rt.CacheRule { pattern: \"/off\", max_age: 60 }] }")
+               "bloodstro.rt.CacheRule { pattern: \"/off\", max_age: 60 }, bloodstro.rt.CacheRule { pattern: \"/api/time\", max_age: 2, swr: 3 }] }")
 
 
 def astro_page(pid):
@@ -50,6 +50,10 @@ BLOOD_INV = ("namespace site.api.inv\n\npub const prerender: bool = false\n\n"
              "    if ctx.query_param(\"path\") is .Some(p) { ctx.cache_invalidate_path(p) }\n"
              "    http.Response.text(200, \"ok\")\n}\n")
 
+ASTRO_TIME = "export const prerender = false;\nexport const GET = () => new Response('<p id=\"id\">' + crypto.randomUUID() + '</p>');\n"
+BLOOD_TIME = ("namespace site.api.time\n\npub const prerender: bool = false\n\n"
+              "pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response {\n    http.Response.text(200, \"<p id=\\\"id\\\">r${ctx.request_id}</p>\")\n}\n")
+
 # scenarios: name -> list of steps; a step is (path, headers) or ("sleep", seconds)
 SCEN = [
     ("page maxAge: MISS then HIT with the same body", [("/p", {}), ("/p", {}), ("/p", {})]),
@@ -70,6 +74,10 @@ SCEN = [
     ("tag invalidation", [("/p", {}), ("/api/inv?tag=p", {}), ("/p", {}), ("/p", {})]),
     ("path invalidation is exact (path plus normalized query)", [("/q?a=9", {}), ("/api/inv?path=/q", {}), ("/q?a=9", {}),
                                                                  ("/api/inv?path=/q?a=9", {}), ("/q?a=9", {})]),
+    ("endpoint under a rule: MISS, HIT, STALE after maxAge, then the refreshed copy",
+     [("/api/time", {}), ("/api/time", {}), ("sleep", 2.6), ("/api/time", {}), ("/api/time", {})]),
+    ("HIT responses are not stored again (one X-Astro-Cache header, age keeps counting)",
+     [("/q?z=1", {}), ("/q?z=1", {}), ("/q?z=1", {}), ("/q?z=1", {})]),
     ("POST is never served from the cache", [("/p", {}), ("POST /p", {})]),
 ]
 
@@ -101,6 +109,7 @@ class AstroServer:
             os.makedirs(os.path.dirname(p), exist_ok=True)
             open(p, "w").write(astro_page(pid))
         open(os.path.join(self.dir, "src", "pages", "api", "inv.ts"), "w").write(ASTRO_INV)
+        open(os.path.join(self.dir, "src", "pages", "api", "time.ts"), "w").write(ASTRO_TIME)
         r = subprocess.run(["node_modules/.bin/astro", "build"], cwd=self.dir, env=ENV, capture_output=True, text=True, timeout=600)
         self.log = r.stdout + r.stderr
         return r.returncode == 0
@@ -153,7 +162,7 @@ def run_steps(server, steps):
             method, path = "POST", path[5:]
             h = dict(h, **{"Content-Type": "application/json"})
         r = server.req(path, method=method, headers=h, data="{}" if method == "POST" else None)
-        if path.startswith("/api/"):
+        if path.startswith("/api/inv"):
             continue
         bid = body_id(r)
         same = bid is not None and bid in seen
@@ -162,7 +171,9 @@ def run_steps(server, steps):
         extra = ",".join(k for k in ("cdn-cache-control", "cache-tag", "age") if r.h(k))
         # POST: only the cache header is compared (page POST handling is checked in rt_actions)
         status = "POST" if method == "POST" else str(r.status)
-        out.append("%s %s %s %s" % (status, r.h("x-astro-cache") or "-", "copy" if same else "fresh", extra or "-"))
+        # every X-Astro-Cache line (Resp.h keeps only the first)
+        xs = [l.split(":", 1)[1].strip() for l in r.raw_head.split("\r\n") if l.lower().startswith("x-astro-cache:")]
+        out.append("%s %s %s %s" % (status, ",".join(xs) or "-", "copy" if same else "fresh", extra or "-"))
     return out
 
 
@@ -170,6 +181,7 @@ class CacheSuite:
     def __init__(self):
         files = {"src/pages/%s.bstro" % p: blood_page(p) for p in PAGES}
         files["src/pages/api/inv.blood"] = BLOOD_INV
+        files["src/pages/api/time.blood"] = BLOOD_TIME
         # cache.enabled makes the server run one worker (needs_single_worker), like Astro's single process
         self.site = Site("rt-cache", files, output="server", config_extra=BLOOD_CACHE, build_args=())
         self.astro = AstroServer("rt-cache")

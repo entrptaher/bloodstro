@@ -103,6 +103,24 @@ pub struct Config {
     /// Secret for session cookies, action payloads and server islands. `BLOODSTRO_KEY` in the environment wins;
     /// when both are empty a random key is created in `<client dir>/../.bs-key` at first start.
     pub secret_key: str = ""
+    /// Astro `srcDir` (relative to the project root). Read by the CLI.
+    pub src_dir: str = "src"
+    /// Astro `publicDir`. Read by the CLI.
+    pub public_dir: str = "public"
+    /// Astro `outDir`. Read by the CLI.
+    pub out_dir: str = "dist"
+    /// Astro `cacheDir`: generated sources, binaries and assets (default `.bloodstro`). Read by the CLI.
+    pub cache_dir: str = ".bloodstro"
+    /// Astro `build.assets`: directory for fingerprinted files under the output (default `_bs`). Read by the CLI.
+    pub build_assets: str = "_bs"
+    /// Astro `build.assetsPrefix`: CDN origin or path put in front of asset URLs. Read by the CLI.
+    pub assets_prefix: str = ""
+    /// Astro `build.serverEntry`: file name of the server binary in `<out_dir>/server`. Read by the CLI.
+    pub server_entry: str = "server"
+    /// Astro `build.inlineStylesheets`: `"always"`, `"never"`, `"auto"` or `""` (use `inline_limit`). Read by the CLI.
+    pub inline_stylesheets: str = ""
+    /// Namespaces of the integration modules under `integrations/` (`["site.integrations.robots"]`). Run by the CLI.
+    pub integrations: Vec<str> = []
 }
 
 /// Where sessions live. The cookie carries a signed random id; values stay on the server.

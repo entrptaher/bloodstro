@@ -30,7 +30,7 @@ pub struct State {
 /// Builds the state: routes from the compiler, assets from `opts.client` (empty while prerendering
 /// or when the directory does not exist).
 pub fn State.init(cfg: Config, opts: RunOpts, defs: Vec<RouteDef>, heads: Vec<str>) -> State needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Random, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
-    let store = if opts.prerender { Store.empty() } else { Store.load(opts.client)? }
+    let store = if opts.prerender { Store.empty() } else { Store.load_in(opts.client, cfg.build_assets)? }
     let router = Router.build(defs, cfg.redirects.clone(), cfg.trailing_slash)
     let started = std.sys.Clock.wall().ns.to_u64()
     let env = load_env(cfg, opts)
@@ -60,7 +60,8 @@ fn env_file(dir: str) -> str { path_join(path_join(dir, ".."), ".bs-env.json") }
 pub fn load_env(cfg: Config, opts: RunOpts) -> bloodstro.rt.env.Env needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Process } {
     let schema = cfg.env_schema.clone()
     let building = opts.prerender || opts.dev
-    let mode: str = if opts.dev { "development" } else { "production" }
+    // `bloodstro --mode <m>` passes BLOODSTRO_MODE (Astro --mode); default development in dev, else production
+    let mode: str = if std.sys.Env.var("BLOODSTRO_MODE") is .Some(m) && !m.trim().is_empty() { m.trim().clone() } else if opts.dev { "development" } else { "production" }
     let vars = bloodstro.rt.env.load_vars(schema, cfg.env_dir.clone(), mode, building)
     let all = bloodstro.rt.env.validate(schema, vars)
     let fatal: Vec<bloodstro.rt.env.EnvError> = []

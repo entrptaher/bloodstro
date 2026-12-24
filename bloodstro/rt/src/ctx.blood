@@ -79,6 +79,8 @@ pub struct Ctx {
     pub cache_drop_paths: Vec<str> = []
     /// A stale cached copy of this GET: the server renders fresh to refresh the cache and answers with the copy.
     pub cache_stale: Option<http.Response> = .None
+    /// True when the response comes from the route cache (`seal` must not store it again).
+    pub cache_hit: bool = false
     /// Site secret for sealing server island props (`State.key`).
     pub secret: str = ""
     /// True once the page wrote the server island helper script.

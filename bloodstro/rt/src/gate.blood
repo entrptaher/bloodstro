@@ -449,7 +449,7 @@ fn vary_of(r: http.Response) -> Option<Vec<str>> {
 
 /// Stores the finished response when its cache options ask for it. True when stored (the response then says `MISS`).
 fn State.cache_store(st: State, c: Ctx, r: http.Response) -> bool needs { std.sys.Clock, std.sys.Stdio } {
-    if !st.cache_active() || c.cache_off || c.method != "GET" { return false }
+    if !st.cache_active() || c.cache_off || c.cache_hit || c.method != "GET" { return false }
     let max_age: u64 = c.cache_max_age ?? 0
     if max_age == 0 { return false }
     let body: str = match r.body { .Text(t) => t.clone(), .Empty => "", _ => return false }
@@ -472,7 +472,7 @@ fn State.cache_store(st: State, c: Ctx, r: http.Response) -> bool needs { std.sy
     let now_ms = std.sys.Clock.wall().ns.to_u64() / 1_000_000
     let key = full_key(c)
     let cap: u64 = if st.cfg.cache.max_entries == 0 { 1000 } else { st.cfg.cache.max_entries }
-    let entry = CacheEntry { key: key.clone(), path: cache_key(c.path.clone(), c.query.clone()), vary: vary.clone(), vary_values: vals.clone(), status: r.status, content_type: r.content_type.clone(), headers: r.headers.clone(), body, stored: now_ms, max_age, swr: c.cache_swr, tags: c.cache_tags.clone(), used: now_ms }
+    let entry = CacheEntry { key: key.clone(), path: cache_key(c.path.clone(), c.query.clone()), vary: vary.clone(), vary_values: vals.clone(), status: r.status, content_type: r.content_type.clone(), headers: without_header(r.headers, "X-Astro-Cache"), body, stored: now_ms, max_age, swr: c.cache_swr, tags: c.cache_tags.clone(), used: now_ms }
     std.hot.with_box_mut<Vec<CacheEntry>, ()>(st.cache, { mut all =>
         let kept: Vec<CacheEntry> = []
         for e in all { if !(e.key == key && e.vary_values == vals) { kept.push(e.clone()) } }
@@ -488,6 +488,19 @@ fn State.cache_store(st: State, c: Ctx, r: http.Response) -> bool needs { std.sy
         all = kept
     })
     true
+}
+
+fn without_header(headers: str, name: str) -> str {
+    let out: str = ""
+    for l in headers.split("\r\n") {
+        if l.is_empty() { continue }
+        let mine = l.len() > name.len() && lower(l[0..name.len()].clone()) == lower(name) && l.byte(name.len()) == ':'
+        if !mine {
+            out.push(l)
+            out.push("\r\n")
+        }
+    }
+    out
 }
 
 fn State.cache_remove_key(st: State, key: str) {
@@ -520,8 +533,8 @@ pub fn Ctx.cache_invalidate_path(mut c: Ctx, path: str) { c.cache_drop_paths.pus
 
 // ---------------------------------------------------------------- gate and seal
 
-fn is_asset_path(path: str) -> bool {
-    path.starts_with("/_bs/") || path.starts_with("/_actions") || path.starts_with("/_server-islands") || ext_of(path) != ""
+fn is_asset_path(path: str, assets_dir: str) -> bool {
+    path.starts_with("/_bs/") || (!assets_dir.is_empty() && path.starts_with("/$assets_dir/")) || path.starts_with("/_actions") || path.starts_with("/_server-islands") || ext_of(path) != ""
 }
 
 /// What happens before the middleware: origin check, i18n routing (locale of the request, default-locale redirect,
@@ -538,7 +551,7 @@ pub fn State.gate(st: State, mut ctx: Ctx, idx: u64) -> Option<http.Response> ne
         ctx.locale = i.current_locale(path.clone())
         // Astro post-processes page responses only (not endpoints, error pages or server islands)
         let is_page = idx == NO_ROUTE_IDX || (idx < st.router.routes.len() && st.router.routes[idx].def.kind == 0)
-        if is_page && !is_asset_path(strip_base_path(path.clone(), st.cfg.base.clone())) && !ctx.rewritten {
+        if is_page && !is_asset_path(strip_base_path(path.clone(), st.cfg.base.clone()), st.cfg.build_assets.clone()) && !ctx.rewritten {
             match i.route_check(path.clone(), false) {
                 .Redirect { to, status } => return .Some(redirect_response(status, to)),
                 .NotFound { location } => {
@@ -559,7 +572,9 @@ pub fn State.gate(st: State, mut ctx: Ctx, idx: u64) -> Option<http.Response> ne
         }
     }
     st.cache_seed(mut ctx)
-    st.cache_lookup(mut ctx)
+    let hit = st.cache_lookup(mut ctx)
+    if hit is .Some(_) { ctx.cache_hit = true }
+    hit
 }
 
 /// The i18n config with the site's base, trailing slash policy and build format filled in.
