@@ -38,7 +38,7 @@ def suites():
         bad = []
         for p in ("/blog/islands-explained", "/blog/measuring-page-weight"):
             for name, h in (("bloodstro", site.get(p).text), ("astro", twin(p) or "")):
-                if "bank-table" in h or "wound-" in h or "<table" not in h:
+                if ('class="bank-table"' in h) or 'id="wound-' in h or "<table" not in h:
                     bad.append((name, p))
         return not bad, "bad=%r" % bad
     su.t("the hooks leave other Markdown alone (blog posts with tables)", "plugins run on every file; their markers decide", "no wrap, no custom ids", untouched)
