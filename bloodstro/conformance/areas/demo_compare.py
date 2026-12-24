@@ -128,6 +128,9 @@ class Twins(lib.Site):
             os.symlink(TWIN + "/node_modules", nm)
         e = env()
         e["BLOODSTRO_HOME"] = self.fw
+        seed = os.path.join(os.path.dirname(self.cli), "seed")  # build.sh's seed for this CLI (speed only; output is the same)
+        if os.path.isdir(seed):
+            e["BLOODSTRO_SEED"] = seed
         log = ""
         for attempt in range(4):
             r = subprocess.run([self.cli, "build"], cwd=self.dir, env=e, capture_output=True, text=True, timeout=1200)

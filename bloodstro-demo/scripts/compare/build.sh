@@ -39,6 +39,11 @@ if [ ! -x "$CLI_DIR/bloodstro" ]; then
   mkdir -p "$CLI_DIR" && cp "$WS/fw/cli/out/bloodstro" "$CLI_DIR/bloodstro.new" && mv -f "$CLI_DIR/bloodstro.new" "$CLI_DIR/bloodstro"
 fi
 BS="$CLI_DIR/bloodstro"
+# a fresh seed (prebuilt framework state, cli/scripts/seed.sh) for this CLI and framework, also once per commit
+export BLOODSTRO_SEED="$CLI_DIR/seed"
+if [ ! -d "$BLOODSTRO_SEED" ]; then
+  BLOODSTRO="$BS" bash "$WS/fw/cli/scripts/seed.sh" >"$WS/seed.log" 2>&1 || { tail -30 "$WS/seed.log"; exit 1; }
+fi
 OUTS=(--out "$DEMO/src/data/compare" --out "$DEV/astro-compare/src/data/compare" --out "$WS/demo/src/data/compare" --out "$WS/astro/src/data/compare")
 python3 "$HERE/snapshot.py" --bs "$WS/demo" --astro "$WS/astro" --no-weights --commit "$COMMIT" --date "$DATE" "${OUTS[@]}"
 (cd "$WS/demo" && "$BS" build >"$WS/demo-build.log" 2>&1) || { tail -30 "$WS/demo-build.log"; exit 1; }
