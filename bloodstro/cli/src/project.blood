@@ -6,6 +6,12 @@ pub struct Cfg {
     pub base: str = ""
     pub has_config: bool = false
     pub inline_limit: u64 = 0
+    pub compress_html: bool = true
+    pub view_transitions: bool = false
+    /// "" (off) or a strategy name.
+    pub prefetch: str = ""
+    pub security_headers: bool = false
+    pub hsts_max_age: u64 = 0
 }
 
 /// The text after `key:` on its line (first match), trimmed.
@@ -46,6 +52,13 @@ pub fn parse_cfg(text: str) -> Cfg {
     }
     let il = field_value(text, "inline_limit")
     if !il.is_empty() { c.inline_limit = std.num.parse_u64(trim_both(il.replace(",", ""))) ?? 0 }
+    if field_value(text, "compress_html").starts_with("false") { c.compress_html = false }
+    if field_value(text, "view_transitions").starts_with("true") { c.view_transitions = true }
+    let pf = field_value(text, "prefetch")
+    if pf.starts_with("\"") && pf.ends_with("\"") && pf.len() >= 2 { c.prefetch = sub(pf, 1, pf.len() - 1) }
+    if field_value(text, "security_headers").starts_with("true") { c.security_headers = true }
+    let hs = field_value(text, "hsts_max_age")
+    if !hs.is_empty() { c.hsts_max_age = std.num.parse_u64(trim_both(hs.replace(",", "").replace("_", ""))) ?? 0 }
     c
 }
 

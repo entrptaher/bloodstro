@@ -1,0 +1,14 @@
+---
+export prerender = true
+---
+<html><head><title>  ws   test </title></head>
+<body>
+  <!-- build comment -->
+  <p>
+     two    spaces   inside
+  </p>
+  <pre>
+  keep   this
+     as is</pre>
+</body>
+</html>

@@ -37,6 +37,18 @@ pub struct Config {
     /// Stylesheets at most this many bytes are inlined into `<head>`. Default 0: every page links one
     /// merged, minified, fingerprinted `/_bs/<hash>.css` (immutable cache). Read by the CLI from the config text.
     pub inline_limit: u64 = 0
+    /// Minify prerendered HTML (whitespace, comments; `pre`, `textarea`, `script`, `style` untouched). Default on.
+    /// Read by the CLI from the config text.
+    pub compress_html: bool = true
+    /// Injects the client router (`/_bs/bs-router.<hash>.js`, view transitions, no full reloads) on every page. Read by the CLI.
+    pub view_transitions: bool = false
+    /// Prefetch strategy for links: `""` (off), `"tap"`, `"hover"`, `"viewport"` or `"load"`. Injects `/_bs/bs-prefetch.<hash>.js`. Read by the CLI.
+    pub prefetch: str = ""
+    /// Adds the extras security header preset (nosniff, frame, referrer, permissions, COOP, CORP; HSTS when `hsts_max_age` > 0)
+    /// to every response of the server binary. Read by the CLI.
+    pub security_headers: bool = false
+    /// `Strict-Transport-Security` max-age in seconds for the preset; 0 leaves it out (plain http).
+    pub hsts_max_age: u64 = 0
 }
 
 /// Command line of a built site binary.

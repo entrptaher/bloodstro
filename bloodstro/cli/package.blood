@@ -5,5 +5,6 @@ Package {
     src: "src"
     deps: [
         Dep { name: "bloodstro.content", source: .Path { path: "../content" } }
+        Dep { name: "bloodstro.extras", source: .Path { path: "../extras" } }
     ]
 }

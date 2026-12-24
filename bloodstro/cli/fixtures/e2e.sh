@@ -139,6 +139,14 @@ has "html revalidates" "$H" "must-revalidate"
 for f in index.html about/index.html index.html.br index.html.gz; do
   if [ -f dist/client/$f ]; then ok "dist/client/$f" ok; else ok "dist/client/$f" no missing; fi
 done
+# html minifier (config compress_html, default on): comments and whitespace go, <pre> stays
+WSF=$(curl -s $B/ws)
+lacks "minify: comment removed" "$WSF" 'build comment'
+has "minify: whitespace trimmed" "$WSF" '<title>ws test</title></head><body><p>two spaces inside</p>'
+has "minify: text kept" "$WSF" 'two spaces inside'
+has "minify: pre untouched" "$WSF" '  keep   this
+     as is'
+lacks "no router unless enabled" "$H" 'bs-router'
 # multi-process serving: workers share the port (SO_REUSEPORT)
 eq "server runs several processes" "$([ $(pgrep -fc "dist/server --client .* --port $PORT") -gt 1 ] && echo many || echo one)" many
 # signals: killing the CLI stops its server child (#7)
@@ -166,12 +174,39 @@ eq "--output static: files in dist/" "$([ -e $SD/dist/index.html ] && echo yes |
 eq "--output static: pages prerendered by default" "$([ -e $SD/dist/dyn/index.html ] && echo yes || echo no)" yes
 has "static redirect page for each target path" "$(cat $SD/dist/legacy/one/index.html $SD/dist/legacy/two/index.html 2>&1)" 'url=/blog/two'
 has "static redirect page canonical" "$(cat $SD/dist/legacy/one/index.html 2>&1)" '<link rel="canonical" href="/blog/one">'
+has "static build minifies too" "$(cat $SD/dist/ws/index.html)" 'two spaces inside'
 rm -rf $SD/dist
 (cd $SD && BLOODSTRO_OUTPUT=static "$BIN" build >/tmp/e2e-static-build2.log 2>&1)
 eq "BLOODSTRO_OUTPUT=static: no server binary" "$([ -e $SD/dist/server ] && echo yes || echo no)" no
 eq "BLOODSTRO_OUTPUT=static: files in dist/" "$([ -e $SD/dist/index.html ] && echo yes || echo no)" yes
 "$BIN" build --output bogus >/dev/null 2>&1
 eq "--output rejects unknown mode" "$?" 2
-rm -rf $SD
+# compress_html: false keeps the markup as rendered
+sed -i 's/output: .Server,\?/output: .Static,\n        compress_html: false,/;s/output: .Server$/output: .Static\n        compress_html: false/' $SD/bloodstro.config.blood
+rm -rf $SD/dist
+(cd $SD && "$BIN" build >/tmp/e2e-static-build3.log 2>&1)
+has "compress_html false: comment kept" "$(cat $SD/dist/ws/index.html)" 'build comment'
+# view transitions + prefetch (config): fingerprinted /_bs/ scripts only when enabled
+sed -i 's/compress_html: false/view_transitions: true\n        prefetch: "hover"/' $SD/bloodstro.config.blood
+rm -rf $SD/dist
+(cd $SD && "$BIN" build >/tmp/e2e-static-build4.log 2>&1)
+AB=$(cat $SD/dist/about/index.html)
+RJ=$(echo "$AB" | grep -o '/_bs/bs-router\.[0-9a-f]*\.js' | head -1)
+PJ=$(echo "$AB" | grep -o '/_bs/bs-prefetch\.[0-9a-f]*\.js' | head -1)
+has "router script in head" "$AB" '<script type="module" src="/_bs/bs-router.'
+has "view-transition meta" "$AB" '<meta name="view-transition" content="same-origin">'
+has "prefetch meta" "$AB" '<meta name="bs-prefetch" content="hover">'
+has "prefetch script in head" "$AB" '<script type="module" src="/_bs/bs-prefetch.'
+eq "router asset written" "$([ -s $SD/dist$RJ ] && echo yes || echo no)" yes
+eq "prefetch asset written" "$([ -s $SD/dist$PJ ] && echo yes || echo no)" yes
+eq "router asset is extras bs-router.min.js" "$(cmp -s $SD/dist$RJ "$HERE/../../extras/assets/dist/bs-router.min.js" && echo same || echo differ)" same
+lacks "endpoint json untouched" "$(cat $SD/dist/api/posts.json)" 'bs-router'
+# no brotli executable: the extras encoder writes .br files that `brotli -d` accepts
+mkdir -p /tmp/e2e-nobrotli && printf '#!/bin/sh\nexit 127\n' > /tmp/e2e-nobrotli/brotli && chmod +x /tmp/e2e-nobrotli/brotli
+rm -rf $SD/dist
+(cd $SD && PATH=/tmp/e2e-nobrotli:$PATH "$BIN" build >/tmp/e2e-static-build5.log 2>&1)
+has "extras brotli fallback: .br written" "$(ls $SD/dist/about 2>&1)" 'index.html.br'
+eq "extras brotli fallback: decodes" "$(/usr/bin/brotli -dc $SD/dist/index.html.br 2>&1 | cmp - $SD/dist/index.html && echo same)" same
+rm -rf $SD /tmp/e2e-nobrotli
 echo "$N checks, $FAILS failed"
 [ $FAILS -eq 0 ]

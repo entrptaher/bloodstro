@@ -96,8 +96,11 @@ fn cmd_build(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, 
     }
     let t_pre = ms_since(t2)
     let t3 = std.sys.Clock.now()
+    let ms = if res.cfg.compress_html { minify_html_dir(out_dir.clone())? } else { MinifyStats { files: 0, before: 0, after: 0 } }
+    let t_min = ms_since(t3)
+    let t3b = std.sys.Clock.now()
     let cs = precompress(out_dir)?
-    let t_comp = ms_since(t3)
+    let t_comp = ms_since(t3b)
     if res.cfg.server {
         std.sys.Fs.copy_file(binary, std.path.join(dist, "server"))?
     }
@@ -107,6 +110,7 @@ fn cmd_build(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, 
     std.sys.Stdio.eprintln("  generate+compile .bstro  $t_gen ms  (${res.routes} routes)")
     std.sys.Stdio.eprintln("  blood build              $t_build ms")
     std.sys.Stdio.eprintln("  prerender                $t_pre ms  ($n_public public files, $n_assets bundles)")
+    std.sys.Stdio.eprintln("  minify html              $t_min ms  (${ms.files} files, ${ms.before} -> ${ms.after} bytes)")
     std.sys.Stdio.eprintln("  precompress              $t_comp ms  (${cs.files} files, gzip ${cs.gz_bytes}/${cs.raw_bytes} bytes, brotli ${cs.br_files} files ${cs.br_bytes} bytes)")
     std.sys.Stdio.eprintln("  output: ${if res.cfg.server { "dist/client + dist/server" } else { "dist/" }}")
     0

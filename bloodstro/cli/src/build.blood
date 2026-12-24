@@ -228,6 +228,17 @@ pub fn precompress(dir: str) -> CompressStats needs { std.sys.Fs, std.sys.Proces
         } else {
             st.gz_bytes += bytes.len()
         }
+        if !have_br {
+            // no brotli executable: the extras encoder (about 24% larger than `brotli -q 11`, still smaller than gzip -9 on markup)
+            let br = extras_brotli(bytes.view_of())
+            if br.len() < bytes.len() {
+                std.sys.Fs.write("$full.br", br.clone())?
+                st.br_bytes += br.len()
+                st.br_files += 1
+            } else {
+                st.br_bytes += bytes.len()
+            }
+        }
         if have_br {
             let o = run_cmd("brotli", ["-q", "11", "-f", "-o", "$full.br", full.clone()], "", false)?
             if exit_ok(o) {
