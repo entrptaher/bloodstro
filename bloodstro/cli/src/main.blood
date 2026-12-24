@@ -260,6 +260,14 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str) -> u8 needs { st
     let t_pre = ms_since(t2)
     let t3 = std.sys.Clock.now()
     let copied = html_files_in([public_root(root), cache_path(root, "assets")])
+    // framework islands with server rendering (ssr.blood): needs node, only when a page has one
+    let ssr_err = ssr_pass(root, out_dir.clone(), copied.clone())
+    if !ssr_err.is_empty() {
+        for e in ssr_err { std.sys.Stdio.eprintln("error: $e") }
+        return 1
+    }
+    // bundles written by the SSR pass go to the output too
+    let _ = copy_tree(cache_path(root, "assets"), out_dir.clone())?
     let ms = if res.cfg.compress_html { minify_html_dir(out_dir.clone(), copied)? } else { MinifyStats { files: 0, before: 0, after: 0 } }
     let t_min = ms_since(t3)
     let t3b = std.sys.Clock.now()

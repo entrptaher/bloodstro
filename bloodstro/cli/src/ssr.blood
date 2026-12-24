@@ -1,0 +1,215 @@
+namespace bloodstro.cli
+
+// Optional server rendering of UI framework islands (Astro 7.5.3 renderers' server side, e.g. react-dom/server):
+// after prerendering, `bloodstro build` finds framework islands that ask for server HTML
+// (`<bloodstro-island framework="react" data-bs-ssr="src/components/Counter.tsx" client="load" props="...">`, every
+// client:* directive except `only`), bundles each component for node with its framework's renderer, renders all of them
+// in ONE `node` process (`$NODE`, else PATH; cli/assets/ssr-worker.mjs, JSON lines) and writes the HTML into the
+// element, marking it `ssr` so the client entry hydrates instead of mounting. Pages rendered on demand keep the empty
+// island and mount on the client (server rendering per request would need a resident JS process). Without node the
+// build fails naming the component, as Astro does when a renderer is missing.
+
+/// One framework island found in a prerendered page.
+pub struct SsrIsland {
+    pub file: str
+    /// byte range of the whole element in the page
+    pub start: u64
+    pub end: u64
+    pub open_tag: str
+    pub framework: str
+    pub src: str
+    pub component: str
+    pub props: str
+    /// false for client:only: only the bundle URL is filled in, no server HTML
+    pub render: bool
+}
+
+@derive(std.Json)
+pub struct SsrReply {
+    pub id: u64
+    pub html: str
+    pub error: str
+}
+
+/// The value of `name="..."` in an open tag, HTML entities decoded; "" when absent.
+pub fn tag_attr(tag: str, name: str) -> str {
+    let key = " $name=\""
+    let a = index_from(tag, key, 0)
+    if a >= tag.len() { return "" }
+    let s = a + key.len()
+    let e = index_from(tag, "\"", s)
+    if e >= tag.len() { return "" }
+    sub(tag, s, e).replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+}
+
+/// `tag` without its ` name="..."` attribute.
+pub fn drop_attr(tag: str, name: str) -> str {
+    let key = " $name=\""
+    let a = index_from(tag, key, 0)
+    if a >= tag.len() { return tag.clone() }
+    let e = index_from(tag, "\"", a + key.len())
+    if e >= tag.len() { return tag.clone() }
+    "${sub(tag, 0, a)}${sub(tag, e + 1, tag.len())}"
+}
+
+/// Framework islands in `html` placed by source (`data-bs-ssr="<component file>"`); `render` is false for client:only.
+pub fn find_ssr_islands(file: str, html: str) -> Vec<SsrIsland> {
+    let out: Vec<SsrIsland> = []
+    let i: u64 = 0
+    while i < html.len() {
+        let a = index_from(html, "<bloodstro-island ", i)
+        if a >= html.len() { break }
+        let gt = index_from(html, ">", a)
+        if gt >= html.len() { break }
+        let open = sub(html, a, gt + 1)
+        let close = index_from(html, "</bloodstro-island>", gt)
+        let end = if close >= html.len() { gt + 1 } else { close + 19 }
+        i = end
+        let src = tag_attr(open, "data-bs-ssr")
+        let fw = tag_attr(open, "framework")
+        if src.is_empty() || fw.is_empty() { continue }
+        let props = tag_attr(open, "props")
+        out.push(SsrIsland { file: file.clone(), start: a, end, open_tag: open.clone(), framework: fw, src, component: tag_attr(open, "component"),
+            props: if props.is_empty() { "{}" } else { props }, render: tag_attr(open, "client") != "only" })
+    }
+    out
+}
+
+/// Server bundle of `rel` for node: `<cacheDir>/fw/<rel>.<fw>.ssr.mjs`. Returns (path, error).
+pub fn framework_ssr_bundle(root: str, rel: str, fw: str) -> (str, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let .Some(f) = framework(fw) else { return ("", "framework \"$fw\" is not supported: use react, preact, vue or solid") }
+    if f.ssr.is_empty() { return ("", "server rendering of ${f.name} islands is not supported (Solid needs its compiler's hydration markers): use client:only=\"solid\"") }
+    let .Some(es) = esbuild_binary(root) else { return ("", "server rendering $rel needs esbuild, which was not found: install it (`npm i -g esbuild`) or point the ESBUILD environment variable at the binary") }
+    let dir = cache_path(root, "fw")
+    let entry = std.path.join(dir.clone(), "${mangle(rel)}.${f.name}.ssr-entry.js")
+    let out = std.path.join(dir.clone(), "${mangle(rel)}.${f.name}.ssr.mjs")
+    let _ = try { ensure_parent(entry.clone())? } catch { _ => {} }
+    let _ = try { write_if_changed(entry.clone(), "import C from ${blood_str(std.path.join(root, rel))};\n${f.ssr}")? } catch { _ => return ("", "cannot write $entry") }
+    // frameworks stay external: node loads them from the project's node_modules (their CommonJS builds use require)
+    let args: Vec<str> = [entry, "--bundle", "--platform=node", "--packages=external", "--format=esm", "--target=node18", "--log-level=error", "--outfile=$out",
+        "--define:process.env.NODE_ENV=\"production\""]
+    for j in f.jsx { args.push(j.clone()) }
+    if f.name == "vue" {
+        args.push("--define:__VUE_OPTIONS_API__=true")
+        args.push("--define:__VUE_PROD_DEVTOOLS__=false")
+        args.push("--define:__VUE_PROD_HYDRATION_MISMATCH_DETAILS__=false")
+    }
+    let o = try { run_cmd(es, args, root, false)? } catch { _ => return ("", "cannot run esbuild") }
+    if !exit_ok(o) {
+        let msg = o.stdout.trim()
+        let hint = if msg.contains("Could not resolve") { "\n(install the framework and its server renderer in the project: `npm install ${join_words(f.ssr_packages)}`)" } else { "" }
+        return ("", "esbuild could not bundle $rel for server rendering:\n$msg$hint")
+    }
+    (out, "")
+}
+
+/// The node binary: `$NODE`, else `node` on PATH.
+pub fn node_binary() -> Option<str> needs { std.sys.Env, std.sys.Process } {
+    let cmd: str = if std.sys.Env.var("NODE") is .Some(e) { e } else { "node" }
+    let ok = try { exit_ok(run_cmd(cmd.clone(), ["--version"], "", false)?) } catch { _ => false }
+    if ok { .Some(cmd) } else { .None }
+}
+
+/// Server-renders every framework island of the prerendered pages under `out_dir` (see the file comment).
+/// Returns error messages (empty when nothing failed or nothing needed rendering).
+pub fn ssr_pass(root: str, out_dir: str, skip: Vec<str>) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let errors: Vec<str> = []
+    let files = list_files(out_dir.clone()) catch { _ => [] }
+    let pages: Vec<(str, str, Vec<SsrIsland>)> = []
+    for f in files {
+        if !f.ends_with(".html") || skip.contains(f) { continue }
+        let full = std.path.join(out_dir.clone(), f.clone())
+        let text = try { std.sys.Fs.read_text(full.clone())? } catch { _ => continue }
+        if !text.contains("data-bs-ssr=") { continue }
+        let isl = find_ssr_islands(f, text)
+        if isl.len() > 0 { pages.push((full, text, isl)) }
+    }
+    if pages.is_empty() { return errors }
+    let first_render: Option<SsrIsland> = .None
+    for p in pages { for x in p.2 { if x.render && first_render is .None { first_render = .Some(x.clone()) } } }
+    let node: str = ""
+    if first_render is .Some(first) {
+        let .Some(nb) = node_binary() else {
+            errors.push("${first.component} (${first.src}, client:${tag_attr(first.open_tag, "client")}) is rendered on the server with ${first.framework}, which needs node, which was not found: install Node.js (or set NODE), or use client:only=\"${first.framework}\"")
+            return errors
+        }
+        node = nb
+    }
+    // bundles per component, requests for every island
+    let bundles: Vec<(str, str)> = []
+    let req = std.bytes.Bytes.new()
+    let id: u64 = 0
+    for p in pages {
+        for x in p.2 {
+            if !x.render { continue }
+            let key = "${x.src}|${x.framework}"
+            let path: str = ""
+            for b in bundles { if b.0 == key { path = b.1.clone() } }
+            if path.is_empty() {
+                let r = framework_ssr_bundle(root, x.src, x.framework)
+                if !r.1.is_empty() { errors.push("${x.src}: ${r.1}"); return errors }
+                path = r.0.clone()
+                bundles.push((key, path.clone()))
+            }
+            req.push_str("{\"id\":$id,\"bundle\":${std.json.encode(path)},\"props\":${x.props}}\n")
+            id += 1
+        }
+    }
+    let dir = cache_path(root, "fw")
+    let html_by_id: Vec<str> = []
+    for _i in 0..id { html_by_id.push("") }
+    if id > 0 {
+    let req_file = std.path.join(dir.clone(), "ssr-requests.jsonl")
+    let res_file = std.path.join(dir.clone(), "ssr-replies.jsonl")
+    let _ = try { std.sys.Fs.write(req_file.clone(), req.view_of().to_vec())? } catch { _ => { errors.push("cannot write $req_file"); return errors } }
+    let worker = std.path.join(framework_home(), "cli/assets/ssr-worker.mjs")
+    let o = try { run_cmd("/bin/sh", ["-c", "\"$$0\" \"$$1\" < \"$$2\" > \"$$3\"", node, worker, req_file, res_file.clone()], root, false)? } catch { _ => { errors.push("cannot run node"); return errors } }
+    if !exit_ok(o) { errors.push("the node SSR worker failed: ${o.stdout.trim()}"); return errors }
+    let replies = try { std.sys.Fs.read_text(res_file)? } catch { _ => "" }
+    for line in replies.split("\n") {
+        if line.trim().is_empty() { continue }
+        let r: Option<SsrReply> = try { .Some(std.json.decode<SsrReply>(line.clone())?) } catch { _ => .None }
+        let .Some(rep) = r else { continue }
+        if !rep.error.is_empty() { errors.push("server rendering failed: ${rep.error}"); continue }
+        if rep.id < id { html_by_id[rep.id] = rep.html.clone() }
+    }
+    }
+    if errors.len() > 0 { return errors }
+    // write the HTML into each island, last first so earlier offsets stay valid
+    let k: u64 = 0
+    for p in pages {
+        let text = p.1.clone()
+        // request ids of this page's rendered islands, in order
+        let ids: Vec<u64> = []
+        for x in p.2 { if x.render { ids.push(k); k += 1 } else { ids.push(0) } }
+        let j = p.2.len()
+        while j > 0 {
+            j -= 1
+            let x = p.2[j].clone()
+            let tag = drop_attr(x.open_tag, "data-bs-ssr")
+            // the client bundle for hydration, when the page does not name it yet
+            if tag_attr(tag, "component-url").is_empty() {
+                let nm = if x.component.is_empty() { "Island" } else { x.component.clone() }
+                let cb = framework_bundle(root, x.src, x.framework, nm)
+                if !cb.1.is_empty() { errors.push("${x.src}: ${cb.1}"); continue }
+                tag = "${sub(drop_attr(tag, "component-url"), 0, drop_attr(tag, "component-url").len() - 1)} component-url=\"/${std.path.file_name(asset_dir(root)) ?? "_bs"}/${cb.0}\">"
+            }
+            let open = if x.render { "${sub(tag, 0, tag.len() - 1)} ssr>" } else { tag.clone() }
+            let inner = if x.render { html_by_id[ids[j]].clone() } else { "" }
+            text = "${sub(text, 0, x.start)}$open$inner</bloodstro-island>${sub(text, x.end, text.len())}"
+        }
+        let _ = try { std.sys.Fs.write(p.0.clone(), std.bytes.of_str(text))? } catch { _ => errors.push("cannot write ${p.0}") }
+    }
+    errors
+}
+
+test "ssr: island placeholders" {
+    let h = "<p>a</p><bloodstro-island client=\"load\" framework=\"react\" component=\"C\" data-bs-ssr=\"src/C.tsx\" props=\"{&quot;n&quot;:3}\"></bloodstro-island><bloodstro-island client=\"only\" framework=\"react\" data-bs-ssr=\"src/D.tsx\"></bloodstro-island>"
+    let v = find_ssr_islands("index.html", h)
+    assert v.len() == 2
+    assert v[0].render && !v[1].render
+    assert v[0].props == "{\"n\":3}"
+    assert v[0].src == "src/C.tsx"
+    assert sub(h, v[0].start, v[0].end).ends_with("</bloodstro-island>")
+    assert drop_attr("<x a=\"1\" data-bs-ssr=\"s\" b=\"2\">", "data-bs-ssr") == "<x a=\"1\" b=\"2\">"
+}

@@ -14,26 +14,34 @@ pub struct Framework {
     pub packages: Vec<str>
     /// esbuild flags for JSX
     pub jsx: Vec<str>
-    /// body of the entry module after `import C from "<component>"`
+    /// body of the client entry after `import C from "<component>"`; hydrates when the element has `ssr`
     pub mount: str
+    /// body of the server entry (node): default export renders props to HTML; "" when not supported
+    pub ssr: str
+    /// npm packages the server entry needs
+    pub ssr_packages: Vec<str>
 }
 
 pub fn framework(name: str) -> Option<Framework> {
     if name == "react" {
         return .Some(Framework { name: "react", packages: ["react", "react-dom"], jsx: ["--jsx=automatic", "--jsx-import-source=react"],
-            mount: "import { createElement } from \"react\";\nimport { createRoot } from \"react-dom/client\";\nexport default function mount(el, props) { const r = createRoot(el); r.render(createElement(C, props)); return () => r.unmount(); }\n" })
+            mount: "import { createElement } from \"react\";\nimport { createRoot, hydrateRoot } from \"react-dom/client\";\nexport default function mount(el, props) { const v = createElement(C, props); let r; if (el.hasAttribute(\"ssr\")) { r = hydrateRoot(el, v); } else { r = createRoot(el); r.render(v); } return () => r.unmount(); }\n",
+            ssr: "import { createElement } from \"react\";\nimport { renderToString } from \"react-dom/server\";\nexport default function render(props) { return renderToString(createElement(C, props)); }\n", ssr_packages: ["react", "react-dom"] })
     }
     if name == "preact" {
         return .Some(Framework { name: "preact", packages: ["preact"], jsx: ["--jsx=automatic", "--jsx-import-source=preact"],
-            mount: "import { h, render } from \"preact\";\nexport default function mount(el, props) { render(h(C, props), el); return () => render(null, el); }\n" })
+            mount: "import { h, render, hydrate } from \"preact\";\nexport default function mount(el, props) { (el.hasAttribute(\"ssr\") ? hydrate : render)(h(C, props), el); return () => render(null, el); }\n",
+            ssr: "import { h } from \"preact\";\nimport { renderToString } from \"preact-render-to-string\";\nexport default function render(props) { return renderToString(h(C, props)); }\n", ssr_packages: ["preact", "preact-render-to-string"] })
     }
     if name == "vue" {
         return .Some(Framework { name: "vue", packages: ["vue"], jsx: [],
-            mount: "import { createApp } from \"vue\";\nexport default function mount(el, props) { const a = createApp(C, props); a.mount(el); return () => a.unmount(); }\n" })
+            mount: "import { createApp, createSSRApp } from \"vue\";\nexport default function mount(el, props) { const a = (el.hasAttribute(\"ssr\") ? createSSRApp : createApp)(C, props); a.mount(el); return () => a.unmount(); }\n",
+            ssr: "import { createSSRApp } from \"vue\";\nimport { renderToString } from \"vue/server-renderer\";\nexport default function render(props) { return renderToString(createSSRApp(C, props)); }\n", ssr_packages: ["vue"] })
     }
     if name == "solid" || name == "solid-js" {
         return .Some(Framework { name: "solid-js", packages: ["solid-js"], jsx: [],
-            mount: "import { render } from \"solid-js/web\";\nexport default function mount(el, props) { return render(() => C(props), el); }\n" })
+            mount: "import { render } from \"solid-js/web\";\nexport default function mount(el, props) { return render(() => C(props), el); }\n",
+            ssr: "", ssr_packages: [] })
     }
     .None
 }

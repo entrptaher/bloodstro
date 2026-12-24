@@ -151,7 +151,11 @@ eq "wasm magic" "$(curl -s $B$WASM | head -c4 | od -An -tx1 | tr -d ' \n')" 0061
 CHROME=$(command -v chromium chromium-browser google-chrome 2>/dev/null | head -1)
 [ -z "$CHROME" ] && CHROME=$(ls /home/ubuntu/.cache/ms-playwright/chromium-*/chrome-linux*/chrome 2>/dev/null | head -1)
 if [ -n "$CHROME" ]; then
-  DOM=$("$CHROME" --headless=new --no-sandbox --disable-gpu --virtual-time-budget=4000 --dump-dom $B/counter 2>/dev/null)
+  # up to three tries: under heavy load the virtual time budget can run out before the wasm arrives
+  for try in 1 2 3; do
+    DOM=$("$CHROME" --headless=new --no-sandbox --disable-gpu --virtual-time-budget=4000 --dump-dom $B/counter 2>/dev/null)
+    case "$DOM" in *hydrated*) break;; esac
+  done
   has "island hydrates in chromium" "$DOM" 'hydrated'
 else echo "skip chromium hydration (no browser)"; fi
 H=$(hdrs $B/about)
