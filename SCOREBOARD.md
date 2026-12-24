@@ -6,8 +6,8 @@ Rule: every row must end with Bloodstro better than the BEST Astro variant (Node
 
 | # | metric (same Field Notes site) | Astro | Bloodstro now | target | owner |
 |---|---|---|---|---|---|
-| 1 | SSR page req/s, 3 cores, keep-alive | 1,230 | 1,721 | >= 30,000 | perf-agent (+rt) |
-| 2 | SSR p99 latency | 161 ms | 45.9 ms | < 5 ms | perf-agent |
+| 1 | SSR page req/s, 3 cores, keep-alive | 1,230 | ~21,500 (3 workers, 1a6b469 perf-08, shared machine) | >= 30,000 | perf-agent (+rt) |
+| 2 | SSR p99 latency | 161 ms | 4.0-5.2 ms (1a6b469) | < 5 ms | perf-agent |
 | 3 | static/prerendered asset req/s | (nginx/node) | not measured | >= 80,000, p99 < 2 ms | perf-agent |
 | 4 | server RSS idle / under load | 142 / 343 MB | 6.4 / 7.0 MB | < 15 MB | perf-agent (won) |
 | 5 | server cold start to first 200 | 0.24 s | 0.01 s | < 10 ms | perf-agent (won) |
