@@ -12,7 +12,7 @@ fn sample() -> Store {
 fn image(s: Store) -> Vec<u8> {
     let o = std.bytes.Bytes.new()
     o.push_str("\u{7f}ELF-not-really")
-    o.push_bytes(embed_encode(s).view_of())
+    o.push_bytes(embed_encode(s, [("content.json", b"{\"entries\":[]}"), ("env.json", b"{}")]).view_of())
     o.into_vec()
 }
 
@@ -58,4 +58,13 @@ test "a truncated or corrupt trailer is refused" {
     bad.push_u64_le(1)
     bad.push_str(EMBED_MAGIC)
     assert embed_decode(bad.view_of()).is_none()
+}
+
+test "extras are found by name and are not assets" {
+    let img = image(sample())
+    assert embed_extra(img.view_of(), "content.json") == .Some("{\"entries\":[]}")
+    assert embed_extra(img.view_of(), "env.json") == .Some("{}")
+    assert embed_extra(img.view_of(), "nope").is_none()
+    let st = embed_decode(img.view_of()).unwrap_or(Store.empty())
+    assert st.find("/content.json").is_none()
 }

@@ -10,11 +10,13 @@ namespace bloodstro.rt
 //   record*            one per asset: path, content type, flags (1 br, 2 gz, 4 html, 8 redirect),
 //                      then the identity variant and, when flagged, the br and gz variants;
 //                      a variant is headers, etag (u32 length + bytes each) and body (u64 length + bytes)
-//   u64 payload_len    bytes of all records
-//   u64 count          number of records
-//   "BSEMBED1"         magic (last 8 bytes of the file)
+//   u32 n_extra        then per extra: name (u32 length + bytes), u64 length, bytes. Named files the server reads at
+//                      start and that are not served over HTTP: "content.json" (content store), "env.json" (frozen astro:env)
+//   u64 payload_len    bytes of all records and extras
+//   u64 count          number of asset records
+//   "BSEMBED2"         magic (last 8 bytes of the file)
 
-pub const EMBED_MAGIC: str = "BSEMBED1"
+pub const EMBED_MAGIC: str = "BSEMBED2"
 
 /// Bytes after the records: payload length, count, magic.
 pub const EMBED_TRAILER: u64 = 24
@@ -31,8 +33,8 @@ fn put_variant(mut o: std.bytes.Bytes, v: Variant) {
     o.push_bytes(v.body.view_of())
 }
 
-/// The archive (records and trailer) for `s`; append it to the executable.
-pub fn embed_encode(s: Store) -> std.bytes.Bytes {
+/// The archive (records, extras and trailer) for `s`; append it to the executable.
+pub fn embed_encode(s: Store, extras: Vec<(str, Vec<u8>)>) -> std.bytes.Bytes {
     let o = std.bytes.Bytes.with_capacity(1 << 20)
     for a in s.assets {
         put_str(mut o, a.path)
@@ -46,6 +48,12 @@ pub fn embed_encode(s: Store) -> std.bytes.Bytes {
         put_variant(mut o, a.ident)
         if a.has_br { put_variant(mut o, a.br) }
         if a.has_gz { put_variant(mut o, a.gz) }
+    }
+    o.push_u32_le(extras.len().to_u32())
+    for e in extras {
+        put_str(mut o, e.0)
+        o.push_u64_le(e.1.len())
+        o.push_bytes(e.1.view_of())
     }
     let payload = o.len()
     o.push_u64_le(payload)
@@ -88,8 +96,8 @@ fn rd_variant(b: [u8], mut c: Cur) -> Variant {
 
 fn no_variant() -> Variant { Variant { body: [], headers: "", etag: "" } }
 
-/// Rebuilds the store from `b` (the whole executable image). `None` when `b` has no archive.
-pub fn embed_decode(b: [u8]) -> Option<Store> {
+/// Start of the records in `b` and the number of records; `None` when `b` has no archive.
+fn embed_locate(b: [u8]) -> Option<(u64, u64)> {
     let n = b.len()
     if n < EMBED_TRAILER { return .None }
     let magic = std.text.from_utf8_lossy(b[n - 8..n])
@@ -97,7 +105,14 @@ pub fn embed_decode(b: [u8]) -> Option<Store> {
     let count = rd_u64(b, n - 16)
     let payload = rd_u64(b, n - 24)
     if payload > n - EMBED_TRAILER { return .None }
-    let start = n - EMBED_TRAILER - payload
+    .Some((n - EMBED_TRAILER - payload, count))
+}
+
+/// Rebuilds the store from `b` (the whole executable image). `None` when `b` has no archive.
+pub fn embed_decode(b: [u8]) -> Option<Store> {
+    let loc = embed_locate(b)
+    if loc is .None { return .None }
+    let (start, count) = loc.unwrap_or((0, 0))
     let c = Cur { pos: start }
     let store = Store.empty()
     for _ in 0..count {
@@ -116,11 +131,52 @@ pub fn embed_decode(b: [u8]) -> Option<Store> {
     .Some(store)
 }
 
+/// The extra file `name` of the archive in `b`, or `None`.
+pub fn embed_extra(b: [u8], name: str) -> Option<str> {
+    let loc = embed_locate(b)
+    if loc is .None { return .None }
+    let (start, count) = loc.unwrap_or((0, 0))
+    let c = Cur { pos: start }
+    for _ in 0..count {
+        let _p = rd_str(b, mut c)
+        let _t = rd_str(b, mut c)
+        let flags = b[c.pos].to_u64()
+        c.pos = c.pos + 1
+        skip_variant(b, mut c)
+        if (flags / 1) % 2 == 1 { skip_variant(b, mut c) }
+        if (flags / 2) % 2 == 1 { skip_variant(b, mut c) }
+    }
+    let n = rd_u32(b, mut c)
+    for _ in 0..n {
+        let nm = rd_str(b, mut c)
+        let len = rd_u64(b, c.pos)
+        let p = c.pos + 8
+        c.pos = p + len
+        if nm == name { return .Some(std.text.from_utf8_lossy(b[p..p + len])) }
+    }
+    .None
+}
+
+fn skip_variant(b: [u8], mut c: Cur) {
+    let _h = rd_str(b, mut c)
+    let _e = rd_str(b, mut c)
+    let n = rd_u64(b, c.pos)
+    c.pos = c.pos + 8 + n
+}
+
 /// The store embedded in this executable, if `bloodstro build --compile` appended one. One `mmap` of
 /// `/proc/self/exe`; the archive is copied out, then the mapping is released.
 pub fn embedded_store() -> Option<Store> needs { std.sys.Fs } {
     let m = try { std.sys.Fs.mmap_ro_os(std.path.OsPath.from_str("/proc/self/exe"))? } catch { _ => return .None }
     let r = embed_decode(m.view_of())
+    let _ = try { std.ReadMap.close(move m)? } catch { _ => () }
+    r
+}
+
+/// Named extra file of the archive embedded in this executable (see `embed_extra`), `None` when not compiled.
+pub fn embedded_extra(name: str) -> Option<str> needs { std.sys.Fs } {
+    let m = try { std.sys.Fs.mmap_ro_os(std.path.OsPath.from_str("/proc/self/exe"))? } catch { _ => return .None }
+    let r = embed_extra(m.view_of(), name)
     let _ = try { std.ReadMap.close(move m)? } catch { _ => () }
     r
 }

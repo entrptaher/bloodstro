@@ -16,9 +16,14 @@ pub struct CompiledApp {
 }
 
 /// Writes `binary` + the archive of `client_dir` to `out` (mode 755). `assets_dir` is `Config.build_assets`.
-pub fn compile_dist(binary: str, client_dir: str, assets_dir: str, out: str) -> CompiledApp needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+/// `content_json` (the content store next to the server binary) and `env_json` (`.bs-env.json`, frozen astro:env)
+/// are embedded as extras when the paths are not empty and the files exist.
+pub fn compile_dist(binary: str, client_dir: str, assets_dir: str, out: str, content_json: str, env_json: str) -> CompiledApp needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
     let store = bloodstro.rt.Store.load_in(client_dir, assets_dir)?
-    let arch = bloodstro.rt.embed_encode(store)
+    let extras: Vec<(str, Vec<u8>)> = []
+    if !content_json.is_empty() && std.sys.Fs.exists(content_json)? { extras.push(("content.json", std.sys.Fs.read(content_json)?)) }
+    if !env_json.is_empty() && std.sys.Fs.exists(env_json)? { extras.push(("env.json", std.sys.Fs.read(env_json)?)) }
+    let arch = bloodstro.rt.embed_encode(store, extras)
     let exe = std.sys.Fs.read(binary)?
     let o = std.bytes.Bytes.with_capacity(exe.len() + arch.len())
     o.push_bytes(exe.view_of())
@@ -29,4 +34,24 @@ pub fn compile_dist(binary: str, client_dir: str, assets_dir: str, out: str) -> 
     run_cmd("chmod", ["755", tmp.clone()], "", false)?
     std.sys.Fs.rename(tmp, out)?
     CompiledApp { out: out.clone(), files: store.assets.len(), bytes: total, archive_bytes: arch.len() }
+}
+
+/// The deploy binary: the site built with `--lto thin` (and `--pgo use=<profile>` when `pgo_profile` is set).
+/// Measured on the demo (bench/perf.py, one worker): +27% SSR req/s with LTO, +33% with PGO, +40% with both, at a
+/// build time of 170 s instead of 60 s, so only `--compile` pays for it. Returns the path, or `""` and the
+/// compiler output on stderr.
+pub fn build_deploy_binary(root: str, pgo_profile: str) -> str needs { std.sys.Process, std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let gen_dir = cache_path(root, "gen")
+    let out = std.path.join(cache_path(root, "bin"), "site-deploy")
+    let args: Vec<str> = ["build", "site.main", "-o", out.clone(), "--lto", "thin"]
+    if !pgo_profile.is_empty() {
+        args.push("--pgo")
+        args.push("use=$pgo_profile")
+    }
+    let o = run_blood_retry(gen_dir, args)?
+    if !exit_ok(o) {
+        std.sys.Stdio.eprintln(o.stdout)
+        return ""
+    }
+    out
 }
