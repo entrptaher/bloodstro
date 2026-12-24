@@ -1,0 +1,32 @@
+namespace bloodstro.cli
+
+// `bloodstro build --compile`: ONE self-contained executable. The site binary with the whole client directory
+// (prerendered pages, hashed assets, fonts, images, wasm, islands, their br/gzip variants and prebuilt header
+// blocks) appended; see rt/src/embed.blood for the format. Deploy is `scp app host:`.
+//
+// The archive is made by loading the directory with the same `Store.load_in` the server uses, so a compiled
+// server answers byte for byte like the unpacked one.
+
+/// Result of `compile_dist`.
+pub struct Compiled {
+    pub out: str
+    pub files: u64
+    pub bytes: u64
+    pub archive_bytes: u64
+}
+
+/// Writes `binary` + the archive of `client_dir` to `out` (mode 755). `assets_dir` is `Config.build_assets`.
+pub fn compile_dist(binary: str, client_dir: str, assets_dir: str, out: str) -> Compiled needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let store = bloodstro.rt.Store.load_in(client_dir, assets_dir)?
+    let arch = bloodstro.rt.embed_encode(store)
+    let exe = std.sys.Fs.read(binary)?
+    let o = std.bytes.Bytes.with_capacity(exe.len() + arch.len())
+    o.push_bytes(exe.view_of())
+    o.push_bytes(arch.view_of())
+    let total = o.len()
+    let tmp = "$out.tmp"
+    std.sys.Fs.write(tmp, o.into_vec())?
+    run_cmd("chmod", ["755", tmp.clone()], "", false)?
+    std.sys.Fs.rename(tmp, out)?
+    Compiled { out: out.clone(), files: store.assets.len(), bytes: total, archive_bytes: arch.len() }
+}

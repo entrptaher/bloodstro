@@ -63,3 +63,12 @@ test "minify_fast equals minify_with on random documents" (seed: u64) {
         assert same(doc)
     }
 }
+
+test "cpu lists count their members" {
+    assert count_cpu_list("0-2") == 3
+    assert count_cpu_list("0,2-4,7\n") == 5
+    assert count_cpu_list("5") == 1
+    assert count_cpu_list("") == 0
+    assert count_cpu_list("3-1") == 0
+    assert count_cpu_list("x") == 0
+}

@@ -1,0 +1,126 @@
+namespace bloodstro.rt
+
+// `bloodstro build --compile`: the whole client directory (pages, assets, precompressed variants, prebuilt header
+// blocks) is appended to the server executable, like `bun build --compile`. At start the server maps its own file
+// (`/proc/self/exe`), finds the trailer and rebuilds the same `Store` that `Store.load_in` builds from disk: the
+// archive holds the finished `Asset` values, so there is no directory walk, no compression and no hashing at start,
+// and the answers are byte for byte the ones the unpacked directory gives (embed_tests.blood).
+//
+// Layout (little endian), appended after the ELF image:
+//   record*            one per asset: path, content type, flags (1 br, 2 gz, 4 html, 8 redirect),
+//                      then the identity variant and, when flagged, the br and gz variants;
+//                      a variant is headers, etag (u32 length + bytes each) and body (u64 length + bytes)
+//   u64 payload_len    bytes of all records
+//   u64 count          number of records
+//   "BSEMBED1"         magic (last 8 bytes of the file)
+
+pub const EMBED_MAGIC: str = "BSEMBED1"
+
+/// Bytes after the records: payload length, count, magic.
+pub const EMBED_TRAILER: u64 = 24
+
+fn put_str(mut o: std.bytes.Bytes, s: str) {
+    o.push_u32_le(s.len().to_u32())
+    o.push_str(s)
+}
+
+fn put_variant(mut o: std.bytes.Bytes, v: Variant) {
+    put_str(mut o, v.headers)
+    put_str(mut o, v.etag)
+    o.push_u64_le(v.body.len())
+    o.push_bytes(v.body.view_of())
+}
+
+/// The archive (records and trailer) for `s`; append it to the executable.
+pub fn embed_encode(s: Store) -> std.bytes.Bytes {
+    let o = std.bytes.Bytes.with_capacity(1 << 20)
+    for a in s.assets {
+        put_str(mut o, a.path)
+        put_str(mut o, a.content_type)
+        let flags: u8 = 0
+        if a.has_br { flags = flags + 1 }
+        if a.has_gz { flags = flags + 2 }
+        if a.is_html { flags = flags + 4 }
+        if a.is_redirect { flags = flags + 8 }
+        o.push_byte(flags)
+        put_variant(mut o, a.ident)
+        if a.has_br { put_variant(mut o, a.br) }
+        if a.has_gz { put_variant(mut o, a.gz) }
+    }
+    let payload = o.len()
+    o.push_u64_le(payload)
+    o.push_u64_le(s.assets.len())
+    o.push_str(EMBED_MAGIC)
+    o
+}
+
+struct Cur { pub pos: u64 }
+
+fn rd_u32(b: [u8], mut c: Cur) -> u64 {
+    let p = c.pos
+    c.pos = p + 4
+    b[p].to_u64() + b[p + 1].to_u64() * 256 + b[p + 2].to_u64() * 65536 + b[p + 3].to_u64() * 16777216
+}
+
+fn rd_u64(b: [u8], at: u64) -> u64 {
+    let v: u64 = 0
+    for k in 0..8 { v = v * 256 + b[at + 7 - k].to_u64() }
+    v
+}
+
+fn rd_str(b: [u8], mut c: Cur) -> str {
+    let n = rd_u32(b, mut c)
+    let p = c.pos
+    c.pos = p + n
+    std.text.from_utf8_lossy(b[p..p + n])
+}
+
+fn rd_variant(b: [u8], mut c: Cur) -> Variant {
+    let headers = rd_str(b, mut c)
+    let etag = rd_str(b, mut c)
+    let n = rd_u64(b, c.pos)
+    let p = c.pos + 8
+    c.pos = p + n
+    let body = std.bytes.Bytes.with_capacity(n)
+    body.push_bytes(b[p..p + n])
+    Variant { body: body.into_vec(), headers, etag }
+}
+
+fn no_variant() -> Variant { Variant { body: [], headers: "", etag: "" } }
+
+/// Rebuilds the store from `b` (the whole executable image). `None` when `b` has no archive.
+pub fn embed_decode(b: [u8]) -> Option<Store> {
+    let n = b.len()
+    if n < EMBED_TRAILER { return .None }
+    let magic = std.text.from_utf8_lossy(b[n - 8..n])
+    if magic != EMBED_MAGIC { return .None }
+    let count = rd_u64(b, n - 16)
+    let payload = rd_u64(b, n - 24)
+    if payload > n - EMBED_TRAILER { return .None }
+    let start = n - EMBED_TRAILER - payload
+    let c = Cur { pos: start }
+    let store = Store.empty()
+    for _ in 0..count {
+        let path = rd_str(b, mut c)
+        let ct = rd_str(b, mut c)
+        let flags = b[c.pos].to_u64()
+        c.pos = c.pos + 1
+        let ident = rd_variant(b, mut c)
+        let has_br = flags % 2 == 1
+        let has_gz = (flags / 2) % 2 == 1
+        let br = if has_br { rd_variant(b, mut c) } else { no_variant() }
+        let gz = if has_gz { rd_variant(b, mut c) } else { no_variant() }
+        let a = Asset { path: path.clone(), content_type: ct, ident, has_br, br, has_gz, gz, is_html: (flags / 4) % 2 == 1, is_redirect: (flags / 8) % 2 == 1 }
+        store.add(a, url_keys_for(path))
+    }
+    .Some(store)
+}
+
+/// The store embedded in this executable, if `bloodstro build --compile` appended one. One `mmap` of
+/// `/proc/self/exe`; the archive is copied out, then the mapping is released.
+pub fn embedded_store() -> Option<Store> needs { std.sys.Fs } {
+    let m = try { std.sys.Fs.mmap_ro_os(std.path.OsPath.from_str("/proc/self/exe"))? } catch { _ => return .None }
+    let r = embed_decode(m.view_of())
+    let _ = try { std.ReadMap.close(move m)? } catch { _ => () }
+    r
+}

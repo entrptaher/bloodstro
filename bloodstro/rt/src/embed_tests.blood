@@ -1,0 +1,61 @@
+namespace bloodstro.rt
+
+fn sample() -> Store {
+    let s = Store.empty()
+    s.add(Asset.build("/about/index.html", b"<h1>about</h1>", b"BR", b"GZ", "Mon, 01 Jan 2024 00:00:00 GMT"), url_keys_for("about/index.html"))
+    s.add(Asset.build("/_bs/abc.css", b"h1{color:red}", b"", b"", ""), url_keys_for("_bs/abc.css"))
+    s.add(Asset.build("/index.html", b"<p>hi \xc3\xa9</p>", b"", b"G", "Tue, 02 Jan 2024 00:00:00 GMT"), url_keys_for("index.html"))
+    s.add(Asset.build("/fonts/a.woff2", b"wOF2\x00\x01\x02", b"", b"", ""), url_keys_for("fonts/a.woff2"))
+    s
+}
+
+fn image(s: Store) -> Vec<u8> {
+    let o = std.bytes.Bytes.new()
+    o.push_str("\u{7f}ELF-not-really")
+    o.push_bytes(embed_encode(s).view_of())
+    o.into_vec()
+}
+
+fn same_response(a: Store, b: Store, key: str, ae: str, inm: str) -> bool {
+    let ia = a.find(key)
+    let ib = b.find(key)
+    if ia is .None || ib is .None { return ia is .None && ib is .None }
+    let ra = a.respond(ia.unwrap_or(0), ae, inm)
+    let rb = b.respond(ib.unwrap_or(0), ae, inm)
+    ra.status == rb.status && ra.content_type == rb.content_type && ra.headers == rb.headers && ra.body.len() == rb.body.len() &&
+        match (ra.body, rb.body) { (.Bytes(x), .Bytes(y)) => x == y, (.Empty, .Empty) => true, _ => false }
+}
+
+test "the embedded store answers like the one it was made from" {
+    let a = sample()
+    let img = image(a)
+    let b = embed_decode(img.view_of()).unwrap_or(Store.empty())
+    assert b.len() == a.len()
+    for key in ["/", "/index.html", "/about", "/about/", "/about/index.html", "/_bs/abc.css", "/fonts/a.woff2", "/nope"] {
+        for ae in ["", "br", "gzip", "gzip, br", "identity", "br;q=0, gzip"] {
+            assert same_response(a, b, key, ae, "")
+        }
+    }
+    let etag = a.respond(a.find("/about").unwrap_or(0), "", "").header("ETag") ?? ""
+    assert same_response(a, b, "/about", "", etag)
+    assert b.respond(b.find("/about").unwrap_or(0), "", etag).status == 304
+}
+
+test "no archive means none" {
+    assert embed_decode(b"").is_none()
+    assert embed_decode(b"short").is_none()
+    assert embed_decode(b"this is a plain executable image without any archive at its end").is_none()
+}
+
+test "a truncated or corrupt trailer is refused" {
+    let a = sample()
+    let img = image(a)
+    let v = img.view_of()
+    // payload length larger than the file
+    let bad = std.bytes.Bytes.new()
+    bad.push_bytes(v[0..v.len() - 24])
+    bad.push_u64_le(1 << 40)
+    bad.push_u64_le(1)
+    bad.push_str(EMBED_MAGIC)
+    assert embed_decode(bad.view_of()).is_none()
+}

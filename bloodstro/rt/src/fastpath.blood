@@ -222,3 +222,32 @@ pub fn minify_fast(html: str, remove_comments: bool) -> str {
     }
     try { out.to_str()? } catch { std.Malformed { .. } => html.clone() }
 }
+
+/// Number of CPUs in a `Cpus_allowed_list` value such as `0-2` or `0,2-4,7`; 0 when it cannot be read.
+pub fn count_cpu_list(list: str) -> u64 {
+    let total: u64 = 0
+    for part in list.trim().split(",") {
+        let p = part.trim()
+        if p.is_empty() { continue }
+        let dash = p.find_from("-", 0) catch { _ => p.len() }
+        if dash == p.len() {
+            if (std.num.parse_u64(p) ?? 1000000) < 1000000 { total += 1 } else { return 0 }
+        } else {
+            let a = std.num.parse_u64(p[0..dash]) ?? 1000000
+            let b = std.num.parse_u64(p[dash + 1..p.len()]) ?? 0
+            if b < a || b >= 1000000 { return 0 }
+            total += b - a + 1
+        }
+    }
+    total
+}
+
+/// CPUs this process may run on (`Cpus_allowed_list` of `/proc/self/status`, so `taskset` and cgroup cpusets count);
+/// `0` when unknown. `bloodstro.rt.cpu_count()` counts the machine's CPUs and ignores the affinity mask.
+pub fn affinity_cpus() -> u64 needs { std.sys.Fs } {
+    let text = try { std.sys.Fs.read_text("/proc/self/status")? } catch { _ => return 0 }
+    for l in text.split("\n") {
+        if l.starts_with("Cpus_allowed_list:") { return count_cpu_list(l[18..l.len()]) }
+    }
+    0
+}
