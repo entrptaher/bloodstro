@@ -7,7 +7,7 @@ bloodstro/conformance (add it in your own area file under `bloodstro/conformance
 First re-verify each row: some were fixed in round 1 (spread, dynamic tags, rewrite, build.format, 500, getStaticPaths props); tick those with the proof.
 
 ## runtime (owner: rt-agent; files: bloodstro/rt/**, bloodstro/extras/** (wiring into rt), conformance/areas/rt_*.py)
-- [~] streaming SSR: flush head before slow work; chunked responses; streaming endpoint responses (Blood http buffers the whole response until the handler returns; see GAPS.md)
+- [~] (3886175 rt + gen/codegen patch 08 pending compiler-agent; rt_stream 4/5 vs live Astro) streaming SSR: head flushed before slow work and chunked responses done (rt/src/stream.blood on Exchange Outcome.Pull; the old "http buffers until the handler returns" note was wrong). Still missing: a slow component inside a layout's slot delays the head (eager slots), body flush points before the first slow component, streaming endpoint responses (GAPS.md)
 - [x] (c9a52cf rt + 3c4e50c gen; rt_middleware 5/5 vs live Astro on 0c25c84) middleware `next()`, `sequence()`, response body replacement, typed `locals`
 - [x] (cf6f430; rt_session 18/18) sessions (`ctx.session` get/set/delete/regenerate/destroy; memory + file driver; signed cookie id)
 - [x] (2e51875 rt + 5d483e9 gen; rt_actions 17/17 vs live Astro on 0c25c84) actions (`/_actions/*`, typed input via @derive(std.Json), form + JSON, errors, `ctx.call_action`) incl. progressive-enhancement form posts
@@ -57,7 +57,7 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 ## round 3: rt (rt/**, extras wiring, conformance/areas/rt_*.py)
 - [x] (rt_middleware 5/5 on 0c25c84) Middleware `next()`, `sequence()`, response replacement: `rt_middleware.py` runs three chained handlers and compares header order and short-circuit body with the same chain on Astro
 - [x] (rt_actions 17/17 on 0c25c84) Actions `/_actions/<name>`: `rt_actions.py` posts JSON and form data to an input-validated action, checks 200 result, 400 `ActionInputError` with field errors, and a form POST without JS redirecting back with the result in `ctx.action_result()`
-- [~] (http buffers responses until the handler returns, see GAPS.md) Streaming SSR: `rt_stream.py` reads the first chunk of a page whose body awaits 500 ms and gets `<head>` in under 100 ms
+- [~] (3886175; rt_stream /slow: first chunk with `<head>` at 10 ms, end at 500 ms, Astro 4/504 ms; tick when compiler-agent applies patch 08) Streaming SSR: `rt_stream.py` reads the first chunk of a page whose body awaits 500 ms and gets `<head>` in under 100 ms
 - [x] (158cb28; rt_i18n 35/35) Conformance for existing i18n code: `rt_i18n.py` diffs `prefixDefaultLocale`, `fallback` (redirect and rewrite), `redirectToDefaultLocale`, `getRelativeLocaleUrl`, `getPathByLocale`, `getLocaleByPath` against an Astro build of the same config
 - [x] (cf6f430; rt_session 18/18) Conformance for sessions: `rt_session.py` sets, reads, regenerates and destroys a session across requests with the memory and file drivers, and a tampered cookie id gets a new session
 - [x] (81e427a; rt_cache 17/17) Conformance for route cache: `rt_cache.py` checks `HIT`/`STALE`/`MISS` with `maxAge`, `swr`, tag invalidation and disabled-in-dev
