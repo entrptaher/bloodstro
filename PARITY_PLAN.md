@@ -101,8 +101,8 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 ## round 3: build (cli/src/{main,build,project,scaffold,islands,util,post}.blood, scripts, fixtures, workspace.blood, conformance/areas/build_*.py)
 - [ ] Cold build under 5 s CPU and 450 MB peak RSS on the demo: `scripts/perf.sh cold` prints both numbers and a check fails above budget; keep the seed
 - [ ] Warm one-page rebuild under 0.5 s: `perf.sh edit`
-- [ ] CLI flags `--host`, `--open`, `--config`, `--root`, `--mode`, `--logLevel`, `build --force`: `build_cli.py` checks each
-- [ ] `add`, `info`, `sync`, `create-key`: `build_cli.py` runs each in a scratch project
+- [ ] CLI flags `--host`, `--open`, `--config`, `--root`, `--mode`, `--logLevel`, `build --force`: `build_cli.py` checks each. PROGRESS: --host/--open/--root (82e092e), --config (7d8db55, gen.blood read pending at compiler-agent), build --force/--timings/--verbose/--silent (7b702dd; Astro 7.5.3 has --verbose/--silent rather than --logLevel); `ONLY=build_cli` 15/15 with the gen patch. Open: --mode (needs rt to take the mode for .env.<mode> from the CLI), --outDir (after platform-agent's out_dir config).
+- [ ] `add`, `info`, `sync`, `create-key`: `build_cli.py` runs each in a scratch project. PROGRESS: info, sync (82e092e), create-key (7b702dd) checked in build_cli; add waits for platform-agent's integration API.
 - [ ] Dev HMR for CSS and island re-mount: `dev.py` checks no page reload on a CSS edit
 - [ ] Refresh `docs/guides/parity.md` rows for the features above with proofs (lead task)
 
