@@ -175,7 +175,7 @@ db items: see "round 5: db" (db-agent; merge the audit list there).
 - [ ] `bloodstro check --watch --minimumFailingSeverity --output json`: test: JSON diagnostics with file, line, col for a seeded error.
 
 ## round 5: demo
-- [ ] DB demo: guestbook page using `db/config.blood`, `seed.blood`, a form action that inserts a row; test: Chromium posts a message and sees it after reload.
+- [ ] DB demo: guestbook page using `db/config.blood`, `seed.blood`, a form action that inserts a row; test: Chromium posts a message and sees it after reload. (blocked: gen-uses-db packaging patch not applied by compiler-agent, REQUESTS.md; actions and middleware are ready)
 - [x] Docs-theme demo: a Starlight-like template (sidebar, TOC, `Aside`, `Tabs`, search) built with Bloodstro; test: build produces a search index and the search box finds a heading. (ce4ff33, `/docs`, `demo_docs.py` 6/6; Blood search index, no Pagefind)
 - [ ] Tailwind demo and React `client:only` demo using the esbuild/tailwindcss shell-outs; test: both build and run in Chromium.
 
