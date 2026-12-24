@@ -33,7 +33,16 @@ customElements.define("bloodstro-island", class extends HTMLElement {
       new Uint8Array(x.memory.buffer).set(b, p);
       try { return f(p, n) } finally { x.blood_free(p, n || 1) }
     };
-    const send = (t, s) => put(s, (p, n) => x["bs_event" + k](H, t, p, n)), later = (t, s) => queueMicrotask(() => send(t, s));
+    // ABI 3: the island keeps no state, so every event sends the whole history (mode, props, then token/payload records)
+    const lg = [], P = E.encode(el.getAttribute("props") || "{}"), send = (t, s) => {
+      lg.push([t, E.encode(s)]);
+      let n = 8 + P.length, i = 8 + P.length;
+      for (const r of lg) n += 8 + r[1].length;
+      const p = x.blood_alloc(n, 16) >>> 0, d = new DataView(x.memory.buffer, p, n), b = new Uint8Array(x.memory.buffer, p, n);
+      d.setUint32(0, +only, 1); d.setUint32(4, P.length, 1); b.set(P, 8);
+      for (const [t, r] of lg) { d.setUint32(i, t, 1); d.setUint32(i + 4, r.length, 1); b.set(r, i + 8); i += 8 + r.length }
+      try { x["bs_event" + k](H, lg.length, p, n) } finally { x.blood_free(p, n) }
+    }, later = (t, s) => queueMicrotask(() => send(t, s));
     const w = () => (o += 4, v.getUint32(o - 4, 1)), n = () => hs.get(w()), s = () => { const l = w(); return D.decode(m.subarray(o, o += l)) };
     const ops = [0,
       ["ws", (i, q) => hs.set(i, [...el.querySelectorAll(`[data-bs="${q}"]`)].find(n => n.closest("bloodstro-island") == el))],
@@ -74,7 +83,7 @@ customElements.define("bloodstro-island", class extends HTMLElement {
       } } })).exports;
       x.__wasm_call_ctors?.();
       only && el.replaceChildren();
-      H = put(el.getAttribute("props") || "{}", (p, l) => x["bs_mount" + k](p, l, +only));
+      H = put(D.decode(P), (p, l) => x["bs_mount" + k](p, l, +only));
       el.p = send;
       el.setAttribute("hydrated", "");
     } catch (e) { console.error(e) }
