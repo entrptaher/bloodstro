@@ -22,8 +22,9 @@ pub fn worker_count(opts: RunOpts) -> u64 needs { std.sys.Fs } {
 /// Shell loop that keeps `n` workers alive: each runs this binary again with `--worker PID --listen-fd FD`
 /// and is started again 0.2 s after it exits (a trap, for example), until the supervisor PID is gone.
 /// When `bloodstro build` replaced the binary file meanwhile, workers start from the supervisor's own image
-/// (`/proc/PID/exe`), so a supervisor never mixes old and new builds.
-const WORKER_LOOP: str = "P=$$PPID; exe=$$(readlink /proc/$$PPID/exe 2>/dev/null); n=$$1; shift; i=0; while [ $$i -lt $$n ]; do ( while kill -0 $$P 2>/dev/null; do e=\"$$exe\"; [ \"$$e\" -ef /proc/$$P/exe ] || e=/proc/$$P/exe; \"$$e\" \"$$@\" </dev/null; sleep 0.2; done ) </dev/null & i=$$((i+1)); done"
+/// (`/proc/PID/exe`), so a supervisor never mixes old and new builds. `$1` is the binary's path, read by the supervisor
+/// (no `readlink` process per start, perf-04), so workers keep that path as argv[0] (`ps`, `pgrep -f dist/server`).
+const WORKER_LOOP: str = "P=$$PPID; exe=$$1; n=$$2; shift 2; i=0; while [ $$i -lt $$n ]; do ( while kill -0 $$P 2>/dev/null; do e=\"$$exe\"; [ \"$$e\" -ef /proc/$$P/exe ] || e=/proc/$$P/exe; \"$$e\" \"$$@\" </dev/null; sleep 0.2; done ) </dev/null & i=$$((i+1)); done"
 
 /// Opens the listening socket, starts the workers and then only waits. Never returns normally.
 pub fn supervise(opts: RunOpts, host: str, port: u16, addr: u32) needs { std.sys.Net, std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Random, std.os.Libc } fails { std.sys.IoError } {
@@ -35,7 +36,8 @@ pub fn supervise(opts: RunOpts, host: str, port: u16, addr: u32) needs { std.sys
     // the site key is created here, once, before any worker starts: workers then all read the same `.bs-key`
     prepare_key_file(opts.with_default_client())
     let me = std.sys.Process.pid()
-    let sh: Vec<str> = ["-c", WORKER_LOOP, "sh", "${worker_count(opts)}"]
+    let exe: str = try { std.sys.Fs.read_link("/proc/self/exe")? } catch { _ => "/proc/$me/exe" }
+    let sh: Vec<str> = ["-c", WORKER_LOOP, "sh", exe, "${worker_count(opts)}"]
     for a in std.os.args() { sh.push(a.clone()) }
     sh.push("--worker")
     sh.push("$me")
