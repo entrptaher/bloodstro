@@ -9,7 +9,8 @@ For a site that uses `bloodstro.db` (`uses_db`), the generated code (not the use
   * an arm in every generated catch: a database failure in a page is a 500 ("database error while rendering <file>"),
     in a prerender it fails the build.
 Endpoints and middleware are user Blood files: they declare `needs { sql.Db }` themselves and get it from the same pool.
-Idempotent."""
+Also includes `<root>/.bloodstro/db/rows.blood` (`bsdb structs`, item 6) as `site/db_rows.blood`, so pages select into
+`db.rows.<Table>`. Idempotent."""
 import sys
 
 p = sys.argv[1]
@@ -111,6 +112,6 @@ pub fn extend_db(text: str) -> str {
 '''
 rep("/// Adds `bloodstro.extras.img.Error` to the fails rows of generated code", FN.lstrip("\n") + "\n/// Adds `bloodstro.extras.img.Error` to the fails rows of generated code")
 rep("    // pages may propagate `bloodstro.extras.img.Error` (get_image)",
-    "    if uses_db {\n        let dbx: Vec<(str, str)> = []\n        for g in gen_files {\n            if g.0.starts_with(\"site/\") && !g.0.starts_with(\"site/u/\") { dbx.push((g.0.clone(), extend_db(g.1))) } else { dbx.push((g.0.clone(), g.1.clone())) }\n        }\n        gen_files = dbx\n        gen_files.push((\"site/db_session.blood\", DB_SESSION_SRC.clone()))\n    }\n    // pages may propagate `bloodstro.extras.img.Error` (get_image)")
+    "    if uses_db {\n        let dbx: Vec<(str, str)> = []\n        for g in gen_files {\n            if g.0.starts_with(\"site/\") && !g.0.starts_with(\"site/u/\") { dbx.push((g.0.clone(), extend_db(g.1))) } else { dbx.push((g.0.clone(), g.1.clone())) }\n        }\n        gen_files = dbx\n        gen_files.push((\"site/db_session.blood\", DB_SESSION_SRC.clone()))\n        // typed rows from the schema (`bsdb structs`, run by build/dev/sync): namespace db.rows\n        let rows_p = std.path.join(root, \".bloodstro/db/rows.blood\")\n        let rows_t: str = try { std.sys.Fs.read_text(rows_p)? } catch { _ => \"\" }\n        if !rows_t.is_empty() { gen_files.push((\"site/db_rows.blood\", rows_t)) }\n    }\n    // pages may propagate `bloodstro.extras.img.Error` (get_image)")
 open(p, "w").write(s)
 print("applied")

@@ -7,7 +7,9 @@ from lib import ENV
 HOME = os.path.expanduser("~")
 CACHE = os.path.join(HOME, ".cache", "bs-db")
 WS = os.path.join(CACHE, "ws")
-STORE = os.path.join(CACHE, "store")
+# one private store root (BLOODSTRO_STORE layout); the db unit tests use its unit/ database
+STORE_ROOT = os.path.join(CACHE, "store")
+STORE = os.path.join(STORE_ROOT, "unit")
 ASTRO_DB = os.path.join(CACHE, "astro-db")
 BSDB = os.path.join(CACHE, "bsdb")
 SRC = "/home/ubuntu/dev/bloodstro/db"
@@ -58,7 +60,7 @@ def tool(*args, env=None, cwd=None, inp=None):
     e = dict(ENV)
     for k in ("BLOODSTRO_DB_REMOTE_URL", "DATABASE_URL", "BLOODSTRO_DB_APP_TOKEN"):
         e.pop(k, None)
-    e.update(BLOODSTRO_STORE=os.path.join(CACHE, "pstore"), BLOODSTRO_HOME=os.path.dirname(SRC))
+    e.update(BLOODSTRO_STORE=STORE_ROOT, BLOODSTRO_HOME=os.path.dirname(SRC))
     e.update({k: v for k, v in (env or {}).items() if v != ""})
     r = subprocess.run([BSRUN, BSDB, *args], capture_output=True, text=True, timeout=1500, env=e, cwd=cwd, input=inp)
     return r.returncode, r.stdout, r.stderr
@@ -122,7 +124,7 @@ def site(name, files, output="static", prepare=True, **kw):
         def _build_only(self):
             import time
             t0 = time.time()
-            r = subprocess.run([lib.BIN, "build", *self.build_args], cwd=self.dir, env=dict(ENV, BLOODSTRO_STORE=os.environ.get("BLOODSTRO_STORE", os.path.join(CACHE, "cli-store"))),
+            r = subprocess.run([lib.BIN, "build", *self.build_args], cwd=self.dir, env=dict(ENV, BLOODSTRO_STORE=os.environ.get("BLOODSTRO_STORE", STORE_ROOT)),
                                capture_output=True, text=True, timeout=1500)
             self.build_log = (r.stdout or "") + (r.stderr or "")
             self.build_ms = int((time.time() - t0) * 1000)

@@ -43,9 +43,8 @@ class Suite:
         want = "pub struct Comment {\n    pub _id: i64\n    pub author: str\n    pub body: str\n    pub flag: bool\n    pub score: i64\n    pub note: Option<str>\n}"
         record(AREA, "structs writes one @derive(sql.Row) struct per table, implicit _id first", DOC, "Comment struct", rc == 0 and want in text and "@derive(sql.Row)" in text,
                "rc=%s %s %r" % (rc, (o + e)[-200:], text[-300:]))
-        # the page selects into the generated struct: the file goes where `bloodstro sync` puts it, src/lib
-        os.makedirs(os.path.join(s.dir, "src", "lib"), exist_ok=True)
-        open(os.path.join(s.dir, "src", "lib", "rows.blood"), "w").write(text)
+        # `bloodstro build` runs `bsdb structs` itself and the generated site includes .bloodstro/db/rows.blood
+        os.remove(rows)
         built = s._build_only()
         p = os.path.join(s.dir, "dist", "index.html")
         got = None
