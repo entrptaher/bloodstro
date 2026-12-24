@@ -122,3 +122,26 @@ test "heading id with an expression is the slug of the rendered text" {
     assert b.contains("id=\\\"plain\\\"")
     assert interpolated("a-{x}-b") == "\"a-$${x}-b\""
 }
+
+test "ternary with markup branches compiles to if else" {
+    let b = compile_ok("${fm("let n: u64 = 2")}<p>{n > 1 ? <b>many</b> : <i>few</i>}</p>")
+    assert !b.contains("COMPILE ERROR")
+    assert b.contains("if n > 1 {")
+    assert b.contains("} else {")
+    assert b.contains("many")
+    assert b.contains("few")
+}
+
+test "ternary with plain values and in attributes" {
+    let b = compile_ok("${fm("let on = true")}<p class={on ? \"a\" : \"b\"}>{on ? \"yes\" : \"no\"}</p>")
+    assert !b.contains("COMPILE ERROR")
+    assert b.contains("if on { \"yes\" } else { \"no\" }")
+    let c = compile_ok("${fm("let on = true")}<p>{on ? 1 : 2}</p>")
+    assert c.contains("if on { 1u64 } else { 2u64 }")
+}
+
+test "if with && in the condition is not read as cond && markup" {
+    let b = compile_ok("${fm("let a = true\nlet b = false")}<p>{a && b ? <i>x</i> : <u>y</u>}</p>")
+    assert !b.contains("COMPILE ERROR")
+    assert b.contains("if a && b {")
+}

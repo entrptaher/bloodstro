@@ -127,7 +127,7 @@ fn scan_braced(mut p: Parser, allow_markup: bool) -> (str, Vec<Node>) fails { Co
             if depth == 0 {
                 p.pos += 1
                 let text = try { code.to_str()? } catch { std.Malformed { .. } => "" }
-                return (text, nodes)
+                return (rewrite_ternary(text), nodes)
             }
         } else if c == '<' && starts_tag(p.src, p.pos) {
             let so_far = try { code.to_str()? } catch { std.Malformed { .. } => "" }
@@ -145,6 +145,202 @@ fn scan_braced(mut p: Parser, allow_markup: bool) -> (str, Vec<Node>) fails { Co
         p.pos += 1
     }
     fail perr(p, open_at, "unclosed `{` (expression never ends)")
+}
+
+
+// ---- ternary sugar: `cond ? a : b` becomes `if cond { a } else { b }` ----
+
+/// Index after the string or character literal that starts at `i` (`"..."`, `'x'`, `'\n'`), or `i + 1`.
+fn skip_literal(s: str, i: u64) -> u64 {
+    let c = s.byte(i)
+    if c == '"' {
+        let j = i + 1
+        while j < s.len() && s.byte(j) != '"' {
+            if s.byte(j) == '\\' { j += 1 }
+            j += 1
+        }
+        return j + 1
+    }
+    if c == '\'' {
+        if i + 2 < s.len() && s.byte(i + 2) == '\'' && s.byte(i + 1) != '\\' { return i + 3 }
+        if i + 3 < s.len() && s.byte(i + 1) == '\\' && s.byte(i + 3) == '\'' { return i + 4 }
+    }
+    i + 1
+}
+
+fn is_ws(c: u8) -> bool {
+    c == ' ' || c == '\n' || c == '\t' || c == '\r'
+}
+
+/// `?` or `:` standing alone between whitespace at `i` (the ternary operators; `??`, `::`, `x?` and `x::y` are not).
+fn is_lone_op(s: str, i: u64, op: u8) -> bool {
+    if s.byte(i) != op { return false }
+    if i == 0 || i + 1 >= s.len() { return false }
+    is_ws(s.byte(i - 1)) && is_ws(s.byte(i + 1))
+}
+
+/// Index of the first top-level ternary `?` of `s`.
+fn find_ternary_q(s: str) -> Option<u64> {
+    let depth: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == '"' || c == '\'' {
+            i = skip_literal(s, i)
+            continue
+        }
+        if c == '(' || c == '[' || c == '{' {
+            depth += 1
+        } else if c == ')' || c == ']' || c == '}' {
+            if depth > 0 { depth -= 1 }
+        } else if depth == 0 && is_lone_op(s, i, '?') {
+            return .Some(i)
+        }
+        i += 1
+    }
+    .None
+}
+
+/// Index of the `:` that closes the ternary whose `?` precedes `from`.
+fn find_ternary_colon(s: str, from: u64) -> Option<u64> {
+    let depth: u64 = 0
+    let nested: u64 = 0
+    let i = from
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == '"' || c == '\'' {
+            i = skip_literal(s, i)
+            continue
+        }
+        if c == '(' || c == '[' || c == '{' {
+            depth += 1
+        } else if c == ')' || c == ']' || c == '}' {
+            if depth > 0 { depth -= 1 }
+        } else if depth == 0 && is_lone_op(s, i, '?') {
+            nested += 1
+        } else if depth == 0 && is_lone_op(s, i, ':') {
+            if nested == 0 { return .Some(i) }
+            nested -= 1
+        }
+        i += 1
+    }
+    .None
+}
+
+/// Where the condition of a ternary starts inside `prefix`: after the last top-level `=>`, assignment `=` or `key:`.
+fn ternary_cond_start(prefix: str) -> u64 {
+    let depth: u64 = 0
+    let start: u64 = 0
+    let i: u64 = 0
+    while i < prefix.len() {
+        let c = prefix.byte(i)
+        if c == '"' || c == '\'' {
+            i = skip_literal(prefix, i)
+            continue
+        }
+        if c == '(' || c == '[' || c == '{' {
+            depth += 1
+        } else if c == ')' || c == ']' || c == '}' {
+            if depth > 0 { depth -= 1 }
+        } else if depth == 0 {
+            if c == '=' && i + 1 < prefix.len() && prefix.byte(i + 1) == '>' {
+                start = i + 2
+            } else if c == '=' && i + 1 < prefix.len() && prefix.byte(i + 1) != '=' {
+                let p: u8 = if i > 0 { prefix.byte(i - 1) } else { ' ' }
+                if !(p == '=' || p == '!' || p == '<' || p == '>' || p == '+' || p == '-' || p == '*' || p == '/' || p == '%' || p == '&' || p == '|' || p == '^') { start = i + 1 }
+            } else if c == ':' && i + 1 < prefix.len() && prefix.byte(i + 1) != ':' && (i == 0 || prefix.byte(i - 1) != ':') {
+                start = i + 1
+            }
+        }
+        i += 1
+    }
+    start
+}
+
+/// Branch of a rewritten ternary: nested ternaries are rewritten, a bare number literal gets a type.
+fn ternary_branch(t: str) -> str {
+    let r = rewrite_ternary(t)
+    if typed_literals(r) is .Some(x) { x } else { r.trim().clone() }
+}
+
+/// Rewrites every ternary `cond ? a : b` of `code` (outside strings) to `if cond { a } else { b }`. A ternary needs
+/// whitespace on both sides of `?` and `:`, so `x ?? y`, `f()?` and `a::b` are left alone. Code without one is returned as written.
+pub fn rewrite_ternary(code: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(code.len() + 16)
+    let depth: u64 = 0
+    // segments end at top-level `,` and `;`, and inside brackets the same applies recursively
+    let seg_start: u64 = 0
+    let i: u64 = 0
+    while i <= code.len() {
+        let end_of_seg = i == code.len()
+        if !end_of_seg {
+            let c = code.byte(i)
+            if c == '"' || c == '\'' {
+                i = skip_literal(code, i)
+                continue
+            }
+            if c == '(' || c == '[' || c == '{' {
+                let e = close_of(code, i)
+                if e >= code.len() { i += 1; continue }
+                i = e + 1
+                continue
+            }
+            if !(c == ',' || c == ';') {
+                i += 1
+                continue
+            }
+        }
+        let seg = sub(code, seg_start, i)
+        out.push_str(rewrite_segment(seg))
+        if !end_of_seg { out.push_byte(code.byte(i)) }
+        seg_start = i + 1
+        i += 1
+    }
+    out.to_str() ?? code.clone()
+}
+
+fn rewrite_segment(seg: str) -> str {
+    let q = find_ternary_q(seg)
+    let .Some(qi) = q else { return rewrite_brackets(seg) }
+    let colon = find_ternary_colon(seg, qi + 1)
+    let .Some(ci) = colon else { return rewrite_brackets(seg) }
+    let prefix = sub(seg, 0, qi)
+    let cs = ternary_cond_start(prefix)
+    let lead = sub(prefix, 0, cs)
+    let cond = rewrite_brackets(sub(prefix, cs, prefix.len()).trim())
+    let then_t = ternary_branch(sub(seg, qi + 1, ci).trim())
+    let else_t = ternary_branch(sub(seg, ci + 1, seg.len()).trim())
+    let sep: str = if lead.is_empty() || is_ws(lead.byte(lead.len() - 1)) { "" } else { " " }
+    let tail: str = if seg.len() > 0 && is_ws(seg.byte(seg.len() - 1)) { " " } else { "" }
+    "${lead}${sep}if $cond { $then_t } else { $else_t }$tail"
+}
+
+/// Rewrites ternaries inside the bracket groups of a segment that has none at its own level.
+fn rewrite_brackets(seg: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(seg.len() + 8)
+    let i: u64 = 0
+    while i < seg.len() {
+        let c = seg.byte(i)
+        if c == '"' || c == '\'' {
+            let j = skip_literal(seg, i)
+            out.push_str(sub(seg, i, j))
+            i = j
+            continue
+        }
+        if c == '(' || c == '[' || c == '{' {
+            let e = close_of(seg, i)
+            if e < seg.len() {
+                out.push_byte(c)
+                out.push_str(rewrite_ternary(sub(seg, i + 1, e)))
+                out.push_byte(seg.byte(e))
+                i = e + 1
+                continue
+            }
+        }
+        out.push_byte(c)
+        i += 1
+    }
+    out.to_str() ?? seg.clone()
 }
 
 /// Text until the next tag or expression; merges nothing, the caller pushes the node.
@@ -499,4 +695,35 @@ test "fragment shorthand" {
     let n = parse_ok("<><b>x</b></>")
     assert n[0].kind == N_FRAG
     assert n[0].children.len() == 1
+}
+
+test "ternary becomes an if expression" {
+    assert rewrite_ternary("a ? b : c") == "if a { b } else { c }"
+    assert rewrite_ternary("x > 1 && y ? \"p\" : \"q\"") == "if x > 1 && y { \"p\" } else { \"q\" }"
+    assert rewrite_ternary("a ? b : c ? d : e") == "if a { b } else { if c { d } else { e } }"
+    assert rewrite_ternary("a ? b ? 1 : 2 : 3") == "if a { if b { 1u64 } else { 2u64 } } else { 3u64 }"
+    assert rewrite_ternary("a\n  ? b\n  : c") == "if a { b } else { c }"
+}
+
+test "ternary inside brackets and after keys" {
+    assert rewrite_ternary("f(a ? 1 : 2, b)") == "f(if a { 1u64 } else { 2u64 }, b)"
+    assert rewrite_ternary("[x ? \"a\" : \"b\", \"c\"]") == "[if x { \"a\" } else { \"b\" }, \"c\"]"
+    assert rewrite_ternary("{ k: ok ? 1 : 0 }") == "{ k: if ok { 1u64 } else { 0u64 } }"
+    assert rewrite_ternary("xs.map { i => i.on ? \"y\" : \"n\" }") == "xs.map { i => if i.on { \"y\" } else { \"n\" } }"
+}
+
+test "ternary leaves other question marks alone" {
+    assert rewrite_ternary("a ?? b") == "a ?? b"
+    assert rewrite_ternary("f()?") == "f()?"
+    assert rewrite_ternary("f()? + 1") == "f()? + 1"
+    assert rewrite_ternary("\"is it ? or : not\"") == "\"is it ? or : not\""
+    assert rewrite_ternary("a::b(c)") == "a::b(c)"
+    assert rewrite_ternary("a ? b") == "a ? b"
+}
+
+test "expressions in templates are rewritten" {
+    let n = parse_ok("<p class={on ? \"a\" : \"b\"}>{n > 1 ? <b>many</b> : <i>few</i>}</p>")
+    assert n[0].attrs[0].value == "if on { \"a\" } else { \"b\" }"
+    assert n[0].children[0].text.starts_with("if n > 1 { ")
+    assert n[0].children[0].children.len() == 2
 }

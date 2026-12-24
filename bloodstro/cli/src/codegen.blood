@@ -1002,6 +1002,14 @@ fn gen_markup_code(mut g: Gen, code: str, nodes: Vec<Node>, pos: u64) fails { Co
         gen_markup_code(mut g, sub(t, 1, t.len() - 1), nodes, pos)?
         return
     }
+    if t.starts_with("if ") {
+        gen_if(mut g, t, nodes, pos)?
+        return
+    }
+    if t.starts_with("match ") {
+        gen_match(mut g, t, nodes, pos)?
+        return
+    }
     // `cond && <markup>`
     if find_top(t, "&&", true) is .Some(ai) {
         let cond = sub(t, 0, ai).trim()
@@ -1015,14 +1023,6 @@ fn gen_markup_code(mut g: Gen, code: str, nodes: Vec<Node>, pos: u64) fails { Co
             emit_line(mut g, "}", pos)
             return
         }
-    }
-    if t.starts_with("if ") {
-        gen_if(mut g, t, nodes, pos)?
-        return
-    }
-    if t.starts_with("match ") {
-        gen_match(mut g, t, nodes, pos)?
-        return
     }
     // `recv.map { binder => body }`
     if find_top(t, ".map {", false) is .Some(mi) {
