@@ -599,7 +599,9 @@ pub fn ensure_config_eval(root: str, fw: str) -> Vec<str> needs { std.sys.Fs, st
     let h = std.bytes.Bytes.new()
     h.push_hex(std.hash.xxh64(text.clone(), 0), 16, std.enc.Case.Lower)
     let cached = std.path.join(dir.clone(), "${h.to_str() ?? "x"}.txt")
-    let values = try { std.sys.Fs.read_text(cached.clone())? } catch { _ => "" }
+    // a config that reads the environment is evaluated on every build (the cache key is the text only)
+    let reads_env = text.contains("Env.")
+    let values = if reads_env { "" } else { try { std.sys.Fs.read_text(cached.clone())? } catch { _ => "" } }
     if values.is_empty() {
         // workspace: the runtime (for the Config type) and the config module
         let rt = std.path.join(fw, "rt")

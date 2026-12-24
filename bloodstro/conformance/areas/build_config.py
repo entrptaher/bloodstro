@@ -207,6 +207,28 @@ class ConfigSuite:
         t("config values computed by functions and arithmetic are evaluated", "astro.config.mjs is evaluated as code: a function call or an expression gives the option's value",
           "`inline_limit: 100 * KB` inlines the stylesheet, `base: docs_base()` is read without error", computed)
 
+        def computed_let_env():
+            text = ("namespace site.config\n\npub fn config() -> bloodstro.rt.Config needs { std.sys.Env } {\n    let base = \"/x\"\n"
+                    "    bloodstro.rt.Config {\n        site: \"https://fixture.test\"\n        output: .Static\n        base: base\n"
+                    "        prefetch: std.sys.Env.var(\"BS_TEST_PREFETCH\") ?? \"tap\"\n    }\n}\n")
+            d = os.path.join(TMP, "bc-let-env")
+            shutil.rmtree(d, ignore_errors=True)
+            os.makedirs(os.path.join(d, "src/pages"))
+            open(os.path.join(d, "bloodstro.config.blood"), "w").write(text)
+            open(os.path.join(d, "src/pages/index.bstro"), "w").write(PAGE.replace("<p id", '<a href="/x/a">a</a><p id'))
+            env = dict(ENV, BS_TEST_PREFETCH="hover")
+            r = subprocess.run([BIN, "build"], cwd=d, env=env, capture_output=True, text=True, timeout=900)
+            idx = read(d, "dist/index.html")
+            ok1 = r.returncode == 0 and '<meta name="bs-prefetch" content="hover">' in idx and 'src="/x/_bs/' in idx
+            env2 = dict(ENV, BS_TEST_PREFETCH="viewport")
+            r2 = subprocess.run([BIN, "build"], cwd=d, env=env2, capture_output=True, text=True, timeout=900)
+            idx2 = read(d, "dist/index.html")
+            ok = ok1 and r2.returncode == 0 and '<meta name="bs-prefetch" content="viewport">' in idx2
+            keep_if_ok(d, ok)
+            return ok, "rc=%d/%d first hover=%s base /x=%s second viewport=%s %s" % (r.returncode, r2.returncode, '"hover"' in idx, 'src="/x/_bs/' in idx, '"viewport"' in idx2, tail(r.stderr + r2.stderr, 300))
+        t("config values from a let binding and an environment read are evaluated, again on each build", "astro.config.mjs can use variables and process.env",
+          "`base: base` (let) gives /x URLs; `prefetch` from the environment is hover, then viewport on the next build", computed_let_env)
+
         # invalid values are reported, not guessed
         def invalid():
             d, r = build("bc-invalid", {"bloodstro.config.blood": cfg('        output: .Static\n        out_dir: "../outside"\n        inline_stylesheets: "sometimes"'),
