@@ -23,3 +23,5 @@ A gap is closed only by a test that passes. No skipping, no "known gap" notes. U
 | 17 | generated code 251 KB vs 120 KB budget (50 KB page text, 20 KB head strings, rest render code) | compiler | demo generated code size reduced further; budget revisited with numbers |
 | 18 | compare snapshot not regenerated after CSS fix (#8/#10/#11 unmeasured through build.sh) | compare | compare/build.sh run at the new HEAD, weights committed |
 | 19 | e2e "dev: no refused or dropped connection across two swaps and two failed builds" got 1 wanted 0 once under load (find the race in dev swap, fix) | build | 10 consecutive e2e dev runs pass, 3 under load |
+| 19b | #19 cause found: pkg/http closes accepted-but-unread connections as idle at worker shutdown. Try a bloodstro-side fix first (stop accepting, drain grace, old worker lives until new one is ready and idle-connections are read), else write the upstream request and ask lead about vendoring | build | swapstress.sh 0 failed over 10 swaps x 3 runs |
+| 20 | #13 build peak RAM 934 MB vs Astro 450 MB (not improved); #15 first 200 5.2 s vs Astro 3.3 s (measured at load 54: re-measure idle) | build | scoreboard rows |
