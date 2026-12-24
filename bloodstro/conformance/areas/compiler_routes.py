@@ -124,6 +124,12 @@ def suites():
     out.append(table_suite("cr_endpoint_vs_dynamic_page", [("[slug].astro", "page"), ("api.ts", "endpoint"), ("[...rest].ts", "endpoint")],
                            ["/api", "/other", "/a/b"],
                            cite="static endpoint beats [slug]; [slug] page beats [...rest] endpoint"))
+    out.append(table_suite("cr_index_with_rest_same_folder", [("r/index.astro", "page"), ("r/[...rest].astro", "page")],
+                           ["/r", "/r/", "/r/x", "/r/x/y", "/q", "/"],
+                           cite="priority.js: /r (static) before /r/[...rest]; `/r` matches both patterns and the static page wins"))
+    out.append(table_suite("cr_index_rest_nested", [("a/index.astro", "page"), ("a/[...r].astro", "page"), ("a/b/index.astro", "page"), ("a/b/[...s].astro", "page")],
+                           ["/a", "/a/z", "/a/b", "/a/b/c", "/a/b/c/d"],
+                           cite="static indexes beat rest routes of the same folder at every depth"))
     for seed in (1, 2, 3, 4, 5, 6):
         out.append(table_suite("cr_random_%d" % seed, random_table(seed), paths))
     out.append(html_suite())
