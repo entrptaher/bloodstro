@@ -165,3 +165,15 @@ test "server:defer rejects spreads, client directives and default slot content" 
     let c = compile_ok("---\nimport Card from \"../components/Card.bstro\"\n---\n<Card server:defer><p>x</p></Card>")
     assert c == "COMPILE ERROR"
 }
+
+test "dev builds read static markup from the strings file, so text edits keep the Blood identical" {
+    let a = try { compile_component_dev("src/pages/t.bstro", "<h1>Hello</h1><p>{1 + 1}</p>", "where", true)? } catch { _ => return assert false }
+    let b = try { compile_component_dev("src/pages/t.bstro", "<h1>Hello there, edited</h1><p>{1 + 1}</p>", "where", true)? } catch { _ => return assert false }
+    assert a.blood == b.blood
+    assert a.blood.contains("let __S = site.bs_strs.load(\"pages__t\", 2)")
+    assert a.strings[0] == "<h1>Hello</h1><p>"
+    assert b.strings[0] == "<h1>Hello there, edited</h1><p>"
+    let p = try { compile_component_dev("src/pages/t.bstro", "<h1>Hello</h1>", "where", false)? } catch { _ => return assert false }
+    assert p.blood.contains("out.raw(\"<h1>Hello</h1>\")")
+    assert strings_file(["ab", "", "é"]) == "2:ab0:2:é"
+}

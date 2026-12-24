@@ -70,3 +70,21 @@ does not help and why the cold peak stays around 555 MB (GAPS.md). Islands: 5 de
 blood (the first 1.3 s with a full re-stage, then about 0.7 s each) plus 0.17 s each in wasm-opt; BLOOD_THREADS=1 and
 BLOOD_JOBS=1 do not change it. A cold seeded demo build is therefore about 4 s CPU for the site, 4.2 s for the
 islands and 1 s for the rest (9.2 s total, 3.4-4.4 s wall).
+
+## Dev text edits: static markup in a strings file (compiler-agent)
+
+In `bloodstro dev` the compiler writes each unit's static markup to `<cacheDir>/strings/<unit>.txt` (outside the Blood
+package; `<len>:<bytes>` chunks) and the page code reads it at render (`site.bs_strs.load(id, n)`), so a text-only
+edit produces identical generated Blood and the dev loop skips `blood build` (62f6988). Production builds keep the
+markup as literals (the server binary must not depend on the project's cache directory).
+
+Measured with `bloodstro/cli/scripts/devedit.sh` (private copy of bloodstro-demo at 1baf66d, `bloodstro dev`, edit the
+`<h1>` of about.bstro, time until the new text is served; 4 edits, load ~2, nice 10, BLOOD_JOBS=2, 2026-12-24):
+
+| CLI | edit -> served | dev log |
+|---|---|---|
+| before (HEAD 9b8e0f3) | 9.0 s, then 3.7 s, 3.7 s, 3.7 s | `rebuilt in 3614-8985 ms` (blood build each time) |
+| after | 0.16 s, 0.30 s, 0.32 s, 0.17 s | `blood build skipped`, `rebuilt in 266-457 ms` |
+
+`perf.sh edit` measures `bloodstro build` (production), which still compiles literals, so its number does not move
+with this change.

@@ -40,6 +40,8 @@ pub struct Compiled {
     pub transitions: bool
     /// Aliases of components used with `server:defer`.
     pub deferred: Vec<str>
+    /// Dev builds: the static markup chunks the code reads from the strings file, in index order.
+    pub strings: Vec<str>
 }
 
 struct Gen {
@@ -78,6 +80,10 @@ struct Gen {
     dvars: Vec<(str, str)>
     /// `where` (default), `class` or `attribute`: how the scope of a component's styles is written.
     strategy: str
+    /// Dev builds: static markup goes to a strings file (`strs`) and the code reads it, so a text-only edit leaves the
+    /// generated Blood identical and the dev server can skip `blood build`.
+    dev: bool
+    strs: Vec<str>
 }
 
 fn line_starts(src: str) -> Vec<u64> {
@@ -124,6 +130,11 @@ fn flush(mut g: Gen) {
     if g.raw.len() == 0 { return }
     let text = g.raw.to_str() ?? ""
     g.raw.clear()
+    if g.dev {
+        emit_nl(mut g, "${g.cur}.raw(__S[${g.strs.len()}])", g.raw_pos)
+        g.strs.push(text)
+        return
+    }
     emit_nl(mut g, "${g.cur}.raw(${blood_str(text)})", g.raw_pos)
 }
 
@@ -1632,6 +1643,16 @@ pub fn compile_component(file: str, src: str) -> Compiled fails { CompileError }
 
 /// `compile_component` with Astro's `scopedStyleStrategy` (`where`, `class` or `attribute`).
 pub fn compile_component_with(file: str, src: str, strategy: str) -> Compiled fails { CompileError } {
+    compile_component_dev(file, src, strategy, false)?
+}
+
+/// Id of a unit's strings file (`<strings dir>/<id>.txt`).
+pub fn strings_id(file: str) -> str {
+    mangle(sub(ns_for(file), 7, ns_for(file).len()))
+}
+
+/// `compile_component_with`; `dev` moves static markup into `Compiled.strings` (see `Gen.dev`).
+pub fn compile_component_dev(file: str, src: str, strategy: str, dev: bool) -> Compiled fails { CompileError } {
     let sp = split_frontmatter(file, src)?
     let front = parse_front(file, src, sp.front, sp.front_pos)?
     let nodes = parse_template(file, src, sp.tpl_start)?
@@ -1639,7 +1660,7 @@ pub fn compile_component_with(file: str, src: str, strategy: str) -> Compiled fa
     let g = Gen {
         file: file.clone(), src: src.clone(), starts: line_starts(src), scope: "", imports: front.imports.clone(),
         raw: std.bytes.Bytes.new(), raw_pos: 0, cur: "out", lines: [], map: [], tmp: 0, depth: 0,
-        css_scoped: [], css_global: [], scripts: [], script_ts: [], used: [], islands: [], pre: 0, locals: frontmatter_names(front), tcount: 0, tstyle: false, tid: "", tname: "", tdyn: "", tvar: "", tanim: "", custom: [], deferred: [], dvars: [], strategy: strategy.clone(),
+        css_scoped: [], css_global: [], scripts: [], script_ts: [], used: [], islands: [], pre: 0, locals: frontmatter_names(front), tcount: 0, tstyle: false, tid: "", tname: "", tdyn: "", tvar: "", tanim: "", custom: [], deferred: [], dvars: [], strategy: strategy.clone(), dev, strs: [],
     }
     let marks: Vec<u8> = []
     for n in nodes { collect_styles(n, mut marks) }
@@ -1674,6 +1695,8 @@ pub fn compile_component_with(file: str, src: str, strategy: str) -> Compiled fa
     }
     emit_nl(mut g, "pub fn render(mut out: http.HtmlBuf, mut ctx: bloodstro.rt.Ctx, props: Props, slots: bloodstro.rt.Slots) $NEEDS $FAILS {", 0)
     g.depth = 1
+    let strs_line = g.lines.len()
+    if dev { emit_nl(mut g, "", 0) }
     for st in front.stmts {
         let ln = rewrite_slots_render(st.text).split("\n")
         for k in 0..ln.len() {
@@ -1688,6 +1711,9 @@ pub fn compile_component_with(file: str, src: str, strategy: str) -> Compiled fa
     flush(mut g)
     g.depth = 0
     emit_nl(mut g, "}", 0)
+    if dev {
+        g.lines[strs_line] = if g.strs.len() > 0 { "    let __S = site.bs_strs.load(${blood_str(strings_id(file))}, ${g.strs.len()})" } else { "    // no static markup" }
+    }
     let css = std.bytes.Bytes.new()
     for c in g.css_scoped { css.push_str(scope_css(c, scope_token(g.strategy, g.scope))) }
     let gcss = std.bytes.Bytes.new()
@@ -1696,6 +1722,6 @@ pub fn compile_component_with(file: str, src: str, strategy: str) -> Compiled fa
         file: file.clone(), ns, blood: std.text.join(g.lines, "\n"), map: g.map.clone(),
         css: css.to_str() ?? "", global_css: gcss.to_str() ?? "", scripts: g.scripts.clone(), script_ts: g.script_ts.clone(),
         imports: front.imports.clone(), used: g.used.clone(), islands: g.islands.clone(),
-        is_document: doc, prerender: front.prerender, has_static_paths: has_paths, paths_fail, custom_directives: g.custom.clone(), transitions: g.tstyle, deferred: g.deferred.clone(),
+        is_document: doc, prerender: front.prerender, has_static_paths: has_paths, paths_fail, custom_directives: g.custom.clone(), transitions: g.tstyle, deferred: g.deferred.clone(), strings: g.strs.clone(),
     }
 }
