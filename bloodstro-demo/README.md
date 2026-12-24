@@ -87,6 +87,7 @@ results and screenshot diffs (`scripts/parity/`).
 | `/island` (on demand) | `server:defer` greeting from the visitor cookie | `demo_island` 4/4 |
 | `/session` (on demand) | session visit counter, regenerate, destroy | `demo_session` 4/4 |
 | `/gallery`, `/gallery/notes` | `<Picture>`, Markdown images | `demo_gallery` 3/4 (#17) |
+| `/hooks` | Markdown source, HTML and heading-id hooks (twin: Sätteri plugins acting on the same markers) | `demo_hooks` 3/3 |
 | `/slots` | function slot rendered per item with `slots.render(name, args)`, named slot as a string | `demo_slots` 2/2 |
 | `/styles`, `/styles/plain` | `scoped_style_strategy: .Attribute` (site-wide), `define:vars`, `.html` page | `demo_styles` 2/3 (#19) |
 | footer (every page) | typed public env `PUBLIC_EDITION` (set it in the build environment; default "first edition") | `demo_env` 1/1 |

@@ -3,6 +3,28 @@ import { defineConfig, envField } from 'astro/config';
 import mdx from '@astrojs/mdx';
 import node from '@astrojs/node';
 import { memoryCache } from 'astro/config';
+import { satteri } from '@astrojs/markdown-satteri';
+
+// Markdown hooks for /hooks (they act only on its markers): BLEED in text, tables whose first column is Group, headings starting with §
+const bleed = { name: 'bleed', text(node, ctx) { if (node.value.includes('BLEED')) ctx.replaceNode(node, { type: 'text', value: node.value.replaceAll('BLEED', 'bleed \u{1FA78}') }); } };
+const textOf = (n) => n.type === 'text' ? n.value : (n.children || []).map(textOf).join('');
+const wounds = () => {
+  const seen = {};
+  return {
+    name: 'wounds',
+    element: { filter: [], visit(node, ctx) {
+      if (/^h[1-6]$/.test(node.tagName) && textOf(node).startsWith('\u00a7 ')) {
+        const base = 'wound-' + textOf(node).slice(2).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        const k = seen[base] = (seen[base] ?? -1) + 1;
+        ctx.setProperty(node, 'id', k ? base + '-' + k : base);
+      } else if (node.tagName === 'table') {
+        const th = (((node.children || []).find((c) => c.tagName === 'thead') || {}).children || []).find((c) => c.tagName === 'tr');
+        const first = th && (th.children || []).find((c) => c.tagName === 'th');
+        if (first && textOf(first) === 'Group') ctx.wrapNode(node, { type: 'element', tagName: 'div', properties: { className: ['bank-table'] }, children: [] });
+      }
+    } },
+  };
+};
 
 // ASTRO_OUTPUT=server -> SSR with @astrojs/node standalone (dist-ssr); default is static (dist-static).
 const ssr = process.env.ASTRO_OUTPUT === 'server';
@@ -14,7 +36,7 @@ export default defineConfig({
   outDir: ssr ? './dist-ssr' : './dist-static',
   trailingSlash: 'never',
   build: { format: 'directory', inlineStylesheets: 'never' },
-  markdown: { shikiConfig: { theme: 'css-variables' } },
+  markdown: { shikiConfig: { theme: 'css-variables' }, processor: satteri({ mdastPlugins: [bleed], hastPlugins: [wounds] }) },
   integrations: [mdx(), ...(ssr ? [{
     // on-demand demo pages exist only in the server build (the static twin has no adapter)
     name: 'demo-ondemand',

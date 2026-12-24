@@ -19,6 +19,7 @@ PAGES = [
     ("Scripts", "/scripts", "bundled TypeScript module, raw glob", "demo_scripts", ["scripts"]),
     ("Data collections", "/data", "JSON, YAML with reference(), TOML", "demo_data", ["data"]),
     ("Styles", "/styles", "attribute-scoped styles, define:vars, a .html page", "demo_styles", ["styles", "styles-plain"]),
+    ("Markdown hooks", "/hooks", "source, HTML and heading-id hooks", "demo_hooks", ["hooks"]),
     ("Slots", "/slots", "function slots with arguments, slots.render", "demo_slots", ["slots"]),
     ("Gallery", "/gallery", "<Picture>, Markdown images", "demo_gallery", ["gallery", "gallery-notes"]),
     ("Env footer", "/", "typed PUBLIC_EDITION field in every footer", "demo_env", ["home"]),
