@@ -35,7 +35,7 @@ pub fn page<T>(move r: Result<T, sql.Error>) -> T needs { std.sys.Stdio } fails 
 
 /// `new Date().toISOString()`: the current time as `2024-01-02T03:04:05.678Z`, the text format of date columns.
 pub fn now_iso() -> str needs { std.sys.Clock } {
-    iso_from_ns(std.sys.Clock.wall().ns.to_i64())
+    iso_from_ns(std.sys.Clock.wall().ns)
 }
 
 /// ISO 8601 UTC text, millisecond precision, of `ns` nanoseconds since the Unix epoch.

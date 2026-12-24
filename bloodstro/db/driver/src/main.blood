@@ -6,7 +6,6 @@ namespace bsdb
 
 fn eprint(s: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln(s) }
 
-fn sub(s: str, from: u64, to: u64) -> str { s[from..to].to_owned() }
 
 fn list_files(root: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
     let out: Vec<str> = []
