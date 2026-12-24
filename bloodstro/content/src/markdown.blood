@@ -384,7 +384,7 @@ priv fn pp_text(html: [u8], from: u64, to: u64, mut st: Pp) {
                     step = if c == '"' { 1 } else { 6 }
                     handled = true
                 } else if c == '\'' || (c == '&' && starts_at(html, i, "&#39;")) {
-                    let open = open_quote_ctx(st.prev) && !is_elision(html, i, to)
+                    let open = open_quote_ctx(st.prev) && !is_elision(html, i, to) && i + 1 < to && !is_space(html[i + 1])
                     st.out.push_str(if open { "\u{2018}" } else { "\u{2019}" })
                     st.prev = if open { '(' } else { 'x' }
                     step = if c == '\'' { 1 } else { 5 }
@@ -685,6 +685,57 @@ priv fn render_fragment(src: str, opts: MarkdownOptions) -> (str, u64) {
     (bytes_to_str(move st.out), words)
 }
 
+/// The GFM tagfilter in `pkg/md` turns `<script` into `&lt;script`. Astro does not filter, so give the
+/// raw tags back: `&lt;NAME` (or `&lt;/NAME`) of a filtered element that is followed by a literal `>`
+/// before any escaped character (escaped text would carry `&gt;`, `&quot;` or `&lt;` first).
+priv fn untag_filter(raw: str) -> str {
+    let h: [u8] = raw
+    let n = h.len()
+    let out = std.bytes.Bytes.with_capacity(n + 16)
+    let names = ["script", "style", "iframe", "textarea", "title", "xmp", "noembed", "noframes", "plaintext"]
+    let i: u64 = 0
+    let st: u64 = 0
+    while i < n {
+        if h[i] == '&' && starts_at(h, i, "&lt;") {
+            let k = i + 4
+            if k < n && h[k] == '/' { k += 1 }
+            let hit = false
+            for nm in names {
+                let m: [u8] = nm
+                if k + m.len() < n {
+                    let ok = true
+                    for q in 0..m.len() {
+                        let c = h[k + q]
+                        if c >= 'A' && c <= 'Z' { c += 32 }
+                        if c != m[q] { ok = false }
+                    }
+                    let after = h[k + m.len()]
+                    if ok && (is_space(after) || after == '/' || after == '>') { hit = true }
+                }
+            }
+            if hit {
+                let j = k
+                let raw_tag = false
+                while j < n {
+                    if h[j] == '>' { raw_tag = true; break }
+                    if h[j] == '&' && (starts_at(h, j, "&gt;") || starts_at(h, j, "&lt;") || starts_at(h, j, "&quot;")) { break }
+                    j += 1
+                }
+                if raw_tag {
+                    out.push_bytes(h[st..i])
+                    out.push_byte('<')
+                    st = i + 4
+                    i = i + 4
+                    continue
+                }
+            }
+        }
+        i += 1
+    }
+    out.push_bytes(h[st..n])
+    bytes_to_str(move out)
+}
+
 /// Render markdown `src` (no frontmatter) to HTML with headings, reading time and excerpt.
 pub fn render_markdown(src: str, opts: MarkdownOptions) -> Rendered {
     let sl = Slugger.new()
@@ -700,7 +751,8 @@ pub fn render_markdown_shared(src: str, opts: MarkdownOptions, mut slugger: Slug
         FootPre { body: src.clone(), defs: [] }
     }
     let mo = md.Options { flavor: .Gfm, unsafe_html: opts.allow_html, heading_ids: false }
-    let raw = md.to_html_with(pre.body, mo)
+    let raw0 = md.to_html_with(pre.body, mo)
+    let raw = if opts.allow_html { untag_filter(raw0) } else { raw0 }
     let hb: [u8] = raw
     let st = Pp.new(opts, raw.len() + raw.len() / 2 + 64)
     st.slugger = std.mem.replace(mut slugger, Slugger.new())

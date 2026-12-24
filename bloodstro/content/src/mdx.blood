@@ -375,7 +375,17 @@ pub fn mdx_compile(path: str, src: str, opts: MarkdownOptions) -> MdxResult fail
     let depth: u64 = 0
     let fence: u8 = 0
     let li: u64 = 0
-    let n = lines.len()
+    // A plain `.md` file is markdown only: braces, imports and tags are text (Astro evaluates
+    // expressions in MDX only).
+    let plain = path.ends_with(".md")
+    let n = if plain { 0 } else { lines.len() }
+    if plain {
+        let r = render_markdown_shared(sp.body, opts, mut sl)
+        for h in r.headings { headings.push(h.clone()) }
+        words += r.words
+        escape_braces(r.html.trim(), mut body)
+        body.push_byte('\n')
+    }
     while li < n {
         let line = lines[li].trim_end()
         let t = line.trim_start()
@@ -461,7 +471,7 @@ pub fn mdx_compile(path: str, src: str, opts: MarkdownOptions) -> MdxResult fail
             li += 1
         }
     }
-    if !buf_blank(buf) {
+    if !plain && !buf_blank(buf) {
         let chunk = render_chunk(std.text.join(if depth > 0 { dedent(buf) } else { buf.clone() }, "\n"), opts, mut sl, mut headings, mut words, false)
         body.push_str(chunk)
         body.push_byte('\n')

@@ -151,3 +151,18 @@ test "diff and json and shell languages highlight" {
     assert is_known_language("ts")
     assert !is_known_language("klingon")
 }
+
+test "raw script and style pass through with allow_html (no GFM tagfilter), code stays escaped" {
+    let o = MarkdownOptions { allow_html: true }
+    let h = render_markdown("<script>var a = 1 < 2;</script>\n", o).html
+    assert h.contains("<script>var a = 1 < 2;</script>")
+    let h2 = render_markdown("text <style>p{}</style> end\n\n`<script a=\"x\">`\n", o).html
+    assert h2.contains("<style>p{}</style>")
+    assert h2.contains("<code>&lt;script a=\"x\"&gt;</code>")
+}
+
+test "smartypants: a lone apostrophe before a space or at the end closes" {
+    assert markdown_to_html("a '\n").contains("<p>a \u{2019}</p>")
+    assert markdown_to_html("b ' c\n").contains("b \u{2019} c")
+    assert markdown_to_html("g 'x' h\n").contains("g \u{2018}x\u{2019} h")
+}

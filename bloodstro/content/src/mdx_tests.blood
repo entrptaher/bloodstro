@@ -106,3 +106,9 @@ test "blood raw literal widens hashes around quotes" {
     assert blood_raw_literal("a\"b") == "r#\"a\"b\"#"
     assert blood_raw_literal("a\"#b") == "r##\"a\"#b\"##"
 }
+
+test "plain .md keeps braces, imports and components as text" {
+    let r = mdx_compile("p.md", "import X from \"./x\"\n\na {x} b {{y}} <Foo /> end\n", MarkdownOptions { allow_html: true })?
+    assert r.bstro.contains("{\"{\"}x{\"}\"}")
+    assert r.bstro.contains("<p>import X")
+}
