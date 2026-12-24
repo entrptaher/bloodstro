@@ -78,7 +78,7 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [~] `slots.render(name, args)` and function-child slots: `compiler_expr.py` renders a callback slot with args (d4fc072; check is `compiler_slots.py` 4/4 vs Astro; args are values only, see GAPS.md)
 - [ ] `scopedStyleStrategy` `attribute|class|where` (config read from project): `compiler_styles.py` compares selectors with Astro for each
 - [ ] `define:vars` on `<style>` scoped to the element, as Astro does: `styles.py` fixture
-- [x] `.html` pages: `compiler_routes.py` serves `src/pages/x.html` verbatim (HASH; compiler_routes 13/13 incl. html_page_verbatim vs an Astro build)
+- [x] `.html` pages: `compiler_routes.py` serves `src/pages/x.html` verbatim (cfd3ba5; compiler_routes 13/13 incl. html_page_verbatim vs an Astro build)
 - [ ] Island props with `Date`, `Map`, `Set`, `URL`, `BigInt`, and named slots into client islands: `_islands_browser.py` checks values round-trip
 - [ ] Template access to `ctx.generator/route_pattern/origin_pathname` and public env: compile test with a missing/secret name gives a `.bstro` line-mapped error
 - [ ] `transition:animate` custom objects (`slide`, `initial`, `none`) and `transition:persist-props`: `compiler_transition.py` compares CSS/attrs with Astro
