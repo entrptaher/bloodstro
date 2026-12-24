@@ -1,6 +1,6 @@
 """Compiler: `bloodstro check` with `astro check`'s options: `--watch`, `--minimumFailingSeverity`, plus `--output json`
 (diagnostics with file, line, col on stdout). Docs: docs.astro.build/en/reference/cli-reference/#astro-check."""
-import json, os, signal, subprocess, time
+import json, os, shutil, signal, subprocess, time
 from lib import *
 import lib
 
@@ -73,6 +73,18 @@ class CheckSuite:
             a, b = json.loads(lines[0]), json.loads(lines[1])
             return a["errors"] >= 1 and b["errors"] == 0, "first errors=%d, after the fix errors=%d (%.1f s)" % (a["errors"], b["errors"], dt)
         t("--watch re-checks after a change: the fix is reported without restarting", "first run 1 error, after the edit 0", watch)
+        def fresh():
+            # the generated code of a new starter project must pass `blood check` (HEAD once broke this: build_pages catch)
+            nd = os.path.join(TMP, "ccheck-new")
+            shutil.rmtree(nd, ignore_errors=True)
+            rn = subprocess.run([BIN, "new", nd], env=ENV, capture_output=True, text=True, timeout=300)
+            r = subprocess.run([BIN, "check", "--output", "json"], cwd=nd, env=ENV, capture_output=True, text=True, timeout=900)
+            last = (r.stdout.strip().splitlines() or ["{}"])[-1]
+            j = json.loads(last) if last.startswith("{") else {}
+            ok = rn.returncode == 0 and r.returncode == 0 and j.get("errors") == 0
+            shutil.rmtree(nd, ignore_errors=True)
+            return ok, "new rc=%d check rc=%d %s %s" % (rn.returncode, r.returncode, r.stdout[-200:], r.stderr[-300:])
+        t("a fresh `bloodstro new` project passes `bloodstro check` (all generated code type-checks)", "exit 0, no diagnostics", fresh)
         lib._cleanup(s, AREA, names)
 
 
