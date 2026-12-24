@@ -76,7 +76,7 @@ ITEMS = [
     dict(id="style_attr_string", astro='<p style="color:red;background:url(a.png)">x</p>', blood='<p style="color:red;background:url(a.png)">x</p>'),
     dict(id="script_inline_passthrough", astro='<script is:inline>if (1 < 2 && "a") window.x = "<b>"</script>', blood='<script is:inline>if (1 < 2 && "a") window.x = "<b>"</script>',
          cite="is:inline scripts are emitted unchanged"),
-    dict(id="body_text_braces", front_astro='const a = 1', front_blood='let a = 1', astro="<p>a={a} b={a + 1}</p>", blood="<p>a={a} b={a + 1}</p>"),
+    dict(id="body_text_braces", front_astro='const a = 1', front_blood='let a: u64 = 1', astro="<p>a={a} b={a + 1}</p>", blood="<p>a={a} b={a + 1}</p>"),
 ]
 # features that Blood does not (yet) take in the same shape: each is built alone so a compile error only fails itself
 RISKY = [

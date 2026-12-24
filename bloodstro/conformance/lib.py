@@ -103,7 +103,9 @@ class Site:
     def build(self):
         self.generate()
         t0 = time.time()
-        for attempt in range(3):
+        for attempt in range(6):
+            if attempt:
+                time.sleep(4)
             r = subprocess.run([BIN, "build", *self.build_args], cwd=self.dir, env=ENV, capture_output=True, text=True,
                                timeout=600)
             self.build_log = (r.stdout or "") + (r.stderr or "")
