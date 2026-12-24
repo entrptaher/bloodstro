@@ -1,0 +1,224 @@
+namespace bloodstro.rt.fastpath
+
+// Hot-path replacements for per-request work. Each function here gives the same bytes as the function it
+// replaces (fastpath_tests.blood compares them on fixed and random inputs).
+//
+// `minify_fast` is `bloodstro.rt.minify.minify_with` without its per-call costs: the original built a
+// `Vec<str>` of 58 block names for every tag, allocated a string per text node and grew its result a few bytes
+// at a time. This one scans bytes once and writes into one buffer sized for the input.
+
+fn ws(c: u8) -> bool { c == ' ' || c == '\n' || c == '\t' || c == '\r' || c == 12 }
+
+fn alpha(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') }
+
+fn lc(c: u8) -> u8 { if c >= 'A' && c <= 'Z' { c + 32 } else { c } }
+
+/// `s` at `a` equals the lower-case literal `lit`, ignoring ASCII case of `s`. The caller checked `a + lit.len() <= s.len()`.
+fn eq_lit(s: str, a: u64, lit: str) -> bool {
+    let n = lit.len()
+    for k in 0..n { if lc(s.byte(a + k)) != lit.byte(k) { return false } }
+    true
+}
+
+/// True when the tag name `s[a..a + n]` is one of the block-level names of the minifier (case-insensitive).
+fn is_block_at(s: str, a: u64, n: u64) -> bool {
+    if n == 1 { return eq_lit(s, a, "p") }
+    if n == 2 {
+        return eq_lit(s, a, "ul") || eq_lit(s, a, "ol") || eq_lit(s, a, "li") || eq_lit(s, a, "dl") || eq_lit(s, a, "dt") || eq_lit(s, a, "dd") ||
+            eq_lit(s, a, "h1") || eq_lit(s, a, "h2") || eq_lit(s, a, "h3") || eq_lit(s, a, "h4") || eq_lit(s, a, "h5") || eq_lit(s, a, "h6") ||
+            eq_lit(s, a, "tr") || eq_lit(s, a, "td") || eq_lit(s, a, "th") || eq_lit(s, a, "hr") || eq_lit(s, a, "br")
+    }
+    if n == 3 { return eq_lit(s, a, "div") || eq_lit(s, a, "nav") || eq_lit(s, a, "col") || eq_lit(s, a, "pre") }
+    if n == 4 {
+        return eq_lit(s, a, "html") || eq_lit(s, a, "head") || eq_lit(s, a, "body") || eq_lit(s, a, "meta") || eq_lit(s, a, "link") ||
+            eq_lit(s, a, "base") || eq_lit(s, a, "main") || eq_lit(s, a, "form") || eq_lit(s, a, "menu")
+    }
+    if n == 5 {
+        return eq_lit(s, a, "title") || eq_lit(s, a, "aside") || eq_lit(s, a, "table") || eq_lit(s, a, "tbody") || eq_lit(s, a, "thead") || eq_lit(s, a, "tfoot")
+    }
+    if n == 6 {
+        return eq_lit(s, a, "header") || eq_lit(s, a, "footer") || eq_lit(s, a, "figure") || eq_lit(s, a, "legend") || eq_lit(s, a, "dialog") ||
+            eq_lit(s, a, "option") || eq_lit(s, a, "hgroup")
+    }
+    if n == 7 {
+        return eq_lit(s, a, "section") || eq_lit(s, a, "article") || eq_lit(s, a, "address") || eq_lit(s, a, "caption") || eq_lit(s, a, "details") || eq_lit(s, a, "summary")
+    }
+    if n == 8 {
+        return eq_lit(s, a, "noscript") || eq_lit(s, a, "template") || eq_lit(s, a, "colgroup") || eq_lit(s, a, "fieldset") || eq_lit(s, a, "optgroup") ||
+            eq_lit(s, a, "datalist") || eq_lit(s, a, "!doctype")
+    }
+    if n == 10 { return eq_lit(s, a, "figcaption") || eq_lit(s, a, "blockquote") }
+    false
+}
+
+fn name_is(s: str, a: u64, n: u64, lit: str) -> bool { n == lit.len() && eq_lit(s, a, lit) }
+
+/// Index of `needle` (lower-case ASCII) in `s` at or after `from`, ignoring ASCII case; `s.len()` if absent.
+fn find_ci(s: str, needle: str, from: u64) -> u64 {
+    let n = needle.len()
+    let len = s.len()
+    if n == 0 || len < n { return len }
+    let first = needle.byte(0)
+    let i = from
+    while i + n <= len {
+        if lc(s.byte(i)) == first && eq_lit(s, i, needle) { return i }
+        i += 1
+    }
+    len
+}
+
+/// Offset of the `>` ending the tag that starts at `start` (`<`), honoring quoted attribute values; `s.len()` when unterminated.
+fn tag_end(s: str, start: u64) -> u64 {
+    let i = start + 1
+    let q: u8 = 0
+    let n = s.len()
+    while i < n {
+        let c = s.byte(i)
+        if q != 0 { if c == q { q = 0 } } else if c == '"' || c == '\'' { q = c } else if c == '>' { return i }
+        i += 1
+    }
+    n
+}
+
+/// Offset of the first `-->` at or after `from`; `n` when absent.
+fn comment_end(s: str, from: u64) -> u64 {
+    let n = s.len()
+    let i = from
+    while i + 3 <= n {
+        if s.byte(i) == '-' && s.byte(i + 1) == '-' && s.byte(i + 2) == '>' { return i }
+        i += 1
+    }
+    n
+}
+
+fn has_at(s: str, i: u64, lit: str) -> bool {
+    let n = lit.len()
+    if i + n > s.len() { return false }
+    for k in 0..n { if s.byte(i + k) != lit.byte(k) { return false } }
+    true
+}
+
+/// Pushes `s[a..b]` without its leading and trailing ASCII whitespace.
+fn push_trimmed(mut out: std.bytes.Bytes, s: str, a: u64, b: u64) {
+    let x = a
+    let y = b
+    while x < y && ws(s.byte(x)) { x += 1 }
+    while y > x && ws(s.byte(y - 1)) { y -= 1 }
+    if y > x { out.push_str(s[x..y]) }
+}
+
+/// Same result as `bloodstro.rt.minify.minify_with(html, Options { remove_comments })`.
+pub fn minify_fast(html: str, remove_comments: bool) -> str {
+    let n = html.len()
+    let out = std.bytes.Bytes.with_capacity(n + 16)
+    let i: u64 = 0
+    let pending = false
+    let at_block = true
+    while i < n {
+        let c = html.byte(i)
+        if c != '<' {
+            let j = i
+            while j < n && html.byte(j) != '<' { j += 1 }
+            // [a, b) is the text without edge whitespace; `lead` and `trail` tell whether there was any
+            let a = i
+            while a < j && ws(html.byte(a)) { a += 1 }
+            let lead = ws(c)
+            if a == j {
+                if lead && !at_block { pending = true }
+            } else {
+                let b = j
+                while b > a && ws(html.byte(b - 1)) { b -= 1 }
+                let trail = b < j
+                if (lead || pending) && !at_block { out.push_byte(' ') }
+                // inner whitespace runs become one space
+                let span = a
+                let k = a
+                while k < b {
+                    let ch = html.byte(k)
+                    if ws(ch) {
+                        let e = k + 1
+                        while e < b && ws(html.byte(e)) { e += 1 }
+                        if e - k == 1 && ch == ' ' {
+                            k = e
+                        } else {
+                            out.push_str(html[span..k])
+                            out.push_byte(' ')
+                            span = e
+                            k = e
+                        }
+                    } else {
+                        k += 1
+                    }
+                }
+                out.push_str(html[span..b])
+                at_block = false
+                pending = trail
+            }
+            i = j
+            continue
+        }
+        if i + 1 >= n { out.push_byte('<'); break }
+        let d = html.byte(i + 1)
+        if has_at(html, i, "<!--") {
+            let e = comment_end(html, i + 4)
+            let stop = if e == n { n } else { e + 3 }
+            let keep = has_at(html, i, "<!--[if") || has_at(html, i, "<!--!") || has_at(html, i, "<!--<![endif")
+            if keep || !remove_comments {
+                if pending { out.push_byte(' '); pending = false }
+                out.push_str(html[i..stop])
+            }
+            i = stop
+            continue
+        }
+        if !(alpha(d) || d == '/' || d == '!') {
+            if pending { out.push_byte(' '); pending = false }
+            out.push_byte('<')
+            at_block = false
+            i += 1
+            continue
+        }
+        let end = tag_end(html, i)
+        let stop = if end >= n { n } else { end + 1 }
+        let closing = d == '/'
+        let ns = if closing { i + 2 } else { i + 1 }
+        let ne = ns
+        while ne < stop && !ws(html.byte(ne)) && html.byte(ne) != '>' && html.byte(ne) != '/' { ne += 1 }
+        let nl = ne - ns
+        if !closing && end < n && (name_is(html, ns, nl, "script") || name_is(html, ns, nl, "style")) {
+            let is_script = nl == 6
+            let cl = find_ci(html, if is_script { "</script" } else { "</style" }, stop)
+            out.push_str(html[i..stop])
+            push_trimmed(mut out, html, stop, cl)
+            let ce = if cl < n { tag_end(html, cl) } else { n }
+            let cstop = if ce >= n { n } else { ce + 1 }
+            out.push_str(html[cl..cstop])
+            i = cstop
+            continue
+        }
+        if !closing && end < n && (name_is(html, ns, nl, "pre") || name_is(html, ns, nl, "textarea")) {
+            let is_pre = nl == 3
+            if !is_pre && pending { out.push_byte(' ') }
+            pending = false
+            let cl = find_ci(html, if is_pre { "</pre" } else { "</textarea" }, stop)
+            out.push_str(html[i..stop])
+            out.push_str(html[stop..cl])
+            let ce = if cl < n { tag_end(html, cl) } else { n }
+            let cstop = if ce >= n { n } else { ce + 1 }
+            out.push_str(html[cl..cstop])
+            at_block = is_pre
+            i = cstop
+            continue
+        }
+        if is_block_at(html, ns, nl) {
+            pending = false
+            out.push_str(html[i..stop])
+            at_block = true
+        } else {
+            if pending { out.push_byte(' '); pending = false }
+            out.push_str(html[i..stop])
+            at_block = false
+        }
+        i = stop
+    }
+    try { out.to_str()? } catch { std.Malformed { .. } => html.clone() }
+}

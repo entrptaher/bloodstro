@@ -1,0 +1,65 @@
+namespace bloodstro.rt.fastpath
+
+fn same(h: str) -> bool {
+    let a = bloodstro.rt.minify.minify_with(h, bloodstro.rt.minify.Options { remove_comments: true })
+    let b = minify_fast(h, true)
+    let c = bloodstro.rt.minify.minify_with(h, bloodstro.rt.minify.Options { remove_comments: false })
+    let d = minify_fast(h, false)
+    a == b && c == d
+}
+
+test "minify_fast equals minify_with on the minifier's own cases" {
+    assert same("<!DOCTYPE html>\n<html>\n  <head>\n    <title>  Hi  </title>\n  </head>\n  <body>\n    <div>\n      <p>Hello   <b>big</b>\n  <i>world</i> !</p>\n    </div>\n  </body>\n</html>\n")
+    assert same("<div>  <pre>  a\n   b  <b> x </b></pre>  <textarea>\n  t  </textarea> <script>\n  let a  =  1;\n</script><style>\n a  { b: c }\n</style></div>")
+    assert same("<p title=\"a   >  b\" class='x  y'>one <!-- gone --> two</p><!--[if IE]><p>ie</p><![endif]-->")
+    assert same("<p><a href=\"/x\">a</a>   <a href=\"/y\">b</a>&nbsp;  c &lt; d <span> e </span></p>")
+    assert same("a < b")
+    assert same("<p>x <b")
+    assert same("")
+    assert same("   ")
+    assert same("<")
+    assert same("<p>")
+    assert same("</")
+    assert same("<!--")
+    assert same("<!-- x")
+    assert same("<script>")
+    assert same("<script> a ")
+    assert same("<PRE> a  b </PRE> <Textarea> c </TEXTAREA>")
+    assert same("<ScRiPt> x </sCrIpT>  <STYLE> y </STYLE>")
+    assert same("a\u{b}b \u{b} c")
+    assert same(" \u{a0}x\u{a0} <p> \u{2003}é  é </p>")
+    assert same("<p>a</p> <p>b</p> <span>c</span> <span>d</span>  <br> e")
+    assert same("x <!-- c --> y <!--! keep --> z <!--<![endif]--> w")
+    assert same("<custom-el> a </custom-el>  <b> b </b>")
+}
+
+test "minify_fast keeps the minifier's output" {
+    let h = "<p>\n  a   b\n</p>\n<!-- keep -->\n"
+    assert minify_fast(h, false) == "<p>a b</p><!-- keep -->"
+    assert minify_fast("<div> <p> a  b </p>\n<span>x</span> <span>y</span></div>", true) == "<div><p>a b</p><span>x</span> <span>y</span></div>"
+}
+
+fn pick(seed: u64) -> str {
+    let frags: Vec<str> = [
+        "<p>", "</p>", "<div class=\"a  b\">", "</div>", "<span>", "</span>", "<b>", "</b>", "<a href='x  y'>", "</a>", " ", "  ", "\n", "\t ", "text", "a b", "  lead", "trail  ",
+        "<br>", "<br/>", "<pre>", "</pre>", "<pre> a  b </pre>", "<textarea> t  </textarea>", "<script> var a  =  1 </script>", "<style> a  {b:c} </style>",
+        "<!-- c -->", "<!--[if IE]>x<![endif]-->", "<!--! k -->", "<", "< ", "<3", "<!DOCTYPE html>", "<html>", "<head>", "<title> t </title>", "<meta charset=utf-8>",
+        "<li>", "</li>", "<ul>", "</ul>", "<h1>", "</h1>", "<table>", "<tr>", "<td>", "<IMG src=\"a>b\">", "<Div>", "</DIV >", "&nbsp;", "é", "\u{a0}", "<script", "<!--", "'", "\"",
+        "<custom-el>", "<figcaption>", "<blockquote>", "<hgroup>", "<!doctype html>", "<template>", "<noscript>", "<details>", "<summary>", "<option>", "<p/>",
+    ]
+    frags[seed % frags.len()].clone()
+}
+
+test "minify_fast equals minify_with on random documents" (seed: u64) {
+    let state: u64 = (seed * 7919 + 12345) % 2147483648
+    for round in 0..400 {
+        state = (state * 1103515245 + 12345) % 2147483648
+        let doc: str = ""
+        let parts = (state >> 8) % 24
+        for k in 0..parts {
+            state = (state * 1103515245 + 12345) % 2147483648
+            doc.push(pick(state >> 8))
+        }
+        assert same(doc)
+    }
+}
