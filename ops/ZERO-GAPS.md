@@ -6,8 +6,8 @@ A gap is closed only by a test that passes. No skipping, no "known gap" notes. U
 |---|---|---|---|
 | 1 | e2e `ssr html minified` (compress_text must match Astro compressHTML byte for byte) | build | e2e 217/217 |
 | 2 | ~~rt_stream `/inlayout` (layout slot streaming)~~ CLOSED: deferred slots (Slots.start_lazy) | rt | rt_stream 5/5 (ONLY=rt_stream conformance/run.sh) |
-| 3 | rt_redirect_pages 1/5 (apply rt/patches/06-gen-redirect-pages.py) | compiler | 5/5 |
-| 4 | rt_headers fingerprinted stylesheet 404 | compiler | rt_headers all pass |
+| 3 | ~~rt_redirect_pages 1/5~~ CLOSED: rt patch 06 applied; rt_redirect_pages 5/5 | compiler | `ONLY=rt_redirect_pages` 5/5 |
+| 4 | ~~rt_headers fingerprinted stylesheet 404~~ CLOSED: fixture lacked `inline_stylesheets: "never"` (its Astro twin builds with never; small CSS is now inlined by default); rt_headers 12/12 (`RT_ASTRO_PORT` if 4409 is taken) | compiler | rt_headers 12/12 |
 | 5 | HEAD demo build breaks (sql.Db in sitemap needs rows) | demo | build.sh + demo areas green |
 | 6 | demo_island 0/3 (same cause as 5) | demo | 3/3 |
 | 7 | content_images Picture/Image fixture builds (store unreadable) | content | 10/10 |
@@ -18,7 +18,7 @@ A gap is closed only by a test that passes. No skipping, no "known gap" notes. U
 | 12 | Full conformance and e2e at HEAD, no skips | lead | conformance/RESULTS.md all pass |
 | 13 | ~~e2e router asset differs from extras bs-router.min.js~~ CLOSED: gen.blood wraps the router in a once-only guard (`if(!globalThis.__bsRouter){...}`), so the e2e now compares against guard + extras file + `\n}\n` | platform | e2e 217/217 (`bsrun bash bloodstro/cli/fixtures/e2e.sh`, `bsrun bash bloodstro/cli/scripts/test.sh`) |
 | 14 | rt_cache "tag invalidation" failed once under load (flake or race: find the cause, fix it) | rt | rt_cache 20/20 in 10 consecutive runs, including one under load |
-| 15 | compiler_frameworks 2 checks fail: `vue` cannot be resolved (needs npm install in the fixture) | compiler | compiler_frameworks all pass |
+| 15 | ~~compiler_frameworks~~ CLOSED: build_frameworks.ensure_deps installs react, preact, vue, solid-js@1 and the Astro twin into ~/.cache/bs-build once; compiler_frameworks 4/4, build_frameworks 3/3 | compiler | 4/4 |
 | 16 | dev.blood must write/clear the dev-subset marker (REQUESTS 385089e) or #15 dev start does not change | build | dev start measured at first 200 on `/` |
 | 17 | generated code 251 KB vs 120 KB budget (50 KB page text, 20 KB head strings, rest render code) | compiler | demo generated code size reduced further; budget revisited with numbers |
 | 18 | compare snapshot not regenerated after CSS fix (#8/#10/#11 unmeasured through build.sh) | compare | compare/build.sh run at the new HEAD, weights committed |

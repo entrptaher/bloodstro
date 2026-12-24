@@ -13,6 +13,8 @@ AREA = "build_frameworks"
 SUSPECT = "cli/src/fwbundle.blood, cli/src/ssr.blood, cli/assets/ssr-worker.mjs"
 DEPS = os.path.expanduser("~/.cache/bs-build/fw-deps/node_modules")     # react, react-dom, preact, preact-render-to-string, vue, solid-js
 ASTRO_FW = os.path.expanduser("~/.cache/bs-build/astro-fw")
+FW_PKGS = ["react", "react-dom", "preact", "preact-render-to-string", "vue", "solid-js@1"]
+TWIN_PKGS = ["astro@7.5.3", "@astrojs/react", "@astrojs/preact", "react", "react-dom", "preact"]
 PY = "/home/ubuntu/dev/bloodstro/islands/.venv/bin/python"
 
 REACT = '''import { useState } from "react";
@@ -84,12 +86,30 @@ print(json.dumps(res))
 '''
 
 
+def _npm_install(root, pkgs, probe):
+    if os.path.isdir(os.path.join(root, "node_modules", probe)):
+        return
+    os.makedirs(root, exist_ok=True)
+    open(os.path.join(root, "package.json"), "w").write('{"name":"bs-fw-deps","private":true}\n')
+    r = subprocess.run(["npm", "install", "--no-audit", "--no-fund", "--loglevel=error"] + pkgs, cwd=root, capture_output=True, text=True, timeout=900)
+    if r.returncode != 0:
+        raise RuntimeError("npm install %s in %s failed: %s" % (" ".join(pkgs), root, r.stderr[-400:]))
+
+
+def ensure_deps(twin=False):
+    """Installs the framework packages (and the Astro twin) once into ~/.cache/bs-build; later runs reuse them."""
+    _npm_install(os.path.dirname(DEPS), FW_PKGS, "vue")
+    if twin:
+        _npm_install(ASTRO_FW, TWIN_PKGS, os.path.join("@astrojs", "react"))
+
+
 def island_inner(html):
     return [(m.group(2), ' ssr' in m.group(1), re.search(r'client="(\w+)"', m.group(1)).group(1))
             for m in re.finditer(r'<(?:astro|bloodstro)-island([^>]*)>(.*?)</(?:astro|bloodstro)-island>', html)]
 
 
 def astro_twin():
+    ensure_deps(True)
     nm = os.path.join(ASTRO_FW, "node_modules")
     if not os.path.isdir(os.path.join(nm, "@astrojs", "react")):
         raise RuntimeError("Astro twin missing: %s needs astro 7.5.3, @astrojs/react, @astrojs/preact (npm install)" % ASTRO_FW)
@@ -128,6 +148,7 @@ class FwSuite:
 
     def run(self):
         s = self.site
+        ensure_deps()
         s.generate()
         d = s.dir
         os.symlink(DEPS, os.path.join(d, "node_modules"))

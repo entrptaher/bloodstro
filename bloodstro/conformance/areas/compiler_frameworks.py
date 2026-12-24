@@ -29,6 +29,7 @@ class FwSyntax:
 
     def run(self):
         s = self.site
+        bf.ensure_deps()
         s.generate()
         d = s.dir
         os.symlink(bf.DEPS, os.path.join(d, "node_modules"))
