@@ -112,3 +112,7 @@ Each reporting cycle:
 6. `git push origin master:main`
 
 Watch load, memory and disk. Report to the user in plain language, with numbers and their source.
+
+## Update 2026-12-24 (lead, this machine)
+- Latest Bun is 1.5.0 (released 2026-12-18). Installed at `~/.bun/bin/bun`; system `/usr/local/bin/bun` is still 1.4.4. The final bench must run with `BUN=$HOME/.bun/bin/bun bash bench/final.sh` so the Astro baselines use the newest Bun (A2 build, A3 runtime, A4 `--compile` and `--compile --minify --bytecode`, A5 static). Record the Bun version in the results.
+- wasm-opt etc. are in `~/.local/bin`; put it on PATH for builds and the final run.
