@@ -512,24 +512,51 @@ pub fn remote_chain(text: str) -> str {
     if text.ends_with("\n") { r } else { sub(r, 0, r.len() - 1) }
 }
 
+/// `needs { A, B }` with `extra` as the last member: the row text is derived from `NEEDS`, never written out again.
+pub fn needs_plus(row: str, extra: str) -> str {
+    assert row.ends_with(" }")
+    "${sub(row, 0, row.len() - 2)}, $extra }"
+}
+
+/// The row of `build_pages`: every effect of `NEEDS` but `bloodstro.rt.Stream` (provided inside as Stream.Off).
+pub fn build_pages_needs() -> str { NEEDS.replace(", bloodstro.rt.Stream }", " }") }
+
+/// Every text edit `extend_db` makes: (pattern, replacement). Each pattern must match somewhere in the generated code of a
+/// site with the db (`db_missing`); the rows come from `NEEDS`, so a change of `NEEDS` in codegen.blood changes them too.
+pub fn db_edits() -> Vec<(str, str)> {
+    [
+        (NEEDS, needs_plus(NEEDS, "sql.Db")),
+        (build_pages_needs(), needs_plus(build_pages_needs(), "sql.Db")),
+        ("std.json.Bad }", "sql.Error, std.json.Bad }"),
+        // since rt streaming: prerender runs under SiteApp + Stream.Off, the server under SiteSvc + Stream.Live (render task)
+        ("      provide { SiteApp(st), bloodstro.rt.Stream.Off } {", "      provide { sql.sqlite.Open(bloodstro.db.db_file(), readers: 4), SiteApp(st), bloodstro.rt.Stream.Off } {"),
+        ("      provide { SiteSvc(st), bloodstro.rt.Stream.Live } {", "      provide { sql.sqlite.Open(bloodstro.db.db_file(), readers: 4), SiteSvc(st), bloodstro.rt.Stream.Live } {"),
+        ("std.sys.Process, std.os.Libc } fails {", "std.sys.Process, std.os.Libc, std.sys.Dns, std.sys.TlsRoots } fails {"),
+        // sessions with driver "sql": loaded before the gate (middleware sees them), saved before the response is sealed
+        ("    if st.gate(mut ctx, idx) is .Some(answer) { return answer }", "    site.db_session.load(st, mut ctx)\n    if st.gate(mut ctx, idx) is .Some(answer) { return answer }"),
+        ("    st.seal(mut ctx, res)", "    site.db_session.save(st, mut ctx)\n    st.seal(mut ctx, res)"),
+    ]
+}
+
+/// The patterns of `db_edits` that occur in none of `files` (generated `site/` files, before `extend_db`): each one is an
+/// edit that would silently do nothing, so `generate` stops with an error naming it.
+pub fn db_missing(files: Vec<(str, str)>) -> Vec<str> {
+    let missing: Vec<str> = []
+    for e in db_edits() {
+        let found = false
+        for f in files { if f.1.contains(e.0) { found = true } }
+        if !found { missing.push(e.0.clone()) }
+    }
+    missing
+}
+
 /// A site that uses bloodstro.db: generated code holds `sql.Db` (one pool per process, provided in main) and may fail with
 /// `sql.Error`, which generated catches answer (route: 500, prerender: build failure). User Blood files are left alone.
+/// `generate` checks `db_missing` first.
 pub fn extend_db(text: str) -> str {
-    let t = text.replace("std.sys.Random }", "std.sys.Random, sql.Db }")
-    // generated rows end in `bloodstro.rt.Stream` since rt streaming (codegen NEEDS)
-    t = t.replace("bloodstro.rt.Stream }", "bloodstro.rt.Stream, sql.Db }")
-    // build_pages needs the bundle alone (NEEDS without its Stream row)
-    t = t.replace("needs { site.caps.Sys }", "needs { site.caps.Sys, sql.Db }")
-    t = t.replace("std.json.Bad }", "sql.Error, std.json.Bad }")
-    t = t.replace("    provide { SiteApp(st) } {", "    provide { sql.sqlite.Open(bloodstro.db.db_file(), readers: 4), SiteApp(st) } {")
-    // since rt streaming: prerender runs under SiteApp + Stream.Off, the server under SiteSvc + Stream.Live (render task)
-    t = t.replace("      provide { SiteApp(st), bloodstro.rt.Stream.Off } {", "      provide { sql.sqlite.Open(bloodstro.db.db_file(), readers: 4), SiteApp(st), bloodstro.rt.Stream.Off } {")
-    t = t.replace("      provide { SiteSvc(st), bloodstro.rt.Stream.Live } {", "      provide { sql.sqlite.Open(bloodstro.db.db_file(), readers: 4), SiteSvc(st), bloodstro.rt.Stream.Live } {")
-    t = t.replace("std.sys.Process, std.os.Libc } fails {", "std.sys.Process, std.os.Libc, std.sys.Dns, std.sys.TlsRoots } fails {")
+    let t = text.clone()
+    for e in db_edits() { t = t.replace(e.0, e.1) }
     t = remote_chain(t)
-    // sessions with driver "sql": loaded before the gate (middleware sees them), saved before the response is sealed
-    t = t.replace("    if st.gate(mut ctx, idx) is .Some(answer) { return answer }", "    site.db_session.load(st, mut ctx)\n    if st.gate(mut ctx, idx) is .Some(answer) { return answer }")
-    t = t.replace("    st.seal(mut ctx, res)", "    site.db_session.save(st, mut ctx)\n    st.seal(mut ctx, res)")
     let out = std.bytes.Bytes.with_capacity(t.len() + 512)
     for l in t.split("\n") {
         let tl = l.trim()
@@ -605,8 +632,10 @@ const REDIS_NEEDS: str = "std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoo
 /// A site with `session: { driver: "redis" }`: generated rows also need what pkg/redis uses, and sessions load before the
 /// gate and save before the response is sealed. User Blood files are left alone.
 pub fn extend_redis(text: str) -> str {
-    let t = text.replace("bloodstro.rt.Stream, sql.Db }", "bloodstro.rt.Stream, sql.Db, $REDIS_NEEDS }")
-    t = t.replace("bloodstro.rt.Stream }", "bloodstro.rt.Stream, $REDIS_NEEDS }")
+    // the rows are `NEEDS` (and, with the db, its `sql.Db` form), never typed out again
+    let with_db = needs_plus(NEEDS, "sql.Db")
+    let t = text.replace(with_db, needs_plus(with_db, REDIS_NEEDS))
+    t = t.replace(NEEDS, needs_plus(NEEDS, REDIS_NEEDS))
     if !t.contains("std.sys.Dns, std.sys.TlsRoots } fails {") {
         t = t.replace("std.sys.Process, std.os.Libc } fails {", "std.sys.Process, std.os.Libc, std.sys.Dns, std.sys.TlsRoots } fails {")
     }
@@ -1644,7 +1673,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "/// Every page URL this build writes (what `@astrojs/sitemap` is given): the stable way to list pages, for sitemap and feed endpoints.")
     out_line(mut r, "/// Its signature does not change with the prerender internals; a path clash under `prerender_conflict_behavior: \"error\"` fails the build itself.")
     // Stream.Off is provided here: the row has every effect of NEEDS but `bloodstro.rt.Stream`
-    let build_pages_needs = NEEDS.replace(", bloodstro.rt.Stream }", " }")
+    let build_pages_needs = build_pages_needs()
     out_line(mut r, "pub fn build_pages(cfg: bloodstro.rt.Config) -> Vec<str> $build_pages_needs ${FAILS} {")
     out_line(mut r, "    try {")
     out_line(mut r, "        provide { bloodstro.rt.Stream.Off } { prerender_paths(cfg)? }")
@@ -2107,6 +2136,16 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         if f.ends_with(".blood") && f != "package.blood" && !want.contains(rel) { std.sys.Fs.remove(std.path.join(gen_dir, rel))? }
     }
     if uses_db {
+        // an edit that matches nothing would leave the db out of the generated rows without a word: stop and name it
+        let site_files: Vec<(str, str)> = []
+        for g in gen_files { if g.0.starts_with("site/") && !g.0.starts_with("site/u/") { site_files.push((g.0.clone(), g.1.clone())) } }
+        let miss = db_missing(site_files)
+        if miss.len() > 0 {
+            for m in miss {
+                errors.push(CompileError { file: "cli/src/gen.blood".clone(), line: 1, col: 1, message: "extend_db: pattern `$m` is not in the generated code, so the db would be left out of it (codegen.blood NEEDS or a gen.blood emitter changed; update db_edits)" })
+            }
+            return GenResult { errors, cfg, routes: 0, pages, assets: [], changed: false }
+        }
         let dbx: Vec<(str, str)> = []
         for g in gen_files {
             if g.0.starts_with("site/") && !g.0.starts_with("site/u/") { dbx.push((g.0.clone(), extend_db(g.1))) } else { dbx.push((g.0.clone(), g.1.clone())) }
@@ -2119,6 +2158,12 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         if !rows_t.is_empty() { gen_files.push(("site/db_rows.blood", rows_t)) }
     }
     if uses_redis {
+        let row_found = false
+        for g in gen_files { if g.0.starts_with("site/") && !g.0.starts_with("site/u/") { if g.1.contains(needs_plus(NEEDS, "sql.Db")) || g.1.contains(NEEDS) { row_found = true } } }
+        if !row_found {
+            errors.push(CompileError { file: "cli/src/gen.blood".clone(), line: 1, col: 1, message: "extend_redis: pattern `${NEEDS}` is not in the generated code, so redis would be left out of its rows (update extend_redis)" })
+            return GenResult { errors, cfg, routes: 0, pages, assets: [], changed: false }
+        }
         let rx: Vec<(str, str)> = []
         for g in gen_files {
             if g.0.starts_with("site/") && !g.0.starts_with("site/u/") { rx.push((g.0.clone(), extend_redis(g.1))) } else { rx.push((g.0.clone(), g.1.clone())) }
@@ -2203,6 +2248,36 @@ test "verbatim outputs of .html pages follow build_format" {
     assert verbatim_outputs(r, 1) == ["styles/plain.html", "index.html"]
     assert verbatim_outputs(r, 2) == ["styles/plain.html", "index.html"]
     assert with_verbatim(["raw.html"], r) == ["raw.html", "styles/plain/index.html", "index.html"]
+}
+
+test "extend_db rows come from NEEDS" {
+    let t = extend_db("pub fn render() $NEEDS {}\npub fn build_pages() ${build_pages_needs()} {}")
+    assert t.contains("needs { site.caps.Sys, bloodstro.rt.Stream, sql.Db }")
+    assert t.contains("needs { site.caps.Sys, sql.Db }")
+    assert !t.contains("needs { site.caps.Sys, bloodstro.rt.Stream }")
+}
+
+test "extend_db fails loudly when a pattern matches nothing" {
+    // generated code that lost the rows of NEEDS (and every other anchor): every edit is reported by its pattern
+    let none = db_missing([("site/routes.blood", "pub fn render() needs { std.sys.Clock } {}")])
+    assert none.len() == db_edits().len()
+    assert none.contains(NEEDS)
+    assert none.contains(build_pages_needs())
+    // a file that has only the NEEDS row: the others are still named, NEEDS is not
+    let some = db_missing([("site/a.blood", "fn f() $NEEDS {}")])
+    assert !some.contains(NEEDS)
+    assert some.contains(build_pages_needs())
+    assert some.contains("std.json.Bad }")
+    // anchors spread over several files count once each
+    let all_edits: Vec<(str, str)> = []
+    for e in db_edits() { all_edits.push(("site/x.blood", e.0.clone())) }
+    assert db_missing(all_edits).len() == 0
+}
+
+test "extend_redis rows come from NEEDS" {
+    let t = extend_redis("fn a() $NEEDS {}\nfn b() ${needs_plus(NEEDS, "sql.Db")} {}")
+    assert t.contains("needs { site.caps.Sys, bloodstro.rt.Stream, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots }")
+    assert t.contains("needs { site.caps.Sys, bloodstro.rt.Stream, sql.Db, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots }")
 }
 
 test "extras image errors join fails rows and catches" {
