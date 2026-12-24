@@ -18,7 +18,7 @@ Rule: every row must end with Bloodstro better than the BEST Astro variant (Node
 | 10 | HTML per page (brotli) | 5.2 KB | 4.8 KB | stay below | compiler (won, keep) |
 | 11 | static output folder | 171 KB | 551 KB (incl .br/.gz copies) | below Astro (precompressed copies optional or only in --compile) | build-agent |
 | 12 | cold build wall | 2.9 s | 3.4-4.3 s | below Astro | build + compiler (content data file, strings file) |
-| 13 | cold build peak RAM | 450 MB | 555 MB | below Astro | build-agent (investigate blood flags / process split / upstream fix) |
+| 13 | cold build peak RAM | 450 MB | 704 MB (bd6133c: emit +525 MB, whole program) | below Astro | build-agent (investigate blood flags / process split / upstream fix) |
 | 14 | warm one-page edit rebuild | 2.24 s | 1.4-2.0 s (0.2 s no-change) | < 0.5 s | compiler (strings file) + build |
 | 15 | dev server start / HMR CSS swap | measure | measure | faster than Astro dev | build-agent |
 | 16 | Lighthouse perf / a11y / best practices / SEO | measure | measure | 100 on all, every page | design + demo |
