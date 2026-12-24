@@ -153,8 +153,8 @@ Owners follow RESUME.md. Every item that adds code from a project also adds its 
 - [ ] `pkg/pg`, `pkg/kv`, `pkg/redis` for providers and session drivers (official).
 
 ### design-agent / demo-agent / lead
-- [ ] replace `bloodstro-demo/src/assets/fonts/FieldSerifItalic.ttf` and its `astro-compare` twin (GNU FreeFont, GPLv3 with font exception): see section 5, item 1. Acceptance: no GNU-licensed file in `git ls-files`.
-- [ ] add the existing-code notices of section 5 to the root `THIRD-PARTY-NOTICES.md` and `OFL-*.txt` next to each shipped copy of Anton and Plex Mono.
+- [x] (6e46a80: OFL Liberation Serif Italic subset renamed Field Serif) replace `bloodstro-demo/src/assets/fonts/FieldSerifItalic.ttf` and its `astro-compare` twin (GNU FreeFont, GPLv3 with font exception): see section 5, item 1. Acceptance: no GNU-licensed file in `git ls-files`.
+- [x] (design-agent: fonts + Blood look in THIRD-PARTY-NOTICES.md 6e46a80; OFL-*.txt in design/fonts, both public/fonts, cli/assets/design/fonts, src/assets/fonts/OFL.txt; code items 2-4, 6-8 belong to their owners) add the existing-code notices of section 5 to the root `THIRD-PARTY-NOTICES.md` and `OFL-*.txt` next to each shipped copy of Anton and Plex Mono.
 - [ ] ask the Blood Web author (ChandlerBaskins) and the `blood-html-template` author for a license if we want those designs. Until then they stay study-only.
 
 ## 4. Draft THIRD-PARTY-NOTICES.md sections
