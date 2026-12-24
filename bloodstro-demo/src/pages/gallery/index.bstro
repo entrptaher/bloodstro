@@ -7,10 +7,8 @@ import Base from "../../layouts/Base.bstro"
 // get_image(): the optimized file and attributes, for markup the page writes itself (Astro's getImage)
 let op = bloodstro.extras.img.Optimizer { out_dir: "${ctx.out_dir}/_bs/img", url_prefix: "${ctx.base}/_bs/img/", cache_dir: ".bloodstro/cache/img" }
 let drip_png = std.sys.Fs.read("src/assets/gallery/drip.png")?
-// a page cannot propagate bloodstro.extras.img.Error (FRAMEWORK_BUGS #21); an empty result shows up in demo_gallery
-let thumb = try { op.get_image(drip_png.view_of(), "drip", bloodstro.extras.img.Options { width: .Some(320), format: .Webp })? } catch {
-    _ => bloodstro.extras.img.ImageResult { src: "", srcset: "", width: 0, height: 0, format: .Auto, attributes: [], variants: [] }
-}
+// a failing get_image fails the build, as getImage does in Astro
+let thumb = op.get_image(drip_png.view_of(), "drip", bloodstro.extras.img.Options { width: .Some(320), format: .Webp })?
 ---
 <Base title="Gallery" description="Optimized pictures: WebP sources, PNG fallback, two widths, sizes from the files.">
   <h1>Gallery</h1>

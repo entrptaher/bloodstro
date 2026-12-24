@@ -107,7 +107,7 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   string without a `render` field and `demo_cache` read each response as "copy of #0" (rt-agent's analysis, REQUESTS.md e004347).
   The endpoint now sends the text with `application/json`, and `demo_cache` requires a JSON object: 3/3 (MISS, HIT, HIT, STALE old, HIT new).
 
-## 19. `.html` pages are not served as written: router head injected before `<!doctype>`, markup minified
+## 19. FIXED (5b53753 + b3491a2; demo_styles 3/3): `.html` pages are not served as written: router head injected before `<!doctype>`, markup minified
 - `src/pages/styles/plain.html` with `view_transitions: true`: `dist/styles/plain/index.html` starts with
   `<meta name="view-transition" content="same-origin"><script type="module" src="/_bs/bs-router....js"></script><!doctype html>`
   (content before the doctype puts the page in quirks mode) and newlines are removed (804 vs 698 bytes). Astro 7.5.3 writes the file byte for byte.
@@ -119,12 +119,12 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   `Unexpected error loading collection bank: blood bank offline`. (A loader that *returns* `{ error }` gets its own error back unchanged.)
 - Proof: `demo_live.py` "/live?t=fail". Requested from content-agent.
 
-## 21. LOW: a page cannot propagate `bloodstro.extras.img.Error` from `get_image()`
+## 21. FIXED (5b53753; the gallery uses `op.get_image(...)?`): a page cannot propagate `bloodstro.extras.img.Error` from `get_image()`
 - `let r = op.get_image(...)?` in a `.bstro` frontmatter is refused: `bloodstro.extras.img.Error` is not in the generated render function's
   `fails` row (std and content errors are). The gallery wraps it in `try`/`catch` with an empty result. Astro: a failing `getImage` fails the build.
 - Requested from compiler-agent (add the extras error kinds to the page `fails` row, like `bloodstro.content.ContentError`).
 
-## 22. On-demand pages read project files at request time (data collections, get_image, fonts, Markdown images)
+## 22. FIXED (content 3685ce1 + compiler 0eb9e6e for .md images; data, images and fonts stay `prerender = true` like Astro; demo_cwd 3/3): On-demand pages read project files at request time (data collections, get_image, fonts, Markdown images)
 - In server output every page renders on demand, and `data_collection`/`file_collection` (glob_raw/file_raw), `Optimizer.get_image` (`Fs.read` of
   the source image), `fonts.render_family` (font file) and the image step of on-demand `.md` pages read `src/...` relative to the working directory
   at request time. Started from another directory: `/data` and `/gallery` answer 500, `/fonts` loses its `@font-face`, `/gallery/notes` emits
@@ -165,7 +165,7 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   WebP (lossy, quality 80), and the lossy encoder exists since 7264cfe. Seen with af022b3 and HEAD 7078d79; it passed (webp) with the CLI before.
 - Proof: `demo_gallery.py` "Markdown images: same attributes (... webp) and text" (4/5). Requested from content-agent.
 
-## 27. LOW: Tailwind output minified for other browser targets than Astro's
+## 27. FIXED (8fa74e5, lightningcss like Vite; demo_frameworks needs no target normalization): Tailwind output minified for other browser targets than Astro's
 - `/tailwind`: the tailwindcss binary's `--minify` output differs from @tailwindcss/vite in an Astro 7.5.3 build in three places:
   `abbr:where([title]){-webkit-text-decoration:underline dotted;...}` (Astro: no `-webkit-` copy), `@media (min-width:40rem)`
   (Astro: `@media (width>=40rem)`), and Astro ends the file with a newline. Rules, selectors and declarations are otherwise equal

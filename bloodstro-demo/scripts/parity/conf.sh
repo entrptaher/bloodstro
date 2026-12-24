@@ -8,6 +8,8 @@ export BS_DEMO_WS=$WS PATH=$HOME/.blood/bin:$PATH BLOOD_JOBS=2
 # the db tool (bloodstro/db/scripts/build.sh, built on the first server build) gets its own workspace and compile store, not db-agent's
 # ~/.cache/bs-db/{ws,store} (their store returned a bsdb compiled from their working tree)
 export DB_WS=${DB_WS:-$WS/dbws} DB_STORE=${DB_STORE:-$WS/dbstore}
+# db/scripts/build.sh keeps an existing package.lock; the framework tree under test changes, so lock it again
+rm -f "$DB_WS/package.lock"
 # bsdb builds its per-site tool in $BLOODSTRO_STORE/dbtool/ws, one directory for every framework copy on the machine (another
 # agent's working-tree bsdb rewrites it). $WS/store links every shared store entry except a private dbtool/ (set up below).
 if [ -z "${BLOODSTRO_STORE:-}" ]; then
