@@ -105,6 +105,27 @@ L += ['', f"Parameters: {P['serve_runs']} load runs per scenario of {P['load_sec
       '(`XDG_CACHE_HOME` points at a private dir re-created with only the downloaded `pkgs`, the analog of `node_modules`) for Bloodstro. Warm builds run again with every cache kept.',
       '- `mixed` requests all 15 routes round-robin (wrk Lua) or at random (oha `--urls-from-file`), including `/404` and `/nope`.', '']
 
+L += ['## Noise control', '',
+      'Before each scenario/build the harness waits until other processes used < 0.3 cores for 30 consecutive seconds (up to 15 min). '
+      'A run during which others used > 0.5 cores is repeated (max 2 repeats); rejected attempts are stored in `results/final.json` under `rejected_attempts`. '
+      '`/proc/loadavg` is recorded at each gate but is not the criterion, because the 1-minute average includes the load generator\'s own previous run.', '']
+L += ['| Phase | 1-min load at start | waited | gate passed | time |', '|---|---:|---:|---|---|']
+for p in R.get('phases', []):
+    L.append(f"| {p['phase']} | {p['load1_at_start']:.2f} | {p['waited_s']} s | {'yes' if p['ok'] else 'NO'} | {p['time']} |")
+L.append('')
+rej = 0
+def walk(o):
+    global rej
+    if isinstance(o, dict):
+        rej += len(o.get('rejected_attempts') or [])
+        for v in o.values():
+            walk(v)
+    elif isinstance(o, list):
+        for v in o:
+            walk(v)
+walk(R['sites'])
+L += [f'Rejected-and-repeated attempts: {rej}.', ''] + [f'- {n}' for n in R.get('notes', [])] + ['']
+
 # ---------------------------------------------------------------- builds
 L += ['## Builds', '']
 for kind, title in (('static', 'Static build'), ('ssr', 'SSR build')):

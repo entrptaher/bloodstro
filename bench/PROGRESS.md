@@ -11,3 +11,4 @@
   * /tmp is tmpfs and fills up (errno 122 build failures) -> store/xdg moved to bench/work/.
 - [done] final.py: private snapshots of both sites (design-site edits astro-compare/src), interleaved A/B load, wrk lua mixed workload, oha, SSR proof endpoint, dev poll + Playwright
 - [todo] full (non-QUICK) final.sh run, commit RESULTS.md/results/final.json, README rewrite, request notes
+- [WAITING] lead aborted non-quiet run; results discarded. Waiting for GO, then ./final.sh once

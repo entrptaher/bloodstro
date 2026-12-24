@@ -118,15 +118,72 @@ class Meter:
         self.wall = dt
 
 
-def quiet_gate(label, thresh=0.5, max_wait=int(os.environ.get('GATE_WAIT', 20))):
-    """Wait until the rest of the machine is quiet (other agents build constantly). Returns the last foreign-load reading."""
+QUIET_S = float(os.environ.get('QUIET_S', 3 if Q else 30))
+GATE_WAIT = float(os.environ.get('GATE_WAIT', 20 if Q else 900))
+FOREIGN_MAX = 0.5
+
+
+def quiet_gate(label, thresh=0.3):
+    """Block until the rest of the machine (other agents) has used < thresh cores for QUIET_S seconds, up to GATE_WAIT.
+    Returns what it saw. /proc/loadavg is recorded too, but it includes our own previous runs, so it cannot be the criterion."""
     t0 = time.time()
+    streak = None
     while True:
         b0 = cpu_busy_jiffies()
-        time.sleep(1.5)
-        fc = (cpu_busy_jiffies() - b0) / HZ / 1.5
-        if fc < thresh or time.time() - t0 > max_wait:
-            return {'foreign_cores_at_gate': round(fc, 2), 'waited_s': round(time.time() - t0, 1), 'quiet': fc < thresh}
+        time.sleep(1.0)
+        fc = (cpu_busy_jiffies() - b0) / HZ / 1.0
+        now = time.time()
+        if fc < thresh:
+            streak = streak or now
+            if now - streak >= QUIET_S:
+                return {'quiet': True, 'waited_s': round(now - t0, 1), 'load1': os.getloadavg()[0]}
+        else:
+            streak = None
+        if now - t0 > GATE_WAIT:
+            NOTES.append(f'gate timeout before {label}: machine not quiet for {GATE_WAIT:.0f}s (load1 {os.getloadavg()[0]:.1f})')
+            return {'quiet': False, 'waited_s': round(now - t0, 1), 'load1': os.getloadavg()[0]}
+
+
+PHASES = []
+
+
+def phase_gate(label):
+    """Start of a measured phase: wait until the 1-minute load average is < 1.0 for QUIET_S seconds (lead's rule); record it.
+    Inside a phase our own runs raise loadavg, so quiet_gate (foreign CPU from /proc/stat) is used there."""
+    t0, streak = time.time(), None
+    ok = False
+    while True:
+        now = time.time()
+        if os.getloadavg()[0] < 1.0:
+            streak = streak or now
+            if now - streak >= QUIET_S:
+                ok = True
+                break
+        else:
+            streak = None
+        if now - t0 > GATE_WAIT:
+            fail(f'phase {label}: load1 stayed >= 1.0 for {GATE_WAIT:.0f}s (now {os.getloadavg()[0]:.2f}); timings not trustworthy')
+            break
+        time.sleep(1)
+    PHASES.append({'phase': label, 'load1_at_start': os.getloadavg()[0], 'waited_s': round(time.time() - t0, 1), 'ok': ok,
+                   'time': time.strftime('%H:%M:%S')})
+
+
+def redo_if_noisy(fn):
+    """Re-run a measurement (max 2 extra times) when other agents used > FOREIGN_MAX cores during it.
+    Rejected attempts are kept in the result under `rejected_attempts`; nothing is dropped silently."""
+    def wrap(*a, **k):
+        rejected = []
+        for attempt in range(3):
+            r = fn(*a, **k)
+            if r is None or r.get('foreign_cores', 0) <= FOREIGN_MAX or attempt == 2:
+                if r is not None:
+                    r['rejected_attempts'] = rejected
+                    r['attempts'] = attempt + 1
+                return r
+            rejected.append({kk: vv for kk, vv in r.items() if kk in ('rps', 's', 'foreign_cores')})
+            quiet_gate('redo')
+    return wrap
 
 
 # ---------------------------------------------------------------- process helpers
@@ -257,7 +314,21 @@ def timed_build(site, cmd, env_extra=None):
     return {'s': dt, 'peak_rss_mb': rss, 'rc': p.returncode, 'foreign_cores': round(m.foreign_cores, 2)}
 
 
+def build_measured(site, cmd, env_extra, pre=None):
+    rejected = []
+    for attempt in range(3):
+        if pre:
+            pre()
+        quiet_gate('build')
+        r = timed_build(site, cmd, env_extra)
+        if r['foreign_cores'] <= FOREIGN_MAX or attempt == 2:
+            r['attempts'], r['rejected_attempts'] = attempt + 1, rejected
+            return r
+        rejected.append({'s': r['s'], 'foreign_cores': r['foreign_cores']})
+
+
 def build_suite(site, kind, with_edit):
+    phase_gate(f"{site['key']} {kind} builds")
     cmd = site['build_static'] if kind == 'static' else site['build_ssr']
     env_extra = site['ssr_env'] if kind == 'ssr' else {}
     out = {'command': cmd + (f' (env {env_extra})' if env_extra else '')}
@@ -268,26 +339,27 @@ def build_suite(site, kind, with_edit):
         cold = []
         cold_evidence = None
         for i in range(BUILD_RUNS):
-            clean(site)
-            if i == 0:
-                cold_evidence = cold_state(site)
-            quiet_gate('cold')
-            cold.append(timed_build(site, cmd, env_extra))
+            def pre_cold(i=i):
+                nonlocal cold_evidence
+                clean(site)
+                if i == 0:
+                    cold_evidence = cold_state(site)
+            cold.append(build_measured(site, cmd, env_extra, pre_cold))
         out['cold'] = {'runs': cold, 'cleaned_paths_exist_before_build': cold_evidence}
         log(site['key'], kind, 'warm builds')
         warm = []
         for i in range(BUILD_RUNS):
-            quiet_gate('warm')
-            warm.append(timed_build(site, cmd, env_extra))
+            warm.append(build_measured(site, cmd, env_extra))
         out['warm'] = {'runs': warm}
         if with_edit:
             log(site['key'], kind, 'edit-one-post builds')
             ed = []
             for i in range(BUILD_RUNS):
-                with open(edit_path, 'ab') as f:
-                    f.write(f'\n\nedit-{uuid.uuid4().hex}\n'.encode())
-                quiet_gate('edit')
-                ed.append(timed_build(site, cmd, env_extra))
+                def pre_edit():
+                    open(edit_path, 'wb').write(orig)
+                    with open(edit_path, 'ab') as f:
+                        f.write(f'\n\nedit-{uuid.uuid4().hex}\n'.encode())
+                ed.append(build_measured(site, cmd, env_extra, pre_edit))
             out['edit_one_post'] = {'runs': ed}
     finally:
         open(edit_path, 'wb').write(orig)
@@ -330,6 +402,7 @@ def paths_url(base, paths):
     return [f'{base}{p}' for p in paths]
 
 
+@redo_if_noisy
 def run_wrk(base_port, paths, dur, server_pid, conns=CONNS):
     env = dict(os.environ, BENCH_PATHS=','.join(paths))
     cmd = ['taskset', '-c', LOAD_CORES, 'wrk', '-t3', f'-c{conns}', f'-d{dur}s', '--latency', '-s', f'{HERE}/lua/load.lua',
@@ -360,6 +433,7 @@ def run_wrk(base_port, paths, dur, server_pid, conns=CONNS):
 OHA = f'{HERE}/tools/oha'
 
 
+@redo_if_noisy
 def run_oha(base_port, paths, dur, server_pid, conns=CONNS):
     urlfile = f'{WORK}/oha-urls.txt'
     open(urlfile, 'w').write('\n'.join(f'http://127.0.0.1:{base_port}{p}' for p in paths) + '\n')
@@ -549,6 +623,7 @@ def weight_suite(sv):
 
 def serve_group(ss, vname, out_key, SR, mk, weight=False):
     """Start one server per site, measure them interleaved, stop them. mk(site) -> kwargs for start_server."""
+    phase_gate(f'serve {vname}')
     srvs = []
     try:
         for site in ss:
@@ -601,6 +676,7 @@ def poll_edit(port, edit_path, token_prefix='POLL'):
 
 
 def dev_suite(site):
+    phase_gate(f"{site['key']} dev")
     port = site['base'] + 4
     edit_path = f'{site["dir"]}/{EDIT_REL}'
     orig = open(edit_path, 'rb').read()
@@ -801,6 +877,7 @@ def main():
             os.remove(f'{HERE}/.running')
         except OSError:
             pass
+        R['phases'] = PHASES
         R['failures'] = FAILS
         R['notes'] = NOTES
         json.dump(R, open(f'{HERE}/results/final.json', 'w'), indent=1)
