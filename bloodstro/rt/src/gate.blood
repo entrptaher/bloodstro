@@ -604,7 +604,8 @@ pub fn State.seal(st: State, mut ctx: Ctx, move res: http.Response) -> http.Resp
     let out = if extra.len() > 0 { add_headers(res, extra.to_str() ?? "") } else { res }
     let dev_lines = st.server_header_lines()
     if !dev_lines.is_empty() { out = add_headers(out, dev_lines) }
-    let stored = st.cache_store(ctx, out.clone())
+    // a streamed page's response holds only the document after its head
+    let stored = !ctx.streamed && st.cache_store(ctx, out.clone())
     if ctx.cache_stale is .Some(old) {
         // the fresh render refreshed the cache; the client gets the stale copy, as from Astro's background revalidation
         out = old.clone()

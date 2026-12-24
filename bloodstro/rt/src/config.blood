@@ -74,6 +74,9 @@ pub struct Config {
     /// Minify prerendered HTML (whitespace, comments; `pre`, `textarea`, `script`, `style` untouched). Default on.
     /// Read by the CLI from the config text.
     pub compress_html: bool = true
+    /// Streams on-demand pages like Astro: the head and the document up to `</head>` leave before a slow body
+    /// (rt/src/stream.blood). Off: every page is rendered on the reactor and sent whole.
+    pub stream: bool = true
     /// Injects the client router (`/_bs/bs-router.<hash>.js`, view transitions, no full reloads) on every page. Read by the CLI.
     pub view_transitions: bool = false
     /// Prefetch strategy for links: `""` (off), `"tap"`, `"hover"`, `"viewport"` or `"load"`. Injects `/_bs/bs-prefetch.<hash>.js`. Read by the CLI.

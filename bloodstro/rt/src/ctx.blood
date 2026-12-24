@@ -46,6 +46,8 @@ pub struct Ctx {
     /// Markup for `<head>` (stylesheet links, scripts, dev reload). Written by `head_here`.
     pub head: str = ""
     pub head_done: bool = false
+    /// The head and the document up to `</head>` already left (a streamed page, `stream_flush`).
+    pub streamed: bool = false
     /// Minify the HTML of on-demand pages (`compress_html`, off under `--dev` and `--prerender`: the build minifies files itself).
     pub minify: bool = false
     /// `Astro.cookies`: request cookies plus the `Set-Cookie` headers queued for the response.

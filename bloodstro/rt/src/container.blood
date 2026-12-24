@@ -7,6 +7,10 @@ namespace bloodstro.rt
 //     let html = bloodstro.rt.render_to_string(mut ctx) { out, c =>
 //         site.c.components__Card.render(mut out, mut c, site.c.components__Card.Props { title: "Hi" }, bloodstro.rt.Slots.new())?
 //     }
+//
+// A compiled component needs what every page needs, `bloodstro.rt.Stream` included (a page may stream its head,
+// stream.blood), so the function that renders it declares
+// `needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random, bloodstro.rt.Stream }`.
 
 /// A context for rendering outside a request (`AstroContainer.create()`): path `/`, no request.
 pub fn container_ctx() -> Ctx { Ctx.bare("/", "") }

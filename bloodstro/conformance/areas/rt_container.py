@@ -22,7 +22,7 @@ EP = """namespace site.api.card
 
 pub const prerender: bool = false
 
-pub fn get(mut ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random } {
+pub fn get(mut ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random, bloodstro.rt.Stream } {
     let c = bloodstro.rt.container_ctx()
     let slots = bloodstro.rt.Slots.new()
     slots.put("default", "<em>slot</em>")
