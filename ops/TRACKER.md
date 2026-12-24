@@ -1,6 +1,6 @@
 # Bloodstro tracker
 
-Generated 2026-12-24 10:59 UTC at fb4140b. Regenerate: `python3 ops/tracker.py`.
+Generated 2026-12-24 11:01 UTC at 2364727. Regenerate: `python3 ops/tracker.py`.
 
 ## Plan: 85 done, 37 partial, 18 open of 140
 
@@ -69,14 +69,15 @@ compiler-agent: 26, core-fix: 24, demo-agent: 11, lead: 10, build-agent: 10, rt-
 
 ## Machine
 
-- load 3.64 3.95 4.13 on 6 cores; RAM available 6354 MB; swap used 3073 MB
-- disk 51 GB used of 95 GB (54%)
-- caches: /home/ubuntu/.cache/bloodstro/store: 3.2G /home/ubuntu/.cache/blood: 7.0G
-- largest agent workspaces: /home/ubuntu/.cache/bs-demo: 1.1G /home/ubuntu/.cache/bs-content: 1.8G /home/ubuntu/.cache/bs-platform: 2.1G /home/ubuntu/.cache/bs-compiler: 2.7G /home/ubuntu/.cache/bs-db: 2.8G /home/ubuntu/.cache/bs-build: 3.2G
+- load 3.72 3.80 4.04 on 6 cores; RAM available 6190 MB; swap used 3154 MB
+- disk 52 GB used of 95 GB (54%)
+- caches: /home/ubuntu/.cache/bloodstro/store: 3.4G /home/ubuntu/.cache/blood: 7.0G
+- largest agent workspaces: /home/ubuntu/.cache/bs-demo: 1.1G /home/ubuntu/.cache/bs-content: 1.8G /home/ubuntu/.cache/bs-platform: 2.1G /home/ubuntu/.cache/bs-compiler: 2.7G /home/ubuntu/.cache/bs-db: 2.8G /home/ubuntu/.cache/bs-build: 3.4G
 
 ## Recent commits
 
 ```
+2364727 lead: tracker refresh
 fb4140b build: scoreboard #15/#12/#13 requests
 c661c15 db: prepared-statement cache for builder queries, bench vs @astrojs/db (bench/run.sh), build.sh workspace no longer shared with an agent's private one
 6be9cbd compiler: requests
@@ -91,5 +92,4 @@ ede1793 demo+twin: per-page CSS split (design-agent's design/patches/css_split.p
 b414f3d perf: supervisor cold-start patch
 c4835fe compiler: requests
 e633984 compiler: tick check options
-c1de3f5 compiler: bloodstro check --watch, --minimumFailingSeverity, --output json (cli/src/diag.blood) + conformance compiler_check
 ```
