@@ -140,13 +140,16 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   `RunOpts.client` is the cwd-relative string `"dist/client"`. Astro's `entry.mjs` resolves its client dir from its own location.
 - Proof: `demo_cwd.py` "from another cwd with no flags" (4 pages differ; with `--client` set they do not). Requested from rt-agent.
 
-## 24. Actions: field rules cannot report several fields, and do not run when another field fails decoding
+## 24. WORKED AROUND in the demo (library helper still requested): actions field rules cannot report several fields, and do not run when another field fails decoding
 - `/contact` posts `name=&email=x&message=`. Astro 7.5.3 (Zod `z.object` with `.refine` rules) answers 400 with three fields:
   `name` and `message` ("Invalid input: expected string, received null") and `email` ("This is not an email address.").
   Bloodstro answers with the two decode errors only: the handler, where the rules live, never runs when decoding fails, and
   `ActionError.input(field, message)` holds one field, so even a handler could not return all three.
 - Ask: a way to give an action per-field rules that run on the decoded fields next to the type errors (Zod's object
   semantics), or at least `ActionError.inputs(Vec<(field, message)>)`. Proof: `demo_actions.py` "every field bad" (10/11). rt-agent.
+- Demo now: the contact action decodes every field as `Option<str>` and builds Zod's issues itself (invalid_type for a missing
+  field, custom for a failed rule, schema order) into one `ActionError` (its fields are public). Body equal to Astro's, issues
+  included: `demo_actions.py` 10/10. A helper in rt would save every site this code.
 
 ## 25. Middleware steps passed to `sequenceN` cannot use effects (no clock in a timing step)
 - `sequence3(mut ctx, next, a, b, c)` takes plain `fn` values; a step declared `needs { std.sys.Clock }` is refused

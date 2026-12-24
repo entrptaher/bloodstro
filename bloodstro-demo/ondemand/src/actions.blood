@@ -1,13 +1,15 @@
 namespace site.actions
 
-// Actions (server builds only: ondemand/src is copied into src/ there). Same rules and messages as the Astro twin's
+// Actions (server builds only: ondemand/src is copied into src/ there). Same rules, messages and issues as the Astro twin's
 // `contact` action (astro-compare/src/ondemand/actions/index.ts).
 
+/// The form as decoded: every field optional, so the rules below also see the fields next to a missing one (Zod validates
+/// every key of an object and reports all issues; a typed `str` field would stop at the first decode error).
 @derive(std.Json)
 pub struct ContactIn {
-    pub name: str
-    pub email: str
-    pub message: str
+    pub name: Option<str> = .None
+    pub email: Option<str> = .None
+    pub message: Option<str> = .None
 }
 
 @derive(std.Json)
@@ -22,12 +24,38 @@ fn is_email(s: str) -> bool {
     dom.len() >= 2 && !dom[0].is_empty() && !dom[dom.len() - 1].is_empty()
 }
 
+/// One field of the schema: Zod's `invalid_type` issue when it is missing (formDataToObject gives null for an empty
+/// field), else the rule's `custom` issue when the rule fails.
+fn check(mut issues: Vec<str>, mut fields: Vec<(str, Vec<str>)>, field: str, v: Option<str>, ok: bool, msg: str) {
+    let f = std.json.encode(field)
+    match v {
+        .None => {
+            let m = "Invalid input: expected string, received null"
+            issues.push("{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[$f],\"message\":${std.json.encode(m)}}")
+            fields.push((field.clone(), [m]))
+        },
+        .Some(_) => if !ok {
+            issues.push("{\"code\":\"custom\",\"path\":[$f],\"message\":${std.json.encode(msg)}}")
+            fields.push((field.clone(), [msg.clone()]))
+        },
+    }
+}
+
 fn contact(mut ctx: bloodstro.rt.Ctx, i: ContactIn) -> Result<ContactOut, bloodstro.rt.ActionError> {
-    // one rule per field, in schema order; ActionError.input carries one field (Zod would report every failing field)
-    if i.name.trim().len() < 2 { return .Err(bloodstro.rt.ActionError.input("name", "Write at least 2 characters.")) }
-    if !is_email(i.email) { return .Err(bloodstro.rt.ActionError.input("email", "This is not an email address.")) }
-    if i.message.trim().len() < 10 { return .Err(bloodstro.rt.ActionError.input("message", "Write at least 10 characters.")) }
-    .Ok(ContactOut { name: i.name.trim().clone() })
+    let name = i.name ?? ""
+    let email = i.email ?? ""
+    let message = i.message ?? ""
+    let issues: Vec<str> = []
+    let fields: Vec<(str, Vec<str>)> = []
+    // schema order, like z.object({ name, email, message }) with .refine rules (astro-compare/src/ondemand/actions/index.ts)
+    check(mut issues, mut fields, "name", i.name.clone(), name.trim().len() >= 2, "Write at least 2 characters.")
+    check(mut issues, mut fields, "email", i.email.clone(), is_email(email), "This is not an email address.")
+    check(mut issues, mut fields, "message", i.message.clone(), message.trim().len() >= 10, "Write at least 10 characters.")
+    if issues.len() > 0 {
+        let arr = "[${std.text.join(issues, ",")}]"
+        return .Err(bloodstro.rt.ActionError { code: "BAD_REQUEST", message: "Failed to validate: $arr", input: true, issues_json: arr, fields })
+    }
+    .Ok(ContactOut { name: name.trim().clone() })
 }
 
 pub fn server(mut ctx: bloodstro.rt.Ctx, name: str) -> bloodstro.rt.ActionResult {

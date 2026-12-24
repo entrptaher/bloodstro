@@ -2,8 +2,8 @@
 `bloodstro.rt.action` with `.Form`, `ActionError.input`) and of the twin (src/actions/index.ts, `defineAction({accept: 'form'})`
 with .refine rules) are given the same inputs: the RPC endpoint answers with the same status and field errors, the no-JS form
 post (`?_action=contact`) renders the same page, and in Chromium the enhanced form shows the same errors and thanks text
-without a reload. Several bad fields at once: Astro lists every failing field; the demo can return one field per error today
-(FRAMEWORK_BUGS #24)."""
+without a reload. Several bad fields at once: every failing field with Zod's issues, as Astro's z.object reports them (the demo's action
+decodes optional fields and builds the issues in schema order; FRAMEWORK_BUGS #24 asks rt for a library helper)."""
 import json, os, re, subprocess
 from lib import *
 import _demo
@@ -22,11 +22,12 @@ ALL_BAD = ("every field bad", "name=&email=x&message=")
 
 
 def fields(r):
+    """Field errors and the full issue list of an error body (None for a success body)."""
     try:
         j = json.loads(r.text)
     except Exception:  # noqa
         return None
-    return {k: v for k, v in (j.get("fields") or {}).items()} if isinstance(j, dict) else None
+    return ({k: v for k, v in (j.get("fields") or {}).items()}, j.get("issues")) if isinstance(j, dict) else None
 
 
 def page_view(h):
@@ -68,8 +69,7 @@ def suites():
             a, b = bs_post(site, "/_actions/contact", body), tw_post("/_actions/contact", body)
             fa, fb = fields(a), fields(b)
             return a.status == b.status and a.status in (200, 400) and fa == fb, "ours %d %r | astro %d %r" % (a.status, fa, b.status, fb)
-        su.t("RPC /_actions/contact, %s: same status and field errors" % name, DOC, "equal", need(rpc),
-             suspect="FRAMEWORK_BUGS #24: ActionError.input carries one field" if body == ALL_BAD[1] else None)
+        su.t("RPC /_actions/contact, %s: same status, field errors and issues" % name, DOC, "equal", need(rpc))
 
     for name, body in CASES:
         def form(site, body=body):
