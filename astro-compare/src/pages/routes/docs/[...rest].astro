@@ -1,0 +1,10 @@
+---
+import Base from '../../../layouts/Base.astro';
+export function getStaticPaths() { return [{ params: { rest: 'guide/setup' } }, { params: { rest: 'api' } }]; }
+const { rest } = Astro.params;
+---
+<Base title={`Route: docs/${rest}`} description="A rest parameter under a static folder.">
+  <h1>Rest route</h1>
+  <p class="route-kind">matched: <code>routes/docs/[...rest]</code>, rest = <code>{rest}</code></p>
+  <p><a href="/routes">&larr; All routes</a></p>
+</Base>

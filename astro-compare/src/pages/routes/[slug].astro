@@ -1,0 +1,10 @@
+---
+import Base from '../../layouts/Base.astro';
+export function getStaticPaths() { return [{ params: { slug: 'hello' } }, { params: { slug: 'world' } }]; }
+const { slug } = Astro.params;
+---
+<Base title={`Route: ${slug}`} description="A single dynamic segment.">
+  <h1>Dynamic route</h1>
+  <p class="route-kind">matched: <code>routes/[slug]</code>, slug = <code>{slug}</code></p>
+  <p><a href="/routes">&larr; All routes</a></p>
+</Base>

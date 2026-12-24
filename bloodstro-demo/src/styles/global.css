@@ -210,3 +210,12 @@ pre.bs-code .line{display:inline-block;min-width:100%}
 .dir p{margin:.3rem 0 .8rem}
 .dir button{min-width:2.2rem}
 .dir-gap{display:flex;align-items:flex-end;justify-content:center;height:1500px;margin:1rem 0;padding-bottom:1rem;color:var(--ink2);font-size:.85rem;letter-spacing:.14em;text-transform:uppercase;background:var(--drips) repeat-x 0 0/360px 34px,linear-gradient(var(--rule),var(--rule)) 50% 0/1px 100% no-repeat}
+.routes{width:100%;border-collapse:collapse;margin:1.5rem 0}
+.routes th,.routes td{padding:.6rem .8rem;text-align:left;border-bottom:1px solid var(--rule)}
+.routes th{font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--ink2)}
+.route-kind{padding:1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}
+.pg-list{margin:1.5rem 0;padding-left:2rem}
+.pg-list li{padding:.35rem 0}
+.pg-facts{display:grid;grid-template-columns:max-content 1fr;gap:.3rem 1.5rem;margin:1.5rem 0;padding:1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}
+.pg-facts dt{color:var(--ink2);font-size:.85rem}
+.pg-facts dd{margin:0}
