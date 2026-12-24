@@ -118,6 +118,47 @@ fn header_or(req: http.Request, name: str) -> str {
     req.header(name) ?? ""
 }
 
+/// The host name of a Host header: lower case, without the port; `[...]` for IPv6.
+fn host_name(host_header: str) -> str {
+    let h = lower(host_header.trim().clone())
+    if h.starts_with("[") {
+        let i: u64 = 0
+        while i < h.len() && h.byte(i) != ']' { i += 1 }
+        return if i < h.len() { h[0..i + 1].clone() } else { h.clone() }
+    }
+    let c: u64 = h.len()
+    let i: u64 = 0
+    while i < h.len() {
+        if h.byte(i) == ':' { c = i }
+        i += 1
+    }
+    h[0..c].clone()
+}
+
+/// Vite's host check (server.allowedHosts): IP addresses, `localhost` and `*.localhost` always pass; `allowed` is a
+/// comma-separated list where `.example.com` also matches subdomains and `true` matches everything. No Host passes.
+pub fn host_allowed(allowed: str, host_header: str) -> bool {
+    if host_header.trim().is_empty() || allowed.trim() == "true" { return true }
+    let name = host_name(host_header)
+    if name.starts_with("[") { return true }
+    if parse_ipv4(name.clone()) is .Some(_) { return true }
+    if name == "localhost" || name.ends_with(".localhost") { return true }
+    for a in allowed.split(",") {
+        let t = lower(a.trim().clone())
+        if t.is_empty() { continue }
+        if t.starts_with(".") {
+            if name == t[1..t.len()].clone() || name.ends_with(t.clone()) { return true }
+        } else if name == t { return true }
+    }
+    false
+}
+
+/// The 403 for a host `host_allowed` refuses (Vite's wording, with the bloodstro flag).
+pub fn blocked_host_response(host_header: str) -> http.Response {
+    let name = host_name(host_header)
+    http.Response.text(403, "Blocked request. This host (\"$name\") is not allowed.\nTo allow this host, pass `--allowed-hosts $name` to bloodstro dev or preview.")
+}
+
 /// Path with percent-escapes decoded when the raw path had any.
 fn decoded_path(raw: str) -> str {
     if raw.contains("%") { url_decode(raw, false) } else { raw.clone() }
@@ -130,6 +171,9 @@ fn has_extension(path: str) -> bool {
 /// Answers GET/HEAD requests from the asset store (static files, prerendered pages, fingerprinted
 /// bundles) and the dev reload channel. `None` means the router should handle the request.
 pub fn State.fast(st: State, req: http.Request) -> Option<http.Response> needs { std.sys.Fs } {
+    if st.opts.host_check && !host_allowed(st.opts.allowed_hosts, header_or(req, "host")) {
+        return .Some(blocked_host_response(header_or(req, "host")))
+    }
     let m = req.method()
     if m == .Options && req.route_id == http.NO_ROUTE {
         // a file or prerendered page answers OPTIONS itself (RFC 9110 9.3.7)
@@ -424,6 +468,22 @@ test "origin pathname follows setOriginPathname" {
     assert origin_pathname_of("/a/", .Never, .Directory) == "/a"
     assert origin_pathname_of("/a", .Ignore, .File) == "/a"
     assert origin_pathname_of("/", .Never, .File) == "/"
+}
+
+test "host check like vite" {
+    assert host_allowed("", "localhost:4321")
+    assert host_allowed("", "127.0.0.1:4321")
+    assert host_allowed("", "app.localhost")
+    assert host_allowed("", "[::1]:4321")
+    assert host_allowed("", "")
+    assert !host_allowed("", "evil.test")
+    assert host_allowed("evil.test", "evil.test:80")
+    assert host_allowed(".example.com", "a.example.com")
+    assert host_allowed(".example.com", "example.com")
+    assert !host_allowed("example.com", "a.example.com")
+    assert host_allowed("true", "anything")
+    let r = blocked_host_response("evil.test:4321")
+    assert r.status == 403
 }
 
 test "strip base" {

@@ -202,6 +202,10 @@ pub struct RunOpts {
     /// `--verbose` (log level debug) and `--silent` (nothing but crashes).
     pub verbose: bool = false
     pub silent: bool = false
+    /// `--host-check`: answer 403 to requests for a host that is not allowed (dev and preview, like Vite).
+    pub host_check: bool = false
+    /// `--allowed-hosts LIST`: comma-separated extra hosts for `--host-check` (`.example.com` includes subdomains, `true` any).
+    pub allowed_hosts: str = ""
     /// Run exactly one worker process (the memory session driver needs it).
     pub single: bool = false
 }
@@ -235,6 +239,11 @@ pub fn RunOpts.parse(args: Vec<str>) -> RunOpts {
             "--static" => o.static_only = true,
             "--verbose" => o.verbose = true,
             "--silent" => o.silent = true,
+            "--host-check" => o.host_check = true,
+            "--allowed-hosts" => {
+                o.allowed_hosts = next
+                i += 1
+            },
             "--port" => {
                 o.port = (std.num.parse_u64(next) ?? 0).to_u16()
                 i += 1
