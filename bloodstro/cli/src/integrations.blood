@@ -112,12 +112,13 @@ fn script_safe(js: str) -> str {
 
 /// Head markup for the scripts a hook injected: (before the island loader and router, rest). As in Astro, `page`
 /// module scripts come before the inline `head-inline` ones.
-pub fn script_markup(scripts: Vec<(str, str)>) -> (str, str) {
+pub fn script_markup(scripts: Vec<(str, str)>, base: str) -> (str, str) {
     let before = std.bytes.Bytes.new()
     let modules = std.bytes.Bytes.new()
     let inline = std.bytes.Bytes.new()
     for sc in scripts {
         if sc.0 == "before-hydration" { before.push_str("<script>${script_safe(sc.1.clone())}</script>") }
+        else if sc.0 == "src" { modules.push_str("<script type=\"module\" src=\"$base${sc.1}\"></script>") }
         else if sc.0 == "page" { modules.push_str("<script type=\"module\">${script_safe(sc.1.clone())}</script>") }
         else { inline.push_str("<script>${script_safe(sc.1.clone())}</script>") }
     }
@@ -294,7 +295,7 @@ pub fn run_integration_hook(root: str, fw: str, hook: str, routes: Vec<str>, out
     let built = try { ensure_runner(root, fw, found.0.clone())? } catch { std.sys.IoError { path, .. } => Runner { bin: "", error: "could not prepare the integrations runner: I/O failure at $path" } }
     if !built.error.is_empty() { r.errors.push(built.error.clone()); return r }
     let bin = built.bin.clone()
-    let args: Vec<str> = [hook.clone(), "--root", root.clone(), "--site", cfg.site.clone(), "--base", cfg.base.clone(), "--output", if cfg.server { "server" } else { "static" }, "--mode", if dev { "development" } else { "production" }, "--fw", fw.clone(), "--assets", cache_path(root, "assets")]
+    let args: Vec<str> = [hook.clone(), "--root", root.clone(), "--site", cfg.site.clone(), "--base", cfg.base.clone(), "--output", if cfg.server { "server" } else { "static" }, "--mode", if dev { "development" } else { "production" }, "--fw", fw.clone(), "--assets", cache_path(root, "assets"), "--assets-name", cfg.build_assets.clone()]
     if !out_dir.is_empty() { args.push("--out-dir"); args.push(out_dir.clone()) }
     for k in 0..routes.len() { args.push("--route"); args.push(routes[k].clone()) }
     let o = try { run_cmd(bin, args, root, false)? } catch { _ => { r.errors.push("could not run the integrations runner"); return r } }
@@ -370,7 +371,7 @@ fn write_injected(root: str, r: HookResult) -> Vec<str> needs { std.sys.Fs, std.
     }
     let have: Vec<str> = try { list_files(std.path.join(dir.clone(), "src"))? } catch { _ => [] }
     for f in have { if !want.contains(f) { std.sys.Fs.remove(std.path.join(dir.clone(), "src/$f"))? } }
-    let m = script_markup(r.scripts.clone())
+    let m = script_markup(r.scripts.clone(), load_cfg(root).base.clone())
     write_or_remove(std.path.join(dir.clone(), "before.html"), m.0)?
     write_or_remove(std.path.join(dir.clone(), "head.html"), m.1)?
     let w = std.bytes.Bytes.new()
@@ -466,10 +467,15 @@ test "route_file names the file for a pattern" {
     assert route_file("/docs/", "x.md") == "pages/docs.md"
 }
 
+test "script files get the base path" {
+    let m = script_markup([("src", "/_bs/alpine.1.js")], "/docs")
+    assert m.1 == "<script type=\"module\" src=\"/docs/_bs/alpine.1.js\"></script>"
+}
+
 test "script markup per stage and script end tags" {
-    let m = script_markup([("before-hydration", "a()"), ("head-inline", "b()"), ("page", "c(\"</script>\")")])
+    let m = script_markup([("before-hydration", "a()"), ("head-inline", "b()"), ("page", "c(\"</script>\")"), ("src", "/_bs/a.js")], "/docs")
     assert m.0 == "<script>a()</script>"
-    assert m.1 == "<script type=\"module\">c(\"<\\/script>\")</script><script>b()</script>"
+    assert m.1 == "<script type=\"module\">c(\"<\\/script>\")</script><script type=\"module\" src=\"/docs/_bs/a.js\"></script><script>b()</script>"
 }
 
 test "runner main calls only the declared hooks" {

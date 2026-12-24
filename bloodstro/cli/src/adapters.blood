@@ -322,6 +322,15 @@ pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response {
 }
 """
 
+const RECIPE_ALPINE: str = """
+namespace site.integrations.alpine
+
+// Alpine.js (Astro @astrojs/alpinejs): `x-data`, `x-on:click`, `x-bind:class` work in templates.
+pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    bloodstro.islands.alpine_setup(mut api)?
+}
+"""
+
 const RECIPE_PARTYTOWN: str = """
 namespace site.integrations.partytown
 
@@ -355,6 +364,9 @@ fn recipe_files(name: str) -> Vec<(str, str)> {
     if name == "sitemap" {
         return [("integrations/sitemap.blood", RECIPE_SITEMAP), ("integrations/sitemap_index_route.blood", sitemap_route("sitemap_index_route", "sitemap-index.xml")),
                 ("integrations/sitemap_0_route.blood", sitemap_route("sitemap_0_route", "sitemap-0.xml"))]
+    }
+    if name == "alpine" || name == "alpinejs" {
+        return [("integrations/alpine.blood", RECIPE_ALPINE)]
     }
     if name == "partytown" {
         return [("integrations/partytown.blood", RECIPE_PARTYTOWN)]
@@ -456,7 +468,7 @@ pub fn cmd_add(root: str, name: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } f
         return 0
     }
     // an integration: a recipe, or a module the project already has in integrations/
-    let ns = "site.integrations.${name.replace("-", "_")}"
+    let ns = "site.integrations.${(if name == "alpinejs" { "alpine" } else { name.clone() }).replace("-", "_")}"
     let recipe = recipe_files(name.clone())
     if !recipe.is_empty() {
         for r in recipe { if !std.sys.Fs.exists(std.path.join(root.clone(), r.0.clone()))? { write_if_changed(std.path.join(root.clone(), r.0.clone()), r.1.clone())? } }

@@ -49,6 +49,8 @@ pub struct IntegrationApi {
     pub mode: str
     /// The framework directory (vendored files live in `<fw>/islands/vendor`).
     pub fw: str
+    /// `build.assets`: the directory name of fingerprinted files in the output (default `_bs`).
+    pub assets_name: str
     /// Directory whose files are served at the site root in dev and copied into the output by the build
     /// (`<cacheDir>/assets`). Integrations that ship static files (Partytown) write them here.
     pub assets_dir: str
@@ -59,7 +61,7 @@ pub struct IntegrationApi {
 }
 
 pub fn IntegrationApi.new(hook: str) -> IntegrationApi {
-    IntegrationApi { hook: hook.clone(), root: "", fw: "", assets_dir: "", site: "", base: "", output: "static", out_dir: "", mode: "production", routes: [], lines: [] }
+    IntegrationApi { hook: hook.clone(), root: "", fw: "", assets_name: "_bs", assets_dir: "", site: "", base: "", output: "static", out_dir: "", mode: "production", routes: [], lines: [] }
 }
 
 /// Escapes a protocol field.
@@ -122,6 +124,12 @@ pub fn IntegrationApi.inject_script(mut api: IntegrationApi, stage: ScriptStage,
         .Page => "page",
     }
     integration_line(mut api, ["script", name, content.clone()])
+}
+
+/// Like `inject_script` for a script file: a `<script type="module" src="...">` in every page head. `url` is a path
+/// from the site root (the base path and `assets_prefix` are not added).
+pub fn IntegrationApi.inject_script_file(mut api: IntegrationApi, url: str) {
+    integration_line(mut api, ["script", "src", url.clone()])
 }
 
 /// Astro `addMiddleware({ entrypoint, order })`: `entrypoint` is a `.blood` file with `before` and/or `after`
@@ -194,6 +202,7 @@ pub fn IntegrationApi.with_args(mut api: IntegrationApi, args: Vec<str>) {
         else if a == "--mode" { api.mode = v }
         else if a == "--fw" { api.fw = v }
         else if a == "--assets" { api.assets_dir = v }
+        else if a == "--assets-name" { api.assets_name = v }
         else if a == "--route" { api.routes.push(v) }
         else { i += 1; continue }
         i += 2

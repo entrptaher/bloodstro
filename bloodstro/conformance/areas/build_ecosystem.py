@@ -2,8 +2,9 @@
 config: Partytown (`@astrojs/partytown` 2.1.9, `@qwik.dev/partytown` 1.0.6). The Astro twin gets its packages from a
 node_modules directory in ~/.cache/bs-platform/ptn-nm (astro-compare's modules plus the integration, fetched with `npm pack`
 once)."""
-import filecmp
+import filecmp, json
 from lib import *
+HERE_AREAS = os.path.dirname(os.path.abspath(__file__))
 import lib
 
 SUSPECT = "islands/src/partytown.blood, islands/src/integration.blood (copy_vendor, vendor_text), cli/src/integrations.blood"
@@ -157,6 +158,59 @@ class EcosystemSuite:
         t("partytown: `<script type=\"text/partytown\">` is left as written", "Partytown runs scripts of that type in the worker; Astro does not rewrite them",
           "the tag appears verbatim in both pages", userscript)
 
+        # ---- Alpine
+        A_CFG = BLOOD_CONFIG.replace("site.integrations.partytown", "site.integrations.alpine").replace("output: .Static", "output: .Static\n        view_transitions: true")
+        A_PAGE = ('<html><head><title>%s</title></head><body><nav><a href="%s">go</a></nav>\n'
+                  '<div id="%s" x-data="{ n: %s }" x-bind:class="n > 0 ? \'on\' : \'off\'"><button x-on:click="n++">+</button><span x-text="n"></span></div></body></html>\n')
+        ad2 = os.path.join(TMP, "be-blood-alpine")
+        write_files(ad2, {"bloodstro.config.blood": A_CFG, "integrations/alpine.blood": "namespace site.integrations.alpine\n\npub fn config_setup(mut api: bloodstro.islands.IntegrationApi) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {\n    bloodstro.islands.alpine_setup(mut api)?\n}\n",
+                          "src/pages/index.bstro": A_PAGE % ("one", "/two", "c1", "0"), "src/pages/two.bstro": A_PAGE % ("two", "/", "c2", "5")})
+        abr = None
+        for attempt in range(6):
+            if attempt:
+                time.sleep(4)
+            abr = subprocess.run([BIN, "build"], cwd=ad2, env=ENV, capture_output=True, text=True, timeout=900)
+            if abr.returncode == 0 or "superseded" not in (abr.stdout + abr.stderr):
+                break
+
+        def alpine_pages():
+            h = read(ad2, "dist/index.html") or ""
+            keep = 'x-data="{ n: 0 }"' in h and 'x-bind:class="n > 0 ? \'on\' : \'off\'"' in h.replace("&#39;", "\'") and 'x-on:click="n++"' in h
+            src = re.findall(r'<script type="module" src="(/_bs/alpine\.[0-9a-f]+\.js)"></script>', h)
+            vend = open("/home/ubuntu/dev/bloodstro/islands/vendor/alpine.min.js", "rb").read()
+            same = bool(src) and os.path.exists(os.path.join(ad2, "dist", src[0].lstrip("/"))) and open(os.path.join(ad2, "dist", src[0].lstrip("/")), "rb").read() == vend
+            return abr.returncode == 0 and keep and same, "rc=%d attrs verbatim=%s script=%s identical to alpinejs 3.17.6 cdn build=%s %s" % (abr.returncode, keep, src, same, tail(abr.stderr, 200))
+        t("alpine: x-data attributes reach the page unchanged and the Alpine build is loaded as one module script", "@astrojs/alpinejs: attributes untouched, Alpine bundled into a page script",
+          "the x-* attributes appear verbatim and /_bs/alpine.<hash>.js is the vendored alpinejs file", alpine_pages)
+
+        def alpine_browser():
+            if abr.returncode != 0:
+                return False, "build failed: " + tail(abr.stderr, 300)
+            port = next_port()
+            f = open(os.path.join(ad2, "preview.log"), "w")
+            p = subprocess.Popen([BIN, "preview", "--port", str(port)], cwd=ad2, env=ENV, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
+            try:
+                for _ in range(100):
+                    try:
+                        socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+                        break
+                    except OSError:
+                        time.sleep(0.1)
+                py = os.path.join(HERE_AREAS, "..", "..", "islands", ".venv", "bin", "python")
+                if not os.path.exists(py):
+                    py = "/home/ubuntu/dev/bloodstro/islands/.venv/bin/python"
+                r = subprocess.run([py, os.path.join(HERE_AREAS, "_alpine_browser.py"), "http://127.0.0.1:%d" % port], capture_output=True, text=True, timeout=120)
+                out = json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 else {"fail": (r.stderr or r.stdout)[-300:]}
+            finally:
+                try:
+                    os.killpg(p.pid, signal.SIGTERM)
+                    p.wait(8)
+                except Exception:  # noqa
+                    pass
+            ok = out.get("first") == "1" and out.get("second") == "6" and out.get("class") == "on" and out.get("back") == "1" and out.get("errors") == []
+            return ok, json.dumps(out)[:500]
+        t("alpine: x-data counters work on the first page, after a router navigation and after Back", "@astrojs/alpinejs: Alpine starts on every page of a view-transition site",
+          "+1 on /, `x-text` 5 -> 6 and x-bind:class `on` on /two, +1 again on / after Back, no console errors", alpine_browser)
         if all(r["ok"] for r in RESULTS if r["area"] == AREA and r["name"] in names):
             for dd in (ad, bd):
                 shutil.rmtree(dd, ignore_errors=True)

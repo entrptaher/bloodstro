@@ -1,0 +1,24 @@
+namespace bloodstro.islands
+
+// Alpine.js (Astro `@astrojs/alpinejs`): `x-data`, `x-on:click`, `x-bind:class` ... in templates work after a page script
+// starts Alpine. The vendored `alpinejs@3.17.6` build is copied to `<assets>/<build.assets>/alpine.<hash>.js` and loaded
+// as a module script on every page. Alpine watches the DOM, so elements that the client router swaps in are initialised.
+//
+//   pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+//       bloodstro.islands.alpine_setup(mut api)?
+//   }
+
+/// `config:setup` for the Alpine integration.
+pub fn alpine_setup(mut api: IntegrationApi) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let text = api.vendor_text("alpine.min.js")?
+    let h = std.bytes.Bytes.new()
+    h.push_hex(std.hash.xxh64(text, 0), 16, std.enc.Case.Lower)
+    let name = "alpine.${sub_str(h.to_str() ?? "x", 10)}.js"
+    let dest = std.path.join(std.path.join(api.assets_dir.clone(), api.assets_name.clone()), name.clone())
+    api.copy_vendor("alpine.min.js", dest)?
+    api.inject_script_file("/${api.assets_name}/$name")
+}
+
+fn sub_str(s: str, n: u64) -> str {
+    if s.len() <= n { s.clone() } else { s[0..n].clone() }
+}
