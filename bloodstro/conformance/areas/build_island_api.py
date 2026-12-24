@@ -1,0 +1,60 @@
+"""Build/islands: the island client API (focus, clipboard write, document key listener) in the real demo. The demo's
+CopyCode island copies a code block with `ctx.clipboard_node`, Search focuses its field on `/` with `ctx.on_key` and
+`ctx.focus`. The probe is Chromium (islands/.venv); the scroll listener and `clipboard_write` are covered by
+islands/test/browser/run.sh (`focus_clipboard_keys_and_scroll_ops`)."""
+import json, os, subprocess
+from lib import *
+import lib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PY = os.path.join(HERE, "..", "..", "islands", ".venv", "bin", "python")
+if not os.path.exists(PY):
+    PY = "/home/ubuntu/dev/bloodstro/islands/.venv/bin/python"
+DEMO = "/home/ubuntu/dev/bloodstro-demo"
+WS = os.path.expanduser("~/.cache/bs-platform/demo-ws")
+AREA = "build_island_api"
+SUSPECT = "islands/client/ctx.blood (focus, clipboard_node, on_key), islands/assets/bloodstro-islands.js, bloodstro-demo/src/islands/{CopyCode,Search}.island.blood"
+
+
+import glob, shutil
+_ESB = shutil.which("esbuild") or next(iter(glob.glob(os.path.expanduser("~/.npm/_npx/*/node_modules/esbuild/bin/esbuild"))), "")
+if _ESB:
+    lib.ENV["ESBUILD"] = _ESB  # the demo has a TypeScript script page
+
+
+class IslandApiSuite:
+    def __init__(self):
+        self.site = Site("build-island-api", {}, output="static")
+        self.mode = "preview"
+        self.site.dir = WS
+        self.site.port = next_port()
+
+    def run(self):
+        s = self.site
+        os.makedirs(WS, exist_ok=True)
+        subprocess.run(["rsync", "-a", "--delete", "--exclude", "dist", "--exclude", ".bloodstro", "--exclude", ".ssr", "--exclude", "ondemand",
+                        DEMO + "/", WS + "/"], check=True)
+        s.generate = lambda: None
+        ok_build = s.build()
+        started = ok_build and s.start()
+        try:
+            out = {}
+            if started:
+                r = subprocess.run([PY, os.path.join(HERE, "_island_api_browser.py"), s.url], capture_output=True, text=True, timeout=180)
+                out = json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 else {"fail": (r.stderr or r.stdout)[-300:]}
+        finally:
+            s.stop()
+
+        def rec(name, astro, expected, ok, actual):
+            record(AREA, name, astro, expected, ok, actual, "demo built in %s" % WS, SUSPECT)
+        rec("CopyCode copies the code block and flips its label", "a client island can write to the clipboard (navigator.clipboard.writeText)",
+            "the button reads Copy, then Copied, the clipboard holds `bloodstro new field-notes`, the label returns to Copy",
+            out.get("label0") == "Copy" and out.get("clipboard") == "bloodstro new field-notes" and out.get("label_after") == "Copy" and not out.get("errors"),
+            "built=%s started=%s %s %s" % (ok_build, started, json.dumps(out)[:400], tail(s.build_log, 400)))
+        rec("Search takes focus on `/` and does not type it", "a keydown listener on the document with preventDefault, then element.focus()",
+            "the search field is the active element and stays empty", out.get("focused") == "q" and out.get("typed") == "",
+            json.dumps({k: out.get(k) for k in ("focused", "typed")}))
+
+
+def suites():
+    return [IslandApiSuite()]
