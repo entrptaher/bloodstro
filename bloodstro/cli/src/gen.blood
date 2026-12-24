@@ -885,6 +885,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "        prerender_paths(cfg)?")
     out_line(mut r, "    } catch {")
     out_line(mut r, "        bloodstro.rt.PrerenderError { .. } => [],")
+    out_line(mut r, "        _ => ?,")
     out_line(mut r, "    }")
     out_line(mut r, "}")
     out_line(mut r, "")
