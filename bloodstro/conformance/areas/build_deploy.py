@@ -304,6 +304,69 @@ export default { devToolbar: { enabled: false }, site: 'https://fixture.test', a
         t("adapter vercel: .vercel/output/config.json equals @astrojs/vercel's and static/ holds the site", "@astrojs/vercel Build Output API v3: redirects as routes (`^/posts(?:/([^/]+?))$`, `Location: /blog/$1`), cache rule, filesystem handle",
           "the same routes in the same order (asset directory name aside), the build in .vercel/output/static", vercel)
 
+        def add_sitemap():
+            nd = os.path.join(TMP, "bd-new-sitemap")
+            shutil.rmtree(nd, ignore_errors=True)
+            r0 = subprocess.run([BIN, "new", nd], env=ENV, capture_output=True, text=True, timeout=120)
+            r1 = subprocess.run([BIN, "add", "sitemap"], cwd=nd, env=ENV, capture_output=True, text=True, timeout=120)
+            c1 = open(os.path.join(nd, "bloodstro.config.blood")).read()
+            snap1 = {f: open(os.path.join(nd, f)).read() for f in ("integrations/sitemap.blood", "integrations/sitemap_index_route.blood", "integrations/sitemap_0_route.blood")}
+            r2 = subprocess.run([BIN, "add", "sitemap"], cwd=nd, env=ENV, capture_output=True, text=True, timeout=120)
+            c2 = open(os.path.join(nd, "bloodstro.config.blood")).read()
+            snap2 = {f: open(os.path.join(nd, f)).read() for f in snap1}
+            b = None
+            for attempt in range(6):
+                if attempt:
+                    time.sleep(4)
+                b = subprocess.run([BIN, "build"], cwd=nd, env=ENV, capture_output=True, text=True, timeout=900)
+                if b.returncode == 0 or "superseded" not in (b.stdout + b.stderr):
+                    break
+            # the same site in Astro with @astrojs/sitemap
+            ad = os.path.join(TMP, "bd-astro-sitemap")
+            shutil.rmtree(ad, ignore_errors=True)
+            os.makedirs(os.path.join(ad, "src/pages"))
+            open(os.path.join(ad, "package.json"), "w").write('{"name":"twin","type":"module"}')
+            open(os.path.join(ad, "astro.config.mjs"), "w").write("import sitemap from '@astrojs/sitemap';\nexport default { devToolbar: { enabled: false }, site: 'https://example.com', integrations: [sitemap()] };\n")
+            open(os.path.join(ad, "src/pages/index.astro"), "w").write("---\n---\n<html><body><p>x</p></body></html>\n")
+            os.symlink(ASTRO_DIR + "/node_modules", os.path.join(ad, "node_modules"))
+            ar = subprocess.run(["node_modules/.bin/astro", "build"], cwd=ad, env=ENV, capture_output=True, text=True, timeout=300)
+            def rf(p):
+                return open(p).read() if os.path.exists(p) else None
+            ai, a0 = rf(os.path.join(ad, "dist/sitemap-index.xml")), rf(os.path.join(ad, "dist/sitemap-0.xml"))
+            bi, b0 = rf(os.path.join(nd, "dist/sitemap-index.xml")), rf(os.path.join(nd, "dist/sitemap-0.xml"))
+            ok = (r0.returncode == 0 and r1.returncode == 0 and r2.returncode == 0 and c1.count("site.integrations.sitemap") == 1 and c1 == c2 and snap1 == snap2
+                  and b.returncode == 0 and ai is not None and ai == bi and a0 == b0 and a0 is not None)
+            if ok:
+                shutil.rmtree(nd, ignore_errors=True); shutil.rmtree(ad, ignore_errors=True)
+            return ok, "rc new/add/add/build/astro = %d/%d/%d/%d/%d twice-same=%s\nindex ours=%r astro=%r\nbuild: %s" % (
+                r0.returncode, r1.returncode, r2.returncode, b.returncode, ar.returncode, c1 == c2 and snap1 == snap2, (bi or "")[:200], (ai or "")[:200], tail(b.stdout + b.stderr, 300))
+        t("add sitemap in a new project: build emits the sitemap files @astrojs/sitemap writes; a second add changes nothing", "`astro add sitemap`: sitemap-index.xml and sitemap-0.xml for the built pages",
+          "files equal to the Astro build of the same site, config and integrations/ unchanged by the second add", add_sitemap)
+
+        def new_docker():
+            nd = os.path.join(TMP, "bd-new-docker")
+            shutil.rmtree(nd, ignore_errors=True)
+            r0 = subprocess.run([BIN, "new", nd, "--docker"], env=ENV, capture_output=True, text=True, timeout=120)
+            b = None
+            for attempt in range(6):
+                if attempt:
+                    time.sleep(4)
+                b = subprocess.run([BIN, "build"], cwd=nd, env=ENV, capture_output=True, text=True, timeout=900)
+                if b.returncode == 0 or "superseded" not in (b.stdout + b.stderr):
+                    break
+            df = open(os.path.join(nd, "Dockerfile")).read() if os.path.exists(os.path.join(nd, "Dockerfile")) else ""
+            unit = os.path.join(nd, "bd-new-docker.service")
+            v = subprocess.run(["systemd-analyze", "verify", unit], capture_output=True, text=True, timeout=60) if os.path.exists(unit) else None
+            cfg_ok = "output: .Server" in open(os.path.join(nd, "bloodstro.config.blood")).read()
+            bad = [l for l in ((v.stderr + v.stdout).splitlines() if v else ["no unit"]) if "bd-new-docker.service" in l or l == "no unit"]
+            ok = (r0.returncode == 0 and b.returncode == 0 and df.count("\nFROM ") + df.startswith("FROM ") == 2 and " AS base" in df and " AS runtime" in df
+                  and os.path.exists(os.path.join(nd, ".dockerignore")) and cfg_ok and not bad and os.path.exists(os.path.join(nd, "dist/server")))
+            if ok:
+                shutil.rmtree(nd, ignore_errors=True)
+            return ok, "new rc=%d build rc=%d stages=%d unit problems=%s server config=%s %s" % (r0.returncode, b.returncode, df.count("FROM "), bad, cfg_ok, tail(b.stderr, 200))
+        t("new --docker writes a multi-stage Dockerfile and a systemd unit for a standalone server", "deploy recipe for @astrojs/node standalone: Dockerfile + service",
+          "two FROM stages, .dockerignore, a unit that systemd-analyze accepts, output .Server, and the project builds", new_docker)
+
         lib._cleanup(s, AREA, names)
 
 

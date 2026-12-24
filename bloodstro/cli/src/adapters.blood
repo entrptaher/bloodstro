@@ -261,12 +261,13 @@ pub fn write_deploy_files(root: str, out_dir: str) needs { std.sys.Fs } fails { 
     }
 }
 
-/// Dockerfile for the build output: the standalone server on a Debian slim image, or nginx for static output.
+/// Dockerfile for the build output: the standalone server on a Debian slim image (two stages: a base with the CA
+/// certificates, then the runtime image with only the build output and an unprivileged user), or nginx for static output.
 pub fn dockerfile(server: bool, out_dir: str, entry: str) -> str {
     if !server {
         return "# Static output: any web server works. nginx serves the files; `_headers` and `_redirects` are for hosts that read them.\nFROM nginx:alpine\nCOPY $out_dir/ /usr/share/nginx/html/\nEXPOSE 80\n"
     }
-    "# Standalone server: `bloodstro build` writes $out_dir/$entry (a native binary) and $out_dir/client (the static files).\nFROM debian:bookworm-slim\nWORKDIR /app\nCOPY $out_dir/ ./\nENV HOST=0.0.0.0 PORT=4321\nEXPOSE 4321\nUSER 65534:65534\nCMD [\"./$entry\", \"--client\", \"client\"]\n"
+    "# Standalone server: `bloodstro build` writes $out_dir/$entry (a native binary) and $out_dir/client (the static files).\n# Build first (`bloodstro build`), then `docker build -t site .`; the image holds only the output.\nFROM debian:bookworm-slim AS base\nRUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*\n\nFROM base AS runtime\nWORKDIR /app\nCOPY $out_dir/ ./\nENV HOST=0.0.0.0 PORT=4321\nEXPOSE 4321\nUSER 65534:65534\nCMD [\"./$entry\", \"--client\", \"client\"]\n"
 }
 
 pub fn dockerignore(out_dir: str, cache_dir: str) -> str {
@@ -331,10 +332,29 @@ pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) needs { std.sys.F
 }
 """
 
+const RECIPE_SITEMAP: str = """
+namespace site.integrations.sitemap
+
+// Sitemap (Astro @astrojs/sitemap): /sitemap-index.xml and /sitemap-0.xml list every prerendered page. Needs `site` in the config.
+pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {
+    if api.site.is_empty() { api.fail("the sitemap needs `site` in the config (Astro: `site` is required by @astrojs/sitemap)") }
+    api.inject_route_with("/sitemap-index.xml", "integrations/sitemap_index_route.blood", true)
+    api.inject_route_with("/sitemap-0.xml", "integrations/sitemap_0_route.blood", true)
+}
+"""
+
+fn sitemap_route(ns: str, which: str) -> str {
+    "\nnamespace site.integrations.$ns\n\n// ${which}, the file @astrojs/sitemap writes: every prerendered page except the 404 page and endpoints\npub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random } {\n    let paths = try { site.routes.prerender_paths(site.config.config())? } catch { _ => return http.Response.text(500, \"sitemap error\") }\n    let base = if ctx.site.ends_with(\"/\") { ctx.site[0..ctx.site.len() - 1].clone() } else { ctx.site.clone() }\n    let pages: Vec<str> = []\n    for p in paths {\n        let last = p.split(\"/\")\n        if p != \"/404\" && !last[last.len() - 1].contains(\".\") { pages.push(if p == \"/\" { \"$$base/\" } else { \"$$base$$p\" }) }\n    }\n    let parts = try { bloodstro.content.sitemap_files(base, pages, bloodstro.content.SitemapOptions {})? } catch { _ => return http.Response.text(500, \"sitemap error\") }\n    let want = \"${which}\"\n    for x in parts { if x.0 == want { return http.Response.text(200, x.1.clone()).with_content_type(\"application/xml\") } }\n    http.Response.text(404, \"not found\")\n}\n"
+}
+
 /// Integration recipes shipped with the CLI: (name, [(file, text)]).
 fn recipe_files(name: str) -> Vec<(str, str)> {
     if name == "robots" {
         return [("integrations/robots.blood", RECIPE_ROBOTS), ("integrations/robots_route.blood", RECIPE_ROBOTS_ROUTE)]
+    }
+    if name == "sitemap" {
+        return [("integrations/sitemap.blood", RECIPE_SITEMAP), ("integrations/sitemap_index_route.blood", sitemap_route("sitemap_index_route", "sitemap-index.xml")),
+                ("integrations/sitemap_0_route.blood", sitemap_route("sitemap_0_route", "sitemap-0.xml"))]
     }
     if name == "partytown" {
         return [("integrations/partytown.blood", RECIPE_PARTYTOWN)]
@@ -395,6 +415,23 @@ pub fn cmd_add(root: str, name: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } f
         write_if_changed(cfg_path, t)?
         std.sys.Stdio.eprintln("output set to $want (${if name == "static" { "a directory of files for any static host" } else { "dist/server is a standalone server" }})")
         return 0
+    }
+    if name == "prefetch" {
+        let .Some(t) = cfg_set_field(cfg_text.clone(), "prefetch", "\"hover\"") else {
+            std.sys.Stdio.eprintln("error: no `Config { .. }` literal found in ${cfg_path}")
+            return 1
+        }
+        write_if_changed(cfg_path, t)?
+        std.sys.Stdio.eprintln("prefetch set to \"hover\" (tap, hover, viewport or load; a link overrides it with data-bs-prefetch)")
+        return 0
+    }
+    if name == "mdx" || name == "rss" {
+        std.sys.Stdio.eprintln("$name is built in: nothing to install (${if name == "mdx" { "write src/pages/*.mdx" } else { "call bloodstro.content.rss from an endpoint" }})")
+        return 0
+    }
+    if name == "tailwind" || name == "markdoc" {
+        std.sys.Stdio.eprintln("error: $name is not supported by Bloodstro (${if name == "tailwind" { "no Tailwind CSS compiler without Node; write plain CSS or run tailwindcss yourself into src/styles" } else { "no Markdoc renderer; use .md or .mdx" }})")
+        return 1
     }
     if name == "netlify" || name == "vercel" || name == "cloudflare" {
         let .Some(t) = cfg_set_field(cfg_text.clone(), "adapter", "\"$name\"") else {

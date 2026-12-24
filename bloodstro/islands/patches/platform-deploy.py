@@ -9,6 +9,7 @@ EDITS = [
     ('                "info" => cmd_info(root)?,\n', '                "info" => cmd_info(root)?,\n                "add" => cmd_add(root, add_name_arg(args))?,\n'),
     ('  info [dir]      print the toolchain, system and project setup\n',
      '  info [dir]      print the toolchain, system and project setup\n  add <name> [dir]  static, standalone, docker, systemd (deploy files and output mode) or an integration (robots, or a module in integrations/)\n'),
+    ('  new <dir>       create a starter project\n', '  new <dir>       create a starter project (--docker: standalone server, Dockerfile, systemd unit)\n'),
     ('    run_cmd("chmod", ["-R", "u+rwX,go+rX", dist.clone()], "", false)?\n',
      '    write_deploy_files(root, if res.cfg.server { std.path.join(dist.clone(), "client") } else { dist.clone() })?\n    run_cmd("chmod", ["-R", "u+rwX,go+rX", dist.clone()], "", false)?\n'),
 ]

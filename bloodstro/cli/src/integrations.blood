@@ -399,8 +399,9 @@ fn with_prerender(text: str, entry: str, on: bool) -> str {
         out.push_str(l.clone())
     }
     let body = out.to_str() ?? ""
-    // after the namespace line
-    let nl = index_from(body, "\n", 0)
+    // after the namespace line (blank lines and comments may come first)
+    let at = if body.starts_with("namespace ") { 0 } else { index_from(body, "\nnamespace ", 0) + 1 }
+    let nl = index_from(body, "\n", at)
     "${sub(body, 0, nl)}\npub const prerender: bool = ${if on { "true" } else { "false" }}${sub(body, nl, body.len())}"
 }
 
@@ -485,6 +486,7 @@ test "with_prerender replaces the constant in an endpoint" {
     let t = with_prerender("namespace site.x\npub const prerender: bool = true\npub fn get() {}\n", "x.blood", false)
     assert t == "namespace site.x\npub const prerender: bool = false\npub fn get() {}\n"
     assert with_prerender("<p>x</p>", "x.bstro", false) == "<p>x</p>"
+    assert with_prerender("\n// c\nnamespace site.y\npub fn get() {}", "y.blood", true) == "\n// c\nnamespace site.y\npub const prerender: bool = true\npub fn get() {}"
 }
 
 /// Route patterns of the pages (for the `routes` of `routes:resolved` and `build:done`).

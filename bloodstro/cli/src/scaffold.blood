@@ -13,6 +13,15 @@ pub fn cmd_new(dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Proces
     // the Bloodstro look: design tokens, components and fonts, served from /design/
     copy_tree(std.path.join(framework_home(), "cli/assets/design"), std.path.join(dir, "public/design"))?
     write_if_changed(std.path.join(dir, "public/robots.txt"), "User-agent: *\nAllow: /\n")?
+    // `bloodstro new <dir> --docker`: a standalone server project with a multi-stage Dockerfile and a systemd unit
+    if has_arg("--docker") {
+        let abs = std.path.resolve(dir.clone())?
+        let name = std.path.file_name(abs.clone()) ?? "site"
+        write_if_changed(std.path.join(dir.clone(), "bloodstro.config.blood"), SCAFFOLD_CONFIG.replace("output: .Static", "output: .Server"))?
+        write_if_changed(std.path.join(dir.clone(), "Dockerfile"), dockerfile(true, "dist", "server"))?
+        write_if_changed(std.path.join(dir.clone(), ".dockerignore"), dockerignore("dist", ".bloodstro"))?
+        write_if_changed(std.path.join(dir.clone(), "$name.service"), systemd_unit(name.clone(), std.path.join(abs, "dist"), "server"))?
+    }
     run_cmd("chmod", ["-R", "u+rwX,go+rX", dir.clone()], "", false)?
     std.sys.Stdio.eprintln("created $dir. Next: cd $dir && bloodstro dev")
     0
@@ -60,3 +69,8 @@ let items = ["one", "two", "three"]
   <div class="bs-panel">$ bloodstro build</div>
 </Layout>
 "#
+
+fn has_arg(flag: str) -> bool needs { std.sys.Env } {
+    for a in std.os.args() { if a == flag { return true } }
+    false
+}
