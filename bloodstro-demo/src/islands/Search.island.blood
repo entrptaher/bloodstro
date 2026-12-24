@@ -4,6 +4,7 @@ const INPUT: u32 = 1
 const LOADED: u32 = 2
 const FAILED: u32 = 3
 const TYPED_BEFORE: u32 = 4
+const SLASH: u32 = 5
 
 /// Server markup this island adopts (see Search.bstro). Fetches `/api/posts.json` (array of
 /// `{slug, title, description, tags[]}`), filters on each keystroke and lists hits as links. It keeps
@@ -85,11 +86,16 @@ impl bsclient.Island for Search {
         isl.results = ctx.el(form, "ul", "results")
         isl.base = ctx.mark()
         ctx.on(isl.q, "input", INPUT)
+        ctx.on_key("/", SLASH)
         ctx.read_value(isl.q, TYPED_BEFORE)
         ctx.fetch("/api/posts.json", LOADED, FAILED)
     }
 
     fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: [u8]) {
+        if token == SLASH {
+            ctx.focus(isl.q)
+            return
+        }
         if token == INPUT || token == TYPED_BEFORE {
             if token == TYPED_BEFORE && isl.query.len() > 0 { return }
             isl.query = payload.to_vec()

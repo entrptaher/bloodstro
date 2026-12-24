@@ -1,6 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import BenchCard from '../components/BenchCard.astro';
+import CopyCode from '../components/CopyCode.astro';
 import PostCard from '../components/PostCard.astro';
 import { allPosts, tagCounts } from '../lib/posts';
 const posts = await allPosts();
@@ -12,6 +13,8 @@ const tags = tagCounts(posts);
     <h1>Field Notes</h1>
     <p>Short essays on building <mark>fast websites</mark> that ship <mark>almost no JavaScript</mark>.</p>
     <p><a href="/blog">Read the blog</a> · <a href="/about">About</a></p>
+    <p>Start a site of your own:</p>
+    <CopyCode><pre><code>bloodstro new field-notes</code></pre></CopyCode>
   </section>
   <h2>Latest posts</h2>
   {latest.map((post) => <PostCard post={post} />)}

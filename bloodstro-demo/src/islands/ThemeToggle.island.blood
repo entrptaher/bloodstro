@@ -12,7 +12,8 @@ pub struct ThemeToggle {
 
 impl bsclient.Island for ThemeToggle {
     fn init(props: [u8]) -> Self {
-        ThemeToggle { dark: false }
+        // no data-theme means the default Blood theme, which is dark
+        ThemeToggle { dark: true }
     }
 
     fn view(mut isl: Self, mut ctx: bsclient.Ctx) {
@@ -26,7 +27,7 @@ impl bsclient.Island for ThemeToggle {
 
     fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: [u8]) {
         if token == SAVED {
-            isl.dark = payload.len() == 4 && payload[0] == 'd'
+            isl.dark = !(payload.len() == 5 && payload[0] == 'l')
         } else if token == TOGGLE {
             isl.dark = !isl.dark
             let t: [u8] = if isl.dark { "dark" } else { "light" }
