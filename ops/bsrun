@@ -4,6 +4,8 @@
 # Env: BLOOD_JOBS (default 2), BS_TIMEOUT seconds (default 1200; a hung command cannot hold a slot forever).
 slots=(/tmp/bloodstro-build.lock /tmp/bloodstro-build.1.lock /tmp/bloodstro-build.2.lock /tmp/bloodstro-build.3.lock)
 export BLOOD_JOBS=2
+# blood prunes the shared ~/.cache/blood by itself past BLOOD_CACHE_MAX_GB (default 10) and removed package trees; keep it high (disk has 90 GB)
+export BLOOD_CACHE_MAX_GB="${BLOOD_CACHE_MAX_GB:-40}"
 # re-entrant: a command already running under bsrun just runs (nested bsrun used to deadlock)
 if [ -n "$BSRUN_HELD" ]; then exec "$@"; fi
 while :; do
