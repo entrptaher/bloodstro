@@ -35,7 +35,7 @@ First re-verify each row: some were fixed in round 1 (spread, dynamic tags, rewr
 - [x] images in Markdown `![](./x.png)` optimized through extras img (width/height, srcset, lazy) (d4de82d; proof: ONLY=content_images 4/4; needs one-line gen.blood patch, see REQUESTS)
 - [~] markdown plugin hooks (remark/rehype equivalent: Blood functions over the md AST/HTML, configured in config), heading ids customizable (81e5772; hooks + heading ids done for pages-in-code and collections, ONLY=content_hooks 1/1; config-driven hooks for page .md files cannot run user code in the CLI, see GAPS.md)
 - [x] syntax highlighting: more languages (at least js, ts, jsx, tsx, json, bash, sh, rust, go, python, css, html, yaml, toml, md, diff, sql, blood) and Shiki-compatible theme names/css-variables output (bcfb4de; ONLY=content_highlight 36/36)
-- [ ] live collections (on-demand loaders at request time)
+- [x] live collections (on-demand loaders at request time) (7a9dac5; ONLY=content_live 4/4; loader runs in the page, results validated by get_live_collection)
 - [ ] image service: `/_bs/image` on-demand endpoint (server output), remote images with allowlist, lossy WebP if feasible, `layout` option + generated CSS, SVG components
 - [ ] fonts API (local + downloaded providers at build time, preload, fallback metrics)
 
