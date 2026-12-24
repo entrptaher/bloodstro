@@ -1,0 +1,1 @@
+Render at build time what never changes, on request what does, and in the browser only what must.

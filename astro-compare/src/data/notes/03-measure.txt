@@ -1,0 +1,1 @@
+Measure the transfer size, then measure again after compression. Guesses bleed.

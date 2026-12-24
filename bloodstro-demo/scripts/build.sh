@@ -5,6 +5,8 @@
 #           .bstro page (FRAMEWORK_BUGS.md #3, #4), then copies the result to dist/ (dist/server + dist/client).
 set -eu
 export PATH="$HOME/.blood/bin:$PATH"
+# <script lang="ts"> and .ts imports (src/pages/scripts.bstro) need esbuild; use the npx copy when none is on PATH
+command -v esbuild >/dev/null || export ESBUILD=${ESBUILD:-$(ls "$HOME"/.npm/_npx/*/node_modules/esbuild/bin/esbuild 2>/dev/null | head -1)}
 BS=${BLOODSTRO:-/home/ubuntu/dev/bloodstro/cli/out/bloodstro}
 cd "$(dirname "$0")/.."
 mode=${1:-static}

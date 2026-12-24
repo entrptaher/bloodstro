@@ -226,3 +226,14 @@ pre.bs-code .line{display:inline-block;min-width:100%}
 .lang{display:flex;gap:.25rem;margin:.5rem 0 0}
 .lang a{padding:.3rem .7rem;font:600 .75rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--ink2);text-decoration:none;border:1px solid var(--rule)}
 .lang a[aria-current=page]{color:var(--on-red);background:var(--red);border-color:var(--red)}
+.notes{list-style:none;margin:1.5rem 0;padding:0}
+.notes li{padding:.8rem 1.1rem;margin:0 0 .6rem;background:var(--panel);border-left:3px solid var(--red)}
+.notes q{display:block;margin-bottom:.3rem}
+.notes code{color:var(--ink2);font-size:.8rem}
+.splat-box{margin:2rem 0;background:var(--panel);border:1px solid var(--rule)}
+.splat{position:relative;height:16rem;overflow:hidden}
+.splat .drop{position:absolute;border-radius:50% 50% 50% 0;transform:translate(-50%,-50%) rotate(-45deg);background:var(--red);box-shadow:0 0 0 1px var(--red-hi) inset}
+.splat-bar{display:flex;gap:1rem;align-items:center;margin:0;padding:.8rem 1.1rem;border-top:1px solid var(--rule)}
+.splat-bar button{padding:.45rem .9rem;font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--on-red);background:var(--red);border:0;cursor:pointer}
+.splat-bar button#mop{color:var(--ink);background:transparent;border:1px solid var(--rule)}
+.splat-bar span{margin-left:auto;color:var(--ink2);font-size:.85rem}
