@@ -1,0 +1,340 @@
+namespace bloodstro.cli
+
+// Deploy targets (the counterpart of Astro adapters and `astro add`): `_headers` and `_redirects` for static hosts
+// (Cloudflare Pages / Netlify format, written into the build output), a Dockerfile, a systemd unit, and `bloodstro add`.
+//
+//   bloodstro add static       output: .Static (a directory of files for any static host; nginx recipe in the Dockerfile)
+//   bloodstro add standalone   output: .Server (dist/server is a self-contained server, like @astrojs/node standalone)
+//   bloodstro add docker       Dockerfile and .dockerignore for the current output mode
+//   bloodstro add systemd      <name>.service that runs the standalone server
+//   bloodstro add <name>       an integration recipe (robots), or a file `integrations/<name>.blood` of the project
+
+/// (from, to, status) of the `Redirect { .. }` literals in the config's `redirects` value.
+pub fn parse_redirects(val: str) -> Vec<(str, str, str)> {
+    let out: Vec<(str, str, str)> = []
+    let sc = scan_source(val)
+    let i: u64 = 0
+    while i < sc.mask.len() {
+        let at = index_from(sc.mask, "Redirect", i)
+        if at >= sc.mask.len() { break }
+        let open = index_from(sc.mask, "{", at)
+        if open >= sc.mask.len() { break }
+        let depth: u64 = 1
+        let j = open + 1
+        while j < sc.mask.len() && depth > 0 {
+            let c = sc.mask.byte(j)
+            if c == '{' { depth += 1 } else if c == '}' { depth -= 1 }
+            j += 1
+        }
+        let body_code = sub(sc.code, open, j)
+        let body_mask = sub(sc.mask, open, j)
+        let from = literal_after(body_code, body_mask, "from")
+        let to = literal_after(body_code, body_mask, "to")
+        let status = field_digits(body_mask, "status")
+        if !from.is_empty() && !to.is_empty() { out.push((from, to, if status.is_empty() { "301" } else { status })) }
+        i = j
+    }
+    out
+}
+
+/// The string literal that follows `key:` in a struct literal body.
+fn literal_after(code: str, mask: str, key: str) -> str {
+    let i: u64 = 0
+    while i < mask.len() {
+        let at = index_from(mask, key, i)
+        if at >= mask.len() { return "" }
+        let before_ok = at == 0 || !is_ident_char(mask.byte(at - 1))
+        let j = at + key.len()
+        while j < mask.len() && mask.byte(j) == ' ' { j += 1 }
+        if before_ok && j < mask.len() && mask.byte(j) == ':' {
+            j += 1
+            while j < mask.len() && mask.byte(j) == ' ' { j += 1 }
+            if j < mask.len() && mask.byte(j) == '"' {
+                let e = j + 1
+                while e < mask.len() && mask.byte(e) != '"' { e += 1 }
+                return cfg_string(sub(code, j, e + 1)) ?? ""
+            }
+        }
+        i = at + key.len()
+    }
+    ""
+}
+
+fn field_digits(mask: str, key: str) -> str {
+    let i: u64 = 0
+    while i < mask.len() {
+        let at = index_from(mask, key, i)
+        if at >= mask.len() { return "" }
+        let before_ok = at == 0 || !is_ident_char(mask.byte(at - 1))
+        let j = at + key.len()
+        while j < mask.len() && mask.byte(j) == ' ' { j += 1 }
+        if before_ok && j < mask.len() && mask.byte(j) == ':' {
+            j += 1
+            while j < mask.len() && mask.byte(j) == ' ' { j += 1 }
+            let e = j
+            while e < mask.len() && is_digit(mask.byte(e)) { e += 1 }
+            return sub(mask, j, e)
+        }
+        i = at + key.len()
+    }
+    ""
+}
+
+/// Astro route syntax to the `_redirects` syntax: `[slug]` is `:slug`, `[...rest]` is `*` (`:splat` in the target).
+pub fn redirect_pattern(p: str, target: bool) -> str {
+    let out = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < p.len() {
+        if p.byte(i) == '[' {
+            let e = index_from(p, "]", i)
+            let name = sub(p, i + 1, e)
+            if name.starts_with("...") { out.push_str(if target { ":splat" } else { "*" }) } else { out.push_str(":$name") }
+            i = e + 1
+        } else {
+            out.push_byte(p.byte(i))
+            i += 1
+        }
+    }
+    out.to_str() ?? ""
+}
+
+/// The `_redirects` file: `from to status` per line, `base` prefixed.
+pub fn redirects_file(rules: Vec<(str, str, str)>, base: str) -> str {
+    let b = std.bytes.Bytes.new()
+    for r in rules {
+        let to = redirect_pattern(r.1.clone(), true)
+        let to2 = if to.starts_with("/") { "$base$to" } else { to }
+        b.push_str("$base${redirect_pattern(r.0.clone(), false)} $to2 ${r.2}\n")
+    }
+    b.to_str() ?? ""
+}
+
+/// The `_headers` file: the security preset for every path (when enabled) and immutable caching for the fingerprinted
+/// assets (`assets_dir` is `_bs` by default).
+pub fn headers_file(base: str, security: bool, hsts_max_age: u64, assets_dir: str) -> str {
+    let b = std.bytes.Bytes.new()
+    if security {
+        b.push_str("$base/*\n")
+        for kv in bloodstro.extras.security.security_headers(bloodstro.extras.security.HeaderOptions { hsts_max_age }) {
+            b.push_str("  ${kv.0}: ${kv.1}\n")
+        }
+    }
+    b.push_str("$base/$assets_dir/*\n  Cache-Control: public, max-age=31536000, immutable\n")
+    b.to_str() ?? ""
+}
+
+/// Writes `_headers` and `_redirects` into `out_dir`. The server build keeps them in `<out_dir>` too (the client
+/// directory is what a CDN serves), so `out_dir` is the directory of the static files.
+pub fn write_deploy_files(root: str, out_dir: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let text = try { std.sys.Fs.read_text(config_file(root))? } catch { _ => "" }
+    let cfg = if text.is_empty() { Cfg {} } else { parse_cfg(text.clone()) }
+    let rules = parse_redirects(cfg_raw(cfg_fields(text), "redirects"))
+    if !rules.is_empty() { write_if_changed(std.path.join(out_dir.clone(), "_redirects"), redirects_file(rules, cfg.base.clone()))? }
+    write_if_changed(std.path.join(out_dir, "_headers"), headers_file(cfg.base.clone(), cfg.security_headers, cfg.hsts_max_age, cfg.build_assets.clone()))?
+}
+
+/// Dockerfile for the build output: the standalone server on a Debian slim image, or nginx for static output.
+pub fn dockerfile(server: bool, out_dir: str, entry: str) -> str {
+    if !server {
+        return "# Static output: any web server works. nginx serves the files; `_headers` and `_redirects` are for hosts that read them.\nFROM nginx:alpine\nCOPY $out_dir/ /usr/share/nginx/html/\nEXPOSE 80\n"
+    }
+    "# Standalone server: `bloodstro build` writes $out_dir/$entry (a native binary) and $out_dir/client (the static files).\nFROM debian:bookworm-slim\nWORKDIR /app\nCOPY $out_dir/ ./\nENV HOST=0.0.0.0 PORT=4321\nEXPOSE 4321\nUSER 65534:65534\nCMD [\"./$entry\", \"--client\", \"client\"]\n"
+}
+
+pub fn dockerignore(out_dir: str, cache_dir: str) -> str {
+    "*\n!$out_dir\n!$out_dir/**\n"
+}
+
+/// systemd service for the standalone server. `abs_out` is the absolute output directory.
+pub fn systemd_unit(name: str, abs_out: str, entry: str) -> str {
+    "[Unit]\nDescription=$name (Bloodstro)\nAfter=network.target\n\n[Service]\nType=simple\nWorkingDirectory=$abs_out\nExecStart=$abs_out/$entry --client $abs_out/client\nEnvironment=HOST=127.0.0.1\nEnvironment=PORT=4321\n# BLOODSTRO_KEY=... (see `bloodstro create-key`) goes here, so sessions and server islands survive restarts\nEnvironmentFile=-/etc/$name.env\nRestart=on-failure\nNoNewPrivileges=yes\nDynamicUser=yes\nStateDirectory=$name\n\n[Install]\nWantedBy=multi-user.target\n"
+}
+
+/// Sets the field `key` of the config literal to `value` (source text): replaces the existing value or adds a line.
+pub fn cfg_set_field(text: str, key: str, value: str) -> Option<str> {
+    let f = cfg_fields(text)
+    for x in f {
+        if x.key == key { return .Some("${sub(text, 0, x.at)}$value${sub(text, x.end, text.len())}") }
+    }
+    let .Some(end) = cfg_literal_end(text) else { return .None }
+    let head = sub(text, 0, end)
+    let hcut = head.len()
+    while hcut > 0 && is_space(head.byte(hcut - 1)) { hcut -= 1 }
+    if !head.contains("\n") {
+        let lead = sub(head, 0, hcut)
+        return .Some("$lead${if lead.ends_with("{") { " " } else { ", " }}$key: $value ${sub(text, end, text.len())}")
+    }
+    let indent = "        "
+    if f.len() > 0 {
+        let ls = f[f.len() - 1].at
+        let k = ls
+        while k > 0 && text.byte(k - 1) != '\n' { k -= 1 }
+        let w = k
+        while w < ls && (text.byte(w) == ' ' || text.byte(w) == '\t') { w += 1 }
+        if w > k { indent = sub(text, k, w) }
+    }
+    .Some("${sub(head, 0, hcut)}\n$indent$key: $value\n${sub(text, end - closing_indent(head), text.len())}")
+}
+
+const RECIPE_ROBOTS: str = """
+namespace site.integrations.robots
+
+// Adds /robots.txt (Astro: an integration that calls injectRoute). Edit integrations/robots_route.blood to change the rules.
+pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {
+    api.inject_route_with("/robots.txt", "integrations/robots_route.blood", true)
+}
+"""
+
+const RECIPE_ROBOTS_ROUTE: str = """
+namespace site.integrations.robots_route
+
+pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response {
+    http.Response.text(200, "User-agent: *\\nAllow: /\\n")
+}
+"""
+
+/// Integration recipes shipped with the CLI: (name, [(file, text)]).
+fn recipe_files(name: str) -> Vec<(str, str)> {
+    if name == "robots" {
+        return [("integrations/robots.blood", RECIPE_ROBOTS), ("integrations/robots_route.blood", RECIPE_ROBOTS_ROUTE)]
+    }
+    []
+}
+
+/// The integration name after `add` (first positional argument).
+pub fn add_name_arg(args: Vec<str>) -> str {
+    let i: u64 = 1
+    while i < args.len() {
+        let a = args[i].clone()
+        if a.starts_with("--") { i += 1; if i < args.len() && !args[i].starts_with("--") && !a.contains("=") && (a == "--root" || a == "--config" || a == "--mode") { i += 1 }; continue }
+        return a
+    }
+    ""
+}
+
+/// The project directory of `add`: `--root`, else the second positional argument, else `.`.
+pub fn add_dir_arg(args: Vec<str>) -> str {
+    let r = opt_value(args.clone(), "--root")
+    if !r.is_empty() { return r }
+    let seen: u64 = 0
+    let i: u64 = 1
+    while i < args.len() {
+        let a = args[i].clone()
+        if a.starts_with("--") {
+            if i + 1 < args.len() && !args[i + 1].starts_with("--") && !a.contains("=") && (a == "--config" || a == "--mode") { i += 1 }
+            i += 1
+            continue
+        }
+        seen += 1
+        if seen == 2 { return a }
+        i += 1
+    }
+    "."
+}
+
+fn base_name(root: str) -> str {
+    std.path.file_name(root) ?? "site"
+}
+
+/// `bloodstro add <name>`.
+pub fn cmd_add(root: str, name: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if name.is_empty() {
+        std.sys.Stdio.eprintln("usage: bloodstro add <static|standalone|docker|systemd|robots|name> [dir]")
+        return 2
+    }
+    let cfg_path = config_file(root)
+    let cfg_text = try { std.sys.Fs.read_text(cfg_path.clone())? } catch { _ => "" }
+    let cfg = load_cfg(root)
+    if name == "static" || name == "standalone" {
+        let want = if name == "static" { ".Static" } else { ".Server" }
+        let .Some(t) = cfg_set_field(cfg_text.clone(), "output", want) else {
+            std.sys.Stdio.eprintln("error: no `Config { .. }` literal found in ${cfg_path}")
+            return 1
+        }
+        write_if_changed(cfg_path, t)?
+        std.sys.Stdio.eprintln("output set to $want (${if name == "static" { "a directory of files for any static host" } else { "dist/server is a standalone server" }})")
+        return 0
+    }
+    if name == "docker" {
+        write_if_changed(std.path.join(root, "Dockerfile"), dockerfile(cfg.server, cfg.out_dir.clone(), cfg.server_entry.clone()))?
+        write_if_changed(std.path.join(root, ".dockerignore"), dockerignore(cfg.out_dir.clone(), cfg.cache_dir.clone()))?
+        std.sys.Stdio.eprintln("wrote Dockerfile and .dockerignore. Next: bloodstro build && docker build -t ${base_name(root.clone())} .")
+        return 0
+    }
+    if name == "systemd" {
+        let svc = "${base_name(root.clone())}.service"
+        write_if_changed(std.path.join(root, svc.clone()), systemd_unit(base_name(root.clone()), std.path.join(root.clone(), cfg.out_dir.clone()), cfg.server_entry.clone()))?
+        std.sys.Stdio.eprintln("wrote $svc. Next: sudo cp $svc /etc/systemd/system/ && sudo systemctl enable --now ${base_name(root.clone())}")
+        if !cfg.server { std.sys.Stdio.eprintln("note: output is static, so there is no server binary yet: run `bloodstro add standalone` and build") }
+        return 0
+    }
+    // an integration: a recipe, or a module the project already has in integrations/
+    let ns = "site.integrations.${name.replace("-", "_")}"
+    let recipe = recipe_files(name.clone())
+    if !recipe.is_empty() {
+        for r in recipe { if !std.sys.Fs.exists(std.path.join(root.clone(), r.0.clone()))? { write_if_changed(std.path.join(root.clone(), r.0.clone()), r.1.clone())? } }
+    } else {
+        let found = find_modules(root.clone(), [ns.clone()])
+        if !found.1.is_empty() {
+            std.sys.Stdio.eprintln("error: no recipe named `$name` and ${found.1[0]}")
+            return 1
+        }
+    }
+    let .Some(t) = cfg_add_to_list(cfg_text.clone(), "integrations", ns.clone()) else {
+        std.sys.Stdio.eprintln("error: no `Config { .. }` literal found in ${cfg_path}")
+        return 1
+    }
+    if t == cfg_text {
+        std.sys.Stdio.eprintln("$ns is already in the config")
+        return 0
+    }
+    write_if_changed(cfg_path, t)?
+    std.sys.Stdio.eprintln("added $ns to `integrations` in the config")
+    0
+}
+
+test "redirect rules and the _redirects syntax" {
+    let v = "[bloodstro.rt.Redirect { from: \"/posts/[slug]\", to: \"/blog/[slug]\" }, bloodstro.rt.Redirect { from: \"/old/[...rest]\", to: \"/new/[...rest]\", status: 308 }, bloodstro.rt.Redirect { from: \"/x\", to: \"https://a.test/{y}\", status: 302 }]"
+    let r = parse_redirects(v)
+    assert r.len() == 3
+    assert r[0].0 == "/posts/[slug]" && r[0].2 == "301"
+    assert r[1].2 == "308" && r[2].1 == "https://a.test/{y}"
+    assert redirects_file(r, "") == "/posts/:slug /blog/:slug 301\n/old/* /new/:splat 308\n/x https://a.test/{y} 302\n"
+    assert redirects_file([("/a", "/b", "301")], "/docs") == "/docs/a /docs/b 301\n"
+}
+
+test "headers file" {
+    let h = headers_file("", true, 3600, "_bs")
+    assert h.starts_with("/*\n  X-Content-Type-Options: nosniff\n")
+    assert h.contains("  Strict-Transport-Security: max-age=3600; includeSubDomains\n")
+    assert h.ends_with("/_bs/*\n  Cache-Control: public, max-age=31536000, immutable\n")
+    assert headers_file("", false, 0, "_assets") == "/_assets/*\n  Cache-Control: public, max-age=31536000, immutable\n"
+}
+
+test "dockerfile and unit" {
+    assert dockerfile(true, "dist", "server").contains("CMD [\"./server\", \"--client\", \"client\"]")
+    assert dockerfile(false, "dist", "server").starts_with("# Static output")
+    let u = systemd_unit("site", "/srv/site/dist", "server")
+    assert u.contains("ExecStart=/srv/site/dist/server --client /srv/site/dist/client\n")
+    assert u.contains("[Install]\nWantedBy=multi-user.target")
+}
+
+test "cfg_set_field replaces or adds" {
+    assert (cfg_set_field("Config {\n    output: .Static\n    site: \"s\"\n}", "output", ".Server") ?? "") == "Config {\n    output: .Server\n    site: \"s\"\n}"
+    assert (cfg_set_field("Config {\n    site: \"s\"\n}", "output", ".Server") ?? "") == "Config {\n    site: \"s\"\n    output: .Server\n}"
+}
+
+test "add arguments" {
+    assert add_name_arg(["add", "docker"]) == "docker"
+    assert add_name_arg(["add", "--root", "/p", "robots"]) == "robots"
+    assert add_dir_arg(["add", "docker", "/p"]) == "/p"
+    assert add_dir_arg(["add", "docker", "--root", "/q"]) == "/q"
+    assert add_dir_arg(["add", "docker"]) == "."
+}
+
+test "robots recipe keeps the escape in the generated source" {
+    let f = recipe_files("robots")
+    assert f.len() == 2
+    assert f[1].1.contains("Allow: /\\n\")")
+    assert recipe_files("nope").is_empty()
+}

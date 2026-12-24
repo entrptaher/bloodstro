@@ -272,6 +272,23 @@ class IntegrationSuite:
         t("a project without integrations builds no runner", "no integrations: no hooks run",
           "build succeeds, no .bloodstro/integ and no .bloodstro/injected", no_cost)
 
+        def add_recipe():
+            d = os.path.join(TMP, "bi-add")
+            write_files(d, {"bloodstro.config.blood": BLOOD_CONFIG.replace('        integrations: ["site.integrations.demo"]\n', ""),
+                            "src/pages/index.bstro": INDEX_BSTRO})
+            r = subprocess.run([BIN, "add", "robots"], cwd=d, env=ENV, capture_output=True, text=True, timeout=120)
+            r2 = subprocess.run([BIN, "add", "robots"], cwd=d, env=ENV, capture_output=True, text=True, timeout=120)
+            cfgt = read(d, "bloodstro.config.blood") or ""
+            b = subprocess.run([BIN, "build"], cwd=d, env=ENV, capture_output=True, text=True, timeout=900)
+            body = read(d, "dist/robots.txt")
+            ok = (r.returncode == 0 and r2.returncode == 0 and cfgt.count("site.integrations.robots") == 1 and b.returncode == 0
+                  and body == "User-agent: *\nAllow: /\n")
+            if ok:
+                shutil.rmtree(d, ignore_errors=True)
+            return ok, "add rc=%d/%d entries=%d build rc=%d robots=%r %s" % (r.returncode, r2.returncode, cfgt.count("site.integrations.robots"), b.returncode, body, tail(b.stderr, 200))
+        t("add <integration> installs a recipe and lists it once", "`astro add <integration>` installs it and adds it to `integrations` in the config",
+          "files in integrations/, one entry in the config (second run changes nothing), the next build serves /robots.txt", add_recipe)
+
         def dev_run(argv, cwd, port, ready_wait=240):
             """Starts a dev server, fetches `/`, stops it with SIGTERM; returns (log, headers of /)."""
             f = open(os.path.join(cwd, "dev-%d.log" % port), "w")
