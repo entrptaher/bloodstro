@@ -1,11 +1,11 @@
 #!/bin/bash
-# ceiling of the incremental-staging win: seeded cold site compile vs. same compile on a warm db with a body-only edit
+# BLOOD=<compiler binary> (default `blood`); ceiling of the incremental-staging win: seeded cold site compile vs. same compile on a warm db with a body-only edit
 set -u
 export PATH=$HOME/.blood/bin:$PATH
-P=~/.cache/bs-build/perf; C=~/.cache/bs-build/ceil; rm -rf $C; mkdir -p $C
+P=~/.cache/bs-build/perf; C=~/.cache/bs-build/ceil${BLOOD:+-patched}; rm -rf $C; mkdir -p $C
 cp -r $P/site/.bloodstro/gen $C/gen
 cd $C/gen
-prof() { /usr/bin/time -f "$1 wall %e cpu %U+%S rss %M KB" blood --db $C/db --self-profile-json build site.main -o $C/out-$1 > $C/$1.json 2> $C/$1.log; tail -1 $C/$1.log; python3 -c "
+prof() { /usr/bin/time -f "$1 wall %e cpu %U+%S rss %M KB" ${BLOOD:-blood} --db $C/db --self-profile-json build site.main -o $C/out-$1 > $C/$1.json 2> $C/$1.log; tail -1 $C/$1.log; python3 -c "
 import json,sys
 d=json.load(open('$C/$1.json'))
 def walk(o):

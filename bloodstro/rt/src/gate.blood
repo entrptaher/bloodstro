@@ -12,6 +12,7 @@ pub struct MemSession {
 }
 
 /// One cached response of the route cache.
+@derive(std.Json)
 pub struct CacheEntry {
     /// `host + path + normalized query` (Astro `getCacheKey`).
     pub key: str
@@ -124,10 +125,11 @@ pub fn Ctx.log_info(c: Ctx, msg: str) needs { std.sys.Stdio, std.sys.Clock } { c
 pub fn Ctx.log_warn(c: Ctx, msg: str) needs { std.sys.Stdio, std.sys.Clock } { c.log(.Warn, msg) }
 pub fn Ctx.log_error(c: Ctx, msg: str) needs { std.sys.Stdio, std.sys.Clock } { c.log(.Error, msg) }
 
-/// One process only: the memory session driver and the route cache live in the worker, so a second worker would not
-/// know a session, and a cache invalidation would reach one worker only (Astro's memory provider is one process too).
+/// One process only: the memory session driver lives in the worker, so a second worker would not know a session. The
+/// route cache is shared by the workers through one file (`State.cache_mutate`, `cache_refresh`), so it no longer
+/// needs one worker.
 pub fn needs_single_worker(cfg: Config) -> bool {
-    (cfg.session.enabled && cfg.session.driver != "file" && cfg.session.driver != "sql") || cfg.cache.enabled
+    cfg.session.enabled && cfg.session.driver != "file" && cfg.session.driver != "sql"
 }
 
 // ---------------------------------------------------------------- origin check (security.checkOrigin)
@@ -398,11 +400,12 @@ fn cache_hit_response(e: CacheEntry, state: str) -> http.Response {
 
 /// Fresh (`HIT`) cached response for this GET, or `None` (`memoryProvider.onRequest`). A stale entry is put in
 /// `ctx.cache_stale` and `None` returned, so the page renders and `seal` refreshes the entry.
-pub fn State.cache_lookup(st: State, mut c: Ctx) -> Option<http.Response> needs { std.sys.Clock } {
+pub fn State.cache_lookup(st: State, mut c: Ctx) -> Option<http.Response> needs { std.sys.Clock, std.sys.Fs } {
     if !st.cache_active() || c.method != "GET" { return .None }
+    st.cache_refresh()
     let key = full_key(c)
     let now_ms = std.sys.Clock.wall().ns.to_u64() / 1_000_000
-    let res = std.hot.with_box_mut<Vec<CacheEntry>, (Option<http.Response>, Option<http.Response>)>(st.cache, { mut all =>
+    let res = std.hot.with_box_mut<Vec<CacheEntry>, (Option<http.Response>, Option<http.Response>, bool)>(st.cache, { mut all =>
         let found: Option<http.Response> = .None
         let stale: Option<http.Response> = .None
         let drop_idx: Option<u64> = .None
@@ -419,13 +422,19 @@ pub fn State.cache_lookup(st: State, mut c: Ctx) -> Option<http.Response> needs 
                 drop_idx = .Some(i)
             }
         }
-        if drop_idx is .Some(d) {
-            let kept: Vec<CacheEntry> = []
-            for i in 0..all.len() { if i != d { kept.push(all[i].clone()) } }
-            all = kept
-        }
-        (found, stale)
+        (found, stale, drop_idx is .Some(_))
     })
+    // an expired entry leaves the shared cache
+    if res.2 {
+        st.cache_mutate({ mut all =>
+            let kept: Vec<CacheEntry> = []
+            for e in all {
+                let expired = e.key == key && vary_matches(e, c) && now_ms - e.stored > (e.max_age + e.swr) * 1000
+                if !expired { kept.push(e.clone()) }
+            }
+            all = kept
+        })
+    }
     if res.1 is .Some(r) { c.cache_stale = .Some(r.clone()) }
     res.0.clone()
 }
@@ -449,7 +458,7 @@ fn vary_of(r: http.Response) -> Option<Vec<str>> {
 }
 
 /// Stores the finished response when its cache options ask for it. True when stored (the response then says `MISS`).
-fn State.cache_store(st: State, c: Ctx, r: http.Response) -> bool needs { std.sys.Clock, std.sys.Stdio } {
+fn State.cache_store(st: State, c: Ctx, r: http.Response) -> bool needs { std.sys.Clock, std.sys.Stdio, std.sys.Fs } {
     if !st.cache_active() || c.cache_off || c.cache_hit || c.method != "GET" { return false }
     let max_age: u64 = c.cache_max_age ?? 0
     if max_age == 0 { return false }
@@ -474,7 +483,7 @@ fn State.cache_store(st: State, c: Ctx, r: http.Response) -> bool needs { std.sy
     let key = full_key(c)
     let cap: u64 = if st.cfg.cache.max_entries == 0 { 1000 } else { st.cfg.cache.max_entries }
     let entry = CacheEntry { key: key.clone(), path: cache_key(c.path.clone(), c.query.clone()), vary: vary.clone(), vary_values: vals.clone(), status: r.status, content_type: r.content_type.clone(), headers: without_header(r.headers, "X-Astro-Cache"), body, stored: now_ms, max_age, swr: c.cache_swr, tags: c.cache_tags.clone(), used: now_ms }
-    std.hot.with_box_mut<Vec<CacheEntry>, ()>(st.cache, { mut all =>
+    st.cache_mutate({ mut all =>
         let kept: Vec<CacheEntry> = []
         for e in all { if !(e.key == key && e.vary_values == vals) { kept.push(e.clone()) } }
         kept.push(entry.clone())
@@ -504,8 +513,13 @@ fn without_header(headers: str, name: str) -> str {
     out
 }
 
-fn State.cache_remove_key(st: State, key: str) {
-    std.hot.with_box_mut<Vec<CacheEntry>, ()>(st.cache, { mut all =>
+fn State.cache_remove_key(st: State, key: str) needs { std.sys.Fs } {
+    let has: bool = std.hot.with_box_mut<Vec<CacheEntry>, bool>(st.cache, { mut all =>
+        for e in all { if e.key == key { return true } }
+        false
+    })
+    if !has { return }
+    st.cache_mutate({ mut all =>
         let kept: Vec<CacheEntry> = []
         for e in all { if e.key != key { kept.push(e.clone()) } }
         all = kept
@@ -514,9 +528,9 @@ fn State.cache_remove_key(st: State, key: str) {
 
 /// Drops entries carrying one of `tags` or stored for one of `paths` (`Astro.cache.invalidate`; a path matches the
 /// path plus normalized query of an entry exactly).
-fn State.cache_drop(st: State, tags: Vec<str>, paths: Vec<str>) {
+fn State.cache_drop(st: State, tags: Vec<str>, paths: Vec<str>) needs { std.sys.Fs } {
     if tags.len() == 0 && paths.len() == 0 { return }
-    std.hot.with_box_mut<Vec<CacheEntry>, ()>(st.cache, { mut all =>
+    st.cache_mutate({ mut all =>
         let kept: Vec<CacheEntry> = []
         for e in all {
             let gone = tags_overlap(e.tags.clone(), tags.clone())
@@ -525,6 +539,68 @@ fn State.cache_drop(st: State, tags: Vec<str>, paths: Vec<str>) {
         }
         all = kept
     })
+}
+
+// The workers of one server share the cache through `<client dir>/../.bs-cache.json` (like Astro's one-process memory
+// provider, one cache for the whole server): each worker keeps a copy in memory, reloads it when the file changed
+// (one stat per lookup), and writes every change under a lock, so a response cached or invalidated by one worker is
+// what the next request sees on any worker.
+
+/// The shared cache file of a server (empty while prerendering or in dev, where the cache is off); `opts` has its
+/// client directory resolved (`RunOpts.with_default_client`).
+pub fn cache_file_path(opts: RunOpts) -> str {
+    if opts.prerender || opts.dev { return "" }
+    // the parent by name: `<client>/..` does not resolve while the client directory is missing
+    let c: str = if opts.client.len() > 1 && opts.client.ends_with("/") { opts.client[0..opts.client.len() - 1].clone() } else { opts.client.clone() }
+    let parent: str = match last_index_of(c, '/') {
+        .Some(0) => "/",
+        .Some(i) => c[0..i].clone(),
+        .None => ".",
+    }
+    path_join(parent, ".bs-cache.json")
+}
+
+/// What identifies one version of the cache file (0: no file). Writes replace it by rename, so the inode changes.
+pub fn cache_file_stamp(path: str) -> u64 needs { std.sys.Fs } {
+    if path.is_empty() { return 0 }
+    try {
+        let s = std.sys.Fs.stat(path)?
+        std.u64.wrapping_add(std.u64.wrapping_mul(s.inode, 1_000_003), s.len) | 1
+    } catch { _ => 0 }
+}
+
+/// Reloads the memory copy when another worker changed the cache file.
+fn State.cache_refresh(st: State) needs { std.sys.Fs } {
+    if st.cache_file.is_empty() { return }
+    let stamp = cache_file_stamp(st.cache_file)
+    let seen: u64 = std.hot.with_box_mut<u64, u64>(st.cache_stamp, { mut v => v })
+    if stamp == seen { return }
+    let loaded: Vec<CacheEntry> = if stamp == 0 { [] } else {
+        try { std.json.decode<Vec<CacheEntry>>(std.sys.Fs.read_text(st.cache_file)?)? } catch { _ => [] }
+    }
+    std.hot.with_box_mut<Vec<CacheEntry>, ()>(st.cache, { mut all => all = loaded.clone() })
+    std.hot.with_box_mut<u64, ()>(st.cache_stamp, { mut v => v = stamp })
+}
+
+/// Changes the cache with `f` on the newest copy and writes it for the other workers, under an exclusive lock.
+fn State.cache_mutate(st: State, f: (mut Vec<CacheEntry>) -> ()) needs { std.sys.Fs } {
+    if st.cache_file.is_empty() {
+        let mem: Vec<CacheEntry> = std.hot.with_box_mut<Vec<CacheEntry>, Vec<CacheEntry>>(st.cache, { mut all => all.clone() })
+        f(mut mem)
+        std.hot.with_box_mut<Vec<CacheEntry>, ()>(st.cache, { mut all => all = mem.clone() })
+        return
+    }
+    let lock: Option<std.os.Fd> = try { .Some(std.sys.Fs.open("${st.cache_file}.lock", .ReadWriteCreate)?) } catch { _ => .None }
+    if lock is .Some(fd) { let _ = try { std.sys.Fs.lock(fd, .Exclusive)? } catch { _ => () } }
+    st.cache_refresh()
+    let cur: Vec<CacheEntry> = std.hot.with_box_mut<Vec<CacheEntry>, Vec<CacheEntry>>(st.cache, { mut all => all.clone() })
+    f(mut cur)
+    let text: str = std.json.encode(cur)
+    std.hot.with_box_mut<Vec<CacheEntry>, ()>(st.cache, { mut all => all = cur.clone() })
+    let _ = try { std.sys.Fs.write_atomic(st.cache_file, text)? } catch { _ => () }
+    let stamp = cache_file_stamp(st.cache_file)
+    std.hot.with_box_mut<u64, ()>(st.cache_stamp, { mut v => v = stamp })
+    if move lock is .Some(fd) { std.sys.Fs.close_quiet(move fd) }
 }
 
 /// `Astro.cache.invalidate({ tags: ["products"] })`: drops cached responses tagged `products` (when this response is sent).
@@ -652,4 +728,45 @@ test "log levels" {
     assert log_enabled(.Info, .Info) && log_enabled(.Info, .Error) && !log_enabled(.Info, .Debug)
     assert !log_enabled(.Silent, .Error)
     assert log_enabled(.Debug, .Debug)
+}
+
+fn cache_count(st: State) -> u64 {
+    std.hot.with_box_mut<Vec<CacheEntry>, u64>(st.cache, { mut all => all.len() })
+}
+
+fn cache_put_test(st: State, path: str, tag: str) needs { std.sys.Fs } {
+    st.cache_mutate({ mut all =>
+        all.push(CacheEntry { key: "h$path", path: path.clone(), status: 200, content_type: "text/html", headers: "", body: "x", stored: 0, max_age: 60, swr: 0, tags: [tag.clone()], used: 0 })
+    })
+}
+
+test "the workers of a server share one route cache" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bscache")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let cfg = Config { cache: CacheConfig { enabled: true } }
+        let opts = RunOpts { client: path_join(t.path(), "client"), client_set: true }
+        // two workers of one server: same client directory, each with its memory copy
+        let a = State.init(cfg, opts, [], [])?
+        let b = State.init(cfg, opts, [], [])?
+        assert !needs_single_worker(cfg)
+        assert a.cache_file == path_join(t.path(), ".bs-cache.json")
+        cache_put_test(a, "/p", "products")
+        cache_put_test(a, "/q", "other")
+        cache_put_test(a, "/r", "other")
+        // what one worker stores the other sees at its next lookup
+        b.cache_refresh()
+        assert cache_count(b) == 3
+        // an invalidation in b reaches a
+        b.cache_drop(["products"], ["/r"])
+        a.cache_refresh()
+        assert cache_count(a) == 1
+        // unchanged file: the memory copy stays
+        a.cache_refresh()
+        assert cache_count(a) == 1
+        // a worker started later loads the shared cache
+        let c = State.init(cfg, opts, [], [])?
+        c.cache_refresh()
+        assert cache_count(c) == 1
+    }
 }

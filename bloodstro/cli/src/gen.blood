@@ -123,7 +123,7 @@ fn closure_css_modules(units: Vec<Unit>, idx: u64, mut seen: Set<u64>, mut out: 
         }
     }
     let t = "${u.compiled.global_css}${u.compiled.css}"
-    if !t.is_empty() { out.push((stem_of(u.file), t)) }
+    if !t.is_empty() { out.push((u.file.clone(), t)) }
 }
 
 /// Stylesheets the units import (`import "../styles/x.css"`), as `(project path, minified css)`, each once.
@@ -921,6 +921,66 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         write_if_changed(std.path.join(assets_dir, f.0), f.1)?
         if !asset_names.contains(f.0) { asset_names.push(f.0.clone()) }
     }
+    // CSS modules of every page: imported stylesheets (each once), transition keyframes, stylesheets imported from
+    // scripts, then one module per component (dependencies first); `(key, css)`
+    let pmods: Vec<Vec<(str, str)>> = []
+    for pi in 0..pages.len() {
+        let pg = pages[pi]
+        let mods: Vec<(str, str)> = []
+        if pg.kind != PK_ENDPOINT {
+            let idx = find_unit(units, pg.file).unwrap_or(0)
+            let seen: Set<u64> = Set.new()
+            let css0: Vec<str> = []
+            let js0: Vec<(str, str, bool)> = []
+            let isl0: Vec<str> = []
+            closure(units, idx, mut seen, mut css0, mut js0, mut isl0)
+            let kf = false
+            for sidx in seen.items_view() { if units[sidx].compiled.transitions { kf = true } }
+            for sidx in seen.items_view() { css_import_modules(root, units[sidx], mut mods, mut css_cache, mut errors) }
+            if kf { mods.push(("transitions", TRANSITION_KEYFRAMES.clone())) }
+            for c in emitted.css[page_slot[pi]] { mods.push(("scripts:${hash_hex(std.bytes.of_str(c).view_of())}", c.clone())) }
+            let cseen: Set<u64> = Set.new()
+            closure_css_modules(units, idx, mut cseen, mut mods)
+        }
+        pmods.push(mods)
+    }
+    // modules two or more pages use: one core file (in first-use order), linked by every page that uses one of them
+    let css_keys: Vec<str> = []
+    let css_count: Vec<u64> = []
+    for ms in pmods {
+        for m in ms {
+            if m.1.is_empty() { continue }
+            let k = loop (j: u64 = 0) {
+                if j >= css_keys.len() { break j }
+                if css_keys[j] == m.0 { break j }
+                continue(j + 1)
+            }
+            if k >= css_keys.len() { css_keys.push(m.0.clone()); css_count.push(1) } else { css_count[k] += 1 }
+        }
+    }
+    let css_core_keys: Vec<str> = []
+    let core_text = std.bytes.Bytes.new()
+    for ms in pmods {
+        for m in ms {
+            if m.1.is_empty() || css_core_keys.contains(m.0) { continue }
+            let k = loop (j: u64 = 0) {
+                if j >= css_keys.len() { break j }
+                if css_keys[j] == m.0 { break j }
+                continue(j + 1)
+            }
+            if k < css_keys.len() && css_count[k] >= 2 {
+                css_core_keys.push(m.0.clone())
+                core_text.push_str(m.1)
+            }
+        }
+    }
+    let css_core_name = ""
+    if core_text.len() > 0 {
+        let ct = core_text.to_str() ?? ""
+        css_core_name = "core.${hash_hex(std.bytes.of_str(ct).view_of())}.css"
+        write_if_changed(std.path.join(assets_dir, css_core_name), ct)?
+        if !asset_names.contains(css_core_name) { asset_names.push(css_core_name.clone()) }
+    }
     for pi in 0..pages.len() {
         let pg = pages[pi]
         if pg.kind == PK_ENDPOINT { heads.push(""); heads.push(""); continue }
@@ -930,35 +990,41 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         let js: Vec<(str, str, bool)> = []
         let isl: Vec<str> = []
         closure(units, idx, mut seen, mut css, mut js, mut isl)
-        // side-effect imports (global stylesheets) of every unit in the closure, before component CSS
-        let kf = false
-        for sidx in seen.items_view() { if units[sidx].compiled.transitions { kf = true } }
-        // CSS modules (Astro's output form, REQUESTS 4f36e14): each imported stylesheet once, transition keyframes,
-        // stylesheets imported from scripts, then one module per component (dependencies first). A module is one shared
-        // file, inlined as <style> under the inline limit (Astro `inlineStylesheets: 'auto'`); `bloodstro build` then
-        // prunes prerendered pages' modules against the pages that use them (cli/src/cssout.blood)
-        let mods: Vec<(str, str)> = []
-        for sidx in seen.items_view() { css_import_modules(root, units[sidx], mut mods, mut css_cache, mut errors) }
-        if kf { mods.push(("transitions", TRANSITION_KEYFRAMES.clone())) }
-        for c in emitted.css[page_slot[pi]] { mods.push(("scripts", c.clone())) }
-        let cseen: Set<u64> = Set.new()
-        closure_css_modules(units, idx, mut cseen, mut mods)
         let page_pre = units[idx].compiled.prerender ?? !cfg.server
         let head = std.bytes.Bytes.new()
-        for m in mods {
+        // CSS (REQUESTS 4f36e14 + lead's fix): modules used by two or more pages are in one shared core file; a page's own
+        // modules are inlined when small (Astro `inlineStylesheets: 'auto'`), the rest go to one page bundle
+        let own = std.bytes.Bytes.new()
+        let uses_core = false
+        for m in pmods[pi] {
             if m.1.is_empty() { continue }
+            if css_core_keys.contains(m.0) && cfg.inline_stylesheets != "always" { uses_core = true; continue }
             if css_inline(cfg, m.1.len()) {
                 head.push_str(if page_pre { "<style data-bs-css>" } else { "<style>" })
                 head.push_str(m.1)
                 head.push_str("</style>")
             } else {
-                let fname = "${stem_of(m.0)}.${hash_hex(std.bytes.of_str(m.1).view_of())}.css"
-                write_if_changed(std.path.join(assets_dir, fname), m.1)?
-                if !asset_names.contains(fname) { asset_names.push(fname.clone()) }
-                if !page_pre && !ondemand_css.contains(fname) { ondemand_css.push(fname.clone()) }
-                head.push_str("<link rel=\"stylesheet\" href=\"$abase/$aseg/$fname\">")
+                own.push_str(m.1)
             }
         }
+        let core_link = std.bytes.Bytes.new()
+        if uses_core && !css_core_name.is_empty() {
+            core_link.push_str("<link rel=\"stylesheet\" href=\"$abase/$aseg/$css_core_name\">")
+            if !page_pre && !ondemand_css.contains(css_core_name) { ondemand_css.push(css_core_name.clone()) }
+        }
+        if own.len() > 0 {
+            let otext = own.to_str() ?? ""
+            let fname = "${stem_of(pg.file)}.${hash_hex(std.bytes.of_str(otext).view_of())}.css"
+            write_if_changed(std.path.join(assets_dir, fname), otext)?
+            if !asset_names.contains(fname) { asset_names.push(fname.clone()) }
+            if !page_pre && !ondemand_css.contains(fname) { ondemand_css.push(fname.clone()) }
+            core_link.push_str("<link rel=\"stylesheet\" href=\"$abase/$aseg/$fname\">")
+        }
+        // the shared core first, then the page's own CSS (bundle, then inline blocks)
+        let hs = head.to_str() ?? ""
+        head = std.bytes.Bytes.new()
+        head.push_bytes(core_link.view_of())
+        head.push_str(hs)
         if bundle_reaches_env(bundle, page_entries[page_slot[pi]]) { head.push_str("<script src=\"$abase_dir/env-client.js\"></script>") }
         head.push_str(emitted.heads[page_slot[pi]])
         head.push_str(nav_text)

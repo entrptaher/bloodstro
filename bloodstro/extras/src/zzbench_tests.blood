@@ -1,0 +1,23 @@
+namespace bloodstro.extras.webp
+
+// SCRATCH (delete before commit): BS_WB_TK="0,8" BS_WB_Q="80" writes ~/.cache/bs-content/wb/<n>.t<tk>q<q>.webp
+test "zzbench" {
+    provide { std.sys.Host } {
+        let tks = std.sys.Env.var("BS_WB_TK") ?? ""
+        if tks.is_empty() { return }
+        let qs = std.sys.Env.var("BS_WB_Q") ?? "80"
+        let out = std.sys.Env.var("BS_WB_OUT") ?? ""
+        for n in ["arterial", "drip", "spatter"] {
+            let b = try { std.sys.Fs.read("/home/ubuntu/dev/bloodstro-demo/src/assets/gallery/${n}.png")? } catch { _ => continue }
+            let img = image.decode(b.view_of(), image.Caps.default()) catch { _ => continue }
+            for tk in tks.split(",") {
+                for q in qs.split(",") {
+                    let tv = tk.parse_i64() ?? 0
+                    let qv = q.parse_i64() ?? 80
+                    let w = encode_lossy_rd(img, qv.to_u32(), 999, -13, tv)
+                    std.sys.Fs.write("${out}/${n}.t${tk}q${q}.webp", w) catch { _ => assert false }
+                }
+            }
+        }
+    }
+}

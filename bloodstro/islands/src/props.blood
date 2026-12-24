@@ -1,0 +1,71 @@
+namespace bloodstro.islands
+
+// Props of framework islands in Astro's tagged encoding (@astrojs/runtime serialize.js `serializeProps`): every value is
+// `[type, value]` (0 value/object, 1 array, 2 RegExp, 3 Date, 4 Map, 5 Set, 6 BigInt, 7 URL, 8 Uint8Array, 11 ±Infinity).
+// The island loader revives them when the element has the `tagged` attribute (assets/bloodstro-islands.js), so a React
+// or Preact component gets a Date, a Map, a Set, a BigInt or a URL back. `tagged_props` gives the `props` attribute text.
+
+/// One encoded value, `[type, value]`.
+pub struct Tagged {
+    text: str
+}
+
+priv fn tagged(ty: u8, json: str) -> Tagged { Tagged { text: "[$ty,$json]" } }
+
+priv fn jstr(s: str) -> str {
+    let b = std.bytes.Bytes.new()
+    json_string(mut b, s)
+    b.to_str() ?? "\"\""
+}
+
+priv fn tuples(items: Vec<Tagged>) -> str {
+    let v: Vec<str> = []
+    for t in items { v.push(t.text.clone()) }
+    "[${std.text.join(v, ",")}]"
+}
+
+pub fn tag_str(s: str) -> Tagged { tagged(0, jstr(s)) }
+pub fn tag_int(n: i64) -> Tagged { tagged(0, "$n") }
+pub fn tag_bool(b: bool) -> Tagged { tagged(0, if b { "true" } else { "false" }) }
+pub fn tag_null() -> Tagged { tagged(0, "null") }
+/// A number already written as JSON (`1.5`, `-2e3`).
+pub fn tag_number(json: str) -> Tagged { tagged(0, json) }
+/// `new Date(iso)` on the client; `iso` as `Date.toISOString` writes it.
+pub fn tag_date(iso: str) -> Tagged { tagged(3, jstr(iso)) }
+pub fn tag_url(url: str) -> Tagged { tagged(7, jstr(url)) }
+pub fn tag_regexp(source: str) -> Tagged { tagged(2, jstr(source)) }
+/// `+1` or `-1`: Infinity or -Infinity.
+pub fn tag_infinity(negative: bool) -> Tagged { tagged(11, if negative { "-1" } else { "1" }) }
+/// `BigInt(digits)` on the client; `.None` unless `digits` is an optional `-` and decimal digits.
+pub fn tag_bigint(digits: str) -> Option<Tagged> {
+    let start: u64 = if digits.starts_with("-") { 1 } else { 0 }
+    if digits.len() <= start { return .None }
+    for i in start..digits.len() {
+        let c = digits.byte(i)
+        if c < '0' || c > '9' { return .None }
+    }
+    .Some(tagged(6, jstr(digits)))
+}
+pub fn tag_bytes(bytes: Vec<u8>) -> Tagged {
+    let v: Vec<str> = []
+    for x in bytes { v.push("$x") }
+    tagged(8, "[${std.text.join(v, ",")}]")
+}
+pub fn tag_array(items: Vec<Tagged>) -> Tagged { tagged(1, tuples(items)) }
+pub fn tag_set(items: Vec<Tagged>) -> Tagged { tagged(5, tuples(items)) }
+/// Entries in insertion order, each `[1, [key, value]]` like Astro writes `Array.from(map)`.
+pub fn tag_map(entries: Vec<(Tagged, Tagged)>) -> Tagged {
+    let v: Vec<Tagged> = []
+    for e in entries { v.push(tag_array([e.0.clone(), e.1.clone()])) }
+    tagged(4, tuples(v))
+}
+pub fn tag_object(fields: Vec<(str, Tagged)>) -> Tagged { tagged(0, object_text(fields)) }
+
+priv fn object_text(fields: Vec<(str, Tagged)>) -> str {
+    let v: Vec<str> = []
+    for f in fields { v.push("${jstr(f.0)}:${f.1.text}") }
+    "{${std.text.join(v, ",")}}"
+}
+
+/// The `props` attribute of a framework island with `tagged` (before HTML attribute escaping).
+pub fn tagged_props(fields: Vec<(str, Tagged)>) -> str { object_text(fields) }

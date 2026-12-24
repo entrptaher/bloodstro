@@ -1,0 +1,21 @@
+--- ../drive/session/edit.blood	2026-12-23 15:45:38.843055218 +0000
++++ /home/ubuntu/.cache/bs-build/bpatch/compiler/drive/session/edit.blood	2026-12-24 15:49:13.507888334 +0000
+@@ -296,7 +296,8 @@
+     let kept: Option<Vec<Option<u64>>> = .None
+     if state.observed.layout != now.layout || state.observed.files.len() != now.files.len() {
+         fallback = blood.drive_core.QueryFallback.LayoutChanged
+-        if rule != blood.ingest.CommitRule.WhenClean || demand is .Image || !qv2_mounted_layout_ok(lib) { return .None }
++        // EXPERIMENT (bloodstro): `blood build` (.Image) may admit added files too
++        if rule != blood.ingest.CommitRule.WhenClean || !qv2_mounted_layout_ok(lib) { return .None }
+         for unit in now.units { if !files.contains(unit.path) { return .None } }
+         kept = .Some(checkout_alignment(state.observed, now) ?? return .None)
+     }
+@@ -708,7 +709,7 @@
+     for op in cand.moves {
+         let .Set { binding: b } = op else { continue }
+         if !born_keys.contains(b.lineage) { continue }
+-        if !added.contains(b.path) { return .None }
++        // EXPERIMENT (bloodstro): born declarations may also live in an edited file
+         let blood.ingest.ItemProjection { ns, label, lexical, members, op_params } = projection.remove(b.name) ?? return .None
+         let pkg = qv2_born_pkg(decls, delta_files.pkgs, b.path) ?? return .None
+         let name = blood_core.DefName { pkg, ns, label }

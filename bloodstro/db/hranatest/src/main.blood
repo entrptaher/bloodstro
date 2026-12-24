@@ -41,7 +41,7 @@ pub fn main() -> u8 {
     provide { std.sys.Host, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }) } {
         let args = std.os.args()
         let r = try {
-            provide { bloodstro.db.hrana.Open(args[0].clone(), "tok") } {
+            provide { bloodstro.db.hrana.Open(args[0].clone(), std.sys.Env.var("BLOODSTRO_DB_APP_TOKEN") ?? "tok") } {
                 steps()?
             }
         }

@@ -1,0 +1,962 @@
+{
+ "machine": {
+  "date_utc": "2026-12-24T12:05:30Z",
+  "kernel": "Linux 7.0.0-28-generic #28-Ubuntu SMP PREEMPT_DYNAMIC Sun Jun 21 01:01:36 UTC 2026 x86_64",
+  "os": "Ubuntu 26.04 LTS",
+  "cpu_model": "Intel Core Processor (Haswell, no TSX)",
+  "cpus": 6,
+  "lscpu": "Architecture:                            x86_64\nCPU op-mode(s):                          32-bit, 64-bit\nAddress sizes:                           40 bits physical, 48 bits virtual\nByte Order:                              Little Endian\nCPU(s):                                  6\nOn-line CPU(s) list:                     0-5\nVendor ID:                               GenuineIntel\nModel name:                              Intel Core Processor (Haswell, no TSX)\nCPU family:                              6\nModel:                                   60\nThread(s) per core:                      1\nCore(s) per socket:                      1\nSocket(s):                               6\nStepping:                                1\nBogoMIPS:                                4190.15\nFlags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 syscall nx rdtscp lm rep_good nopl xtopology cpuid tsc_known_freq pni pclmulqdq vmx ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm cpuid_fault pti tpr_shadow flexpriority ept vpid ept_ad fsgsbase bmi1 avx2 smep bmi2 erms invpcid xsaveopt arat vnmi md_clear\nVirtualization:                          VT-x\nHypervisor vendor:                       KVM\nVirtualization type:                     full\nL1d cache:                               192 KiB (6 instances)\nL1i cache:                               192 KiB (6 instances)\nL2 cache:                                24 MiB (6 instances)\nL3 cache:                                96 MiB (6 instances)\nNUMA node(s):                            1\nNUMA node0 CPU(s):                       0-5\nVulnerability Gather data sampling:      Not affected\nVulnerability Ghostwrite:                Not affected\nVulnerability Indirect target selection: Mitigation; Aligned branch/return thunks\nVulnerability Itlb multihit:             KVM: Mitigation: Split huge pages\nVulnerability L1tf:                      Mitigation; PTE Inversion; VMX conditional cache flushes, SMT disabled\nVulnerability Mds:                       Mitigation; Clear CPU buffers; SMT Host state unknown\nVulnerability Meltdown:                  Mitigation; PTI\nVulnerability Mmio stale data:           Not affected\nVulnerability Old microcode:             Not affected\nVulnerability Reg file data sampling:    Not affected\nVulnerability Retbleed:                  Not affected\nVulnerability Spec rstack overflow:      Not affected\nVulnerability Spec store bypass:         Vulnerable\nVulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization\nVulnerability Spectre v2:                Mitigation; Retpolines; STIBP disabled; RSB filling; PBRSB-eIBRS Not affected; BHI Retpoline\nVulnerability Srbds:                     Unknown: Dependent on hypervisor status\nVulnerability Tsa:                       Not affected\nVulnerability Tsx async abort:           Not affected\nVulnerability Vmscape:                   Not affected",
+  "cpu_governor": "not exposed (no cpufreq sysfs; virtualized: kvm)",
+  "virt": "kvm",
+  "meminfo": "MemTotal:       11951452 kB\nSwapTotal:       8388604 kB",
+  "loadavg_at_start": "3.06 2.99 3.02 2/965 3625752",
+  "ulimit_n": "524288",
+  "node": "v26.13.1",
+  "npm": "11.20.0",
+  "astro": "7.5.3",
+  "astrojs_node": "11.2.2",
+  "astrojs_mdx": "8.2.1",
+  "blood": "blood 0.0.19 (#5e13f0cd, store vintage #c0ae8ad1)",
+  "bloodstro_cli": "bloodstro 0.1.0: an Astro-style framework in Blood",
+  "bloodstro_binary_sha256": "395d0a9bcc789def",
+  "bloodstro_git": "b6668dd (dirty)",
+  "nginx": "nginx version: nginx/1.28.3 (Ubuntu)",
+  "nginx_config_sha256_prefix": "5b82b5d02c1a2dd7",
+  "wrk": "wrk debian/4.1.0-4build3 [epoll] Copyright (C) 2012 Will Glozer",
+  "oha": "oha 1.17.0",
+  "oha_sha256": "85c6eb98066b8c8b",
+  "chromium": null,
+  "playwright": "1.66.1",
+  "lighthouse": "13.9.1",
+  "python": "3.14.4",
+  "taskset": "taskset from util-linux 2.41.3",
+  "pinning": "server cores 0-2, load generator cores 3-5",
+  "params": {
+   "serve_runs": 1,
+   "build_runs": 3,
+   "load_seconds": 2,
+   "warmup_seconds": 1,
+   "connections": 64,
+   "dev_runs": 2,
+   "quick": true
+  }
+ },
+ "sites": {
+  "astro": {
+   "label": "Astro",
+   "build": {
+    "static": {
+     "command": "./node_modules/.bin/astro build",
+     "cold": {
+      "runs": [
+       {
+        "s": 0.8848108160309494,
+        "cpu_s": 1.27,
+        "peak_rss_mb": 336.515625,
+        "rc": 0,
+        "foreign_cores": 1.22,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 0.9545736140571535,
+          "foreign_cores": 1.29
+         },
+         {
+          "s": 0.8878141040913761,
+          "foreign_cores": 1.2
+         }
+        ]
+       },
+       {
+        "s": 0.8918973952531815,
+        "cpu_s": 1.21,
+        "peak_rss_mb": 341.13671875,
+        "rc": 0,
+        "foreign_cores": 1.35,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 0.8641084101982415,
+          "foreign_cores": 1.47
+         },
+         {
+          "s": 0.8096322878263891,
+          "foreign_cores": 1.27
+         }
+        ]
+       },
+       {
+        "s": 0.8891823710873723,
+        "cpu_s": 1.31,
+        "peak_rss_mb": 337.9140625,
+        "rc": 0,
+        "foreign_cores": 1.15,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 0.8466137647628784,
+          "foreign_cores": 1.25
+         },
+         {
+          "s": 0.8625488462857902,
+          "foreign_cores": 1.33
+         }
+        ]
+       }
+      ],
+      "cleaned_paths_exist_before_build": {
+       "/home/ubuntu/dev/bench/work/astro-compare/dist-static": false,
+       "/home/ubuntu/dev/bench/work/astro-compare/dist-ssr": false,
+       "/home/ubuntu/dev/bench/work/astro-compare/.astro": false,
+       "/home/ubuntu/dev/bench/work/astro-compare/node_modules/.astro": false,
+       "/home/ubuntu/dev/bench/work/astro-compare/node_modules/.vite": false
+      },
+      "s": {
+       "n": 3,
+       "median": 0.8891823710873723,
+       "p50": 0.8891823710873723,
+       "p95": 0.8916258928366005,
+       "min": 0.8848108160309494,
+       "max": 0.8918973952531815,
+       "mean": 0.8886301941238344,
+       "stddev": 0.0035754126779351525,
+       "values": [
+        0.8848108160309494,
+        0.8918973952531815,
+        0.8891823710873723
+       ]
+      },
+      "peak_rss_mb": {
+       "n": 3,
+       "median": 337.9140625,
+       "p50": 337.9140625,
+       "p95": 340.814453125,
+       "min": 336.515625,
+       "max": 341.13671875,
+       "mean": 338.5221354166667,
+       "stddev": 2.369797747817289,
+       "values": [
+        336.515625,
+        341.13671875,
+        337.9140625
+       ]
+      },
+      "cpu_s": {
+       "n": 3,
+       "median": 1.27,
+       "p50": 1.27,
+       "p95": 1.306,
+       "min": 1.21,
+       "max": 1.31,
+       "mean": 1.2633333333333334,
+       "stddev": 0.050332229568471706,
+       "values": [
+        1.27,
+        1.21,
+        1.31
+       ]
+      }
+     },
+     "warm": {
+      "runs": [
+       {
+        "s": 0.8215692387893796,
+        "cpu_s": 1.14,
+        "peak_rss_mb": 304.3671875,
+        "rc": 0,
+        "foreign_cores": 1.2,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 0.7854394810274243,
+          "foreign_cores": 1.27
+         },
+         {
+          "s": 0.919378028716892,
+          "foreign_cores": 1.75
+         }
+        ]
+       },
+       {
+        "s": 0.8524196883663535,
+        "cpu_s": 1.15,
+        "peak_rss_mb": 298.25,
+        "rc": 0,
+        "foreign_cores": 1.27,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 0.8248091679997742,
+          "foreign_cores": 1.3
+         },
+         {
+          "s": 0.8194514359347522,
+          "foreign_cores": 1.23
+         }
+        ]
+       },
+       {
+        "s": 0.8205684809945524,
+        "cpu_s": 1.13,
+        "peak_rss_mb": 304.125,
+        "rc": 0,
+        "foreign_cores": 1.25,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 0.856891443952918,
+          "foreign_cores": 1.48
+         },
+         {
+          "s": 0.8071670876815915,
+          "foreign_cores": 1.34
+         }
+        ]
+       }
+      ],
+      "s": {
+       "n": 3,
+       "median": 0.8215692387893796,
+       "p50": 0.8215692387893796,
+       "p95": 0.8493346434086562,
+       "min": 0.8205684809945524,
+       "max": 0.8524196883663535,
+       "mean": 0.8315191360500952,
+       "stddev": 0.018107324329797215,
+       "values": [
+        0.8215692387893796,
+        0.8524196883663535,
+        0.8205684809945524
+       ]
+      },
+      "peak_rss_mb": {
+       "n": 3,
+       "median": 304.125,
+       "p50": 304.125,
+       "p95": 304.34296875,
+       "min": 298.25,
+       "max": 304.3671875,
+       "mean": 302.2473958333333,
+       "stddev": 3.46396359428792,
+       "values": [
+        304.3671875,
+        298.25,
+        304.125
+       ]
+      },
+      "cpu_s": {
+       "n": 3,
+       "median": 1.14,
+       "p50": 1.14,
+       "p95": 1.1489999999999998,
+       "min": 1.13,
+       "max": 1.15,
+       "mean": 1.14,
+       "stddev": 0.010000000000000009,
+       "values": [
+        1.14,
+        1.15,
+        1.13
+       ]
+      }
+     },
+     "edit_one_post": {
+      "runs": [
+       {
+        "s": 0.7848565089516342,
+        "cpu_s": 1.08,
+        "peak_rss_mb": 304.37890625,
+        "rc": 0,
+        "foreign_cores": 1.17,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 0.8061464130878448,
+          "foreign_cores": 1.22
+         },
+         {
+          "s": 0.807773545384407,
+          "foreign_cores": 1.3
+         }
+        ]
+       },
+       {
+        "s": 0.851411254145205,
+        "cpu_s": 1.16,
+        "peak_rss_mb": 302.5703125,
+        "rc": 0,
+        "foreign_cores": 1.55,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 0.8488523899577558,
+          "foreign_cores": 1.19
+         },
+         {
+          "s": 0.8784718592651188,
+          "foreign_cores": 1.29
+         }
+        ]
+       },
+       {
+        "s": 0.8237348310649395,
+        "cpu_s": 1.11,
+        "peak_rss_mb": 300.25390625,
+        "rc": 0,
+        "foreign_cores": 1.33,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 0.7896280959248543,
+          "foreign_cores": 1.26
+         },
+         {
+          "s": 0.8287183572538197,
+          "foreign_cores": 1.21
+         }
+        ]
+       }
+      ],
+      "s": {
+       "n": 3,
+       "median": 0.8237348310649395,
+       "p50": 0.8237348310649395,
+       "p95": 0.8486436118371785,
+       "min": 0.7848565089516342,
+       "max": 0.851411254145205,
+       "mean": 0.8200008647205929,
+       "stddev": 0.03343412037785383,
+       "values": [
+        0.7848565089516342,
+        0.851411254145205,
+        0.8237348310649395
+       ]
+      },
+      "peak_rss_mb": {
+       "n": 3,
+       "median": 302.5703125,
+       "p50": 302.5703125,
+       "p95": 304.198046875,
+       "min": 300.25390625,
+       "max": 304.37890625,
+       "mean": 302.4010416666667,
+       "stddev": 2.0677030036402764,
+       "values": [
+        304.37890625,
+        302.5703125,
+        300.25390625
+       ]
+      },
+      "cpu_s": {
+       "n": 3,
+       "median": 1.11,
+       "p50": 1.11,
+       "p95": 1.155,
+       "min": 1.08,
+       "max": 1.16,
+       "mean": 1.1166666666666667,
+       "stddev": 0.04041451884327372,
+       "values": [
+        1.08,
+        1.16,
+        1.11
+       ]
+      }
+     }
+    }
+   }
+  },
+  "astro-bun-build": {
+   "label": "Astro built with Bun (A2)",
+   "build": {
+    "static": {
+     "command": "/home/ubuntu/.cache/bs-perf/bun/bin/bun --bun ./node_modules/.bin/astro build",
+     "cold": {
+      "runs": [
+       {
+        "s": 0.773617731872946,
+        "cpu_s": 1.08,
+        "peak_rss_mb": 291.63671875,
+        "rc": 0,
+        "foreign_cores": 1.21,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 0.7256751777604222,
+          "foreign_cores": 1.23
+         },
+         {
+          "s": 0.7230475312098861,
+          "foreign_cores": 1.35
+         }
+        ]
+       },
+       {
+        "s": 0.7710165111348033,
+        "cpu_s": 1.07,
+        "peak_rss_mb": 300.28515625,
+        "rc": 0,
+        "foreign_cores": 1.2,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 0.7808785177767277,
+          "foreign_cores": 1.27
+         },
+         {
+          "s": 0.7313705058768392,
+          "foreign_cores": 1.27
+         }
+        ]
+       },
+       {
+        "s": 0.7573534334078431,
+        "cpu_s": 1.03,
+        "peak_rss_mb": 296.91015625,
+        "rc": 0,
+        "foreign_cores": 1.22,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 0.7197845061309636,
+          "foreign_cores": 1.23
+         },
+         {
+          "s": 0.7562072803266346,
+          "foreign_cores": 1.15
+         }
+        ]
+       }
+      ],
+      "cleaned_paths_exist_before_build": {
+       "/home/ubuntu/dev/bench/work/astro-compare/dist-static": false,
+       "/home/ubuntu/dev/bench/work/astro-compare/dist-ssr": false,
+       "/home/ubuntu/dev/bench/work/astro-compare/.astro": false,
+       "/home/ubuntu/dev/bench/work/astro-compare/node_modules/.astro": false,
+       "/home/ubuntu/dev/bench/work/astro-compare/node_modules/.vite": false
+      },
+      "s": {
+       "n": 3,
+       "median": 0.7710165111348033,
+       "p50": 0.7710165111348033,
+       "p95": 0.7733576097991317,
+       "min": 0.7573534334078431,
+       "max": 0.773617731872946,
+       "mean": 0.7673292254718641,
+       "stddev": 0.008736641678046244,
+       "values": [
+        0.773617731872946,
+        0.7710165111348033,
+        0.7573534334078431
+       ]
+      },
+      "peak_rss_mb": {
+       "n": 3,
+       "median": 296.91015625,
+       "p50": 296.91015625,
+       "p95": 299.94765625,
+       "min": 291.63671875,
+       "max": 300.28515625,
+       "mean": 296.27734375,
+       "stddev": 4.358807926826869,
+       "values": [
+        291.63671875,
+        300.28515625,
+        296.91015625
+       ]
+      },
+      "cpu_s": {
+       "n": 3,
+       "median": 1.07,
+       "p50": 1.07,
+       "p95": 1.079,
+       "min": 1.03,
+       "max": 1.08,
+       "mean": 1.06,
+       "stddev": 0.02645751311064593,
+       "values": [
+        1.08,
+        1.07,
+        1.03
+       ]
+      }
+     },
+     "warm": {
+      "runs": [
+       {
+        "s": 0.7482541957870126,
+        "cpu_s": 0.99,
+        "peak_rss_mb": 261.8984375,
+        "rc": 0,
+        "foreign_cores": 1.23,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 0.7478871489875019,
+          "foreign_cores": 1.38
+         },
+         {
+          "s": 0.7407952966168523,
+          "foreign_cores": 1.2
+         }
+        ]
+       },
+       {
+        "s": 0.687803850043565,
+        "cpu_s": 0.8899999999999999,
+        "peak_rss_mb": 272.296875,
+        "rc": 0,
+        "foreign_cores": 1.25,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 0.7278407579287887,
+          "foreign_cores": 1.27
+         },
+         {
+          "s": 0.6775310849770904,
+          "foreign_cores": 1.16
+         }
+        ]
+       },
+       {
+        "s": 0.6666107713244855,
+        "cpu_s": 0.87,
+        "peak_rss_mb": 263.203125,
+        "rc": 0,
+        "foreign_cores": 1.35,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 0.7809889321215451,
+          "foreign_cores": 1.68
+         },
+         {
+          "s": 0.7410316462628543,
+          "foreign_cores": 1.84
+         }
+        ]
+       }
+      ],
+      "s": {
+       "n": 3,
+       "median": 0.687803850043565,
+       "p50": 0.687803850043565,
+       "p95": 0.7422091612126678,
+       "min": 0.6666107713244855,
+       "max": 0.7482541957870126,
+       "mean": 0.7008896057183543,
+       "stddev": 0.04236555134395516,
+       "values": [
+        0.7482541957870126,
+        0.687803850043565,
+        0.6666107713244855
+       ]
+      },
+      "peak_rss_mb": {
+       "n": 3,
+       "median": 263.203125,
+       "p50": 263.203125,
+       "p95": 271.3875,
+       "min": 261.8984375,
+       "max": 272.296875,
+       "mean": 265.7994791666667,
+       "stddev": 5.664597675866053,
+       "values": [
+        261.8984375,
+        272.296875,
+        263.203125
+       ]
+      },
+      "cpu_s": {
+       "n": 3,
+       "median": 0.8899999999999999,
+       "p50": 0.8899999999999999,
+       "p95": 0.98,
+       "min": 0.87,
+       "max": 0.99,
+       "mean": 0.9166666666666666,
+       "stddev": 0.06429100507328639,
+       "values": [
+        0.99,
+        0.8899999999999999,
+        0.87
+       ]
+      }
+     },
+     "edit_one_post": {
+      "runs": [
+       {
+        "s": 0.7072231997735798,
+        "cpu_s": 0.9,
+        "peak_rss_mb": 265.47265625,
+        "rc": 0,
+        "foreign_cores": 1.32,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 0.7133791977539659,
+          "foreign_cores": 1.15
+         },
+         {
+          "s": 0.7071371981874108,
+          "foreign_cores": 1.23
+         }
+        ]
+       },
+       {
+        "s": 0.6848304751329124,
+        "cpu_s": 0.88,
+        "peak_rss_mb": 260.90234375,
+        "rc": 0,
+        "foreign_cores": 1.28,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 0.6737620458006859,
+          "foreign_cores": 1.14
+         },
+         {
+          "s": 0.6585713750682771,
+          "foreign_cores": 1.24
+         }
+        ]
+       },
+       {
+        "s": 0.7748387278988957,
+        "cpu_s": 0.98,
+        "peak_rss_mb": 262.890625,
+        "rc": 0,
+        "foreign_cores": 1.59,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 0.6950283669866621,
+          "foreign_cores": 1.34
+         },
+         {
+          "s": 0.7407541540451348,
+          "foreign_cores": 1.2
+         }
+        ]
+       }
+      ],
+      "s": {
+       "n": 3,
+       "median": 0.7072231997735798,
+       "p50": 0.7072231997735798,
+       "p95": 0.7680771750863642,
+       "min": 0.6848304751329124,
+       "max": 0.7748387278988957,
+       "mean": 0.722297467601796,
+       "stddev": 0.04685932729365501,
+       "values": [
+        0.7072231997735798,
+        0.6848304751329124,
+        0.7748387278988957
+       ]
+      },
+      "peak_rss_mb": {
+       "n": 3,
+       "median": 262.890625,
+       "p50": 262.890625,
+       "p95": 265.214453125,
+       "min": 260.90234375,
+       "max": 265.47265625,
+       "mean": 263.0885416666667,
+       "stddev": 2.2915752970658407,
+       "values": [
+        265.47265625,
+        260.90234375,
+        262.890625
+       ]
+      },
+      "cpu_s": {
+       "n": 3,
+       "median": 0.9,
+       "p50": 0.9,
+       "p95": 0.972,
+       "min": 0.88,
+       "max": 0.98,
+       "mean": 0.9199999999999999,
+       "stddev": 0.052915026221291794,
+       "values": [
+        0.9,
+        0.88,
+        0.98
+       ]
+      }
+     }
+    },
+    "ssr": {
+     "command": "/home/ubuntu/.cache/bs-perf/bun/bin/bun --bun ./node_modules/.bin/astro build (env {'ASTRO_OUTPUT': 'server'})",
+     "cold": {
+      "runs": [
+       {
+        "s": 0.8651423607952893,
+        "cpu_s": 1.24,
+        "peak_rss_mb": 317.8046875,
+        "rc": 0,
+        "foreign_cores": 1.84,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 0.7576760458759964,
+          "foreign_cores": 1.26
+         },
+         {
+          "s": 0.83823855035007,
+          "foreign_cores": 1.27
+         }
+        ]
+       },
+       {
+        "s": 0.8936742995865643,
+        "cpu_s": 1.29,
+        "peak_rss_mb": 312.76953125,
+        "rc": 0,
+        "foreign_cores": 2.2,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 0.9055143371224403,
+          "foreign_cores": 1.78
+         },
+         {
+          "s": 0.9569285809993744,
+          "foreign_cores": 2.62
+         }
+        ]
+       },
+       {
+        "s": 0.9375423067249358,
+        "cpu_s": 1.24,
+        "peak_rss_mb": 312.65625,
+        "rc": 0,
+        "foreign_cores": 2.24,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 1.0225057788193226,
+          "foreign_cores": 2.67
+         },
+         {
+          "s": 0.9083947869949043,
+          "foreign_cores": 2.82
+         }
+        ]
+       }
+      ],
+      "cleaned_paths_exist_before_build": {
+       "/home/ubuntu/dev/bench/work/astro-compare/dist-static": false,
+       "/home/ubuntu/dev/bench/work/astro-compare/dist-ssr": false,
+       "/home/ubuntu/dev/bench/work/astro-compare/.astro": false,
+       "/home/ubuntu/dev/bench/work/astro-compare/node_modules/.astro": false,
+       "/home/ubuntu/dev/bench/work/astro-compare/node_modules/.vite": false
+      },
+      "s": {
+       "n": 3,
+       "median": 0.8936742995865643,
+       "p50": 0.8936742995865643,
+       "p95": 0.9331555060110986,
+       "min": 0.8651423607952893,
+       "max": 0.9375423067249358,
+       "mean": 0.8987863223689297,
+       "stddev": 0.036469680905507,
+       "values": [
+        0.8651423607952893,
+        0.8936742995865643,
+        0.9375423067249358
+       ]
+      },
+      "peak_rss_mb": {
+       "n": 3,
+       "median": 312.76953125,
+       "p50": 312.76953125,
+       "p95": 317.301171875,
+       "min": 312.65625,
+       "max": 317.8046875,
+       "mean": 314.41015625,
+       "stddev": 2.9402958976640963,
+       "values": [
+        317.8046875,
+        312.76953125,
+        312.65625
+       ]
+      },
+      "cpu_s": {
+       "n": 3,
+       "median": 1.24,
+       "p50": 1.24,
+       "p95": 1.285,
+       "min": 1.24,
+       "max": 1.29,
+       "mean": 1.2566666666666666,
+       "stddev": 0.028867513459481315,
+       "values": [
+        1.24,
+        1.29,
+        1.24
+       ]
+      }
+     },
+     "warm": {
+      "runs": [
+       {
+        "s": 0.847763285972178,
+        "cpu_s": 1.13,
+        "peak_rss_mb": 288.39453125,
+        "rc": 0,
+        "foreign_cores": 2.18,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 0.810511021874845,
+          "foreign_cores": 2.48
+         },
+         {
+          "s": 0.7992943241260946,
+          "foreign_cores": 2.19
+         }
+        ]
+       },
+       {
+        "s": 0.926864932756871,
+        "cpu_s": 1.18,
+        "peak_rss_mb": 288.93359375,
+        "rc": 0,
+        "foreign_cores": 2.75,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 0.9275782923214138,
+          "foreign_cores": 2.43
+         },
+         {
+          "s": 0.8495690319687128,
+          "foreign_cores": 2.06
+         }
+        ]
+       },
+       {
+        "s": 0.8639808329753578,
+        "cpu_s": 1.17,
+        "peak_rss_mb": 292.47265625,
+        "rc": 0,
+        "foreign_cores": 2.92,
+        "attempts": 3,
+        "rejected_attempts": [
+         {
+          "s": 1.0499266791157424,
+          "foreign_cores": 3.38
+         },
+         {
+          "s": 0.9724432616494596,
+          "foreign_cores": 4.8
+         }
+        ]
+       }
+      ],
+      "s": {
+       "n": 3,
+       "median": 0.8639808329753578,
+       "p50": 0.8639808329753578,
+       "p95": 0.9205765227787197,
+       "min": 0.847763285972178,
+       "max": 0.926864932756871,
+       "mean": 0.8795363505681356,
+       "stddev": 0.04178215201131936,
+       "values": [
+        0.847763285972178,
+        0.926864932756871,
+        0.8639808329753578
+       ]
+      },
+      "peak_rss_mb": {
+       "n": 3,
+       "median": 288.93359375,
+       "p50": 288.93359375,
+       "p95": 292.11875,
+       "min": 288.39453125,
+       "max": 292.47265625,
+       "mean": 289.93359375,
+       "stddev": 2.2153500578703698,
+       "values": [
+        288.39453125,
+        288.93359375,
+        292.47265625
+       ]
+      },
+      "cpu_s": {
+       "n": 3,
+       "median": 1.17,
+       "p50": 1.17,
+       "p95": 1.1789999999999998,
+       "min": 1.13,
+       "max": 1.18,
+       "mean": 1.16,
+       "stddev": 0.02645751311064593,
+       "values": [
+        1.13,
+        1.18,
+        1.17
+       ]
+      }
+     }
+    }
+   }
+  },
+  "astro-bun-runtime": {
+   "label": "Astro node adapter on the Bun runtime (A3)"
+  },
+  "astro-bun-adapter": {
+   "label": "Astro @nurodev/astro-bun on the Bun runtime (A3c)"
+  },
+  "astro-bun-compile": {
+   "label": "Astro server, bun build --compile (A4)"
+  },
+  "astro-bun-compile-aot": {
+   "label": "Astro server, bun build --compile --minify --bytecode (A4 AOT)"
+  },
+  "astro-bun-static": {
+   "label": "Astro static output on Bun.serve (A5)"
+  }
+ },
+ "snapshots": {
+  "astro": {
+   "src_tree_sha256_prefix": "ec121cc74c450b1f",
+   "public_tree_sha256_prefix": "a5b69be5fc03ccb3",
+   "posts": 1
+  }
+ },
+ "phases": [
+  {
+   "phase": "astro static builds",
+   "load1_at_start": 3.05810546875,
+   "waited_s": 0,
+   "ok": null,
+   "dry_run": true,
+   "time": "12:05:30"
+  },
+  {
+   "phase": "astro-bun-build static builds",
+   "load1_at_start": 3.03125,
+   "waited_s": 0,
+   "ok": null,
+   "dry_run": true,
+   "time": "12:05:54"
+  },
+  {
+   "phase": "astro-bun-build ssr builds",
+   "load1_at_start": 3.37841796875,
+   "waited_s": 0,
+   "ok": null,
+   "dry_run": true,
+   "time": "12:06:14"
+  }
+ ],
+ "failures": [],
+ "notes": [
+  "Astro competitor variants run on Bun 1.5.0 (/home/ubuntu/.cache/bs-perf/bun/bin/bun); community adapter @nurodev/astro-bun (MIT)"
+ ]
+}

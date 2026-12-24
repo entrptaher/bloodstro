@@ -25,3 +25,5 @@
 11:46 8cbab04 shiki transformers + excludeLangs; proof ONLY=content_highlight 57/57
 12:08 5b115e3 WOFF/WOFF2 metrics + google/fontsource providers; proof ONLY=content_fonts 1/1, loaders 9/9
 12:15 b9dd72c markdoc functions + table; proof ONLY=content_markdoc 13/13
+12:29 c902ef7 md images webp default (#26); dummy uses.blood removed
+13:07 02385a4 rss demo cmp silent; gallery diff = webp encoder (0.94% @t8, 0.07% @t16, png identical); live #20 closed by demo 5ff847d

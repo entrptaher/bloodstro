@@ -32,3 +32,6 @@
 11:45 0eb9e6e content md-images patch; content_images 9/9
 11:58 f757562 md prerender; compiler_routes 25/25, unit 491
 12:12 05565f5 attribute order; compiler_expr 11/11
+12:32 943362a /_bs/image endpoint; compiler_routes 26/26, content_imgsvc 8/8, unit 497
+12:49 68809ff fresh-project check guard; compiler_check 5/5
+13:04 be6d798 client env; compiler_scripts 13/13; next (lead steer): inlineStylesheets auto + union CSS prune (REQUESTS 4f36e14), then table-driven routes.blood
