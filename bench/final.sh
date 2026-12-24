@@ -10,7 +10,10 @@
 # with and without precompressed copies; per-page HTML/CSS/JS/wasm weight in Chromium; dev edit-to-served);
 # render RESULTS.md (render.py); write results/bench.json + results/bench.md (export.py).
 # Exit status: non-zero when the machine is not idle (2), a tool is missing (2), or a correctness check fails.
-# Tunables (env): RUNS BUILD_RUNS DUR WARM DEV_RUNS, ONLY=astro|bloodstro, SKIP=build,dev,static,ssr,weight,lighthouse.
+# Tunables (env): RUNS BUILD_RUNS DUR WARM DEV_RUNS, ONLY=astro|bloodstro, SKIP=build,dev,static,ssr,weight,lighthouse,variants.
+# Competitors: Astro on Node (A1) plus, from astro_variants.py, Astro built with Bun (A2), the node adapter and @nurodev/astro-bun on the Bun
+# runtime (A3), `bun build --compile` with and without --minify --bytecode (A4) and the static build on Bun.serve (A5); export.py scores
+# Bloodstro against the best of them per row.
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
@@ -54,7 +57,14 @@ mkdir -p results work tools
 if [ ! -x tools/oha ]; then
   curl -sSfL -o tools/oha https://github.com/hatoo/oha/releases/download/v1.17.0/oha-linux-amd64 && chmod +x tools/oha || { echo "cannot install oha" >&2; exit 2; }
 fi
-for t in nginx wrk node taskset curl rsync python3 blood git flock; do command -v $t >/dev/null || { echo "missing tool: $t" >&2; exit 2; }; done
+# Bun (the Astro competitors A2..A5, astro_variants.py): installed per user from the official release, nothing outside BUN_HOME is touched
+export BUN_HOME="${BUN_HOME:-$HOME/.cache/bs-perf/bun}" BUN="${BUN_HOME:-$HOME/.cache/bs-perf/bun}/bin/bun"
+if [ ! -x "$BUN" ]; then
+  mkdir -p "$BUN_HOME/bin" && curl -sSfL -o "$BUN_HOME/bun.zip" https://github.com/oven-sh/bun/releases/latest/download/bun-linux-x64.zip \
+    && (cd "$BUN_HOME" && unzip -qo bun.zip && mv bun-linux-x64/bun bin/bun && chmod +x bin/bun && rm -rf bun.zip bun-linux-x64) \
+    || { echo "cannot install bun (set SKIP=variants to leave the Bun competitors out)" >&2; [[ ",${SKIP:-}," == *,variants,* ]] || exit 2; }
+fi
+for t in nginx wrk node taskset curl rsync python3 blood git flock unzip; do command -v $t >/dev/null || { echo "missing tool: $t" >&2; exit 2; }; done
 [ -d node_modules/playwright ] || npm ci --silent
 [ -d "$ROOT/astro-compare/node_modules/astro" ] || (cd "$ROOT/astro-compare" && npm ci --silent)
 

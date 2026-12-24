@@ -2,7 +2,8 @@
 """Final benchmark harness: Astro twin vs Bloodstro demo, same commands, same nginx config, pinned cores.
 Writes results/final.json. Exit code 1 when any correctness check fails (the JSON is still written).
 Env: QUICK=1 (tiny smoke run), RUNS (serve repeats, default 5), BUILD_RUNS (default 10), DUR (seconds per load run, default 10),
-WARM (warmup seconds, default 5), DEV_RUNS (default 5), ONLY=astro|bloodstro, SKIP=comma list of build,dev,static,ssr,weight,lighthouse."""
+WARM (warmup seconds, default 5), DEV_RUNS (default 5), ONLY=astro|bloodstro, SKIP=comma list of build,dev,static,ssr,weight,lighthouse,variants
+(ONLY_VARIANTS=1 runs only those; variants = the Astro-at-its-best competitors A2..A5 of astro_variants.py: Bun build, Bun runtime, community Bun adapter, bun build --compile, Bun static server)."""
 import hashlib, json, shlex, math, os, re, resource, shutil, signal, socket, statistics, subprocess, sys, time, urllib.error, urllib.request, uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -19,6 +20,9 @@ SKIP = set(filter(None, os.environ.get('SKIP', '').split(',')))
 VISUAL = os.environ.get('BS_VISUAL') == '1'
 if not VISUAL:
     SKIP |= {'weight', 'lighthouse', 'devreload'}
+VSKIP = set(SKIP)  # what the competitor variants (astro_variants.py) skip
+if os.environ.get('ONLY_VARIANTS') == '1':  # dry runs of the competitors only: leave the baseline rows of the main sites out
+    SKIP |= {'build', 'static', 'ssr', 'dev'}
 ONLY = os.environ.get('ONLY', '')
 SRV_CORES, LOAD_CORES = '0-2', '3-5'
 CONNS = 64
@@ -51,7 +55,7 @@ if FIXTURE:
 
 def edit_rel(site):
     """The post file the edit builds change; a fixture may write `.EXT` for the per-framework page extension."""
-    return EDIT_REL.replace('.EXT', '.astro' if site['key'] == 'astro' else '.bstro')
+    return EDIT_REL.replace('.EXT', '.astro' if site['key'].startswith('astro') else '.bstro')
 
 
 FAILS = []
@@ -535,6 +539,8 @@ def load_suite(srvs):
     mixed = [p for p, _ in ROUTES]
     for sv in srvs:
         sv.S['load'] = {}
+    if os.environ.get('NO_LOAD') == '1':  # dry runs of the pipeline: start, route checks, proof and first-byte rows only
+        return
     scenarios = [('single:/', ['/']), ('single:/blog/why-static-first', ['/blog/why-static-first']), ('mixed:15routes', mixed)]
     for scen, paths in scenarios:
         for tool, fn in (('wrk', run_wrk), ('oha', run_oha)):
@@ -942,6 +948,9 @@ def main():
         if 'dev' not in SKIP:
             for site in ss:
                 SR[site['key']]['dev'] = dev_suite(site)
+        if 'variants' not in SKIP and any(s['key'] == 'astro' for s in ss):
+            import astro_variants
+            astro_variants.run(sys.modules[__name__], [s for s in ss if s['key'] == 'astro'][0], SR, VSKIP)
     finally:
         for site in ss:
             try:

@@ -26,3 +26,24 @@ without the precompressed `.gz`/`.br` copies; per-page HTML/CSS/JS/wasm weight) 
 Browser measurements (page weight in Chromium, Lighthouse, the Playwright dev reload probe) run only with `BS_VISUAL=1`
 (visual phase). `bench/final.sh --quick` is a dry run on `fixture/tiny` (short runs, gates do not wait): it proves the
 pipeline end to end and reports what the idle check would refuse; its numbers mean nothing.
+
+## Astro at its best (competitor variants)
+
+Bloodstro must beat the BEST Astro on every row, not only Astro on Node. `astro_variants.py` (called at the end of `final.py`, skip with
+`SKIP=variants`, run alone with `ONLY_VARIANTS=1`) adds, each under its own site key in `results/final.json` with the same paths as `astro`:
+
+| key | variant | measured rows |
+|---|---|---|
+| `astro` | A1 Astro 7.5.3 on Node | everything (baseline) |
+| `astro-bun-build` | A2 `bun --bun astro build` | build.static / build.ssr: cold, warm, edit, CPU, peak RSS |
+| `astro-bun-runtime` | A3 @astrojs/node standalone run by `bun dist-ssr/server/entry.mjs` | ssr.variants.ssr-3cores / ssr-1core |
+| `astro-bun-adapter` | A3c community adapter @nurodev/astro-bun (MIT, 2.1.2) | same; `status` says `incompatible: ...` when it builds but never answers (peer range astro ^5.1.1: true on Astro 7.5.3 today) |
+| `astro-bun-compile`, `astro-bun-compile-aot` | A4 `bun build --compile` without / with `--minify --bytecode` | ssr rows; `size.bytes` = binary + client folder (client stays beside it: @astrojs/node reads it from disk, import.meta.url is pinned with `--define`) |
+| `astro-bun-static` | A5 static build on Bun.serve (`bun-static.js`: nginx routing rules, gzip level 5 cached in memory) | static.variants.bun-static |
+
+Bun 1.5.0 is installed per user by `final.sh` into `~/.cache/bs-perf/bun` (override with `BUN_HOME`); nothing else on the machine changes.
+
+`export.py` scores Bloodstro against the best Astro per row: every `results/bench.json` row has `astro` (the best value), `astro_variant`
+(the site key that produced it, absent = `astro`), `blood`, `verdict`, `win`; `bench.md` has a "best Astro (variant)" column.
+`results/final.json` keeps all variants: field names for the compare page are `sites["astro-bun-*"]` (labels in `sites[k].label`).
+Dry run: `NO_LOAD=1 BENCH_DRY=1 QUICK=1 BENCH_FIXTURE=bench/fixture/tiny ONLY=astro ONLY_VARIANTS=1 python3 final.py` starts and route-checks every variant without load.
