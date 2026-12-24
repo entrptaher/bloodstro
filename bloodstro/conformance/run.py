@@ -8,7 +8,7 @@ import lib
 
 HERE = lib.HERE
 only = [x for x in os.environ.get("ONLY", "").split(",") if x]
-jobs = int(os.environ.get("JOBS", "4"))
+jobs = int(os.environ.get("JOBS", "1"))
 shutil.rmtree(lib.TMP, ignore_errors=True)
 os.makedirs(lib.TMP)
 areas = sorted(f[:-3] for f in os.listdir(os.path.join(HERE, "areas")) if f.endswith(".py") and not f.startswith("_"))

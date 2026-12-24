@@ -9,10 +9,10 @@ Run: `bash bloodstro/conformance/run.sh` (ONLY=routing,urls ... NOBUILD=1 to reu
 | urls (trailing slash, base, build.format, redirects, rewrite, 404) | done |
 | styles (scoped, :global, define:vars, hoisted, set:html) | done |
 | data (getStaticPaths, paginate) | done |
-| markdown, mdx | todo |
-| endpoints, middleware | todo |
-| http (etag, range, compression, immutable, HEAD/OPTIONS) | todo |
-| security | todo |
-| load (200 parallel) | todo |
-| dev (SSE reload timing) | todo |
+| markdown, mdx | done |
+| endpoints, middleware | done |
+| http (transport.py) | done |
+| security | done |
+| load | done |
+| dev | done |
 | REQUESTS.md posting, final run | todo |

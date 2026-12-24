@@ -6,12 +6,12 @@
 set -u
 export PATH=$HOME/.blood/bin:$PATH
 HERE=$(cd "$(dirname "$0")" && pwd)
-export BS_WS=${BS_WS:-/tmp/bs-conf-ws}
+export BS_WS=${BS_WS:-$HOME/.cache/bs-conf-ws}
 mkdir -p "$HERE/out" "$BS_WS"
 cp -f "$HERE/../package.lock" "$BS_WS/package.lock" 2>/dev/null
 if [ -z "${NOBUILD:-}" ]; then
   for i in 1 2 3 4; do
-    bash "$HERE/../cli/scripts/build.sh" >"$HERE/out/cli-build.log" 2>&1
+    nice -n 10 bash "$HERE/../cli/scripts/build.sh" >"$HERE/out/cli-build.log" 2>&1
     [ -x "$BS_WS/cli/out/bloodstro" ] && grep -q '^ok: built' "$HERE/out/cli-build.log" && break
     grep -q superseded "$HERE/out/cli-build.log" || break
     sleep 3

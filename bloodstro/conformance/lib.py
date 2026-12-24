@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BIN = os.environ.get("BLOODSTRO", os.path.join(HERE, "out", "bloodstro"))
-TMP = os.environ.get("CONF_TMP", "/tmp/bs-conformance")
+TMP = os.environ.get("CONF_TMP", os.path.expanduser("~/.cache/bs-conformance"))
 ASTRO_DIR = "/home/ubuntu/dev/astro-compare"
 ENV = dict(os.environ, PATH=os.path.expanduser("~/.blood/bin") + ":" + os.environ["PATH"])
 
