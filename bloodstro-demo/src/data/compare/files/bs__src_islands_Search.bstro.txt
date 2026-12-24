@@ -1,8 +1,46 @@
 ---
 import "../styles/search.css"
 ---
-<div data-bs="form" role="search">
-  <label class="sr-only" for="q">Search posts</label>
-  <input id="q" type="search" data-bs="q" placeholder="Search posts..." autocomplete="off" />
-  <ul data-bs="results" aria-live="polite"></ul>
-</div>
+<site-search>
+  <div data-bs="form" role="search">
+    <label class="sr-only" for="q">Search posts</label>
+    <input id="q" type="search" data-bs="q" placeholder="Search posts..." autocomplete="off" />
+    <ul data-bs="results" aria-live="polite"></ul>
+  </div>
+</site-search>
+<script>
+  // Hand-written JS, not a wasm island: the Blood filter was 4,096 B brotli (JSON scan, DOM ops, allocator), 1.9 KB over
+  // Astro's whole /search script. This is the page's only script. It starts when the element is (re)inserted, also after
+  // a client-router navigation, and fetches the index when idle.
+  customElements.define("site-search", class extends HTMLElement {
+    connectedCallback() {
+      const input = this.querySelector("input"), list = this.querySelector("ul")
+      let posts = []
+      const render = () => {
+        const q = input.value.trim().toLowerCase(), hits = []
+        if (q) for (const p of posts) {
+          if ((p.title + " " + p.description + " " + p.tags.join(" ")).toLowerCase().includes(q) && hits.push(p) == 20) break
+        }
+        list.replaceChildren(...hits.map((p) => {
+          const li = document.createElement("li"), a = document.createElement("a")
+          a.href = "/blog/" + p.slug
+          a.textContent = p.title
+          li.append(a, " - " + p.description)
+          return li
+        }))
+      }
+      this.onkey = (e) => {
+        const t = e.target
+        if (e.key == "/" && !(e.ctrlKey || e.metaKey || e.altKey || t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) {
+          e.preventDefault()
+          input.focus()
+        }
+      }
+      document.addEventListener("keydown", this.onkey)
+      input.addEventListener("input", render)
+      const start = () => fetch("/api/posts.json").then((r) => r.json()).then((j) => { posts = j; render() })
+      "requestIdleCallback" in window ? requestIdleCallback(start) : setTimeout(start, 200)
+    }
+    disconnectedCallback() { document.removeEventListener("keydown", this.onkey) }
+  })
+</script>

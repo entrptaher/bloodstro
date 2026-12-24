@@ -17,7 +17,7 @@
     "name": "src/",
     "kind": "dir",
     "code_files": 75,
-    "code_loc": 2372,
+    "code_loc": 2299,
     "content_files": 36,
     "content_loc": 984,
     "asset_files": 4,
@@ -182,7 +182,7 @@
     "name": "directives/",
     "kind": "dir",
     "code_files": 1,
-    "code_loc": 4,
+    "code_loc": 1,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -193,7 +193,7 @@
     "name": "hover.js",
     "kind": "file",
     "code_files": 1,
-    "code_loc": 4,
+    "code_loc": 1,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -203,12 +203,12 @@
     "depth": 1,
     "name": "islands/",
     "kind": "dir",
-    "code_files": 10,
-    "code_loc": 354,
+    "code_files": 9,
+    "code_loc": 280,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
-    "files": 10
+    "files": 9
    },
    {
     "depth": 2,
@@ -281,18 +281,7 @@
     "name": "Search.bstro",
     "kind": "file",
     "code_files": 1,
-    "code_loc": 8,
-    "content_files": 0,
-    "content_loc": 0,
-    "asset_files": 0,
-    "files": 1
-   },
-   {
-    "depth": 2,
-    "name": "Search.island.blood",
-    "kind": "file",
-    "code_files": 1,
-    "code_loc": 112,
+    "code_loc": 46,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -379,12 +368,12 @@
     "depth": 1,
     "name": "lib/",
     "kind": "dir",
-    "code_files": 3,
-    "code_loc": 463,
+    "code_files": 4,
+    "code_loc": 467,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
-    "files": 3
+    "files": 4
    },
    {
     "depth": 2,
@@ -413,7 +402,18 @@
     "name": "posts.blood",
     "kind": "file",
     "code_files": 1,
-    "code_loc": 237,
+    "code_loc": 227,
+    "content_files": 0,
+    "content_loc": 0,
+    "asset_files": 0,
+    "files": 1
+   },
+   {
+    "depth": 2,
+    "name": "sitemap.blood",
+    "kind": "file",
+    "code_files": 1,
+    "code_loc": 14,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -1149,12 +1149,12 @@
     "depth": 0,
     "name": "ondemand/",
     "kind": "dir",
-    "code_files": 15,
-    "code_loc": 335,
+    "code_files": 16,
+    "code_loc": 348,
     "content_files": 1,
     "content_loc": 3,
     "asset_files": 0,
-    "files": 16
+    "files": 17
    },
    {
     "depth": 1,
@@ -1347,17 +1347,28 @@
     "depth": 1,
     "name": "src/",
     "kind": "dir",
+    "code_files": 3,
+    "code_loc": 83,
+    "content_files": 0,
+    "content_loc": 0,
+    "asset_files": 0,
+    "files": 3
+   },
+   {
+    "depth": 2,
+    "name": "lib/",
+    "kind": "dir",
     "code_files": 2,
-    "code_loc": 70,
+    "code_loc": 43,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
     "files": 2
    },
    {
-    "depth": 2,
-    "name": "lib/",
-    "kind": "dir",
+    "depth": 3,
+    "name": "guestbook.blood",
+    "kind": "file",
     "code_files": 1,
     "code_loc": 30,
     "content_files": 0,
@@ -1367,10 +1378,10 @@
    },
    {
     "depth": 3,
-    "name": "guestbook.blood",
+    "name": "sitemap.blood",
     "kind": "file",
     "code_files": 1,
-    "code_loc": 30,
+    "code_loc": 13,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -1499,12 +1510,12 @@
    }
   ],
   "total": {
-   "code_files": 91,
-   "code_loc": 2734,
+   "code_files": 92,
+   "code_loc": 2674,
    "content_files": 39,
    "content_loc": 1173,
    "asset_files": 14,
-   "files": 144
+   "files": 145
   }
  },
  "astro": {

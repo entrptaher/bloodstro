@@ -43,11 +43,11 @@
     {
      "path": "src/directives/hover.js",
      "snap": "bs__src_directives_hover.js.txt",
-     "lines": 4,
-     "bytes": 267,
+     "lines": 1,
+     "bytes": 94,
      "lang": "js",
      "lang_shiki": "js",
-     "text": "// Custom client directive: `client:hover={{ delay: 50 }}` starts the island on the first pointer enter, after `delay` ms.\nexport default (start, opts, el) => {\n  el.addEventListener(\"pointerenter\", () => setTimeout(start, Number(opts.delay || 0)), { once: true })\n}\n"
+     "text": "export default(s,o,e)=>e.addEventListener(\"pointerenter\",()=>setTimeout(s,+o.delay),{once:1})\n"
     }
    ],
    "astro": [],
@@ -161,14 +161,14 @@
   "bs": {
    "present": true,
    "html": {
-    "raw": 12093,
-    "gzip": 3554,
-    "br": 2886
+    "raw": 12053,
+    "gzip": 3537,
+    "br": 2875
    },
    "css": {
-    "raw": 23314,
-    "gzip": 6624,
-    "br": 5836
+    "raw": 20398,
+    "gzip": 5397,
+    "br": 4806
    },
    "js": {
     "raw": 8175,
@@ -176,25 +176,25 @@
     "br": 3292
    },
    "wasm": {
-    "raw": 5590,
-    "gzip": 2866,
-    "br": 2602
+    "raw": 5417,
+    "gzip": 2762,
+    "br": 2524
    },
    "total": {
-    "raw": 49172,
-    "gzip": 16750,
-    "br": 14616
+    "raw": 46043,
+    "gzip": 15402,
+    "br": 13497
    },
-   "requests": 6,
+   "requests": 5,
    "inline_css": {
     "raw": 0,
     "gzip": 20,
     "br": 1
    },
    "inline_js": {
-    "raw": 829,
-    "gzip": 402,
-    "br": 310
+    "raw": 849,
+    "gzip": 409,
+    "br": 305
    }
   },
   "astro": {

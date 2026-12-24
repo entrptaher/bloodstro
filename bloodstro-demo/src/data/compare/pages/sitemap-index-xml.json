@@ -17,10 +17,10 @@
      "path": "src/pages/sitemap-index.xml.blood",
      "snap": "bs__src_pages_sitemap-index.xml.blood.txt",
      "lines": 11,
-     "bytes": 731,
+     "bytes": 735,
      "lang": "blood",
      "lang_shiki": "rust",
-     "text": "namespace site.sitemap_index\n\n// written at build time also in server output (Astro's sitemap is a build artifact); the page list reads src/ (FRAMEWORK_BUGS #22)\npub const prerender: bool = true\n\n// sitemap-index.xml, the same file @astrojs/sitemap writes (site.lib.posts.sitemap_parts)\npub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random, bloodstro.rt.Stream } {\n    let parts = try { site.lib.posts.sitemap_parts(ctx.site)? } catch { _ => return http.Response.text(500, \"sitemap error\") }\n    if parts.len() <= 0 { return http.Response.text(500, \"sitemap error\") }\n    http.Response.text(200, parts[0].1.clone()).with_content_type(\"application/xml\")\n}\n"
+     "text": "namespace site.sitemap_index\n\n// written at build time also in server output (Astro's sitemap is a build artifact); the page list reads src/ (FRAMEWORK_BUGS #22)\npub const prerender: bool = true\n\n// sitemap-index.xml, the same file @astrojs/sitemap writes (site.lib.sitemap.sitemap_parts)\npub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random, bloodstro.rt.Stream } {\n    let parts = try { site.lib.sitemap.sitemap_parts(ctx.site)? } catch { _ => return http.Response.text(500, \"sitemap error\") }\n    if parts.len() <= 0 { return http.Response.text(500, \"sitemap error\") }\n    http.Response.text(200, parts[0].1.clone()).with_content_type(\"application/xml\")\n}\n"
     }
    ],
    "astro": [],
@@ -34,10 +34,10 @@
      "path": "src/pages/sitemap-0.xml.blood",
      "snap": "bs__src_pages_sitemap-0.xml.blood.txt",
      "lines": 11,
-     "bytes": 723,
+     "bytes": 727,
      "lang": "blood",
      "lang_shiki": "rust",
-     "text": "namespace site.sitemap_0\n\n// written at build time also in server output (Astro's sitemap is a build artifact); the page list reads src/ (FRAMEWORK_BUGS #22)\npub const prerender: bool = true\n\n// sitemap-0.xml, the same file @astrojs/sitemap writes (site.lib.posts.sitemap_parts)\npub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random, bloodstro.rt.Stream } {\n    let parts = try { site.lib.posts.sitemap_parts(ctx.site)? } catch { _ => return http.Response.text(500, \"sitemap error\") }\n    if parts.len() <= 1 { return http.Response.text(500, \"sitemap error\") }\n    http.Response.text(200, parts[1].1.clone()).with_content_type(\"application/xml\")\n}\n"
+     "text": "namespace site.sitemap_0\n\n// written at build time also in server output (Astro's sitemap is a build artifact); the page list reads src/ (FRAMEWORK_BUGS #22)\npub const prerender: bool = true\n\n// sitemap-0.xml, the same file @astrojs/sitemap writes (site.lib.sitemap.sitemap_parts)\npub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random, bloodstro.rt.Stream } {\n    let parts = try { site.lib.sitemap.sitemap_parts(ctx.site)? } catch { _ => return http.Response.text(500, \"sitemap error\") }\n    if parts.len() <= 1 { return http.Response.text(500, \"sitemap error\") }\n    http.Response.text(200, parts[1].1.clone()).with_content_type(\"application/xml\")\n}\n"
     }
    ],
    "astro": [],
@@ -45,7 +45,8 @@
   }
  ],
  "uses_shared": [
-  "src/lib/posts.blood"
+  "src/lib/posts.blood",
+  "src/lib/sitemap.blood"
  ],
  "weight": {
   "bs": {
