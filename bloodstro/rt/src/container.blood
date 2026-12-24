@@ -29,3 +29,25 @@ test "render_to_string returns what the component writes" {
     })
     assert s == "<div class=\"card\">a&lt;b</div>"
 }
+
+// ---------------------------------------------------------------- embedding (@astrojs/node `mode: "middleware"`)
+// A site's `src/server.blood` may define
+//     pub fn handle(st: bloodstro.rt.State, mut req: http.Request, app: (mut http.Request) -> http.Response) -> http.Response
+// (and optionally `pub fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict }` for its own routes). The
+// generated server then calls it for every request; `app(mut req)` is the Bloodstro site (pages, endpoints, assets),
+// so the outer handler decides which requests the site answers, e.g. everything under its `base` (`path_under`).
+
+/// True when the request path is `prefix` or below it (`/app`, `/app/`, `/app/x`; not `/apple`).
+pub fn path_under(req: http.Request, prefix: str) -> bool { path_is_under(raw_path(req), prefix) }
+
+/// `path_under` on a path.
+pub fn path_is_under(p: str, prefix: str) -> bool {
+    let b = strip_trailing_slash(prefix)
+    if b.is_empty() { return true }
+    p == b || p.starts_with("$b/")
+}
+
+test "paths under a mount prefix" {
+    assert path_is_under("/app/x", "/app") && path_is_under("/app/x", "/app/") && path_is_under("/app", "/app")
+    assert !path_is_under("/apple", "/app") && path_is_under("/x", "")
+}
