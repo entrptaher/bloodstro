@@ -6,6 +6,5 @@ Package {
     ffi: Ffi { symbols: ["fcntl"] }
     deps: [
         Dep { name: "bloodstro.extras", source: .Path { path: "../extras" } }
-        Dep { name: "brotli_encode", source: .Path { path: "../brotli_encode" } }
     ]
 }

@@ -16,9 +16,9 @@ fn run() needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } fails {
         let data = std.sys.Fs.read(std.path.join(root.clone(), f.clone()))?
         let flat = f.replace("/", "__")
         let c0 = std.sys.Clock.now()
-        let old = bloodstro.extras.compress.brotli(data.view_of())
+        let old = bloodstro.extras.compress.brotli_legacy(data.view_of())
         let c1 = std.sys.Clock.now()
-        let new = brotli_encode.compress(data.view_of())
+        let new = bloodstro.extras.compress.brotli(data.view_of())
         let c2 = std.sys.Clock.now()
         t_old += c1 - c0
         t_new += c2 - c1
