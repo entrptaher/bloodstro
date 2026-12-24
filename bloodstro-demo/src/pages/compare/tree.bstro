@@ -4,11 +4,9 @@ export prerender = true
 import "../../styles/demo.css"
 import Base from "../../layouts/Base.bstro"
 @derive(std.Json)
-pub struct T { code_files: u64, code_loc: u64, content_files: u64, content_loc: u64, asset_files: u64, files: u64 }
-@derive(std.Json)
 pub struct Row { depth: u64, name: str, kind: str, code_files: u64, code_loc: u64, content_files: u64, content_loc: u64, asset_files: u64, files: u64 }
 @derive(std.Json)
-pub struct Side { rows: Vec<Row>, total: T }
+pub struct Side { rows: Vec<Row>, total: site.lib.compare.Totals }
 @derive(std.Json)
 pub struct Tr { bs: Side, astro: Side }
 let tr: Tr = std.json.decode<Tr>(std.sys.Fs.read_text("src/data/compare/tree.json")?)?

@@ -1,0 +1,23 @@
+namespace site.lib.compare
+
+// Shapes of src/data/compare/*.json (written by scripts/compare/snapshot.py) used by more than one /compare page.
+// One declaration each, so the JSON decoders exist once (SCORE #12: generated code and check time).
+
+/// Bytes of one kind of file: raw, gzip and brotli.
+@derive(std.Json)
+pub struct Size { raw: u64, gzip: u64, br: u64 }
+
+/// What one built page ships, by kind (weights in index.json/weight.json/pages/*.json).
+@derive(std.Json)
+pub struct Weight { present: bool, html: Size, css: Size, js: Size, wasm: Size, total: Size, requests: u64, inline_css: Size, inline_js: Size }
+
+/// File and line totals of a project (index.json, tree.json).
+@derive(std.Json)
+pub struct Totals { code_files: u64, code_loc: u64, content_files: u64, content_loc: u64, asset_files: u64, files: u64 }
+
+pub fn Size.zero() -> Size { Size { raw: 0, gzip: 0, br: 0 } }
+
+/// A page that was not weighed.
+pub fn Weight.empty() -> Weight {
+    Weight { present: false, html: Size.zero(), css: Size.zero(), js: Size.zero(), wasm: Size.zero(), total: Size.zero(), requests: 0, inline_css: Size.zero(), inline_js: Size.zero() }
+}

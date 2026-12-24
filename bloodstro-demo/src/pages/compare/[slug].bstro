@@ -8,11 +8,7 @@ pub struct F { path: str, snap: str, lines: u64, bytes: u64, lang: str, lang_shi
 @derive(std.Json)
 pub struct Pr { name: str, kind: str, bs: Vec<F>, astro: Vec<F>, note: str }
 @derive(std.Json)
-pub struct S { raw: u64, gzip: u64, br: u64 }
-@derive(std.Json)
-pub struct W { present: bool, html: S, css: S, js: S, wasm: S, total: S, requests: u64, inline_css: S, inline_js: S }
-@derive(std.Json)
-pub struct Wp { bs: W, astro: W }
+pub struct Wp { bs: site.lib.compare.Weight, astro: site.lib.compare.Weight }
 @derive(std.Json)
 pub struct Pg { route: str, slug: str, title: str, check: str, feature: str, twin: bool, server_only: bool, bs_page: str, astro_page: str, pairs: Vec<Pr>, uses_shared: Vec<str>, weight: Wp, project: bool }
 fn entries() -> Vec<bloodstro.content.DataEntry<Pg>> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
@@ -23,7 +19,7 @@ fn kb(n: u64) -> str {
     let t = (n * 10 + 500) / 1000
     "${t / 10}.${t % 10} KB"
 }
-fn cells(label: str, a: S, b: S) -> str {
+fn cells(label: str, a: site.lib.compare.Size, b: site.lib.compare.Size) -> str {
     "<tr><th scope=\"row\">$label</th><td>${kb(a.raw)}</td><td>${kb(a.gzip)}</td><td>${kb(a.br)}</td><td>${kb(b.raw)}</td><td>${kb(b.gzip)}</td><td>${kb(b.br)}</td></tr>"
 }
 fn weight_rows(w: Wp) -> str {
@@ -41,7 +37,7 @@ pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } f
 let slug = ctx.param("slug")
 let found = bloodstro.content.find_entry(entries()?, slug)
 if found is .None { ctx.set_status(404) }
-let page: Pg = match found { .Some(e) => e.data, .None => Pg { route: "", slug: "", title: "Not found", check: "", feature: "", twin: false, server_only: false, bs_page: "", astro_page: "", pairs: [], uses_shared: [], weight: Wp { bs: W { present: false, html: S { raw: 0, gzip: 0, br: 0 }, css: S { raw: 0, gzip: 0, br: 0 }, js: S { raw: 0, gzip: 0, br: 0 }, wasm: S { raw: 0, gzip: 0, br: 0 }, total: S { raw: 0, gzip: 0, br: 0 }, requests: 0, inline_css: S { raw: 0, gzip: 0, br: 0 }, inline_js: S { raw: 0, gzip: 0, br: 0 } }, astro: W { present: false, html: S { raw: 0, gzip: 0, br: 0 }, css: S { raw: 0, gzip: 0, br: 0 }, js: S { raw: 0, gzip: 0, br: 0 }, wasm: S { raw: 0, gzip: 0, br: 0 }, total: S { raw: 0, gzip: 0, br: 0 }, requests: 0, inline_css: S { raw: 0, gzip: 0, br: 0 }, inline_js: S { raw: 0, gzip: 0, br: 0 } } }, project: false } }
+let page: Pg = match found { .Some(e) => e.data, .None => Pg { route: "", slug: "", title: "Not found", check: "", feature: "", twin: false, server_only: false, bs_page: "", astro_page: "", pairs: [], uses_shared: [], weight: Wp { bs: site.lib.compare.Weight.empty(), astro: site.lib.compare.Weight.empty() }, project: false } }
 let is_project = page.project
 let has_w = page.weight.bs.present && page.weight.astro.present
 ---

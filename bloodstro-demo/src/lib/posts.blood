@@ -179,9 +179,6 @@ pub struct ParityRow {
     check: str
     passed: u64
     total: u64
-    failing: Vec<str>
-    diff_full_permille: i64
-    diff_mobile_permille: i64
     diff: str
     diff_mobile: str
     twin: bool

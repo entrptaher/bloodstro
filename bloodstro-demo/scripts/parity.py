@@ -100,17 +100,20 @@ for p in P:
                             else "pixel diff above %.1f%%" % (BOUND_PERMILLE / 10.0) if measured else "not measured")
     if checks_ok and not within and measured and p["twin"]:
         reason = "pixel diff above %.1f%%" % (BOUND_PERMILLE / 10.0)
+    failing = [x["name"] for x in (r or {"results": []})["results"] if not x["ok"]]
+    if failing:
+        reason += ": " + "; ".join(failing)   # the row's tooltip on the home page names the failing checks
     rows.append(dict(title=p["title"], link=p["link"], feature=p["feature"], check=p["check"], passed=passed, total=total,
-                     failing=[x["name"] for x in (r or {"results": []})["results"] if not x["ok"]],
-                     diff_full_permille=int(round(dfull)), diff_mobile_permille=int(round(dmob)), diff=pct(dfull) if VISUAL else "deferred", diff_mobile=pct(dmob) if VISUAL else "deferred",
+                     diff=pct(dfull) if VISUAL else "deferred", diff_mobile=pct(dmob) if VISUAL else "deferred",
                      twin=p["twin"], server_only=p["server_only"], note=p["note"], ok=ok, why=reason))
 out = dict(generated=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), framework=",".join(sorted(heads)), bound="%.1f%%" % (BOUND_PERMILLE / 10.0),
            passed=sum(r["passed"] for r in rows), total=sum(r["total"] for r in rows), green=sum(1 for r in rows if r["ok"]), pages=rows)
 for path in OUTS:
     with open(path, "w") as f:
-        json.dump(out, f, indent=1, ensure_ascii=False)
+        # compact: the pages embed this file at build time (import_raw), so its bytes are generated code (SCORE #12)
+        json.dump(out, f, separators=(",", ":"), ensure_ascii=False)
         f.write("\n")
 print("%d/%d checks, %d/%d rows green -> %s" % (out["passed"], out["total"], out["green"], len(rows), ", ".join(OUTS)))
 for r in rows:
     if not r["ok"]:
-        print("  red: %-26s %s (%d/%d, full %s, 390px %s)" % (r["title"], r["why"], r["passed"], r["total"], r["diff"], r["diff_mobile"]))
+        print("  red: %-26s %s (%d/%d, full %s, 390px %s)" % (r["title"], r["why"][:120], r["passed"], r["total"], r["diff"], r["diff_mobile"]))

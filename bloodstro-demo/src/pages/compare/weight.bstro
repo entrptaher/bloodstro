@@ -6,15 +6,11 @@ import "../../styles/bench.css"
 import "../../styles/demo.css"
 import Base from "../../layouts/Base.bstro"
 @derive(std.Json)
-pub struct S { raw: u64, gzip: u64, br: u64 }
-@derive(std.Json)
-pub struct W { present: bool, html: S, css: S, js: S, wasm: S, total: S, requests: u64, inline_css: S, inline_js: S }
-@derive(std.Json)
-pub struct Row { route: str, slug: str, title: str, bs: W, astro: W, bs_script: S, astro_script: S, more_script: bool, bs_pct: u64, astro_pct: u64, bs_script_pct: u64, astro_script_pct: u64, bs_req_pct: u64, astro_req_pct: u64 }
+pub struct Row { route: str, slug: str, title: str, bs: site.lib.compare.Weight, astro: site.lib.compare.Weight, bs_script: site.lib.compare.Size, astro_script: site.lib.compare.Size, more_script: bool, bs_pct: u64, astro_pct: u64, bs_script_pct: u64, astro_script_pct: u64, bs_req_pct: u64, astro_req_pct: u64 }
 @derive(std.Json)
 pub struct Skip { route: str, title: str, why: str }
 @derive(std.Json)
-pub struct Sum { pages: u64, total: S, median: S, js_total: S, js_median: S, wasm_total: S, wasm_median: S, html_total: S, css_total: S, script_total: S, script_median: S, requests_total: u64, requests_median: u64 }
+pub struct Sum { pages: u64, total: site.lib.compare.Size, median: site.lib.compare.Size, js_total: site.lib.compare.Size, js_median: site.lib.compare.Size, wasm_total: site.lib.compare.Size, wasm_median: site.lib.compare.Size, html_total: site.lib.compare.Size, css_total: site.lib.compare.Size, script_total: site.lib.compare.Size, script_median: site.lib.compare.Size, requests_total: u64, requests_median: u64 }
 @derive(std.Json)
 pub struct Sums { bs: Sum, astro: Sum }
 @derive(std.Json)
@@ -37,7 +33,7 @@ fn kb(n: u64) -> str {
     let t = (n * 10 + 500) / 1000
     "${t / 10}.${t % 10} KB"
 }
-fn three(s: S) -> str { "${kb(s.raw)} / ${kb(s.gzip)} / ${kb(s.br)}" }
+fn three(s: site.lib.compare.Size) -> str { "${kb(s.raw)} / ${kb(s.gzip)} / ${kb(s.br)}" }
 fn ratio(a: u64, b: u64) -> str {
     if b == 0 { return if a == 0 { "same" } else { "Astro ships none" } }
     let t = (a * 10 + b / 2) / b
