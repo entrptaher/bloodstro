@@ -1,0 +1,241 @@
+"""Build/CLI: Astro 7.5.3 CLI flags and commands (`astro --help`, docs.astro.build/en/reference/cli-reference/):
+`--root <path>`, `--host [address]`, `--open`, `astro info`, `astro sync`. Each check runs the real CLI."""
+import stat
+from lib import *
+import lib
+
+SUSPECT = "cli/src/main.blood (flags, info, sync), cli/src/dev.blood (dev listener)"
+AREA = "build_cli"
+CITE = "docs.astro.build/en/reference/cli-reference/"
+
+FILES = {
+    "src/pages/index.bstro": "---\nlet n: u64 = 2\n---\n<html><body><p id=\"v\">HOME {n}</p></body></html>\n",
+    "src/pages/blog.bstro": "<html><body><p>BLOG</p></body></html>\n",
+}
+
+
+def wait_port(host, port, secs=60, proc=None):
+    """Polls until the port accepts; gives up at once when `proc` (a Proc) has exited, so a CLI that rejects
+    the flags fails the check instead of waiting out the timeout."""
+    t = time.time() + secs
+    while time.time() < t:
+        if proc is not None and not proc.alive():
+            return False
+        try:
+            socket.create_connection((host, port), timeout=0.2).close()
+            return True
+        except OSError:
+            time.sleep(0.1)
+    return False
+
+
+def refused(host, port):
+    try:
+        socket.create_connection((host, port), timeout=0.5).close()
+        return False
+    except OSError:
+        return True
+
+
+def get_body(host, port, path="/"):
+    r = subprocess.run(["curl", "-s", "--max-time", "10", "http://%s:%d%s" % (host, port, path)], capture_output=True, text=True)
+    return r.stdout
+
+
+def lan_ip():
+    r = subprocess.run(["hostname", "-I"], capture_output=True, text=True)
+    for ip in r.stdout.split():
+        if re.match(r"^\d+\.\d+\.\d+\.\d+$", ip) and not ip.startswith("127."):
+            return ip
+    return ""
+
+
+class Proc:
+    """A CLI server process (`dev`/`preview`) in its own session, stopped with the whole group."""
+
+    def __init__(self, args, cwd, env=None):
+        self.log = os.path.join(cwd, "cli-%d.log" % abs(hash(tuple(args))))
+        self.f = open(self.log, "w")
+        self.p = subprocess.Popen([BIN, *args], cwd=cwd, env=env or ENV, stdout=self.f, stderr=subprocess.STDOUT,
+                                  start_new_session=True)
+
+    def alive(self):
+        return self.p.poll() is None
+
+    def text(self):
+        self.f.flush()
+        return open(self.log).read()
+
+    def stop(self):
+        try:
+            os.killpg(self.p.pid, signal.SIGTERM)
+            self.p.wait(8)
+        except Exception:  # noqa: also reaps the child, so no zombie stays behind
+            try:
+                os.killpg(self.p.pid, signal.SIGKILL)
+            except Exception:
+                pass
+
+
+class CliSuite:
+    def __init__(self):
+        self.site = Site("build-cli", FILES, output="static")
+        self.mode = "preview"
+
+    def rec(self, name, astro, expected, fn):
+        try:
+            ok, actual = fn()
+        except Exception as e:  # noqa
+            ok, actual = False, "exception: %r" % (e,)
+        record(AREA, name, astro, expected, ok, actual, "fixture %s" % self.site.dir, SUSPECT)
+
+    def run(self):
+        s = self.site
+        s.generate()
+        d = s.dir
+        other = os.path.join(TMP, "build-cli-cwd")
+        os.makedirs(other, exist_ok=True)
+        names = []
+
+        def t(name, astro, expected, fn):
+            names.append(name)
+            self.rec(name, astro, expected, fn)
+
+        # --root: build a project from another working directory
+        def root_build():
+            r = subprocess.run([BIN, "build", "--root=" + d], cwd=other, env=ENV, capture_output=True, text=True, timeout=900)
+            idx = os.path.join(d, "dist", "index.html")
+            ok = r.returncode == 0 and os.path.exists(idx) and "HOME 2" in open(idx).read() and not os.path.exists(os.path.join(other, "dist"))
+            return ok, "rc=%d dist=%s %s" % (r.returncode, os.path.exists(idx), tail(r.stderr, 300))
+        t("--root=<path> builds that project from another cwd", "`--root <path>`: Specify the folder to run the command in",
+          "exit 0, <root>/dist/index.html has HOME 2, nothing written in cwd", root_build)
+
+        # info
+        def info():
+            r = subprocess.run([BIN, "info", "--root", d], cwd=other, env=ENV, capture_output=True, text=True, timeout=60)
+            o = r.stdout
+            rows = ["Bloodstro        v", "Blood            blood ", "System           Linux (", "Output           static",
+                    "Adapter          none", "Integrations     "]
+            return r.returncode == 0 and all(x in o for x in rows), o
+        t("info lists versions, system, output, adapter, integrations", "`astro info`: Astro/Node versions, System, Output, Adapter, Integrations",
+          "rows Bloodstro/Blood/System/Output static/Adapter none/Integrations, 17-column labels", info)
+
+        # sync: generated sources without compiling
+        def sync():
+            gen = os.path.join(d, ".bloodstro", "gen", "site", "routes.blood")
+            binp = os.path.join(d, ".bloodstro", "bin", "site")
+            if os.path.exists(gen):
+                os.remove(gen)
+            before = os.stat(binp).st_mtime_ns if os.path.exists(binp) else 0
+            with open(os.path.join(d, "src/pages/new.bstro"), "w") as f:
+                f.write("<p>NEW</p>\n")
+            t0 = time.time()
+            r = subprocess.run([BIN, "sync"], cwd=d, env=ENV, capture_output=True, text=True, timeout=300)
+            ms = int((time.time() - t0) * 1000)
+            after = os.stat(binp).st_mtime_ns if os.path.exists(binp) else 0
+            routes = open(gen).read() if os.path.exists(gen) else ""
+            os.remove(os.path.join(d, "src/pages/new.bstro"))
+            ok = r.returncode == 0 and "new" in routes and before == after and "synced 3 routes" in r.stderr
+            return ok, "rc=%d %s gen=%s bin unchanged=%s %d ms" % (r.returncode, r.stderr.strip()[-200:], bool(routes), before == after, ms)
+        t("sync regenerates sources/types without compiling", "`astro sync`: generates types for all Astro modules, no build",
+          "exit 0, .bloodstro/gen updated with the new route, site binary untouched", sync)
+
+        def sync_error():
+            with open(os.path.join(d, "src/pages/bad.bstro"), "w") as f:
+                f.write("<p>{</p>\n")
+            r = subprocess.run([BIN, "sync"], cwd=d, env=ENV, capture_output=True, text=True, timeout=300)
+            os.remove(os.path.join(d, "src/pages/bad.bstro"))
+            return r.returncode != 0 and "bad.bstro" in r.stderr, "rc=%d %s" % (r.returncode, r.stderr[-200:])
+        t("sync fails on a syntax error with the file name", "`astro sync` exits non-zero on invalid files",
+          "non-zero exit, error names bad.bstro", sync_error)
+
+        port = next_port()
+        # preview default: loopback only; --host: all addresses; --host <addr>: that address
+        def preview_default():
+            p = Proc(["preview", "--port", str(port)], d)
+            try:
+                up = wait_port("127.0.0.1", port, 20, p)
+                ip = lan_ip()
+                lan_refused = refused(ip, port) if ip else True
+                txt = p.text()
+                ok = up and lan_refused and "Local    http://localhost:%d/" % port in txt and "use --host to expose" in txt
+                return ok, "up=%s lan(%s) refused=%s log=%r" % (up, ip, lan_refused, txt[-300:])
+            finally:
+                p.stop()
+        t("preview listens on localhost only by default", "server.host default false: only localhost; prints Local and `use --host to expose`",
+          "127.0.0.1 answers, LAN address refused, Local/Network lines", preview_default)
+
+        def preview_host_all():
+            p = Proc(["preview", "--port", str(port), "--host"], d)
+            try:
+                ip = lan_ip()
+                up = wait_port("127.0.0.1", port, 20, p)
+                body = get_body(ip, port) if ip else ""
+                txt = p.text()
+                ok = up and bool(ip) and "HOME 2" in body and ("Network  http://%s:%d/" % (ip, port)) in txt
+                return ok, "ip=%s body=%r log=%r" % (ip, body[:80], txt[-300:])
+            finally:
+                p.stop()
+        t("preview --host listens on all addresses", "`--host`: Listen on all addresses, including LAN and public addresses",
+          "LAN address serves the site, Network line lists it", preview_host_all)
+
+        def preview_host_addr():
+            p = Proc(["preview", "--port", str(port), "--host", "127.0.0.2"], d)
+            try:
+                up = wait_port("127.0.0.2", port, 20, p)
+                body = get_body("127.0.0.2", port)
+                r1 = refused("127.0.0.1", port)
+                return up and "HOME 2" in body and r1, "up=%s 127.0.0.1 refused=%s body=%r" % (up, r1, body[:80])
+            finally:
+                p.stop()
+        t("preview --host <address> binds that address only", "`--host <custom-address>`: Expose on a network IP address at <custom-address>",
+          "127.0.0.2 serves, 127.0.0.1 refused", preview_host_addr)
+
+        # --open: $BROWSER receives the URL once the server is ready
+        def opened(mode, extra, want_path):
+            rec = os.path.join(d, "opened-%s.txt" % mode)
+            br = os.path.join(d, "fake-browser.sh")
+            with open(br, "w") as f:
+                f.write("#!/bin/sh\ncurl -s -o /dev/null -w '%%{http_code}' \"$1\" > '%s.code'; echo \"$1\" > '%s'\n" % (rec, rec))
+            os.chmod(br, 0o755)
+            if os.path.exists(rec):
+                os.remove(rec)
+            env = dict(ENV, BROWSER=br)
+            p = Proc([mode, "--port", str(port), "--open", *extra], d, env)
+            try:
+                t_end = time.time() + (90 if mode == "dev" else 20)
+                while time.time() < t_end and not os.path.exists(rec) and p.alive():
+                    time.sleep(0.2)
+                url = open(rec).read().strip() if os.path.exists(rec) else ""
+                code = open(rec + ".code").read().strip() if os.path.exists(rec + ".code") else ""
+                want = "http://localhost:%d%s" % (port, want_path)
+                return url == want and code == "200", "url=%r want=%r status when opened=%r" % (url, want, code)
+            finally:
+                p.stop()
+        t("preview --open opens the browser at the site when ready", "`--open`: Automatically open the app in the browser on server start",
+          "$BROWSER called once with http://localhost:<port>/, which already answers 200", lambda: opened("preview", [], "/"))
+        t("dev --open /blog opens that path", "`server.open` may be a path: opens that URL on start",
+          "$BROWSER called with http://localhost:<port>/blog after the first build, 200", lambda: opened("dev", ["/blog"], "/blog"))
+
+        def dev_host_addr():
+            p = Proc(["dev", "--port", str(port), "--host", "127.0.0.3"], d)
+            try:
+                up = wait_port("127.0.0.3", port, 90, p)
+                t_end = time.time() + 90
+                body = ""
+                while up and time.time() < t_end and "HOME 2" not in body and p.alive():
+                    body = get_body("127.0.0.3", port)
+                    time.sleep(0.3)
+                r1 = refused("127.0.0.1", port)
+                return up and "HOME 2" in body and r1, "up=%s 127.0.0.1 refused=%s body=%r" % (up, r1, body[:80])
+            finally:
+                p.stop()
+        t("dev --host <address> binds that address only", "`astro dev --host <custom-address>`",
+          "127.0.0.3 serves the page, 127.0.0.1 refused", dev_host_addr)
+
+        lib._cleanup(s, AREA, names)
+        shutil.rmtree(other, ignore_errors=True)
+
+
+def suites():
+    return [CliSuite()]

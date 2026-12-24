@@ -11,9 +11,18 @@ commands:
   new <dir>       create a starter project
   build [dir]     compile, prerender and write dist/ (--output server|static overrides the config;
                   env BLOODSTRO_OUTPUT does too)
-  dev [dir]       rebuild on change, restart, reload the browser (--port N)
-  preview [dir]   serve the build output (--port N)
+  dev [dir]       rebuild on change, restart, reload the browser
+  preview [dir]   serve the build output
   check [dir]     compile and type-check without building
+  sync [dir]      generate the sources and content types in .bloodstro/gen without compiling
+  info [dir]      print the toolchain, system and project setup
+
+flags:
+  --root <dir>    project root (same as [dir]; default: the current directory)
+  --port <n>      dev/preview port (default 4321)
+  --host [addr]   dev/preview: listen on all addresses (0.0.0.0), or on <addr> (an IPv4 address or localhost)
+  --open [path]   dev/preview: open the site in the browser ($$BROWSER, else xdg-open) once it is ready
+  --version       print the version
 """
 
 pub fn ms_since(t0: u64) -> u64 needs { std.sys.Clock } {
@@ -27,13 +36,38 @@ pub fn show_errors(errors: Vec<CompileError>) needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("${errors.len()} error(s)")
 }
 
-/// First non-option argument after the command, or `.`.
+/// True when `v` is a value of `--host` (an IPv4 address, `localhost` or `::`). Astro's `--host` takes an optional
+/// value; here a bare word after it is the project directory instead.
+fn is_host_value(v: str) -> bool {
+    v == "localhost" || v == "::" || ipv4_bits(v) is .Some(_)
+}
+
+/// True when `v` is a value of `--open` (a path starting with `/`, like Astro's `server.open`).
+fn is_open_value(v: str) -> bool {
+    v.starts_with("/")
+}
+
+/// Number of arguments the flag at `i` takes (0 or 1).
+fn flag_arity(args: Vec<str>, i: u64) -> u64 {
+    let a = args[i].clone()
+    if a.contains("=") { return 0 }
+    if a == "--port" || a == "--output" || a == "--root" { return 1 }
+    if i + 1 < args.len() {
+        if a == "--host" && is_host_value(args[i + 1].clone()) { return 1 }
+        if a == "--open" && is_open_value(args[i + 1].clone()) { return 1 }
+    }
+    0
+}
+
+/// Project directory: `--root <dir>` (or `--root=<dir>`), else the first non-option argument after the command, else `.`.
 fn dir_arg(args: Vec<str>) -> str {
+    let r = opt_value(args, "--root")
+    if !r.is_empty() { return r }
     let i: u64 = 1
     while i < args.len() {
         let a = args[i].clone()
         if a.starts_with("--") {
-            if a == "--port" || a == "--host" || a == "--output" { i += 1 }
+            i += flag_arity(args, i)
         } else {
             return a
         }
@@ -42,9 +76,50 @@ fn dir_arg(args: Vec<str>) -> str {
     "."
 }
 
+/// IPv4 `a.b.c.d` as a host-order u32.
+pub fn ipv4_bits(s: str) -> Option<u32> {
+    let parts = s.split(".")
+    if parts.len() != 4 { return .None }
+    let v: u64 = 0
+    for p in parts {
+        if p.is_empty() || p.len() > 3 { return .None }
+        let n = std.num.parse_u64(p) ?? 1000
+        if n > 255 { return .None }
+        v = v * 256 + n
+    }
+    .Some(v.to_u32())
+}
+
+/// `--host`: "" when absent (loopback), "0.0.0.0" when given without a value, else the value.
+fn host_arg(args: Vec<str>) -> str {
+    for i in 0..args.len() {
+        let a = args[i].clone()
+        if a.starts_with("--host=") { return sub(a, 7, a.len()) }
+        if a == "--host" {
+            if flag_arity(args, i) == 1 { return args[i + 1].clone() }
+            return "0.0.0.0"
+        }
+    }
+    ""
+}
+
+/// `--open`: .None when absent, else the path to open ("/" without a value).
+fn open_arg(args: Vec<str>) -> Option<str> {
+    for i in 0..args.len() {
+        let a = args[i].clone()
+        if a.starts_with("--open=") { return .Some(sub(a, 7, a.len())) }
+        if a == "--open" {
+            if flag_arity(args, i) == 1 { return .Some(args[i + 1].clone()) }
+            return .Some("/")
+        }
+    }
+    .None
+}
+
 fn opt_value(args: Vec<str>, name: str) -> str {
     for i in 0..args.len() {
         if args[i] == name && i + 1 < args.len() { return args[i + 1].clone() }
+        if args[i].starts_with("$name=") { return sub(args[i].clone(), name.len() + 1, args[i].len()) }
     }
     ""
 }
@@ -65,6 +140,50 @@ fn valid_output(v: str) -> bool {
 
 fn abs_dir(p: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
     std.path.resolve(p)?
+}
+
+/// The address to show and connect to for a bind host: `localhost` for loopback and all-addresses binds.
+pub fn display_host(host: str) -> str {
+    if host.is_empty() || host == "0.0.0.0" || host == "::" || host == "127.0.0.1" { "localhost" } else { host.clone() }
+}
+
+/// Astro-style address lines: `Local` URL, then the `Network` URLs (every non-loopback IPv4 address when listening on
+/// all addresses, else a hint to use --host).
+pub fn address_lines(host: str, port: str) -> str needs { std.sys.Process } {
+    let b = std.bytes.Bytes.new()
+    b.push_str("  Local    http://${display_host(host)}:$port/\n")
+    if host == "0.0.0.0" || host == "::" {
+        let any = false
+        for ip in run_stdout("hostname", ["-I"]).split(" ") {
+            let t = ip.trim()
+            if ipv4_bits(t) is .Some(_) && !t.starts_with("127.") {
+                b.push_str("  Network  http://$t:$port/\n")
+                any = true
+            }
+        }
+        if !any { b.push_str("  Network  (no network address found)\n") }
+    } else if host.is_empty() || display_host(host) == "localhost" {
+        b.push_str("  Network  use --host to expose\n")
+    }
+    b.to_str() ?? ""
+}
+
+/// Opens `http://<host>:<port><path>` in the browser once the port accepts connections (up to 60 s), in the
+/// background: `$BROWSER <url>` when set (like Vite), else `xdg-open`, else `open`. Never fails the command.
+pub fn open_browser(host: str, port: str, path: str) needs { std.sys.Process, std.sys.Env } {
+    let h = display_host(host)
+    let p = if path.starts_with("/") { path.clone() } else { "/$path" }
+    let url = "http://$h:$port$p"
+    let browser = std.sys.Env.var("BROWSER") ?? ""
+    let connect = if h == "localhost" { "127.0.0.1" } else { h.clone() }
+    let script = "U=\"$$1\"; i=0; while [ $$i -lt 600 ] && ! (exec 3<>/dev/tcp/$connect/$port) 2>/dev/null; do sleep 0.1; i=$$((i+1)); done; if [ -n \"$$2\" ]; then exec $$2 \"$$U\"; elif command -v xdg-open >/dev/null; then exec xdg-open \"$$U\"; elif command -v open >/dev/null; then exec open \"$$U\"; else echo \"open $$U in your browser\" >&2; fi"
+    let _ = run_stdout("/bin/sh", ["-c", "S=\"$$0\"; ( bash -c \"$$S\" _ \"$$1\" \"$$2\" </dev/null >/dev/null 2>&1 & )", script, url, browser])
+}
+
+/// Standard output of a command, "" when it cannot run.
+fn run_stdout(program: str, args: Vec<str>) -> str needs { std.sys.Process } {
+    let o = try { run_cmd(program, args, "", false)? } catch { _ => return "" }
+    o.stdout.clone()
 }
 
 /// `bloodstro build`.
@@ -138,6 +257,51 @@ pub fn prepare(root: str, fw: str, dev: bool, output: str) -> GenResult needs { 
     r
 }
 
+/// `bloodstro sync` (Astro `sync`): writes the generated sources, including the content collection types derived from
+/// frontmatter, to `.bloodstro/gen` without compiling them, so an editor or `blood check` can see them.
+fn cmd_sync(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env, std.sys.Clock } fails { std.sys.IoError, std.Malformed } {
+    let t0 = std.sys.Clock.now()
+    let res = prepare(root, framework_home(), false, output)?
+    if res.errors.len() > 0 {
+        show_errors(res.errors)
+        return 1
+    }
+    std.sys.Stdio.eprintln("synced ${res.routes} routes into .bloodstro/gen in ${ms_since(t0)} ms")
+    0
+}
+
+/// One `info` row: the label padded to 17 columns like `astro info`.
+fn info_row(label: str, value: str) -> str {
+    let b = std.bytes.Bytes.new()
+    b.push_str(label)
+    let n = label.len()
+    while n < 17 { b.push_byte(' '); n += 1 }
+    b.push_str(value)
+    b.to_str() ?? ""
+}
+
+/// `bloodstro info` (Astro `info`): versions, system, output mode, adapter and integrations of the project.
+fn cmd_info(root: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    let cfg_path = std.path.join(root, "bloodstro.config.blood")
+    let cfg = if std.sys.Fs.exists(cfg_path.clone())? { parse_cfg(std.sys.Fs.read_text(cfg_path)?) } else { Cfg {} }
+    let blood = run_stdout("blood", ["--version"]).split("\n")[0].trim().clone()
+    let un = run_stdout("uname", ["-sm"]).trim().split(" ")
+    let system = if un.len() == 2 { "${un[0]} (${un[1]})" } else { "unknown" }
+    let seed = if valid_seed() is .Some(_) { "ready (${seed_dir()})" } else { "none (run cli/scripts/seed.sh for faster cold builds)" }
+    let lines: Vec<str> = [
+        info_row("Bloodstro", "v$VERSION"),
+        info_row("Blood", if blood.is_empty() { "not found" } else { blood }),
+        info_row("System", system),
+        info_row("Framework", framework_home()),
+        info_row("Build seed", seed),
+        info_row("Output", if cfg.server { "server" } else { "static" }),
+        info_row("Adapter", if cfg.server { "standalone server (dist/server)" } else { "none" }),
+        info_row("Integrations", "none"),
+    ]
+    for l in lines { std.sys.Stdio.write_out(std.bytes.of_str("$l\n"))? }
+    0
+}
+
 /// `bloodstro check`.
 fn cmd_check(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
     let t0 = std.sys.Clock.now()
@@ -159,7 +323,7 @@ fn cmd_check(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, 
 }
 
 /// `bloodstro preview`.
-fn cmd_preview(root: str, port: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+fn cmd_preview(root: str, port: str, host: str, open: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
     let dist = std.path.join(root, "dist")
     if !std.sys.Fs.exists(dist)? {
         std.sys.Stdio.eprintln("no dist/ yet: run `bloodstro build` first")
@@ -186,6 +350,13 @@ fn cmd_preview(root: str, port: str) -> u8 needs { std.sys.Fs, std.sys.Process, 
         args.push("--port")
         args.push(port.clone())
     }
+    if !host.is_empty() {
+        args.push("--host")
+        args.push(host.clone())
+    }
+    let shown_port = if !port.is_empty() { port.clone() } else { std.sys.Env.var("PORT") ?? "4321" }
+    std.sys.Stdio.eprintln(address_lines(host, shown_port).trim_end())
+    if open is .Some(path) { open_browser(host, shown_port, path) }
     let w = std.sys.Signals.open([std.sys.Signal.Int, std.sys.Signal.Term, std.sys.Signal.Hup])?
     let code = try { supervise(root, bin, args, w)? } catch {
         std.sys.IoError { path, .. } => {
@@ -269,8 +440,10 @@ pub fn main() -> u8 {
             let root = abs_dir(dir)?
             match cmd {
                 "build" => cmd_build(root, output)?,
-                "dev" => cmd_dev(root, opt_value(args, "--port"), output)?,
-                "preview" => cmd_preview(root, opt_value(args, "--port"))?,
+                "dev" => cmd_dev(root, opt_value(args, "--port"), output, host_arg(args), open_arg(args))?,
+                "preview" => cmd_preview(root, opt_value(args, "--port"), host_arg(args), open_arg(args))?,
+                "sync" => cmd_sync(root, output)?,
+                "info" => cmd_info(root)?,
                 "check" => cmd_check(root, output)?,
                 _ => {
                     std.sys.Stdio.eprintln("unknown command `$cmd`\n$USAGE")
@@ -288,4 +461,41 @@ pub fn main() -> u8 {
             },
         }
     }
+}
+
+test "cli: --root and positional project dir" {
+    assert dir_arg(["build", "site"]) == "site"
+    assert dir_arg(["build", "--root", "a/b"]) == "a/b"
+    assert dir_arg(["dev", "--root=x", "y"]) == "x"
+    assert dir_arg(["dev", "--port", "4000", "s"]) == "s"
+    assert dir_arg(["dev", "--host", "s"]) == "s"
+    assert dir_arg(["dev", "--host", "0.0.0.0", "s"]) == "s"
+    assert dir_arg(["dev", "--open", "/about", "s"]) == "s"
+    assert dir_arg(["preview"]) == "."
+}
+
+test "cli: --host like Astro (bare = all addresses, value = that address)" {
+    assert host_arg(["dev"]) == ""
+    assert host_arg(["dev", "--host"]) == "0.0.0.0"
+    assert host_arg(["dev", "--host", "site"]) == "0.0.0.0"
+    assert host_arg(["dev", "--host", "192.168.1.9"]) == "192.168.1.9"
+    assert host_arg(["preview", "--host=127.0.0.2"]) == "127.0.0.2"
+    assert host_arg(["preview", "--host", "localhost"]) == "localhost"
+    assert ipv4_bits("127.0.0.1") is .Some(0x7f000001)
+    assert ipv4_bits("1.2.3") is .None
+    assert ipv4_bits("1.2.3.256") is .None
+}
+
+test "cli: --open with an optional path" {
+    assert open_arg(["dev"]) is .None
+    assert open_arg(["dev", "--open"]) is .Some("/")
+    assert open_arg(["dev", "--open", "/blog"]) is .Some("/blog")
+    assert open_arg(["dev", "--open", "site"]) is .Some("/")
+    assert open_arg(["dev", "--open=/x"]) is .Some("/x")
+    assert display_host("0.0.0.0") == "localhost"
+    assert display_host("10.0.0.2") == "10.0.0.2"
+}
+
+test "cli: info rows align like astro info" {
+    assert info_row("Output", "static") == "Output           static"
 }

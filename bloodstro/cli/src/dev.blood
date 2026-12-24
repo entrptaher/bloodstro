@@ -163,9 +163,9 @@ fn show_build_error(root: str, fw: str, text: str) needs { std.sys.Fs, std.sys.S
 }
 
 /// `bloodstro dev`.
-pub fn cmd_dev(root: str, port: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.sys.Net, std.os.Libc } fails { std.sys.IoError } {
+pub fn cmd_dev(root: str, port: str, output: str, host: str, open: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.sys.Net, std.os.Libc } fails { std.sys.IoError } {
     let w = std.sys.Signals.open([std.sys.Signal.Int, std.sys.Signal.Term, std.sys.Signal.Hup])?
-    let code = try { dev_loop(root, port, output, w)? } catch {
+    let code = try { dev_loop(root, port, output, host, open, w)? } catch {
         std.sys.IoError { path, .. } => {
             std.sys.Stdio.eprintln("error: I/O failure at $path")
             1
@@ -180,21 +180,24 @@ pub fn cmd_dev(root: str, port: str, output: str) -> u8 needs { std.sys.Fs, std.
 }
 
 /// Opens the listening socket for workers (they inherit it) and returns its descriptor number.
-fn open_listener(port: u16) -> i32 needs { std.sys.Net, std.os.Libc } fails { std.sys.IoError } {
-    let l = std.sys.Net.listen(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(0x7f000001), port), std.sys.ListenOptions {})?
+/// `host` "" or `localhost` binds loopback, `0.0.0.0`/`::` all IPv4 addresses, else the given IPv4 address.
+fn open_listener(host: str, port: u16) -> i32 needs { std.sys.Net, std.os.Libc } fails { std.sys.IoError } {
+    let bits: u32 = if host == "0.0.0.0" || host == "::" { 0 } else { ipv4_bits(host) ?? 0x7f000001 }
+    let l = std.sys.Net.listen(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(bits), port), std.sys.ListenOptions {})?
     let fd: i32 = l.borrow().raw_fd()
     let _ = try std.os.Libc.fcntl(fd, std.os.F_SETFD, 0)
     // kept open until this process exits
     std.os.into_raw(l)
 }
 
-fn dev_loop(root: str, port: str, output: str, w: std.sys.SignalWatcher) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.sys.Net, std.os.Libc } fails { std.sys.IoError, std.Malformed } {
+fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, w: std.sys.SignalWatcher) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.sys.Net, std.os.Libc } fails { std.sys.IoError, std.Malformed } {
     let fw = framework_home()
     let port_text: str = if port.is_empty() { "4321" } else { port.clone() }
     let sig: u64 = 0
     let fd: i32 = -1
     let current: Option<Generation> = .None
     let build_no: u64 = 0
+    let opened = false
     let logpos: u64 = 0
     if std.sys.Fs.exists(log_path(root))? { std.sys.Fs.remove(log_path(root))? }
     if std.sys.Fs.exists(error_page_path(root))? { std.sys.Fs.remove(error_page_path(root))? }
@@ -224,13 +227,18 @@ fn dev_loop(root: str, port: str, output: str, w: std.sys.SignalWatcher) -> u8 n
                     copy_tree(std.path.join(root, "public"), std.path.join(root, ".bloodstro/assets"))?
                     build_no += 1
                     let id = "${std.sys.Clock.wall().ns.to_u64()}-$build_no"
-                    if fd < 0 { fd = open_listener((std.num.parse_u64(port_text) ?? 4321).to_u16())? }
+                    if fd < 0 { fd = open_listener(host, (std.num.parse_u64(port_text) ?? 4321).to_u16())? }
                     let g = start_generation(root, bin, port_text, id, fd)?
                     if wait_ready(root, g) {
                         if std.sys.Fs.exists(error_page_path(root))? { std.sys.Fs.remove(error_page_path(root))? }
                         if current is .Some(old) { retire(old)? }
                         current = .Some(g)
-                        std.sys.Stdio.eprintln("${if first { "started" } else { "rebuilt" }} in ${ms_since(t0)} ms: http://127.0.0.1:$port_text")
+                        std.sys.Stdio.eprintln("${if first { "started" } else { "rebuilt" }} in ${ms_since(t0)} ms: http://${if host.is_empty() || host == "0.0.0.0" { "127.0.0.1" } else { host.clone() }}:$port_text")
+                        if !opened {
+                            opened = true
+                            std.sys.Stdio.eprintln(address_lines(host, port_text).trim_end())
+                            if open is .Some(path) { open_browser(host, port_text, path) }
+                        }
                     } else {
                         logpos = pump_log(root, logpos)
                         retire(g)?

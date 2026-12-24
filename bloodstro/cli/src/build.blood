@@ -124,6 +124,16 @@ pub fn blood_args(root: str, verb: Vec<str>) -> Vec<str> needs { std.sys.Env, st
 /// else `/home/ubuntu/dev/bloodstro`.
 pub fn framework_home() -> str needs { std.sys.Env, std.sys.Fs } {
     if std.sys.Env.var("BLOODSTRO_HOME") is .Some(h) { return h }
+    // this binary is <fw>/cli/out/bloodstro or <fw>/bin/bloodstro
+    let exe = try { std.path.resolve("/proc/self/exe")? } catch { _ => "" }
+    if !exe.is_empty() {
+        let d = std.path.parent(exe) ?? ""
+        let up = std.path.parent(d.clone()) ?? ""
+        for c in [std.path.parent(up.clone()) ?? "", up] {
+            let has_rt = try { std.sys.Fs.exists(std.path.join(c.clone(), "rt/src"))? } catch { _ => false }
+            if !c.is_empty() && has_rt { return c.clone() }
+        }
+    }
     "/home/ubuntu/dev/bloodstro"
 }
 
