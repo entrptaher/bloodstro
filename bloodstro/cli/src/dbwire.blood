@@ -1,0 +1,74 @@
+namespace bloodstro.cli
+
+// Wiring of db-agent's `bsdb` tool (bloodstro/db, Astro DB parity): `build` and `dev` prepare the local database when
+// the project has `db/config.blood` (as `astro build`/`astro dev` do), dev again when `db/config.blood` or
+// `db/seed.blood` change (Astro reseeds on seed edits), and `bloodstro db <cmd> [args]` runs `bsdb <cmd> --root <root>`.
+// `BLOODSTRO_DATABASE_FILE` reaches bsdb through the inherited environment.
+
+pub fn has_db(root: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(std.path.join(root, "db/config.blood"))? } catch { _ => false }
+}
+
+/// `<framework>/db/out/bsdb`, built with `db/scripts/build.sh` on first use. `None` (with the reason printed) when
+/// it cannot be built.
+pub fn bsdb_path() -> Option<str> needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+    let fw = framework_home()
+    let bin = std.path.join(fw.clone(), "db/out/bsdb")
+    if try { std.sys.Fs.exists(bin.clone())? } catch { _ => false } { return .Some(bin) }
+    let script = std.path.join(fw, "db/scripts/build.sh")
+    let o = try { run_cmd("bash", [script], "", false)? } catch { _ => { std.sys.Stdio.eprintln("error: cannot run db/scripts/build.sh"); return .None } }
+    if !exit_ok(o) || !(try { std.sys.Fs.exists(bin.clone())? } catch { _ => false }) {
+        std.sys.Stdio.eprintln("error: building the db tool (db/scripts/build.sh) failed:\n${o.stdout}")
+        return .None
+    }
+    .Some(bin)
+}
+
+fn exit_code(o: std.sys.Output) -> u8 {
+    match o.status {
+        .Code { code } => code,
+        _ => 1,
+    }
+}
+
+/// `bsdb prepare --root <root>` when the project has a database: recreates `.bloodstro/content.db` from the schema
+/// and runs `db/seed.blood`. Returns 0 when there is nothing to do or it worked; otherwise prints bsdb's message.
+pub fn db_prepare(root: str) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+    if !has_db(root) { return 0 }
+    let .Some(bin) = bsdb_path() else { return 1 }
+    let o = try { run_cmd(bin, ["prepare", "--root", root.clone()], root, false)? } catch { _ => { std.sys.Stdio.eprintln("error: cannot run bsdb"); return 1 } }
+    if exit_ok(o) { return 0 }
+    std.sys.Stdio.eprintln(o.stdout.trim())
+    let c = exit_code(o)
+    if c == 0 { 1 } else { c }
+}
+
+/// Hash of `db/config.blood` and `db/seed.blood` (dev reseeds when it changes).
+pub fn db_signature(root: str) -> u64 needs { std.sys.Fs } {
+    let h = std.hash.Fnv64.new()
+    for f in ["db/config.blood", "db/seed.blood"] {
+        let b = std.sys.Fs.read(std.path.join(root, f)) catch { _ => continue }
+        h.update(std.bytes.of_str(f))
+        h.update(b.view_of())
+    }
+    h.finish()
+}
+
+/// `bloodstro db <push|execute|shell|verify|...> [args]`: `bsdb <cmd> --root <root> [args]`, exit code passed through.
+pub fn cmd_db(root: str, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    if args.len() < 2 || args[1].starts_with("-") {
+        std.sys.Stdio.eprintln("usage: bloodstro db <push|execute|shell|verify> [args]  (runs db/out/bsdb)")
+        return 2
+    }
+    let .Some(bin) = bsdb_path() else { return 1 }
+    let a: Vec<str> = [args[1].clone(), "--root", root.clone()]
+    let skip = false
+    for i in 2..args.len() {
+        if skip { skip = false; continue }
+        if args[i] == "--root" { skip = true; continue }
+        if args[i].starts_with("--root=") { continue }
+        a.push(args[i].clone())
+    }
+    let o = run_cmd(bin, a, root, true)?
+    exit_code(o)
+}

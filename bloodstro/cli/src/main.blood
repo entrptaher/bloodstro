@@ -16,6 +16,7 @@ commands:
   check [dir]     compile and type-check without building
   sync [dir]      generate the sources and content types in .bloodstro/gen without compiling
   info [dir]      print the toolchain, system and project setup
+  db <cmd> [args] database commands (push, execute, shell, verify) for projects with db/config.blood
   add <name> [dir]  static, standalone, docker, systemd (deploy files and output mode) or an integration (robots, or a module in integrations/)
   create-key      print a random BLOODSTRO_KEY (session signing, server island props)
   cache prune     trim the compile store: drop databases of deleted or long-unused projects, then the least
@@ -212,6 +213,9 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str) -> u8 needs { st
     let t0 = std.sys.Clock.now()
     auto_prune()
     if force { clear_project_caches(root)? }
+    // Astro DB: recreate and seed the local database before building (db/config.blood)
+    let dbc = db_prepare(root)
+    if dbc != 0 { return dbc }
     let fw = framework_home()
     let res = prepare(root, fw, false, output)?
     if res.errors.len() > 0 {
@@ -254,7 +258,8 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str) -> u8 needs { st
     let n_moved = apply_build_format(out_dir.clone(), res.cfg.build_format, res.pages.clone())?
     let t_pre = ms_since(t2)
     let t3 = std.sys.Clock.now()
-    let ms = if res.cfg.compress_html { minify_html_dir(out_dir.clone())? } else { MinifyStats { files: 0, before: 0, after: 0 } }
+    let copied = html_files_in([public_root(root), cache_path(root, "assets")])
+    let ms = if res.cfg.compress_html { minify_html_dir(out_dir.clone(), copied)? } else { MinifyStats { files: 0, before: 0, after: 0 } }
     let t_min = ms_since(t3)
     let t3b = std.sys.Clock.now()
     let cs = precompress(out_dir)?
@@ -525,6 +530,12 @@ pub fn main() -> u8 {
             return 0
         }
         let cmd = args[0].clone()
+        // `bloodstro db <cmd> [args]`: the project is --root or the current directory (args belong to the db command)
+        if cmd == "db" {
+            let r = opt_value(args, "--root")
+            let code = try { cmd_db(std.path.resolve(if r.is_empty() { "." } else { r })?, args)? } catch { _ => { std.sys.Stdio.eprintln("error: I/O failure"); 1 } }
+            return code
+        }
         // `bloodstro dev|preview stop|status|logs [dir]` (Astro 7.5.3 subcommands)
         if (cmd == "dev" || cmd == "preview") && args.len() >= 2 && (args[1] == "stop" || args[1] == "status" || args[1] == "logs") {
             let r = opt_value(args, "--root")

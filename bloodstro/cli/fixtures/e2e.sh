@@ -284,6 +284,8 @@ eq "--output static: pages prerendered by default" "$([ -e $SD/dist/dyn/index.ht
 has "static redirect page for each target path" "$(cat $SD/dist/legacy/one/index.html $SD/dist/legacy/two/index.html 2>&1)" 'url=/blog/two'
 has "static redirect page canonical" "$(cat $SD/dist/legacy/one/index.html 2>&1)" '<link rel="canonical" href="/blog/one">'
 has "static build minifies too" "$(cat $SD/dist/ws/index.html)" 'two spaces inside'
+# files copied from public/ stay byte for byte (Astro compressHTML only touches rendered pages)
+eq "public html copied unminified" "$(cmp -s $SD/public/raw.html $SD/dist/raw.html && echo same || echo differ)" same
 rm -rf $SD/dist
 (cd $SD && BLOODSTRO_OUTPUT=static "$BIN" build >$T/e2e-static-build2.log 2>&1)
 eq "BLOODSTRO_OUTPUT=static: no server binary" "$([ -e $SD/dist/server ] && echo yes || echo no)" no
