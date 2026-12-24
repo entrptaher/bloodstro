@@ -171,8 +171,8 @@ under `blood build`, and bound emit by shard instead of the closed program.
 
 Blood has no prebuilt Blood-library artifact. `blood build --emit` knows exe, dylib (a hot-reload image for an
 `--export-rt` host), cdylib/staticlib (C ABI) and ir; dependencies are always source (`.Blood`, `.Path`, `.Git`;
-docs/guide/packages.md). What a built dependency saves was measured with `~/.cache/bs-build/spike/run.sh` and
-`run2.sh` (private db and blood cache per case, BLOOD_JOBS=2, `/usr/bin/time` peak, `--self-profile-json` stages):
+docs/guide/packages.md). What a built dependency saves was measured with `cli/scripts/agent/spike20-run.sh` and
+`spike20-unused-dep.sh` (private db and blood cache per case, BLOOD_JOBS=2, `/usr/bin/time` peak, `--self-profile-json` stages):
 
 | case | wall | CPU | peak | stage |
 |---|---|---|---|---|
@@ -188,7 +188,7 @@ the re-stage costs more than the cold stage. A new site always adds declarations
 the 288 KB of generated code" is out of reach without the upstream staging fix (GAPS [build/blood] ask (a)). The demo
 now (seeded, `--dev`, `stageprof.sh`): stage +415..431 MB, close +150, emit +87, peak 915-938 MB; with the seed the
 framework objects are reused (5,749 of 8,030 emit shards hit), only staging is redone. No large refactor started.
-A seed project built with server output (`~/.cache/bs-build/relseed.sh`) gives release builds of the demo
+A seed project built with server output (`cli/scripts/agent/relseed.sh`) gives release builds of the demo
 7,219 of 8,040 shard hits (a `--dev` seed gives 0), but its peak was 1,138 MB and the release timings I took mixed
 shared and private blood caches, so no release number is claimed here; the demo builds with `--dev` (static).
 
@@ -199,7 +199,7 @@ Measurement trap found on the way: `valid_seed()` treats any value of `BLOODSTRO
 
 ## #15 dev cold start: the remaining seconds (2026-12-24 19:50)
 
-Profile of the quick build (`~/.cache/bs-build/ds.sh` + a timing shim around blood, phases from BLOODSTRO_TIMING):
+Profile of the quick build (`cli/scripts/agent/devstart-phases.sh`, SHIM=1 for the timing shim around blood, phases from BLOODSTRO_TIMING):
 generate 558 ms (parse 234, copy_framework 188), islands planning 213-281 ms (of it the island seed database copy,
 130 ms), site seed database copy 130 ms, blood 3.0 s (stage 1.0 s = fallback_full_stage, check 1.0 s, emit 0.7 s,
 close 0.4 s, link 0.3 s). Cut on the bloodstro side:
