@@ -560,12 +560,16 @@ pub fn cache_file_path(opts: RunOpts) -> str {
     path_join(parent, ".bs-cache.json")
 }
 
-/// What identifies one version of the cache file (0: no file). Writes replace it by rename, so the inode changes.
+/// What identifies one version of the cache file (0: no file): inode, length and modification time in nanoseconds,
+/// all from the one `stat` the lookup already does. Writes replace the file by rename, so the inode changes; the
+/// time and length also catch an in-place rewrite, and an inode reused by the filesystem after a rename.
 pub fn cache_file_stamp(path: str) -> u64 needs { std.sys.Fs } {
     if path.is_empty() { return 0 }
     try {
         let s = std.sys.Fs.stat(path)?
-        std.u64.wrapping_add(std.u64.wrapping_mul(s.inode, 1_000_003), s.len) | 1
+        let a = std.u64.wrapping_add(std.u64.wrapping_mul(s.inode, 1_000_003), s.len)
+        let b = std.u64.wrapping_add(std.u64.wrapping_mul(a, 1_000_003), s.modified.ns.to_u64())
+        std.u64.wrapping_add(std.u64.wrapping_mul(b, 1_000_003), s.inode_hi) | 1
     } catch { _ => 0 }
 }
 

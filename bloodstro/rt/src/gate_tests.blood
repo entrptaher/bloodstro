@@ -1,0 +1,37 @@
+namespace bloodstro.rt
+
+fn mtime(file: str, ns: i64) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.set_times(file, .Omit, .At { value: std.time.Timestamp { ns } })?
+}
+
+test "cache_file_stamp changes when a file is rewritten in place with the same length and inode" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsstamp")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let file = std.path.join(t.path(), ".bs-cache.json")
+        assert cache_file_stamp(file.clone()) == 0
+        assert cache_file_stamp("") == 0
+        std.sys.Fs.write(file.clone(), std.bytes.of_str("[1111]"))?
+        mtime(file.clone(), 1_700_000_000_000_000_001i64)?
+        let before = std.sys.Fs.stat(file.clone())?
+        let s1 = cache_file_stamp(file.clone())
+        assert s1 != 0
+        assert cache_file_stamp(file.clone()) == s1
+        // write in place (same inode, same length), then give it a different mtime
+        let fd = std.sys.Fs.open(file.clone(), .ReadWrite)?
+        let n: u64 = try { std.sys.Fs.write_at(fd, 0u64, std.bytes.of_str("[2222]"))? } catch { _ => 0u64 }
+        std.sys.Fs.close_quiet(move fd)
+        assert n == 6u64
+        mtime(file.clone(), 1_700_000_000_000_000_002i64)?
+        let after = std.sys.Fs.stat(file.clone())?
+        assert after.inode == before.inode
+        assert after.len == before.len
+        let s2 = cache_file_stamp(file.clone())
+        assert s2 != s1
+        // a one nanosecond difference is enough
+        mtime(file.clone(), 1_700_000_000_000_000_003i64)?
+        assert cache_file_stamp(file.clone()) != s2
+        std.sys.Fs.remove(file.clone())?
+        assert cache_file_stamp(file.clone()) == 0
+    }
+}
