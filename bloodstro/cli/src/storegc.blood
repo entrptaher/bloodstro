@@ -51,6 +51,17 @@ pub fn is_stale(owner: str, owner_exists: bool, age_s: u64, max_age_s: u64) -> b
     (!owner.is_empty() && !owner_exists) || age_s > max_age_s
 }
 
+/// `90m`, `2h`, `3d`, `45s` (or plain seconds) as seconds; `None` for anything else.
+pub fn parse_duration_s(s: str) -> Option<u64> {
+    let t = s.trim()
+    if t.is_empty() { return .None }
+    let last = t.byte(t.len() - 1)
+    let mul: u64 = if last == 's' { 1 } else if last == 'm' { 60 } else if last == 'h' { 3600 } else if last == 'd' { 86400 } else { 0 }
+    let num = if mul == 0 { t.clone() } else { sub(t, 0, t.len() - 1) }
+    let n = try { std.num.parse_u64(num)? } catch { _ => return .None }
+    .Some(n * (if mul == 0 { 1 } else { mul }))
+}
+
 /// `2G`, `500M`, `1.5G`, `800K`, plain bytes; 1024-based. `None` for anything else.
 pub fn parse_size(s: str) -> Option<u64> {
     let t = s.trim()
@@ -154,7 +165,8 @@ pub fn auto_prune() needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Cl
     }
 }
 
-/// `bloodstro cache prune [--max-size 2G] [--dry-run]`: removes stale project databases, then the least recently used
+/// `bloodstro cache prune [--max-size 2G] [--older-than 3d] [--dry-run]`: removes stale project databases (project
+/// gone, or unused for `--older-than`, default `$BLOODSTRO_STORE_MAX_AGE_DAYS` or 14 days), then the least recently used
 /// ones (the shared no-seed database counts as one) until the store is at most `--max-size`. Runs under the exclusive
 /// store lock, so it waits for running builds and they wait for it.
 pub fn cmd_cache_prune(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
@@ -162,6 +174,14 @@ pub fn cmd_cache_prune(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, st
     let max: u64 = if ms.is_empty() { 0 } else {
         let .Some(v) = parse_size(ms) else {
             std.sys.Stdio.eprintln("error: --max-size wants a size like 2G, 500M or 1.5G, got `$ms`")
+            return 2
+        }
+        v
+    }
+    let ot = opt_value(args, "--older-than")
+    let max_age = if ot.is_empty() { max_age_s() } else {
+        let .Some(v) = parse_duration_s(ot) else {
+            std.sys.Stdio.eprintln("error: --older-than wants a duration like 90m, 2h or 3d, got `$ot`")
             return 2
         }
         v
@@ -183,14 +203,14 @@ pub fn cmd_cache_prune(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, st
     let held = has_flag(args, "--locked")
     let before = disk_bytes([store_dir()])
     let now = now_s()
-    let max_age = max_age_s()
     let left: Vec<DbEntry> = []
     let freed: u64 = 0
     let verb = if dry { "would remove" } else { "removed" }
     for e in list_dbs(true) {
         let exists = !e.owner.is_empty() && (try { std.sys.Fs.exists(e.owner.clone())? } catch { _ => false })
         let age = if now > e.used_s { now - e.used_s } else { 0 }
-        if e.name != "shared" && is_stale(e.owner.clone(), exists, age, max_age) {
+        // the shared no-seed database is only age-pruned when asked explicitly (--older-than)
+        if (e.name != "shared" || !ot.is_empty()) && is_stale(e.owner.clone(), exists, age, max_age) {
             let why = if !e.owner.is_empty() && !exists { "project gone: ${e.owner}" } else { "unused ${age / 86400} days" }
             if dry || remove_db(e.clone(), held) {
                 std.sys.Stdio.eprintln("  $verb ${e.name}  ${mb(e.bytes)}  ($why)")
@@ -236,4 +256,9 @@ test "store gc: sizes" {
     assert parse_size("x") is .None
     assert parse_size("") is .None
     assert mb(1572864) == "1.5 MB"
+    assert parse_duration_s("2h") is .Some(7200)
+    assert parse_duration_s("3d") is .Some(259200)
+    assert parse_duration_s("90m") is .Some(5400)
+    assert parse_duration_s("45") is .Some(45)
+    assert parse_duration_s("soon") is .None
 }

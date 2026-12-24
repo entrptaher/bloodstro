@@ -6,6 +6,13 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 # scratch dir: $E2E_TMP (kept, reused), else a fresh one removed at exit; two agents running e2e never share paths
 if [ -n "${E2E_TMP:-}" ]; then T=$E2E_TMP; mkdir -p "$T"; else mkdir -p "$HOME/.cache/bs-build"; T=$(mktemp -d "$HOME/.cache/bs-build/e2e.XXXXXX"); RM_T=1; fi
 BIN=${BLOODSTRO:-$HERE/../out/bloodstro}
+# With a seed for this toolchain, every scratch project gets a database of its own (a copy of the seed); keep those in
+# the scratch dir instead of the shared store, where each run would leave several behind. Without a seed builds share
+# one database, so the shared store stays. E2E_STORE overrides.
+SEED=${BLOODSTRO_SEED:-$(dirname "$BIN")/seed}
+if [ -n "${E2E_STORE:-}" ]; then export BLOODSTRO_STORE=$E2E_STORE
+elif [ -f "$SEED/toolchain" ] && [ "$(cat "$SEED/toolchain")" = "$(blood --version 2>/dev/null | head -1)" ]; then export BLOODSTRO_STORE=$T/store
+fi
 # early exits remove a scratch dir we created (cleanup below replaces this trap)
 trap '[ -n "${RM_T:-}" ] && rm -rf "$T"' EXIT
 # PORT..PORT+9 are used. Unset: a free block chosen at random, so agents running this suite at once never collide
@@ -306,6 +313,7 @@ lacks "endpoint json untouched" "$(cat $SD/dist/api/posts.json)" 'bs-router'
 # dist files are world-readable (nginx as another user)
 eq "dist files not mode 0600" "$(find $SD/dist -type f ! -perm -o=r | head -1)" ""
 # two fresh projects in one store: build and check both
+E2E_MAIN_STORE=${BLOODSTRO_STORE:-}
 export BLOODSTRO_STORE=$T/two-store/store
 for P in one two; do
   rm -rf $T/e2e-new-$P; "$BIN" new $T/e2e-new-$P >/dev/null 2>&1
@@ -313,7 +321,7 @@ for P in one two; do
   (cd $T/e2e-new-$P && "$BIN" check >$T/e2e-new-$P.chk 2>&1); eq "second project checks ($P)" "$?" 0
   eq "new project dist readable ($P)" "$(find $T/e2e-new-$P/dist $T/e2e-new-$P/src -type f ! -perm -o=r | head -1)" ""
 done
-unset BLOODSTRO_STORE
+if [ -n "$E2E_MAIN_STORE" ]; then export BLOODSTRO_STORE=$E2E_MAIN_STORE; else unset BLOODSTRO_STORE; fi
 rm -rf $T/e2e-new-one $T/e2e-new-two $T/two-store
 # build_format: file and preserve
 sed -i 's/trailing_slash: .Ignore/trailing_slash: .Ignore\n        build_format: .File/' $SD/bloodstro.config.blood
