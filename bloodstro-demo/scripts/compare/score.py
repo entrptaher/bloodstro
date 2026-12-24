@@ -57,6 +57,10 @@ def fmt(v, unit):
         return "not measured"
     if unit == "KB":
         return kb(v)
+    if unit == "B":
+        return "%.1f MB" % (v / 1048576) if v >= 1048576 else kb(v)
+    if unit == "files":
+        return "{:,.0f} files".format(v)
     if unit == "MB":
         return "%.1f MB" % v if v < 100 else "%.0f MB" % v
     if unit == "s":
@@ -82,54 +86,102 @@ def bench_source():
     return "runs", runs, date, ""
 
 
+# metric key -> (group, path inside one candidate, better). Candidates per group in final.json (bench/final.py):
+#   ssr: sites[<site>]["ssr"]["variants"][<vname starting "ssr">]   build: sites[<site>]["build"]["static"]
+#   size: sites[<site>]["ssr"]["size"]   dev: sites[<site>]["dev"]
+# Every site key starting "astro" (astro, astro-bun, ...) is an Astro candidate, every key starting "bloodstro" a Bloodstro one.
+# A value that is a stats dict uses its "median". final.json may also carry "best_astro": {<metric key>: {"value", "variant"}}
+# (perf-agent's own pick); then that wins over the discovery below.
+METRICS = {
+    "rps": ("ssr", ("load", "single:/", "wrk", "rps"), "higher"),
+    "p99": ("ssr", ("load", "single:/", "wrk", "p99_ms"), "lower"),
+    "rss_idle": ("ssr", ("rss_idle_mb",), "lower"),
+    "rss_load": ("ssr", ("load", "single:/", "wrk", "rss_peak_mb"), "lower"),
+    "start": ("ssr", ("start_to_ready_s",), "lower"),
+    "deploy_bytes": ("size", ("bytes",), "lower"),
+    "deploy_files": ("size", ("files",), "lower"),
+    "cold": ("build", ("cold", "s"), "lower"),
+    "cold_rss": ("build", ("cold", "peak_rss_mb"), "lower"),
+    "edit": ("build", ("edit_one_post", "s"), "lower"),
+    "dev_start": ("dev", ("start_to_first_200_s",), "lower"),
+    "dev_edit": ("dev", ("edit_to_visible_s",), "lower"),
+    "lh_perf": ("lh", ("/", "performance"), "higher"),
+}
+NODE = "astro:ssr-3cores"  # the Node (default) Astro variant, kept as the secondary column
+
+
+def val(x):
+    if isinstance(x, dict):
+        x = x.get("median")
+    elif isinstance(x, list):
+        x = median(x)
+    return x if isinstance(x, (int, float)) else None
+
+
+def candidates(S, prefix, group, path):
+    out = []
+    for key, site in sorted(S.items()):
+        if not key.startswith(prefix):
+            continue
+        if group == "ssr":
+            for vn, V in sorted((get(site, "ssr", "variants") or {}).items()):
+                if vn.startswith("ssr"):
+                    out.append(("%s:%s" % (key, vn), val(get(V, *path))))
+        elif group == "size":
+            out.append(("%s:ssr" % key, val(get(site, "ssr", "size", *path))))
+        elif group == "build":
+            out.append(("%s:build" % key, val(get(site, "build", "static", *path))))
+        elif group == "dev":
+            out.append(("%s:dev" % key, val(get(site, "dev", *path))))
+        elif group == "lh":
+            out.append(("%s:lighthouse" % key, val(get(site, "lighthouse", *path))))
+    return [c for c in out if c[1] is not None]
+
+
+def best(cs, better):
+    if not cs:
+        return (None, "")
+    v, n = (max if better == "higher" else min)((c[1], c[0]) for c in cs)
+    return (v, n)
+
+
 def bench_values(kind, d):
-    """{row: (astro, bloodstro)} from either source. A value that is not in the data is None."""
+    """{metric: {"astro": (value, variant), "node": (value, variant), "bs": (value, variant)}}; a missing value is None."""
     out = {}
     if kind == "runs":
         A, B = d["astro-ssr"], d["bloodstro-ssr"]
         As, Bs = d["astro-static"], d["bloodstro-static"]
         srv = ("serve", "server")
-        out["rps"] = (get(A, *srv, "load", "/", "rps"), get(B, *srv, "load", "/", "rps"))
-        out["p99"] = (get(A, *srv, "load", "/", "latency_ms", "99"), get(B, *srv, "load", "/", "latency_ms", "99"))
-        out["rss_idle"] = (get(A, *srv, "rss_mb_after_idle_start"), get(B, *srv, "rss_mb_after_idle_start"))
-        out["rss_load"] = (get(A, *srv, "load", "/", "rss_peak_mb_during_load"), get(B, *srv, "load", "/", "rss_peak_mb_during_load"))
-        out["start"] = (get(A, *srv, "start_to_ready_s"), get(B, *srv, "start_to_ready_s"))
-        out["deploy_bytes"] = (get(A, "size", "deploy_bytes"), get(B, "size", "deploy_bytes"))
-        out["deploy_files"] = (get(A, "size", "deploy_files"), get(B, "size", "deploy_files"))
-        out["cold"] = (get(As, "build", "cold", "median_s"), get(Bs, "build", "cold", "median_s"))
         ka, kb_ = get(As, "build", "cold_peak_rss_kb"), get(Bs, "build", "cold_peak_rss_kb")
-        out["cold_rss"] = (ka / 1024 if ka else None, kb_ / 1024 if kb_ else None)
-        out["edit"] = (get(As, "build", "rebuild_one_post_edit", "median_s"), get(Bs, "build", "rebuild_one_post_edit", "median_s"))
-        out["dev_start"] = (median(get(As, "dev", "start_to_first_200_s")), median(get(Bs, "dev", "start_to_first_200_s")))
-        out["dev_edit"] = (median(get(As, "dev", "edit_to_visible_s")), median(get(Bs, "dev", "edit_to_visible_s")))
-        out["lh_perf"] = (get(A, *srv, "lighthouse", "pages", "/", "score"), get(B, *srv, "lighthouse", "pages", "/", "score"))
+        raw = {
+            "rps": (get(A, *srv, "load", "/", "rps"), get(B, *srv, "load", "/", "rps")),
+            "p99": (get(A, *srv, "load", "/", "latency_ms", "99"), get(B, *srv, "load", "/", "latency_ms", "99")),
+            "rss_idle": (get(A, *srv, "rss_mb_after_idle_start"), get(B, *srv, "rss_mb_after_idle_start")),
+            "rss_load": (get(A, *srv, "load", "/", "rss_peak_mb_during_load"), get(B, *srv, "load", "/", "rss_peak_mb_during_load")),
+            "start": (get(A, *srv, "start_to_ready_s"), get(B, *srv, "start_to_ready_s")),
+            "deploy_bytes": (get(A, "size", "deploy_bytes"), get(B, "size", "deploy_bytes")),
+            "deploy_files": (get(A, "size", "deploy_files"), get(B, "size", "deploy_files")),
+            "cold": (get(As, "build", "cold", "median_s"), get(Bs, "build", "cold", "median_s")),
+            "cold_rss": (ka / 1024 if ka else None, kb_ / 1024 if kb_ else None),
+            "edit": (get(As, "build", "rebuild_one_post_edit", "median_s"), get(Bs, "build", "rebuild_one_post_edit", "median_s")),
+            "dev_start": (median(get(As, "dev", "start_to_first_200_s")), median(get(Bs, "dev", "start_to_first_200_s"))),
+            "dev_edit": (median(get(As, "dev", "edit_to_visible_s")), median(get(Bs, "dev", "edit_to_visible_s"))),
+            "lh_perf": (get(A, *srv, "lighthouse", "pages", "/", "score"), get(B, *srv, "lighthouse", "pages", "/", "score")),
+        }
+        for k, (a, b) in raw.items():
+            out[k] = dict(astro=(a, "Node (only variant in this run)"), node=(a, "Node"), bs=(b, "bloodstro"))
         out["lh_note"] = "Lighthouse performance of / on the server build only (mobile preset); accessibility, best practices and SEO not measured"
         return out
-    # final.json: the paths export.py reads (bench/export.py), per site under "sites"
     S = d.get("sites", {})
-    SSR = ("ssr", "variants", "ssr-3cores")
-    W = SSR + ("load", "single:/", "wrk")
-
-    def both(*p):
-        return get(S.get("astro"), *p), get(S.get("bloodstro"), *p)
-
-    def med_of(*p):
-        a, b = both(*p)
-        f = lambda x: x.get("median") if isinstance(x, dict) else x
-        return f(a), f(b)
-    out["rps"] = med_of(*W, "rps")
-    out["p99"] = med_of(*W, "p99_ms")
-    out["rss_idle"] = both(*SSR, "rss_idle_mb")
-    out["rss_load"] = med_of(*W, "rss_peak_mb")
-    out["start"] = both(*SSR, "start_to_ready_s")
-    out["deploy_bytes"] = both("ssr", "size", "bytes")
-    out["deploy_files"] = both("ssr", "size", "files")
-    out["cold"] = med_of("build", "static", "cold", "s")
-    out["cold_rss"] = med_of("build", "static", "cold", "peak_rss_mb")
-    out["edit"] = med_of("build", "static", "edit_one_post", "s")
-    out["dev_start"] = med_of("dev", "start_to_first_200_s")
-    out["dev_edit"] = med_of("dev", "edit_to_visible_s")
-    out["lh_perf"] = med_of("lighthouse", "/", "performance")
+    given = d.get("best_astro") or {}
+    for k, (group, path, better) in METRICS.items():
+        ac = candidates(S, "astro", group, path)
+        node = next((c for c in ac if c[0] in (NODE, "astro:ssr", "astro:build", "astro:dev", "astro:lighthouse")), (None, ""))
+        if k in given and isinstance(given[k], dict) and val(given[k].get("value")) is not None:
+            a = (val(given[k]["value"]), given[k].get("variant", "best_astro"))
+        else:
+            a = best(ac, better)
+        out[k] = dict(astro=(a[0], a[1]), node=(node[1], node[0]) if node[0] else (None, ""), bs=best(candidates(S, "bloodstro", group, path), better))
     out["lh_note"] = "Lighthouse from the final run"
     return out
 
@@ -186,28 +238,23 @@ def build(data):
     plan = git("show", "HEAD:PARITY_PLAN.md") or ""
     R = {}
 
-    def put(n, astro, bs, winner, date, commit, source, note=""):
-        R[n] = dict(astro=astro, bloodstro=bs, winner=winner, stamp=STAMP[winner], date=date, commit=commit, source=source, note=note)
+    def put(n, astro, bs, winner, date, commit, source, note="", astro_variant="", astro_node=None, bs_variant=""):
+        R[n] = dict(astro=astro, bloodstro=bs, winner=winner, stamp=STAMP[winner], date=date, commit=commit, source=source, note=note,
+                    astro_variant=astro_variant, astro_node=astro if astro_node is None else astro_node, bs_variant=bs_variant)
 
-    def bench_row(n, keys, units, better, labels=None, note=""):
-        pairs = [bv.get(k, (None, None)) for k in keys]
-        sa = " / ".join(fmt(p[0], u) for p, u in zip(pairs, units))
-        sb = " / ".join(fmt(p[1], u) for p, u in zip(pairs, units))
-        put(n, sa, sb, combine([pick(p[0], p[1], better) for p in pairs]) if kind else "none", bdate, bcommit or "not recorded by this run", bsrc, note)
+    def bench_row(n, keys, units, better, note=""):
+        parts = [bv.get(k) or dict(astro=(None, ""), node=(None, ""), bs=(None, "")) for k in keys]
+        j = lambda side: " / ".join(fmt(p[side][0], u) for p, u in zip(parts, units))
+        jv = lambda side: " / ".join(sorted(set(p[side][1] for p in parts if p[side][1])))
+        put(n, j("astro"), j("bs"), combine([pick(p["astro"][0], p["bs"][0], better) for p in parts]) if kind else "none",
+            bdate, bcommit or "not recorded by this run", bsrc, note, astro_variant=jv("astro"), astro_node=j("node"), bs_variant=jv("bs"))
 
     bench_row(1, ["rps"], ["req/s"], "higher", note="SSR of / under wrk, 64 connections")
     bench_row(2, ["p99"], ["ms"], "lower")
     put(3, "not measured", "not measured", "none", "", "", "", "both static builds are served by the same nginx in the benchmark; Bloodstro's own static server is not measured")
     bench_row(4, ["rss_idle", "rss_load"], ["MB", "MB"], "lower", note="idle / peak under load")
     bench_row(5, ["start"], ["s"], "lower")
-    if kind:
-        by, fi = bv.get("deploy_bytes", (None, None)), bv.get("deploy_files", (None, None))
-        mb = lambda v: v / 1048576 if v else None
-        put(6, "%s in %s files" % (fmt(mb(by[0]), "MB"), fi[0]), "%s in %s files" % (fmt(mb(by[1]), "MB"), fi[1]),
-            combine([pick(by[0], by[1], "lower"), pick(fi[0], fi[1], "lower")]), bdate, bcommit or "not recorded by this run", bsrc,
-            "server deploy folder: bytes and files")
-    else:
-        put(6, "not measured", "not measured", "none", "", "", "")
+    bench_row(6, ["deploy_bytes", "deploy_files"], ["B", "files"], "lower", note="server deploy folder: bytes / files")
 
     # shipped weight: from the /compare snapshot (built at weights_commit)
     if rows_w:
@@ -219,19 +266,20 @@ def build(data):
         every = all(r["bs_script"]["br"] < r["astro_script"]["br"] for r in rows_w)
         worse = all(r["bs_script"]["br"] >= r["astro_script"]["br"] for r in rows_w)
         src = "src/data/compare/weight.json (static builds of both twins, %d pages)" % len(rows_w)
+        SV = dict(astro_variant="static build (same output with any runtime)", bs_variant="static build")
         put(7, " / ".join(kb(x) for x in sa), " / ".join(kb(x) for x in sb), "bloodstro" if every else ("astro" if worse else "split"), wd, wc, src,
             "typical (median page) / home / all pages; JS + wasm + inline scripts, brotli; Bloodstro more on %d of %d pages" % (
-                sum(1 for r in rows_w if r["bs_script"]["br"] > r["astro_script"]["br"]), len(rows_w)))
+                sum(1 for r in rows_w if r["bs_script"]["br"] > r["astro_script"]["br"]), len(rows_w)), **SV)
         ra = [med(lambda r: r["astro"]["requests"]), sum(r["astro"]["requests"] for r in rows_w)]
         rb = [med(lambda r: r["bs"]["requests"]), sum(r["bs"]["requests"] for r in rows_w)]
         every = all(r["bs"]["requests"] < r["astro"]["requests"] for r in rows_w)
         worse = all(r["bs"]["requests"] >= r["astro"]["requests"] for r in rows_w)
-        put(8, "%g / %d" % tuple(ra), "%g / %d" % tuple(rb), "bloodstro" if every else ("astro" if worse else "split"), wd, wc, src, "median page / all pages")
+        put(8, "%g / %d" % tuple(ra), "%g / %d" % tuple(rb), "bloodstro" if every else ("astro" if worse else "split"), wd, wc, src, "median page / all pages", **SV)
         ca, cb = med(lambda r: r["astro"]["css"]["br"]), med(lambda r: r["bs"]["css"]["br"])
         exact = lambda v: "%s (%s B)" % (kb(v), "{:,.0f}".format(v))
-        put(9, exact(ca), exact(cb), pick(ca, cb, "lower"), wd, wc, src, "median page, brotli")
+        put(9, exact(ca), exact(cb), pick(ca, cb, "lower"), wd, wc, src, "median page, brotli", **SV)
         ha, hb = med(lambda r: r["astro"]["html"]["br"]), med(lambda r: r["bs"]["html"]["br"])
-        put(10, exact(ha), exact(hb), pick(ha, hb, "lower"), wd, wc, src, "median page, brotli")
+        put(10, exact(ha), exact(hb), pick(ha, hb, "lower"), wd, wc, src, "median page, brotli", **SV)
     else:
         for n in (7, 8, 9, 10):
             put(n, "not measured", "not measured", "none", "", "", "")
@@ -239,7 +287,8 @@ def build(data):
     if dist:
         a, b = dist["astro"], dist["bs"]
         put(11, "%s, %d files" % (kb(a["bytes"]), a["files"]), "%s, %d files (%s without .br/.gz copies)" % (kb(b["bytes"]), b["files"], kb(b["bytes_no_precompressed"])),
-            pick(a["bytes"], b["bytes"], "lower"), wd, wc, "the measured dist folders (manifest weights.dist)", "whole static output folder, bytes on disk")
+            pick(a["bytes"], b["bytes"], "lower"), wd, wc, "the measured dist folders (manifest weights.dist)", "whole static output folder, bytes on disk",
+            astro_variant="static build", bs_variant="static build")
     else:
         put(11, "not measured", "not measured", "none", "", "", "")
     bench_row(12, ["cold"], ["s"], "lower", note="static build, median")
@@ -265,7 +314,8 @@ def build(data):
 
     out = []
     for n, metric, target, owner in scoreboard_rows():
-        r = R.get(n) or dict(astro="not measured", bloodstro="not measured", winner="none", stamp=STAMP["none"], date="", commit="", source="", note="")
+        r = R.get(n) or dict(astro="not measured", bloodstro="not measured", winner="none", stamp=STAMP["none"], date="", commit="", source="", note="",
+                             astro_variant="", astro_node="not measured", bs_variant="")
         out.append(dict(n=n, metric=metric, target=target, owner=owner, **r))
     wins = {k: sum(1 for r in out if r["winner"] == k) for k in STAMP}
     return dict(rows=out, counts=wins, total=len(out),

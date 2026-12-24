@@ -12,7 +12,10 @@
    "date": "2026-12-23T17:34:41Z",
    "commit": "not recorded by this run",
    "source": "bench/results/*-{static,ssr}.json (earlier run, before the final idle-machine run)",
-   "note": "SSR of / under wrk, 64 connections"
+   "note": "SSR of / under wrk, 64 connections",
+   "astro_variant": "Node (only variant in this run)",
+   "astro_node": "1,231 req/s",
+   "bs_variant": "bloodstro"
   },
   {
    "n": 2,
@@ -26,7 +29,10 @@
    "date": "2026-12-23T17:34:41Z",
    "commit": "not recorded by this run",
    "source": "bench/results/*-{static,ssr}.json (earlier run, before the final idle-machine run)",
-   "note": ""
+   "note": "",
+   "astro_variant": "Node (only variant in this run)",
+   "astro_node": "161.3 ms",
+   "bs_variant": "bloodstro"
   },
   {
    "n": 3,
@@ -40,7 +46,10 @@
    "date": "",
    "commit": "",
    "source": "",
-   "note": "both static builds are served by the same nginx in the benchmark; Bloodstro's own static server is not measured"
+   "note": "both static builds are served by the same nginx in the benchmark; Bloodstro's own static server is not measured",
+   "astro_variant": "",
+   "astro_node": "not measured",
+   "bs_variant": ""
   },
   {
    "n": 4,
@@ -54,7 +63,10 @@
    "date": "2026-12-23T17:34:41Z",
    "commit": "not recorded by this run",
    "source": "bench/results/*-{static,ssr}.json (earlier run, before the final idle-machine run)",
-   "note": "idle / peak under load"
+   "note": "idle / peak under load",
+   "astro_variant": "Node (only variant in this run)",
+   "astro_node": "142 MB / 343 MB",
+   "bs_variant": "bloodstro"
   },
   {
    "n": 5,
@@ -68,21 +80,27 @@
    "date": "2026-12-23T17:34:41Z",
    "commit": "not recorded by this run",
    "source": "bench/results/*-{static,ssr}.json (earlier run, before the final idle-machine run)",
-   "note": ""
+   "note": "",
+   "astro_variant": "Node (only variant in this run)",
+   "astro_node": "0.24 s",
+   "bs_variant": "bloodstro"
   },
   {
    "n": 6,
    "metric": "deploy artifact",
    "target": "ONE file (`--compile`), smallest",
    "owner": "perf-agent + build",
-   "astro": "127 MB in 10282 files",
-   "bloodstro": "2.4 MB in 32 files",
+   "astro": "127.2 MB / 10,282 files",
+   "bloodstro": "2.4 MB / 32 files",
    "winner": "bloodstro",
    "stamp": "Bloodstro wins",
    "date": "2026-12-23T17:34:41Z",
    "commit": "not recorded by this run",
    "source": "bench/results/*-{static,ssr}.json (earlier run, before the final idle-machine run)",
-   "note": "server deploy folder: bytes and files"
+   "note": "server deploy folder: bytes / files",
+   "astro_variant": "Node (only variant in this run)",
+   "astro_node": "127.2 MB / 10,282 files",
+   "bs_variant": "bloodstro"
   },
   {
    "n": 7,
@@ -96,7 +114,10 @@
    "date": "2026-12-24T10:32:20Z",
    "commit": "af022b3",
    "source": "src/data/compare/weight.json (static builds of both twins, 18 pages)",
-   "note": "typical (median page) / home / all pages; JS + wasm + inline scripts, brotli; Bloodstro more on 18 of 18 pages"
+   "note": "typical (median page) / home / all pages; JS + wasm + inline scripts, brotli; Bloodstro more on 18 of 18 pages",
+   "astro_variant": "static build (same output with any runtime)",
+   "astro_node": "5.6 KB / 5.9 KB / 101.7 KB",
+   "bs_variant": "static build"
   },
   {
    "n": 8,
@@ -110,7 +131,10 @@
    "date": "2026-12-24T10:32:20Z",
    "commit": "af022b3",
    "source": "src/data/compare/weight.json (static builds of both twins, 18 pages)",
-   "note": "median page / all pages"
+   "note": "median page / all pages",
+   "astro_variant": "static build (same output with any runtime)",
+   "astro_node": "3 / 56",
+   "bs_variant": "static build"
   },
   {
    "n": 9,
@@ -124,7 +148,10 @@
    "date": "2026-12-24T10:32:20Z",
    "commit": "af022b3",
    "source": "src/data/compare/weight.json (static builds of both twins, 18 pages)",
-   "note": "median page, brotli"
+   "note": "median page, brotli",
+   "astro_variant": "static build (same output with any runtime)",
+   "astro_node": "9.5 KB (9,531 B)",
+   "bs_variant": "static build"
   },
   {
    "n": 10,
@@ -138,7 +165,10 @@
    "date": "2026-12-24T10:32:20Z",
    "commit": "af022b3",
    "source": "src/data/compare/weight.json (static builds of both twins, 18 pages)",
-   "note": "median page, brotli"
+   "note": "median page, brotli",
+   "astro_variant": "static build (same output with any runtime)",
+   "astro_node": "2.6 KB (2,628 B)",
+   "bs_variant": "static build"
   },
   {
    "n": 11,
@@ -152,7 +182,10 @@
    "date": "2026-12-24T10:32:20Z",
    "commit": "af022b3",
    "source": "the measured dist folders (manifest weights.dist)",
-   "note": "whole static output folder, bytes on disk"
+   "note": "whole static output folder, bytes on disk",
+   "astro_variant": "static build",
+   "astro_node": "1137.0 KB, 108 files",
+   "bs_variant": "static build"
   },
   {
    "n": 12,
@@ -166,7 +199,10 @@
    "date": "2026-12-23T17:34:41Z",
    "commit": "not recorded by this run",
    "source": "bench/results/*-{static,ssr}.json (earlier run, before the final idle-machine run)",
-   "note": "static build, median"
+   "note": "static build, median",
+   "astro_variant": "Node (only variant in this run)",
+   "astro_node": "2.81 s",
+   "bs_variant": "bloodstro"
   },
   {
    "n": 13,
@@ -180,7 +216,10 @@
    "date": "2026-12-23T17:34:41Z",
    "commit": "not recorded by this run",
    "source": "bench/results/*-{static,ssr}.json (earlier run, before the final idle-machine run)",
-   "note": ""
+   "note": "",
+   "astro_variant": "Node (only variant in this run)",
+   "astro_node": "450 MB",
+   "bs_variant": "bloodstro"
   },
   {
    "n": 14,
@@ -194,7 +233,10 @@
    "date": "2026-12-23T17:34:41Z",
    "commit": "not recorded by this run",
    "source": "bench/results/*-{static,ssr}.json (earlier run, before the final idle-machine run)",
-   "note": "rebuild after one post edit, median"
+   "note": "rebuild after one post edit, median",
+   "astro_variant": "Node (only variant in this run)",
+   "astro_node": "2.24 s",
+   "bs_variant": "bloodstro"
   },
   {
    "n": 15,
@@ -208,7 +250,10 @@
    "date": "2026-12-23T17:34:41Z",
    "commit": "not recorded by this run",
    "source": "bench/results/*-{static,ssr}.json (earlier run, before the final idle-machine run)",
-   "note": "dev server start to first 200 / edit to visible, median of runs"
+   "note": "dev server start to first 200 / edit to visible, median of runs",
+   "astro_variant": "Node (only variant in this run)",
+   "astro_node": "3.29 s / 0.53 s",
+   "bs_variant": "bloodstro"
   },
   {
    "n": 16,
@@ -222,7 +267,10 @@
    "date": "2026-12-23T17:34:41Z",
    "commit": "not recorded by this run",
    "source": "bench/results/*-{static,ssr}.json (earlier run, before the final idle-machine run)",
-   "note": "Lighthouse performance of / on the server build only (mobile preset); accessibility, best practices and SEO not measured; equal scores"
+   "note": "Lighthouse performance of / on the server build only (mobile preset); accessibility, best practices and SEO not measured; equal scores",
+   "astro_variant": "Node (only variant in this run)",
+   "astro_node": "100",
+   "bs_variant": "bloodstro"
   },
   {
    "n": 17,
@@ -236,7 +284,10 @@
    "date": "2026-12-24T10:32:20Z",
    "commit": "b8926eb",
    "source": "PARITY_PLAN.md at HEAD",
-   "note": "checkbox lines `- [x]`, `- [~]`, `- [ ]`"
+   "note": "checkbox lines `- [x]`, `- [~]`, `- [ ]`",
+   "astro_variant": "",
+   "astro_node": "definition",
+   "bs_variant": ""
   },
   {
    "n": 18,
@@ -250,7 +301,10 @@
    "date": "2026-12-24 10:29 UTC",
    "commit": "1baf66d,7482e1a",
    "source": "bloodstro-demo/src/data/parity.json at HEAD",
-   "note": ""
+   "note": "",
+   "astro_variant": "",
+   "astro_node": "definition",
+   "bs_variant": ""
   },
   {
    "n": 19,
@@ -264,7 +318,10 @@
    "date": "",
    "commit": "",
    "source": "",
-   "note": "_work/integrations-audit.md is a read-only audit, not a measurement"
+   "note": "_work/integrations-audit.md is a read-only audit, not a measurement",
+   "astro_variant": "",
+   "astro_node": "definition",
+   "bs_variant": ""
   }
  ],
  "counts": {
