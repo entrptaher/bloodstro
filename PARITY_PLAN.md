@@ -87,7 +87,7 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 
 ## round 3: content (content/**, extras/src/{img,code}*, conformance/areas/content_*.py)
 - [x] Commit and test the data loaders (JSON/YAML/TOML, `file()`, custom loaders, `reference()`, `image()`): `content_data.py` shows each loader result equals the Astro content layer for the same fixture (2ad067f; ONLY=content_data 8/8 compares with the Astro content layer)
-- [ ] `getEntries`, filter-callback `getCollection`, `Entry.collection/digest/file_path`, `remarkPluginFrontmatter`: `content_data.py` equality check
+- [~] `getEntries`, filter-callback `getCollection`, `Entry.collection/digest/file_path`, `remarkPluginFrontmatter`: `content_data.py` equality check (2dce3a3; getEntries, filter callback, entry.collection/digest/file_path equal Astro in content_data 10/10; `remarkPluginFrontmatter` not done)
 - [x] Sitemap index (`sitemap-index.xml`, `sitemap-0.xml`) with `filter`, `lastmod`, i18n alternates: output diff against `@astrojs/sitemap` is empty (d02031f; ONLY=content_sitemap 2/2 byte-equal to @astrojs/sitemap; `filter` is the caller filtering the page list)
 - [ ] MDX `components` overrides in `<Content/>`: `content_mdx.py` renders custom `h1`/`a`
 - [~] Remark/rehype-style hooks as Blood functions over the md AST, configured in config: `content_markdown.py` adds an external-link attribute and a custom heading id (81e5772; ONLY=content_hooks 1/1 vs Sätteri plugins; config-driven hooks for page .md need CLI work, GAPS.md)
