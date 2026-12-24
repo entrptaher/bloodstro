@@ -851,7 +851,6 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     let base = cfg.base.clone()
     // client router and prefetch scripts from extras, fingerprinted like every other asset
     let nav_head = std.bytes.Bytes.new()
-    nav_head.push_str(injected_before(root))
     if cfg.view_transitions {
         let u = extras_asset(fw, "bs-router", assets_dir, mut asset_names)?
         nav_head.push_str("<meta name=\"view-transition\" content=\"same-origin\"><script type=\"module\" src=\"$abase$u\"></script>")
@@ -1066,8 +1065,53 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     let loader_url = "/$aseg/bloodstro-islands.js"
     for iu in island_urls { if iu.0 == "__loader" { loader_url = iu.1.clone() } }
     out_line(mut r, "    let m = bloodstro.islands.Manifest.new(${blood_str("$abase$loader_url")})")
+    // loader files with only the ops the islands can emit, one per page island set (with the client router a later
+    // page's loader adds its ops to the first one's element: the page manifest's `__loader` is imported first)
+    let lv_sets: Vec<Vec<str>> = []
+    let lv_all: Vec<str> = []
+    let lvi: u64 = 0
+    while lvi + 1 < heads.len() {
+        let lst: Vec<str> = []
+        for n in heads[lvi + 1].split(",") {
+            if n.is_empty() { continue }
+            lst.push(n.clone())
+            if !lv_all.contains(n) { lv_all.push(n.clone()) }
+        }
+        if !lst.is_empty() { lv_sets.push(lst) }
+        lvi += 2
+    }
+    let lv_site = false
+    for lv in write_loader_variants(root, fw, if lv_site { [lv_all] } else { lv_sets }, assets_dir)? {
+        if !asset_names.contains(lv.1) { asset_names.push(lv.1.clone()) }
+        let key = if lv_site { "*" } else { lv.0.clone() }
+        out_line(mut r, "    m.add_loader_variant(${blood_str(key)}, ${blood_str("$abase/$aseg/${lv.1}")})")
+    }
+    let bh = before_hydration_asset(root, assets_dir)?
+    if !bh.is_empty() {
+        if !asset_names.contains(bh) { asset_names.push(bh.clone()) }
+        out_line(mut r, "    m.with_before_hydration(${blood_str("$abase/$aseg/$bh")})")
+    }
     for iu in island_urls { if iu.0 != "__loader" { out_line(mut r, "    m.add(${blood_str(iu.0)}, ${blood_str("$abase${iu.1}")})") } }
     for cu in custom_urls { out_line(mut r, "    m.add(${blood_str("client:${cu.0}")}, ${blood_str("$abase${cu.1}")})") }
+    // per-page modules: the island sets of the pages (two or more islands) each become one wasm module
+    let page_sets: Vec<Vec<str>> = []
+    let page_singles: Vec<str> = []
+    let hj: u64 = 0
+    while hj + 1 < heads.len() {
+        let pset: Vec<str> = []
+        for n in heads[hj + 1].split(",") { if !n.is_empty() && !n.starts_with("client:") && !pset.contains(n) { pset.push(n.clone()) } }
+        pset.sort()
+        if pset.len() == 1 { if !page_singles.contains(pset[0]) { page_singles.push(pset[0].clone()) } }
+        if pset.len() >= 2 && !page_sets.contains(pset) { page_sets.push(pset.clone()) }
+        hj += 2
+    }
+    if page_sets.len() > 0 {
+        for st in build_page_modules(root, fw, page_sets, page_singles)? {
+            let lst = std.bytes.Bytes.new()
+            for k in 0..st.0.len() { if k > 0 { lst.push_str(", ") }; lst.push_str(blood_str(st.0[k])) }
+            out_line(mut r, "    m.add_set([${lst.to_str() ?? ""}], ${blood_str("$abase${st.1}")})")
+        }
+    }
     out_line(mut r, "    m")
     out_line(mut r, "}")
     out_line(mut r, "")

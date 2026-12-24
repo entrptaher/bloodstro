@@ -45,8 +45,6 @@ pub fn entry_package_text(name: str, island_pkg: str) -> str {
 pub fn entry_exports_text(entry_ns: str, ty: str) -> str {
     let b = std.bytes.Bytes.new()
     b.push_str("namespace ${entry_ns}\n\n")
-    b.push_str("@export(\"bs_mount\")\npub fn mount(props: [u8], mode: u32) -> u64 {\n")
-    b.push_str("    provide { bsclient.Sys } { bsclient.mount<${ty}>(props, mode) }\n}\n\n")
     b.push_str("@export(\"bs_event\")\npub fn event(h: u64, token: u32, payload: [u8]) {\n")
     b.push_str("    provide { bsclient.Sys } { bsclient.dispatch<${ty}>(h, token, payload) }\n}\n")
     b.to_str() ?? ""
