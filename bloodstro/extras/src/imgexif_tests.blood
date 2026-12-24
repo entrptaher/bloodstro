@@ -1,0 +1,60 @@
+namespace bloodstro.extras.img
+
+fn halves(w: u32, h: u32) -> image.Image {
+    let px: Vec<u8> = []
+    for y in 0..h { for x in 0..w {
+        if x < w / 2 { px.push(220); px.push(20); px.push(20) } else { px.push(20); px.push(20); px.push(220) }
+        px.push(255)
+    } }
+    image.Image { w, h, pixels: px }
+}
+
+/// JPEG with an APP1 Exif segment holding only the orientation tag (big-endian TIFF).
+fn jpeg_with_orientation(img: image.Image, o: u16) -> Vec<u8> {
+    let j = image.jpeg_encode_420(img, 92) catch { _ => [] }
+    let tiff: Vec<u8> = ['M', 'M', 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, (o >> 8).to_u8(), (o & 255).to_u8(), 0, 0, 0, 0, 0, 0]
+    let seg_len = 2 + 6 + tiff.len()
+    let out: Vec<u8> = [0xFF, 0xD8, 0xFF, 0xE1, ((seg_len >> 8) & 255).to_u8(), (seg_len & 255).to_u8(), 'E', 'x', 'i', 'f', 0, 0]
+    for b in tiff { out.push(b) }
+    for k in 2..j.len() { out.push(j[k]) }
+    out
+}
+
+test "exif orientation 6: stored sideways, comes out upright with swapped size" {
+    let src = jpeg_with_orientation(halves(40, 20), 6)
+    assert exif_orientation(src.view_of()) == 6
+    let r = render(src.view_of(), 20, 40, .Png, Options {})?
+    assert r.1 == 20 && r.2 == 40
+    let back = image.decode(r.0.view_of(), image.Caps.default()) catch { _ => image.Image { w: 0, h: 0, pixels: [] } }
+    // top is the red half, bottom the blue half
+    assert back.pixels[(2 * 20 + 10) * 4] > 150
+    assert back.pixels[(37 * 20 + 10) * 4 + 2] > 150
+    assert oriented_size(src.view_of(), 40, 20) == (20, 40)
+}
+
+test "exif orientation: absent is 1, all eight map back to the upright image" {
+    let plain = image.jpeg_encode_420(halves(8, 4), 90) catch { _ => [] }
+    assert exif_orientation(plain.view_of()) == 1
+    for o in 1..9u32 {
+        let im = apply_orientation(halves(8, 4), o)
+        if o >= 5 { assert im.w == 4 && im.h == 8 } else { assert im.w == 8 && im.h == 4 }
+    }
+    let m = apply_orientation(halves(8, 4), 2)
+    assert m.pixels[2] > 150 && m.pixels[0] < 100
+}
+
+test "lossy webp output from the optimizer is smaller than lossless and decodes" {
+    let px: Vec<u8> = []
+    let seed: u64 = 7
+    for y in 0..48u32 { for x in 0..64u32 {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff
+        let n = ((seed >> 16) & 15).to_u32()
+        px.push(((x * 4 + n) & 255).to_u8()); px.push(((y * 5 + n) & 255).to_u8()); px.push(((x + y + n) & 255).to_u8()); px.push(255)
+    } }
+    let src = image.png_encode(image.Image { w: 64, h: 48, pixels: px }) catch { _ => [] }
+    let lossy = render(src.view_of(), 64, 48, .Webp, Options { quality: 60 })?
+    let lossless = render(src.view_of(), 64, 48, .Webp, Options { quality: 100 })?
+    assert lossy.0.len() < lossless.0.len()
+    let back = image.decode(lossy.0.view_of(), image.Caps.default()) catch { _ => image.Image { w: 0, h: 0, pixels: [] } }
+    assert back.w == 64 && back.h == 48
+}

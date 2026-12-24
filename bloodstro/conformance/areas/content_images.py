@@ -163,4 +163,83 @@ let i = one(ctx.out_dir.clone(), ctx.base.clone())
         return fn
     su2.t("Picture with widths and no layout writes no sizes attribute, same srcset widths and sources as Astro", "astro/dist/assets/internal.js: sizes only with a layout", "same", mkpic("pic"))
     su2.t("Image with widths and no layout writes no sizes attribute, same srcset widths as Astro", "astro/dist/assets/internal.js: sizes only with a layout", "same", mkpic("img"))
-    return [su, su2]
+
+    # EXIF orientation 6 JPEG and lossy WebP: Astro (sharp) vs Bloodstro; the WebP files are decoded with libwebp's dwebp
+    import io
+    from PIL import Image as PI
+    im = PI.new("RGB", (80, 40))
+    for x in range(80):
+        for y in range(40):
+            im.putpixel((x, y), (220, 20, 20) if x < 40 else (20, 20, 220))
+    ex = PI.Exif()
+    ex[0x0112] = 6
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=92, exif=ex.tobytes())
+    rot = buf.getvalue()
+    import random
+    rnd = random.Random(7)
+    nz = PI.new("RGB", (400, 300))
+    nz.putdata([((x * 255 // 400 + rnd.randint(0, 40)) % 256, (y * 255 // 300 + rnd.randint(0, 40)) % 256, rnd.randint(60, 120)) for y in range(300) for x in range(400)])
+    nbuf = io.BytesIO()
+    nz.save(nbuf, "PNG")
+    noisy = nbuf.getvalue()
+    tw3 = Twin("cexif")
+    tw3.build({}, {})
+    os.makedirs(os.path.join(tw3.dir, "src", "assets"), exist_ok=True)
+    open(os.path.join(tw3.dir, "src", "assets", "r.jpg"), "wb").write(rot)
+    open(os.path.join(tw3.dir, "src", "pages", "e.astro"), "w").write("""---
+import { Image } from 'astro:assets';
+import r from '../assets/r.jpg';
+---
+<div id="e"><Image src={r} alt="r" format="png" /></div>
+""")
+    subprocess.run(["node_modules/.bin/astro", "build"], cwd=tw3.dir, env=ENV, capture_output=True, text=True, timeout=300)
+    ep = os.path.join(tw3.dir, "dist", "e", "index.html")
+    ehtml = open(ep).read() if os.path.exists(ep) else ""
+    page3 = """---
+export prerender = true
+pub fn one(out: str, base: str, file: str, fmt: bloodstro.extras.img.Fmt, q: u32) -> str needs { std.sys.Fs } {
+    let op = bloodstro.extras.img.Optimizer { out_dir: "${out}/_bs/img", url_prefix: "${base}/_bs/img/", cache_dir: ".bloodstro/cache/img" }
+    let bytes: Vec<u8> = try { std.sys.Fs.read(file)? } catch { _ => [] }
+    try { op.img(bytes.view_of(), "x", bloodstro.extras.img.Options { alt: "r", format: fmt, quality: q })?.0 } catch { _ => "error" }
+}
+let e = one(ctx.out_dir.clone(), ctx.base.clone(), "src/assets/r.jpg", .Png, 80)
+let w = one(ctx.out_dir.clone(), ctx.base.clone(), "src/assets/n.png", .Webp, 60)
+let l = one(ctx.out_dir.clone(), ctx.base.clone(), "src/assets/n.png", .Webp, 100)
+---
+<div id="e" set:html={e}></div><div id="w" set:html={w}></div><div id="l" set:html={l}></div>
+"""
+    su3 = Suite(Site("content-exif", {"src/assets/r.jpg": rot, "src/assets/n.png": noisy, "src/pages/e.bstro": page3, "src/lib/uses.blood": "// bloodstro.extras\n"}, output="static"),
+                "content_images", "extras/src/imgexif.blood, extras/src/imgwebp.blood")
+
+    def tag(t, div):
+        m = re.search(r'<div id="%s">(.*?)</div>' % div, t, re.S)
+        return attrs(re.search(r"<img\b[^>]*>", m.group(1)).group(0)) if m and re.search(r"<img\b[^>]*>", m.group(1)) else {}
+
+    def exif(s):
+        r = s.get("/e")
+        o, a = tag(r.text, "e"), tag(ehtml, "e")
+        if not a:
+            return False, "Astro twin did not build"
+        f = s.get(o.get("src", "/missing"))
+        px = PI.open(io.BytesIO(f.body)).convert("RGB") if f.status == 200 else None
+        ok = (o.get("width"), o.get("height")) == (a.get("width"), a.get("height")) == ("40", "80") and px is not None \
+            and px.getpixel((20, 5))[0] > 150 and px.getpixel((20, 75))[2] > 150
+        return ok, "ours %sx%s astro %sx%s top=%s bottom=%s" % (o.get("width"), o.get("height"), a.get("width"), a.get("height"),
+                                                                px and px.getpixel((20, 5)), px and px.getpixel((20, 75)))
+    su3.t("EXIF orientation 6 JPEG comes out upright with Astro's (sharp's) width/height", "sharp rotate() in Astro's image service", "40x80, red on top", exif)
+
+    def webp(s):
+        r = s.get("/e")
+        lw, ll = tag(r.text, "w"), tag(r.text, "l")
+        a = s.get(lw.get("src", "/missing"))
+        b = s.get(ll.get("src", "/missing"))
+        tmp = os.path.join(s.dir, "w.webp")
+        open(tmp, "wb").write(a.body)
+        d = subprocess.run(["dwebp", tmp, "-o", tmp + ".png"], capture_output=True, text=True) if shutil.which("dwebp") else None
+        dec = PI.open(tmp + ".png") if d is not None and d.returncode == 0 else PI.open(io.BytesIO(a.body))
+        info = a.body[12:16]
+        ok = a.status == 200 and info == b"VP8 " and dec.size == (400, 300) and len(a.body) < len(b.body)
+        return ok, "chunk=%r size=%s lossy=%d lossless=%d dwebp=%s" % (info, dec.size, len(a.body), len(b.body), d and d.returncode)
+    su3.t("format webp at quality 60 is lossy VP8, decodes with libwebp (dwebp), smaller than lossless", "sharp webp() is lossy by default", "VP8 chunk, 400x300, smaller", webp)
+    return [su, su2, su3]

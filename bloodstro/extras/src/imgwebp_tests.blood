@@ -1,0 +1,64 @@
+namespace bloodstro.extras.webp
+
+fn photo(w: u32, h: u32, alpha: bool) -> image.Image {
+    let px: Vec<u8> = Vec.with_capacity(w.to_u64() * h.to_u64() * 4)
+    let seed: u64 = 7
+    for y in 0..h {
+        for x in 0..w {
+            seed = (seed * 1103515245 + 12345) & 0x7fffffff
+            let n = ((seed >> 16) & 15).to_u32()
+            px.push(((x * 255 / w + n) & 255).to_u8())
+            px.push(((y * 255 / h + n) & 255).to_u8())
+            px.push((((x + y) * 255 / (w + h) + n) & 255).to_u8())
+            px.push(if alpha && x < w / 2 { 128 } else { 255 })
+        }
+    }
+    image.Image { w, h, pixels: px }
+}
+
+fn psnr_like(a: image.Image, b: image.Image) -> u64 {
+    // mean absolute difference over RGB, x100
+    let sum: u64 = 0
+    let n = a.w.to_u64() * a.h.to_u64()
+    for i in 0..n {
+        for c in 0..3u64 {
+            let x = a.pixels[i * 4 + c].to_i64()
+            let y = b.pixels[i * 4 + c].to_i64()
+            sum += (if x > y { x - y } else { y - x }).to_u64()
+        }
+    }
+    sum * 100 / (n * 3)
+}
+
+test "lossy webp decodes with pkg/image, close to the source, smaller than lossless" {
+    let img = photo(100, 70, false)
+    let lossy = encode_lossy(img, 60)
+    assert lossy[0] == 'R' && lossy[8] == 'W' && lossy[12] == 'V' && lossy[15] == ' '
+    let back = image.decode(lossy.view_of(), image.Caps.default()) catch { _ => image.Image { w: 0, h: 0, pixels: [] } }
+    assert back.w == 100 && back.h == 70
+    let d = psnr_like(img, back)
+    assert d < 1200
+    let lossless = image.webp_encode(img) catch { _ => [] }
+    assert lossy.len() < lossless.len()
+}
+
+test "lossy webp: higher quality is closer to the source" {
+    let img = photo(64, 48, false)
+    let lo = encode_lossy(img, 20)
+    let hi = encode_lossy(img, 95)
+    let blo = image.decode(lo.view_of(), image.Caps.default()) catch { _ => image.Image { w: 0, h: 0, pixels: [] } }
+    let bhi = image.decode(hi.view_of(), image.Caps.default()) catch { _ => image.Image { w: 0, h: 0, pixels: [] } }
+    assert blo.w == 64 && bhi.w == 64
+    assert psnr_like(img, bhi) < psnr_like(img, blo)
+    assert hi.len() > lo.len()
+}
+
+test "lossy webp with transparency keeps the alpha channel" {
+    let img = photo(33, 17, true)
+    let b = encode_lossy(img, 70)
+    assert b[12] == 'V' && b[15] == 'X'
+    let back = image.decode(b.view_of(), image.Caps.default()) catch { _ => image.Image { w: 0, h: 0, pixels: [] } }
+    assert back.w == 33 && back.h == 17
+    assert back.pixels[3] == 128
+    assert back.pixels[(17 * 33 - 1) * 4 + 3] == 255
+}

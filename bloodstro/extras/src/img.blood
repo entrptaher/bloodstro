@@ -3,8 +3,8 @@ namespace bloodstro.extras.img
 // Image optimization (Astro `astro:assets` Image/Picture equivalent) on pkg/image.
 //
 // Decoders: PNG, JPEG, GIF (first frame), WebP, BMP, QOI, PPM.   Encoders used here: JPEG (lossy, 4:2:0,
-// quality 1..100), PNG, WebP (lossless VP8L only; pkg/image has no lossy WebP encoder), QOI, GIF-free.
-// AVIF is not available in pkg/image (see GAPS.md). EXIF orientation is not applied (pkg/image contract).
+// quality 1..100), PNG, WebP (lossy VP8 from imgwebp.blood; lossless VP8L at quality 100), QOI.
+// AVIF is not available in pkg/image (see GAPS.md). EXIF orientation (JPEG APP1 tag 0x0112) is applied before resizing, like sharp's `rotate()`.
 
 /// Output formats.
 @derive(Eq, Show, Copy)
@@ -192,7 +192,8 @@ fn encode_as(img: image.Image, f: Fmt, quality: u32, bg: u32) -> Vec<u8> fails {
             image.jpeg_encode_420(flat, quality)?
         }
         .Png => image.png_encode(img)?,
-        .Webp => image.webp_encode(img)?,
+        // lossy VP8 like sharp's default; quality 100 keeps the lossless VP8L encoder
+        .Webp => if quality >= 100 { image.webp_encode(img)? } else { bloodstro.extras.webp.encode_lossy(img, quality) },
         .Qoi => image.qoi_encode(img)?,
         .Auto => image.png_encode(img)?,
     }
@@ -200,7 +201,7 @@ fn encode_as(img: image.Image, f: Fmt, quality: u32, bg: u32) -> Vec<u8> fails {
 
 /// Smallest of JPEG (opaque only), lossless WebP and PNG. Returns (bytes, chosen).
 fn encode_auto(img: image.Image, quality: u32, bg: u32) -> (Vec<u8>, Fmt) fails { image.Error } {
-    let best = image.webp_encode(img)?
+    let best = encode_as(img, .Webp, quality, bg)?
     let pick: Fmt = .Webp
     let png = image.png_encode(img)?
     if png.len() < best.len() {
@@ -219,7 +220,8 @@ fn encode_auto(img: image.Image, quality: u32, bg: u32) -> (Vec<u8>, Fmt) fails 
 
 /// Pure transform: decode, resize/fit, encode. No files. Returns (bytes, width, height, format).
 pub fn render(src: [u8], tw: u32, th: u32, f: Fmt, o: Options) -> (Vec<u8>, u32, u32, Fmt) fails { Error } {
-    let img = image.decode(src, image.Caps.default()) catch { _ => fail Error.Decode }
+    let img0 = image.decode(src, image.Caps.default()) catch { _ => fail Error.Decode }
+    let img = apply_orientation(move img0, exif_orientation(src))
     let out = fit_pixels(img, tw, th, o.fit, o.background) catch { _ => fail Error.Encode }
     if f == .Auto {
         let (b, pick) = encode_auto(out, o.quality, o.background) catch { _ => fail Error.Encode }
@@ -233,7 +235,7 @@ pub fn render(src: [u8], tw: u32, th: u32, f: Fmt, o: Options) -> (Vec<u8>, u32,
 
 fn param_key(src_hash: str, tw: u32, th: u32, f: Fmt, o: Options) -> str {
     let fit = match o.fit { .Cover => "c", .Contain => "o", .Fill => "f", .Inside => "i" }
-    let s = "v1|${src_hash}|${tw}x${th}|${f.ext()}|q${o.quality}|${fit}|${o.background}"
+    let s = "v2|${src_hash}|${tw}x${th}|${f.ext()}|q${o.quality}|${fit}|${o.background}"
     bloodstro.extras.util.blake3_hex(std.bytes.of_str(s), 24)
 }
 
@@ -368,11 +370,12 @@ fn height_for(w: u32, tw: u32, th: u32, sw: u32, sh: u32, o: Options) -> u32 {
 
 /// All srcset variants for `o`, smallest first. The last one is the default `src`.
 pub fn Optimizer.variants(op: Optimizer, src: [u8], stem: str, o: Options, f: Fmt) -> Vec<Variant> needs { std.sys.Fs } fails { Error } {
-    let hd = image.inspect(src, image.Caps.default()) catch { _ => fail Error.Decode }
-    let (tw, th, widths) = plan(hd.w, hd.h, with_layout_widths(o, hd.w, hd.h))?
+    let hd0 = image.inspect(src, image.Caps.default()) catch { _ => fail Error.Decode }
+    let (sw, sh) = oriented_size(src, hd0.w, hd0.h)
+    let (tw, th, widths) = plan(sw, sh, with_layout_widths(o, sw, sh))?
     let out: Vec<Variant> = []
     for w in widths {
-        let h = height_for(w, tw, th, hd.w, hd.h, o)
+        let h = height_for(w, tw, th, sw, sh, o)
         out.push(op.transform(src, stem, w, h, f, o)?)
     }
     out
@@ -380,8 +383,9 @@ pub fn Optimizer.variants(op: Optimizer, src: [u8], stem: str, o: Options, f: Fm
 
 /// Target size (and widths) the options give for `src`, without encoding.
 pub fn plan_for(src: [u8], o: Options) -> (u32, u32, Vec<u32>) fails { Error } {
-    let hd = image.inspect(src, image.Caps.default()) catch { _ => fail Error.Decode }
-    let r = plan(hd.w, hd.h, with_layout_widths(o, hd.w, hd.h))?
+    let hd0 = image.inspect(src, image.Caps.default()) catch { _ => fail Error.Decode }
+    let (sw, sh) = oriented_size(src, hd0.w, hd0.h)
+    let r = plan(sw, sh, with_layout_widths(o, sw, sh))?
     r
 }
 
@@ -389,7 +393,9 @@ pub fn plan_for(src: [u8], o: Options) -> (u32, u32, Vec<u32>) fails { Error } {
 /// source aspect ratio. (0, 0) without a layout.
 fn layout_dims(src: [u8], o: Options) -> (u32, u32) {
     if o.layout == "none" && o.widths.is_empty() && o.densities.is_empty() { return (0, 0) }
-    let hd = image.inspect(src, image.Caps.default()) catch { _ => return (0, 0) }
+    let hd0 = image.inspect(src, image.Caps.default()) catch { _ => return (0, 0) }
+    let (ow, oh) = oriented_size(src, hd0.w, hd0.h)
+    let hd = image.Image { w: ow, h: oh, pixels: [] }
     if hd.w == 0 || hd.h == 0 { return (0, 0) }
     let w = if o.width is .Some(x) { x } else if o.height is .Some(h) { (h.to_u64() * hd.w.to_u64() / hd.h.to_u64()).to_u32() } else { hd.w }
     let h = if o.height is .Some(hh) { if o.width is .Some(_) { hh } else { (w.to_u64() * hd.h.to_u64() / hd.w.to_u64()).to_u32() } } else { round_div(w.to_u64() * hd.h.to_u64(), hd.w.to_u64()).to_u32() }

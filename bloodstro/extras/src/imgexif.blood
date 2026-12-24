@@ -1,0 +1,80 @@
+namespace bloodstro.extras.img
+
+// EXIF orientation for JPEG sources (APP1 "Exif\0\0" TIFF, tag 0x0112), applied like sharp's `rotate()` so a phone
+// photo stored sideways comes out upright and width/height describe the upright image.
+
+fn rd16(b: [u8], at: u64, le: bool) -> u64 {
+    if at + 2 > b.len() { return 0 }
+    if le { b[at].to_u64() | (b[at + 1].to_u64() << 8) } else { (b[at].to_u64() << 8) | b[at + 1].to_u64() }
+}
+
+fn rd32(b: [u8], at: u64, le: bool) -> u64 {
+    if le { rd16(b, at, true) | (rd16(b, at + 2, true) << 16) } else { (rd16(b, at, false) << 16) | rd16(b, at + 2, false) }
+}
+
+/// EXIF orientation 1..8 of a JPEG (1 when absent or not a JPEG).
+pub fn exif_orientation(src: [u8]) -> u32 {
+    if src.len() < 4 || src[0] != 0xFF || src[1] != 0xD8 { return 1 }
+    let i: u64 = 2
+    while i + 4 <= src.len() {
+        if src[i] != 0xFF { return 1 }
+        let m = src[i + 1]
+        if m == 0xDA || m == 0xD9 { return 1 }
+        let len = rd16(src, i + 2, false)
+        if len < 2 { return 1 }
+        if m == 0xE1 && i + 10 <= src.len() && src[i + 4] == 'E' && src[i + 5] == 'x' && src[i + 6] == 'i' && src[i + 7] == 'f' && src[i + 8] == 0 && src[i + 9] == 0 {
+            let t = i + 10
+            if t + 8 > src.len() { return 1 }
+            let le = src[t] == 'I' && src[t + 1] == 'I'
+            if !le && !(src[t] == 'M' && src[t + 1] == 'M') { return 1 }
+            let ifd = t + rd32(src, t + 4, le)
+            let n = rd16(src, ifd, le)
+            for k in 0..n {
+                let e = ifd + 2 + k * 12
+                if e + 12 > src.len() { return 1 }
+                if rd16(src, e, le) == 0x0112 {
+                    let v = rd16(src, e + 8, le)
+                    return if v >= 1 && v <= 8 { v.to_u32() } else { 1 }
+                }
+            }
+            return 1
+        }
+        i += 2 + len
+    }
+    1
+}
+
+/// Rotate/flip RGBA pixels so orientation `o` becomes 1.
+pub fn apply_orientation(move img: image.Image, o: u32) -> image.Image {
+    if o <= 1 || o > 8 { return img }
+    let w = img.w.to_u64()
+    let h = img.h.to_u64()
+    let swap = o >= 5
+    let nw = if swap { h } else { w }
+    let nh = if swap { w } else { h }
+    let px: Vec<u8> = Vec.with_capacity(w * h * 4)
+    for _ in 0..(w * h * 4) { px.push(0) }
+    for y in 0..h {
+        for x in 0..w {
+            // destination coordinates of source pixel (x, y)
+            let d: (u64, u64) = match o {
+                2 => (w - 1 - x, y),
+                3 => (w - 1 - x, h - 1 - y),
+                4 => (x, h - 1 - y),
+                5 => (y, x),
+                6 => (h - 1 - y, x),
+                7 => (h - 1 - y, w - 1 - x),
+                _ => (y, w - 1 - x),
+            }
+            let s = (y * w + x) * 4
+            let t = (d.1 * nw + d.0) * 4
+            for c in 0..4u64 { try { px.set(t + c, img.pixels[s + c])? } catch { _ => () } }
+        }
+    }
+    image.Image { w: nw.to_u32(), h: nh.to_u32(), pixels: px }
+}
+
+/// Width and height of the upright image.
+pub fn oriented_size(src: [u8], w: u32, h: u32) -> (u32, u32) {
+    if exif_orientation(src) >= 5 { (h, w) } else { (w, h) }
+}
