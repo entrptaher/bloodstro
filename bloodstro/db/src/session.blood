@@ -1,0 +1,57 @@
+namespace bloodstro.db
+
+// Session storage for `session: { driver: "sql" }` (Astro sessions with a database driver): one row per session in
+// `_bloodstro_sessions` of the site database, so sessions survive server restarts and are shared by every worker
+// process. The generated site code (db/patches/gen-db-scope.py) loads and saves `ctx.session` through these.
+
+pub const SESSION_TABLE: str = "_bloodstro_sessions"
+
+@derive(std.Json)
+struct SessData {
+    keys: Vec<str>
+    vals: Vec<str>
+}
+
+@derive(sql.Row)
+struct SessRow { data: str, exp: i64 }
+
+fn ensure_table() needs { sql.Db } fails { sql.Error } {
+    sql.exec_script("CREATE TABLE IF NOT EXISTS ${SESSION_TABLE} (id TEXT PRIMARY KEY, data TEXT NOT NULL, exp INTEGER NOT NULL)")?
+}
+
+/// The (key, value) pairs stored for session `id`, or None when it is unknown or expired at `now` (unix seconds).
+pub fn session_read(id: str, now: i64) -> Option<Vec<(str, str)>> needs { sql.Db } fails { sql.Error } {
+    let rows = try { sql.query_as<SessRow>("SELECT data, exp FROM ${SESSION_TABLE} WHERE id = ?", [sql.text(id)])? }
+    let found: Vec<SessRow> = match rows {
+        .Ok(r) => r,
+        // no session was ever written: the table does not exist yet
+        .Err(sql.Error.NotFound) => return .None,
+        .Err(e) => fail e,
+    }
+    for r in found {
+        if r.exp < now { return .None }
+        let d = try { std.json.decode<SessData>(r.data)? }
+        let .Ok(sd) = d else { return .None }
+        let out: Vec<(str, str)> = []
+        for i in 0..sd.keys.len() { if i < sd.vals.len() { out.push((sd.keys[i].clone(), sd.vals[i].clone())) } }
+        return .Some(out)
+    }
+    .None
+}
+
+/// Stores `data` under `id` until `exp` (unix seconds) and drops sessions that expired before `now`.
+pub fn session_write(id: str, data: Vec<(str, str)>, now: i64, exp: i64) needs { sql.Db } fails { sql.Error } {
+    ensure_table()?
+    let keys: Vec<str> = []
+    let vals: Vec<str> = []
+    for kv in data { keys.push(kv.0.clone()); vals.push(kv.1.clone()) }
+    let text = std.json.encode(SessData { keys, vals })
+    let _ = sql.exec("INSERT INTO ${SESSION_TABLE} (id, data, exp) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, exp = excluded.exp",
+        [sql.text(id), sql.text(text), sql.int(exp)])?
+    let _ = sql.exec("DELETE FROM ${SESSION_TABLE} WHERE exp < ?", [sql.int(now)])?
+}
+
+pub fn session_remove(id: str) needs { sql.Db } fails { sql.Error } {
+    ensure_table()?
+    let _ = sql.exec("DELETE FROM ${SESSION_TABLE} WHERE id = ?", [sql.text(id)])?
+}
