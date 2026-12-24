@@ -1,0 +1,208 @@
+namespace bloodstro.cli
+
+// Which loader ops an island can emit, so each page's inline loader keeps only those (islands/src/manifest.blood
+// `loader_for`). The table comes from the client runtime source: every `fn Ctx.<m>` body, the `OP_*` constants it
+// writes and the `Ctx` methods it calls (`c.<m>(`), closed transitively; `OP_*` numbers come from ops.blood. An island
+// source is scanned for `ctx.<m>(` calls. Same algorithm as islands/tools/opsets.py.
+
+fn ident_end(s: str, i: u64) -> u64 {
+    let k = i
+    while k < s.len() && (is_ident_char(s.byte(k))) { k += 1 }
+    k
+}
+
+/// `OP_NAME` -> number, from `pub const OP_NAME: u8 = N`.
+fn op_numbers(ops_src: str) -> Vec<(str, u8)> {
+    let out: Vec<(str, u8)> = []
+    for l in ops_src.split("\n") {
+        let t = l.trim()
+        if !t.starts_with("pub const OP_") { continue }
+        let ne = ident_end(t, 10)
+        let name = sub(t, 10, ne)
+        let eq = index_from(t, "=", ne)
+        if eq >= t.len() { continue }
+        let v = sub(t, eq + 1, t.len()).trim().clone()
+        let n = try { std.num.parse_u64(v)? } catch { _ => 256 }
+        if n < 256 { out.push((name, n.to_u8())) }
+    }
+    out
+}
+
+/// End of the brace block opened at `open` (index of the matching `}`), string literals skipped.
+fn block_end(s: str, open: u64) -> u64 {
+    let depth: u64 = 0
+    let i = open
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == '"' {
+            i += 1
+            while i < s.len() && s.byte(i) != '"' { i += if s.byte(i) == '\\' { 2 } else { 1 } }
+        } else if c == '{' { depth += 1 } else if c == '}' {
+            depth -= 1
+            if depth == 0 { return i }
+        }
+        i += 1
+    }
+    s.len()
+}
+
+/// Identifiers that follow `prefix` in `body` (e.g. `c.` gives the methods called on the Ctx), when followed by `(`
+/// (calls) or by any other character (`OP_` constants).
+fn idents_after(body: str, prefix: str, call: bool) -> Vec<str> {
+    let out: Vec<str> = []
+    let i: u64 = 0
+    while i < body.len() {
+        let at = index_from(body, prefix, i)
+        if at >= body.len() { break }
+        let before_ok = at == 0 || !is_ident_char(body.byte(at - 1))
+        let s = at + prefix.len()
+        let e = ident_end(body, s)
+        if before_ok && e > s && (!call || (e < body.len() && body.byte(e) == '(')) {
+            let id = sub(body, s, e)
+            if !out.contains(id) { out.push(id) }
+        }
+        i = if e > at { e } else { at + 1 }
+    }
+    out
+}
+
+/// Ctx method -> op numbers it can write (transitively).
+pub fn ctx_op_table(ctx_src: str, ops_src: str) -> Vec<(str, Vec<u8>)> {
+    let nums = op_numbers(ops_src)
+    let names: Vec<str> = []
+    let direct: Vec<Vec<u8>> = []
+    let calls: Vec<Vec<str>> = []
+    let i: u64 = 0
+    while i < ctx_src.len() {
+        let at = index_from(ctx_src, "fn Ctx.", i)
+        if at >= ctx_src.len() { break }
+        let ns = at + 7
+        let ne = ident_end(ctx_src, ns)
+        let open = index_from(ctx_src, "{", ne)
+        if open >= ctx_src.len() { break }
+        let close = block_end(ctx_src, open)
+        let body = sub(ctx_src, open, close)
+        let d: Vec<u8> = []
+        for o in idents_after(body, "OP_", false) {
+            for n in nums { if n.0 == "OP_$o" && !d.contains(n.1) { d.push(n.1) } }
+        }
+        names.push(sub(ctx_src, ns, ne))
+        direct.push(d)
+        calls.push(idents_after(body, "c.", true))
+        i = close + 1
+    }
+    let out: Vec<(str, Vec<u8>)> = []
+    for k in 0..names.len() {
+        // closure over the call graph (a work list of method indices)
+        let seen: Vec<u64> = [k]
+        let acc: Vec<u8> = []
+        let w: u64 = 0
+        while w < seen.len() {
+            let idx = seen[w]
+            for o in direct[idx] { if !acc.contains(o) { acc.push(o) } }
+            for c in calls[idx] {
+                for j in 0..names.len() { if names[j] == c && !seen.contains(j) { seen.push(j) } }
+            }
+            w += 1
+        }
+        acc.sort()
+        out.push((names[k].clone(), acc))
+    }
+    out
+}
+
+/// The ops an island source can emit, or `None` when it calls a Ctx method the table does not know (keep every op).
+pub fn island_ops(table: Vec<(str, Vec<u8>)>, island_src: str) -> Option<Vec<u8>> {
+    let acc: Vec<u8> = []
+    for m in idents_after(island_src, "ctx.", true) {
+        let hit = false
+        for t in table {
+            if t.0 == m {
+                hit = true
+                for o in t.1 { if !acc.contains(o) { acc.push(o) } }
+            }
+        }
+        if !hit { return .None }
+    }
+    acc.sort()
+    .Some(acc)
+}
+
+/// (island name, ops) for every island of the project whose ops are known.
+pub fn island_op_lists(root: str, fw: str) -> Vec<(str, Vec<u8>)> needs { std.sys.Fs } {
+    let out: Vec<(str, Vec<u8>)> = []
+    let client = std.path.join(fw, "islands/client")
+    let ctx_src = try { std.sys.Fs.read_text(std.path.join(client.clone(), "ctx.blood"))? } catch { _ => return out }
+    let ops_src = try { std.sys.Fs.read_text(std.path.join(client, "ops.blood"))? } catch { _ => return out }
+    let table = ctx_op_table(ctx_src, ops_src)
+    let dir = phys(root, "src/islands")
+    let files: Vec<str> = try { list_files(dir.clone())? } catch { _ => [] }
+    for f in files {
+        if !f.ends_with(".island.blood") { continue }
+        let text = try { std.sys.Fs.read_text(std.path.join(dir.clone(), f.clone()))? } catch { _ => continue }
+        let name = sub(f, 0, f.len() - 13)
+        let base = if index_from(name, "/", 0) < name.len() { std.path.file_name(name.clone()) ?? name.clone() } else { name.clone() }
+        if island_ops(table.clone(), text) is .Some(ops) { out.push((base, ops)) }
+    }
+    out
+}
+
+/// The lean loader split into parts (islands/tools/loader-parts.py writes islands/assets/bloodstro-islands.parts.json).
+@derive(std.Json)
+pub struct LoaderParts {
+    pub head: str
+    pub ops: Vec<str>
+    pub tail: str
+}
+
+pub fn loader_parts(fw: str) -> Option<LoaderParts> needs { std.sys.Fs } {
+    let t = try { std.sys.Fs.read_text(std.path.join(fw, "islands/assets/bloodstro-islands.parts.json"))? } catch { _ => return .None }
+    try { .Some(std.json.decode<LoaderParts>(t)?) } catch { _ => .None }
+}
+
+/// Lines of the generated `island_manifest()` that give each page its own inline loader (only its islands' ops).
+pub fn loader_parts_lines(root: str, fw: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    let .Some(p) = loader_parts(fw) else { return out }
+    let ops = std.bytes.Bytes.new()
+    for i in 0..p.ops.len() {
+        if i > 0 { ops.push_str(", ") }
+        ops.push_str(blood_str(p.ops[i]))
+    }
+    out.push("    m.with_loader_parts(${blood_str(p.head)}, [${ops.to_str() ?? ""}], ${blood_str(p.tail)})")
+    for e in island_op_lists(root, fw) {
+        let l = std.bytes.Bytes.new()
+        for i in 0..e.1.len() {
+            if i > 0 { l.push_str(", ") }
+            l.push_str("${e.1[i]}")
+        }
+        out.push("    m.add_ops(${blood_str(e.0)}, [${l.to_str() ?? ""}])")
+    }
+    out
+}
+
+test "ctx op table and island ops" {
+    let ops = "pub const OP_ADOPT: u8 = 1\npub const OP_CREATE: u8 = 2\npub const OP_INSERT: u8 = 4\npub const OP_SET_ATTR: u8 = 7\npub const OP_LISTEN: u8 = 10\n"
+    let ctx = "pub fn Ctx.el(mut c: Ctx, p: Node) -> Node {\n    if c.render {\n        let n = c.create(\"x\")\n        c.set_attr(n, \"data-bs\", \"{\")\n        c.append(p, n)\n        return n\n    }\n    c.op(OP_ADOPT)\n    n\n}\npub fn Ctx.create(mut c: Ctx, t: [u8]) -> Node { c.op(OP_CREATE) }\npub fn Ctx.append(mut c: Ctx, p: Node, n: Node) { c.insert(p, n) }\npub fn Ctx.insert(mut c: Ctx, p: Node, n: Node) { c.op(OP_INSERT) }\npub fn Ctx.set_attr(mut c: Ctx, n: Node) { c.op(OP_SET_ATTR) }\npub fn Ctx.on(mut c: Ctx, n: Node) { c.op(OP_LISTEN) }\npriv fn Ctx.op(mut c: Ctx, code: u8) {}\n"
+    let t = ctx_op_table(ctx, ops)
+    let el: Vec<u8> = []
+    for e in t { if e.0 == "el" { el = e.1.clone() } }
+    assert el.len() == 4 && el[0] == 1 && el[1] == 2 && el[2] == 4 && el[3] == 7
+    let isl = island_ops(t.clone(), "fn view(mut ctx: bsclient.Ctx) { let b = ctx.el(root, \"button\"); ctx.on(b, \"click\", 1) }") ?? []
+    assert isl.len() == 5 && isl[4] == 10
+    assert island_ops(t, "ctx.mystery(1)") is .None
+}
+
+test "the demo islands' op lists match islands/tools/opsets.py" {
+    provide { std.sys.Host } {
+        // fixture: the real client runtime and two demo islands, read from the framework tree when it is there
+        let fw = "/home/ubuntu/dev/bloodstro"
+        let ctx_src = try { std.sys.Fs.read_text("$fw/islands/client/ctx.blood")? } catch { _ => return }
+        let ops_src = try { std.sys.Fs.read_text("$fw/islands/client/ops.blood")? } catch { _ => return }
+        let t = ctx_op_table(ctx_src, ops_src)
+        let theme = try { std.sys.Fs.read_text("$fw/../bloodstro-demo/src/islands/ThemeToggle.island.blood")? } catch { _ => return }
+        let r = island_ops(t, theme) ?? []
+        let want: Vec<u8> = [1, 2, 4, 6, 7, 10, 11, 12]
+        assert r == want
+    }
+}

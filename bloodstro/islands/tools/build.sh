@@ -14,5 +14,6 @@ done
 # the shipped (lean) loader is committed minified so the cli can embed it without Node; BS_LOADER=full builds
 # the test site with the full loader instead (unmount, rehydrate, events), which the lifecycle tests need
 tools/minify.sh assets/bloodstro-islands.min.js bloodstro-islands.js
+python3 tools/loader-parts.py >/dev/null
 if [ "${BS_LOADER:-lean}" = full ]; then tools/minify.sh "$OUT/bloodstro-islands.js" bloodstro-islands.full.js; else cp assets/bloodstro-islands.min.js "$OUT/bloodstro-islands.js"; fi
 ls -l "$OUT"

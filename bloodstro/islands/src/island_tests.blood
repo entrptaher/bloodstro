@@ -207,3 +207,19 @@ test "a page whose islands form a set module gets url#k for each" {
     loader_tag(mut d, m, ["A"])
     assert d.finish().into_str().contains("{\"A\":\"/_bs/A.1.wasm\"}")
 }
+
+test "the page loader keeps only the ops of the page's islands" {
+    let m = Manifest.new("/_bs/l.js")
+    m.add("A", "/_bs/A.wasm")
+    m.add("B", "/_bs/B.wasm")
+    m.with_loader_parts("H[0,", ["o1", "o2", "o3", "o4"], "]T")
+    m.add_ops("A", [1, 3])
+    m.add_ops("B", [3])
+    assert m.loader_for(["A"]) == "H[0,o1,0,o3,0]T"
+    assert m.loader_for(["B", "client:hover"]) == "H[0,0,0,o3,0]T"
+    // an island without an op list keeps every op
+    assert m.loader_for(["A", "C"]) == "H[0,o1,o2,o3,o4]T"
+    let b = http.HtmlBuf.new()
+    loader_tag(mut b, m, ["A"])
+    assert b.finish().into_str().contains("<script type=\"module\">H[0,o1,0,o3,0]T</script>")
+}
