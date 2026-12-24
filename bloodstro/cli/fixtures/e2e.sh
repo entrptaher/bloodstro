@@ -63,6 +63,7 @@ has "middleware after on ssr page" "$(hdrs $B/docs)" "X-Powered-By: bloodstro"
 has "ctx path+locals" "$(body /about)" "/about r0"
 has "static file public/" "$(body /hello.txt)" "hi"
 has "trailing slash ignore" "$(hdrs $B/about/)" "200 OK"
+has "define:vars script value" "$(body /vars)" '<script>const n = 5;console.log(n)</script>'
 has "define:vars style" "$(body /vars)" ':root{--color:tomato;--n:5;}'
 has "scoped rule on element" "$(body /vars)" '<p class="v bs-'
 lacks "no scope class on head" "$(body /vars)" '<head class='

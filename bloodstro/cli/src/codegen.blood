@@ -497,7 +497,7 @@ fn gen_raw_text_element(mut g: Gen, n: Node) fails { CompileError } {
                 let jb = fresh(mut g, "__jv")
                 emit_line(mut g, "let $jb = bloodstro.rt.JsonObj.new()", a.pos)
                 emit_line(mut g, "$jb.put(${blood_str(v.0)}, ${v.1})", a.pos)
-                emit_line(mut g, "bloodstro.rt.emit_json_field(mut ${g.cur}, $jb.finish())", a.pos)
+                emit_line(mut g, "bloodstro.rt.emit_json_member(mut ${g.cur}, ${blood_str(v.0)}, $jb.finish())", a.pos)
                 raw(mut g, ";", n.pos)
             }
             raw(mut g, "${body}</script>", n.pos)

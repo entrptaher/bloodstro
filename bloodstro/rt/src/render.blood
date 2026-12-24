@@ -423,7 +423,21 @@ pub fn JsonObj.put_raw(mut o: JsonObj, key: str, raw_json: str) {
     o.bytes.push_str(raw_json)
 }
 
+/// The value of the one-key object `{"name":VALUE}` written by `JsonObj`, for `const name = VALUE`.
+pub fn emit_json_member(mut out: http.HtmlBuf, name: str, json: str) {
+    let start = name.len() + 4
+    if json.len() <= start { return }
+    let v: str = json[start..json.len() - 1].clone()
+    out.raw(v.replace("<", "\\u003c"))
+}
+
 /// Writes JSON text inside inline `<script>` (`define:vars`): `<` is escaped so `</script>` cannot appear.
 pub fn emit_json_field(mut out: http.HtmlBuf, json: str) {
     out.raw(json.replace("<", "\\u003c"))
+}
+
+test "json member strips the object around one value" {
+    let b = http.HtmlBuf.new()
+    emit_json_member(mut b, "a", "{\"a\":[1,2]}")
+    assert b.finish().as_str() == "[1,2]"
 }
