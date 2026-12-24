@@ -38,7 +38,10 @@ ENV["BLOODSTRO_HOME"] = FW
 ENV["TMPDIR"] = os.path.expanduser("~/.cache/bloodstro-docs/tmp")
 os.makedirs(ENV["TMPDIR"], exist_ok=True)
 SHIM = os.path.join(WORK, "bin"); os.makedirs(SHIM)
-os.symlink(BIN, os.path.join(SHIM, "bloodstro"))
+# every build runs niced (the machine is shared); snippets and the checker both go through this shim
+with open(os.path.join(SHIM, "bloodstro"), "w") as f: f.write('#!/bin/sh\nexec nice -n 10 "%s" "$@"\n' % BIN)
+os.chmod(os.path.join(SHIM, "bloodstro"), 0o755)
+REAL_BIN, BIN = BIN, os.path.join(SHIM, "bloodstro")
 ENV["PATH"] = SHIM + ":" + ENV["PATH"]
 # docker snippets: use `sudo -n docker` when the user cannot reach the docker socket directly
 if subprocess.run(["docker", "info"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:
