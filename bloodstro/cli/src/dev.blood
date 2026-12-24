@@ -34,7 +34,7 @@ fn tree_signature(root: str) -> u64 needs { std.sys.Fs } {
             h.update(std.bytes.of_str("${st.len}:${st.modified.ns}"))
         }
     }
-    let cfg = std.path.join(root, "bloodstro.config.blood")
+    let cfg = config_file(root)
     if std.sys.Fs.exists(cfg) ?? false {
         let st = std.sys.Fs.stat(cfg) catch { _ => return h.finish() }
         h.update(std.bytes.of_str("cfg:${st.len}:${st.modified.ns}"))

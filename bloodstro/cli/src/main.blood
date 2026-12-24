@@ -19,6 +19,7 @@ commands:
 
 flags:
   --root <dir>    project root (same as [dir]; default: the current directory)
+  --config <path> config file, relative to the project root (default bloodstro.config.blood)
   --port <n>      dev/preview port (default 4321)
   --host [addr]   dev/preview: listen on all addresses (0.0.0.0), or on <addr> (an IPv4 address or localhost)
   --open [path]   dev/preview: open the site in the browser ($$BROWSER, else xdg-open) once it is ready
@@ -51,7 +52,7 @@ fn is_open_value(v: str) -> bool {
 fn flag_arity(args: Vec<str>, i: u64) -> u64 {
     let a = args[i].clone()
     if a.contains("=") { return 0 }
-    if a == "--port" || a == "--output" || a == "--root" { return 1 }
+    if a == "--port" || a == "--output" || a == "--root" || a == "--config" { return 1 }
     if i + 1 < args.len() {
         if a == "--host" && is_host_value(args[i + 1].clone()) { return 1 }
         if a == "--open" && is_open_value(args[i + 1].clone()) { return 1 }
@@ -282,7 +283,7 @@ fn info_row(label: str, value: str) -> str {
 
 /// `bloodstro info` (Astro `info`): versions, system, output mode, adapter and integrations of the project.
 fn cmd_info(root: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
-    let cfg_path = std.path.join(root, "bloodstro.config.blood")
+    let cfg_path = config_file(root)
     let cfg = if std.sys.Fs.exists(cfg_path.clone())? { parse_cfg(std.sys.Fs.read_text(cfg_path)?) } else { Cfg {} }
     let blood = run_stdout("blood", ["--version"]).split("\n")[0].trim().clone()
     let un = run_stdout("uname", ["-sm"]).trim().split(" ")
@@ -438,6 +439,15 @@ pub fn main() -> u8 {
         try {
             if cmd == "new" { return cmd_new(dir)? }
             let root = abs_dir(dir)?
+            let cfg_arg = opt_value(args, "--config")
+            if !cfg_arg.is_empty() {
+                let full = if cfg_arg.starts_with("/") { cfg_arg.clone() } else { std.path.join(root.clone(), cfg_arg.clone()) }
+                if !std.sys.Fs.exists(full.clone())? {
+                    std.sys.Stdio.eprintln("error: config file not found: $full")
+                    return 1
+                }
+            }
+            set_config_file(root.clone(), cfg_arg)?
             match cmd {
                 "build" => cmd_build(root, output)?,
                 "dev" => cmd_dev(root, opt_value(args, "--port"), output, host_arg(args), open_arg(args))?,
@@ -472,6 +482,7 @@ test "cli: --root and positional project dir" {
     assert dir_arg(["dev", "--host", "0.0.0.0", "s"]) == "s"
     assert dir_arg(["dev", "--open", "/about", "s"]) == "s"
     assert dir_arg(["preview"]) == "."
+    assert dir_arg(["build", "--config", "alt.config.blood", "s"]) == "s"
 }
 
 test "cli: --host like Astro (bare = all addresses, value = that address)" {

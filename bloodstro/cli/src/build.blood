@@ -120,6 +120,27 @@ pub fn blood_args(root: str, verb: Vec<str>) -> Vec<str> needs { std.sys.Env, st
     blood_args_in(root, "site", verb)?
 }
 
+/// The project's config file: the `--config <path>` of this command (recorded by `set_config_file` in
+/// `.bloodstro/config-path`, relative paths taken from the project root as in Astro), else `bloodstro.config.blood`.
+pub fn config_file(root: str) -> str needs { std.sys.Fs } {
+    let rec = std.path.join(root, ".bloodstro/config-path")
+    let p = try { std.sys.Fs.read_text(rec)? } catch { _ => "" }
+    let t = p.trim()
+    if t.is_empty() { return std.path.join(root, "bloodstro.config.blood") }
+    if t.starts_with("/") { t.clone() } else { std.path.join(root, t) }
+}
+
+/// Records `--config <path>` for this run ("" clears it), so every step that reads the config (`config_file`) uses it.
+pub fn set_config_file(root: str, path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let rec = std.path.join(root, ".bloodstro/config-path")
+    if path.is_empty() {
+        if std.sys.Fs.exists(rec.clone())? { std.sys.Fs.remove(rec)? }
+        return
+    }
+    ensure_parent(rec.clone())?
+    write_if_changed(rec, path)?
+}
+
 /// Framework directory: `$BLOODSTRO_HOME`, else the directory above this binary's `cli/` or `bin/`,
 /// else `/home/ubuntu/dev/bloodstro`.
 pub fn framework_home() -> str needs { std.sys.Env, std.sys.Fs } {

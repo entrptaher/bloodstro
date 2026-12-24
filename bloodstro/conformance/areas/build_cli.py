@@ -1,5 +1,5 @@
 """Build/CLI: Astro 7.5.3 CLI flags and commands (`astro --help`, docs.astro.build/en/reference/cli-reference/):
-`--root <path>`, `--host [address]`, `--open`, `astro info`, `astro sync`. Each check runs the real CLI."""
+`--root <path>`, `--config <path>`, `--host [address]`, `--open`, `astro info`, `astro sync`. Each check runs the real CLI."""
 import stat
 from lib import *
 import lib
@@ -148,6 +148,22 @@ class CliSuite:
             return r.returncode != 0 and "bad.bstro" in r.stderr, "rc=%d %s" % (r.returncode, r.stderr[-200:])
         t("sync fails on a syntax error with the file name", "`astro sync` exits non-zero on invalid files",
           "non-zero exit, error names bad.bstro", sync_error)
+
+        # --config: another config file for this run only
+        def config_alt():
+            with open(os.path.join(d, "alt.config.blood"), "w") as f:
+                f.write(s.config_text().replace("output: .Static", "output: .Server"))
+            r = subprocess.run([BIN, "build", "--config", "alt.config.blood"], cwd=d, env=ENV, capture_output=True, text=True, timeout=900)
+            srv = os.path.exists(os.path.join(d, "dist", "server"))
+            r2 = subprocess.run([BIN, "build"], cwd=d, env=ENV, capture_output=True, text=True, timeout=900)
+            srv2 = os.path.exists(os.path.join(d, "dist", "server"))
+            r3 = subprocess.run([BIN, "build", "--config", "missing.config.blood"], cwd=d, env=ENV, capture_output=True, text=True, timeout=120)
+            ok = r.returncode == 0 and srv and r2.returncode == 0 and not srv2 and r3.returncode != 0 and "missing.config.blood" in r3.stderr
+            return ok, "alt rc=%d server=%s; default rc=%d server=%s; missing rc=%d %r" % (
+                r.returncode, srv, r2.returncode, srv2, r3.returncode, r3.stderr[-150:] + tail(r.stderr, 200))
+        t("--config <path> uses that config for one run", "`--config <path>`: Specify your config file (relative to the root)",
+          "alt config (.Server) gives dist/server; the next plain build uses bloodstro.config.blood (.Static); a missing file fails with its path",
+          config_alt)
 
         port = next_port()
         # preview default: loopback only; --host: all addresses; --host <addr>: that address
