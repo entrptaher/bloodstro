@@ -27,6 +27,9 @@ pub struct State {
     /// worker's memory copy holds (`cache_file_stamp`).
     pub cache_file: str = ""
     pub cache_stamp: u64 = 0
+    /// `std.hot` box of the measured render time of each route (`Vec<u64>`, ns, a moving average; 0 = not measured):
+    /// `State.streams` hands only slow pages to the render task (adaptive streaming).
+    pub route_ns: u64 = 0
     /// One route per `Config.cache.rules` entry, in order, to match request paths against the rule patterns.
     pub rule_router: Router
 }
@@ -41,6 +44,7 @@ pub fn State.init(cfg: Config, given: RunOpts, defs: Vec<RouteDef>, heads: Vec<s
     let opts = g.with_default_client()
     let store = if opts.prerender { Store.empty() } else if emb is .Some(es) { es.clone() } else { Store.load_in(opts.client, cfg.build_assets)? }
     let router = Router.build(defs, cfg.redirects.clone(), cfg.trailing_slash)
+    let n_routes: u64 = router.routes.len()
     let started = std.sys.Clock.wall().ns.to_u64()
     let env = load_env(cfg, opts)
     let rules: Vec<RouteDef> = []
@@ -50,6 +54,7 @@ pub fn State.init(cfg: Config, given: RunOpts, defs: Vec<RouteDef>, heads: Vec<s
         key: load_key(cfg, opts), env: env.clone(), log: effective_log_level(cfg, opts)
         sessions: std.hot.box_new_shared<Vec<MemSession>>([]), cache: std.hot.box_new_shared<Vec<CacheEntry>>([])
         cache_file: cache_file_path(opts), cache_stamp: std.hot.box_new_shared<u64>(0)
+        route_ns: std.hot.box_new_shared<Vec<u64>>(Vec.filled(n_routes, 0u64))
         rule_router: Router.build(rules, [], .Ignore)
     }
 }
@@ -338,6 +343,8 @@ pub fn State.make_ctx(st: State, req: http.Request, idx: u64) -> Ctx needs { std
         origin_path: origin_pathname_of(decoded_path(raw_path(req)), st.cfg.trailing_slash, st.cfg.build_format),
         route_pattern: st.route_pattern_of(idx),
         t0_ms: std.sys.Clock.now() / 1_000_000,
+        t0_ns: std.sys.Clock.now(),
+        route_idx: idx,
     }
     apply_forwarded(mut c, st.cfg.allowed_domains, st.opts.port)
     c
@@ -494,9 +501,29 @@ pub fn merge_ctx_headers(ctx: Ctx, move r: http.Response) -> http.Response {
 pub fn State.streams(st: State, req: http.Request) -> bool {
     if req.method() != .Get { return false }
     match st.router.resolve(req) {
-        .Hit { idx } => idx < st.router.routes.len() && st.router.routes[idx].def.kind == 0,
+        .Hit { idx } => idx < st.router.routes.len() && st.router.routes[idx].def.kind == 0 && !st.route_is_fast(idx),
         _ => false,
     }
+}
+
+/// A page whose renders took less than this on average runs on the reactor: handing it to the render task costs about
+/// 9 us, and a page done within `STREAM_GRACE_NS` is answered whole anyway, so only slower pages gain from streaming.
+pub const FAST_ROUTE_NS: u64 = 1_000_000
+
+/// Whether route `idx` was measured and renders in under `FAST_ROUTE_NS` (an unmeasured route may stream).
+pub fn State.route_is_fast(st: State, idx: u64) -> bool {
+    if st.route_ns == 0 { return false }
+    std.hot.with_box_mut<Vec<u64>, bool>(st.route_ns, { mut v => idx < v.len() && v[idx] != 0 && v[idx] < FAST_ROUTE_NS })
+}
+
+/// Records how long route `idx` took (`seal`): a moving average with weight 1/4 for the newest render, so a page that
+/// turns slow streams again after a few requests and one that turns fast stops paying the handoff.
+pub fn State.note_render_time(st: State, idx: u64, ns: u64) {
+    if st.route_ns == 0 { return }
+    let t: u64 = if ns == 0 { 1 } else { ns }
+    std.hot.with_box_mut<Vec<u64>, ()>(st.route_ns, { mut v =>
+        if idx < v.len() { v[idx] = if v[idx] == 0 { t } else { (v[idx] * 3 + t) / 4 } }
+    })
 }
 
 /// Writes the head fragment (stylesheets, scripts, dev reload) where `</head>` is. The compiler calls it
@@ -632,4 +659,24 @@ test "on-demand html is minified when asked" {
     let d = Ctx.bare("/", "")
     let r2 = finish_html(mut d, "<p>\n  a   b\n</p>")
     assert match r2.body { .Text(t) => t.contains("a   b"), _ => false }
+}
+
+test "fast pages stay on the reactor, slow or unmeasured pages may stream" {
+    provide { std.sys.Host } {
+        let defs: Vec<RouteDef> = [RouteDef { pattern: "/fast" }, RouteDef { pattern: "/slow" }, RouteDef { pattern: "/new" }]
+        let st = State.init(Config {}, RunOpts { prerender: true }, defs, [])?
+        // unmeasured: may stream
+        assert !st.route_is_fast(0)
+        st.note_render_time(0, 40_000)
+        st.note_render_time(1, 30_000_000)
+        assert st.route_is_fast(0)
+        assert !st.route_is_fast(1)
+        assert !st.route_is_fast(2)
+        assert !st.route_is_fast(99)
+        // a fast page that turns slow streams again after a few renders, and back
+        for _ in 0..4 { st.note_render_time(0, 20_000_000) }
+        assert !st.route_is_fast(0)
+        for _ in 0..12 { st.note_render_time(0, 50_000) }
+        assert st.route_is_fast(0)
+    }
 }

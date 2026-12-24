@@ -71,6 +71,9 @@ pub struct Ctx {
     pub action_ok: bool = false
     /// Monotonic start of the request in ms (request log).
     pub t0_ms: u64 = 0
+    /// Monotonic start of the request in ns and its route index (`State.note_render_time`; 0 / `NO_ROUTE_IDX`: none).
+    pub t0_ns: u64 = 0
+    pub route_idx: u64 = 0xFFFF_FFFF_FFFF_FFFF
     /// `Host` header of the request, for the origin check.
     pub host: str = ""
     pub log_level: LogLevel = .Info

@@ -673,6 +673,9 @@ fn strip_base_path(path: str, base: str) -> str {
 /// cache, sends `Set-Cookie` headers and writes the request log line.
 pub fn State.seal(st: State, mut ctx: Ctx, move res: http.Response) -> http.Response needs { std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Stdio } {
     st.save_session(mut ctx)
+    if ctx.method == "GET" && ctx.t0_ns != 0 && ctx.route_idx < st.router.routes.len() && st.router.routes[ctx.route_idx].def.kind == 0 {
+        st.note_render_time(ctx.route_idx, std.sys.Clock.now() - ctx.t0_ns)
+    }
     st.cache_drop(ctx.cache_drop_tags.clone(), ctx.cache_drop_paths.clone())
     let extra = std.bytes.Bytes.new()
     for h in ctx.cookies.headers() {

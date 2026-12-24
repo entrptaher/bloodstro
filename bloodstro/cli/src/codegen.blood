@@ -716,7 +716,7 @@ fn gen_element_as(mut g: Gen, n: Node, dynamic: bool) fails { CompileError } {
         if keep_ws { g.pre -= 1 }
     }
     if tag == "head" {
-        emit_line(mut g, "bloodstro.rt.head_here(mut ctx, mut ${g.cur})", n.pos)
+        emit_line(mut g, "bloodstro.rt.head_here_streamed(mut ctx, mut ${g.cur})", n.pos)
     }
     if dynamic {
         raw(mut g, "</", n.pos)
