@@ -1,0 +1,635 @@
+namespace bloodstro.rt
+
+// Actions, a port of Astro 7.5.3 (astro/dist/actions/runtime/{server,client}.js, entrypoints/route.js, handler.js).
+// `src/actions.blood` defines `pub fn server(mut ctx: bloodstro.rt.Ctx, name: str) -> bloodstro.rt.ActionResult` that
+// matches action names (Astro's `export const server = { name: defineAction(...) }`), each arm calling
+// `bloodstro.rt.action<Input, Output>(mut ctx, .Json | .Form, { c, input => handler(mut c, input) })`.
+// RPC calls (`POST <base>/_actions/<name>`) answer with the serialized result; a form posted to a page with
+// `?_action=<name>` runs the action and the page reads the result with `ctx.action_result<Output>(name)`.
+// Input is decoded into the `@derive(std.Json)` input struct; type mismatches become Zod-shaped issues
+// (`AstroActionInputError`), form fields are converted the way Astro's `formDataToObject` does for the field types.
+
+/// `accept: "json" | "form"`.
+@derive(Copy, Eq)
+pub enum Accept { Json, Form }
+
+/// `ActionError` / `ActionInputError`. Build with `ActionError.new(code, message)` or `ActionError.input(field, message)`.
+pub struct ActionError {
+    /// `BAD_REQUEST`, `NOT_FOUND`, ... (see `action_code_status`).
+    pub code: str = "INTERNAL_SERVER_ERROR"
+    pub message: str = ""
+    /// Input errors: JSON array of Zod-style issues, and `(field, messages)` in issue order.
+    pub input: bool = false
+    pub issues_json: str = "[]"
+    pub fields: Vec<(str, Vec<str>)> = []
+}
+
+/// Outcome of one action call, already serialized as Astro does (`serializeActionResult`).
+pub struct ActionResult {
+    /// `data`, `empty` or `error`.
+    pub kind: str
+    pub status: u16
+    pub content_type: str = ""
+    pub body: str = ""
+    /// Plain JSON of the returned data (for `ctx.action_result`), `""` otherwise.
+    pub data_json: str = ""
+    pub error: Option<ActionError> = .None
+}
+
+const ACTION_BODY_LIMIT: u64 = 1048576
+
+/// `codeToStatusMap`; unknown codes are 500.
+pub fn action_code_status(code: str) -> u16 {
+    match code {
+        "BAD_REQUEST" => 400, "UNAUTHORIZED" => 401, "PAYMENT_REQUIRED" => 402, "FORBIDDEN" => 403, "NOT_FOUND" => 404,
+        "METHOD_NOT_ALLOWED" => 405, "NOT_ACCEPTABLE" => 406, "PROXY_AUTHENTICATION_REQUIRED" => 407, "REQUEST_TIMEOUT" => 408,
+        "CONFLICT" => 409, "GONE" => 410, "LENGTH_REQUIRED" => 411, "PRECONDITION_FAILED" => 412, "CONTENT_TOO_LARGE" => 413,
+        "URI_TOO_LONG" => 414, "UNSUPPORTED_MEDIA_TYPE" => 415, "RANGE_NOT_SATISFIABLE" => 416, "EXPECTATION_FAILED" => 417,
+        "MISDIRECTED_REQUEST" => 421, "UNPROCESSABLE_CONTENT" => 422, "LOCKED" => 423, "FAILED_DEPENDENCY" => 424,
+        "TOO_EARLY" => 425, "UPGRADE_REQUIRED" => 426, "PRECONDITION_REQUIRED" => 428, "TOO_MANY_REQUESTS" => 429,
+        "REQUEST_HEADER_FIELDS_TOO_LARGE" => 431, "UNAVAILABLE_FOR_LEGAL_REASONS" => 451, "INTERNAL_SERVER_ERROR" => 500,
+        "NOT_IMPLEMENTED" => 501, "BAD_GATEWAY" => 502, "SERVICE_UNAVAILABLE" => 503, "GATEWAY_TIMEOUT" => 504,
+        "HTTP_VERSION_NOT_SUPPORTED" => 505, "VARIANT_ALSO_NEGOTIATES" => 506, "INSUFFICIENT_STORAGE" => 507,
+        "LOOP_DETECTED" => 508, "NETWORK_AUTHENTICATION_REQUIRED" => 511,
+        _ => 500,
+    }
+}
+
+pub fn ActionError.new(code: str, message: str) -> ActionError { ActionError { code: code.clone(), message: message.clone() } }
+
+/// An input error with one custom issue for `field` (Zod `code: "custom"`).
+pub fn ActionError.input(field: str, message: str) -> ActionError {
+    let issue = "{\"code\":\"custom\",\"path\":[${json_str(field)}],\"message\":${json_str(message)}}"
+    input_error([issue], [(field.clone(), message.clone())])
+}
+
+pub fn ActionError.status(e: ActionError) -> u16 { if e.input { 400 } else { action_code_status(e.code) } }
+
+fn key_order(json: str) -> Vec<str> {
+    let out: Vec<str> = []
+    if parse_or_null(json) is .Object { keys, .. } { for k in std.buf.view_of(keys) { out.push(k.clone()) } }
+    out
+}
+
+fn issue_path(issue: str) -> str {
+    match obj_get(parse_or_null(issue), "path") {
+        .Some(p) => match p.at_view(0) { .Some(v) => v.as_str() ?? "", .None => "" },
+        .None => "",
+    }
+}
+
+fn input_error_sorted(issues: Vec<str>, field_msgs: Vec<(str, str)>, order: Vec<str>) -> ActionError {
+    let rank: Vec<u64> = []
+    for i in issues {
+        let p = issue_path(i)
+        let r: u64 = order.len()
+        for k in 0..order.len() { if order[k] == p { r = k } }
+        rank.push(r)
+    }
+    let idx: Vec<u64> = []
+    for k in 0..issues.len() { idx.push(k) }
+    for a in 1..idx.len() {
+        let b = a
+        while b > 0 && rank[idx[b - 1]] > rank[idx[b]] {
+            let t = idx[b - 1]
+            idx[b - 1] = idx[b]
+            idx[b] = t
+            b -= 1
+        }
+    }
+    let si: Vec<str> = []
+    let sf: Vec<(str, str)> = []
+    for k in idx {
+        si.push(issues[k].clone())
+        let p = issue_path(issues[k])
+        for fm in field_msgs { if fm.0 == p && !p.is_empty() { sf.push((fm.0.clone(), fm.1.clone())) } }
+    }
+    input_error(si, dedup_pairs(sf))
+}
+
+fn dedup_pairs(v: Vec<(str, str)>) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    for p in v {
+        let seen = false
+        for q in out { if q.0 == p.0 && q.1 == p.1 { seen = true } }
+        if !seen { out.push(p.clone()) }
+    }
+    out
+}
+
+fn input_error(issues: Vec<str>, field_msgs: Vec<(str, str)>) -> ActionError {
+    let fields: Vec<(str, Vec<str>)> = []
+    for fm in field_msgs {
+        if fm.0.is_empty() { continue }
+        let found = false
+        for k in 0..fields.len() {
+            if fields[k].0 == fm.0 {
+                fields[k].1.push(fm.1.clone())
+                found = true
+            }
+        }
+        if !found { fields.push((fm.0.clone(), [fm.1.clone()])) }
+    }
+    let arr = "[${std.text.join(issues, ",")}]"
+    ActionError { code: "BAD_REQUEST", message: "Failed to validate: $arr", input: true, issues_json: arr, fields }
+}
+
+/// The JSON body Astro sends for an error.
+pub fn ActionError.to_json(e: ActionError) -> str {
+    if e.input {
+        let fs: Vec<str> = []
+        for f in e.fields {
+            let ms: Vec<str> = []
+            for m in f.1 { ms.push(json_str(m)) }
+            fs.push("${json_str(f.0)}:[${std.text.join(ms, ",")}]")
+        }
+        return "{\"type\":\"AstroActionInputError\",\"issues\":${e.issues_json},\"fields\":{${std.text.join(fs, ",")}}}"
+    }
+    "{\"type\":\"AstroActionError\",\"code\":${json_str(e.code)},\"status\":${action_code_status(e.code)},\"message\":${json_str(e.message)}}"
+}
+
+/// `?_action=<name>`: the `action` attribute of a form that posts to the current page (`actions.name` in a template).
+pub fn action_url(name: str) -> str { "?_action=${url_encode_query(name)}" }
+
+/// `<base>/_actions/<name>`: where client code POSTs (`getActionPath`).
+pub fn Ctx.action_path(c: Ctx, name: str) -> str { "${strip_trailing_slash(c.base)}/_actions/$name" }
+
+/// What `server` answers for a name it does not know.
+pub fn action_not_found() -> ActionResult { error_result(ActionError.new("NOT_FOUND", "")) }
+
+fn error_result(e: ActionError) -> ActionResult {
+    ActionResult { kind: "error", status: e.status(), content_type: "application/json", body: e.to_json(), error: .Some(e.clone()) }
+}
+
+// ---------------------------------------------------------------- input
+
+fn content_type_of(c: Ctx) -> str {
+    let ct = c.header("content-type") ?? ""
+    lower(ct.split(";")[0].trim())
+}
+
+/// Text fields of a urlencoded or multipart body, in order (files are skipped).
+pub fn form_fields(content_type_header: str, body: str) -> Vec<(str, str)> {
+    let ct = lower(content_type_header)
+    if ct.starts_with("multipart/form-data") { return multipart_fields(content_type_header, body) }
+    let pairs: Vec<(str, str)> = try { http.parse_query_pairs(body)? } catch { _ => [] }
+    pairs
+}
+
+fn multipart_fields(content_type_header: str, body: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let found: Option<u64> = try { .Some(lower(content_type_header).find("boundary=")?) } catch { _ => .None }
+    let .Some(at) = found else { return out }
+    let tail: str = content_type_header[at + 9..content_type_header.len()].clone()
+    let b: str = tail.split(";")[0].trim().clone()
+    let boundary = if b.starts_with("\"") && b.len() > 1 { b[1..b.len() - 1].clone() } else { b }
+    for part in body.split("--$boundary") {
+        let p = if part.starts_with("\r\n") { part[2..part.len()].clone() } else { part.clone() }
+        let sep: Option<u64> = try { .Some(p.find("\r\n\r\n")?) } catch { _ => .None }
+        let .Some(h_end) = sep else { continue }
+        let head: str = p[0..h_end].clone()
+        let value_full: str = p[h_end + 4..p.len()].clone()
+        let value: str = if value_full.ends_with("\r\n") { value_full[0..value_full.len() - 2].clone() } else { value_full }
+        let lh = lower(head)
+        if lh.contains("filename=") { continue }
+        let name_at: Option<u64> = try { .Some(lh.find("name=\"")?) } catch { _ => .None }
+        let .Some(na) = name_at else { continue }
+        let rest: str = head[na + 6..head.len()].clone()
+        let q: Option<u64> = try { .Some(rest.find("\"")?) } catch { _ => .None }
+        let .Some(qe) = q else { continue }
+        out.push((rest[0..qe].clone(), value))
+    }
+    out
+}
+
+fn kind_name(v: std.json.Value) -> str {
+    match v {
+        .Null => "null", .Bool { .. } => "boolean", .Number { .. } => "number", .Str { .. } => "string",
+        .List { .. } => "array", .Object { .. } => "object",
+    }
+}
+
+/// Zod's name for the type a decoder expected (`u64` -> `number`, a struct name -> `object`).
+fn expected_name(t: str) -> str {
+    let n = t.trim()
+    if n == "str" || n == "String" { return "string" }
+    if n == "bool" { return "boolean" }
+    if n == "u8" || n == "u16" || n == "u32" || n == "u64" || n == "i8" || n == "i16" || n == "i32" || n == "i64" || n == "f32" || n == "f64" || n == "usize" { return "number" }
+    if n.starts_with("Vec") || n.starts_with("[") { return "array" }
+    "object"
+}
+
+fn placeholder(expected: str) -> std.json.Value {
+    match expected {
+        "number" => std.json.Value.Number { value: std.json.Number { text: "0" } },
+        "string" => std.json.Value.Str { value: "" },
+        "boolean" => std.json.Value.Bool { value: false },
+        "array" => parse_or_null("[]"),
+        _ => parse_or_null("{}"),
+    }
+}
+
+fn parse_or_null(t: str) -> std.json.Value {
+    let p: Option<std.json.Value> = try { .Some(std.json.Value.parse(t)?) } catch { _ => .None }
+    match p { .Some(v) => v.clone(), .None => std.json.Value.Null }
+}
+
+fn obj_get(v: std.json.Value, key: str) -> Option<std.json.Value> {
+    let r: Option<std.json.Value> = try { .Some(v.get(key)?) } catch { _ => .None }
+    r
+}
+
+/// `v` with `key` set to `value` (added at the end when missing).
+fn obj_set(v: std.json.Value, key: str, value: std.json.Value) -> std.json.Value {
+    let b = std.json.object()
+    let done = false
+    if v is .Object { keys, values } {
+        let ks = std.buf.view_of(keys)
+        let vs = std.buf.view_of(values)
+        for i in 0..ks.len() {
+            if ks[i] == key {
+                b.push(key, value.clone())
+                done = true
+            } else {
+                b.push(ks[i], vs[i].clone())
+            }
+        }
+    }
+    if !done { b.push(key, value.clone()) }
+    b.finish()
+}
+
+/// JavaScript `Number(s)` for a form value (`None` is NaN).
+fn js_number(s: str) -> Option<str> {
+    let t = s.trim()
+    if t.is_empty() { return .Some("0") }
+    let v: Option<f64> = try { .Some(std.num.parse_f64(t)?) } catch { _ => .None }
+    let .Some(f) = v else { return .None }
+    .Some(js_number_text(f))
+}
+
+fn js_number_text(f: f64) -> str {
+    if f == f.to_i64().to_f64() && f < 1e21 && f > -1e21 { return "${f.to_i64()}" }
+    "$f"
+}
+
+fn invalid_type(path: str, expected: str, received: str) -> str {
+    let p = if path.is_empty() { "[]" } else { "[${json_str(path)}]" }
+    // Zod keeps `received` on the issue only for NaN
+    let rec: str = if received == "NaN" { ",\"received\":\"NaN\"" } else { "" }
+    "{\"expected\":${json_str(expected)},\"code\":\"invalid_type\"$rec,\"path\":$p,\"message\":${json_str("Invalid input: expected $expected, received $received")}}"
+}
+
+/// Decodes `value` into `I`, collecting one Zod-style issue per field of the wrong type (Zod reports every field;
+/// the decoder stops at the first, so each bad field is replaced by a placeholder and decoding runs again). For a form
+/// body, fields the decoder wants as numbers or booleans are converted as Astro's `formDataToObject` does.
+fn decode_input<I: std.Json>(value: std.json.Value, form: Option<Vec<(str, str)>>) -> Result<I, ActionError> {
+    let v = value.clone()
+    let issues: Vec<str> = []
+    let field_msgs: Vec<(str, str)> = []
+    for _round in 0..64 {
+        let text = std.json.encode(v)
+        let bad: Option<std.json.Bad> = .None
+        let ok: Option<I> = try { .Some(std.json.decode<I>(text)?) } catch { std.json.Bad { at, field, expected, found } => {
+            bad = .Some(std.json.Bad { at, field, expected, found })
+            .None
+        } }
+        if ok is .Some(x) {
+            if issues.len() == 0 { return .Ok(x) }
+            // Zod reports in schema order: the field order of the decoded struct
+            let order = key_order(std.json.encode(x))
+            return .Err(input_error_sorted(issues, field_msgs, order))
+        }
+        let .Some(b) = bad else { break }
+        let exp = expected_name(b.expected)
+        let .Some(f) = b.field else {
+            // the whole input has the wrong type
+            issues.push(invalid_type("", exp, kind_name(v)))
+            return .Err(input_error(issues, field_msgs))
+        }
+        let current = obj_get(v, f)
+        if form is .Some(pairs) {
+            // formDataToObject: booleans are `true`/`false` or presence, numbers are Number(value), empty is null
+            let raw: Option<str> = .None
+            for kv in pairs { if kv.0 == f && raw is .None { raw = .Some(kv.1.clone()) } }
+            if exp == "boolean" {
+                let bv = match raw { .Some(r) => r != "false", .None => false }
+                v = obj_set(v, f, std.json.Value.Bool { value: bv })
+                continue
+            }
+            if exp == "number" {
+                if raw is .Some(r) {
+                    if !r.is_empty() {
+                        if js_number(r) is .Some(n) {
+                            if current is .Some(std.json.Value.Str { .. }) {
+                                v = obj_set(v, f, std.json.Value.Number { value: std.json.Number { text: n } })
+                                continue
+                            }
+                        } else {
+                            let m = "Invalid input: expected number, received NaN"
+                            issues.push(invalid_type(f, "number", "NaN"))
+                            field_msgs.push((f.clone(), m))
+                            v = obj_set(v, f, placeholder("number"))
+                            continue
+                        }
+                    }
+                }
+            }
+            // a missing or empty form field is null
+            let received: str = match current { .Some(c) => if raw is .Some(r) { if r.is_empty() { "null" } else { kind_name(c) } } else { kind_name(c) }, .None => "null" }
+            issues.push(invalid_type(f, exp, received))
+            field_msgs.push((f.clone(), "Invalid input: expected $exp, received $received"))
+            v = obj_set(v, f, placeholder(exp))
+            continue
+        }
+        let received: str = match current { .Some(c) => kind_name(c), .None => "undefined" }
+        issues.push(invalid_type(f, exp, received))
+        field_msgs.push((f.clone(), "Invalid input: expected $exp, received $received"))
+        v = obj_set(v, f, placeholder(exp))
+    }
+    .Err(input_error(issues, field_msgs))
+}
+
+// ---------------------------------------------------------------- running an action
+
+/// Runs one action: reads the body as `accept` says, decodes it into `I`, calls `handler`, serializes the result.
+pub fn action<I: std.Json, O: std.Json>(mut ctx: Ctx, accept: Accept, handler: (mut Ctx, I) -> Result<O, ActionError>) -> ActionResult {
+    let ct = content_type_of(ctx)
+    let body = ctx.body_text()
+    if body.len() > ACTION_BODY_LIMIT {
+        return error_result(ActionError.new("CONTENT_TOO_LARGE", "Request body exceeds $ACTION_BODY_LIMIT bytes"))
+    }
+    let is_form = ct == "application/x-www-form-urlencoded" || ct == "multipart/form-data"
+    let is_json = ct == "application/json"
+    if !ct.is_empty() && !is_form && !is_json { return error_result(ActionError.new("UNSUPPORTED_MEDIA_TYPE", "")) }
+    let input: Result<I, ActionError> = if accept == .Form {
+        if !is_form { return error_result(ActionError.new("UNSUPPORTED_MEDIA_TYPE", "This action only accepts FormData.")) }
+        let pairs = form_fields(ctx.header("content-type") ?? "", body)
+        let b = std.json.object()
+        let seen: Vec<str> = []
+        for kv in pairs {
+            if bloodstro.rt.xutil.contains_str(seen, kv.0) { continue }
+            seen.push(kv.0.clone())
+            // handleFormDataGet: an empty value is null
+            if kv.1.is_empty() { b.push(kv.0, std.json.Value.Null) } else { b.push(kv.0, std.json.Value.Str { value: kv.1.clone() }) }
+        }
+        decode_input<I>(b.finish(), .Some(pairs))
+    } else {
+        if is_form { return error_result(ActionError.new("UNSUPPORTED_MEDIA_TYPE", "This action only accepts JSON.")) }
+        if ct.is_empty() || body.is_empty() {
+            let e = input_error([invalid_type("", "object", "undefined")], [])
+            .Err(e)
+        } else {
+            let parsed: Option<std.json.Value> = try { .Some(std.json.Value.parse(body)?) } catch { _ => .None }
+            let .Some(v) = parsed else { return error_result(ActionError.new("BAD_REQUEST", "Invalid JSON request body")) }
+            decode_input<I>(v, .None)
+        }
+    }
+    match input {
+        .Err(e) => error_result(e),
+        .Ok(i) => match handler(mut ctx, i) {
+            .Err(e) => error_result(e),
+            .Ok(out) => {
+                let j = std.json.encode(out)
+                if j == "null" { return ActionResult { kind: "empty", status: 204 } }
+                let v: Option<std.json.Value> = try { .Some(std.json.Value.parse(j)?) } catch { _ => .None }
+                let .Some(val) = v else { return error_result(ActionError.new("INTERNAL_SERVER_ERROR", "action returned invalid data")) }
+                ActionResult { kind: "data", status: 200, content_type: "application/json+devalue", body: devalue(val), data_json: j }
+            },
+        },
+    }
+}
+
+/// An action without an input schema (Astro `defineAction({ handler })`): the body is not read. Return `.Ok(.None)`
+/// from an `Option` output for Astro's empty (`undefined`, 204) result.
+pub fn action_raw<O: std.Json>(mut ctx: Ctx, handler: (mut Ctx) -> Result<O, ActionError>) -> ActionResult {
+    match handler(mut ctx) {
+        .Err(e) => error_result(e),
+        .Ok(out) => {
+            let j = std.json.encode(out)
+            if j == "null" { return ActionResult { kind: "empty", status: 204 } }
+            ActionResult { kind: "data", status: 200, content_type: "application/json+devalue", body: devalue(parse_or_null(j)), data_json: j }
+        },
+    }
+}
+
+fn result_response(r: ActionResult) -> http.Response {
+    if r.kind == "empty" { return http.Response { status: r.status, content_type: "", headers: "", body: .Empty } }
+    http.Response { status: r.status, content_type: r.content_type.clone(), headers: "", body: .Text(r.body.clone()) }
+}
+
+/// Actions in the request (`handleAction`): `POST <base>/_actions/<name>` answers with the serialized result; a POST
+/// with `?_action=<name>` runs the action, keeps the result for `ctx.action_result`, and lets the page render (`None`).
+/// `server` is the site's `site.actions.server`.
+pub fn State.handle_action(st: State, mut ctx: Ctx, server: (mut Ctx, str) -> ActionResult) -> Option<http.Response> {
+    let rel = strip_base(ctx.path, st.cfg.base)
+    if rel.starts_with("/_actions/") || rel == "/_actions" {
+        if ctx.method != "POST" { return .Some(http.Response.text(404, "Not found")) }
+        let name: str = if rel.len() > 10 { rel[10..rel.len()].clone() } else { "" }
+        let r = server(mut ctx, name)
+        return .Some(result_response(r))
+    }
+    if ctx.method != "POST" || ctx.prerender { return .None }
+    let .Some(name) = ctx.query_param("_action") else { return .None }
+    let r = server(mut ctx, name)
+    ctx.action_name = name.clone()
+    ctx.action_ok = r.kind != "error"
+    ctx.action_json = if r.kind == "error" { r.body.clone() } else { r.data_json.clone() }
+    // the page renders with the error's status (Astro)
+    if r.kind == "error" { ctx.status = r.status }
+    .None
+}
+
+/// `Astro.getActionResult(actions.name)`: the result of the action posted to this page by a form, or `None`.
+/// `.Ok(None)` is an action that returned nothing.
+pub fn Ctx.action_result<O: std.Json>(c: Ctx, name: str) -> Option<Result<Option<O>, ActionError>> {
+    if c.action_name != name || c.action_name.is_empty() { return .None }
+    if c.action_ok {
+        if c.action_json.is_empty() { return .Some(.Ok(.None)) }
+        let v: Option<O> = try { .Some(std.json.decode<O>(c.action_json)?) } catch { _ => .None }
+        return .Some(.Ok(v))
+    }
+    .Some(.Err(action_error_from_json(c.action_json)))
+}
+
+/// `ActionError.fromJson`.
+pub fn action_error_from_json(text: str) -> ActionError {
+    let v: Option<std.json.Value> = try { .Some(std.json.Value.parse(text)?) } catch { _ => .None }
+    let .Some(j) = v else { return ActionError.new("INTERNAL_SERVER_ERROR", text) }
+    let t: str = match obj_get(j, "type") { .Some(std.json.Value.Str { value }) => value.clone(), _ => "" }
+    if t == "AstroActionInputError" {
+        let issues: str = match obj_get(j, "issues") { .Some(i) => std.json.encode(i), .None => "[]" }
+        let fields: Vec<(str, Vec<str>)> = []
+        if obj_get(j, "fields") is .Some(std.json.Value.Object { keys, values }) {
+            let ks = std.buf.view_of(keys)
+            let vs = std.buf.view_of(values)
+            for k in 0..ks.len() {
+                let ms: Vec<str> = []
+                if vs[k] is .List { items } { for m in std.buf.view_of(items) { if m is .Str { value } { ms.push(value.clone()) } } }
+                fields.push((ks[k].clone(), ms))
+            }
+        }
+        return ActionError { code: "BAD_REQUEST", message: "Failed to validate: $issues", input: true, issues_json: issues, fields }
+    }
+    let code: str = match obj_get(j, "code") { .Some(std.json.Value.Str { value }) => value.clone(), _ => "INTERNAL_SERVER_ERROR" }
+    let msg: str = match obj_get(j, "message") { .Some(std.json.Value.Str { value }) => value.clone(), _ => "" }
+    ActionError.new(code, msg)
+}
+
+/// `JSON.stringify(error.fields)`.
+pub fn ActionError.fields_json(e: ActionError) -> str {
+    let fs: Vec<str> = []
+    for f in e.fields {
+        let ms: Vec<str> = []
+        for m in f.1 { ms.push(json_str(m)) }
+        fs.push("${json_str(f.0)}:[${std.text.join(ms, ",")}]")
+    }
+    "{${std.text.join(fs, ",")}}"
+}
+
+/// The messages for `field` of an input error (`isInputError(error) && error.fields.name`).
+pub fn ActionError.field_errors(e: ActionError, field: str) -> Vec<str> {
+    for f in e.fields { if f.0 == field { return f.1.clone() } }
+    []
+}
+
+// ---------------------------------------------------------------- devalue
+
+/// `devalue.stringify` for JSON data (objects, arrays, strings, numbers, booleans, null): a flat array where the
+/// first entry is the root and containers hold indices; equal primitives share one entry.
+pub fn devalue(v: std.json.Value) -> str {
+    let out: Vec<str> = []
+    let prim_keys: Vec<str> = []
+    let prim_idx: Vec<u64> = []
+    let _ = devalue_flatten(v, mut out, mut prim_keys, mut prim_idx)
+    "[${std.text.join(out, ",")}]"
+}
+
+fn devalue_flatten(v: std.json.Value, mut out: Vec<str>, mut pk: Vec<str>, mut pi: Vec<u64>) -> u64 {
+    let key: str = match v {
+        .Null => "z",
+        .Bool { value } => if value { "b1" } else { "b0" },
+        .Number { value } => "n${js_number_of(value.text)}",
+        .Str { value } => "s$value",
+        _ => "",
+    }
+    if !key.is_empty() {
+        for k in 0..pk.len() { if pk[k] == key { return pi[k] } }
+        let idx = out.len()
+        let text: str = match v {
+            .Null => "null",
+            .Bool { value } => if value { "true" } else { "false" },
+            .Number { value } => js_number_of(value.text),
+            .Str { value } => devalue_string(value),
+            _ => "",
+        }
+        out.push(text)
+        pk.push(key)
+        pi.push(idx)
+        return idx
+    }
+    let idx = out.len()
+    out.push("")
+    match v {
+        .List { items } => {
+            let parts: Vec<str> = []
+            for it in std.buf.view_of(items) { parts.push("${devalue_flatten(it, mut out, mut pk, mut pi)}") }
+            out[idx] = "[${std.text.join(parts, ",")}]"
+        },
+        .Object { keys, values } => {
+            let parts: Vec<str> = []
+            let ks = std.buf.view_of(keys)
+            let vs = std.buf.view_of(values)
+            for k in 0..ks.len() { parts.push("${devalue_string(ks[k])}:${devalue_flatten(vs[k], mut out, mut pk, mut pi)}") }
+            out[idx] = "{${std.text.join(parts, ",")}}"
+        },
+        _ => {},
+    }
+    idx
+}
+
+fn js_number_of(text: str) -> str {
+    let v: Option<f64> = try { .Some(std.num.parse_f64(text)?) } catch { _ => .None }
+    match v { .Some(f) => js_number_text(f), .None => text.clone() }
+}
+
+/// devalue's `stringify_string`: JSON string escapes plus `<` as `\u003C`.
+fn devalue_string(s: str) -> str {
+    json_str(s).replace("<", "\\u003C")
+}
+
+fn url_encode_query(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let hex = "0123456789ABCDEF"
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        let plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '*'
+        if plain { out.push_byte(c) } else if c == ' ' { out.push_byte('+') } else {
+            out.push_byte('%')
+            out.push_byte(hex.byte((c >> 4).to_u64()))
+            out.push_byte(hex.byte((c & 15).to_u64()))
+        }
+    }
+    out.to_str() ?? ""
+}
+
+@derive(std.Json)
+struct TIn {
+    pub n: u64
+    pub s: str
+    pub b: bool
+}
+
+test "devalue matches devalue.stringify" {
+    assert devalue(parse_or_null("{\"likes\":5}")) == "[{\"likes\":1},5]"
+    assert devalue(parse_or_null("{\"a\":5,\"b\":5,\"c\":[\"x\",\"x\",true,null]}")) == "[{\"a\":1,\"b\":1,\"c\":2},5,[3,3,4,5],\"x\",true,null]"
+    assert devalue(parse_or_null("\"<b>\"")) == "[\"\\u003Cb>\"]"
+    assert devalue(parse_or_null("1.0")) == "[1]"
+}
+
+test "json input issues follow zod" {
+    let r = decode_input<TIn>(parse_or_null("{\"n\":\"x\",\"s\":2}"), .None)
+    assert r is .Err(_)
+    if r is .Err(e) {
+        assert e.input && e.status() == 400
+        assert e.issues_json == "[{\"expected\":\"number\",\"code\":\"invalid_type\",\"path\":[\"n\"],\"message\":\"Invalid input: expected number, received string\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"s\"],\"message\":\"Invalid input: expected string, received number\"},{\"expected\":\"boolean\",\"code\":\"invalid_type\",\"path\":[\"b\"],\"message\":\"Invalid input: expected boolean, received undefined\"}]"
+        assert e.field_errors("s").len() == 1
+    }
+    let ok = decode_input<TIn>(parse_or_null("{\"n\":3,\"s\":\"a\",\"b\":true}"), .None)
+    assert ok is .Ok(_)
+}
+
+test "form input converts like formDataToObject" {
+    let pairs: Vec<(str, str)> = [("n", "7"), ("s", "hi"), ("b", "on")]
+    let b = std.json.object()
+    for kv in pairs { b.push(kv.0, std.json.Value.Str { value: kv.1.clone() }) }
+    let r = decode_input<TIn>(b.finish(), .Some(pairs))
+    assert r is .Ok(_)
+    if r is .Ok(x) { assert x.n == 7 && x.s == "hi" && x.b }
+    let p2: Vec<(str, str)> = [("n", "abc")]
+    let b2 = std.json.object()
+    for kv in p2 { b2.push(kv.0, std.json.Value.Str { value: kv.1.clone() }) }
+    let r2 = decode_input<TIn>(b2.finish(), .Some(p2))
+    assert r2 is .Err(_)
+    if r2 is .Err(e) {
+        assert e.field_errors("n")[0] == "Invalid input: expected number, received NaN"
+        assert e.field_errors("s")[0] == "Invalid input: expected string, received null"
+        assert e.field_errors("b").len() == 0
+    }
+}
+
+test "multipart text fields" {
+    let body = "--XB\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\n1\r\n--XB\r\nContent-Disposition: form-data; name=\"f\"; filename=\"x.txt\"\r\n\r\nfile\r\n--XB\r\nContent-Disposition: form-data; name=\"b\"\r\n\r\ntwo words\r\n--XB--\r\n"
+    let f = form_fields("multipart/form-data; boundary=XB", body)
+    assert f.len() == 2
+    assert f[0].0 == "a" && f[0].1 == "1"
+    assert f[1].0 == "b" && f[1].1 == "two words"
+}
+
+test "error json" {
+    assert ActionError.new("NOT_FOUND", "").to_json() == "{\"type\":\"AstroActionError\",\"code\":\"NOT_FOUND\",\"status\":404,\"message\":\"\"}"
+    assert action_code_status("TOO_MANY_REQUESTS") == 429
+    let e = ActionError.input("name", "too short")
+    assert e.to_json() == "{\"type\":\"AstroActionInputError\",\"issues\":[{\"code\":\"custom\",\"path\":[\"name\"],\"message\":\"too short\"}],\"fields\":{\"name\":[\"too short\"]}}"
+    assert action_error_from_json(e.to_json()).field_errors("name")[0] == "too short"
+}

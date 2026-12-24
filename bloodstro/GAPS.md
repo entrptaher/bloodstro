@@ -61,3 +61,4 @@
 
 ## Integrations (platform-agent, a77bcc1)
 Hooks: config:setup, config:done, routes:resolved, server:setup/start/done, build:start, build:done. Not supported: `page-ssr` scripts, `updateConfig`, `addRenderer`, `addClientDirective`, `addDevToolbarApp`, `route:setup`, `build:setup/ssr/generated`. `before-hydration` scripts are placed on every page (Astro only where a component hydrates). `addMiddleware` supports one injected middleware, and none when the project has `src/middleware.blood` (chaining needs rt `sequence`). Integrations are compiled into a runner binary (`<cacheDir>/integ`, about 1 s warm) only when the config lists some.
+- rt (actions): an empty action result answers 204 with `Content-Type: text/plain; charset=utf-8`; Astro sends no Content-Type. The Blood `http` package writes a Content-Type on every response (http/app/routes.blood write_response). Status and empty body match (rt_actions).

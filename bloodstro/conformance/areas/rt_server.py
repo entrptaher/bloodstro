@@ -110,7 +110,8 @@ def suites():
     # server started by hand: HOST/PORT environment and the request logger
     s4 = Site("rt-server-env", FILES, output="server")
     su4 = Suite(s4, "rt_server", "rt/src/supervisor.blood")
-    port_env = s4.port + 5 if s4.port + 5 <= 4409 else 4409
+    # 4409 is the Astro twin port of the other rt_* areas
+    port_env = s4.port + 5 if s4.port + 5 <= 4408 else 4408
 
     def spawn(s, env_extra, args):
         env = dict(ENV, **env_extra)
