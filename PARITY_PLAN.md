@@ -165,7 +165,7 @@ db items: see "round 5: db" (db-agent; merge the audit list there).
 - [ ] Sitemap auto-wiring: with `site` set and `sitemap: SitemapOptions {...}`, `build:done` writes `sitemap-index.xml` + `sitemap-N.xml` from the route list excluding endpoints and `filter`; test: a fixture with 3 pages, a draft and an `/admin` filter yields exactly 2 `<url>` entries.
 
 ## round 5: rt
-- [ ] Prefetch parity: `prefetch()` API, `data-bs-prefetch="false"` opt-out, Speculation Rules strategy; test: Chromium shows a `<script type="speculationrules">` and a prefetch request on hover.
+- [x] (bce3e87; extras/test/browser 24/24: prefetch_speculation_rules, prefetch_save_data, opt-out) Prefetch parity: `prefetch()` API, `data-bs-prefetch="false"` opt-out, Speculation Rules strategy; test: Chromium shows a `<script type="speculationrules">` and a prefetch request on hover.
 - [ ] Embeddable handler: `bloodstro.rt.handle(req) -> resp` so the app can mount inside another Blood `http` server (the `@astrojs/node` `middleware` equivalent); test: an outer router serves `/app/*` from it.
 - [ ] Image service extension point: `ImageService` trait so users replace the encoder (`image.service.entrypoint` equivalent); test: a custom service marks every output with a header.
 
