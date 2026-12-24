@@ -263,18 +263,28 @@ def build(data):
         home = next((r for r in rows_w if r["route"] == "/"), None)
         sa = [med(lambda r: r["astro_script"]["br"]), home["astro_script"]["br"] if home else None, sum(r["astro_script"]["br"] for r in rows_w)]
         sb = [med(lambda r: r["bs_script"]["br"]), home["bs_script"]["br"] if home else None, sum(r["bs_script"]["br"] for r in rows_w)]
-        every = all(r["bs_script"]["br"] < r["astro_script"]["br"] for r in rows_w)
-        worse = all(r["bs_script"]["br"] >= r["astro_script"]["br"] for r in rows_w)
         src = "src/data/compare/weight.json (static builds of both twins, %d pages)" % len(rows_w)
         SV = dict(astro_variant="static build (same output with any runtime)", bs_variant="static build")
-        put(7, " / ".join(kb(x) for x in sa), " / ".join(kb(x) for x in sb), "bloodstro" if every else ("astro" if worse else "split"), wd, wc, src,
-            "typical (median page) / home / all pages; JS + wasm + inline scripts, brotli; Bloodstro more on %d of %d pages" % (
-                sum(1 for r in rows_w if r["bs_script"]["br"] > r["astro_script"]["br"]), len(rows_w)), **SV)
+
+        def per_page(f, show):
+            """winner over every page (strict: a row is won only when Bloodstro is lower on every page) and a note naming the others"""
+            lose = [r for r in rows_w if f(r, "bs") > f(r, "astro")]
+            same = [r for r in rows_w if f(r, "bs") == f(r, "astro")]
+            win = "bloodstro" if not lose and not same else ("astro" if len(lose) + len(same) == len(rows_w) and lose else ("tie" if len(same) == len(rows_w) else "split"))
+            parts = []
+            if lose:
+                parts.append("loses on " + ", ".join("%s (%s vs %s)" % (r["route"], show(f(r, "bs")), show(f(r, "astro"))) for r in lose))
+            if same:
+                parts.append("equal on " + ", ".join("%s (%s)" % (r["route"], show(f(r, "bs"))) for r in same))
+            parts.append("lower on %d of %d pages" % (len(rows_w) - len(lose) - len(same), len(rows_w)))
+            return win, "; ".join(parts)
+        sw, snote = per_page(lambda r, side: r[side + "_script"]["br"], kb)
+        put(7, " / ".join(kb(x) for x in sa), " / ".join(kb(x) for x in sb), sw, wd, wc, src,
+            "typical (median page) / home / all pages; JS + wasm + inline scripts, brotli; " + snote, **SV)
         ra = [med(lambda r: r["astro"]["requests"]), sum(r["astro"]["requests"] for r in rows_w)]
         rb = [med(lambda r: r["bs"]["requests"]), sum(r["bs"]["requests"] for r in rows_w)]
-        every = all(r["bs"]["requests"] < r["astro"]["requests"] for r in rows_w)
-        worse = all(r["bs"]["requests"] >= r["astro"]["requests"] for r in rows_w)
-        put(8, "%g / %d" % tuple(ra), "%g / %d" % tuple(rb), "bloodstro" if every else ("astro" if worse else "split"), wd, wc, src, "median page / all pages", **SV)
+        rw, rnote = per_page(lambda r, side: r[side]["requests"], str)
+        put(8, "%g / %d" % tuple(ra), "%g / %d" % tuple(rb), rw, wd, wc, src, "median page / all pages; " + rnote, **SV)
         ca, cb = med(lambda r: r["astro"]["css"]["br"]), med(lambda r: r["bs"]["css"]["br"])
         exact = lambda v: "%s (%s B)" % (kb(v), "{:,.0f}".format(v))
         put(9, exact(ca), exact(cb), pick(ca, cb, "lower"), wd, wc, src, "median page, brotli", **SV)

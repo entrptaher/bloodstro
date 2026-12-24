@@ -88,7 +88,8 @@ def pages_of(bs):
     for p in par["pages"]:
         rows.append(dict(link=p["link"], title=p["title"], check=p["check"], feature=p["feature"], twin=p["twin"], server_only=p["server_only"]))
     for r in rows:
-        if r["link"] in seen:
+        # a parity row without a page (empty link, e.g. a check with no demo page yet) has nothing to compare or weigh
+        if not r["link"] or r["link"] in seen:
             continue
         seen.add(r["link"])
         out.append(r)
