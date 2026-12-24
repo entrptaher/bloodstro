@@ -8,7 +8,7 @@ First re-verify each row: some were fixed in round 1 (spread, dynamic tags, rewr
 
 ## runtime (owner: rt-agent; files: bloodstro/rt/**, bloodstro/extras/** (wiring into rt), conformance/areas/rt_*.py)
 - [ ] streaming SSR: flush head before slow work; chunked responses; streaming endpoint responses
-- [ ] middleware `next()`, `sequence()`, response body replacement, typed `locals`
+- [ ] middleware `next()`, `sequence()`, response body replacement, typed `locals` (rt done in c9a52cf, rt_middleware 5/5 with rt/patches/02-gen-on-request.py; waiting for compiler-agent to apply it)
 - [x] (cf6f430; rt_session 18/18) sessions (`ctx.session` get/set/delete/regenerate/destroy; memory + file driver; signed cookie id)
 - [ ] actions (`/_actions/*`, typed input via @derive(std.Json), form + JSON, errors, `ctx.call_action`) incl. progressive-enhancement form posts
 - [x] (11122c6; rt_server 23/23) security: `checkOrigin` for cross-origin form POSTs (default on, like Astro), max body size option, CSP wiring from extras
