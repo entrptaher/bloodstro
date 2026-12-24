@@ -30,6 +30,23 @@ compiles island wasm after the site binary.
 |---|---|---|---|
 | cold, no seed | 25.4 s | 47.3 s | 941 MB |
 | cold, seed | 6.9 s | 15.2 s | 549 MB |
-| one-page edit after a cold seeded build | 1.4 s | 1.9 s | 291 MB |
+| cold, seed (first run after seed.sh, seed files not yet in page cache) | 6.9 s | 15.2 s | 549 MB |
+| cold, seed (next runs) | 3.4 to 4.3 s | 8.5 to 9.0 s | 555 to 558 MB |
+| cold, seed, BLOOD_JOBS=1 | 3.9 s | 8.5 s | 518 MB |
+| one-page edit after a cold seeded build | 1.4 to 2.0 s | 1.9 to 2.1 s | 290 MB |
 
-Targets (PARITY_PLAN.md): cold < 5 s, peak RSS < 450 MB, warm one-page rebuild < 0.5 s. Not met yet.
+Targets (PARITY_PLAN.md): cold < 5 s (met with a seed), peak RSS < 450 MB (not met), warm one-page rebuild < 0.5 s
+(not met).
+
+## Where the rest goes (`blood --self-profile`, seeded cold site compile alone)
+
+- Peak RSS is the site compile itself: 534 MiB, of which `stage` adds 288 MB and `close` 118 MB. Island wasm builds
+  peak at 255 MB each and run beside it. `BLOOD_JOBS`, `BLOOD_THREADS=1`, `BLOOD_QUERY_CACHE_MB=64` and
+  `BLOOD_WORKERS=1` move it between 507 and 563 MB, so the remaining memory is the size of the program blood holds
+  (generated site + rt + content + islands + the http package, about 200k lines with its tests), not parallelism.
+  `fallback_full_stage` (740 ms) shows the seeded database re-stages in full because the demo's file set differs
+  from the seed project's.
+- A warm rebuild where nothing changed costs blood 0.46 s, a comment-only change 0.19 s, and a change in one
+  page's static markup 1.06 s (check 244 ms, emit 226 ms, LLVM 130 ms, close 117 ms), because the markup is a string
+  literal in compiled code. Getting under 0.5 s for text edits needs the page's static HTML out of the compiled
+  unit (e.g. loaded from a data file the binary reads at start in dev), which is codegen (compiler-agent's files).
