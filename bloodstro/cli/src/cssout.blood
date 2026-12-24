@@ -6,7 +6,8 @@ namespace bloodstro.cli
 // `<style>` (Astro `inlineStylesheets`); otherwise it is at most two files: `p.<hash>.css` with the rules most pages
 // use (one file for the site) and the group's remaining rules (cli/src/csssplit.blood). So a page carries little it
 // cannot match (compare referee, SCORE #9/#10: /blog, /search, /404 carried the whole union-pruned core) and shared
-// rules are on disk once (#11). Pages with a CSP `<meta>`, a file that on-demand pages link (`<cacheDir>/css-keep.txt`)
+// rules are on disk once (#11); the files of a group keep each rule's whole selector list so one source rule is the same
+// text in every group, and groups with similar rests share one own file (csssplit.blood). Pages with a CSP `<meta>`, a file that on-demand pages link (`<cacheDir>/css-keep.txt`)
 // or foreign stylesheets between theirs take the module form: each shared file pruned against the union of the pages
 // that link it, inlined when a single page links it and it is under the limit.
 
@@ -168,6 +169,7 @@ pub fn css_output_pass(dist: str, base: str, assets_url: str, assets_path: str, 
     let ginline: Vec<bool> = []
     let ftexts: Vec<str> = []
     let fweights: Vec<u64> = []
+    let funions: Vec<Set<str>> = []
     let fslot: Vec<u64> = []
     for g in 0..gtexts.len() {
         let union: Set<str> = Set.new()
@@ -179,11 +181,11 @@ pub fn css_output_pass(dist: str, base: str, assets_url: str, assets_path: str, 
         let inl = pr.is_empty() || css_inline(cfg, pr.len())
         if inl && !pr.is_empty() { st.inlined += 1 }
         fslot.push(ftexts.len())
-        if !inl { ftexts.push(pr.clone()); fweights.push(gpages[g].len()) }
+        if !inl { ftexts.push(prune_css_with(gtexts[g], union, true)); fweights.push(gpages[g].len()); funions.push(union.clone()) }
         gpruned.push(pr)
         ginline.push(inl)
     }
-    let split = split_shared(ftexts, fweights, 80)
+    let split = split_shared(ftexts, fweights, 50, funions, 1200)
     let shared_link = ""
     if !split.shared.is_empty() {
         let fname = "p.${hash_hex(std.bytes.of_str(split.shared).view_of())}.css"

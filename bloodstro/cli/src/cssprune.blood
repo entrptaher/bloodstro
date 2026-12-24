@@ -311,12 +311,12 @@ fn font_family_of(body: str) -> str {
     w.trim().clone()
 }
 
-fn emit_pruned(nodes: Vec<CssNode>, toks: Set<str>, used: str, tw: bool, all: bool, mut out: std.bytes.Bytes) {
+fn emit_pruned(nodes: Vec<CssNode>, toks: Set<str>, used: str, tw: bool, all: bool, lists: bool, mut out: std.bytes.Bytes) {
     for t in nodes {
         if t.kind == 2 { out.push_str(t.sel); continue }
         if t.kind == 1 {
             let inner = std.bytes.Bytes.new()
-            emit_pruned(t.kids, toks, used, tw, all || (tw && tailwind_core_layer(t.sel)), mut inner)
+            emit_pruned(t.kids, toks, used, tw, all || (tw && tailwind_core_layer(t.sel)), lists, mut inner)
             if inner.len() > 0 {
                 out.push_str(t.sel)
                 out.push_str("{")
@@ -348,7 +348,10 @@ fn emit_pruned(nodes: Vec<CssNode>, toks: Set<str>, used: str, tw: bool, all: bo
         for x in split_selectors(t.sel) {
             if needs_met(x, toks) { keep.push(x.clone()) }
         }
-        if keep.len() > 0 { out.push_str("${std.text.join(keep, ",")}{${t.body}}") }
+        if keep.len() > 0 {
+            // `lists`: a rule with one matching selector keeps its whole list, so the same source rule is the same text in every page group
+            if lists { out.push_str("${t.sel.trim()}{${t.body}}") } else { out.push_str("${std.text.join(keep, ",")}{${t.body}}") }
+        }
     }
 }
 
@@ -378,7 +381,12 @@ fn custom_props(css: str) -> str {
 }
 
 /// `css` with the rules no page can match removed (see the module comment).
-pub fn prune_css(css: str, toks: Set<str>) -> str {
+pub fn prune_css(css: str, toks: Set<str>) -> str { prune_css_with(css, toks, false) }
+
+/// `prune_css`; with `lists` a rule that one selector of its list matches keeps the whole list (the form the shared and
+/// own files of cssout.blood use: one source rule gives the same text for every page group, so csssplit.blood finds it
+/// shared).
+pub fn prune_css_with(css: str, toks: Set<str>, lists: bool) -> str {
     let nodes = css_parse(css)
     let kept = std.bytes.Bytes.new()
     collect_kept(nodes, toks, mut kept)
@@ -386,7 +394,7 @@ pub fn prune_css(css: str, toks: Set<str>) -> str {
     let out = std.bytes.Bytes.with_capacity(css.len())
     // a stylesheet Tailwind made has its theme and preflight layers (`@layer theme{` and `@layer base{`, minified or not)
     let tw = (css.contains("@layer theme{") || css.contains("@layer theme {")) && (css.contains("@layer base{") || css.contains("@layer base {"))
-    emit_pruned(nodes, toks, used, tw, false, mut out)
+    emit_pruned(nodes, toks, used, tw, false, lists, mut out)
     out.to_str() ?? css.clone()
 }
 
