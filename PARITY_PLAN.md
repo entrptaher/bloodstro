@@ -126,6 +126,6 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [ ] Image gallery page using `<Picture>` with markdown images and `get_image()`
 - [ ] Fonts page with a local font via the Fonts API and preload
 - [x] View-transition showcase (`transition:name`, `persist`, `animate`) between list and detail (54c89e7, `demo_transitions.py` 6/6)
-- [ ] Script page with a bundled TypeScript-style module and `import.meta.glob`
+- [x] Script page with a bundled TypeScript-style module and `import.meta.glob` (ea46251, `demo_scripts.py` 3/3)
 - [ ] Sitemap index and env-driven (`PUBLIC_*`) footer
 - [ ] Bench page listing build CPU/RSS per phase generated from `perf.sh`, next to the Astro numbers
