@@ -101,6 +101,18 @@ pub fn Slugger.slug(mut s: Slugger, text: str) -> str {
     slug
 }
 
+/// Unique id for an id that is already computed (no slugging): `id`, then `id-1`, `id-2`, ...
+pub fn Slugger.slug_raw(mut s: Slugger, base: str) -> str {
+    let slug = base.clone()
+    while s.seen.contains(slug.clone()) {
+        let cnt: u64 = (s.seen.lookup(base.clone()) ?? 0) + 1
+        s.seen.insert(base.clone(), cnt)
+        slug = "${base}-${cnt}"
+    }
+    s.seen.insert(slug.clone(), 0)
+    slug
+}
+
 // ---------------------------------------------------------------------------
 // Footnotes (preprocess): `[^label]` references and `[^label]: text` definitions
 // ---------------------------------------------------------------------------
@@ -810,6 +822,92 @@ pub fn render_markdown_shared(src: str, opts: MarkdownOptions, mut slugger: Slug
     }
     let minutes: u64 = if words < 200 { 1 } else { (words + 199) / 200 }
     Rendered { html: bytes_to_str(move st.out), headings, words, reading_minutes: minutes, excerpt }
+}
+
+
+/// Hooks around the renderer, the Blood counterpart of Astro's `remarkPlugins`/`rehypePlugins` and of a
+/// custom heading-id plugin. Each hook is a plain function, so a plugin is any Blood function
+/// (`pub fn my_plugin(html: str) -> str`).
+///
+/// - `source`: run in order over the markdown text before parsing (remark: rewrite directives, expand macros).
+/// - `html`: run in order over the rendered HTML (rehype: wrap tables, add classes, lazy-load images).
+/// - `heading_id`: `(text, depth) -> id` replaces the GitHub-style slug of every heading; duplicates get
+///   `-1`, `-2` suffixes like the default ids, and `Rendered.headings` carries the new ids.
+/// - `salt`: part of the collection cache key. Change it when the hooks change, because functions cannot be hashed.
+pub struct MarkdownHooks {
+    pub source: Vec<fn(str) -> str> = []
+    pub html: Vec<fn(str) -> str> = []
+    pub heading_id: Option<fn(str, u64) -> str> = .None
+    pub salt: str = ""
+}
+
+pub fn MarkdownHooks.is_empty(h: MarkdownHooks) -> bool {
+    h.source.len() == 0 && h.html.len() == 0 && h.heading_id is .None
+}
+
+/// Replace the `id` of the `n`-th heading element (`<h1>`..`<h6>`) in `html`.
+priv fn replace_nth_heading_id(html: str, n: u64, new_id: str) -> str {
+    let b: [u8] = html
+    let at: u64 = 0
+    let seen: u64 = 0
+    while at + 3 < b.len() {
+        if b[at] == '<' && b[at + 1] == 'h' && b[at + 2] >= '1' && b[at + 2] <= '6' && (b[at + 3] == ' ' || b[at + 3] == '>') {
+            if seen == n {
+                let close = find_bytes(b, at, ">") ?? b.len()
+                let tag = html[at..close]
+                let k = find_bytes(tag, 0, " id=\"")
+                if k is .Some(ix) {
+                    let vs = ix + 5
+                    let ve = find_bytes(tag, vs, "\"") ?? tag.len()
+                    return "${html[0..at + vs]}${new_id}${html[at + ve..html.len()]}"
+                }
+                return html.clone()
+            }
+            seen += 1
+        }
+        at += 1
+    }
+    html.clone()
+}
+
+priv fn run_hooks(fs: Vec<fn(str) -> str>, t: str) -> str {
+    let cur = t.clone()
+    let i: u64 = 0
+    while i < fs.len() {
+        let f = fs[i]
+        cur = f(cur).clone()
+        i += 1
+    }
+    cur
+}
+
+/// `render_markdown_shared` with `hooks` applied.
+pub fn render_markdown_hooked(src: str, opts: MarkdownOptions, hooks: MarkdownHooks, mut slugger: Slugger) -> Rendered {
+    let text = run_hooks(hooks.source, src)
+    let r = render_markdown_shared(text, opts, mut slugger)
+    let html = r.html.clone()
+    let headings = r.headings.clone()
+    if hooks.heading_id is .Some(idf) {
+        let sl = Slugger.new()
+        let k: u64 = 0
+        let fixed: Vec<Heading> = []
+        while k < headings.len() {
+            let h = headings[k].clone()
+            if h.slug == "footnote-label" {
+                fixed.push(h)
+                k += 1
+                continue
+            }
+            let base = idf(h.text.clone(), h.depth).clone()
+            let id = sl.slug_raw(base)
+            html = replace_nth_heading_id(html, k, id.clone())
+            fixed.push(Heading { depth: h.depth, slug: id, text: h.text.clone() })
+            k += 1
+        }
+        headings = fixed
+    }
+    html = run_hooks(hooks.html, html)
+    Rendered { html: html.clone(), headings: headings.clone(), words: r.words, reading_minutes: r.reading_minutes, excerpt: r.excerpt.clone() }
 }
 
 /// Convenience: render with default options and return only the HTML.

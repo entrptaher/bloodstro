@@ -143,10 +143,12 @@ pub struct Loader {
     /// Keep entries whose frontmatter says `draft: true` (default false).
     pub include_drafts: bool
     pub cache: Cache
+    /// Markdown plugin hooks (remark/rehype equivalents), see `MarkdownHooks`. Not applied to MDX.
+    pub hooks: MarkdownHooks = MarkdownHooks {}
 }
 
 pub fn Loader.new() -> Loader {
-    Loader { opts: MarkdownOptions.default(), include_drafts: false, cache: Cache.memory() }
+    Loader { opts: MarkdownOptions.default(), include_drafts: false, cache: Cache.memory(), hooks: MarkdownHooks {} }
 }
 
 /// Fingerprint of the options that change rendered output.
@@ -258,7 +260,8 @@ pub fn load_entry<T: std.Json>(root: str, rel: str, mut loader: Loader) -> Entry
     let info = frontmatter_info(json)
     let data: T = decode_frontmatter_at<T>(path, json, sp.yaml, 2)?
     let id = if info.slug.is_empty() { entry_id(rel) } else { info.slug.clone() }
-    let key = content_hash(src, opts_key(loader.opts))
+    let hk: str = if loader.hooks.is_empty() { "" } else { "|hooks:${loader.hooks.salt}" }
+    let key = content_hash(src, "${opts_key(loader.opts)}${hk}")
     let hit = match loader.cache.records.get_view(path.clone()) {
         .Some(r) => r.hash == key,
         .None => false,
@@ -273,7 +276,7 @@ pub fn load_entry<T: std.Json>(root: str, rel: str, mut loader: Loader) -> Entry
             let m = mdx_compile(path, src, loader.opts)?
             CacheRecord { path: path.clone(), hash: key.clone(), mtime, size: src.len(), html: "", bstro: m.bstro.clone(), headings: m.headings.clone(), words: m.words, reading_minutes: m.reading_minutes, excerpt: "" }
         } else {
-            let r = render_markdown(sp.body, loader.opts)
+            let r = if loader.hooks.is_empty() { render_markdown(sp.body, loader.opts) } else { hooked_render(sp.body, loader.opts, loader.hooks) }
             CacheRecord { path: path.clone(), hash: key.clone(), mtime, size: src.len(), html: r.html.clone(), bstro: "", headings: r.headings.clone(), words: r.words, reading_minutes: r.reading_minutes, excerpt: r.excerpt.clone() }
         }
     }
@@ -349,4 +352,9 @@ pub fn sort_by_date<T>(mut entries: Vec<Entry<T>>, newest_first: bool) {
             o
         }
     }
+}
+
+priv fn hooked_render(body: str, opts: MarkdownOptions, hooks: MarkdownHooks) -> Rendered {
+    let sl = Slugger.new()
+    render_markdown_hooked(body, opts, hooks, mut sl)
 }

@@ -166,3 +166,29 @@ test "smartypants: a lone apostrophe before a space or at the end closes" {
     assert markdown_to_html("b ' c\n").contains("b \u{2019} c")
     assert markdown_to_html("g 'x' h\n").contains("g \u{2018}x\u{2019} h")
 }
+
+priv fn hook_upper(t: str) -> str { t.replace("SHOUT", "LOUD") }
+priv fn hook_wrap_table(h: str) -> str { h.replace("<table>", "<div class=\"tw\"><table>").replace("</table>", "</table></div>") }
+priv fn hook_id(text: str, depth: u64) -> str { "s${depth}-${heading_slug(text)}" }
+
+test "markdown hooks: source hook, html hook, custom heading ids" {
+    let hooks = MarkdownHooks { source: [hook_upper], html: [hook_wrap_table], heading_id: .Some(hook_id) }
+    let src = "# Intro\n\nSHOUT\n\n## Intro\n\n| a | b |\n|---|---|\n| 1 | 2 |\n"
+    let sl = Slugger.new()
+    let r = render_markdown_hooked(src, MarkdownOptions.default(), hooks, mut sl)
+    assert r.html.contains("<h1 id=\"s1-intro\">Intro</h1>")
+    assert r.html.contains("<h2 id=\"s2-intro\">Intro</h2>")
+    assert r.html.contains("LOUD")
+    assert r.html.contains("<div class=\"tw\"><table>")
+    assert r.headings[0].slug == "s1-intro"
+    assert r.headings[1].slug == "s2-intro"
+}
+
+test "markdown hooks: custom heading ids stay unique" {
+    let hooks = MarkdownHooks { heading_id: .Some(hook_const) }
+    let sl = Slugger.new()
+    let r = render_markdown_hooked("# A\n\n# B\n", MarkdownOptions.default(), hooks, mut sl)
+    assert r.html.contains("<h1 id=\"x\">A</h1>")
+    assert r.html.contains("<h1 id=\"x-1\">B</h1>")
+}
+priv fn hook_const(text: str, depth: u64) -> str { "x" }
