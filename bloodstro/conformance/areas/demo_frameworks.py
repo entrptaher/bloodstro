@@ -5,7 +5,7 @@ standalone tailwindcss binary). The pages live in bloodstro-demo/frameworks/ and
 7.5.3 project (~/.cache/bs-demo/astro-fw: @astrojs/react, @tailwindcss/vite, astro-compare/frameworks-twin/setup.sh) whose
 node_modules (the same react) and tailwindcss version (the binary's) the Bloodstro side uses too.
 Compared without a browser: page text and head, the client:only island (empty, react, props), the shipped React bundle, and
-the Tailwind CSS rule for rule. In Chromium (BS_VISUAL=1): the counter mounts at 3 and counts, the utilities' computed styles."""
+the Tailwind CSS rule for rule (tailwindcss + lightningcss on both sides). In Chromium (BS_VISUAL=1): the counter mounts at 3 and counts, the utilities' computed styles."""
 import glob, html, json, os, re, shutil, subprocess
 import lib
 from lib import *
@@ -19,6 +19,9 @@ TWIN = os.path.join(_demo.WS, "astro-fw")
 FW = os.path.join(_demo.DEV, "bloodstro-demo", "frameworks")
 TW_BIN = os.environ.get("TAILWINDCSS") or os.path.join(_demo.WS, "bin", "tailwindcss")
 lib.ENV["TAILWINDCSS"] = TW_BIN
+# Tailwind's output through lightningcss like Vite's CSS minify in the Astro build (cli/src/tailwind.blood, 8fa74e5)
+LCSS = os.environ.get("LIGHTNINGCSS") or os.path.join(_demo.WS, "lcss", "node_modules", "lightningcss-cli", "lightningcss")
+lib.ENV["LIGHTNINGCSS"] = LCSS
 SETUP = "run astro-compare/frameworks-twin/setup.sh"
 
 
@@ -36,8 +39,8 @@ class FrameworksDemo(_demo.DemoSite):
             os.symlink(os.path.join(TWIN, "node_modules"), nm)
 
     def build(self):
-        if not os.path.exists(os.path.join(TWIN, "node_modules", "react")) or not os.access(TW_BIN, os.X_OK):
-            self.build_ok, self.build_log = False, "missing %s/node_modules/react or %s: %s" % (TWIN, TW_BIN, SETUP)
+        if not os.path.exists(os.path.join(TWIN, "node_modules", "react")) or not os.access(TW_BIN, os.X_OK) or not os.access(LCSS, os.X_OK):
+            self.build_ok, self.build_log = False, "missing %s/node_modules/react, %s or %s: %s" % (TWIN, TW_BIN, LCSS, SETUP)
             return False
         return super().build()
 
@@ -102,12 +105,8 @@ def css_rules(css):
 
 
 def tw_norm(css):
-    """Only differences of the minifier's browser targets are normalized: `-webkit-text-decoration` duplicates and
-    `(min-width:X)` vs `(width>=X)` media ranges (FRAMEWORK_BUGS #27), and the spaces after commas in values. Everything
-    else must be equal."""
-    css = re.sub(r"-webkit-text-decoration:[^;}]*;", "", css)
-    css = re.sub(r"\(min-width:([^)]+)\)", r"(width>=\1)", css)
-    # our CSS minifier also drops the spaces after commas in values (`a, b` -> `a,b`), Tailwind's keeps them
+    """Our page CSS minifier (minify_css) drops the spaces after commas in values (`a, b` -> `a,b`); Tailwind's output
+    through lightningcss keeps them. That is the only normalization: every rule, at-rule and declaration must be equal."""
     return re.sub(r",\s+", ",", css).strip()
 
 

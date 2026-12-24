@@ -10,8 +10,8 @@ const MAX: u32 = 60
 /// its slot); the buttons are created here. Clicking copies the block's `<code>` text and the label
 /// reads "Copied" for 1.5 s.
 pub struct CopyCode {
-    codes: Vec<bsclient.Node>
-    btns: Vec<bsclient.Node>
+    /// node id of the first block's `<pre>`; block i uses base + 3i (pre), + 1 (button), + 2 (code)
+    base: u32
 }
 
 priv fn parse_u32(b: [u8]) -> u32 {
@@ -26,7 +26,7 @@ priv fn parse_u32(b: [u8]) -> u32 {
 
 impl bsclient.Island for CopyCode {
     fn init(props: [u8]) -> Self {
-        CopyCode { codes: [], btns: [] }
+        CopyCode { base: 0 }
     }
 
     fn view(mut isl: Self, mut ctx: bsclient.Ctx) {
@@ -40,6 +40,7 @@ impl bsclient.Island for CopyCode {
             let i: u32 = 0
             while i < n {
                 let pre = ctx.query(bsclient.root(), "pre", i)
+                if i == 0 { isl.base = pre.raw() }
                 let btn = ctx.create("button")
                 ctx.set_attr(btn, "type", "button")
                 ctx.set_attr(btn, "class", "copy")
@@ -47,16 +48,15 @@ impl bsclient.Island for CopyCode {
                 ctx.set_text(btn, "Copy")
                 ctx.append(pre, btn)
                 ctx.on(btn, "click", COPY + i)
-                isl.codes.push(ctx.query(pre, "code", 0))
-                isl.btns.push(btn)
+                let _code = ctx.query(pre, "code", 0)
                 i += 1
             }
         } else if token >= RESET {
-            ctx.set_text(isl.btns[(token - RESET).to_u64()], "Copy")
+            ctx.set_text(bsclient.Node.of(isl.base + 3 * (token - RESET) + 1), "Copy")
         } else if token >= COPY {
             let i = token - COPY
-            ctx.clipboard_node(isl.codes[i.to_u64()])
-            ctx.set_text(isl.btns[i.to_u64()], "Copied")
+            ctx.clipboard_node(bsclient.Node.of(isl.base + 3 * i + 2))
+            ctx.set_text(bsclient.Node.of(isl.base + 3 * i + 1), "Copied")
             ctx.after(1500, RESET + i)
         }
     }

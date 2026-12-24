@@ -1,0 +1,422 @@
+namespace bloodstro.rt
+
+// Streamed on-demand pages, like Astro's (astro/dist/core/render/... renderToReadableStream): the response head and
+// the document up to `</head>` leave as soon as the page reaches its head, the rest when the render returns.
+//
+// Blood renders a page synchronously, so the server runs pages on one render task next to the reactor:
+// `StreamEx.handle` (reactor) answers files, redirects and prerendered pages itself (`Site.quick`) and hands every
+// other request to the render task, then waits for its reply. A page that reaches `head_here` with streaming allowed
+// sends `Head` (status, headers, the document so far) and the reactor answers `Outcome.Pull`; the render task appends
+// the rest when the page returns and wakes the reactor (`ServerHandle.wake`), which drains it in `StreamEx.pull`
+// (pkg/http/server/exchange.blood: Outcome.Pull :145, PullStep.Wait :128, Exchange.pull :190).
+//
+// A page streams when it is a GET without CSP, route cache, middleware, a redirect or a session written before the
+// head; otherwise it is answered whole, as before. Set after the head, cookies and a status change cannot reach the
+// client (Astro has the same limit: "ResponseSentError"); a status change aborts the stream.
+
+/// The site as the streaming server sees it (generated as `site.SiteSvc`).
+pub service Site {
+    /// Registers the site's routes.
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict };
+    /// Answers requests that render nothing (files, prerendered pages, redirects), on the reactor; `None` for the rest.
+    fn quick(req: http.Request) -> Option<http.Response>;
+    /// Serves one request completely (the render task).
+    fn handle(mut req: http.Request) -> http.Response;
+    /// Headers the site adds after a page returns (security headers, `server.headers`): a streamed head carries them.
+    fn late_headers() -> str;
+    /// Whether pages may stream (no middleware or fetch hook rewrites a response after the page).
+    fn can_stream() -> bool;
+}
+
+/// One request handed to the render task.
+pub struct StreamJob {
+    pub req: http.Request
+    pub id: u64
+}
+
+/// The render task's answer to one request.
+pub enum StreamReply {
+    /// The whole response.
+    Full(http.Response),
+    /// A streamed page: its head left; the body is drained with `Stream.take(id)`.
+    Head { status: u16, headers: str },
+}
+
+/// One streamed body: what the render task produced and the reactor did not take yet.
+struct StreamBody {
+    id: u64
+    conn: u64
+    status: u16
+    pending: str
+    done: bool
+    abort: bool
+}
+
+/// Stream state shared by the reactor and the render task.
+struct StreamState {
+    cur: u64 = 0
+    cur_ok: bool = false
+    late: str = ""
+    bodies: Vec<StreamBody> = []
+}
+
+/// What `Stream.take` found.
+pub enum StreamTake {
+    /// More may come: wait for the next wake.
+    Wait(str),
+    /// The body is complete.
+    Done(str),
+    /// The page failed after its head left.
+    Abort,
+}
+
+/// Streaming between the reactor and the render task. `Stream.Off` (prerendering, tests) never streams.
+pub service Stream {
+    /// Whether the page rendering now may send its head early.
+    fn live() -> bool;
+    /// Sends the head and the document so far of the page rendering now (once per page).
+    fn send_head(status: u16, headers: str, part: str);
+    /// Reactor: queues a request for the render task (`conn` names the connection for `forget`).
+    fn submit(move req: http.Request, conn: u64) -> u64;
+    /// Reactor: waits for the reply to the request queued last.
+    fn wait_reply() -> Option<StreamReply>;
+    /// Render task: the next request, `None` once the server stopped.
+    fn next_job() -> Option<StreamJob>;
+    /// Render task: starts job `id`; `ok` allows it to stream; `late` are the site's late headers.
+    fn begin(id: u64, ok: bool, late: str);
+    /// Render task: finishes job `id` with its response; `true` when the reactor must be woken for a streamed body.
+    fn end(id: u64, move res: http.Response) -> bool;
+    /// Reactor: takes what is ready of body `id`.
+    fn take(id: u64) -> StreamTake;
+    /// Reactor: drops the bodies of a closed connection.
+    fn forget(conn: u64);
+    /// Stops the render task.
+    fn stop();
+}
+
+pub layer bloodstro.rt.Stream.Off: Stream {
+    fn live() -> bool { false }
+    fn send_head(_status: u16, _headers: str, _part: str) {}
+    fn submit(move _req: http.Request, _conn: u64) -> u64 { 0 }
+    fn wait_reply() -> Option<StreamReply> { .None }
+    fn next_job() -> Option<StreamJob> { .None }
+    fn begin(_id: u64, _ok: bool, _late: str) {}
+    fn end(_id: u64, move _res: http.Response) -> bool { false }
+    fn take(_id: u64) -> StreamTake { .Abort }
+    fn forget(_conn: u64) {}
+    fn stop() {}
+}
+
+fn drop_jobs(move c: std.sync.Channel<StreamJob>) { let _ = std.sync.Channel.into_vec<StreamJob>(move c) }
+fn drop_replies(move c: std.sync.Channel<StreamReply>) { let _ = std.sync.Channel.into_vec<StreamReply>(move c) }
+
+pub layer bloodstro.rt.Stream.Live: Stream {
+    let jobs: std.sync.Channel<StreamJob> = std.sync.Channel.new<StreamJob>(0u64)
+    defer drop_jobs(move jobs)
+    let replies: std.sync.Channel<StreamReply> = std.sync.Channel.new<StreamReply>(0u64)
+    defer drop_replies(move replies)
+    let state: std.sync.Mutex<StreamState> = std.sync.Mutex.new<StreamState>(StreamState {})
+    let next_id: std.sync.Atomic<u64> = std.sync.Atomic.new<u64>(1u64)
+    let conns: std.sync.Mutex<Vec<(u64, u64)>> = std.sync.Mutex.new<Vec<(u64, u64)>>([])
+
+    fn live() -> bool {
+        std.sync.Mutex.with<StreamState, bool>(state, |mut s: StreamState| -> bool { s.cur_ok })
+    }
+    fn send_head(status: u16, headers: str, part: str) {
+        let cur: u64 = std.sync.Mutex.with<StreamState, u64>(state, |mut s: StreamState| -> u64 {
+            if !s.cur_ok { return 0 }
+            s.cur_ok = false
+            s.cur
+        })
+        if cur == 0 { return }
+        let conn: u64 = std.sync.Mutex.with<Vec<(u64, u64)>, u64>(conns, |mut v: Vec<(u64, u64)>| -> u64 {
+            for p in v { if p.0 == cur { return p.1 } }
+            0
+        })
+        let late: str = std.sync.Mutex.with<StreamState, str>(state, |mut s: StreamState| -> str {
+            s.bodies.push(StreamBody { id: cur, conn, status, pending: part.clone(), done: false, abort: false })
+            s.late.clone()
+        })
+        let _ = replies.send(.Head { status, headers: "$headers$late" })
+    }
+    fn submit(move req: http.Request, conn: u64) -> u64 {
+        let id: u64 = next_id.fetch_add(1u64, std.sync.Ordering.AcqRel)
+        std.sync.Mutex.with<Vec<(u64, u64)>, ()>(conns, |mut v: Vec<(u64, u64)>| {
+            if v.len() > 64 { v.clear() }
+            v.push((id, conn))
+        })
+        let _ = jobs.send(StreamJob { req, id })
+        id
+    }
+    fn wait_reply() -> Option<StreamReply> {
+        try { .Some(replies.recv()?) } catch { _ => .None }
+    }
+    fn next_job() -> Option<StreamJob> {
+        try { .Some(jobs.recv()?) } catch { _ => .None }
+    }
+    fn begin(id: u64, ok: bool, late: str) {
+        std.sync.Mutex.with<StreamState, ()>(state, |mut s: StreamState| {
+            s.cur = id
+            s.cur_ok = ok
+            s.late = late.clone()
+        })
+    }
+    fn end(id: u64, move res: http.Response) -> bool {
+        let streamed: bool = std.sync.Mutex.with<StreamState, bool>(state, |mut s: StreamState| -> bool {
+            s.cur_ok = false
+            for b in s.bodies { if b.id == id { return true } }
+            false
+        })
+        if !streamed {
+            let _ = replies.send(.Full(res))
+            return false
+        }
+        let rest: str = response_text_of(res)
+        let status: u16 = res.status
+        std.sync.Mutex.with<StreamState, ()>(state, |mut s: StreamState| {
+            for i in 0..s.bodies.len() {
+                if s.bodies[i].id == id {
+                    // the status already left with the head: a page that changed it (an error page) cannot be told apart
+                    if status != s.bodies[i].status { s.bodies[i].abort = true } else { s.bodies[i].pending.push(rest) }
+                    s.bodies[i].done = true
+                }
+            }
+        })
+        true
+    }
+    fn take(id: u64) -> StreamTake {
+        std.sync.Mutex.with<StreamState, StreamTake>(state, |mut s: StreamState| -> StreamTake {
+            for i in 0..s.bodies.len() {
+                if s.bodies[i].id == id {
+                    if s.bodies[i].abort {
+                        let _ = s.bodies.remove(i) ?? s.bodies[0].clone()
+                        return .Abort
+                    }
+                    let part: str = s.bodies[i].pending.clone()
+                    s.bodies[i].pending = ""
+                    if s.bodies[i].done {
+                        let _ = s.bodies.remove(i) ?? s.bodies[0].clone()
+                        return .Done(part)
+                    }
+                    return .Wait(part)
+                }
+            }
+            .Abort
+        })
+    }
+    fn forget(conn: u64) {
+        std.sync.Mutex.with<StreamState, ()>(state, |mut s: StreamState| {
+            let keep: Vec<StreamBody> = []
+            for b in s.bodies { if b.conn != conn || !b.done { keep.push(b.clone()) } }
+            s.bodies = keep
+        })
+    }
+    fn stop() {
+        jobs.close()
+        replies.close()
+    }
+}
+
+/// The body of `r` as text (a page's body is text).
+fn response_text_of(r: http.Response) -> str {
+    match r.body {
+        .Text(t) => t.clone(),
+        .Bytes(b) => std.bytes.to_str(b.view_of()) ?? "",
+        _ => "",
+    }
+}
+
+/// `head_here`'s part: sends the response head and the document so far when the page may stream.
+pub fn stream_flush(mut ctx: Ctx, mut out: http.HtmlBuf) needs { Stream } {
+    if !Stream.live() || !may_stream(ctx) { return }
+    let part: str = std.mem.replace<http.HtmlBuf>(mut out, http.HtmlBuf.with_capacity(16384)).finish().into_str()
+    let doc: str = if ctx.minify { bloodstro.rt.minify.minify_with(part, bloodstro.rt.minify.Options { remove_comments: false }) } else { part }
+    ctx.streamed = true
+    Stream.send_head(ctx.status, stream_headers(ctx), doc)
+}
+
+/// Whether the page of `ctx` may send its head now: nothing decided so far needs the whole document.
+pub fn may_stream(ctx: Ctx) -> bool {
+    ctx.method == "GET" && !ctx.prerender && ctx.redirect_to.is_empty() && ctx.csp is .None
+        && ctx.cache_max_age is .None && !ctx.session.dirty
+}
+
+/// The headers of a streamed page: what the page set so far and its cookies.
+fn stream_headers(ctx: Ctx) -> str {
+    let h = std.bytes.Bytes.new()
+    h.push_str(ctx.headers)
+    for c in ctx.cookies.headers() {
+        h.push_str("Set-Cookie: ")
+        h.push_str(c)
+        h.push_str("\r\n")
+    }
+    h.to_str() ?? ""
+}
+
+/// A response head from a status and `Name: value\r\n` lines (`Content-Type: text/html` unless given).
+pub fn stream_head(status: u16, headers: str) -> http.ResponseHead {
+    let head = http.ResponseHead.new(status)
+    let typed = false
+    for line in headers.split("\r\n") {
+        let i = find_opt(line, ":") ?? 0
+        if i == 0 { continue }
+        let name = line[0..i].trim()
+        let value = line[i + 1..line.len()].trim()
+        if name.len == 12 && std.bytes.eq_ignore_ascii_case(name, 0, 12, "content-type") { typed = true }
+        head = try { head.clone().with_added_header(name, value)? } catch { _ => head }
+    }
+    if !typed { head = try { head.clone().with_content_type("text/html")? } catch { _ => head } }
+    head
+}
+
+/// The streaming server's exchange: quick answers on the reactor, everything else on the render task.
+pub layer bloodstro.rt.StreamEx: http.Exchange needs { Site, Stream } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        Site.routes(mut b)?
+    }
+    fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        if Site.quick(req) is .Some(r) { return http.Outcome.Reply(r) }
+        let id = Stream.submit(req.clone(), meta.conn_id.raw())
+        match Stream.wait_reply() {
+            .Some(.Full(r)) => http.Outcome.Reply(r),
+            .Some(.Head { status, headers }) => http.Outcome.Pull { head: stream_head(status, headers), flight: http.FlightId.new(id) },
+            .None => http.Outcome.Reply(http.Response.status(503)),
+        }
+    }
+    fn pull(_meta: http.RequestMeta, flight: http.FlightId, mut out: std.bytes.Bytes) -> http.PullStep {
+        match Stream.take(flight.raw()) {
+            .Wait(part) => { out.push_str(part); http.PullStep.Wait },
+            .Done(part) => { out.push_str(part); http.PullStep.Done },
+            .Abort => http.PullStep.Abort,
+        }
+    }
+    fn on_close(meta: http.RequestMeta, _reason: http.StreamCloseReason) {
+        Stream.forget(meta.conn_id.raw())
+    }
+}
+
+/// Stops the server when `bloodstro.rt.should_stop` says so (dev rebuilds, a gone supervisor).
+pub layer bloodstro.rt.StopTicker(opts: RunOpts): http.Ticker needs { std.sys.Fs } {
+    fn on_tick(_now_ms: u64) -> http.TickAction {
+        if should_stop(opts) { .Stop } else { .Continue }
+    }
+}
+
+/// Serves the site on `listener` with streamed pages: the reactor on this task, pages on a render task.
+pub fn serve_streaming(move listener: std.os.Fd, cfg: Config, addr: u32, port: u16, opts: RunOpts)
+    needs { Site, Stream, std.tasks.Tasks, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Fs, std.sys.Stdio } {
+    let _ = try { std.sys.Net.set_nonblocking(listener, true)? } catch { _ => () }
+    let so = serve_options(cfg, addr)
+    let sc = http.ServerConfig { addr, port, config: so.config, tick_ms: so.tick_ms }
+    let (srv, handle): (http.BoundServer, http.ServerHandle) = http.BoundServer.from_listener(move listener, http.BoundAddr.Tcp { addr, port }, move sc)
+    defer handle.release()
+    let waker: http.ServerHandle = handle.share()
+    defer waker.release()
+    let late: str = Site.late_headers()
+    let ok: bool = Site.can_stream()
+    let r: Option<()> = scope {
+        let t = fork {
+            loop {
+                let .Some(job) = Stream.next_job() else { break }
+                Stream.begin(job.id, ok, late)
+                let req = job.req
+                let res = Site.handle(mut req)
+                if Stream.end(job.id, res) { waker.wake() }
+            }
+        }
+        let run: Option<()> = provide { StreamEx, StopTicker(opts), http.SseHub.None, http.WorkerLane.None, http.PipeLane.None } {
+            try { srv.run()?; .Some(()) } catch {
+                std.sys.IoError { .. } => { std.sys.Stdio.eprintln("server stopped: I/O error"); .None },
+                _ => { std.sys.Stdio.eprintln("server stopped: route conflict"); .None },
+            }
+        }
+        Stream.stop()
+        let _ = std.tasks.Task.join<(), std.tasks.NoError>(move t)
+        run
+    }
+    let _ = r
+}
+
+test "stream head carries the page headers and text/html" {
+    let h = stream_head(200, "X-A: 1\r\nSet-Cookie: a=b\r\n")
+    assert h.status == 200
+    assert h.header("x-a") is .Some("1")
+    assert h.header("set-cookie") is .Some("a=b")
+    assert h.content_type() is .Some("text/html")
+    let t = stream_head(404, "Content-Type: text/html; charset=utf-8\r\n")
+    assert t.content_type() is .Some("text/html; charset=utf-8")
+}
+
+test "a page streams only when nothing needs its whole document" {
+    let r = Ctx.bare("/", "")
+    assert may_stream(r)
+    r.redirect_to = "/x"
+    assert !may_stream(r)
+    r.redirect_to = ""
+    r.cache_max_age = .Some(60)
+    assert !may_stream(r)
+    r.cache_max_age = .None
+    r.session.dirty = true
+    assert !may_stream(r)
+    r.session.dirty = false
+    r.method = "POST"
+    assert !may_stream(r)
+}
+
+test "head_here sends the head and the document so far, the rest follows the render" {
+    provide { Stream.Live } {
+        let id: u64 = 5
+        Stream.begin(id, true, "X-Late: 1\r\n")
+        let c = Ctx.bare("/", "")
+        c.headers = "X-Page: 1\r\n"
+        c.head = "<link rel=\"stylesheet\" href=\"/a.css\">"
+        let b = http.HtmlBuf.new()
+        b.raw("<html><head><title>t</title>")
+        head_here(mut c, mut b)
+        assert c.streamed
+        b.raw("</head><body>slow</body></html>")
+        match Stream.wait_reply() {
+            .Some(.Head { status, headers }) => {
+                assert status == 200
+                assert headers == "X-Page: 1\r\nX-Late: 1\r\n"
+            },
+            _ => assert false,
+        }
+        match Stream.take(id) {
+            .Wait(p) => assert p == "<html><head><title>t</title><link rel=\"stylesheet\" href=\"/a.css\">",
+            _ => assert false,
+        }
+        let res = finish_html(mut c, b.finish().into_str())
+        assert Stream.end(id, res)
+        match Stream.take(id) {
+            .Done(p) => assert p == "</head><body>slow</body></html>",
+            _ => assert false,
+        }
+        // a page that is not allowed to stream is answered whole
+        let id2: u64 = 6
+        Stream.begin(id2, false, "")
+        let d = Ctx.bare("/b", "")
+        let b2 = http.HtmlBuf.new()
+        b2.raw("<head>")
+        head_here(mut d, mut b2)
+        assert !d.streamed
+        assert !Stream.end(id2, http.Response.text(200, "whole"))
+        assert Stream.wait_reply() is .Some(.Full(_))
+        Stream.stop()
+    }
+}
+
+test "a streamed page whose status changes after its head aborts" {
+    provide { Stream.Live } {
+        let id: u64 = 9
+        Stream.begin(id, true, "")
+        let c = Ctx.bare("/", "")
+        let b = http.HtmlBuf.new()
+        b.raw("<head>")
+        head_here(mut c, mut b)
+        let _ = Stream.wait_reply()
+        assert Stream.end(id, http.Response.text(500, "boom"))
+        assert Stream.take(id) is .Abort
+        Stream.stop()
+    }
+}

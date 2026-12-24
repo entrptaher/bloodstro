@@ -289,6 +289,69 @@ class IntegrationSuite:
         t("add <integration> installs a recipe and lists it once", "`astro add <integration>` installs it and adds it to `integrations` in the config",
           "files in integrations/, one entry in the config (second run changes nothing), the next build serves /robots.txt", add_recipe)
 
+        def mw_chain():
+            """addMiddleware pre and post around the project's own middleware: Astro runs pre, project, post; each appends
+            its name to the x-chain header on the way out (so the outermost runs last)."""
+            astro_cfg = ("import node from '@astrojs/node';\nexport default { devToolbar: { enabled: false }, output: 'server', adapter: node({ mode: 'standalone' }), integrations: [{ name: 'chain', hooks: {\n"
+                         "  'astro:config:setup': ({ addMiddleware }) => { addMiddleware({ entrypoint: './integrations/pre.js', order: 'pre' }); addMiddleware({ entrypoint: './integrations/post.js', order: 'post' }); } } }] };\n")
+            mwjs = "export const onRequest = async (ctx, next) => { const r = await next(); r.headers.set('x-chain', (r.headers.get('x-chain') ? r.headers.get('x-chain') + ',' : '') + '%s'); return r; };\n"
+            ad = os.path.join(TMP, "bi-astro-chain")
+            write_files(ad, {"astro.config.mjs": astro_cfg, "package.json": '{"name":"twin","type":"module"}', "src/pages/index.astro": INDEX_ASTRO,
+                             "integrations/pre.js": mwjs % "pre", "integrations/post.js": mwjs % "post", "src/middleware.js": mwjs % "project"})
+            os.symlink(ASTRO_DIR + "/node_modules", os.path.join(ad, "node_modules"))
+            ar = subprocess.run(["node_modules/.bin/astro", "build"], cwd=ad, env=ENV, capture_output=True, text=True, timeout=300)
+            port = next_port()
+            ap = subprocess.Popen(["node", "dist/server/entry.mjs"], cwd=ad, env=dict(ENV, PORT=str(port), HOST="127.0.0.1"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            try:
+                ah = ""
+                for _ in range(100):
+                    r = subprocess.run(["curl", "-s", "-i", "--max-time", "3", "http://127.0.0.1:%d/" % port], capture_output=True, text=True)
+                    if r.stdout.startswith("HTTP/1.1 200"):
+                        ah = re.search(r"(?im)^x-chain: *(.*?)\r?$", r.stdout)
+                        ah = ah.group(1) if ah else ""
+                        break
+                    time.sleep(0.2)
+            finally:
+                try:
+                    os.killpg(ap.pid, signal.SIGTERM)
+                except Exception:  # noqa
+                    pass
+            bmw = """namespace %s
+
+pub fn after(mut ctx: bloodstro.rt.Ctx, mut res: http.Response) {
+    ctx.add_header("x-chain", "%s")
+}
+"""
+            bcfg = BLOOD_CONFIG.replace("output: .Static", "output: .Server").replace("site.integrations.demo", "site.integrations.chain")
+            bmod = """namespace site.integrations.chain
+
+pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {
+    api.add_middleware("integrations/pre.blood", "pre")
+    api.add_middleware("integrations/post.blood", "post")
+}
+"""
+            bd = os.path.join(TMP, "bi-blood-chain")
+            d, rc, log = blood_build("bi-blood-chain", {"bloodstro.config.blood": bcfg, "integrations/chain.blood": bmod, "src/pages/index.bstro": INDEX_BSTRO,
+                                                        "integrations/pre.blood": bmw % ("site.integrations.pre", "pre"), "integrations/post.blood": bmw % ("site.integrations.post", "post"),
+                                                        "src/middleware.blood": bmw % ("site.middleware", "project")})
+            bh = ""
+            if rc == 0:
+                s2 = Site("bi-blood-chain", {}, output="server")
+                s2.dir, s2.build_ok = d, True
+                if s2.start():
+                    try:
+                        r = s2.get("/")
+                        bh = ",".join(v.strip() for k, v in re.findall(r"(?im)^(x-chain): *(.*?)\r?$", r.raw_head))
+                    finally:
+                        s2.stop()
+            ok = ar.returncode == 0 and rc == 0 and ah != "" and bh == ah
+            if ok:
+                shutil.rmtree(ad, ignore_errors=True)
+                shutil.rmtree(d, ignore_errors=True)
+            return ok, "astro x-chain=%r ours=%r (astro rc=%d %s | ours rc=%d %s)" % (ah, bh, ar.returncode, tail(ar.stderr, 150), rc, tail(log, 300))
+        t("addMiddleware pre/post chain around the project middleware in Astro's order", "`addMiddleware({ order: 'pre' | 'post' })`: pre middleware run before src/middleware, post after",
+          "the response passes the handlers in the same order on Astro and here (x-chain header lists the same names in the same order)", mw_chain)
+
         def dev_run(argv, cwd, port, ready_wait=240):
             """Starts a dev server, fetches `/`, stops it with SIGTERM; returns (log, headers of /)."""
             f = open(os.path.join(cwd, "dev-%d.log" % port), "w")

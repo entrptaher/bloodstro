@@ -439,10 +439,12 @@ pub fn merge_ctx_headers(ctx: Ctx, move r: http.Response) -> http.Response {
 
 /// Writes the head fragment (stylesheets, scripts, dev reload) where `</head>` is. The compiler calls it
 /// right before every literal `</head>` in a template.
-pub fn head_here(mut ctx: Ctx, mut out: http.HtmlBuf) {
+/// On a streaming server the response head and the document so far leave here (`stream_flush`).
+pub fn head_here(mut ctx: Ctx, mut out: http.HtmlBuf) needs { Stream } {
     if ctx.head_done { return }
     ctx.head_done = true
     if !ctx.head.is_empty() { out.raw(ctx.head) }
+    stream_flush(mut ctx, mut out)
 }
 
 /// A JSON response for endpoints.
@@ -540,8 +542,10 @@ test "head fragment is written once at the head" {
     c.head = "<link rel=\"stylesheet\" href=\"/_bs/a.css\">"
     let b = http.HtmlBuf.new()
     b.raw("<head>")
-    head_here(mut c, mut b)
-    head_here(mut c, mut b)
+    provide { Stream.Off } {
+        head_here(mut c, mut b)
+        head_here(mut c, mut b)
+    }
     b.raw("</head>")
     assert b.finish().as_str() == "<head><link rel=\"stylesheet\" href=\"/_bs/a.css\"></head>"
     assert c.head_done

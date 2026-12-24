@@ -222,3 +222,13 @@ pub fn batch(ops: Vec<sql.Query>) -> i64 needs { sql.Db } fails { sql.Error } {
         total
     })?
 }
+
+/// Runs `body` in one write transaction: everything it does through bloodstro.db (or sql) commits together when it
+/// returns and rolls back when it fails. Nested calls become savepoints.
+pub fn transaction<T>(body: || -> T fails E) -> T needs { sql.Db } fails { sql.Error, E } {
+    sql.tx_write(|mut tx: sql.Tx| -> T {
+        provide { sql.InTx(tx.id()) } {
+            body()?
+        }
+    })?
+}

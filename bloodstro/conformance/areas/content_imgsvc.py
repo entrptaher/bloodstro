@@ -78,7 +78,7 @@ def suites():
         if m:
             acss = m.group(0)
             break
-    su = Suite(Site("content-imgsvc", {"src/assets/x.png": png, "src/assets/l.svg": SVG, "src/pages/i.bstro": BLOOD_PAGE, "src/lib/uses.blood": "// bloodstro.extras\n"}, output="static"), "content_imgsvc", SUSPECT)
+    su = Suite(Site("content-imgsvc", {"src/assets/x.png": png, "src/assets/l.svg": SVG, "src/pages/i.bstro": BLOOD_PAGE}, output="static"), "content_imgsvc", SUSPECT)
 
     for div, lay, w in CASES:
         def check(s, div=div):
@@ -141,7 +141,7 @@ let b = one(ctx.out_dir.clone(), ctx.base.clone(), bloodstro.extras.img.Options 
 ---
 <div id="a" set:html={a}></div><div id="b" set:html={b}></div>
 """
-    su2 = Suite(Site("content-noop", {"src/assets/x.png": png, "src/pages/n.bstro": page2, "src/lib/uses.blood": "// bloodstro.extras\n"}, output="static"), "content_imgsvc", SUSPECT)
+    su2 = Suite(Site("content-noop", {"src/assets/x.png": png, "src/pages/n.bstro": page2}, output="static"), "content_imgsvc", SUSPECT)
 
     def noop(div):
         def fn(s):

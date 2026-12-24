@@ -30,15 +30,7 @@ def suites():
 
     def body(t):
         m = re.search(r"(<h1.*?)(?:</body>|$)", t, re.S)
-        if not m:
-            return None
-        t = re.sub(r">\s+<", "><", re.sub(r"\s+", " ", m.group(1)).strip())
-
-        def sort_attrs(mm):
-            attrs = sorted(re.findall(r'[\w-]+="[^"]*"', mm.group(2)))
-            return "<%s %s>" % (mm.group(1), " ".join(attrs))
-        # attribute order of component output is a compiler matter, not an MDX one
-        return re.sub(r"<(\w+)((?: [\w-]+=\"[^\"]*\")+)>", lambda mm: sort_attrs(re.match(r"<(\w+)(.*)>", mm.group(0))), t)
+        return re.sub(r">\s+<", "><", re.sub(r"\s+", " ", m.group(1)).strip()) if m else None
 
     def same(s):
         o = s.get("/m")

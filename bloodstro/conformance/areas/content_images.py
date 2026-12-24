@@ -1,6 +1,5 @@
 """Images referenced from Markdown: optimized files with width/height/lazy/async, remote and absolute sources untouched.
-Both sides are real .md pages (content emits a page_img call per relative image; the uses.blood file only makes the CLI add
-the extras package until gen.blood does it for .md, see REQUESTS.md); the Astro twin is a real .md page with the same image."""
+Both sides are real .md pages (images are resolved at build time by gen.blood through extras imgmd.resolve_page_images); the Astro twin is a real .md page with the same image."""
 from lib import *
 import struct, zlib
 
@@ -37,7 +36,7 @@ def suites():
     subprocess.run(["node_modules/.bin/astro", "build"], cwd=tw.dir, env=ENV, capture_output=True, text=True, timeout=300)
     dist = os.path.join(tw.dir, "dist", "m", "index.html")
     atext = open(dist).read() if os.path.exists(dist) else ""
-    su = Suite(Site("content-images", {"src/assets/x.png": png, "src/pages/m.md": MD, "src/lib/uses.blood": "// pulls in bloodstro.extras (the CLI adds the package when a .blood file names it)\n"}, output="static"), "content_images",
+    su = Suite(Site("content-images", {"src/assets/x.png": png, "src/pages/m.md": MD}, output="static"), "content_images",
                "extras/src/imgmd.blood")
 
     def img_tags(t):
@@ -144,7 +143,7 @@ let i = one(ctx.out_dir.clone(), ctx.base.clone())
 ---
 <div id="pic" set:html={p}></div><div id="img" set:html={i}></div>
 """
-    su2 = Suite(Site("content-pic", {"src/assets/x.png": png, "src/pages/p.bstro": page2, "src/lib/uses.blood": "// bloodstro.extras\n"}, output="static"), "content_images",
+    su2 = Suite(Site("content-pic", {"src/assets/x.png": png, "src/pages/p.bstro": page2}, output="static"), "content_images",
                 "extras/src/img.blood (sizes_of)")
 
     def widths(t):
@@ -209,7 +208,7 @@ let l = one(ctx.out_dir.clone(), ctx.base.clone(), "src/assets/n.png", .Webp, 10
 ---
 <div id="e" set:html={e}></div><div id="w" set:html={w}></div><div id="l" set:html={l}></div>
 """
-    su3 = Suite(Site("content-exif", {"src/assets/r.jpg": rot, "src/assets/n.png": noisy, "src/pages/e.bstro": page3, "src/lib/uses.blood": "// bloodstro.extras\n"}, output="static"),
+    su3 = Suite(Site("content-exif", {"src/assets/r.jpg": rot, "src/assets/n.png": noisy, "src/pages/e.bstro": page3}, output="static"),
                 "content_images", "extras/src/imgexif.blood, extras/src/imgwebp.blood")
 
     def tag(t, div):

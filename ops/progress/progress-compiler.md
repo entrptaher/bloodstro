@@ -27,3 +27,8 @@
 10:32 1de990a framework island syntax + alpine; compiler_frameworks 4/4, compiler_template 35/35, unit 475; next: check flags
 10:44 c1de3f5 check options; compiler_check 4/4 (needs build-agent main.blood wiring)
 10:54 2dd3ba7 import_raw/slots.render string bug fixed
+11:05 18e538f static-flag on-demand warning; compiler_routes 22/22
+11:38 5b53753 #19 .html verbatim + #21 img.Error ?; compiler_routes 24/24, compiler_failures 2/2, e2e 214/215 (artifact)
+11:45 0eb9e6e content md-images patch; content_images 9/9
+11:58 f757562 md prerender; compiler_routes 25/25, unit 491
+12:12 05565f5 attribute order; compiler_expr 11/11

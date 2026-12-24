@@ -1,8 +1,8 @@
 # Bloodstro tracker
 
-Generated 2026-12-24 11:01 UTC at 2364727. Regenerate: `python3 ops/tracker.py`.
+Generated 2026-12-24 12:17 UTC at d867d5f. Regenerate: `python3 ops/tracker.py`.
 
-## Plan: 85 done, 37 partial, 18 open of 140
+## Plan: 87 done, 36 partial, 17 open of 140
 
 | section | done | partial | open |
 |---|---|---|---|
@@ -13,7 +13,7 @@ Generated 2026-12-24 11:01 UTC at 2364727. Regenerate: `python3 ops/tracker.py`.
 | after all | 0 | 0 | 2 |
 | round 3: rt | 11 | 3 | 1 |
 | round 3: compiler | 5 | 7 | 0 |
-| round 3: content | 5 | 6 | 0 |
+| round 3: content | 7 | 4 | 0 |
 | round 3: build | 2 | 0 | 4 |
 | round 3: platform | 5 | 2 | 0 |
 | round 3: demo | 11 | 0 | 1 |
@@ -24,7 +24,7 @@ Generated 2026-12-24 11:01 UTC at 2364727. Regenerate: `python3 ops/tracker.py`.
 | round 5: rt | 2 | 1 | 0 |
 | round 5: compiler | 3 | 0 | 0 |
 | round 5: demo | 2 | 0 | 1 |
-| round 5: db | 5 | 3 | 3 |
+| round 5: db | 5 | 4 | 2 |
 
 ## Scoreboard (live referee: /compare/score)
 
@@ -36,60 +36,60 @@ Generated 2026-12-24 11:01 UTC at 2364727. Regenerate: `python3 ops/tracker.py`.
 | 4 | server RSS idle / under load | 142 MB / 343 MB | 6.4 MB / 6.9 MB | bloodstro |
 | 5 | server cold start to first 200 | 0.24 s | 0.011 s | bloodstro |
 | 6 | deploy artifact | 127.2 MB / 10,282 files | 2.4 MB / 32 files | bloodstro |
-| 7 | script shipped per page (brotli, typical / home / all) | 5.6 KB / 5.9 KB / 101.7 KB | 5.8 KB / 10.9 KB / 122.2 KB | astro |
-| 8 | requests per page (median / all) | 3 / 56 | 5 / 98 | astro |
-| 9 | CSS per page (brotli) | 9.5 KB (9,531 B) | 9.5 KB (9,493 B) | bloodstro |
-| 10 | HTML per page (brotli) | 2.6 KB (2,628 B) | 2.5 KB (2,520 B) | bloodstro |
-| 11 | static output folder | 1137.0 KB, 108 files | 1912.3 KB, 330 files (1398.0 KB without .br/.gz copies) | astro |
+| 7 | script shipped per page (brotli, typical / home / all) | 5.6 KB / 5.9 KB / 101.7 KB | 5.8 KB / 10.9 KB / 122.5 KB | astro |
+| 8 | requests per page (median / all) | 4 / 77 | 5 / 98 | astro |
+| 9 | CSS per page (brotli) | 5.9 KB (5,875 B) | 5.3 KB (5,306 B) | bloodstro |
+| 10 | HTML per page (brotli) | 2.7 KB (2,652 B) | 2.5 KB (2,520 B) | bloodstro |
+| 11 | static output folder | 1137.7 KB, 116 files | 1611.5 KB, 139 files (1611.5 KB without .br/.gz copies) | astro |
 | 12 | cold build wall | 2.81 s | 13.25 s | astro |
 | 13 | cold build peak RAM | 450 MB | 939 MB | astro |
 | 14 | warm one-page edit rebuild | 2.24 s | 0.87 s | bloodstro |
 | 15 | dev server start / HMR CSS swap | 3.29 s / 0.53 s | 11.81 s / 0.003 s | split |
 | 16 | Lighthouse perf / a11y / best practices / SEO | 100 | 100 | tie |
-| 17 | feature parity rows (PARITY_PLAN.md) | definition | 84 ticked / 37 [~] / 19 open of 140 | open |
-| 18 | demo parity checks | definition | 99/103 checks, 23/26 rows green | open |
+| 17 | feature parity rows (PARITY_PLAN.md) | definition | 86 ticked / 36 [~] / 18 open of 140 | open |
+| 18 | demo parity checks | definition | 100/103 checks, 24/26 rows green | open |
 | 19 | integrations ecosystem (integrations-audit.md) | definition | not measured | none |
 
 ## Agents: last progress line
 
-- **build**: SCORE #13: cold build peak RSS 705 MB (unchanged); Astro 634 MB on the same site. Tried: BLOOD_JOBS/THREADS/QUERY_CACHE/WORKERS, no package tests (no effect: tests are not staged), separate site/islands processes (peak i
-- **compare**: | best-Astro referee | done (39b37d3) | score.py METRICS: best Astro variant per row from final.json (site keys astro*, ssr variants, optional best_astro override), Node column kept; score_test.py 11/11; demo_compare 9/9
-- **compiler**: 10:54 2dd3ba7 import_raw/slots.render string bug fixed
-- **content**: 10:54 3685ce1 #22 md images build-time (patch for compiler); proof ONLY=content_images 9/9 with patch; test.sh 481+215
-- **db**: - SCORE #19 (db perf, shared machine, 10k-row table, median of 5, `bash bloodstro/db/bench/run.sh`): bloodstro.db vs @astrojs/db client stack (libSQL+drizzle, same file, both WAL/synchronous=NORMAL). open 1046 vs 7969 us
-- **demo**: - Next: Tailwind + React client:only demo pages.
-- **design**: - SCORE #9 (CSS per page, brotli, design/scripts/cssweight.py, shared machine, 98-100 built pages): before 9.2 KB median (Astro twin 9.3) -> monolith cleanup (dead drip/mask rules, --hdrip, old living drips) + split into
-- **perf**: SCORE #4 note: compiled app copies the archive into each worker heap: idle RSS 3 workers+sup 53 MB vs 40 MB. Needs lazy bodies (offset into the mmap, assets.blood Variant change) to stay < 15 MB per process.
-- **platform**: - script weight, steps 2-3 (3601ef8 inline loader mechanism + gen patch script, 2a6936e lean loader -46 B br). Same private compare run with the inline patch: typical page 5741 -> 5654 B br (Astro 5560), / 10821 (5868), 
+- **build**: 11:57 clean HEAD 93f3b69: build_cli 22/22, build_deploy 12/12 (allowed-hosts e0d0e28, #23 c9ceb1c verified); REQUESTS ticked
+- **compare**: | codegen size: no compiled-in source text | done (see commit "read their JSON at render time") | generated `.bloodstro/gen/site/**/*.blood` of the demo: 418,668 -> 297,561 B (-121,107); /compare pages' generated files 1
+- **compiler**: 12:12 05565f5 attribute order; compiler_expr 11/11
+- **content**: 12:15 b9dd72c markdoc functions + table; proof ONLY=content_markdoc 13/13
+- **db**: - 12:13 db item 8: Hrana client + CLI remote (db_hrana 3/3, db_hrana_cli 5/5); db_cli 11/11, db_local 5/5, unit 21/21 rerun
+- **demo**: - SCORE #18: 24/26 rows -> 24/27 rows (new React+Tailwind row green; gallery red on #26). Final numbers after the rerun.
+- **design**: - browser scripts gated (BS_VISUAL=1). css_prune --modules (lead's form): 5.2 -> 3.9 KB brotli median/page, max 7.2 -> 5.2; 0 bundles under 4 KB raw. No browser run.
+- **perf**: BEST-ASTRO (bench commit bfee8ea): Bun 1.5.0 per-user at ~/.cache/bs-perf/bun. Dry run, tiny fixture, no load: all variants start and pass the route checks + 20/20 SSR proof tokens, except A3c. Build time only (tiny fixt
+- **platform**: - SCORE #8 (requests): 5 per page (Astro 4-6 in its current dist, median 4): html, css, router, loader, one wasm module. Equal or below needs the router and the page loader in one file (rt/compiler request posted).
 - **rt**: 10:35 8c417fa redirect pages + header parity | rt_redirect_pages 5/5, rt_headers 12/12 vs Astro; e2e 211/213 (2 old expectations, build-agent) | next: wait for gen 04/05/06, post 07
 
 ## Open requests by recipient (REQUESTS.md lines without DONE)
 
-compiler-agent: 26, core-fix: 24, demo-agent: 11, lead: 10, build-agent: 10, rt-agent: 8, platform-agent: 7, all: 5, content-agent: 4, design-agent: 4, bench: 3, db-agent: 3, perf-agent: 3, conformance: 1, weight: 1, compare-agent: 1
+compiler-agent: 32, core-fix: 24, demo-agent: 13, rt-agent: 11, build-agent: 11, lead: 9, content-agent: 8, platform-agent: 7, all: 5, db-agent: 4, design-agent: 4, bench: 3, perf-agent: 3, compare-agent: 2, conformance: 1, weight: 1
 
 ## Machine
 
-- load 3.72 3.80 4.04 on 6 cores; RAM available 6190 MB; swap used 3154 MB
-- disk 52 GB used of 95 GB (54%)
-- caches: /home/ubuntu/.cache/bloodstro/store: 3.4G /home/ubuntu/.cache/blood: 7.0G
-- largest agent workspaces: /home/ubuntu/.cache/bs-demo: 1.1G /home/ubuntu/.cache/bs-content: 1.8G /home/ubuntu/.cache/bs-platform: 2.1G /home/ubuntu/.cache/bs-compiler: 2.7G /home/ubuntu/.cache/bs-db: 2.8G /home/ubuntu/.cache/bs-build: 3.4G
+- load 2.91 2.85 2.95 on 6 cores; RAM available 6840 MB; swap used 2983 MB
+- disk 55 GB used of 95 GB (58%)
+- caches: /home/ubuntu/.cache/bloodstro/store: 3.3G /home/ubuntu/.cache/blood: 8.3G
+- largest agent workspaces: /home/ubuntu/.cache/bs-demo: 1.5G /home/ubuntu/.cache/bs-content: 2.0G /home/ubuntu/.cache/bs-platform: 2.2G /home/ubuntu/.cache/bs-compiler: 2.9G /home/ubuntu/.cache/bs-db: 3.0G /home/ubuntu/.cache/bs-build: 3.9G
 
 ## Recent commits
 
 ```
-2364727 lead: tracker refresh
-fb4140b build: scoreboard #15/#12/#13 requests
-c661c15 db: prepared-statement cache for builder queries, bench vs @astrojs/db (bench/run.sh), build.sh workspace no longer shared with an agent's private one
-6be9cbd compiler: requests
-2dd3ba7 compiler: slots.render rewrite skips string literals (import_raw text containing slots.render stays as written)
-7078d79 demo: build.sh skips the /compare snapshot refresh outside a git checkout (exported tree, demo_clean broke since 9706c2c)
-369a418 content: #22 requests
-3685ce1 content: build-time Markdown images (imgmd.resolve_page_images, lexical .. paths) + gen.blood patch for compiler-agent + conformance: server-output .md image served with src/assets removed (passes with the patch)
-55afb34 build: static builds write no .br/.gz copies by default like Astro (--precompress or BLOODSTRO_PRECOMPRESS=1 opts in; server builds keep them, the bloodstro server serves them) - demo static folder 5.94 MB/435 files -> 4.93 MB/161 files (Astro 5.22 MB/145), no-change rebuild 3.7 s -> 1.2 s (shared machine)
-094f42f build: request done (8c417fa parity)
-8a48124 build: Astro parity after rt 8c417fa: e2e expects Cache-Control public, max-age=0 (no must-revalidate) and the redirect canonical (absolute once gen patch 06 lands); post.blood skips redirect pages (rt patch 07); transport probes send Host: localhost (preview host check, like security) - test.sh 476 unit + 215 e2e, http 69/69, security 110/110
-ede1793 demo+twin: per-page CSS split (design-agent's design/patches/css_split.py, SCORE #9): global.css core + feature files, imports on ~38 files per twin
-b414f3d perf: supervisor cold-start patch
-c4835fe compiler: requests
-e633984 compiler: tick check options
+d867d5f content: markdoc row + gaps
+b9dd72c content: Markdoc built-in functions (equals, and, or, not, default) and the table tag; 13 goldens
+741e186 db: libSQL over HTTP (Hrana) remote for push/verify/execute/shell, BLOODSTRO_DB_APP_TOKEN, DATABASE_URL alias; db_hrana, db_hrana_cli
+53274ad compiler: requests
+49b5696 compiler: requests
+05565f5 compiler: attributes keep source order (class written where class/class:list appears, as Astro) + order-sensitive conformance case
+0f71060 content: GAPS entries updated (webp/avif/exif, remote images, fonts, shiki)
+de81f4c content: fonts rows updated
+5b115e3 fonts: WOFF (zlib) and WOFF2 (brotli, transformed hmtx) metrics for fallbacks; downloaded providers google()/fontsource() in bloodstro.loaders.fonts (stub-tested); conformance: WOFF2 family fallback equals Astro
+aa7952e perf: progress (best-Astro dry run)
+5d200d3 perf: tell compare-agent the best-Astro field names
+bfee8ea bench: Astro-at-its-best competitors (Bun build, Bun runtime, community adapter, bun build --compile, Bun.serve static), best-Astro scoring in export.py, NO_LOAD dry runs
+b6668dd platform: request note (patches apply to HEAD)
+f12d71e requests: forward compare-page structs FYI to compare-agent
+2c1eba4 demo_lighthouse: audit /404.html (the 404 page with status 200) instead of a missing path, which Lighthouse scores 0 (design-agent)
 ```

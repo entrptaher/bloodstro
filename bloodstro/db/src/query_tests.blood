@@ -125,3 +125,26 @@ test "batch: all statements or none" {
         assert select("Comment").filter(eq("author", "r")).count()? == 0
     }
 }
+
+fn add_two_then_fail() -> i64 needs { sql.Db } fails { sql.Error } {
+    let _ = insert("Comment").set("author", "t1").set("body", "x").exec()?
+    let _ = insert("Comment").set("author", "t2").set("body", "x").exec()?
+    insert("NoSuchTable").set("x", 1i64).exec()?
+}
+
+fn add_two() -> i64 needs { sql.Db } fails { sql.Error } {
+    let _ = insert("Comment").set("author", "t1").set("body", "x").exec()?
+    insert("Comment").set("author", "t2").set("body", "x").exec()?
+}
+
+test "transaction: commits together, a failure rolls every write back" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        seed_rows()?
+        let bad = try { transaction({ add_two_then_fail()? })? }
+        assert bad is .Err(_)
+        assert select("Comment").count()? == 3
+        let n = transaction({ add_two()? })?
+        assert n == 1
+        assert select("Comment").count()? == 5
+    }
+}

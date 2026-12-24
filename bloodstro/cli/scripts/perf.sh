@@ -2,6 +2,9 @@
 # Cold-build profile like bench/final.py: private copy of bloodstro-demo, private BLOODSTRO_STORE and XDG_CACHE_HOME
 # (only downloaded `pkgs` are kept). Prints user+sys CPU, max RSS and wall, plus the load average.
 # usage: perf.sh [cold|warm|edit] [workdir]   (env BS=bloodstro binary, BLOODSTRO_HOME=framework tree, SITE=project)
+# devedit: what a user feels in `bloodstro dev` (SCOREBOARD #14, same method as cli/scripts/devedit.sh): start dev on
+# the project, change the <h1> text of about.bstro ${EDITS:-4} times and time each edit until the new text is served;
+# over budget when the slowest edit > ${EDIT_BUDGET:-0.5} s. Sets up a fresh site like cold (dev starts cold too).
 # Exits 1 when the build is over budget (PARITY_PLAN round 3): cold user+sys CPU > ${CPU_BUDGET:-5} s or peak RSS
 # > ${RSS_BUDGET_MB:-450} MB; edit/warm wall > ${EDIT_BUDGET:-0.5} s; disk (store + blood cache without package
 # sources + the project's .bloodstro) > ${DISK_BUDGET_MB:-600} MB. BUDGET=0 only reports.
@@ -14,7 +17,7 @@ mode=${1:-cold}
 W=${2:-$HOME/.cache/bs-build/perf}
 SITE=${SITE:-}   # default: bloodstro-demo as committed at HEAD (other agents' work in progress is not measured)
 mkdir -p "$W"
-if [ "$mode" = cold ]; then
+if [ "$mode" = cold ] || [ "$mode" = devedit ]; then
   rm -rf "$W/site" "$W/cache" "$W/xdg"
   mkdir -p "$W/xdg/blood" "$W/site"
   if [ -n "$SITE" ]; then
@@ -28,6 +31,38 @@ export BLOODSTRO_STORE="$W/cache/store" XDG_CACHE_HOME="$W/xdg"
 # the demo has `<script lang="ts">`, which needs esbuild; same lookup as bloodstro-demo/scripts/build.sh (npx copy)
 command -v esbuild >/dev/null || export ESBUILD=${ESBUILD:-$(ls "$HOME"/.npm/_npx/*/node_modules/esbuild/bin/esbuild 2>/dev/null | head -1)}
 cd "$W/site"
+if [ "$mode" = devedit ]; then
+  P=${DEV_PORT:-4419}
+  echo "load before: $(cut -d' ' -f1-3 /proc/loadavg)"
+  t0=$(date +%s.%N)
+  nice -n 10 "$BS" dev --port "$P" > "$W/dev.log" 2>&1 &
+  DP=$!
+  trap 'kill $DP 2>/dev/null; sleep 1; pkill -P $DP 2>/dev/null; kill $(cat "$W"/site/.bloodstro/*.pid 2>/dev/null) 2>/dev/null; true' EXIT
+  for i in $(seq 1 1200); do curl -s -o /dev/null "localhost:$P/about/" && break; sleep 0.25; done
+  curl -s -o /dev/null "localhost:$P/about/" || { tail -20 "$W/dev.log"; echo "dev did not start"; exit 2; }
+  echo "dev ready in $(awk "BEGIN{printf \"%.2f\", $(date +%s.%N)-$t0}") s"
+  times=""
+  for n in $(seq 1 "${EDITS:-4}"); do
+    sleep 2
+    tok="EDIT$RANDOM$n"
+    t1=$(date +%s.%N)
+    sed -i "0,/<h1>[^<]*<\/h1>/s//<h1>About $tok<\/h1>/" src/pages/about.bstro
+    for i in $(seq 1 1500); do curl -s "localhost:$P/about/" | grep -q "$tok" && break; sleep 0.02; done
+    curl -s "localhost:$P/about/" | grep -q "$tok" || { tail -20 "$W/dev.log"; echo "edit $n never served"; exit 2; }
+    d=$(awk "BEGIN{printf \"%.2f\", $(date +%s.%N)-$t1}")
+    echo "edit $n: $d s"
+    times="$times $d"
+  done
+  echo "load after: $(cut -d' ' -f1-3 /proc/loadavg)"
+  echo "dev log: $(grep -c 'blood build skipped' "$W/dev.log") of ${EDITS:-4} rebuilds skipped blood build"
+  max=$(echo $times | tr ' ' '\n' | sort -n | tail -1)
+  med=$(echo $times | tr ' ' '\n' | sort -n | awk '{a[NR]=$1} END {print (NR%2) ? a[(NR+1)/2] : (a[NR/2]+a[NR/2+1])/2}')
+  over=""
+  awk "BEGIN{exit !($max > ${EDIT_BUDGET:-0.5})}" && over=" OVER: slowest ${max}s > ${EDIT_BUDGET:-0.5}s;"
+  echo "budget (devedit): edit -> served median ${med}s, slowest ${max}s (${EDITS:-4} edits)$over"
+  [ -z "$over" ] || [ "${BUDGET:-1}" = 0 ] || exit 1
+  exit 0
+fi
 if [ "$mode" = edit ]; then
   printf '\n<!-- %s -->\n' "$RANDOM" >> src/pages/about.bstro
 fi
