@@ -19,12 +19,12 @@ pub struct Counter {
     out: bsclient.Node
 }
 
-priv fn parse(props: str) -> Props {
-    Props { start: bsclient.json_i64_or(props, "start", 0), step: bsclient.json_i64_or(props, "step", 1) }
+priv fn parse(props: [u8]) -> Props {
+    Props { start: bsclient.raw_i64_or(props, "start", 0), step: bsclient.raw_i64_or(props, "step", 1) }
 }
 
 impl bsclient.Island for Counter {
-    fn init(props: str) -> Self {
+    fn init(props: [u8]) -> Self {
         let p = parse(props)
         Counter { n: p.start, start: p.start, step: p.step, out: bsclient.Node.none() }
     }
@@ -50,7 +50,7 @@ impl bsclient.Island for Counter {
         ctx.set_text(isl.out, "${isl.n}")
     }
 
-    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: str) {
+    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: [u8]) {
         if token == INC { isl.n += isl.step }
         else if token == DEC { isl.n -= isl.step }
         else if token == RESET { isl.n = isl.start }
@@ -58,7 +58,7 @@ impl bsclient.Island for Counter {
         ctx.set_text(isl.out, "${isl.n}")
     }
 
-    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: str) {
+    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: [u8]) {
         let p = parse(props)
         isl.start = p.start
         isl.step = p.step
