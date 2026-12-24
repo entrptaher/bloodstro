@@ -1,0 +1,27 @@
+--- checkout.blood	2026-12-23 15:45:38.928056152 +0000
++++ /home/ubuntu/.cache/bs-build/bpatch/compiler/ingest/checkout.blood	2026-12-24 15:49:13.508487275 +0000
+@@ -236,15 +236,22 @@
+     let any_ext = pkgs_any_external(b.names.pkgs)
+     for i in 0..b.units.len() {
+         let path = b.units[i].path
+-        if !added.contains(path) { continue }
++        // EXPERIMENT (bloodstro): also an edited file's added plain functions/tests
++        let edited_only = !added.contains(path)
++        if edited_only && !b.edited.contains(path) { continue }
+         let .Some(s) = b.surfaces[i] else { return .None }
+         let info = b.infos[i]
+         if info.lin_count.to_u64() != s.items.len() || info.decls.len() != s.items.len() { return .None }
+-        for it in s.items { if !checkout_plain_item(it) { return .None } }
++        if !edited_only { for it in s.items { if !checkout_plain_item(it) { return .None } } }
+         let ext_name = external_pkg_name(b.names.pkgs, path)
+         let decl_pkg_slot = if any_ext { dir_pkg_slot(b.names.pkgs, path) } else { 0u64 }
+         for j in 0..info.decls.len() {
+             let d = info.decls[j]
++            if edited_only {
++                // matched by checkout_match_edited: an existing declaration, not a born one
++                if b.pending.get_cloned(d.store_name) is .None { continue }
++                if !checkout_plain_item(s.items[d.item_idx.to_u64()]) { return .None }
++            }
+             if is_spoofed_private_key(d.key, d.store_name) { return .None }
+             if ext_name is .Some(pkg_name) && is_external_foreign_decl(pkg_name, d.key, d.store_name) { return .None }
+             if any_ext && ext_name is .None && is_local_taken_ns(b.names.pkgs, d.key, d.store_name) { return .None }

@@ -52,9 +52,20 @@ customElements.get("bloodstro-island") || customElements.define("bloodstro-islan
     const el = this, only = el.getAttribute("client") == "only", hs = new Map([[0, el], [1, document.documentElement], [2, document.body]]);
     let x, H, v, m, o, k, u = el.getAttribute("component-url");
     el.p = () => 0;
-    if (el.hasAttribute("framework")) { // React/Preact/Vue/Solid bundle (cli fwbundle): default(el, props) mounts and returns the unmount function
+    if (el.hasAttribute("framework")) { // React/Preact/Vue/Solid bundle (cli fwbundle): default(el, props, slots) mounts and returns the unmount function
+      // props with `tagged` use Astro's encoding (@astrojs/runtime serialize.js): each value is [type, value], 0 value/object,
+      // 1 array, 2 RegExp, 3 Date, 4 Map, 5 Set, 6 BigInt, 7 URL, 8-10 Uint8/16/32Array, 11 ±Infinity; else plain JSON
+      const T = [o => O(o), a => a.map(V), r => new RegExp(r), d => new Date(d), a => new Map(a.map(V)), a => new Set(a.map(V)), BigInt,
+        u => new URL(u), a => new Uint8Array(a), a => new Uint16Array(a), a => new Uint32Array(a), s => s * Infinity],
+        V = ([t, v]) => T[t]?.(v), O = o => typeof o != "object" || !o ? o : Object.fromEntries(Object.entries(o).map(([k, v]) => [k, V(v)])),
+        sl = {}, mine = q => [...el.querySelectorAll(q)].filter(t => t.closest("bloodstro-island") == el);
+      // slots like astro-island: the server's <template data-astro-template="name"> (removed), then rendered <astro-slot name>
+      for (const t of mine("template[data-astro-template]")) sl[t.getAttribute("data-astro-template") || "default"] = t.innerHTML, t.remove();
+      for (const t of mine("astro-slot")) sl[t.getAttribute("name") || "default"] = t.innerHTML;
+      // Astro's island styles for the <astro-slot> wrappers the bundle renders (once per document)
+      for (const k in sl) { globalThis.__bsS ||= (document.head.append(Object.assign(document.createElement("style"), { textContent: "astro-slot{display:contents}" })), 1); break }
       try {
-        const m = await import(el.getAttribute("component-url")), run = t => (el.u?.(), el.u = m.default(el, JSON.parse(t || "{}")));
+        const m = await import(el.getAttribute("component-url")), run = t => (t = JSON.parse(t || "{}"), el.u?.(), el.u = m.default(el, el.hasAttribute("tagged") ? O(t) : t, sl));
         run(el.getAttribute("props")); el.p = (k, t) => k == 4294967295 && run(t); el.setAttribute("hydrated", "");
       } catch (e) { console.error(e) }
       return;

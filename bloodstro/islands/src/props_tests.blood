@@ -1,0 +1,36 @@
+namespace bloodstro.islands
+
+test "tagged props equal Astro serializeProps for Date, Map, Set, BigInt, URL, RegExp, bytes, Infinity and nesting" {
+    // node: serializeProps({when: new Date("2026-12-24T10:00:00.000Z"), tags: new Map([["a", 1], ["b", new Set(["x"])]]),
+    // seen: new Set([1, 2]), big: 12345678901234567890n, home: new URL("https://example.com/a?b=1"), re: /a+b/,
+    // bytes: new Uint8Array([1, 2, 255]), far: -Infinity, nested: {list: [new Date(0), "s", 3], deep: {ok: true}},
+    // title: "t", none: null}) with @astrojs/runtime 7.5.3 (islands/test/node/framework_props.mjs revives the same text)
+    let astro = "{\"when\":[3,\"2026-12-24T10:00:00.000Z\"],\"tags\":[4,[[1,[[0,\"a\"],[0,1]]],[1,[[0,\"b\"],[5,[[0,\"x\"]]]]]]],\"seen\":[5,[[0,1],[0,2]]],\"big\":[6,\"12345678901234567890\"],\"home\":[7,\"https://example.com/a?b=1\"],\"re\":[2,\"a+b\"],\"bytes\":[8,[1,2,255]],\"far\":[11,-1],\"nested\":[0,{\"list\":[1,[[3,\"1970-01-01T00:00:00.000Z\"],[0,\"s\"],[0,3]]],\"deep\":[0,{\"ok\":[0,true]}]}],\"title\":[0,\"t\"],\"none\":[0,null]}"
+    let big = tag_bigint("12345678901234567890") ?? tag_null()
+    let ours = tagged_props([
+        ("when", tag_date("2026-12-24T10:00:00.000Z")),
+        ("tags", tag_map([(tag_str("a"), tag_int(1)), (tag_str("b"), tag_set([tag_str("x")]))])),
+        ("seen", tag_set([tag_int(1), tag_int(2)])),
+        ("big", big),
+        ("home", tag_url("https://example.com/a?b=1")),
+        ("re", tag_regexp("a+b")),
+        ("bytes", tag_bytes([1, 2, 255])),
+        ("far", tag_infinity(true)),
+        ("nested", tag_object([("list", tag_array([tag_date("1970-01-01T00:00:00.000Z"), tag_str("s"), tag_int(3)])), ("deep", tag_object([("ok", tag_bool(true))]))])),
+        ("title", tag_str("t")),
+        ("none", tag_null()),
+    ])
+    assert ours == astro
+}
+
+test "tag_bigint takes decimal digits only" {
+    assert tag_bigint("-42") is .Some(_)
+    assert tag_bigint("") is .None
+    assert tag_bigint("-") is .None
+    assert tag_bigint("1e3") is .None
+    assert tag_bigint("0x10") is .None
+}
+
+test "tagged strings are JSON-escaped" {
+    assert tagged_props([("q", tag_str("a\"b</script>"))]) == "{\"q\":[0,\"a\\\"b\\u003c/script\\u003e\"]}"
+}
