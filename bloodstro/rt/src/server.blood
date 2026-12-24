@@ -165,6 +165,7 @@ pub fn State.make_ctx(st: State, req: http.Request, idx: u64) -> Ctx needs { std
         host: header_or(req, "host"),
         log_level: st.log,
         csp: st.cfg.csp.clone(),
+        secret: st.key.clone(),
         t0_ms: std.sys.Clock.now() / 1_000_000,
     }
 }

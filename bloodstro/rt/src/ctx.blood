@@ -77,6 +77,10 @@ pub struct Ctx {
     /// Cache entries to drop when the response is sealed (`ctx.cache_invalidate_tag` / `_path`).
     pub cache_drop_tags: Vec<str> = []
     pub cache_drop_paths: Vec<str> = []
+    /// Site secret for sealing server island props (`State.key`).
+    pub secret: str = ""
+    /// True once the page wrote the server island helper script.
+    pub si_helper: bool = false
 }
 
 /// Per-request session state (`Astro.session`). The server loads it before the page runs when the request carries

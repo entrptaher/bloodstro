@@ -1,0 +1,115 @@
+namespace bloodstro.rt
+
+// Server islands (`<C server:defer />`): the page ships a fallback and a script that fetches the real component
+// from `<base>/_server-islands/<Name>`. The props travel only inside `p`, an authenticated encryption of the props
+// JSON bound to the component name and the site key, so a client can neither read them nor render a component with
+// other props. Generated code (`routes.handle`) answers these requests before the router.
+
+/// What `State.open_server_island` hands to the generated `render_server_island`.
+pub struct ServerIslandCall {
+    pub name: str
+    pub props_json: str
+}
+
+@derive(std.Json)
+struct SiBody {
+    pub p: str
+}
+
+const SI_SEGMENT: str = "/_server-islands/"
+/// Longer URLs are sent as a POST body (proxies and browsers cap URL length).
+const SI_MAX_URL: u64 = 2000
+
+/// Purpose string for the sealed props: binds the token to one component.
+fn si_purpose(name: str) -> str { "server-island:$name" }
+
+fn is_ident_name(s: str) -> bool {
+    if s.is_empty() || s.len() > 128 { return false }
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        let ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'
+        if !ok { return false }
+    }
+    true
+}
+
+const SI_HELPER: str = "<script>window.__bsSI=function(s,u,p){fetch(u,p?{method:\"POST\",headers:{\"content-type\":\"application/json\"},body:JSON.stringify({p:p})}:undefined).then(function(r){if(!r.ok)throw r.status;return r.text()}).then(function(h){var n=s.previousSibling,old=[];while(n){if(n.nodeType===8&&n.data===\"[if astro]>server-island-start<![endif]\")break;old.push(n);n=n.previousSibling}if(!n)return;var t=document.createElement(\"template\");t.innerHTML=h;var f=t.content;f.querySelectorAll(\"script\").forEach(function(o){var c=document.createElement(\"script\");for(var i=0;i<o.attributes.length;i++)c.setAttribute(o.attributes[i].name,o.attributes[i].value);c.textContent=o.textContent;o.replaceWith(c)});s.parentNode.insertBefore(f,n);old.forEach(function(x){x.remove()});n.remove();s.remove()}).catch(function(){})}</script>"
+
+/// Writes a server island: the fallback between start marker and script; the script fetches the component and swaps
+/// it in. `props_json` is a flat JSON object (see the compiler). The helper script is written once per page.
+pub fn server_island(mut out: http.HtmlBuf, mut ctx: Ctx, name: str, props_json: str, fallback_html: str) needs { std.sys.Random } {
+    let token = seal_text(ctx.secret.clone(), si_purpose(name), props_json)
+    let base = strip_trailing_slash(ctx.base.clone())
+    let url = "$base${SI_SEGMENT}$name"
+    let get_url = "$url?p=$token"
+    out.raw("<!--[if astro]>server-island-start<![endif]-->")
+    out.raw(fallback_html)
+    if !ctx.si_helper {
+        ctx.si_helper = true
+        out.raw(SI_HELPER)
+    }
+    if token.is_empty() || !is_ident_name(name) || url.contains("<") {
+        // cannot seal (no randomness) or unsafe name: keep the fallback, no request
+        return
+    }
+    if get_url.len() <= SI_MAX_URL {
+        out.raw("<script>__bsSI(document.currentScript,${json_str(get_url)})</script>")
+    } else {
+        out.raw("<script>__bsSI(document.currentScript,${json_str(url)},${json_str(token)})</script>")
+    }
+}
+
+/// True when the request path is below `<base>/_server-islands/`.
+pub fn State.server_island_path(st: State, req: http.Request) -> bool {
+    let base = strip_trailing_slash(st.cfg.base.clone())
+    raw_path(req).starts_with("$base${SI_SEGMENT}")
+}
+
+/// Name and (decrypted) props of the island the request asks for; `None` for a bad name, method, token or key.
+pub fn State.open_server_island(st: State, req: http.Request) -> Option<ServerIslandCall> {
+    let base = strip_trailing_slash(st.cfg.base.clone())
+    let prefix = "$base${SI_SEGMENT}"
+    let path = raw_path(req)
+    if !path.starts_with(prefix) { return .None }
+    let name: str = path[prefix.len()..path.len()].clone()
+    if !is_ident_name(name) { return .None }
+    let token: str = ""
+    match req.method() {
+        .Get => {
+            let q = raw_query(req)
+            let pairs: Vec<(str, str)> = try { http.parse_query_pairs(q)? } catch { _ => return .None }
+            let found = false
+            for p in pairs { if !found && p.0 == "p" { token = p.1.clone(); found = true } }
+            if !found { return .None }
+        },
+        .Post => {
+            let raw: [u8] = req.body_bytes()
+            let txt: str = std.text.from_utf8_slice(raw) ?? ""
+            let b: Option<SiBody> = try { .Some(std.json.decode<SiBody>(txt)?) } catch { _ => .None }
+            let .Some(body) = b else { return .None }
+            token = body.p.clone()
+        },
+        _ => return .None,
+    }
+    let .Some(props) = open_text(st.key.clone(), si_purpose(name.clone()), token) else { return .None }
+    .Some(ServerIslandCall { name, props_json: props })
+}
+
+/// The answer to a server island request: markup only, never cached or indexed.
+pub fn server_island_response(html: str) -> http.Response {
+    http.Response {
+        status: 200,
+        content_type: "text/html; charset=utf-8",
+        headers: "Cache-Control: no-store\r\nX-Robots-Tag: noindex\r\n",
+        body: .Text(html.clone()),
+    }
+}
+
+/// Last step for a server island response. Security headers are added around `handle` by the generated main, so this
+/// leaves the response as it is.
+pub fn State.finish_server_island(st: State, res: http.Response) -> http.Response { res }
+
+test "island names" {
+    assert is_ident_name("Counter") && is_ident_name("my-card_2")
+    assert !is_ident_name("") && !is_ident_name("a/b") && !is_ident_name("../x") && !is_ident_name("a b")
+}
