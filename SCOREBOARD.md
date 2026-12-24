@@ -2,7 +2,7 @@
 
 Live referee: `/compare/score` on both demo twins and `_work/score.json` (compare-agent, generated from measured data at each snapshot) supersede the "now" column below.
 
-Rule: every row must end with Bloodstro better than Astro (or equal where equality is the definition, e.g. byte-identical output). A row is only "won" with a measurement from the final idle-machine benchmark or a conformance check. Owners keep their row current; the lead updates "now" from progress files.
+Rule: every row must end with Bloodstro better than the BEST Astro variant (Node, Bun-built, Bun runtime, `bun build --compile` binary, Bun static serving; see bench/final.sh) (or equal where equality is the definition, e.g. byte-identical output). A row is only "won" with a measurement from the final idle-machine benchmark or a conformance check. Owners keep their row current; the lead updates "now" from progress files.
 
 | # | metric (same Field Notes site) | Astro | Bloodstro now | target | owner |
 |---|---|---|---|---|---|
