@@ -144,6 +144,7 @@ def check_expect(body, root, errs):
                 if k == "status" and str(st) != v.strip(): errs.append("%s: status %s, want %s" % (head, st, v))
                 elif k == "header":
                     hn, _, hv = v.partition(": ")
+                    hn = hn.rstrip(":")   # `header: Name` alone checks presence
                     if hd.get(hn.lower()) is None or hv not in hd[hn.lower()]:
                         errs.append("%s: header %s is %r, want %r" % (head, hn, hd.get(hn.lower()), hv))
                 elif k == "contains" and v not in text: errs.append("%s: body lacks %r (got %r)" % (head, v, text[:200]))
