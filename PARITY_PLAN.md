@@ -57,7 +57,7 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 ## round 3: rt (rt/**, extras wiring, conformance/areas/rt_*.py)
 - [x] (rt_middleware 5/5 on 0c25c84) Middleware `next()`, `sequence()`, response replacement: `rt_middleware.py` runs three chained handlers and compares header order and short-circuit body with the same chain on Astro
 - [x] (rt_actions 17/17 on 0c25c84) Actions `/_actions/<name>`: `rt_actions.py` posts JSON and form data to an input-validated action, checks 200 result, 400 `ActionInputError` with field errors, and a form POST without JS redirecting back with the result in `ctx.action_result()`
-- [~] (
+- [~] (http buffers responses until the handler returns, see GAPS.md) Streaming SSR: `rt_stream.py` reads the first chunk of a page whose body awaits 500 ms and gets `<head>` in under 100 ms
 - [x] (158cb28; rt_i18n 35/35) Conformance for existing i18n code: `rt_i18n.py` diffs `prefixDefaultLocale`, `fallback` (redirect and rewrite), `redirectToDefaultLocale`, `getRelativeLocaleUrl`, `getPathByLocale`, `getLocaleByPath` against an Astro build of the same config
 - [x] (cf6f430; rt_session 18/18) Conformance for sessions: `rt_session.py` sets, reads, regenerates and destroys a session across requests with the memory and file drivers, and a tampered cookie id gets a new session
 - [x] (81e427a; rt_cache 17/17) Conformance for route cache: `rt_cache.py` checks `HIT`/`STALE`/`MISS` with `maxAge`, `swr`, tag invalidation and disabled-in-dev
