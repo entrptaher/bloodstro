@@ -17,6 +17,7 @@ pub fn config() -> bloodstro.rt.Config {
     bloodstro.rt.Config {
         site: "https://fixture.test"
         output: .Server
+        inline_stylesheets: "never"
         security_headers: true
         hsts_max_age: 3600
         redirects: [bloodstro.rt.Redirect { from: "/posts/[slug]", to: "/blog/[slug]" }, bloodstro.rt.Redirect { from: "/old", to: "/about", status: 308 }]
@@ -136,7 +137,7 @@ class DeploySuite:
             if not built:
                 return False, "build failed"
             html = open(os.path.join(client, "index.html")).read()
-            css = re.findall(r'href="(/_bs/[0-9a-f]+\.css)"', html)
+            css = re.findall(r'href="(/_bs/(?:[\w-]+\.)?[0-9a-f]+\.css)"', html)
             if not css:
                 return False, "no stylesheet link in dist/client/index.html"
             elsewhere = os.path.join(TMP, "bd-elsewhere")
@@ -414,7 +415,7 @@ export default { devToolbar: { enabled: false }, site: 'https://fixture.test', a
                 b = subprocess.run([BIN, "build"], cwd=nd, env=dict(ENV, TAILWINDCSS=tw), capture_output=True, text=True, timeout=900)
                 html = read_file(os.path.join(nd, "dist/index.html")) or ""
                 css = "".join(read_file(os.path.join(nd, "dist", h.lstrip("/"))) or "" for h in re.findall(r'<link rel="stylesheet" href="(/_bs/[^"]+\.css)"', html))
-                css += "".join(re.findall(r"<style>(.*?)</style>", html, re.S))
+                css += "".join(re.findall(r"<style[^>]*>(.*?)</style>", html, re.S))
                 built = b.returncode == 0 and ".p-4{" in css
                 ok = ok and built
                 detail += " build rc=%d p-4 rule=%s %s" % (b.returncode, ".p-4{" in css, tail(b.stderr, 200))

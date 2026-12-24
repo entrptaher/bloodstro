@@ -151,8 +151,8 @@ class ConfigSuite:
                 d, r = build("bc-inline-" + mode, {"bloodstro.config.blood": cfg('        output: .Static\n        inline_stylesheets: "%s"%s' % (mode, extra)),
                                                   "src/pages/index.bstro": PAGE})
                 idx = read(d, "dist/index.html")
-                has_style = "<style>" in idx and "tomato" in idx
-                has_link = re.search(r'<link rel="stylesheet" href="/_bs/[0-9a-f]+\.css">', idx) is not None
+                has_style = re.search(r"<style[^>]*>[^<]*tomato", idx) is not None
+                has_link = re.search(r'<link rel="stylesheet" href="/_bs/(?:[\w-]+\.)?[0-9a-f]+\.css">', idx) is not None
                 ok = r.returncode == 0 and (has_style and not has_link if want_inline else has_link and not has_style)
                 keep_if_ok(d, ok)
                 return ok, "rc=%d inline=%s link=%s %s" % (r.returncode, has_style, has_link, tail(r.stderr, 200))
@@ -166,12 +166,12 @@ class ConfigSuite:
 
         # build.assetsPrefix and build.assets
         def assets_keys():
-            files = {"bloodstro.config.blood": cfg('        output: .Static\n        build_assets: "_assets"\n        assets_prefix: "https://cdn.test/x/"\n        view_transitions: true'),
+            files = {"bloodstro.config.blood": cfg('        output: .Static\n        build_assets: "_assets"\n        assets_prefix: "https://cdn.test/x/"\n        view_transitions: true\n        inline_stylesheets: "never"'),
                      "src/pages/index.bstro": PAGE.replace("<head>", "<head><script>/*x*/</script>") + "<script>import \"../s.js\"</script>\n",
                      "src/s.js": "console.log(1)\n"}
             d, r = build("bc-assets", files)
             idx = read(d, "dist/index.html")
-            css = re.findall(r'href="(https://cdn\.test/x/_assets/[0-9a-f]+\.css)"', idx)
+            css = re.findall(r'href="(https://cdn\.test/x/_assets/(?:[\w-]+\.)?[0-9a-f]+\.css)"', idx)
             js = re.findall(r'src="(https://cdn\.test/x/_assets/[^"]+\.js)"', idx)
             on_disk = os.path.isdir(os.path.join(d, "dist/_assets")) and not os.path.exists(os.path.join(d, "dist/_bs"))
             files_ok = all(os.path.exists(os.path.join(d, "dist", u.split("https://cdn.test/x/")[1])) for u in css + js)
@@ -183,11 +183,11 @@ class ConfigSuite:
           "stylesheet and scripts (router and page bundle) are https://cdn.test/x/_assets/<hash>.<ext>; the files are in dist/_assets, there is no dist/_bs and no /_bs/ URL", assets_keys)
 
         def assets_prefix_base():
-            files = {"bloodstro.config.blood": cfg('        output: .Static\n        base: "/docs"\n        assets_prefix: "/cdn"'),
+            files = {"bloodstro.config.blood": cfg('        output: .Static\n        base: "/docs"\n        assets_prefix: "/cdn"\n        inline_stylesheets: "never"'),
                      "src/pages/index.bstro": PAGE}
             d, r = build("bc-assets-base", files)
             idx = read(d, "dist/docs/index.html") or read(d, "dist/index.html")
-            ok = r.returncode == 0 and re.search(r'href="/cdn/_bs/[0-9a-f]+\.css"', idx) is not None
+            ok = r.returncode == 0 and re.search(r'href="/cdn/_bs/(?:[\w-]+\.)?[0-9a-f]+\.css"', idx) is not None
             keep_if_ok(d, ok)
             return ok, "rc=%d head=%s %s" % (r.returncode, idx[:300], tail(r.stderr, 200))
         t("build.assetsPrefix replaces base for asset URLs", "assetsPrefix: assets use the prefix instead of `base`",
@@ -196,16 +196,16 @@ class ConfigSuite:
         # values computed by Blood code in the config (Astro evaluates astro.config.mjs)
         def computed():
             top = 'fn docs_base() -> str {\n    let a = "/do"\n    "${a}cs"\n}\n\nconst KB: u64 = 1024\n\n'
-            body = '        output: .Static\n        base: docs_base()\n        inline_limit: 100 * KB'
+            body = '        output: .Static\n        base: docs_base()\n        inline_limit: KB / 100'
             d, r = build("bc-computed", {"bloodstro.config.blood": cfg(body, top), "src/pages/index.bstro": PAGE})
             idx = read(d, "dist/docs/index.html") or read(d, "dist/index.html")
-            ok = r.returncode == 0 and "<style>" in idx and 'href="/docs/' not in idx.replace('href="/docs/_bs', '') and exists(d, "dist/index.html") and "HOME 2" in idx
-            # base /docs: links into /docs; inline_limit 102400 inlines the stylesheet
-            ok = ok and "/_bs/" not in idx
+            # base /docs: the stylesheet link is under /docs; inline_limit 10 bytes (the default 4096 would inline it) links it
+            link = re.search(r'href="/docs/_bs/(?:[\w-]+\.)?[0-9a-f]+\.css"', idx) is not None
+            ok = r.returncode == 0 and link and "<style" not in idx and exists(d, "dist/index.html") and "HOME 2" in idx
             keep_if_ok(d, ok)
-            return ok, "rc=%d inline style=%s %s" % (r.returncode, "<style>" in idx, tail(r.stderr, 300))
+            return ok, "rc=%d link=%s head=%s %s" % (r.returncode, link, idx[:300], tail(r.stderr, 300))
         t("config values computed by functions and arithmetic are evaluated", "astro.config.mjs is evaluated as code: a function call or an expression gives the option's value",
-          "`inline_limit: 100 * KB` inlines the stylesheet, `base: docs_base()` is read without error", computed)
+          "`inline_limit: KB / 100` (10 bytes) links the stylesheet (default 4096 inlines it), under `base: docs_base()` = /docs", computed)
 
         def computed_let_env():
             text = ("namespace site.config\n\npub fn config() -> bloodstro.rt.Config needs { std.sys.Env } {\n    let base = \"/x\"\n"
