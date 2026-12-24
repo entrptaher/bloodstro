@@ -11,12 +11,12 @@ First re-verify each row: some were fixed in round 1 (spread, dynamic tags, rewr
 - [ ] middleware `next()`, `sequence()`, response body replacement, typed `locals`
 - [ ] sessions (`ctx.session` get/set/delete/regenerate/destroy; memory + file driver; signed cookie id)
 - [ ] actions (`/_actions/*`, typed input via @derive(std.Json), form + JSON, errors, `ctx.call_action`) incl. progressive-enhancement form posts
-- [ ] security: `checkOrigin` for cross-origin form POSTs (default on, like Astro), max body size option, CSP wiring from extras
+- [x] (11122c6; rt_server 23/23) security: `checkOrigin` for cross-origin form POSTs (default on, like Astro), max body size option, CSP wiring from extras
 - [ ] i18n routing wired (config locales/defaultLocale/prefixDefaultLocale/fallback, `ctx.current_locale`, `ctx.preferred_locale(s)`, locale URL helpers, fallback rewrite)
 - [ ] typed env wired (`env` schema in config, server/client/public/secret, validation at build and start, `ctx.env`)
-- [ ] logger (levels, `--verbose`/`--silent`, request log line in dev)
+- [x] (11122c6; rt_server 23/23) logger (levels, `--verbose`/`--silent`, request log line in dev)
 - [ ] route caching (Astro 7 `cache` / response cache headers helper, in-memory cache for on-demand routes with TTL + revalidate)
-- [ ] `HOST`/`PORT` env vars for the server binary; `Astro.clientAddress` equivalent; `ctx.cookies` set/delete with options
+- [x] (11122c6; rt_server 23/23) `HOST`/`PORT` env vars for the server binary; `Astro.clientAddress` equivalent; `ctx.cookies` set/delete with options
 - [x] (6f45fdc) paginate shape: `data`, `start`, `end`, `total`, `current_page`, `size`, `last_page`, `url.{current,prev,next,first,last}`; Astro-like URL pattern option
 - [ ] server islands runtime (`/_server-islands/*` endpoint rendering a component with encrypted props)
 
