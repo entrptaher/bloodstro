@@ -16,6 +16,8 @@ if [ "$mode" = static ]; then
 fi
 mkdir -p .ssr
 rsync -a --delete --exclude dist --exclude .bloodstro --exclude .ssr src public .ssr/
+# on-demand pages exist only in the server build (ondemand/README.md)
+rsync -a ondemand/pages/ .ssr/src/pages/
 sed 's/output: \.Static/output: .Server/' bloodstro.config.blood > .ssr/bloodstro.config.blood
 find .ssr/src/pages -name '*.bstro' | while read -r f; do
   awk 'BEGIN{n=0} {print} $0=="---" && n==0 {n=1; print "export prerender = false"; next}' "$f" > "$f.tmp"

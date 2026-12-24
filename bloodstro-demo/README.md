@@ -69,14 +69,16 @@ because every island ships a 22 to 30 KB wasm module plus the loader. Details an
 
 Each page has a twin in `../astro-compare` and a check in `bloodstro/conformance/areas/demo_*.py`. Each check builds the real demo and the
 real twin in `~/.cache/bs-demo/` and compares what a visitor gets: HTML text, head, headers, and behavior in Chromium.
-On-demand pages are checked against server builds: the demo with `output: .Server`, and the twin with `ASTRO_OUTPUT=server`, where
-`astro.config.mjs` injects `/cookies`, `/island` and `/session`.
+On-demand pages live in `ondemand/pages/` (a static build refuses them, as Astro does without an adapter) and are copied into `src/pages`
+for server builds only (`scripts/build.sh server`, the conformance `SsrDemo`); the twin's `astro.config.mjs` injects the same routes when
+`ASTRO_OUTPUT=server`. The home page's "Parity with Astro" table is `src/data/parity.json`, written by `scripts/parity.py` from the check
+results and screenshot diffs (`scripts/parity/`).
 
 | Page | Feature | Check |
 |---|---|---|
 | `/transitions`, `/transitions/<slug>` | `transition:name`, `animate`, `persist`, client router | `demo_transitions` 6/6 |
 | `/directives` | `client:load/idle/visible` with options, custom `client:hover`, `client:only` fallback | `demo_directives` 3/3 |
-| `/routes/*` | route priority: static, `[slug]`, `docs/[...rest]` (no `routes/[...rest]`: FRAMEWORK_BUGS #12) | `demo_routes` 8/8 |
+| `/routes/*` | route priority: static, `[slug]`, `[...rest]`, `docs/[...rest]` | `demo_routes` 10/10 |
 | `/paginate/[...page]` | Astro-shaped `paginate()` | `demo_paginate` 5/5 |
 | `/cookies` (on demand) | cookie counter, per-page CSP with hashes | `demo_cookies` 6/6 |
 | `/hello`, `/fr/hello` | i18n, `locale_url` switcher, fallback fr -> en | `demo_i18n` 4/4 |
@@ -85,6 +87,8 @@ On-demand pages are checked against server builds: the demo with `output: .Serve
 | `/island` (on demand) | `server:defer` greeting from the visitor cookie | `demo_island` 4/4 |
 | `/session` (on demand) | session visit counter, regenerate, destroy | `demo_session` 4/4 |
 | `/gallery`, `/gallery/notes` | `<Picture>`, Markdown images | `demo_gallery` 3/4 (#17) |
+| `/styles`, `/styles/plain` | `scoped_style_strategy: .Attribute` (site-wide), `define:vars`, `.html` page | `demo_styles` 2/3 (#19) |
+| `/cache` (on demand) | route cache rules, `X-Astro-Cache` | `demo_cache` 1/4 (#18) |
 
 Run one check: `ONLY=demo_routes bash ../bloodstro/conformance/run.sh`. The demo-agent uses `~/.cache/bs-demo/conf.sh demo_routes`
 with a CLI built from HEAD.

@@ -259,3 +259,4 @@ pre.bs-code .line{display:inline-block;min-width:100%}
 .parity tr.ok td:nth-child(3)::before{content:"\25CF  ";color:var(--red)}
 .parity tr.bad td:nth-child(3){color:var(--red-hi)}
 .parity tr.bad td:nth-child(3)::before{content:"\25CB  "}
+.sw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.8rem;margin:1.5rem 0}

@@ -22,6 +22,8 @@ class SsrDemo(_demo.DemoSite):
     def generate(self):
         super().generate()
         p = os.path.join(self.dir, "bloodstro.config.blood")
+        # on-demand pages only in the server build (bloodstro-demo/ondemand/README.md)
+        subprocess.run(["rsync", "-a", _demo.DEV + "/bloodstro-demo/ondemand/pages/", os.path.join(self.dir, "src", "pages") + "/"], check=True)
         text = open(p).read()
         assert "output: .Static" in text, "demo config has no `output: .Static` line"
         with open(p, "w") as f:

@@ -1,0 +1,14 @@
+---
+import Base from '../../layouts/Base.astro';
+import Swatch from '../../components/Swatch.astro';
+---
+<Base title="Styles" description="Scoped styles with the attribute strategy and define:vars per component instance.">
+  <h1>Styles</h1>
+  <p class="lede">Component styles are scoped with an attribute, the same strategy as Astro's default. Each swatch passes its color to its own stylesheet with <code>define:vars</code>, which writes the variable on the elements of that instance only.</p>
+  <div class="sw-grid">
+    <Swatch color="#dc1f3a" label="Arterial" />
+    <Swatch color="#8f0f22" label="Venous" />
+    <Swatch color="#ea3b52" label="Stamp" />
+  </div>
+  <p>The <a href="/styles/plain">plain page</a> is a <code>.html</code> file: no frontmatter, no expressions, served as written.</p>
+</Base>

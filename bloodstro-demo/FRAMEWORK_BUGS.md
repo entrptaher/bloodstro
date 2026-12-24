@@ -59,7 +59,7 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
 - Expected: a build-time generated content module (entries as constants in the server binary), or a documented `Store`-like cell in `rt.State` that
   pages can read. See the SSR numbers in `bench/RESULTS.md`.
 
-## 12. A static `index` next to `[...rest]` in the same folder stops the server: "route conflict"
+## 12. FIXED (636663b): a static `index` next to `[...rest]` in the same folder stops the server: "route conflict"
 - `src/pages/r/index.bstro` + `src/pages/r/[...rest].bstro` builds, then the generated server exits at start with `route conflict`
   (the `_ =>` arm of `http.RouteConflict` in the generated main), so prerender fails for `/` with 500. Astro serves both: `/r` from
   `index`, `/r/a/b` from `[...rest]` (a rest param may be empty, but a static route has priority).
@@ -72,7 +72,7 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   so `<link rel="canonical">` is `https://fieldnotes.example/paginate/` although `trailing_slash: .Never`. Astro: `/paginate`.
 - Seen with the shared `cli/out/bloodstro` of 03:51; a CLI built from HEAD gives `/paginate` (`demo_paginate.py` 5/5).
 
-## 14. Static output silently drops `export prerender = false` pages
+## 14. FIXED (static build now errors like Astro): static output silently drops `export prerender = false` pages
 - With `output: .Static`, `src/pages/cookies.bstro` (`export prerender = false`) builds without a message and `dist/` has no
   `/cookies`; `bloodstro preview` still answers it on demand through `.bloodstro/bin/site --static`, with an empty `ctx.site`
   (canonical `/cookies`). A static host would 404. Astro 7.5.3 fails the build ("NoAdapterInstalled") for the same page.
@@ -101,3 +101,9 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
 - Looks like `State.seal` runs `cache_store` on the response `cache_lookup` returned (it already carries `X-Astro-Cache: HIT`), so each hit is
   re-stored with one more header. `rt_cache.py` reads only the first header (`r.h()`), so it does not see this.
 - Proof: `demo_cache.py` (page and endpoint sequences, Chromium button). Requested from rt-agent.
+
+## 19. `.html` pages are not served as written: router head injected before `<!doctype>`, markup minified
+- `src/pages/styles/plain.html` with `view_transitions: true`: `dist/styles/plain/index.html` starts with
+  `<meta name="view-transition" content="same-origin"><script type="module" src="/_bs/bs-router....js"></script><!doctype html>`
+  (content before the doctype puts the page in quirks mode) and newlines are removed (804 vs 698 bytes). Astro 7.5.3 writes the file byte for byte.
+- Expected: no head injection and no minify for `.html` pages (or at least inject inside `<head>`). Proof: `demo_styles.py` ".html page served as written". Requested from compiler-agent.

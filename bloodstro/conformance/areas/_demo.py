@@ -32,7 +32,7 @@ class DemoSite(lib.Site):
     def generate(self):
         os.makedirs(self.dir, exist_ok=True)
         subprocess.run(["rsync", "-a", "--delete", "--exclude", "dist", "--exclude", ".bloodstro", "--exclude", ".ssr",
-                        DEV + "/bloodstro-demo/", self.dir + "/"], check=True)
+                        "--exclude", "ondemand", DEV + "/bloodstro-demo/", self.dir + "/"], check=True)
 
 
 class AstroTwin:

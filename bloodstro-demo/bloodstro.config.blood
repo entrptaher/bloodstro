@@ -6,6 +6,8 @@ pub fn config() -> bloodstro.rt.Config {
         output: .Static
         trailing_slash: .Never
         view_transitions: true
+        // Astro's default strategy: scoped styles select [data-...-cid-hash] attributes
+        scoped_style_strategy: .Attribute
         i18n: bloodstro.rt.i18n.I18n {
             default_locale: "en"
             locales: [bloodstro.rt.i18n.Locale { path: "en", codes: ["en"] }, bloodstro.rt.i18n.Locale { path: "fr", codes: ["fr"] }]

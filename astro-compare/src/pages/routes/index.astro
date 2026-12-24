@@ -3,7 +3,7 @@ import Base from "../../layouts/Base.astro";
 ---
 <Base title="Route priority" description="Which file wins when several routes match one URL.">
   <h1>Route priority</h1>
-  <p class="lede">One URL, several files that could match. The router picks the most specific: static segments before <code>[slug]</code>, <code>[slug]</code> before <code>[...rest]</code>.</p>
+  <p class="lede">One URL, several files that could match. The router picks the most specific: static segments before <code>[slug]</code>, <code>[slug]</code> before <code>[...rest]</code>, longer before shorter.</p>
   <table class="routes">
     <thead><tr><th>URL</th><th>File that answers</th></tr></thead>
     <tbody>
@@ -12,6 +12,7 @@ import Base from "../../layouts/Base.astro";
       <tr><td><a href="/routes/docs/intro">/routes/docs/intro</a></td><td><code>routes/docs/intro</code> (static)</td></tr>
       <tr><td><a href="/routes/docs/guide/setup">/routes/docs/guide/setup</a></td><td><code>routes/docs/[...rest]</code></td></tr>
       <tr><td><a href="/routes/docs/api">/routes/docs/api</a></td><td><code>routes/docs/[...rest]</code> (one segment)</td></tr>
+      <tr><td><a href="/routes/x/y">/routes/x/y</a></td><td><code>routes/[...rest]</code></td></tr>
     </tbody>
   </table>
 </Base>
