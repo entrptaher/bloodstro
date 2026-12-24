@@ -384,6 +384,17 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             if rel.starts_with("pages/") && !is_private_path(sub(rel, 6, rel.len())) {
                 pages.push(PageFile { file: file.clone(), pattern: route_pattern(sub(rel, 6, rel.len())), kind: PK_BSTRO })
             }
+        } else if rel.ends_with(".html") && rel.starts_with("pages/") && !is_private_path(sub(rel, 6, rel.len())) {
+            // `src/pages/x.html`: served verbatim, like Astro (no template processing, no doctype or head injection)
+            let htext = try { std.sys.Fs.read_text(full)? } catch { std.Malformed { .. } => "", _ => ? }
+            let c = try { compile_component(file, "---\n---\n<Fragment set:html={${blood_str(htext)}} />")? } catch {
+                e => {
+                    errors.push(e)
+                    continue
+                },
+            }
+            units.push(Unit { file: file.clone(), compiled: c })
+            pages.push(PageFile { file: file.clone(), pattern: route_pattern(sub(rel, 6, rel.len() - 5)), kind: PK_BSTRO })
         } else if (rel.ends_with(".md") || rel.ends_with(".mdx")) && rel.starts_with("pages/") && !is_private_path(sub(rel, 6, rel.len())) {
             let text = try { std.sys.Fs.read_text(full)? } catch { std.Malformed { .. } => "", _ => ? }
             let r = try { bloodstro.content.mdx_compile(file, text, mdx_options())? } catch {

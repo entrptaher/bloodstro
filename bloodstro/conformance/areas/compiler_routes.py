@@ -126,4 +126,28 @@ def suites():
                            cite="static endpoint beats [slug]; [slug] page beats [...rest] endpoint"))
     for seed in (1, 2, 3, 4, 5, 6):
         out.append(table_suite("cr_random_%d" % seed, random_table(seed), paths))
+    out.append(html_suite())
     return _cmp.pin_ports(out)
+
+
+HTML_PAGE = ("<!doctype html><html lang=\"en\"><head><title>plain</title></head><body>"
+             "<p class=\"a\">{not_an_expression} $dollar &amp; \\ backslash</p><ul><li>one</li><li>two</li></ul></body></html>\n")
+
+
+def html_suite():
+    """`src/pages/x.html` is served as written (Astro: HTML pages are plain markup, `{}` is not an expression)."""
+    tw = Twin("chtml")
+    tw.build({}, {"plain": (".html", HTML_PAGE)})
+    site = Site("chtml", {"src/pages/plain.html": HTML_PAGE, "src/pages/index.bstro": "<p>i</p>\n"}, output="server")
+    su = Suite(site, "compiler_routes", "cli/src/gen.blood (.html pages)")
+
+    def fn(s):
+        r = s.get("/plain")
+        theirs = tw.pages.get("plain")
+        if theirs is None:
+            return False, "Astro twin did not build: " + tail(tw.log)
+        ours, want = canon(r.text), canon(theirs)
+        return r.status == 200 and ours == want and "{not_an_expression}" in r.text and "$dollar" in r.text, "status=%d ours=%s | astro=%s" % (r.status, ours[:160], want[:160])
+    su.t("html_page_verbatim", "docs.astro.build/en/basics/astro-pages#html-pages: .html files are pages, served as markup",
+         "same canonical HTML as Astro, braces and $ untouched", fn)
+    return su
