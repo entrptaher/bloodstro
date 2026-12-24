@@ -120,7 +120,7 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [x] Server-island page (user-specific greeting with `server:defer` and a fallback) beside the Astro twin; both pages return equal static shell HTML (62250b4, `/island`, `demo_island.py` 4/4 on server builds)
 - [ ] Actions page: contact form with validation and progressive enhancement; same inputs produce the same error text
 - [x] i18n section `/en`, `/fr` with fallback and a language switcher using `locale_url` (04a75a2, `demo_i18n.py` 4/4 with a CLI built from HEAD; default locale unprefixed: `/hello`, `/fr/hello`, fallback fr->en)
-- [~] Sessions page (visit counter) and route-cache page (`/api/time.json` with `swr`), with `X-Cache` visible (sessions: 920cda1, `/session`, `demo_session.py` 4/4; route cache waits for rt-agent's rt_cache item)
+- [~] Sessions page (visit counter) and route-cache page (`/api/time.json` with `swr`), with `X-Cache` visible (sessions: 920cda1, `/session`, `demo_session.py` 4/4; route cache: 721b57e, `/cache`, `demo_cache.py` 1/4, X-Astro-Cache headers pile up on HIT: FRAMEWORK_BUGS #18, rt-agent)
 - [ ] Middleware chain with `sequence` (request id, auth gate, timing header)
 - [x] Data collections page (JSON authors + YAML tags with `reference()`), and a TOML-config page (7d264d0, `/data`, `demo_data.py` 3/3; TOML palette on the same page)
 - [~] Image gallery page using `<Picture>` with markdown images and `get_image()` (66d5833, `/gallery`, `/gallery/notes`, `demo_gallery.py` 3/4; `get_image()` waits for content-agent, extra `sizes` attr FRAMEWORK_BUGS #17)
