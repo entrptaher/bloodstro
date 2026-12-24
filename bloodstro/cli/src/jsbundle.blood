@@ -24,10 +24,23 @@ pub struct Bundle {
     pub assets: Vec<str>
     /// `esbuild` command, `""` = not looked up yet, `"-"` = not installed.
     pub esbuild: str
+    /// Some script imports `astro:env/client`.
+    pub uses_env: bool = false
+}
+
+pub const ENV_CLIENT_KEY: str = "astro:env/client"
+
+/// Whether a module reachable from `entries` is the `astro:env/client` module.
+pub fn bundle_reaches_env(b: Bundle, entries: Vec<u64>) -> bool {
+    let seen: Set<u64> = Set.new()
+    let order: Vec<u64> = []
+    for e in entries { visit(b, e, mut seen, mut order) }
+    for m in order { if b.mods[m].key == ENV_CLIENT_KEY { return true } }
+    false
 }
 
 pub fn Bundle.new() -> Bundle {
-    Bundle { mods: [], errors: [], assets: [], esbuild: "" }
+    Bundle { mods: [], errors: [], assets: [], esbuild: "", uses_env: false }
 }
 
 fn find_mod(b: Bundle, key: str) -> Option<u64> {
@@ -159,6 +172,17 @@ fn bundle_import(root: str, base: str, assets_dir: str, mut b: Bundle, from: str
     let sq = split_query(spec)
     let path = sq.0
     let query = sq.1
+    if spec == "astro:env/server" || spec == "bloodstro:env/server" {
+        js_error(mut b, from, "The \"$spec\" module is only available server-side.")
+        return fail_module(mut b, "missing:$spec")
+    }
+    if spec == "astro:env/client" || spec == "bloodstro:env/client" {
+        // the public client values: a classic script (`<base>/_bs/env-client.js`, written by the site binary) sets
+        // `globalThis.__bsEnv` before module scripts run
+        b.uses_env = true
+        if find_mod(b, ENV_CLIENT_KEY) is .Some(id) { return id }
+        return bundle_synth(mut b, ENV_CLIENT_KEY, "Object.assign(exports,globalThis.__bsEnv||{});")
+    }
     if !(path.starts_with("./") || path.starts_with("../") || path.starts_with("/")) {
         js_error(mut b, from, "cannot import `$spec`: only relative paths (`./x.js`) and project paths (`/src/x.js`) are bundled; copy the file into the project")
         return fail_module(mut b, "missing:$spec")

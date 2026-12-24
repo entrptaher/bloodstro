@@ -912,6 +912,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
                 head.push_str("<link rel=\"stylesheet\" href=\"$abase/$aseg/$fname\">")
             }
         }
+        if bundle_reaches_env(bundle, page_entries[page_slot[pi]]) { head.push_str("<script src=\"$abase_dir/env-client.js\"></script>") }
         head.push_str(emitted.heads[page_slot[pi]])
         head.push_str(nav_text)
         for n in isl { if !island_names.contains(n) && !n.starts_with("client:") { island_names.push(n.clone()) } }
@@ -1067,6 +1068,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             out_line(mut r, "    p.push(${blood_str(pat_nobase)})")
         }
     }
+    if bundle.uses_env { out_line(mut r, "    p.push(${blood_str(page_pattern_with_base(base, "/$aseg/env-client.js"))})") }
     out_line(mut r, "    for rd in cfg.redirects { if bloodstro.rt.is_static_pattern(rd.from) { p.push(rd.from.clone()) } }")
     if !cfg.server {
         // `/posts/[slug]` -> `/blog/[slug]`: one meta-refresh page per path of the target route
@@ -1120,6 +1122,13 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         gen_files.push(("site/bs_image.blood", image_endpoint_source(if cfg_has_image { "$cfg_ns.image()" } else { "bloodstro.extras.imgsvc.ImageConfig {}" })))
     }
     out_line(mut r, "pub fn handle(st: bloodstro.rt.State, mut req: http.Request) -> http.Response $NEEDS {")
+    if bundle.uses_env {
+        // `astro:env/client` for bundled scripts: the validated public client values as a classic script
+        out_line(mut r, "    if bloodstro.rt.raw_path(req) == ${blood_str(page_pattern_with_base(base, "/$aseg/env-client.js"))} {")
+        out_line(mut r, "        let body = \"globalThis.__bsEnv=(function(){var __e={};$${st.env.client_module().replace(\"export const \", \"__e.\")}return __e})();\"")
+        out_line(mut r, "        return http.Response { status: 200, content_type: \"text/javascript\", headers: \"Cache-Control: no-cache\\r\\n\", body: .Text(body) }")
+        out_line(mut r, "    }")
+    }
     if mount_image {
         out_line(mut r, "    if bloodstro.rt.raw_path(req) == ${blood_str(page_pattern_with_base(base, "/$aseg/image"))} { return site.bs_image.answer(st, req) }")
     }

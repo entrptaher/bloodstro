@@ -1,7 +1,7 @@
 """Compiler: hoisted `<script>` bundling. Astro 7.5.3 bundles every page script with Vite: relative imports are resolved,
 `lang="ts"` is compiled, `?raw`/`?url` imports work, modules shared by pages go to shared chunks, output is minified.
 Oracle: the built scripts are run in node as ES modules and must print exactly what the unbundled sources print."""
-import glob, os, re, shutil, subprocess, tempfile
+import glob, json, os, re, shutil, subprocess, tempfile
 from lib import *
 import _cmp
 
@@ -115,4 +115,50 @@ def suites():
     su.t("script output is minified and has no module registry when it has no imports", "Vite build.minify",
          'console.log("c")', minified)
 
-    return _cmp.pin_ports([su])
+    return _cmp.pin_ports([su]) + [EnvClient("static"), EnvClient("server")]
+
+
+ENV_CFG = ("        env_schema: [\n"
+           "            bloodstro.rt.env.Field { name: \"SITE_NAME\", context: \"client\", default: .Some(\"Notes\") },\n"
+           "            bloodstro.rt.env.Field { name: \"LIMIT\", kind: .Int, context: \"client\", default: .Some(\"7\") },\n"
+           "            bloodstro.rt.env.Field { name: \"SECRET_KEY\", access: \"secret\", optional: true },\n"
+           "        ]")
+
+
+class EnvClient:
+    """`import { SITE_NAME } from "astro:env/client"` in a bundled script gets the public client values (Astro
+    astro:env/client); importing astro:env/server from a client script is a build error (Astro ServerOnlyModule)."""
+    def __init__(self, output):
+        self.output = output
+        pg = page('import { SITE_NAME, LIMIT } from "astro:env/client"\nconsole.log("env", SITE_NAME, LIMIT + 1)')
+        self.site = Site("cenv-" + output, {"src/pages/index.bstro": pg}, output=output, config_extra=ENV_CFG)
+        bad = page('import { SECRET_KEY } from "astro:env/server"\nconsole.log(SECRET_KEY)')
+        self.bad = Site("cenv-bad", {"src/pages/index.bstro": bad}, output="static", config_extra=ENV_CFG)
+
+    def run(self):
+        built = self.site.build()
+        out = ""
+        if built and self.site.start():
+            try:
+                h = self.site.get("/").text
+                env_url = re.search(r'<script src="([^"]*env-client\.js)"></script>', h)
+                env_js = self.site.get(env_url.group(1)).text if env_url else ""
+                root = tempfile.mkdtemp(prefix="cenv")
+                try:
+                    open(os.path.join(root, "package.json"), "w").write('{"type":"module"}')
+                    entries, _ = fetch_tree(self.site, h, root)
+                    open(os.path.join(root, "env.cjs"), "w").write(env_js)
+                    r = subprocess.run(["node", "-e", "require('./env.cjs'); import(%s)" % json.dumps(entries[0])], cwd=root, capture_output=True, text=True, timeout=30)
+                    out = (r.stdout + r.stderr).strip()
+                finally:
+                    shutil.rmtree(root, ignore_errors=True)
+            finally:
+                self.site.stop()
+        ok = built and out == "env Notes 8"
+        record("compiler_scripts", "astro:env/client in a bundled script (%s output)" % self.output,
+               "docs.astro.build/en/guides/environment-variables/#type-safe-environment-variables (client public fields)",
+               "the script prints the public client values: env Notes 8", ok, "built=%s out=%r %s" % (built, out[:200], "" if built else tail(self.site.build_log, 300)), "", SUSPECT)
+        bb = self.bad.build()
+        ok2 = (not bb) and 'The "astro:env/server" module is only available server-side.' in self.bad.build_log
+        record("compiler_scripts", "a client script importing astro:env/server fails the build", "Astro ServerOnlyModule error",
+               "build fails with Astro's message", ok2, tail(self.bad.build_log, 300), "", SUSPECT)
