@@ -1,9 +1,9 @@
 {
  "astro_version": "7.5.3",
- "source_commit": "9bec3b8",
- "source_date": "2026-12-24T09:57:11Z",
- "weights_commit": "9bec3b8",
- "weights_date": "2026-12-24T09:57:11Z",
+ "source_commit": "79737e6",
+ "source_date": "2026-12-24T10:06:20Z",
+ "weights_commit": "79737e6",
+ "weights_date": "2026-12-24T10:06:20Z",
  "pages": [
   {
    "slug": "home",
@@ -497,7 +497,7 @@
  "project_astro_lines": 786,
  "bs_total": {
   "code_files": 77,
-  "code_loc": 2495,
+  "code_loc": 2523,
   "content_files": 36,
   "content_loc": 1342,
   "asset_files": 14,
