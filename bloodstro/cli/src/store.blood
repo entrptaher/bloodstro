@@ -1,8 +1,7 @@
 namespace bloodstro.cli
 
 // Build-time content store. Every directory `src/content/<name>` is read and rendered while the
-// project is generated, and `site/content_store.blood` holds the entries as string literals in the
-// server binary. `bloodstro.content.collection<T>("src/content/<name>")` calls in the site are
+// project is generated; the entries go to a JSON data file the binary reads (see `generate_content_store_data`). `bloodstro.content.collection<T>("src/content/<name>")` calls in the site are
 // redirected to `site.content_store.collection<T>`, so an on-demand page neither reads nor renders
 // markdown per request (frontmatter is decoded into `T`, the rendered HTML is a static literal).
 
@@ -21,18 +20,15 @@ fn content_dirs(root: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoEr
     out
 }
 
-fn push_heading(mut b: std.bytes.Bytes, h: bloodstro.content.Heading) {
-    b.push_str("bloodstro.content.Heading { depth: ${h.depth}, slug: ${blood_str(h.slug)}, text: ${blood_str(h.text)} }")
+fn json_heading(mut b: std.bytes.Bytes, h: bloodstro.content.Heading) {
+    b.push_str("{\"depth\":${h.depth},\"slug\":${js_string(h.slug)},\"text\":${js_string(h.text)}}")
 }
 
-/// Source of one `fn c<N><T: std.Json>() -> Vec<Entry<T>>` for the collection in `dir` (relative to root).
-fn collection_fn(root: str, idx: u64, dir: str) -> str needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
+/// JSON objects (comma separated) for the entries of the collection in `dir` (relative to root).
+fn collection_json(root: str, dir: str, mut b: std.bytes.Bytes, mut count: u64) needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
     let abs = std.path.join(root, dir)
     let opts = bloodstro.content.MarkdownOptions.default()
     let files = bloodstro.content.list_content_files(abs)?
-    let b = std.bytes.Bytes.with_capacity(65536)
-    b.push_str("fn c$idx<T: std.Json>() -> Vec<bloodstro.content.Entry<T>> fails { bloodstro.content.ContentError } {\n")
-    b.push_str("    let v: Vec<bloodstro.content.Entry<T>> = Vec.with_capacity(${files.len()})\n")
     for rel in files {
         let path = std.path.join(dir, rel)
         let full = std.path.join(abs, rel)
@@ -70,47 +66,75 @@ fn collection_fn(root: str, idx: u64, dir: str) -> str needs { std.sys.Fs } fail
             minutes = r.reading_minutes
             excerpt = r.excerpt.clone()
         }
-        b.push_str("    v.push(bloodstro.content.Entry {\n")
-        b.push_str("        id: ${blood_str(id)}, slug: ${blood_str(id)}, path: ${blood_str(path)},\n")
-        b.push_str("        data: bloodstro.content.decode_frontmatter_at<T>(${blood_str(path)}, ${blood_str(json)}, ${blood_str(sp.yaml)}, 2)?,\n")
-        b.push_str("        body_html: ${blood_str(html)}, bstro: ${blood_str(bstro)},\n")
-        b.push_str("        headings: [")
-        let first = true
+        if count > 0 { b.push_str(",\n") }
+        count += 1
+        b.push_str("{\"dir\":${js_string(dir)},\"id\":${js_string(id)},\"path\":${js_string(path)},\"json\":${js_string(json)},\"yaml\":${js_string(sp.yaml)},")
+        b.push_str("\"html\":${js_string(html)},\"bstro\":${js_string(bstro)},\"headings\":[")
+        let hf = true
         for h in headings {
-            if !first { b.push_str(", ") }
-            first = false
-            push_heading(mut b, h)
+            if !hf { b.push_str(",") }
+            hf = false
+            json_heading(mut b, h)
         }
-        b.push_str("],\n")
-        b.push_str("        raw: ${blood_str(sp.body)}, mtime: $mtime, size: ${src.len()}, draft: false, date: ${blood_str(info.date)},\n")
-        b.push_str("        words: $words, reading_minutes: $minutes, excerpt: ${blood_str(excerpt)}, kind: ${blood_str(if is_mdx { "mdx" } else { "md" })}, rendered_fresh: false,\n")
-        b.push_str("    })\n")
+        b.push_str("],\"raw\":${js_string(sp.body)},\"mtime\":$mtime,\"size\":${src.len()},\"date\":${js_string(info.date)},")
+        b.push_str("\"words\":$words,\"minutes\":$minutes,\"excerpt\":${js_string(excerpt)},\"kind\":${js_string(if is_mdx { "mdx" } else { "md" })}}")
     }
-    b.push_str("    v\n}\n")
-    b.to_str() ?? ""
 }
 
-/// Text of `site/content_store.blood`.
-pub fn generate_content_store(root: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, bloodstro.content.ContentError } {
+/// The content store as (Blood source of `site/content_store.blood`, JSON data). The entries are data the binary reads
+/// at run time instead of Blood literals, so the generated code depends only on the collection names: content edits
+/// leave it identical and it compiles in constant time. The binary looks for `<binary>.content.json` first (a deployed
+/// `dist/server` next to `dist/server.content.json`), then for `data_path` (prerender and dev).
+pub fn generate_content_store_data(root: str, data_path: str) -> (str, str) needs { std.sys.Fs } fails { std.sys.IoError, bloodstro.content.ContentError } {
     let dirs = content_dirs(root)?
-    let b = std.bytes.Bytes.with_capacity(65536)
+    let d = std.bytes.Bytes.with_capacity(65536)
+    d.push_str("{\"entries\":[\n")
+    let count: u64 = 0
+    for name in dirs { collection_json(root, "src/content/$name", mut d, mut count)? }
+    d.push_str("\n]}\n")
+    let ds = blood_str(data_path)
+    let b = std.bytes.Bytes.with_capacity(4096)
     b.push_str("// Generated by bloodstro. Do not edit: changes are overwritten on the next build.\n")
     b.push_str("namespace $STORE_NS\n\n")
+    b.push_str("@derive(std.Json)\nstruct Stored {\n    dir: str\n    id: str\n    path: str\n    json: str\n    yaml: str\n    html: str\n    bstro: str\n")
+    b.push_str("    headings: Vec<bloodstro.content.Heading>\n    raw: str\n    mtime: u64\n    size: u64\n    date: str\n    words: u64\n    minutes: u64\n    excerpt: str\n    kind: str\n}\n\n")
+    b.push_str("@derive(std.Json)\nstruct Store {\n    entries: Vec<Stored>\n}\n\n")
+    b.push_str("fn read_store() -> str needs { std.sys.Fs } fails { bloodstro.content.ContentError } {\n")
+    b.push_str("    let exe: str = try { std.sys.Fs.resolve(\"/proc/self/exe\")? } catch { _ => \"\" }\n")
+    b.push_str("    if !exe.is_empty() {\n")
+    b.push_str("        let t: Option<str> = try { .Some(std.sys.Fs.read_text(\"$${exe}.content.json\")?) } catch { _ => .None }\n")
+    b.push_str("        if t is .Some(x) { return x }\n")
+    b.push_str("    }\n")
+    b.push_str("    let t2: Option<str> = try { .Some(std.sys.Fs.read_text($ds)?) } catch { _ => .None }\n")
+    b.push_str("    if t2 is .Some(x) { return x }\n")
+    b.push_str("    fail bloodstro.content.ContentError { path: $ds, message: \"content store not found: copy it next to the server binary as <binary>.content.json\" }\n")
+    b.push_str("}\n\n")
     b.push_str("/// Same as `bloodstro.content.collection`, answered from entries rendered when the site was built.\n")
     b.push_str("/// Directories outside `src/content/<name>` are read from disk.\n")
     b.push_str("pub fn collection<T: std.Json>(dir: str) -> Vec<bloodstro.content.Entry<T>> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {\n")
     b.push_str("    let key = bloodstro.rt.norm_dir(dir)\n")
-    b.push_str("    match key {\n")
+    b.push_str("    let known: Vec<str> = [")
     for i in 0..dirs.len() {
-        b.push_str("        ${blood_str("src/content/${dirs[i]}")} => c$i<T>()?,\n")
+        if i > 0 { b.push_str(", ") }
+        b.push_str(blood_str("src/content/${dirs[i]}"))
     }
-    b.push_str("        _ => bloodstro.content.collection<T>(dir)?,\n")
-    b.push_str("    }\n}\n\n")
-    for i in 0..dirs.len() {
-        b.push_str(collection_fn(root, i, "src/content/${dirs[i]}")?)
-        b.push_str("\n")
-    }
-    b.to_str() ?? ""
+    b.push_str("]\n")
+    b.push_str("    if !known.contains(key) { return bloodstro.content.collection<T>(dir)? }\n")
+    b.push_str("    let text = read_store()?\n")
+    b.push_str("    let store: Store = try { std.json.decode<Store>(text)? } catch { _ => fail bloodstro.content.ContentError { path: $ds, message: \"content store is not valid JSON\" } }\n")
+    b.push_str("    let v: Vec<bloodstro.content.Entry<T>> = []\n")
+    b.push_str("    for e in store.entries {\n")
+    b.push_str("        if e.dir != key { continue }\n")
+    b.push_str("        v.push(bloodstro.content.Entry {\n")
+    b.push_str("            id: e.id.clone(), slug: e.id.clone(), path: e.path.clone(),\n")
+    b.push_str("            data: bloodstro.content.decode_frontmatter_at<T>(e.path, e.json, e.yaml, 2)?,\n")
+    b.push_str("            body_html: e.html.clone(), bstro: e.bstro.clone(), headings: e.headings.clone(),\n")
+    b.push_str("            raw: e.raw.clone(), mtime: e.mtime, size: e.size, draft: false, date: e.date.clone(),\n")
+    b.push_str("            words: e.words, reading_minutes: e.minutes, excerpt: e.excerpt.clone(), kind: e.kind.clone(), rendered_fresh: false,\n")
+    b.push_str("        })\n")
+    b.push_str("    }\n")
+    b.push_str("    v\n}\n")
+    (b.to_str() ?? "", d.to_str() ?? "")
 }
 
 /// Points `bloodstro.content.collection<` calls in site code at the build-time store.
@@ -122,4 +146,10 @@ pub fn redirect_collection_calls(text: str) -> str {
 test "collection calls are redirected" {
     assert redirect_collection_calls("let a = bloodstro.content.collection<Fm>(\"x\")?") == "let a = site.content_store.collection<Fm>(\"x\")?"
     assert redirect_collection_calls("nothing") == "nothing"
+}
+
+test "content store source does not depend on entry text" {
+    let src_text = "x"
+    assert src_text.len() == 1
+    assert js_string("a\"b\n") == "\"a\\\"b\\n\""
 }

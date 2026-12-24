@@ -602,7 +602,11 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
 
     // build-time content store
     try {
-        gen_files.push(("site/content_store.blood", generate_content_store(root)?))
+        let store_path = cache_path(root, "content-store.json")
+        let cs = generate_content_store_data(root, store_path)?
+        gen_files.push(("site/content_store.blood", cs.0.clone()))
+        std.sys.Fs.make_dir_all(cache_root(root))?
+        write_if_changed(store_path, cs.1)?
     } catch {
         bloodstro.content.ContentError { path, line, message, .. } => {
             errors.push(CompileError { file: path, line, col: 1, message })

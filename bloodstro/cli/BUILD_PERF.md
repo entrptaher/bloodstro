@@ -88,3 +88,16 @@ Measured with `bloodstro/cli/scripts/devedit.sh` (private copy of bloodstro-demo
 
 `perf.sh edit` measures `bloodstro build` (production), which still compiles literals, so its number does not move
 with this change.
+
+## Content store as data (compiler-agent)
+
+`site/content_store.blood` no longer holds the entries as Blood literals: the CLI writes them to
+`<cacheDir>/content-store.json` and the generated `collection<T>` reads that file (first `<binary>.content.json`
+next to the running binary, then the cache path). The generated unit is now 2.6 KB for the demo (was ~70 KB) and
+depends only on the collection names, so a markdown edit leaves the generated Blood identical.
+Measured on the demo (perf workdir after `perf.sh cold`, load ~7, 2026-12-24): after a one-line edit of a blog post,
+`blood build` takes 75-82 ms (whole `bloodstro build` 3.6-3.9 s wall, the rest is outside blood). The before value
+was not re-measured (CPU limits); BUILD_PERF above has 1.06 s for a one-literal change, and the old content store
+regenerated on every content edit.
+Deploy: `dist/server` needs `dist/server.content.json` (copy of the cache file) when it runs on another machine or
+path; requested from build-agent.
