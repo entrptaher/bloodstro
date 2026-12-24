@@ -1,0 +1,181 @@
+/// Content Layer loader API (Astro's `Loader` / `LoaderContext`): a loader is any Blood function that receives a
+/// `LoaderContext` and writes entries into `ctx.store`; the store persists between builds and keeps a digest per
+/// entry, so `store.set` reports whether an entry really changed (Astro: `store.set()` returns false when the
+/// digest is unchanged). Typical use in a page or a build step:
+///
+/// ```
+/// let ctx = bloodstro.content.LoaderContext.open("products", ".bloodstro/data-store")?
+/// my_loader(mut ctx)?                       // user code: ctx.store.set(...), ctx.log(...)
+/// let report = ctx.finish()?                // writes the store; report.updated / unchanged / removed
+/// let items: Vec<bloodstro.content.DataEntry<Product>> = bloodstro.content.store_entries<Product>(ctx.store)?
+/// ```
+namespace bloodstro.content
+
+@derive(std.Json)
+pub struct StoreEntry {
+    pub id: str
+    /// The entry data as JSON.
+    pub json: str
+    pub digest: str
+    /// Where it came from (`file_path` in Astro), "" when not a file.
+    pub path: str = ""
+    /// Rendered HTML for entries with a body ("" when none).
+    pub html: str = ""
+}
+
+@derive(std.Json)
+priv struct StoreFile {
+    version: u64
+    entries: Vec<StoreEntry>
+}
+
+priv const STORE_VERSION: u64 = 1
+
+/// One collection's persisted entries (Astro's `DataStore` scoped to a collection).
+pub struct DataStore {
+    pub entries: Vec<StoreEntry>
+    /// Entries `set` with a new or changed digest during this run.
+    pub updated: u64
+    /// Entries `set` with the digest they already had.
+    pub unchanged: u64
+    /// Entries removed by `delete` or `clear` during this run.
+    pub removed: u64
+}
+
+priv fn store_index(s: DataStore, id: str) -> Option<u64> {
+    for i in 0..s.entries.len() { if s.entries[i].id == id { return .Some(i) } }
+    .None
+}
+
+/// Astro's `generateDigest`: a stable hash of the data text.
+pub fn generate_digest(json: str) -> str {
+    content_hash(json, "loader")
+}
+
+/// `store.set({ id, data, digest })`: `digest` "" = computed from `json`. Returns false when an entry with the same
+/// id and digest is already stored (nothing changes), true otherwise.
+pub fn DataStore.set(mut s: DataStore, id: str, json: str, digest: str, path: str) -> bool {
+    let d = if digest.is_empty() { generate_digest(json) } else { digest.clone() }
+    let e = StoreEntry { id: id.clone(), json: json.clone(), digest: d.clone(), path: path.clone() }
+    match store_index(s, id) {
+        .Some(i) => {
+            if s.entries[i].digest == d {
+                s.unchanged += 1
+                return false
+            }
+            try { s.entries.set(i, e)? } catch { _ => () }
+        },
+        .None => s.entries.push(e),
+    }
+    s.updated += 1
+    true
+}
+
+pub fn DataStore.get(s: DataStore, id: str) -> Option<StoreEntry> {
+    match store_index(s, id) { .Some(i) => .Some(s.entries[i].clone()), .None => .None }
+}
+
+pub fn DataStore.has(s: DataStore, id: str) -> bool { store_index(s, id) is .Some(_) }
+
+pub fn DataStore.keys(s: DataStore) -> Vec<str> {
+    let out: Vec<str> = []
+    for e in s.entries { out.push(e.id.clone()) }
+    out
+}
+
+pub fn DataStore.delete(mut s: DataStore, id: str) {
+    let kept: Vec<StoreEntry> = []
+    for e in s.entries { if e.id != id { kept.push(e.clone()) } else { s.removed += 1 } }
+    s.entries = kept
+}
+
+pub fn DataStore.clear(mut s: DataStore) {
+    s.removed += s.entries.len()
+    s.entries = []
+}
+
+/// What a loader gets (Astro's `LoaderContext`: `collection`, `store`, `logger`, `parseData`, `generateDigest`).
+pub struct LoaderContext {
+    pub collection: str
+    pub store: DataStore
+    /// Lines logged with `ctx.log` (printed by the caller; Astro prefixes them with the collection name).
+    pub logs: Vec<str>
+    pub store_file: str
+}
+
+/// Counts of one loader run.
+pub struct LoadReport {
+    pub collection: str
+    pub updated: u64
+    pub unchanged: u64
+    pub removed: u64
+    pub total: u64
+}
+
+/// Open the persisted store of `collection` under `dir` (`<dir>/<collection>.json`). A missing or corrupt file starts
+/// empty; a store written by another version is discarded.
+pub fn LoaderContext.open(collection: str, dir: str) -> LoaderContext needs { std.sys.Fs } {
+    let file = std.path.join(dir, "${collection}.json")
+    let entries: Vec<StoreEntry> = []
+    let ex = try { std.sys.Fs.exists(file)? } catch { _ => false }
+    if ex {
+        let text = try { std.sys.Fs.read_text(file)? } catch { _ => "" }
+        let parsed: Option<StoreFile> = try { .Some(std.json.decode<StoreFile>(text)?) } catch { _ => .None }
+        if parsed is .Some(sf) { if sf.version == STORE_VERSION { entries = sf.entries.clone() } }
+    }
+    LoaderContext { collection: collection.clone(), store: DataStore { entries, updated: 0, unchanged: 0, removed: 0 }, logs: [], store_file: file }
+}
+
+pub fn LoaderContext.log(mut c: LoaderContext, msg: str) {
+    c.logs.push("[${c.collection}] ${msg}")
+}
+
+/// Astro's `parseData`: validate `json` against `T`; the error names the collection and the entry id.
+pub fn LoaderContext.parse_data<T: std.Json>(c: LoaderContext, id: str, json: str) -> T fails { ContentError } {
+    try { std.json.decode<T>(json)? } catch {
+        std.json.Bad { field, expected, found, .. } => {
+            let name = field ?? ""
+            fail ContentError { path: "${c.collection} \u{2192} ${id}", field: name.clone(), message: "expected ${expected}, found ${found}", what: "field" }
+        },
+    }
+}
+
+/// Write the store and return the counts.
+pub fn LoaderContext.finish(c: LoaderContext) -> LoadReport needs { std.sys.Fs } fails { ContentError } {
+    let sorted = c.store.entries.clone()
+    sorted.sort_by { a, b => a.id.cmp(b.id) }
+    let text = std.json.encode(StoreFile { version: STORE_VERSION, entries: sorted })
+    try {
+        std.sys.Fs.make_dir_all(dir_of(c.store_file))?
+        std.sys.write_text(c.store_file, text)?
+    } catch {
+        std.sys.IoError { path, .. } => fail ContentError { path: path.clone(), message: "cannot write the data store" },
+    }
+    LoadReport { collection: c.collection.clone(), updated: c.store.updated, unchanged: c.store.unchanged, removed: c.store.removed, total: c.store.entries.len() }
+}
+
+/// Entries of a store decoded as `T` (`getCollection` over a loader collection), in id order.
+pub fn store_entries<T: std.Json>(s: DataStore) -> Vec<DataEntry<T>> needs { std.sys.Fs } fails { ContentError } {
+    let raw: Vec<RawEntry> = []
+    let sorted = s.entries.clone()
+    sorted.sort_by { a, b => a.id.cmp(b.id) }
+    for e in sorted { raw.push(RawEntry.new(e.id, e.json, if e.path.is_empty() { "store:${e.id}" } else { e.path.clone() })) }
+    decode_entries<T>(raw)?
+}
+
+/// A ready-made loader in the new API: every entry of a JSON/YAML/TOML file (Astro's `file()` loader), with the
+/// store cleared of ids that are no longer in the file.
+pub fn file_loader(mut c: LoaderContext, path: str) needs { std.sys.Fs } fails { ContentError } {
+    let raw = file_raw(path)?
+    let ids: Vec<str> = []
+    for r in raw {
+        ids.push(r.id.clone())
+        c.store.set(r.id, r.json, "", path)
+    }
+    for k in c.store.keys() {
+        let keep = false
+        for i in ids { if i == k { keep = true } }
+        if !keep { c.store.delete(k) }
+    }
+    c.log("loaded ${raw.len()} entries from ${path}")
+}

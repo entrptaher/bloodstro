@@ -1,0 +1,45 @@
+namespace bloodstro.content
+
+@derive(std.Json)
+priv struct Prd { name: str, price: u64 = 0 }
+
+test "loader: 3 entries populate a collection; a second build with no change updates 0" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsloader")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let root = t.path()
+        let data = std.path.join(root, "p.json")
+        let store = std.path.join(root, "store")
+        try { std.sys.write_text(data, "[{\"id\":\"a\",\"name\":\"A\",\"price\":1},{\"id\":\"b\",\"name\":\"B\"},{\"id\":\"c\",\"name\":\"C\"}]")? } catch { _ => assert false }
+        let c1 = LoaderContext.open("products", store)
+        file_loader(mut c1, data)?
+        let r1 = c1.finish()?
+        assert r1.updated == 3
+        assert r1.total == 3
+        let es = store_entries<Prd>(c1.store)?
+        assert es.len() == 3
+        assert es[0].data.price == 1
+        assert c1.logs[0] == "[products] loaded 3 entries from ${data}"
+        let c2 = LoaderContext.open("products", store)
+        file_loader(mut c2, data)?
+        let r2 = c2.finish()?
+        assert r2.updated == 0
+        assert r2.unchanged == 3
+        // one change, one removal
+        try { std.sys.write_text(data, "[{\"id\":\"a\",\"name\":\"A2\"},{\"id\":\"b\",\"name\":\"B\"}]")? } catch { _ => assert false }
+        let c3 = LoaderContext.open("products", store)
+        file_loader(mut c3, data)?
+        let r3 = c3.finish()?
+        assert r3.updated == 1
+        assert r3.unchanged == 1
+        assert r3.removed == 1
+        assert r3.total == 2
+    }
+}
+
+test "loader: parse_data names collection, id and field" {
+    let c = LoaderContext { collection: "products", store: DataStore { entries: [], updated: 0, unchanged: 0, removed: 0 }, logs: [], store_file: "" }
+    let r = try { c.parse_data<Prd>("z", "{\"price\":1}")?; "ok" } catch { e => e.format() }
+    assert r.contains("products \u{2192} z")
+    assert r.contains("name")
+}
