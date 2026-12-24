@@ -1435,9 +1435,11 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     // handle + dispatch
     out_line(mut r, "/// Every page URL this build writes (what `@astrojs/sitemap` is given): the stable way to list pages, for sitemap and feed endpoints.")
     out_line(mut r, "/// Its signature does not change with the prerender internals; a path clash under `prerender_conflict_behavior: \"error\"` fails the build itself.")
-    out_line(mut r, "pub fn build_pages(cfg: bloodstro.rt.Config) -> Vec<str> $NEEDS ${FAILS} {")
+    // Stream.Off is provided here: the row has every effect of NEEDS but `bloodstro.rt.Stream`
+    let build_pages_needs = NEEDS.replace(", bloodstro.rt.Stream }", " }")
+    out_line(mut r, "pub fn build_pages(cfg: bloodstro.rt.Config) -> Vec<str> $build_pages_needs ${FAILS} {")
     out_line(mut r, "    try {")
-    out_line(mut r, "        prerender_paths(cfg)?")
+    out_line(mut r, "        provide { bloodstro.rt.Stream.Off } { prerender_paths(cfg)? }")
     out_line(mut r, "    } catch {")
     out_line(mut r, "        bloodstro.rt.PrerenderError { .. } => [],")
     out_line(mut r, "        _ => ?,")

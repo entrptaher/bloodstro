@@ -139,6 +139,7 @@ def suites():
     out.append(HtmlByteForByte("server"))
     out.append(StaticOnDemand())
     out.append(StaticFlagDropsOnDemand())
+    out.append(BuildPagesNoStream())
     out.append(StaticParams())
     for mode in ("warn", "error", "ignore"):
         out.append(ConflictBehavior(mode))
@@ -375,3 +376,25 @@ class ImageEndpoint:
                "docs.astro.build/en/reference/image-service-reference/ (/_image endpoint; image.domains)",
                "resized local PNG 10x5, 404 missing, 403 unlisted remote, listed remote not 403", ok,
                "built=%s %s %s" % (s.build_ok, res, "" if s.build_ok else tail(s.build_log, 300)), "", "cli/src/gen.blood image_endpoint_source")
+
+
+class BuildPagesNoStream:
+    """The generated `site.routes.build_pages` provides `bloodstro.rt.Stream.Off` itself: user code (a sitemap or feed
+    endpoint) lists the pages without declaring Stream."""
+    EP = ("namespace site.e_pagelist\npub const prerender: bool = true\n"
+          "pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random } {\n"
+          "    try {\n        let paths = site.routes.build_pages(site.config.config())?\n"
+          "        http.Response.text(200, std.text.join(paths, \",\"))\n    } catch {\n        _ => http.Response.text(500, \"failed\"),\n    }\n}\n")
+
+    def __init__(self):
+        self.site = Site("cbuildpages", {"src/pages/index.bstro": "<p>i</p>\n", "src/pages/about.bstro": "<p>a</p>\n", "src/pages/pagelist.blood": self.EP}, output="static")
+
+    def run(self):
+        built = self.site.build()
+        f = os.path.join(self.site.dir, "dist", "pagelist", "index.html")
+        txt = open(f).read() if built and os.path.exists(f) else None
+        parts = txt.split(",") if txt else []
+        ok = "/about" in parts and "/" in parts
+        record("compiler_routes", "build_pages lists the pages without the caller declaring Stream",
+               "REQUESTS (compare-agent, build_pages API): the generated API provides Stream.Off", "an endpoint with the plain needs row builds and lists /, /about",
+               ok, "built=%s file=%r log=%s" % (built, txt, tail(self.site.build_log, 500) if not built else ""), "", "cli/src/gen.blood (build_pages)")
