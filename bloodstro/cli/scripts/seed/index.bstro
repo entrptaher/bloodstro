@@ -1,0 +1,36 @@
+---
+@derive(std.Json)
+pub struct SeedFm {
+    title: str
+    description: str
+    pubDate: str
+    tags: Vec<str>
+}
+@derive(std.Json)
+pub struct SeedItem {
+    slug: str
+    title: str
+    tags: Vec<str>
+}
+let posts: Vec<bloodstro.content.Entry<SeedFm>> = bloodstro.content.collection<SeedFm>("src/content/posts")?
+bloodstro.content.sort_by_date(mut posts, true)
+let items: Vec<bloodstro.content.RssItem> = []
+let urls: Vec<bloodstro.content.SitemapUrl> = []
+let api: Vec<SeedItem> = []
+for p in posts {
+    items.push(bloodstro.content.RssItem { title: p.data.title.clone(), link: "/p/${p.id}", description: p.data.description.clone(), pub_date: p.data.pubDate.clone() })
+    urls.push(bloodstro.content.SitemapUrl { loc: "/p/${p.id}", lastmod: p.data.pubDate[0..10].clone() })
+    api.push(SeedItem { slug: p.id.clone(), title: p.data.title.clone(), tags: p.data.tags.clone() })
+}
+let feed = try { bloodstro.content.rss(bloodstro.content.Site { title: "s", description: "d", url: ctx.site.clone() }, items)? } catch { _ => "" }
+let map = try { bloodstro.content.sitemap(bloodstro.content.Site { url: ctx.site.clone() }, urls)? } catch { _ => "" }
+let json = http.Response.json(200, api)
+let n = std.num.parse_u64(ctx.param("page")) ?? 0
+if n > 99 { ctx.set_status(404) }
+let title = "seed"
+---
+<html lang="en"><head><title>{title}</title></head><body>
+<h1 class:list={["a", { b: n > 1 }]}>{title}</h1>
+{posts.map { p => <article><h2>{p.data.title}</h2><Fragment set:html={p.body_html.clone()} /><ul>{p.data.tags.map { t => <li>{t}</li> }}</ul></article> }}
+<p>{feed.len()} {map.len()} {json.status}</p>
+</body></html>

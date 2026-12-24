@@ -74,11 +74,19 @@ fn cmd_build(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, 
     let res = prepare(root, fw, false, output)?
     if res.errors.len() > 0 {
         show_errors(res.errors)
+        let _ = finish_islands(root)?
         return 1
     }
     let t_gen = ms_since(t0)
     let t1 = std.sys.Clock.now()
     let bin = build_binary(root, res.cfg.server)?
+    // islands compile in the background while the site compiles (see build_islands)
+    let isl_err = finish_islands(root)?
+    phase_time("islands done after site", ms_since(t1))
+    if !isl_err.is_empty() {
+        std.sys.Stdio.eprintln(isl_err)
+        return 1
+    }
     let .Some(binary) = bin else { return 1 }
     let t_build = ms_since(t1)
     let dist = std.path.join(root, "dist")
@@ -120,9 +128,14 @@ fn cmd_build(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, 
 }
 
 /// Generates the gen project including island assets.
-pub fn prepare(root: str, fw: str, dev: bool, output: str) -> GenResult needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+pub fn prepare(root: str, fw: str, dev: bool, output: str) -> GenResult needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env, std.sys.Clock } fails { std.sys.IoError, std.Malformed } {
+    let t0 = std.sys.Clock.now()
     let isl = build_islands(root, fw)?
-    generate(root, fw, dev, isl, output)?
+    let t1 = std.sys.Clock.now()
+    let r = generate(root, fw, dev, isl, output)?
+    phase_time("islands planned (builds run in the background)", ms_since(t0) - ms_since(t1))
+    phase_time("generate sources", ms_since(t1))
+    r
 }
 
 /// `bloodstro check`.
@@ -131,9 +144,16 @@ fn cmd_check(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, 
     let res = prepare(root, framework_home(), false, output)?
     if res.errors.len() > 0 {
         show_errors(res.errors)
+        let _ = finish_islands(root)?
         return 1
     }
-    if !check_generated(root)? { return 1 }
+    let ok = check_generated(root)?
+    let isl_err = finish_islands(root)?
+    if !isl_err.is_empty() {
+        std.sys.Stdio.eprintln(isl_err)
+        return 1
+    }
+    if !ok { return 1 }
     std.sys.Stdio.eprintln("check passed: ${res.routes} routes, ${ms_since(t0)} ms")
     0
 }

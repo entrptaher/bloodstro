@@ -208,6 +208,7 @@ fn dev_loop(root: str, port: str, output: str, w: std.sys.SignalWatcher) -> u8 n
             let t0 = std.sys.Clock.now()
             let res = prepare(root, fw, true, output)?
             if res.errors.len() > 0 {
+                let _ = finish_islands(root)?
                 show_errors(res.errors)
                 let text = std.bytes.Bytes.new()
                 for e in res.errors {
@@ -216,7 +217,9 @@ fn dev_loop(root: str, port: str, output: str, w: std.sys.SignalWatcher) -> u8 n
                 }
                 show_build_error(root, fw, text.to_str() ?? "")?
             } else {
-                let built = build_binary_report(root, false)?
+                let built0 = build_binary_report(root, false)?
+                let isl_err = finish_islands(root)?
+                let built = if isl_err.is_empty() { built0 } else { BinaryBuild { bin: .None, errors: "${built0.errors}$isl_err" } }
                 if built.bin is .Some(bin) {
                     copy_tree(std.path.join(root, "public"), std.path.join(root, ".bloodstro/assets"))?
                     build_no += 1
