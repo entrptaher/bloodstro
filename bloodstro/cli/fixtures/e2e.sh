@@ -460,6 +460,25 @@ eq "dev: no refused or dropped connection across two swaps and two failed builds
 kill -TERM $DEVCLI
 waitfor 30 "[ \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PD/)\" = 000 ]"
 eq "dev: port released on SIGTERM" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PD/)" 000
+# cold `bloodstro dev` (SCOREBOARD #15, dev.blood quick_generation + gen's dev-subset): `/` is compiled and served
+# first, other URLs answer 503 "building", every route follows in a second generation on the same socket
+DQ=$T/e2e-devquick-site; PQ=$((PORT + 9))
+rm -rf $DQ; "$BIN" new $DQ >/dev/null 2>&1
+for n in 1 2 3 4; do printf -- '---\n---\n<html><head><title>q%s</title></head><body><p>page q%s</p></body></html>\n' $n $n > $DQ/src/pages/q$n.bstro; done
+(cd $DQ && exec "$BIN" dev --port $PQ >$T/e2e-devquick.log 2>&1) &
+DQCLI=$!
+waitfor 240 "grep -q 'serving / in\|started in' $T/e2e-devquick.log"
+has "dev cold start: / served from the quick build first" "$(cat $T/e2e-devquick.log)" 'serving / in'
+eq "dev quick build: / answers" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PQ/)" 200
+QS=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PQ/q1)
+# only while the full generation is not up yet (looked at after the request)
+grep -q 'started in' $T/e2e-devquick.log || eq "dev quick build: other routes answer 503 building until the swap" "$QS" 503
+waitfor 240 "grep -q 'started in' $T/e2e-devquick.log"
+has "dev quick build: every route after the swap" "$(curl -s http://127.0.0.1:$PQ/q3)" 'page q3'
+eq "dev quick build: / still served after the swap" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PQ/)" 200
+eq "dev quick build: marker removed for the full generation" "$([ -e $DQ/.bloodstro/dev-subset ] && echo left || echo gone)" gone
+kill -TERM $DQCLI; wait $DQCLI 2>/dev/null
+rm -rf $DQ
 rm -rf $DD $T/e2e-starter $T/e2e-poll.stop $T/e2e-index.good
 echo "$N checks, $FAILS failed"
 [ $FAILS -eq 0 ]

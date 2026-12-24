@@ -298,6 +298,34 @@ fn open_listener(host: str, port: u16) -> i32 needs { std.sys.Net, std.os.Libc }
     std.os.into_raw(l)
 }
 
+/// SCOREBOARD #15: a cold `bloodstro dev` (no binary from an earlier session) first compiles only `/` (gen reads
+/// `<cacheDir>/dev-subset`: that page and the components it imports, every other URL answers 503 "building") and
+/// serves it, like Vite compiling on demand; the full route set builds next in the same database and replaces it
+/// (the browser reloads on the new build id). `.None` (and the normal start) when `BLOODSTRO_DEV_QUICK=0`, the
+/// project has no root index page or fewer than 4 other pages, or anything fails.
+fn quick_generation(root: str, fw: str, output: str, port_text: str, fd: i32, id: str) -> Option<Generation> needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env, std.sys.Clock } fails { std.sys.IoError, std.Malformed } {
+    if std.sys.Env.var("BLOODSTRO_DEV_QUICK") is .Some(v) && v == "0" { return .None }
+    let pages = try { list_files(std.path.join(root, "src/pages"))? } catch { _ => [] }
+    let has_index = false
+    for p in pages { if p.starts_with("index.") { has_index = true } }
+    if !has_index || pages.len() < 5 { return .None }
+    let marker = cache_path(root, "dev-subset")
+    write_if_changed(marker.clone(), "/\n")?
+    let r: Option<GenResult> = try { .Some(prepare(root, fw, true, output)?) } catch { _ => .None }
+    if std.sys.Fs.exists(marker.clone())? { std.sys.Fs.remove(marker)? }
+    let .Some(res) = r else { return .None }
+    if res.errors.len() > 0 { return .None }
+    let built = build_binary_report(root, false)?
+    let isl_err = finish_islands(root)?
+    let .Some(bin) = built.bin else { return .None }
+    if !isl_err.is_empty() { return .None }
+    copy_tree(public_root(root), cache_path(root, "assets"))?
+    let g = start_generation(root, bin, port_text, id, fd)?
+    if wait_ready(root, g) { return .Some(g) }
+    retire(g)?
+    .None
+}
+
 fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, all: Vec<str>, w: std.sys.SignalWatcher) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.sys.Net, std.os.Libc } fails { std.sys.IoError, std.Malformed } {
     let fw = framework_home()
     auto_prune()
@@ -342,6 +370,14 @@ fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, all
             if has_db(root) && (first || dsig != db_sig) {
                 db_sig = dsig
                 if db_prepare(root) != 0 { db_failed = true }
+            }
+            // cold start: serve `/` from a quick build first (quick_generation), then build every route
+            if first && built_sig == 0 && !db_failed {
+                if fd < 0 { fd = open_listener(host, (std.num.parse_u64(port_text) ?? 4321).to_u16())? }
+                if quick_generation(root, fw, output, port_text, fd, "${std.sys.Clock.wall().ns.to_u64()}-0")? is .Some(g) {
+                    current = .Some(g)
+                    std.sys.Stdio.eprintln("serving / in ${ms_since(t0)} ms (quick build: / only), building every route: http://${if host.is_empty() || host == "0.0.0.0" { "127.0.0.1" } else { host.clone() }}:$port_text")
+                }
             }
             let res = prepare(root, fw, true, output)?
             if db_failed {

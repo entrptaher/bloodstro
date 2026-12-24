@@ -37,7 +37,7 @@ cd "$W/site"
 # spawn `bloodstro dev` on port $P (pid in DP); UP = seconds until / answers 200
 dev_up() {
   local t0 i
-  t0=$(date +%s.%N)
+  t0=$(date +%s.%N); DT0=$t0
   nice -n 10 "$BS" dev --port "$P" > "$W/dev.log" 2>&1 &
   DP=$!
   for i in $(seq 1 6000); do [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$P/")" = 200 ] && break; sleep 0.02; done
@@ -59,7 +59,11 @@ if [ "$mode" = devstart ]; then
     find "$W/xdg/blood" -mindepth 1 -maxdepth 1 ! -name pkgs -exec rm -rf {} +
     dev_up || exit 2
     d=$UP
-    echo "cold start $n: $d s ($(grep -o 'started in [0-9]* ms' "$W/dev.log"))"
+    # a cold start may serve / from the quick build first (dev.blood quick_generation): wait for every route too,
+    # so the next start can reuse this session's binary
+    for i in $(seq 1 6000); do grep -q 'started in [0-9]* ms' "$W/dev.log" && break; sleep 0.05; done
+    full=$(awk "BEGIN{printf \"%.2f\", $(date +%s.%N)-$DT0}")
+    echo "cold start $n: $d s to the first 200 on /, all routes after $full s, /about/ $(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$P/about/") ($(grep -o 'serving / in [0-9]* ms' "$W/dev.log"); $(grep -o 'started in [0-9]* ms' "$W/dev.log"))"
     grep -E '^\s*\[' "$W/dev.log" | head -12 || true
     times="$times $d"
     dev_down
