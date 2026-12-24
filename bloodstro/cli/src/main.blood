@@ -33,6 +33,10 @@ flags:
   --timings       build: print where the time went (phases)
   --verbose       print the phase timings and more detail
   --silent        build: print errors only
+  --background    dev/preview: start detached (log in .bloodstro/<command>.log); then `bloodstro dev stop|status|logs [--follow]`
+  --force         dev/preview: replace a server already running for this project
+  --ignore-lock   dev/preview: start even if one is running, untracked by stop/status/logs
+  --allowed-hosts dev/preview: comma-separated Host names to accept besides localhost and IPs (`true`: any)
   --version       print the version
 """
 
@@ -62,7 +66,7 @@ fn is_open_value(v: str) -> bool {
 fn flag_arity(args: Vec<str>, i: u64) -> u64 {
     let a = args[i].clone()
     if a.contains("=") { return 0 }
-    if a == "--port" || a == "--output" || a == "--root" || a == "--config" || a == "--mode" || a == "--outDir" { return 1 }
+    if a == "--port" || a == "--output" || a == "--root" || a == "--config" || a == "--mode" || a == "--outDir" || a == "--allowed-hosts" { return 1 }
     if i + 1 < args.len() {
         if a == "--host" && is_host_value(args[i + 1].clone()) { return 1 }
         if a == "--open" && is_open_value(args[i + 1].clone()) { return 1 }
@@ -381,7 +385,9 @@ fn cmd_check(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, 
 }
 
 /// `bloodstro preview`.
-fn cmd_preview(root: str, port: str, host: str, open: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+fn cmd_preview(root: str, port: str, host: str, open: Option<str>, all: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    if has_flag(all, "--background") && !has_flag(all, "--ignore-lock") { return cmd_background(root, "preview", all)? }
+    if guard_start(root, "preview", all) is .Some(c) { return c }
     let dist = out_root(root)
     if !std.sys.Fs.exists(dist)? {
         std.sys.Stdio.eprintln("no ${load_cfg(root).out_dir}/ yet: run `bloodstro build` first")
@@ -412,12 +418,20 @@ fn cmd_preview(root: str, port: str, host: str, open: Option<str>) -> u8 needs {
         args.push("--host")
         args.push(host.clone())
     }
+    // Vite's preview.allowedHosts: other Host headers get 403 (rt --host-check)
+    args.push("--host-check")
+    let ah = opt_value(all, "--allowed-hosts")
+    if !ah.is_empty() {
+        args.push("--allowed-hosts")
+        args.push(ah)
+    }
     let shown_port = if !port.is_empty() { port.clone() } else { std.sys.Env.var("PORT") ?? "4321" }
     std.sys.Stdio.eprintln(address_lines(host, shown_port).trim_end())
     if open is .Some(path) { open_browser(host, shown_port, path) }
     let w = std.sys.Signals.open([std.sys.Signal.Int, std.sys.Signal.Term, std.sys.Signal.Hup])?
     let pm = with_mode(root, bin, args)
-    let code = try { supervise(root, pm.0, pm.1, w)? } catch {
+    let lock_port = if has_flag(all, "--ignore-lock") { "" } else { shown_port.clone() }
+    let code = try { supervise(root, pm.0, pm.1, w, host, lock_port)? } catch {
         std.sys.IoError { path, .. } => {
             std.sys.Stdio.eprintln("error: I/O failure at $path")
             1
@@ -428,7 +442,15 @@ fn cmd_preview(root: str, port: str, host: str, open: Option<str>) -> u8 needs {
         },
     }
     w.close()?
+    remove_own_lock(root, "preview")
     code
+}
+
+/// True when something accepts TCP connections on `host:port` (bash /dev/tcp).
+fn port_open(host: str, port: str) -> bool needs { std.sys.Process } {
+    let h = if host.is_empty() || host == "0.0.0.0" || host == "localhost" { "127.0.0.1" } else { host.clone() }
+    let o = try { run_cmd("bash", ["-c", "exec 3<>/dev/tcp/$h/$port"], "", false)? } catch { _ => return false }
+    exit_ok(o)
 }
 
 /// Runs `bin args` under a small `sh` supervisor that forwards SIGTERM to it. The supervisor runs in
@@ -436,7 +458,7 @@ fn cmd_preview(root: str, port: str, host: str, open: Option<str>) -> u8 needs {
 /// SIGINT/SIGTERM/SIGHUP reaches the CLI it sends SIGTERM to the supervisor, which stops the server,
 /// so killing `bloodstro preview` never leaves the server holding its port. Returns the server's exit code
 /// (or 128 + signal number when stopped by a signal).
-fn supervise(root: str, bin: str, args: Vec<str>, w: std.sys.SignalWatcher) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+fn supervise(root: str, bin: str, args: Vec<str>, w: std.sys.SignalWatcher, host: str, lock_port: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
     let dir = cache_root(root)
     std.sys.Fs.make_dir_all(dir.clone())?
     let status = std.path.join(dir, "child.status")
@@ -449,7 +471,13 @@ fn supervise(root: str, bin: str, args: Vec<str>, w: std.sys.SignalWatcher) -> u
     let sup = std.num.parse_u64(std.sys.Fs.read_text(std.path.join(dir, "child.status.pid"))?.trim()) ?? 0
     let stopped: u8 = 0
     let waited: u64 = 0
+    // preview's lock file (lockfile.blood) is written once the server accepts connections
+    let locked = lock_port.is_empty()
     while true {
+        if !locked && port_open(host, lock_port) {
+            write_lock(root, "preview", host, lock_port)
+            locked = true
+        }
         if std.sys.Fs.exists(status.clone())? {
             if stopped != 0 { return stopped }
             return (std.num.parse_u64(std.sys.Fs.read_text(status.clone())?.trim()) ?? 1).to_u8()
@@ -488,6 +516,13 @@ pub fn main() -> u8 {
             return 0
         }
         let cmd = args[0].clone()
+        // `bloodstro dev|preview stop|status|logs [dir]` (Astro 7.5.3 subcommands)
+        if (cmd == "dev" || cmd == "preview") && args.len() >= 2 && (args[1] == "stop" || args[1] == "status" || args[1] == "logs") {
+            let r = opt_value(args, "--root")
+            let d = if !r.is_empty() { r } else if args.len() >= 3 && !args[2].starts_with("-") { args[2].clone() } else { "." }
+            let code = try { cmd_server_sub(std.path.resolve(d)?, cmd, args[1].clone(), args)? } catch { _ => { std.sys.Stdio.eprintln("error: I/O failure"); 1 } }
+            return code
+        }
         let dir = dir_arg(args)
         let output = output_arg(args)
         if !valid_output(output) {
@@ -525,8 +560,8 @@ pub fn main() -> u8 {
             }
             match cmd {
                 "build" => cmd_build(root, output, has_flag(args, "--force"), opt_value(args, "--outDir"))?,
-                "dev" => cmd_dev(root, opt_value(args, "--port"), output, host_arg(args), open_arg(args))?,
-                "preview" => cmd_preview(root, opt_value(args, "--port"), host_arg(args), open_arg(args))?,
+                "dev" => cmd_dev(root, opt_value(args, "--port"), output, host_arg(args), open_arg(args), args)?,
+                "preview" => cmd_preview(root, opt_value(args, "--port"), host_arg(args), open_arg(args), args)?,
                 "sync" => cmd_sync(root, output)?,
                 "info" => cmd_info(root)?,
                 "check" => cmd_check(root, output)?,

@@ -1,8 +1,9 @@
 """Build/CLI: Astro 7.5.3 CLI flags and commands (`astro --help`, docs.astro.build/en/reference/cli-reference/):
 `--root <path>`, `--config <path>`, `--host [address]`, `--open`, `astro info`, `astro sync`, `astro create-key`,
 `build --force`, `build --timings`, `--verbose`, `--silent`, `--mode <mode>`, `build --outDir <dir>`; compile store GC (`bloodstro cache prune`, automatic pruning,
-store size in `info`), which Astro does not need (its cache stays small) but our per-project databases do. Each check runs the real CLI."""
-import stat
+store size in `info`), `dev`/`preview` `--background`, `stop`, `status`, `logs [--follow]`, `--force`, `--ignore-lock`
+and `--allowed-hosts` (Astro 7.5.3 cli/server.js, core/dev/lockfile.js, Vite allowedHosts), which Astro does not need (its cache stays small) but our per-project databases do. Each check runs the real CLI."""
+import json, stat
 from lib import *
 import lib
 
@@ -310,6 +311,91 @@ class CliSuite:
                 r.returncode, r.stderr[-220:], no_dist, r2.returncode, r2.stderr[-160:], r3.returncode)
         t("static output with an on-demand page or endpoint fails the build, naming it", "Astro 7.5.3 NoAdapterInstalled: `Cannot use server-rendered pages without an adapter`, build fails",
           "non-zero exit, error names src/pages/live.bstro and says output: .Server, no dist written; same for an endpoint; output: .Server builds", static_on_demand)
+
+        # dev/preview servers: lock file, --background, stop/status/logs, --force, --ignore-lock
+        def cli(args, env=None, timeout=200):
+            return subprocess.run([BIN, *args], cwd=d, env=env or ENV, capture_output=True, text=True, timeout=timeout)
+
+        def preview_lifecycle():
+            lp = next_port()
+            out = []
+            r = cli(["preview", "--background", "--port", str(lp)])
+            out.append(("bg", r.returncode, r.stderr.strip()[:90]))
+            lock = json.loads(open(os.path.join(d, ".bloodstro", "preview.json")).read()) if os.path.exists(os.path.join(d, ".bloodstro", "preview.json")) else {}
+            body = get_body("127.0.0.1", lp)
+            st = cli(["preview", "status"])
+            again = cli(["preview", "--port", str(lp)])
+            logs = cli(["preview", "logs"])
+            stop = cli(["preview", "stop"])
+            st2 = cli(["preview", "status"])
+            gone = refused("127.0.0.1", lp)
+            checks = dict(
+                bg=r.returncode == 0 and "Preview server running at http://localhost:%d/" % lp in r.stderr and "bloodstro preview stop" in r.stderr,
+                lock=lock.get("background") is True and lock.get("port") == lp, body="HOME 2" in body,
+                status="running at" in st.stderr and "background" in st.stderr,
+                again=again.returncode == 1 and "already running" in again.stderr and "--force" in again.stderr,
+                logs="listening on" in logs.stdout, stop="Stopped preview server" in stop.stderr,
+                status2="No preview server is running" in st2.stderr, gone=gone,
+                unlocked=not os.path.exists(os.path.join(d, ".bloodstro", "preview.json")))
+            bad = [k for k, v in checks.items() if not v]
+            return not bad, "failed: %s; logs=%r stop=%r status2=%r" % (bad, logs.stdout[-120:] + logs.stderr[-120:], stop.stderr[-80:], st2.stderr[-80:])
+        t("preview --background, status, logs, stop; a second start is refused", "`astro preview --background` + `astro preview stop|status|logs`; lock file `.astro/preview.json`; another server running fails with `astro preview stop` / `--force` hint",
+          "detached server answers, lock records pid/port/background, status shows it, a foreground start exits 1 naming --force, logs prints its output, stop ends it and removes the lock", preview_lifecycle)
+
+        def dev_background():
+            lp = next_port()
+            r = cli(["dev", "--background", "--port", str(lp)], timeout=400)
+            p1 = json.loads(open(os.path.join(d, ".bloodstro", "dev.json")).read()).get("pid") if r.returncode == 0 else None
+            body = get_body("127.0.0.1", lp)
+            both = cli(["dev", "--ignore-lock", "--background"])
+            both2 = cli(["dev", "--ignore-lock", "--force"])
+            # logs --follow ends when the server stops
+            fl = subprocess.Popen([BIN, "dev", "logs", "--follow"], cwd=d, env=ENV, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            time.sleep(1)
+            rf = cli(["dev", "--background", "--force", "--port", str(lp)], timeout=400)
+            p2 = json.loads(open(os.path.join(d, ".bloodstro", "dev.json")).read()).get("pid") if rf.returncode == 0 else None
+            try:
+                fout, _ = fl.communicate(timeout=20)
+                follow_ended = True
+            except subprocess.TimeoutExpired:
+                fl.kill(); fout = ""; follow_ended = False
+            old_gone = p1 is not None and not os.path.exists("/proc/%d" % p1)
+            stop = cli(["dev", "stop"])
+            ok = (r.returncode == 0 and "Dev server running at" in r.stderr and "HOME 2" in body
+                  and both.returncode == 1 and "cannot be used together with `--background`" in both.stderr
+                  and both2.returncode == 1 and "`--force` and `--ignore-lock` cannot be used together" in both2.stderr
+                  and rf.returncode == 0 and p2 and p2 != p1 and old_gone and follow_ended and "started in" in fout
+                  and "Stopped dev server" in stop.stderr and refused("127.0.0.1", lp))
+            return ok, "bg rc=%d %r; pids %s -> %s old gone=%s; follow ended=%s %r; conflicts %d/%d; stop %r" % (
+                r.returncode, r.stderr[-120:], p1, p2, old_gone, follow_ended, fout[-80:], both.returncode, both2.returncode, stop.stderr[-60:])
+        t("dev --background, --force replaces it, logs --follow, --ignore-lock conflicts", "`astro dev --background|--force|--ignore-lock`, `astro dev logs --follow` (cli/dev/index.js)",
+          "background dev serves the page; --ignore-lock with --background or --force exits 1 with Astro's message; --background --force replaces the server (old pid gone); logs --follow ends with the old server", dev_background)
+
+        def allowed_hosts():
+            res = {}
+            for mode in ("preview", "dev"):
+                lp = next_port()
+                for flag in ([], ["--allowed-hosts", ".example.test,other.test"], ["--allowed-hosts", "true"]):
+                    p = Proc([mode, "--port", str(lp), "--ignore-lock", *flag], d)
+                    try:
+                        wait_port("127.0.0.1", lp, 120, p)
+                        t_end = time.time() + 120
+                        while time.time() < t_end and "HOME 2" not in get_body("127.0.0.1", lp) and p.alive():
+                            time.sleep(0.3)
+                        codes = []
+                        for h in ("localhost:%d" % lp, "127.0.0.1", "app.localhost", "a.example.test", "other.test", "evil.test"):
+                            r = subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "10", "-H", "Host: " + h,
+                                                "http://127.0.0.1:%d/" % lp], capture_output=True, text=True)
+                            codes.append(r.stdout)
+                        res["%s %s" % (mode, " ".join(flag) or "default")] = " ".join(codes)
+                    finally:
+                        p.stop()
+            want = {"default": "200 200 200 403 403 403", "--allowed-hosts .example.test,other.test": "200 200 200 200 200 403",
+                    "--allowed-hosts true": "200 200 200 200 200 200"}
+            ok = all(res.get("%s %s" % (m, k)) == v for m in ("preview", "dev") for k, v in want.items())
+            return ok, res
+        t("--allowed-hosts: other Host headers get 403 in dev and preview", "Vite server/preview.allowedHosts (Astro `--allowed-hosts`): IPs, localhost and *.localhost always; `.x` includes subdomains; `true` any",
+          "Hosts localhost,127.0.0.1,app.localhost,a.example.test,other.test,evil.test -> default 200 200 200 403 403 403; with .example.test,other.test only evil.test 403; true all 200", allowed_hosts)
 
         # --config: another config file for this run only
         def config_alt():

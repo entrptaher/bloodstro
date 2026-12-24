@@ -158,9 +158,11 @@ fn start_generation(root: str, built: str, port: str, id: str, fd: i32) -> Gener
     let stop_file = cache_path(root, "gen-$id.stop")
     let client = cache_path(root, "assets")
     let me = std.sys.Process.pid()
+    let ah = try { std.sys.Fs.read_text(std.path.join(root, ".bloodstro/allowed-hosts"))? } catch { _ => "" }
+    let hosts = if ah.trim().is_empty() { "" } else { " --allowed-hosts '${ah.trim()}'" }
     let m = run_mode(root)
     let menv = if m.is_empty() { "" } else { "BLOODSTRO_MODE='$m' " }
-    let script = "cd '$root' && ( while kill -0 $me 2>/dev/null && [ ! -e '$stop_file' ]; do $menv'$bin' --dev --port $port --build-id $id --client '$client' --dev-error '${error_page_path(root)}' --retire-file '$stop_file' --worker $me --listen-fd $fd </dev/null & echo $$! > '$pid_file'; wait $$!; [ -e '$stop_file' ] || sleep 0.2; done ) >> '${log_path(root)}' 2>&1 & echo $$!"
+    let script = "cd '$root' && ( while kill -0 $me 2>/dev/null && [ ! -e '$stop_file' ]; do $menv'$bin' --dev --port $port --build-id $id --client '$client' --dev-error '${error_page_path(root)}' --retire-file '$stop_file' --host-check$hosts --worker $me --listen-fd $fd </dev/null & echo $$! > '$pid_file'; wait $$!; [ -e '$stop_file' ] || sleep 0.2; done ) >> '${log_path(root)}' 2>&1 & echo $$!"
     let o = run_cmd("/bin/sh", ["-c", script], root, false)?
     Generation { id: id.clone(), loop_pid: std.num.parse_u64(o.stdout.trim()) ?? 0, pid_file, stop_file, bin }
 }
@@ -254,9 +256,20 @@ fn show_build_error(root: str, fw: str, text: str) needs { std.sys.Fs, std.sys.S
 }
 
 /// `bloodstro dev`.
-pub fn cmd_dev(root: str, port: str, output: str, host: str, open: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.sys.Net, std.os.Libc } fails { std.sys.IoError } {
+pub fn cmd_dev(root: str, port: str, output: str, host: str, open: Option<str>, all: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.sys.Net, std.os.Libc } fails { std.sys.IoError } {
+    if has_flag(all, "--background") && !has_flag(all, "--ignore-lock") { return cmd_background(root, "dev", all)? }
+    if guard_start(root, "dev", all) is .Some(c) { return c }
+    // `--allowed-hosts` for the workers (start_generation); cleared when not given
+    let ahf = std.path.join(root, ".bloodstro/allowed-hosts")
+    let ah = opt_value(all, "--allowed-hosts")
+    if ah.is_empty() {
+        if std.sys.Fs.exists(ahf.clone())? { std.sys.Fs.remove(ahf)? }
+    } else {
+        ensure_parent(ahf.clone())?
+        write_if_changed(ahf, ah)?
+    }
     let w = std.sys.Signals.open([std.sys.Signal.Int, std.sys.Signal.Term, std.sys.Signal.Hup])?
-    let code = try { dev_loop(root, port, output, host, open, w)? } catch {
+    let code = try { dev_loop(root, port, output, host, open, all, w)? } catch {
         std.sys.IoError { path, .. } => {
             std.sys.Stdio.eprintln("error: I/O failure at $path")
             1
@@ -281,7 +294,7 @@ fn open_listener(host: str, port: u16) -> i32 needs { std.sys.Net, std.os.Libc }
     std.os.into_raw(l)
 }
 
-fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, w: std.sys.SignalWatcher) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.sys.Net, std.os.Libc } fails { std.sys.IoError, std.Malformed } {
+fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, all: Vec<str>, w: std.sys.SignalWatcher) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.sys.Net, std.os.Libc } fails { std.sys.IoError, std.Malformed } {
     let fw = framework_home()
     auto_prune()
     let port_text: str = if port.is_empty() { "4321" } else { port.clone() }
@@ -344,6 +357,7 @@ fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, w: 
                             opened = true
                             std.sys.Stdio.eprintln(address_lines(host, port_text).trim_end())
                             if open is .Some(path) { open_browser(host, port_text, path) }
+                            if !has_flag(all, "--ignore-lock") { write_lock(root, "dev", host, port_text) }
                         }
                     } else {
                         logpos = pump_log(root, logpos)
@@ -363,6 +377,7 @@ fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, w: 
         if std.sys.Signals.wait(w, .Some(150_000_000u64))? is .Some(_) { running = false }
     }
     if current is .Some(g) { retire(g)? }
+    remove_own_lock(root, "dev")
     0
 }
 

@@ -1,0 +1,225 @@
+namespace bloodstro.cli
+
+// Server lock files and background servers for `bloodstro dev` and `bloodstro preview`, as in Astro 7.5.3
+// (core/dev/lockfile.js, cli/server.js): a running server records itself in `<cacheDir>/<command>.json`; a second
+// start fails unless `--force` (replace it) or `--ignore-lock` (start alongside, untracked); `--background` starts a
+// detached server logging to `<cacheDir>/<command>.log`; `stop`, `status` and `logs [--follow]` act on the recorded one.
+
+/// `<cacheDir>/<command>.json` content.
+@derive(std.Json)
+pub struct ServerLock {
+    pub pid: u64
+    pub port: u64
+    pub url: str
+    pub background: bool
+    /// epoch seconds
+    pub started_s: u64
+}
+
+pub fn lock_file(root: str, command: str) -> str needs { std.sys.Fs } {
+    cache_path(root, "$command.json")
+}
+
+pub fn background_log(root: str, command: str) -> str needs { std.sys.Fs } {
+    cache_path(root, "$command.log")
+}
+
+/// The environment variable marking a server started by `--background` (Astro: ASTRO_DEV_BACKGROUND).
+pub fn background_env(command: str) -> str {
+    if command == "dev" { "BLOODSTRO_DEV_BACKGROUND" } else { "BLOODSTRO_PREVIEW_BACKGROUND" }
+}
+
+pub fn display_name(command: str) -> str {
+    if command == "dev" { "Dev server" } else { "Preview server" }
+}
+
+fn proc_alive(pid: u64) -> bool needs { std.sys.Fs } {
+    pid != 0 && (try { std.sys.Fs.exists("/proc/$pid")? } catch { _ => false })
+}
+
+/// True when `pid` is a live bloodstro process other than this one (a reused pid of another program is not ours).
+pub fn is_bloodstro_process(pid: u64) -> bool needs { std.sys.Fs, std.sys.Process } {
+    if pid == 0 || pid == std.sys.Process.pid().to_u64() || !proc_alive(pid) { return false }
+    let cmd = try { std.sys.Fs.read("/proc/$pid/cmdline")? } catch { _ => return true }
+    std.text.from_utf8_lossy(cmd.view_of()).contains("bloodstro")
+}
+
+pub fn read_lock(root: str, command: str) -> Option<ServerLock> needs { std.sys.Fs } {
+    let t = try { std.sys.Fs.read_text(lock_file(root, command))? } catch { _ => return .None }
+    try { .Some(std.json.decode<ServerLock>(t)?) } catch { _ => .None }
+}
+
+/// The recorded server when it is still running; a stale lock file is removed.
+pub fn existing_server(root: str, command: str) -> Option<ServerLock> needs { std.sys.Fs, std.sys.Process } {
+    let .Some(l) = read_lock(root, command) else { return .None }
+    if is_bloodstro_process(l.pid) { return .Some(l) }
+    if l.pid != std.sys.Process.pid().to_u64() { remove_lock_any(root, command) }
+    .None
+}
+
+fn remove_lock_any(root: str, command: str) needs { std.sys.Fs } {
+    let p = lock_file(root, command)
+    let _ = try { std.sys.Fs.remove(p)? } catch { _ => {} }
+}
+
+/// Records this process as the running `command` server on `port`.
+pub fn write_lock(root: str, command: str, host: str, port: str) needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock } {
+    let bg = (std.sys.Env.var(background_env(command)) ?? "") == "1"
+    let l = ServerLock {
+        pid: std.sys.Process.pid().to_u64(), port: std.num.parse_u64(port) ?? 0, url: "http://${display_host(host)}:$port/"
+        background: bg, started_s: std.sys.Clock.wall().ns.to_u64() / 1_000_000_000
+    }
+    let p = lock_file(root, command)
+    let _ = try { ensure_parent(p.clone())? } catch { _ => {} }
+    let _ = try { std.sys.Fs.write(p, std.bytes.of_str(std.json.encode(l)))? } catch { _ => {} }
+}
+
+/// Removes the lock file when it records this process.
+pub fn remove_own_lock(root: str, command: str) needs { std.sys.Fs, std.sys.Process } {
+    if read_lock(root, command) is .Some(l) {
+        if l.pid == std.sys.Process.pid().to_u64() { remove_lock_any(root, command) }
+    }
+}
+
+/// SIGTERM, up to 5 s to exit, then SIGKILL (Astro GRACEFUL_SHUTDOWN_TIMEOUT); the lock file is removed.
+/// Also waits (up to 5 s more) until the port no longer accepts: server workers leave on their next tick.
+pub fn stop_server(root: str, command: str, pid: u64) needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    let port: str = if read_lock(root, command) is .Some(l) { "${l.port}" } else { "" }
+    std.sys.Process.kill(pid, 15) catch { _ => {} }
+    for _i in 0..50 {
+        if !proc_alive(pid) { break }
+        std.time.sleep(std.time.Duration { ns: 100_000_000 })
+    }
+    if proc_alive(pid) { std.sys.Process.kill(pid, 9) catch { _ => {} } }
+    if !port.is_empty() && port != "0" {
+        for _i in 0..50 {
+            if !port_open("", port) { break }
+            std.time.sleep(std.time.Duration { ns: 100_000_000 })
+        }
+    }
+    remove_lock_any(root, command)
+}
+
+fn running_message(l: ServerLock, command: str, existing: bool) -> str {
+    "${display_name(command)} ${if existing { "already running" } else { "running" }} at ${l.url} (pid ${l.pid})\n  Stop:   bloodstro $command stop\n  Status: bloodstro $command status\n  Logs:   bloodstro $command logs"
+}
+
+/// Checks before a foreground `dev`/`preview` start. Returns an exit code to stop with, or `None` to go on.
+pub fn guard_start(root: str, command: str, args: Vec<str>) -> Option<u8> needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } {
+    let ignore = has_flag(args, "--ignore-lock")
+    if ignore && has_flag(args, "--background") {
+        std.sys.Stdio.eprintln("error: `--ignore-lock` cannot be used together with `--background`.\nA background server started with --ignore-lock could not be found by `bloodstro $command stop`, `status` or `logs`; run it in the foreground to use --ignore-lock.")
+        return .Some(1)
+    }
+    if ignore && has_flag(args, "--force") {
+        std.sys.Stdio.eprintln("error: `--force` and `--ignore-lock` cannot be used together.\n`--force` replaces the existing $command server; `--ignore-lock` starts a new one alongside it without touching the lock file. Choose one.")
+        return .Some(1)
+    }
+    let ex = existing_server(root, command)
+    if ignore {
+        if ex is .Some(l) {
+            std.sys.Stdio.eprintln("Starting a new $command server alongside the one already running at ${l.url} (pid ${l.pid}).\nThis instance is not tracked by `bloodstro $command stop`, `bloodstro $command status`, or `bloodstro $command logs`.")
+        }
+        return .None
+    }
+    if ex is .Some(l) {
+        if has_flag(args, "--force") {
+            stop_server(root, command, l.pid)
+            return .None
+        }
+        std.sys.Stdio.eprintln("error: Another bloodstro $command server is already running.\n\n  URL:  ${l.url}\n  PID:  ${l.pid}\n\nRun `bloodstro $command stop` to stop it, or use `bloodstro $command --force` to replace it.")
+        return .Some(1)
+    }
+    .None
+}
+
+/// `bloodstro dev|preview --background`: starts the same command detached (its output goes to the log file) and
+/// returns once it has written its lock file, at most `$BLOODSTRO_BACKGROUND_TIMEOUT_S` (default 120; the first dev
+/// build compiles the site) seconds. An already running server is reported, or replaced with `--force`.
+pub fn cmd_background(root: str, command: str, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env, std.sys.Clock } fails { std.sys.IoError } {
+    if existing_server(root, command) is .Some(l) {
+        if !has_flag(args, "--force") {
+            std.sys.Stdio.eprintln(running_message(l, command, true))
+            return 0
+        }
+        stop_server(root, command, l.pid)
+    }
+    let exe = try { std.path.resolve("/proc/self/exe")? } catch { _ => "" }
+    if exe.is_empty() { std.sys.Stdio.eprintln("error: cannot find the bloodstro binary"); return 1 }
+    let log = background_log(root, command)
+    ensure_parent(log.clone())?
+    // same arguments without --background and --force (the old server is already gone), root made absolute
+    let child: Vec<str> = [command.clone()]
+    let skip = false
+    for i in 1..args.len() {
+        if skip { skip = false; continue }
+        let a = args[i].clone()
+        if a == "--background" || a == "--force" { continue }
+        if a == "--root" { skip = true; continue }
+        if a.starts_with("--root=") { continue }
+        child.push(a)
+    }
+    child.push("--root")
+    child.push(root.clone())
+    let sh: Vec<str> = ["-c", "L=\"$$1\"; shift; ${background_env(command)}=1 setsid \"$$@\" </dev/null >\"$$L\" 2>&1 & echo $$!", "sh", log.clone(), exe]
+    for a in child { sh.push(a.clone()) }
+    let o = run_cmd("/bin/sh", sh, root, false)?
+    let pid = std.num.parse_u64(o.stdout.trim()) ?? 0
+    let limit = std.num.parse_u64((std.sys.Env.var("BLOODSTRO_BACKGROUND_TIMEOUT_S") ?? "120").trim()) ?? 120
+    for _i in 0..(limit * 5) {
+        if !proc_alive(pid) {
+            let t = try { std.sys.Fs.read_text(log.clone())? } catch { _ => "" }
+            std.sys.Stdio.eprintln("error: ${display_name(command)} process exited before becoming ready. Log ($log):\n${t.trim()}")
+            return 1
+        }
+        if read_lock(root, command) is .Some(l) {
+            if l.pid == pid {
+                std.sys.Stdio.eprintln(running_message(l, command, false))
+                return 0
+            }
+        }
+        std.time.sleep(std.time.Duration { ns: 200_000_000 })
+    }
+    std.sys.Process.kill(pid, 15) catch { _ => {} }
+    std.sys.Stdio.eprintln("error: ${display_name(command)} failed to start within $limit s (log: $log).")
+    1
+}
+
+/// `bloodstro dev|preview stop|status|logs [--follow]`.
+pub fn cmd_server_sub(root: str, command: str, sub: str, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    let ex = existing_server(root, command)
+    if sub == "stop" {
+        let .Some(l) = ex else { std.sys.Stdio.eprintln("No $command server is running."); return 0 }
+        stop_server(root, command, l.pid)
+        std.sys.Stdio.eprintln("Stopped $command server (pid ${l.pid}).")
+        return 0
+    }
+    if sub == "status" {
+        let .Some(l) = ex else { std.sys.Stdio.eprintln("No $command server is running."); return 0 }
+        let now = std.sys.Clock.wall().ns.to_u64() / 1_000_000_000
+        let up = if now > l.started_s { now - l.started_s } else { 0 }
+        std.sys.Stdio.eprintln("${display_name(command)} running at ${l.url} (pid ${l.pid}, uptime ${up}s${if l.background { ", background" } else { "" }})")
+        return 0
+    }
+    // logs
+    let .Some(l) = ex else { std.sys.Stdio.eprintln("error: No $command server is running."); return 1 }
+    if !l.background {
+        std.sys.Stdio.eprintln("error: The running $command server was not started with `bloodstro $command --background`. View logs in the terminal where it was started.")
+        return 1
+    }
+    let log = background_log(root, command)
+    if !std.sys.Fs.exists(log.clone())? { std.sys.Stdio.eprintln("error: No log file found."); return 1 }
+    if has_flag(args, "--follow") || has_flag(args, "-f") {
+        // until the server exits (GNU tail --pid), like `astro dev logs --follow`
+        let o = run_cmd("tail", ["-n", "+1", "-f", "--pid=${l.pid}", log], "", true)?
+        return if exit_ok(o) { 0 } else { 1 }
+    }
+    std.sys.Stdio.write_out(std.sys.Fs.read(log)?.view_of())?
+    0
+}
+
+test "lock: background env names" {
+    assert background_env("dev") == "BLOODSTRO_DEV_BACKGROUND"
+    assert background_env("preview") == "BLOODSTRO_PREVIEW_BACKGROUND"
+    assert running_message(ServerLock { pid: 7, port: 4321, url: "http://localhost:4321/", background: true, started_s: 0 }, "dev", false).contains("Stop:   bloodstro dev stop")
+}

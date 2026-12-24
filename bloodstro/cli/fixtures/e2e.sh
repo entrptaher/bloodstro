@@ -226,7 +226,7 @@ eq "OPTIONS static file 204" "$(curl -s -o /dev/null -w '%{http_code}' -X OPTION
 has "OPTIONS Allow header" "$(curl -si -X OPTIONS $B/hello.txt)" "Allow: GET, HEAD, OPTIONS"
 has "q-values prefer gzip" "$(hdrs -H 'Accept-Encoding: gzip;q=1, br;q=0.5' $B/about)" "Content-Encoding: gzip"
 # a trap in a page (out-of-bounds index) ends one worker, never the process that owns the socket
-SUP=$(pgrep -f "^[^ ]*dist/server --client .* --port $PORT$" | head -1)
+SUP=$(pgrep -af "dist/server --client .* --port $PORT( |$)" | grep -v -- "--worker" | head -1 | cut -d" " -f1)
 curl -s -o /dev/null --max-time 5 $B/trap
 curl -s -o /dev/null --max-time 5 $B/trap
 sleep 0.5
@@ -260,7 +260,8 @@ mv dist/server.moved dist/server
 # signals: killing the CLI stops its server child (#7)
 for SIG in TERM INT; do
   P2=$((PORT + 1 + $(echo $SIG | wc -c) % 5))
-  "$BIN" preview --port $P2 >$T/e2e-sig.log 2>&1 &
+  # a second preview of the same project: untracked by the lock file (Astro --ignore-lock)
+  "$BIN" preview --ignore-lock --port $P2 >$T/e2e-sig.log 2>&1 &
   CP=$!
   for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:$P2/about && break; sleep 0.1; done
   eq "preview up before SIG$SIG" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$P2/about)" 200
