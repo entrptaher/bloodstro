@@ -41,6 +41,11 @@ pub fn seal_text(secret: str, purpose: str, plain: str) -> str needs { std.sys.R
     let nonce_v: Vec<u8> = try { std.sys.Random.bytes(12)? } catch { _ => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1] }
     let nonce: [u8; 12] = [0; 12]
     for i in 0..12 { nonce[i] = nonce_v[i] }
+    seal_with_nonce(secret, purpose, nonce, plain)
+}
+
+/// `seal_text` with a caller-chosen nonce (never reuse a nonce for one key outside tests).
+pub fn seal_with_nonce(secret: str, purpose: str, nonce: [u8; 12], plain: str) -> str {
     let out = std.bytes.Bytes.new()
     out.push_bytes(nonce)
     let ct = std.bytes.Bytes.new()
@@ -59,7 +64,8 @@ pub fn open_text(secret: str, purpose: str, sealed: str) -> Option<str> {
     let out = std.bytes.Bytes.new()
     let ok = try { std.crypto.chacha20_poly1305_open(derive_key(secret, purpose), nonce, purpose, raw.view_of()[12..raw.len()], mut out)?; true } catch { _ => false }
     if !ok { return .None }
-    std.text.from_utf8_slice(out.view_of())
+    let t: Option<str> = try { .Some(std.text.from_utf8_slice(out.view_of())?) } catch { _ => .None }
+    t
 }
 
 /// Random lower-case hex id of `n` bytes.
@@ -75,6 +81,17 @@ test "signed values detect tampering" {
     assert verify_value("k", "other", s) is .None
     assert verify_value("k", "p", "x${s}") is .None
     assert verify_value("k", "p", "abc123") is .None
+}
+
+test "sealed text round trip and tamper" {
+    let nonce: [u8; 12] = [7; 12]
+    let t = seal_with_nonce("k", "p", nonce, "hello")
+    assert open_text("k", "p", t) is .Some("hello")
+    assert open_text("k", "q", t) is .None
+    assert open_text("k2", "p", t) is .None
+    let bad = "${t[0..t.len() - 2]}AA"
+    assert open_text("k", "p", bad) is .None
+    assert open_text("k", "p", "") is .None
 }
 
 test "b64url round trip" {

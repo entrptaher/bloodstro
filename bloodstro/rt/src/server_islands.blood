@@ -41,22 +41,30 @@ pub fn server_island(mut out: http.HtmlBuf, mut ctx: Ctx, name: str, props_json:
     let token = seal_text(ctx.secret.clone(), si_purpose(name), props_json)
     let base = strip_trailing_slash(ctx.base.clone())
     let url = "$base${SI_SEGMENT}$name"
-    let get_url = "$url?p=$token"
     out.raw("<!--[if astro]>server-island-start<![endif]-->")
     out.raw(fallback_html)
     if !ctx.si_helper {
         ctx.si_helper = true
         out.raw(SI_HELPER)
     }
-    if token.is_empty() || !is_ident_name(name) || url.contains("<") {
-        // cannot seal (no randomness) or unsafe name: keep the fallback, no request
-        return
-    }
+    out.raw(island_script(url, token))
+}
+
+/// The call script of one island: the sealed props go in the URL, or in a POST body when the URL would be long.
+fn island_script(url: str, token: str) -> str {
+    let get_url = "$url?p=$token"
+    // cannot seal (no randomness) or unsafe name: no request, the fallback stays
+    if token.is_empty() || url.contains("<") || !is_ident_name(last_segment(url)) { return "" }
     if get_url.len() <= SI_MAX_URL {
-        out.raw("<script>__bsSI(document.currentScript,${json_str(get_url)})</script>")
+        "<script>__bsSI(document.currentScript,${json_str(get_url)})</script>"
     } else {
-        out.raw("<script>__bsSI(document.currentScript,${json_str(url)},${json_str(token)})</script>")
+        "<script>__bsSI(document.currentScript,${json_str(url)},${json_str(token)})</script>"
     }
+}
+
+fn last_segment(url: str) -> str {
+    let at = last_index_of(url, '/') ?? 0
+    url[at + 1..url.len()].clone()
 }
 
 /// True when the request path is below `<base>/_server-islands/`.
@@ -112,4 +120,25 @@ pub fn State.finish_server_island(st: State, res: http.Response) -> http.Respons
 test "island names" {
     assert is_ident_name("Counter") && is_ident_name("my-card_2")
     assert !is_ident_name("") && !is_ident_name("a/b") && !is_ident_name("../x") && !is_ident_name("a b")
+}
+
+test "island token is bound to its component" {
+    let nonce: [u8; 12] = [3; 12]
+    let t = seal_with_nonce("k", si_purpose("A"), nonce, "{\"n\":1}")
+    assert open_text("k", si_purpose("A"), t) is .Some("{\"n\":1}")
+    assert open_text("k", si_purpose("B"), t) is .None
+    assert open_text("k2", si_purpose("A"), t) is .None
+    assert open_text("k", si_purpose("A"), "${t}x") is .None
+}
+
+test "island script uses GET for short tokens and POST for long ones" {
+    let short = island_script("/_server-islands/A", "abc")
+    assert short.contains("__bsSI(document.currentScript,\"/_server-islands/A?p=abc\")")
+    let long_token = ""
+    for _ in 0..2100 { long_token = "${long_token}x" }
+    let long = island_script("/b/_server-islands/A", long_token)
+    assert long.contains("\"/b/_server-islands/A\",\"xxx")
+    assert !long.contains("?p=")
+    assert island_script("/_server-islands/A", "") == ""
+    assert island_script("/_server-islands/a b", "t") == ""
 }
