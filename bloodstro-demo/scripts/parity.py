@@ -54,6 +54,8 @@ page("Session", "/session", "server-side session", "demo_session", ["session"], 
 page("Live collection", "/live", "loader per request, errors as values", "demo_live", ["live"], server_only=True)
 page("Middleware", "/middleware", "timer, request id and auth gate chained with sequence", "demo_middleware", ["middleware"], server_only=True)
 page("Actions", "/contact", "form action: validation, progressive enhancement", "demo_actions", ["contact"], server_only=True)
+page("Guestbook", "/guestbook", "SQLite database: seed, insert from a form", "demo_guestbook", [], twin=False, server_only=True,
+     note="no Astro 7 twin: Astro 7 removed @astrojs/db")
 page("Route cache", "/cache", "maxAge, swr, X-Astro-Cache", "demo_cache", ["cache"], server_only=True)
 page("Server build from any cwd", "/", "server output serves the same pages from another directory", "demo_cwd", [], twin=False,
      note="compares the server build with itself")

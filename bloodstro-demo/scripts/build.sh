@@ -22,6 +22,8 @@ rsync -a --delete --exclude dist --exclude .bloodstro --exclude .ssr src public 
 # on-demand pages exist only in the server build (ondemand/README.md)
 rsync -a ondemand/pages/ .ssr/src/pages/
 rsync -a ondemand/src/ .ssr/src/
+# the guestbook database schema and seed (bloodstro build prepares it when db/config.blood exists)
+rsync -a --delete ondemand/db/ .ssr/db/
 sed 's/output: \.Static/output: .Server/' bloodstro.config.blood > .ssr/bloodstro.config.blood
 find .ssr/src/pages -name '*.bstro' | while read -r f; do
   awk 'BEGIN{n=0} {print} $0=="---" && n==0 {n=1; print "export prerender = false"; next}' "$f" > "$f.tmp"

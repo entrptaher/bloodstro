@@ -1,0 +1,11 @@
+namespace db.config
+
+// The guestbook table (server builds only: ondemand/db is copied to db/ there). Astro DB's defineTable shape.
+pub fn config() -> bloodstro.db.DbConfig {
+    bloodstro.db.define_db([
+        bloodstro.db.define_table("Entry", [
+            bloodstro.db.text("author"),
+            bloodstro.db.text("message"),
+        ]),
+    ])
+}

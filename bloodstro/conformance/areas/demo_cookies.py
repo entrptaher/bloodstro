@@ -24,7 +24,8 @@ class SsrDemo(_demo.DemoSite):
         p = os.path.join(self.dir, "bloodstro.config.blood")
         # on-demand pages only in the server build (bloodstro-demo/ondemand/README.md)
         _demo.sync_tracked("bloodstro-demo/ondemand/pages", os.path.join(self.dir, "src", "pages"), delete=False)
-        _demo.sync_tracked("bloodstro-demo/ondemand/src", os.path.join(self.dir, "src"), delete=False)   # src/actions.blood
+        _demo.sync_tracked("bloodstro-demo/ondemand/src", os.path.join(self.dir, "src"), delete=False)   # src/actions.blood, src/lib
+        _demo.sync_tracked("bloodstro-demo/ondemand/db", os.path.join(self.dir, "db"), delete=False)     # the guestbook database
         text = open(p).read()
         assert "output: .Static" in text, "demo config has no `output: .Static` line"
         with open(p, "w") as f:

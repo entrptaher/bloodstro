@@ -1,0 +1,30 @@
+namespace site.lib.guestbook
+
+// Guestbook queries (server builds only). The page opens the database and calls these inside `provide { sql.sqlite.Open }`.
+
+@derive(sql.Row)
+pub struct Entry { pub _id: i64, pub author: str, pub message: str }
+
+/// The newest 20 entries first.
+pub fn latest() -> Vec<Entry> needs { sql.Db } fails { sql.Error } {
+    bloodstro.db.select("Entry").order_by(bloodstro.db.desc("_id")).limit(20).all<Entry>()?
+}
+
+/// Adds one entry (bound parameters, never string-built SQL).
+pub fn sign(author: str, message: str) needs { sql.Db } fails { sql.Error } {
+    let _ = bloodstro.db.insert("Entry").set("author", author).set("message", message).exec()?
+}
+
+/// The form's problem, or "" when it can be stored.
+pub fn problem(author: str, message: str) -> str {
+    if author.trim().len() < 2 { return "Your name needs at least 2 characters." }
+    if message.trim().len() < 3 { return "Write at least 3 characters." }
+    if message.len() > 280 { return "Keep it under 280 characters." }
+    ""
+}
+
+/// Value of form field `name` ("" when absent).
+pub fn field(fields: Vec<(str, str)>, name: str) -> str {
+    for f in fields { if f.0 == name { return f.1.clone() } }
+    ""
+}
