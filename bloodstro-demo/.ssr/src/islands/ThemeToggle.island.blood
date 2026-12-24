@@ -2,44 +2,39 @@ namespace theme_toggle
 
 const TOGGLE: u32 = 1
 const SAVED: u32 = 2
-const NOT_SAVED: u32 = 3
 
 /// Server markup this island adopts:
 ///   <button type="button" aria-label="Toggle theme" data-bs="btn">Theme</button>
 /// Toggles `data-theme` on <html> and remembers it in localStorage under `theme`.
 pub struct ThemeToggle {
-    theme: str
-    btn: bsclient.Node
-}
-
-priv fn valid(t: str) -> str {
-    if t == "dark" { "dark" } else { "light" }
+    dark: bool
 }
 
 impl bsclient.Island for ThemeToggle {
-    fn init(props: str) -> Self {
-        ThemeToggle { theme: "light", btn: bsclient.Node.none() }
+    fn init(props: [u8]) -> Self {
+        ThemeToggle { dark: false }
     }
 
     fn view(mut isl: Self, mut ctx: bsclient.Ctx) {
-        isl.btn = ctx.el(bsclient.root(), "button", "btn")
-        ctx.static_attr(isl.btn, "type", "button")
-        ctx.static_attr(isl.btn, "aria-label", "Toggle theme")
-        ctx.static_text(isl.btn, "Theme")
-        ctx.on(isl.btn, "click", TOGGLE)
-        ctx.storage_get("theme", SAVED, NOT_SAVED)
+        let btn = ctx.el(bsclient.root(), "button", "btn")
+        ctx.static_attr(btn, "type", "button")
+        ctx.static_attr(btn, "aria-label", "Toggle theme")
+        ctx.static_text(btn, "Theme")
+        ctx.on(btn, "click", TOGGLE)
+        ctx.storage_get("theme", SAVED, 0)
     }
 
-    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: str) {
+    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: [u8]) {
         if token == SAVED {
-            isl.theme = valid(payload).clone()
+            isl.dark = payload.len() == 4 && payload[0] == 'd'
         } else if token == TOGGLE {
-            isl.theme = if isl.theme == "dark" { "light" } else { "dark" }
-            ctx.storage_set("theme", isl.theme)
-            ctx.set_attr(bsclient.document_element(), "data-theme", isl.theme)
+            isl.dark = !isl.dark
+            let t: [u8] = if isl.dark { "dark" } else { "light" }
+            ctx.storage_set("theme", t)
+            ctx.set_attr(bsclient.document_element(), "data-theme", t)
         }
     }
 
-    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: str) {
+    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: [u8]) {
     }
 }
