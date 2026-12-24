@@ -11,7 +11,7 @@ A gap is closed only by a test that passes. No skipping, no "known gap" notes. U
 | 5 | HEAD demo build breaks (sql.Db in sitemap needs rows) | demo | build.sh + demo areas green |
 | 6 | demo_island 0/3 (same cause as 5) | demo | 3/3 |
 | 7 | content_images Picture/Image fixture builds (store unreadable) | content | 10/10 |
-| 8 | /search +1.9 KB and /directives +252 B script vs Astro | platform | compare/build.sh: every page <= Astro |
+| 8 | ~~/search +1.9 KB and /directives +252 B script vs Astro~~ CLOSED: /search 2,696 vs 5,887 B br, /directives 5,952 vs 5,952 (tie, 0 B margin) | platform | `compare/build.sh`: every page <= Astro (script+wasm, 18 pages, total 54,362 vs 101,720 B br); `bash bloodstro/islands/test/node/router_rerun.sh <demo dist>` (jsdom router re-run, 22 checks). Why /search is plain JS: the wasm filter was 4,096 B br of which the allocator is about 1.1 KB raw of 8,060; an allocation-free ABI cannot save the 1.9 KB needed (the JSON scan, case folding and DOM op code stay), so `Search.bstro` is a `<site-search>` custom element like the Astro twin's (0.5 KB br); the wasm search example stays in `bloodstro/islands/examples/search` |
 | 9 | #10 HTML 2,776 vs 2,671 B; #11 static 1,385 vs 1,129 KB | compiler | compare/build.sh |
 | 10 | Browser-only checks (compiler_islands, compiler_transition, router re-run, theme toggle, CopyCode, hover/light theme) never run | lead | BS_VISUAL=1 run, all pass |
 | 11 | #13 build RAM, #15 dev start, #12 cold build | build, compiler | scoreboard rows beat Astro |

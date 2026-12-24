@@ -288,9 +288,7 @@ pub fn entry_exports_many_text(entry_ns: str, tys: Vec<str>) -> str {
     b.push_str("namespace ${entry_ns}\n")
     for k in 0..tys.len() {
         let ty = tys[k].clone()
-        b.push_str("\n@export(\"bs_mount${k}\")\npub fn mount${k}(props: [u8], mode: u32) -> u64 {\n")
-        b.push_str("    provide { bsclient.Sys } { bsclient.mount<${ty}>(props, mode) }\n}\n\n")
-        b.push_str("@export(\"bs_event${k}\")\npub fn event${k}(h: u64, token: u32, payload: [u8]) {\n")
+        b.push_str("\n@export(\"bs_event${k}\")\npub fn event${k}(h: u64, token: u32, payload: [u8]) {\n")
         b.push_str("    provide { bsclient.Sys } { bsclient.dispatch<${ty}>(h, token, payload) }\n}\n")
     }
     b.to_str() ?? ""

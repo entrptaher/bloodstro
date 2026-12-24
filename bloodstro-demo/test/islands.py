@@ -16,9 +16,9 @@ with sync_playwright() as p:
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-    # Search (client:idle)
+    # Search (a plain script custom element: no wasm, see src/islands/Search.bstro)
     page.goto(base + "/search")
-    page.wait_for_selector("bloodstro-island[component=Search][hydrated]", timeout=10000)
+    page.wait_for_selector("site-search input[type=search]", timeout=10000)
     page.fill("input[type=search]", "css")
     page.wait_for_selector('a[href^="/blog/"]', timeout=5000)
     hits = page.locator('a[href^="/blog/"]').count()
