@@ -164,15 +164,18 @@ fn ensure_lock(gen: str) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.St
     true
 }
 
-/// One workspace and one compile store for every project of this machine: a blood store is bound to the directory it
-/// first built, so projects share the directory (`<store>/dbtool/ws`) and are serialized by a lock. Objects are
+/// One workspace and one compile store per framework copy, shared by every project built with it (a blood store is bound
+/// to the directory it first built, so projects share `<store>/dbtool/<fw key>/ws`, serialized by a lock). Objects are
 /// content addressed, so a second project only rebuilds its own config and seed.
-fn tool_home() -> str needs { std.sys.Env } {
+fn tool_home() -> str needs { std.sys.Env, std.sys.Fs } {
     let base = std.sys.Env.var("BLOODSTRO_STORE") ?? "${std.sys.Env.var("HOME") ?? "/tmp"}/.cache/bloodstro/store"
-    std.path.join(base, "dbtool")
+    // keyed by the framework copy: tools built from two checkouts never share a workspace, lock or compiled objects
+    let h = std.bytes.Bytes.new()
+    h.push_hex(std.hash.xxh64(framework_home(), 0), 16, std.enc.Case.Lower)
+    std.path.join(std.path.join(base, "dbtool"), h.to_str() ?? "x")
 }
 
-fn store_dir() -> str needs { std.sys.Env } {
+fn store_dir() -> str needs { std.sys.Env, std.sys.Fs } {
     if std.sys.Env.var("BLOODSTRO_DB_STORE") is .Some(s) { if !s.is_empty() { return s } }
     std.path.join(tool_home(), "db")
 }

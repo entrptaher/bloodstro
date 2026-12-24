@@ -4,7 +4,9 @@
 set -eu
 export PATH=$HOME/.blood/bin:$PATH
 FW=$(cd "$(dirname "$0")/../.." && pwd)
-BASE=${BLOODSTRO_STORE:-$HOME/.cache/bloodstro/store}/dbbuild  # one workspace per machine, not any agent's private one
+# one workspace and compile store per framework copy (keyed by its path): two checkouts never share compiled objects
+KEY=$(printf %s "$FW" | sha1sum | cut -c1-12)
+BASE=${BLOODSTRO_STORE:-$HOME/.cache/bloodstro/store}/dbbuild/$KEY
 WS=${DB_WS:-$BASE/ws}
 STORE=${DB_STORE:-$BASE/db}
 mkdir -p "$WS"
@@ -21,7 +23,10 @@ Workspace {
 W
 rsync -a --delete --exclude out --exclude scripts "$FW/db/" "$WS/db/"
 cd "$WS"
-[ -f package.lock ] || blood pkg lock >/dev/null
+# re-lock when the workspace manifest changed since the lock was written (a lock from other members is refused)
+if [ ! -f package.lock ] || ! cmp -s workspace.blood .locked-workspace.blood; then
+  rm -f package.lock; blood pkg lock >/dev/null; cp workspace.blood .locked-workspace.blood
+fi
 [ -z "${TEST:-}" ] || blood --db "$STORE" test
 blood --db "$STORE" build bsdb.main -o "$WS/bsdb"
 mkdir -p "$FW/db/out"
