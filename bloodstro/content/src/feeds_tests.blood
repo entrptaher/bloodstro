@@ -169,3 +169,14 @@ test "sitemap index: entry limit splits files, numeric sort" {
     assert fs[2].1.contains("p10/</loc>")
     assert fs[0].1.contains("sitemap-1.xml")
 }
+
+test "canonical urls follow @astrojs/rss util.js" {
+    assert rss_canonical_url("/blog/a", true, "https://example.com") == "https://example.com/blog/a/"
+    assert rss_canonical_url("/blog/a", false, "https://example.com/sub/") == "https://example.com/blog/a"
+    assert rss_canonical_url("/blog/a/index.html", true, "https://example.com") == "https://example.com/blog/a"
+    assert rss_canonical_url("/page.html", true, "https://example.com") == "https://example.com/page.html"
+    assert rss_canonical_url("//x//y", true, "https://example.com") == "https://example.com/x/y/"
+    assert rss_canonical_url("https://example.com/sub/", true, "") == "https://example.com/sub/"
+    assert rss_canonical_url("https://example.com", false, "") == "https://example.com"
+    assert rss_canonical_url("https://example.com", true, "") == "https://example.com/"
+}

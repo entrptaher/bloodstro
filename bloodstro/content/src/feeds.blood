@@ -489,3 +489,174 @@ pub fn sitemap_files(site_url: str, pages: Vec<str>, o: SitemapOptions) -> Vec<(
     for f in files { out.push((f.0.clone(), f.1.clone())) }
     out
 }
+
+// ---------------------------------------------------------------------------
+// `@astrojs/rss` compatible output (stylesheet, customData, trailingSlash, content, xmlns)
+// ---------------------------------------------------------------------------
+
+/// Options of `getRssString` in `@astrojs/rss`.
+pub struct RssOptions {
+    pub title: str
+    pub description: str
+    /// Site origin (and base path), e.g. `https://example.com`.
+    pub site: str
+    /// Path or URL of an XSL/CSS stylesheet; "" = none. `.xsl`/`.xslt` adds `type="text/xsl"`.
+    pub stylesheet: str = ""
+    /// Raw XML put in the channel after `<link>` (e.g. `<language>en-us</language>`).
+    pub custom_data: str = ""
+    pub trailing_slash: bool = true
+    /// Extra namespaces, `("atom", "http://www.w3.org/2005/Atom")` becomes `xmlns:atom="..."`.
+    pub xmlns: Vec<(str, str)> = []
+}
+
+/// One item of `@astrojs/rss`'s `items` (empty strings mean "not set").
+pub struct RssFeedItem {
+    pub title: str = ""
+    pub link: str = ""
+    pub description: str = ""
+    /// ISO-8601 date or date-time; "" = none.
+    pub pub_date: str = ""
+    /// Full content, escaped text inside `<content:encoded>` (Astro does not use CDATA).
+    pub content: str = ""
+    pub categories: Vec<str> = []
+    pub author: str = ""
+    pub comments_url: str = ""
+    pub source_title: str = ""
+    pub source_url: str = ""
+    pub enclosure_url: str = ""
+    pub enclosure_length: u64 = 0
+    pub enclosure_type: str = ""
+    /// Raw XML inside the item.
+    pub custom_data: str = ""
+}
+
+priv fn has_scheme(u: str) -> bool {
+    let b: [u8] = u
+    let i: u64 = 0
+    while i < b.len() && ((b[i] >= 'a' && b[i] <= 'z') || (b[i] >= 'A' && b[i] <= 'Z') || (i > 0 && (is_digit(b[i]) || b[i] == '+' || b[i] == '-' || b[i] == '.'))) { i += 1 }
+    i > 0 && i + 2 < b.len() && b[i] == ':' && b[i + 1] == '/' && b[i + 2] == '/'
+}
+
+priv fn collapse_slashes(p: str) -> str {
+    let b: [u8] = p
+    let out: Vec<u8> = []
+    let prev: u8 = 0
+    for c in b {
+        if c == '/' && prev == '/' { continue }
+        out.push(c)
+        prev = c
+    }
+    std.text.from_utf8(out) ?? p.clone()
+}
+
+priv fn url_extension(u: str) -> bool {
+    let b: [u8] = u
+    let dot: i64 = -1
+    let slash: i64 = -1
+    for i in 0..b.len() {
+        if b[i] == '.' { dot = i.to_i64() }
+        if b[i] == '/' { slash = i.to_i64() }
+    }
+    dot > slash && dot + 1 < b.len().to_i64()
+}
+
+priv fn trim_slashes_end(s: str) -> str {
+    let n = s.len()
+    while n > 0 && s[n - 1..n] == "/" { n -= 1 }
+    s[0..n].clone()
+}
+
+/// Split `https://host:port/path` into (`https://host:port`, `/path`).
+priv fn split_origin(u: str) -> (str, str) {
+    let b: [u8] = u
+    let i = find_bytes(b, 0, "://") ?? 0
+    let start = i + 3
+    let e = b.len()
+    for k in start..b.len() { if b[k] == '/' || b[k] == '?' || b[k] == '#' { e = k; break } }
+    (u[0..e].clone(), if e < b.len() { u[e..u.len()].clone() } else { "" })
+}
+
+/// `createCanonicalURL(url, trailingSlash, base)` of `@astrojs/rss` (util.js).
+pub fn rss_canonical_url(url: str, trailing_slash: bool, base: str) -> str {
+    let p = url.clone()
+    if p.ends_with("/index.html") { p = p[0..p.len() - 11].clone() }
+    if !url_extension(url) { p = "${trim_slashes_end(p)}/" }
+    let href: str = ""
+    if has_scheme(p) {
+        let (origin, path) = split_origin(p)
+        href = "$origin${collapse_slashes(if path.is_empty() { "/" } else { path })}"
+    } else {
+        let q = collapse_slashes(p)
+        let (origin, bpath) = split_origin(base)
+        if q.starts_with("/") {
+            href = "$origin$q"
+        } else {
+            let bb: [u8] = bpath
+            let k = bb.len()
+            while k > 0 && bb[k - 1] != '/' { k -= 1 }
+            href = "$origin${if k == 0 { "/" } else { bpath[0..k].clone() }}$q"
+        }
+    }
+    if !trailing_slash { href = trim_slashes_end(href) }
+    encode_url(href)
+}
+
+priv fn is_absolute_url(u: str) -> bool { has_scheme(u) || u.starts_with("mailto:") }
+
+priv fn xml_text(out: str, name: str, v: str) -> str { "$out<$name>${escape_xml(v)}</$name>" }
+
+/// RSS 2.0 exactly as `@astrojs/rss`'s `getRssString` writes it (no whitespace between elements, escaped text,
+/// `content:encoded` escaped rather than CDATA, no `language` or `atom:link` unless you add them).
+/// `custom_data` is inserted as written (Astro parses and rebuilds it; for plain elements the result is identical).
+pub fn astro_rss(o: RssOptions, items: Vec<RssFeedItem>) -> str fails { ContentError } {
+    if o.title.is_empty() { fail ContentError { path: "rss", field: "title", message: "[RSS] Invalid or missing options: title is required" } }
+    let out: str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+    if !o.stylesheet.is_empty() {
+        let low = std.text.ascii_lower_str(o.stylesheet.clone())
+        let xsl = low.ends_with(".xsl") || low.ends_with(".xslt")
+        out.push("<?xml-stylesheet href=\"${escape_xml(o.stylesheet)}\"${if xsl { " type=\"text/xsl\"" } else { "" }}?>")
+    }
+    out.push("<rss version=\"2.0\"")
+    let has_content = false
+    for it in items { if !it.content.is_empty() { has_content = true } }
+    if has_content { out.push(" xmlns:content=\"http://purl.org/rss/1.0/modules/content/\"") }
+    for x in o.xmlns {
+        if x.0 == "content" && x.1 == "http://purl.org/rss/1.0/modules/content/" && has_content { continue }
+        out.push(" xmlns:${x.0}=\"${escape_xml(x.1)}\"")
+    }
+    out.push("><channel>")
+    out = xml_text(out, "title", o.title)
+    out = xml_text(out, "description", o.description)
+    out = xml_text(out, "link", rss_canonical_url(o.site, o.trailing_slash, ""))
+    out.push(o.custom_data)
+    for it in items {
+        out.push("<item>")
+        if !it.title.is_empty() { out = xml_text(out, "title", it.title) }
+        if !it.link.is_empty() {
+            let l = if is_absolute_url(it.link) { it.link.clone() } else { rss_canonical_url(it.link, o.trailing_slash, o.site) }
+            out = xml_text(out, "link", l)
+            out.push("<guid isPermaLink=\"true\">${escape_xml(l)}</guid>")
+        }
+        if !it.description.is_empty() { out = xml_text(out, "description", it.description) }
+        if !it.pub_date.is_empty() {
+            let rfc = iso_to_rfc822(it.pub_date)
+            let .Some(r) = rfc else { fail ContentError { path: it.link.clone(), field: "pub_date", message: "invalid date `${it.pub_date}`" } }
+            out = xml_text(out, "pubDate", r)
+        }
+        if !it.content.is_empty() { out = xml_text(out, "content:encoded", it.content) }
+        out.push(it.custom_data)
+        for c in it.categories { out = xml_text(out, "category", c) }
+        if !it.author.is_empty() { out = xml_text(out, "author", it.author) }
+        if !it.comments_url.is_empty() {
+            out = xml_text(out, "comments", if is_absolute_url(it.comments_url) { it.comments_url.clone() } else { rss_canonical_url(it.comments_url, o.trailing_slash, o.site) })
+        }
+        if !it.source_url.is_empty() { out.push("<source url=\"${escape_xml(it.source_url)}\">${escape_xml(it.source_title)}</source>") }
+        if !it.enclosure_url.is_empty() {
+            let eu = if is_absolute_url(it.enclosure_url) { it.enclosure_url.clone() } else { rss_canonical_url(it.enclosure_url, o.trailing_slash, o.site) }
+            out.push("<enclosure url=\"${escape_xml(eu)}\" length=\"${it.enclosure_length}\" type=\"${escape_xml(it.enclosure_type)}\"/>")
+        }
+        out.push("</item>")
+    }
+    out.push("</channel></rss>")
+    out
+}
