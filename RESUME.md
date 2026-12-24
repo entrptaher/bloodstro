@@ -15,7 +15,7 @@
 - Nothing faked; every claim has a proving command.
 
 - Git identity is set in repo config (Md. Abu Taher). Never pass --author or change git config.
-- CPU/RAM (6 cores, 11 GB, no swap; all agents were SIGTERMed at load 53): wrap EVERY blood build/test/e2e/conformance command in the machine-wide lock: `flock /tmp/bloodstro-build.lock nice -n 10 <cmd>`, and set `BLOOD_JOBS=2` for it. Release it between steps (no long shells holding it). Never leave background servers/builds running after a step. No benchmarks (lead runs them at the end on an idle machine).
+- CPU/RAM (6 cores, 11 GB + 8 GB swap): run EVERY blood build/test/e2e/conformance command through `/home/ubuntu/dev/_work/bin/bsrun <cmd>` (3 machine-wide slots, waits if RAM < 1.8 GB, nice 10, BLOOD_JOBS=2, 20 min timeout via BS_TIMEOUT). Do NOT use `flock /tmp/bloodstro-build.lock` directly any more. One bsrun at a time per agent. Never leave background servers/builds running after a step. No benchmarks (lead runs them at the end on an idle machine).
 
 ## Agents and ownership (parity round 2; see PARITY_PLAN.md for the exact file lists)
 | agent | owns | progress | ports |
@@ -24,7 +24,8 @@
 | compiler-agent | bloodstro/cli/src/{parse,codegen,gen,css,front,ast}.blood + tests, conformance/areas/compiler_*.py | PARITY_PLAN.md compiler | 4410-4419 |
 | content-agent | bloodstro/content/**, extras/src/{img,code}*, conformance/areas/content_*.py | PARITY_PLAN.md content | 4420-4429 |
 | demo-agent | bloodstro-demo/**, astro-compare/src/** (the Astro twin), conformance/areas/demo_*.py | PARITY_PLAN.md round 3 demo | 4440-4449 |
-| build-agent | cli/src/{main,build,project,scaffold,islands,util,post}.blood, cli/scripts, cli/fixtures, workspace.blood, package.lock, STATUS.md, conformance/areas/build_*.py | PARITY_PLAN.md build | 4430-4439 |
+| platform-agent | cli/src/{project,scaffold,integrations,adapters}.blood (new files ok), islands/**, conformance/areas/build_{config,integrations,deploy}.py | PARITY_PLAN.md round 3 platform | 4450-4459 |
+| build-agent | cli/src/{main,build,islands,util,post,dev}.blood (performance + CLI), cli/scripts, cli/fixtures, workspace.blood, package.lock, STATUS.md, conformance/areas/build_*.py | PARITY_PLAN.md build | 4430-4439 |
 
 Cross-agent requests: append to /home/ubuntu/dev/REQUESTS.md as `- [to:<agent>] [from:<agent>] <request>`; read it at start and between steps; mark handled lines `DONE:`.
 Shared-file rule: if your item needs a file another agent owns, post a request with the exact patch; do not edit it.

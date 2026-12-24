@@ -103,13 +103,18 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [ ] Warm one-page rebuild under 0.5 s: `perf.sh edit`
 - [ ] CLI flags `--host`, `--open`, `--config`, `--root`, `--mode`, `--logLevel`, `build --force`: `build_cli.py` checks each
 - [ ] `add`, `info`, `sync`, `create-key`: `build_cli.py` runs each in a scratch project
+- [ ] Dev HMR for CSS and island re-mount: `dev.py` checks no page reload on a CSS edit
+- [ ] Refresh `docs/guides/parity.md` rows for the features above with proofs (lead task)
+
+
+## round 3: platform (owner: platform-agent)
 - [ ] Real config evaluation (replace text scan in `project.blood parse_cfg`): unit tests with braces and comments in values
 - [ ] Config keys `srcDir`, `publicDir`, `outDir`, `cacheDir`, `build.assets`, `assetsPrefix`, `serverEntry`, `inlineStylesheets`: `build_config.py` fixtures
 - [ ] Integration hooks (`config:setup`, `config:done`, `server:setup`, `build:start`, `build:done`, `routes:resolved`, `injectRoute`, `injectScript`, `addMiddleware`): `build_integrations.py` loads a Blood module that injects a route and a script
-- [ ] Dev HMR for CSS and island re-mount: `dev.py` checks no page reload on a CSS edit
 - [ ] `_headers`/`_redirects` emit, Dockerfile and systemd unit generators: `build_deploy.py` parses output and builds the image if docker is present
 - [ ] Island client API `focus`, clipboard write, keydown/scroll listeners (islands/client): browser test in demo `CopyCode`
-- [ ] Refresh `docs/guides/parity.md` rows for the features above with proofs (lead task)
+- [ ] Adapters: static, standalone node-like server, Docker recipe, systemd unit generator (deploy parity with @astrojs/node docs) (moved from round 2 build)
+- [ ] Integration API round-2 row: `bloodstro add <integration>` installs one (moved from round 2 build)
 
 ## round 3: demo (bloodstro-demo/, shown next to astro-compare)
 - [ ] Server-island page (user-specific greeting with `server:defer` and a fallback) beside the Astro twin; both pages return equal static shell HTML
