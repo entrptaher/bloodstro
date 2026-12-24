@@ -39,3 +39,5 @@
 Cross-agent requests: append to /home/ubuntu/dev/REQUESTS.md as `- [to:<agent>] [from:<agent>] <request>`; read it at start and between steps; mark handled lines `DONE:`.
 Shared-file rule: if your item needs a file another agent owns, post a request with the exact patch; do not edit it.
 Test runs: `nice -n 10 bash bloodstro/cli/scripts/test.sh` must stay green before every commit (236 unit + 211 e2e at round start); conformance must stay 449/449 for existing checks.
+
+- Never delete or prune `~/.cache/blood` (blood's global package cache, shared by every agent): no `blood cache prune`, no `rm` under it. On 2026-12-24 8 of its 19 packages vanished and fresh workspace builds failed for everyone.
