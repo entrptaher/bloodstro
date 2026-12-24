@@ -5,8 +5,11 @@
 // <meta name="bs-prefetch-all"> exists. Nothing is fetched when Save-Data is on or the connection is
 // slow-2g/2g, unless bsPrefetch(url, {force:true}) is called. Same-origin http(s) only; each URL once.
 // With the bloodstro router present the response is kept in window.__bsPF so the next navigation reuses it,
-// otherwise <link rel=prefetch> is used. Programmatic (Astro prefetch()): window.bsPrefetch(url, {ignoreSlowConnection,
-// eagerness}); `force` is the old name of ignoreSlowConnection, eagerness only matters for speculation rules (not used).
+// otherwise <link rel=prefetch> is used. With <meta name="bs-prefetch-prerender"> (Astro experimental.clientPrerender) and
+// a browser that supports it, a <script type="speculationrules"> asks the browser to prerender and prefetch the URL instead,
+// unless the page already has document rules. Programmatic (Astro prefetch()): window.bsPrefetch(url,
+// {ignoreSlowConnection, eagerness}); eagerness ("immediate" by default) goes into the speculation rules; `force` is the old
+// name of ignoreSlowConnection.
 const D = document, W = window, L = location
 const meta = (n) => { const m = D.querySelector(`meta[name=${n}]`); return m ? m.content : null }
 const slow = () => {
@@ -48,16 +51,39 @@ function prefetch(url, o = {}) {
   u.hash = ""
   if (u.href == L.href.split("#")[0] || done.has(u.href)) return false
   if (!o.force && !o.ignoreSlowConnection && slow()) return false
+  if (!navigator.onLine) return false
   done.add(u.href)
+  if (meta("bs-prefetch-prerender") != null && HTMLScriptElement.supports && HTMLScriptElement.supports("speculationrules") && !staticRules()) {
+    const s = D.createElement("script")
+    s.type = "speculationrules"
+    const e = o.eagerness || "immediate"
+    s.textContent = JSON.stringify({ prerender: [{ source: "list", urls: [u.href], eagerness: e }], prefetch: [{ source: "list", urls: [u.href], eagerness: e }] })
+    D.head.append(s)
+    return true
+  }
   queue.push(() => fetchIt(u.href))
   pump()
   return true
+}
+
+// a page with its own document-wide rules (`"source": "document"`) keeps them alone (Astro hasStaticSpeculationRules)
+let hasDocRules
+const staticRules = () => {
+  if (hasDocRules === undefined) hasDocRules = [...D.querySelectorAll('script[type="speculationrules"]')].some((el) => {
+    try {
+      const r = JSON.parse(el.textContent || "")
+      return [...(r.prerender || []), ...(r.prefetch || [])].some((x) => x.source == "document")
+    } catch (e) { return false }
+  })
+  return hasDocRules
 }
 
 const mode = (a) => {
   const v = a.getAttribute("data-bs-prefetch")
   if (v == "false" || a.target == "_blank" || a.hasAttribute("download")) return null
   if (v) return v
+  // an empty attribute uses the default strategy even without prefetch-all (Astro elMatchesStrategy)
+  if (v === "") return meta("bs-prefetch") || "hover"
   return meta("bs-prefetch-all") != null ? meta("bs-prefetch") || "hover" : null
 }
 const link = (e) => e.target.closest && e.target.closest("a[href]")
@@ -76,9 +102,12 @@ D.addEventListener("focusin", (e) => {
   const a = link(e)
   if (a && mode(a) == "hover") prefetch(a.href)
 })
+// tap prefetches even on a slow connection, and on a slow connection every link with a strategy falls back to tap
+// (Astro initTapStrategy / elMatchesStrategy)
 const tap = (e) => {
   const a = link(e)
-  if (a && ["tap", "hover"].includes(mode(a))) prefetch(a.href)
+  const m = a && mode(a)
+  if (m && (m == "tap" || m == "hover" || slow())) prefetch(a.href, { ignoreSlowConnection: true })
 }
 D.addEventListener("pointerdown", tap)
 D.addEventListener("touchstart", tap, { passive: true })

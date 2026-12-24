@@ -18,7 +18,7 @@ LOG = []
 INJECT = {  # page -> scripts injected before </head>
     "index.html": ["bs-router.js"], "a.html": ["bs-router.js"], "b.html": ["bs-router.js"],
     "slow.html": ["bs-router.js"], "search.html": ["bs-router.js"], "pfr.html": ["bs-router.js", "bs-prefetch.js"],
-    "pf.html": ["bs-prefetch.js"], "post": ["bs-router.js"], "nope.html": ["bs-router.js"],
+    "pf.html": ["bs-prefetch.js"], "spec.html": ["bs-prefetch.js"], "post": ["bs-router.js"], "nope.html": ["bs-router.js"],
 }
 
 
@@ -458,20 +458,49 @@ def prefetch_save_data(br):
     pg.mouse.move(2, 2)
     box = pg.locator("#t").bounding_box()
     pg.mouse.move(box["x"] + 2, box["y"] + 2)
+    settle(pg, 300)
+    ok(pf_paths() == [], "hover prefetched under Save-Data: %s" % pf_paths())
+    # tap ignores the slow connection, as Astro's tap strategy does
     pg.mouse.down()
     settle(pg, 800)
-    ok(pf_paths() == [], "prefetched under Save-Data: %s" % pf_paths())
+    ok(pf_paths() == ["/t/tap.html"], "tap under Save-Data: %s" % pf_paths())
     pg.mouse.move(700, 500)
     pg.mouse.up()
     ok(pg.evaluate("window.bsPrefetch('/t/hover.html')") is False)
-    ok(pg.evaluate("window.bsPrefetch('/t/hover.html',{force:true})") is True)
+    # Astro's option name; `force` is the old one
+    ok(pg.evaluate("window.bsPrefetch('/t/hover.html',{ignoreSlowConnection:true, eagerness:'immediate'})") is True)
     settle(pg, 300)
-    ok(pf_paths() == ["/t/hover.html"], pf_paths())
-    # Astro's option name for force
-    ok(pg.evaluate("window.bsPrefetch('/t/tap.html',{ignoreSlowConnection:true, eagerness:'immediate'})") is True)
+    ok(pf_paths() == ["/t/tap.html", "/t/hover.html"], pf_paths())
+    ok(pg.evaluate("window.bsPrefetch('/t/load1.html',{force:true})") is True)
     pg = open_page(br, "/pf.html", init="Object.defineProperty(navigator,'connection',{value:{saveData:false,effectiveType:'2g'},configurable:true})")
     settle(pg, 500)
     ok(pf_paths() == [], "prefetched on 2g: %s" % pf_paths())
+
+
+@t
+def prefetch_speculation_rules(br):
+    # <meta name="bs-prefetch-prerender"> (Astro experimental.clientPrerender): hovering a link adds a
+    # <script type="speculationrules"> with the URL; Chromium then requests it (Sec-Purpose: prefetch)
+    pg = open_page(br, "/spec.html")
+    ok(pg.evaluate("HTMLScriptElement.supports('speculationrules')"), "Chromium without speculation rules")
+    pg.hover("#h")
+    pg.wait_for_function("document.querySelectorAll('script[type=speculationrules]').length == 1", timeout=3000)
+    rules = pg.evaluate("JSON.parse(document.querySelector('script[type=speculationrules]').textContent)")
+    want = BASE + "/t/hover.html"
+    ok(rules == {"prerender": [{"source": "list", "urls": [want], "eagerness": "immediate"}],
+                 "prefetch": [{"source": "list", "urls": [want], "eagerness": "immediate"}]}, rules)
+    pg.mouse.move(700, 500)
+    pg.hover("#h")
+    settle(pg, 600)
+    ok(pg.evaluate("document.querySelectorAll('script[type=speculationrules]').length") == 1, "second hover added rules again")
+    ok("/t/hover.html" in paths("/t/"), "no request for the speculated URL: %s" % paths("/t/"))
+    ok(pg.evaluate("window.bsPrefetch('/t/tap.html', {eagerness: 'moderate'})") is True)
+    ok(pg.evaluate("JSON.parse(document.querySelectorAll('script[type=speculationrules]')[1].textContent).prefetch[0].eagerness") == "moderate")
+    # opt-out still wins
+    pg.hover("#off")
+    settle(pg, 300)
+    ok(pg.evaluate("document.querySelectorAll('script[type=speculationrules]').length") == 2, "data-bs-prefetch=false link speculated")
+    ok(not pg.errs, pg.errs)
 
 
 @t
