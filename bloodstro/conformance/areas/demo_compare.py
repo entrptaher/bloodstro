@@ -2,9 +2,10 @@
 both project trees and the shipped weight of every page, all read from bloodstro-demo/src/data/compare/** (and its copy in
 astro-compare/src/data/compare/**), which bloodstro-demo/scripts/compare/snapshot.py writes.
 
-The snapshot records the commit it was taken from (manifest source_commit). This check exports exactly that commit of the demo,
-twin and framework (`git archive`, so neither uncommitted edits nor later commits of other agents turn it red; the compare pages,
-scripts and data come from HEAD), builds
+The snapshot records two commits (manifest): source_commit, whose files it holds (the demo build refreshes it from git HEAD with
+`snapshot.py`, no measuring), and weights_commit, whose builds it measured (`scripts/compare/build.sh`). This check exports the
+source commit (files, no build) and the weights commit of the demo, twin and framework (`git archive`, with the compare pages,
+scripts and data from HEAD), so neither uncommitted edits nor later commits of other agents turn it red; it builds
 both (static) in ~/.cache/bs-compare/ (the workspace of scripts/compare/build.sh), then
   * every showcase page has a compare page in both builds,
   * every file the snapshot lists exists in the repo and the snapshot holds its current text (no stale copy), in both twins,
@@ -57,14 +58,28 @@ class Twins(lib.Site):
         os.makedirs(exp)
         self.head = git("rev-parse", "--short=7", "HEAD")
         try:
-            self.source = json.loads(git("show", "HEAD:bloodstro-demo/" + DATA + "/manifest.json")).get("source_commit") or ""
+            m = json.loads(git("show", "HEAD:bloodstro-demo/" + DATA + "/manifest.json"))
         except ValueError:
-            self.source = ""
-        if not self.source or subprocess.run(["git", "-C", DEV, "cat-file", "-e", self.source + "^{commit}"], capture_output=True).returncode:
-            self.build_log = "committed manifest names no source commit (%r)" % self.source
-            return False
-        # the files of the commit the snapshot was taken from, with compare-agent's own committed files (pages, scripts, data) from HEAD
-        subprocess.run("git -C %s archive %s bloodstro-demo astro-compare bloodstro | tar -x -C %s" % (DEV, self.source, exp), shell=True, check=True)
+            m = {}
+        self.source, self.source_date = m.get("source_commit") or "", m.get("source_date") or ""
+        self.wcommit, self.wdate = m.get("weights_commit") or "", m.get("weights_date") or ""
+        for c, what in ((self.source, "source"), (self.wcommit, "weights")):
+            if not c or subprocess.run(["git", "-C", DEV, "cat-file", "-e", c + "^{commit}"], capture_output=True).returncode:
+                self.build_log = "committed manifest names no %s commit (%r)" % (what, c)
+                return False
+        # the source files of the snapshot: that commit, exported (no build)
+        src = os.path.join(WS, "conf-src")
+        tmp = src + ".tmp"
+        shutil.rmtree(tmp, ignore_errors=True)
+        os.makedirs(tmp)
+        subprocess.run("git -C %s archive %s bloodstro-demo astro-compare | tar -x -C %s" % (DEV, self.source, tmp), shell=True, check=True)
+        os.makedirs(src, exist_ok=True)
+        subprocess.run(["rsync", "-a", "-c", "--delete", tmp + "/", src + "/"], check=True)
+        shutil.rmtree(tmp, ignore_errors=True)
+        self.src_demo, self.src_twin = os.path.join(src, "bloodstro-demo"), os.path.join(src, "astro-compare")
+        # the build the weights were measured on: that commit of demo, twin and framework, with compare-agent's own committed
+        # files (pages, scripts, data) from HEAD
+        subprocess.run("git -C %s archive %s bloodstro-demo astro-compare bloodstro | tar -x -C %s" % (DEV, self.wcommit, exp), shell=True, check=True)
         subprocess.run("git -C %s archive HEAD %s | tar -x -C %s" % (DEV, " ".join(OWNED), exp), shell=True, check=True)
         subprocess.run(["rsync", "-a", "-c", "--delete", "--exclude", "dist", "--exclude", ".bloodstro", "--exclude", ".ssr",
                         exp + "/bloodstro-demo/", self.dir + "/"], check=True)
@@ -167,16 +182,16 @@ def suites():
     su = Suite(s, "demo_compare", "bloodstro-demo/scripts/compare/snapshot.py, src/pages/compare/**, astro-compare/src/pages/compare/**")
 
     def lineage(site):
-        anc = subprocess.run(["git", "-C", DEV, "merge-base", "--is-ancestor", site.source, "HEAD"]).returncode == 0
+        anc = all(subprocess.run(["git", "-C", DEV, "merge-base", "--is-ancestor", c, "HEAD"]).returncode == 0 for c in (site.source, site.wcommit))
         behind = git("rev-list", "--count", site.source + "..HEAD")
         changed = git("diff", "--name-only", site.source, "HEAD", "--", "bloodstro-demo", "astro-compare", "bloodstro").splitlines()
         changed = [c for c in changed if not any(c.startswith(o + "/") for o in OWNED)]
-        return anc, "snapshot of %s, HEAD %s, %s commits later; files changed since (refresh with scripts/compare/build.sh): %d %s" % (
-            site.source, site.head, behind, len(changed), changed[:8])
-    su.t("the snapshot names the commit it was taken from and that commit is in HEAD's history", DOC, "ancestor of HEAD", lineage)
+        return anc, "files of %s, weights of %s, HEAD %s (%s commits after the files); files changed since (refresh: scripts/build.sh or scripts/compare/build.sh): %d %s" % (
+            site.source, site.wcommit, site.head, behind, len(changed), changed[:8])
+    su.t("the snapshot names the commits its files and its weights come from, both in HEAD's history", DOC, "ancestors of HEAD", lineage)
 
     def every_page(site):
-        want = [snapshot.slug_of(p["link"]) for p in snapshot.pages_of(snapshot.Path(D()))]
+        want = [snapshot.slug_of(p["link"]) for p in snapshot.pages_of(snapshot.Path(site.src_demo))]
         miss = []
         for slug in want + ["", "project", "tree", "weight"]:
             for side, dist in (("bloodstro", site.bs_dist), ("astro", site.astro_dist)):
@@ -192,7 +207,7 @@ def suites():
         for root in (D(), T()):
             for slug, e in entries(root).items():
                 for pr in e["pairs"]:
-                    for side, proj in (("bs", D()), ("astro", T())):
+                    for side, proj in (("bs", site.src_demo), ("astro", site.src_twin)):
                         for f in pr[side]:
                             n += 1
                             p = os.path.join(proj, f["path"])
@@ -208,20 +223,22 @@ def suites():
                             if f["lines"] != len(t.splitlines()):
                                 bad.append("%s: line count of %s" % (slug, f["path"]))
         return not bad and n > 0, "%d file references checked; %s" % (n, bad[:6])
-    su.t("every listed file exists in the repo and the snapshot (JSON text, files/ copy, line count) equals it, in both twins", DOC, "no stale copy", files_current)
+    su.t("every listed file exists at the snapshot's source commit and the snapshot (JSON text, files/ copy, line count) equals it, in both twins", DOC, "no stale copy", files_current)
 
     fresh = {}
 
-    def regen(site):
-        if "dir" not in fresh:
-            out = os.path.join(WS, "conf-fresh")
+    def regen(site, label):
+        if label not in fresh:
+            out = os.path.join(WS, "conf-fresh-" + label)
             shutil.rmtree(out, ignore_errors=True)
-            r = subprocess.run(["python3", D() + "/scripts/compare/snapshot.py", "--bs", D(), "--astro", T(), "--out", out,
-                                "--bs-dist", site.bs_dist, "--astro-dist", site.astro_dist],
-                               capture_output=True, text=True, timeout=600)
-            fresh["dir"] = out
+            if label == "source":
+                args = ["--bs", site.src_demo, "--astro", site.src_twin, "--commit", site.source, "--date", site.source_date, "--no-weights"]
+            else:
+                args = ["--bs", D(), "--astro", T(), "--commit", site.wcommit, "--date", site.wdate, "--bs-dist", site.bs_dist, "--astro-dist", site.astro_dist]
+            r = subprocess.run(["python3", D() + "/scripts/compare/snapshot.py", "--out", out] + args, capture_output=True, text=True, timeout=600)
+            fresh[label] = out
             fresh["log"] = r.stdout + r.stderr
-        return fresh["dir"]
+        return fresh[label]
 
     WKEYS = {"weighed", "bs_br", "astro_br", "bs_script_br", "astro_script_br"}
 
@@ -235,12 +252,21 @@ def suites():
         if k == "manifest.json":
             # the dist paths name the workspace that was measured, not a measurement
             w = {x: y for x, y in (v.get("weights") or {}).items() if x not in ("bs_dist", "astro_dist")}
-            return w if label == "weights" else {x: y for x, y in v.items() if x != "weights"}
+            wk = ("weights", "weights_commit", "weights_date")
+            return dict(w, commit=v.get("weights_commit")) if label == "weights" else {x: y for x, y in v.items() if x not in wk}
         if k.startswith("pages/"):
-            return v.get("weight") if label == "weights" else {x: y for x, y in v.items() if x != "weight"}
+            if label == "weights":
+                w = v.get("weight") or {}
+                # pages without a measurement (server only, no twin, or newer than the weights commit) carry no weight to compare
+                return w if (w.get("bs") or {}).get("present") or (w.get("astro") or {}).get("present") else None
+            return {x: y for x, y in v.items() if x != "weight"}
         if k == "index.json":
             rows = [{x: y for x, y in r.items() if (x in WKEYS) == (label == "weights")} for r in v["pages"]]
-            return rows if label == "weights" else dict(v, pages=rows)
+            if label == "weights":
+                rows = [dict(r, slug=p["slug"]) for r, p in zip(rows, v["pages"]) if r.get("weighed")]
+                return rows, v.get("weights_commit")
+            top = {x: y for x, y in v.items() if x not in ("weights_commit", "weights_date")}
+            return dict(top, pages=rows)
         if k == "weight.json":
             return v if label == "weights" else None
         if k == "history.json":
@@ -248,7 +274,7 @@ def suites():
         return v if label == "source" else None
 
     def same_as_fresh(site, label):
-        out = regen(site)
+        out = regen(site, label)
         new = tree_files(out)
         diffs = []
         for root in (D(), T()):
@@ -258,10 +284,10 @@ def suites():
                     diffs.append("%s/%s" % (os.path.basename(root), k))
         return not diffs and bool(new), "%d files compared; differ: %s %s" % (len(new), diffs[:8], "" if new else tail(fresh.get("log", "")))
 
-    su.t("a fresh snapshot of the repo equals the committed one: page list, file pairs, notes, trees (both twins)", DOC, "equal",
+    su.t("a fresh snapshot of the source commit equals the committed one: page list, file pairs, notes, trees (both twins)", DOC, "equal",
          lambda site: same_as_fresh(site, "source"))
 
-    su.t("shipped weights equal a re-measure of the fresh builds (weight.json, page entries, index and manifest, both twins)", DOC, "equal",
+    su.t("shipped weights equal a re-measure of fresh builds of the weights commit (weight.json, page entries, index, manifest; both twins)", DOC, "equal",
          lambda site: same_as_fresh(site, "weights"))
 
     def history(site):

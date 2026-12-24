@@ -11,7 +11,7 @@ usage: snapshot.py [--bs DIR] [--astro DIR] [--bs-dist DIR] [--astro-dist DIR] [
   --no-weights          keep the weights of the existing manifest instead of measuring
   --check               write nothing; exit 1 if the snapshot on disk differs from what would be written (source files only)
 """
-import argparse, difflib, gzip, json, os, re, shutil, statistics, sys
+import argparse, difflib, gzip, json, os, re, shutil, statistics, subprocess, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -528,7 +528,8 @@ def make_views(pages, entries, manifest):
                          weighed=w["bs"]["present"] and w["astro"]["present"], bs_br=w["bs"]["total"]["br"], astro_br=w["astro"]["total"]["br"],
                          bs_script_br=script_of(w["bs"])["br"], astro_script_br=script_of(w["astro"])["br"]))
     pe = entries["project"]
-    index = dict(astro_version=manifest["astro_version"], source_commit=manifest["source_commit"], source_date=manifest["source_date"], pages=rows,
+    index = dict(astro_version=manifest["astro_version"], source_commit=manifest["source_commit"], source_date=manifest["source_date"],
+                 weights_commit=manifest["weights_commit"], weights_date=manifest["weights_date"], pages=rows,
                  project_pairs=len(pe["pairs"]), project_bs_lines=sum(f["lines"] for pr in pe["pairs"] for f in pr["bs"]),
                  project_astro_lines=sum(f["lines"] for pr in pe["pairs"] for f in pr["astro"]),
                  bs_total=manifest["trees"]["bs"]["total"], astro_total=manifest["trees"]["astro"]["total"])
@@ -588,18 +589,35 @@ def same_measure(a, b):
 # ---------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--bs", default=str(DEV / "bloodstro-demo"))
-    ap.add_argument("--astro", default=str(DEV / "astro-compare"))
+    ap.add_argument("--bs", help="demo tree to read (default: bloodstro-demo of git HEAD, exported; see --commit)")
+    ap.add_argument("--astro", help="twin tree to read (default: astro-compare of git HEAD, exported)")
     ap.add_argument("--bs-dist")
     ap.add_argument("--astro-dist")
     ap.add_argument("--no-weights", action="store_true")
     ap.add_argument("--check", action="store_true")
-    ap.add_argument("--commit", default="", help="commit of the measured tree (history point)")
-    ap.add_argument("--date", default="", help="commit date of the measured tree (history point)")
+    ap.add_argument("--commit", default="", help="commit the --bs/--astro trees were exported from (and, when measuring, the measured commit)")
+    ap.add_argument("--date", default="", help="commit date of --commit")
     ap.add_argument("--out", action="append", help="output dirs (default: <bs>/src/data/compare and <astro>/src/data/compare)")
     a = ap.parse_args()
+    outs = [Path(o) for o in a.out] if a.out else [DEV / "bloodstro-demo/src/data/compare", DEV / "astro-compare/src/data/compare"]
+    if not a.bs or not a.astro:
+        # default (the demo build hook): the COMMITTED files of HEAD, never the working tree, so every snapshot names a real commit
+        if a.bs or a.astro or a.commit:
+            sys.exit("snapshot.py: give --bs, --astro and --commit together, or none of them (HEAD)")
+        head = Path(os.environ.get("BS_COMPARE_WS", Path.home() / ".cache/bs-compare")) / "head-src"
+        tmp = head.with_name("head-src.tmp")
+        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.mkdir(parents=True)
+        subprocess.run("git -C %s archive HEAD bloodstro-demo astro-compare | tar -x -C %s" % (DEV, tmp), shell=True, check=True)
+        head.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["rsync", "-a", "-c", "--delete", str(tmp) + "/", str(head) + "/"], check=True)
+        shutil.rmtree(tmp, ignore_errors=True)
+        a.bs, a.astro = str(head / "bloodstro-demo"), str(head / "astro-compare")
+        a.commit = subprocess.run(["git", "-C", str(DEV), "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True).stdout.strip()
+        a.date = subprocess.run(["git", "-C", str(DEV), "show", "-s", "--format=%cI", "HEAD"], capture_output=True, text=True).stdout.strip()
+        if not a.bs_dist:
+            a.no_weights = True  # nothing measured in this mode
     bs, ast = Path(a.bs).resolve(), Path(a.astro).resolve()
-    outs = [Path(o) for o in a.out] if a.out else [bs / "src/data/compare", ast / "src/data/compare"]
     bs_dist = Path(a.bs_dist) if a.bs_dist else bs / "dist"
     as_dist = Path(a.astro_dist) if a.astro_dist else ast / "dist-static"
 
@@ -691,8 +709,11 @@ def main():
 
     manifest = dict(
         astro_version=ASTRO_VERSION,
-        # the commit whose files this snapshot holds (demo_compare rebuilds exactly this tree)
+        # the commit whose files this snapshot holds, and the commit whose builds the weights were measured on
+        # (demo_compare checks the files against the first and rebuilds the second)
         source_commit=a.commit, source_date=a.date,
+        weights_commit=(old or {}).get("weights_commit", "") if a.no_weights else a.commit,
+        weights_date=(old or {}).get("weights_date", "") if a.no_weights else a.date,
         pages=pages, project=proj,
         trees=dict(
             bs=tree_rows(bs, ["src", "ondemand", "public"], ["bloodstro.config.blood"]),

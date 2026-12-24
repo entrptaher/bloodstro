@@ -5,8 +5,8 @@ pub struct T { code_files: u64, code_loc: u64, content_files: u64, content_loc: 
 @derive(std.Json)
 pub struct R { slug: str, route: str, title: str, feature: str, twin: bool, server_only: bool, pairs: u64, bs_files: u64, bs_lines: u64, astro_files: u64, astro_lines: u64, weighed: bool, bs_br: u64, astro_br: u64, bs_script_br: u64, astro_script_br: u64 }
 @derive(std.Json)
-pub struct Ix { astro_version: str, source_commit: str, source_date: str, pages: Vec<R>, project_pairs: u64, project_bs_lines: u64, project_astro_lines: u64, bs_total: T, astro_total: T }
-let ix = try { std.json.decode<Ix>(import_raw("../../data/compare/index.json"))? } catch { _ => Ix { astro_version: "", source_commit: "", source_date: "", pages: [], project_pairs: 0, project_bs_lines: 0, project_astro_lines: 0, bs_total: T { code_files: 0, code_loc: 0, content_files: 0, content_loc: 0, asset_files: 0, files: 0 }, astro_total: T { code_files: 0, code_loc: 0, content_files: 0, content_loc: 0, asset_files: 0, files: 0 } } }
+pub struct Ix { astro_version: str, source_commit: str, source_date: str, weights_commit: str, weights_date: str, pages: Vec<R>, project_pairs: u64, project_bs_lines: u64, project_astro_lines: u64, bs_total: T, astro_total: T }
+let ix = try { std.json.decode<Ix>(import_raw("../../data/compare/index.json"))? } catch { _ => Ix { astro_version: "", source_commit: "", source_date: "", weights_commit: "", weights_date: "", pages: [], project_pairs: 0, project_bs_lines: 0, project_astro_lines: 0, bs_total: T { code_files: 0, code_loc: 0, content_files: 0, content_loc: 0, asset_files: 0, files: 0 }, astro_total: T { code_files: 0, code_loc: 0, content_files: 0, content_loc: 0, asset_files: 0, files: 0 } } }
 fn kb(n: u64) -> str {
     if n < 1000 { return "$n B" }
     let t = (n * 10 + 500) / 1000
@@ -15,7 +15,7 @@ fn kb(n: u64) -> str {
 ---
 <Base title="Compare" description="The source of every showcase page in Bloodstro and in Astro side by side, both project trees and the bytes each page ships.">
   <h1>Compare</h1>
-  <p class="lede">Every showcase page as source code, Bloodstro next to Astro {ix.astro_version}. The files are copied from both projects by <code>scripts/compare/snapshot.py</code> on every demo build, and a conformance check rebuilds that commit and fails when a copy or a weight differs. This snapshot is of commit <code>{ix.source_commit}</code> ({ix.source_date}).</p>
+  <p class="lede">Every showcase page as source code, Bloodstro next to Astro {ix.astro_version}. The files are copied from both projects by <code>scripts/compare/snapshot.py</code> on every demo build, and a conformance check rebuilds that commit and fails when a copy or a weight differs. Files of commit <code>{ix.source_commit}</code> ({ix.source_date}); weights measured on builds of <code>{ix.weights_commit}</code> ({ix.weights_date}).</p>
   <ul class="cmp-links">
     <li><a href="/compare/project">Project files</a>: config, content schema, middleware, actions, layout, libraries and styles, {ix.project_pairs} pairs, {ix.project_bs_lines} lines against {ix.project_astro_lines}.</li>
     <li><a href="/compare/tree">Folder structure</a>: both project trees, {ix.bs_total.files} files and {ix.bs_total.code_loc} lines of code against {ix.astro_total.files} files and {ix.astro_total.code_loc} lines.</li>
