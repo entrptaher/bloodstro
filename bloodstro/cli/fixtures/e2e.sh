@@ -2,6 +2,8 @@
 # Builds the fixture site and checks every routing/rendering feature over HTTP. Exits non-zero on failure.
 set -u
 export PATH=$HOME/.blood/bin:$PATH
+# the defaults are under test: a precompress or output mode from the caller's environment would change them
+unset BLOODSTRO_PRECOMPRESS BLOODSTRO_OUTPUT
 HERE=$(cd "$(dirname "$0")" && pwd)
 # scratch dir: $E2E_TMP (kept, reused), else a fresh one removed at exit; two agents running e2e never share paths
 if [ -n "${E2E_TMP:-}" ]; then T=$E2E_TMP; mkdir -p "$T"; else mkdir -p "$HOME/.cache/bs-build"; T=$(mktemp -d "$HOME/.cache/bs-build/e2e.XXXXXX"); RM_T=1; fi
