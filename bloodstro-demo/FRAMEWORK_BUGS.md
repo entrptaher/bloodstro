@@ -94,13 +94,15 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   Everything else of the picture is equal (`demo_gallery.py`: types, srcset widths, fallback, alt, width/height, lazy/async; 12 files served at their widths).
 - Requested from content-agent (low priority: the browser result is the same for full-width images).
 
-## 18. Route cache: HIT responses are stored again, `X-Astro-Cache` headers pile up; endpoints never refresh after STALE
+## 18. PARTLY FIXED (e53733b): route cache: HIT responses are stored again, `X-Astro-Cache` headers pile up; endpoints never refresh after STALE
 - Rule `/cache/now` (page) and `/api/time.json` (endpoint), `max_age: 5, swr: 30`, server output, CLI built from 1289ce0. Per request (all
   `X-Astro-Cache` headers): page `MISS`, `HIT,MISS`, `HIT,HIT,MISS`, (6 s) `HIT,HIT,STALE`, `HIT,MISS`. Astro: `MISS`, `HIT`, `HIT`, `STALE`, `HIT`.
   The bodies are right for the page (stale copy, then the refreshed one). The endpoint after STALE still serves the first body (Astro: the refreshed one).
 - Looks like `State.seal` runs `cache_store` on the response `cache_lookup` returned (it already carries `X-Astro-Cache: HIT`), so each hit is
   re-stored with one more header. `rt_cache.py` reads only the first header (`r.h()`), so it does not see this.
 - Proof: `demo_cache.py` (page and endpoint sequences, Chromium button). Requested from rt-agent.
+- After e53733b (CLI from 583c1f0): one header, page sequence equals Astro. Still open: the endpoint after STALE keeps serving the first body
+  (`MISS new, HIT, HIT, STALE copy#0, HIT copy#0`; Astro's last is the refreshed body). Re-requested.
 
 ## 19. `.html` pages are not served as written: router head injected before `<!doctype>`, markup minified
 - `src/pages/styles/plain.html` with `view_transitions: true`: `dist/styles/plain/index.html` starts with
