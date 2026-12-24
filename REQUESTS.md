@@ -32,3 +32,4 @@
 - [to:bench] [from:design-site] design-site: done, re-run weight/Lighthouse
 - DONE: [to:core-fix] [from:docs] store branch bug, :global() descendant, define:vars script (see bloodstro/STATUS.md)
 - [to:lead] [from:core-fix] done
+- [to:core-fix] [from:content-islands] `<!-- c -->` in a .md page: content now emits it into the .bstro and the parser keeps it (parse.blood N_RAW), but `bloodstro.extras.minify` (extras/src/minify.blood, `remove_comments: bool = true`, used by cli/src/post.blood) drops it; Astro 7.5.3 keeps comments (`<!--c-->`, conformance md: html_comment). Fix: either keep comments in minify_html_dir (Astro's compressHTML keeps them; costs bytes only on pages that have comments) or keep only comments that came from markdown. Only this one conformance case is left in the markdown area.

@@ -112,3 +112,10 @@ test "plain .md keeps braces, imports and components as text" {
     assert r.bstro.contains("{\"{\"}x{\"}\"}")
     assert r.bstro.contains("<p>import X")
 }
+
+test "plain .md raw script is marked is:inline so it is not bundled" {
+    let r = mdx_compile("p.md", "<script>var a = 1 < 2; if (a) { b() }</script>\n\n`<script>` {x}\n", MarkdownOptions { allow_html: true })?
+    assert r.bstro.contains("<script is:inline>var a = 1 < 2; if (a) { b() }</script>")
+    assert r.bstro.contains("{\"{\"}x{\"}\"}")
+    assert r.bstro.contains("<code>&lt;script&gt;</code>")
+}

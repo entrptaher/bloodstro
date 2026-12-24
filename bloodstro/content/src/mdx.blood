@@ -201,6 +201,36 @@ priv fn escape_braces(html: str, mut out: std.bytes.Bytes) {
     if b.len() > start { out.push_bytes(b[start..b.len()]) }
 }
 
+/// `escape_braces`, except inside `<script is:inline>` and `<style is:inline>` elements, whose
+/// text the `.bstro` parser keeps verbatim.
+priv fn escape_braces_outside_raw(html: str, mut out: std.bytes.Bytes) {
+    let b: [u8] = html
+    let n = b.len()
+    let at: u64 = 0
+    while at < n {
+        let s1 = find_bytes(b, at, "<script is:inline")
+        let s2 = find_bytes(b, at, "<style is:inline")
+        let start = n
+        let close = "</script>"
+        if s1 is .Some(x) { start = x }
+        if s2 is .Some(y) {
+            if y < start {
+                start = y
+                close = "</style>"
+            }
+        }
+        if start >= n {
+            escape_braces(html[at..n], mut out)
+            return
+        }
+        escape_braces(html[at..start], mut out)
+        let e = find_bytes(b, start, close)
+        let stop = if e is .Some(z) { z + close.len() } else { n }
+        out.push_bytes(b[start..stop])
+        at = stop
+    }
+}
+
 /// Replace sentinels in `html` by the protected originals and append to `out`.
 priv fn restore_sentinels(html: str, pieces: Vec<str>, mut out: std.bytes.Bytes) {
     let b: [u8] = html
@@ -383,7 +413,9 @@ pub fn mdx_compile(path: str, src: str, opts: MarkdownOptions) -> MdxResult fail
         let r = render_markdown_shared(sp.body, opts, mut sl)
         for h in r.headings { headings.push(h.clone()) }
         words += r.words
-        escape_braces(r.html.trim(), mut body)
+        // raw <script>/<style> in markdown stay exactly as written (Astro does not bundle them)
+        let rh = r.html.trim().replace("<script", "<script is:inline").replace("<style", "<style is:inline")
+        escape_braces_outside_raw(rh, mut body)
         body.push_byte('\n')
     }
     while li < n {
