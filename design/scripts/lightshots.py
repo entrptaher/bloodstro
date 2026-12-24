@@ -1,0 +1,12 @@
+# light-theme screenshots of home/showcase/post/404 + bench, both twins (4480/4481) -> _work/shots/design-*-light*.png
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    b=p.chromium.launch()
+    for port,sfx in ((4480,""),(4481,"-astro")):
+        ctx=b.new_context(viewport={"width":1100,"height":900},reduced_motion="reduce"); ctx.add_init_script("localStorage.setItem('theme','light')")
+        for u,n in (("/","home"),("/showcase","showcase"),("/blog/islands-explained","post"),("/nope","404")):
+            pg=ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}{u}"); pg.wait_for_timeout(700)
+            pg.screenshot(path=f"/home/ubuntu/dev/_work/shots/design-{n}-light{sfx}.png", full_page=(n=="home"))
+            if n=="home": pg.locator(".bench").screenshot(path=f"/home/ubuntu/dev/_work/shots/design-bench-light{sfx}.png")
+            pg.close()
+    b.close()
