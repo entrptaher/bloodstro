@@ -123,7 +123,7 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [~] Sessions page (visit counter) and route-cache page (`/api/time.json` with `swr`), with `X-Cache` visible (sessions: 920cda1, `/session`, `demo_session.py` 4/4; route cache waits for rt-agent's rt_cache item)
 - [ ] Middleware chain with `sequence` (request id, auth gate, timing header)
 - [x] Data collections page (JSON authors + YAML tags with `reference()`), and a TOML-config page (7d264d0, `/data`, `demo_data.py` 3/3; TOML palette on the same page)
-- [ ] Image gallery page using `<Picture>` with markdown images and `get_image()`
+- [~] Image gallery page using `<Picture>` with markdown images and `get_image()` (66d5833, `/gallery`, `/gallery/notes`, `demo_gallery.py` 3/4; `get_image()` waits for content-agent, extra `sizes` attr FRAMEWORK_BUGS #17)
 - [ ] Fonts page with a local font via the Fonts API and preload
 - [x] View-transition showcase (`transition:name`, `persist`, `animate`) between list and detail (54c89e7, `demo_transitions.py` 6/6)
 - [x] Script page with a bundled TypeScript-style module and `import.meta.glob` (ea46251, `demo_scripts.py` 3/3)
