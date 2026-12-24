@@ -183,7 +183,7 @@ fn bundle_import(root: str, base: str, assets_dir: str, mut b: Bundle, from: str
         let name = "$stem.${hash_hex(bytes.view_of())}.$ext"
         write_bytes_if_changed(std.path.join(assets_dir, name), bytes)?
         if !b.assets.contains(name) { b.assets.push(name.clone()) }
-        return bundle_synth(mut b, key, "exports.default=${js_string("$base/_bs/$name")};")
+        return bundle_synth(mut b, key, "exports.default=${js_string("$base/$name")};")
     }
     let t = try { std.sys.Fs.read_text(full)? } catch { std.Malformed { .. } => "", _ => ? }
     if ext == "css" {
@@ -381,7 +381,7 @@ pub fn bundle_emit(b: Bundle, page_entries: Vec<Vec<u64>>, base: str) -> Emitted
             let have_s = false
             for f in files { if f.0 == sn { have_s = true } }
             if !have_s { files.push((sn.clone(), st)) }
-            heads.push("<script type=\"module\" src=\"$base/_bs/$sn\"></script>")
+            heads.push("<script type=\"module\" src=\"$base/$sn\"></script>")
             continue
         }
         let text = std.bytes.Bytes.new()
@@ -400,10 +400,10 @@ pub fn bundle_emit(b: Bundle, page_entries: Vec<Vec<u64>>, base: str) -> Emitted
         if !have { files.push((nm.clone(), t)) }
         let head = std.bytes.Bytes.new()
         if has_chunks && uses_chunks.len() > 0 {
-            head.push_str("<link rel=\"modulepreload\" href=\"$base/_bs/$rt_name\">")
-            for c in uses_chunks { head.push_str("<link rel=\"modulepreload\" href=\"$base/_bs/$c\">") }
+            head.push_str("<link rel=\"modulepreload\" href=\"$base/$rt_name\">")
+            for c in uses_chunks { head.push_str("<link rel=\"modulepreload\" href=\"$base/$c\">") }
         }
-        head.push_str("<script type=\"module\" src=\"$base/_bs/$nm\"></script>")
+        head.push_str("<script type=\"module\" src=\"$base/$nm\"></script>")
         heads.push(head.to_str() ?? "")
     }
     Emitted { files, heads, css }
@@ -425,7 +425,7 @@ test "one page, no sharing: a single self-contained file" {
     let b = Bundle.new()
     b.mods.push(synth_mod("lib", "exports.v=1;", []))
     b.mods.push(synth_mod("page#0", "const {v}=$$r(\u{3}0\u{4});\nconsole.log(v)", [0]))
-    let e = bundle_emit(b, [[1]], "")
+    let e = bundle_emit(b, [[1]], "/_bs")
     assert e.files.len() == 1
     let t = first_text(e, 0)
     assert t.starts_with("const $$m={},")
@@ -442,7 +442,7 @@ test "a module used by two pages moves into a shared chunk" {
     b.mods.push(synth_mod("a#0", "console.log($$r(\u{3}0\u{4}).n)", [0]))
     b.mods.push(synth_mod("b#0", "console.log($$r(\u{3}0\u{4}).n+1)", [0]))
     b.mods.push(synth_mod("c#0", "console.log(3)", []))
-    let e = bundle_emit(b, [[1], [2], [3]], "/base")
+    let e = bundle_emit(b, [[1], [2], [3]], "/base/_bs")
     // runtime, one chunk, entry for a and b (differ), entry for c (self-contained)
     assert e.files.len() == 5
     assert e.files[0].0.starts_with("rt-")
@@ -479,7 +479,7 @@ test "css imported from a script goes to the page stylesheet, not the script" {
     c.css = "a{color:red}"
     b.mods.push(c)
     b.mods.push(synth_mod("p#0", "$$r(\u{3}0\u{4});go()", [0]))
-    let e = bundle_emit(b, [[1]], "")
+    let e = bundle_emit(b, [[1]], "/_bs")
     assert e.css[0] == ["a{color:red}"]
     assert !e.files[0].1.contains("color")
 }

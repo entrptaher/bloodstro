@@ -160,7 +160,7 @@ fn copy_asset(root: str, base: str, assets_dir: str, rel: str, mut asset_names: 
     std.sys.Fs.make_dir_all(assets_dir)?
     write_bytes_if_changed(std.path.join(assets_dir, name), bytes)?
     if !asset_names.contains(name) { asset_names.push(name.clone()) }
-    "$base/_bs/$name"
+    "$base/$name"
 }
 
 fn read_asset_text(root: str, rel: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {

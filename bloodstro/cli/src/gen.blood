@@ -112,7 +112,7 @@ fn extras_asset(fw: str, name: str, assets_dir: str, mut names: Vec<str>) -> str
     let fname = "$name.${sub(hash_hex(bytes.view_of()), 0, 10)}.js"
     write_bytes_if_changed(std.path.join(assets_dir, fname.clone()), bytes)?
     if !names.contains(fname) { names.push(fname.clone()) }
-    "/_bs/$fname"
+    "/${std.path.file_name(assets_dir) ?? "_bs"}/$fname"
 }
 
 fn hash_str(t: str) -> str {
@@ -134,7 +134,7 @@ fn side_effect_imports(root: str, u: Unit, mut css: Vec<str>, mut js: Vec<str>, 
     for imp in u.compiled.imports {
         if !imp.alias.is_empty() { continue }
         let target = import_target(u.file, imp.path)
-        let full = std.path.join(root, target)
+        let full = phys(root, target)
         let text = try { std.sys.Fs.read_text(full)? } catch {
             _ => {
                 errors.push(CompileError { file: u.file.clone(), line: 1, col: 1, message: "cannot read import `${imp.path}` (resolved to $target)" })
@@ -354,8 +354,8 @@ pub fn attrs_source_with(with_slots: bool, with_strs: bool) -> str {
 }
 
 pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, output: str) -> GenResult needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
-    let gen_dir = std.path.join(root, ".bloodstro/gen")
-    let assets_dir = std.path.join(root, ".bloodstro/assets/_bs")
+    let gen_dir = cache_path(root, "gen")
+    let assets_dir = asset_dir(root)
     let errors: Vec<CompileError> = []
     let cfg_text: str = if std.sys.Fs.exists(config_file(root))? {
         try { std.sys.Fs.read_text(config_file(root))? } catch { std.Malformed { .. } => "", _ => ? }
@@ -364,7 +364,11 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     // Astro `scopedStyleStrategy`: `scoped_style_strategy: .Class` / `.Attribute` / `.Where` (default) in the config
     let style_strategy = if cfg_text.contains("scoped_style_strategy: .Class") { "class" } else if cfg_text.contains("scoped_style_strategy: .Attribute") { "attribute" } else { "where" }
     if output == "server" { cfg.server = true } else if output == "static" { cfg.server = false }
-    let src_dir = std.path.join(root, "src")
+    for pr in cfg.problems { errors.push(CompileError { file: "bloodstro.config.blood", line: 0, col: 0, message: pr.clone() }) }
+    let aseg = cfg.build_assets.clone()
+    let abase = if cfg.assets_prefix.is_empty() { cfg.base.clone() } else { cfg.assets_prefix.clone() }
+    let abase_dir = "$abase/$aseg"
+    let src_dir = phys(root, "src")
     if !std.sys.Fs.exists(src_dir)? {
         errors.push(CompileError { file: "src", line: 0, col: 0, message: "no `src` directory in $root (run `bloodstro new`)" })
         return GenResult { errors, cfg, routes: 0, pages: [], assets: [], changed: false }
@@ -381,10 +385,10 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     let imported_assets: Vec<str> = []
     for rel in files {
         let file = "src/$rel"
-        let full = std.path.join(root, file)
+        let full = phys(root, file)
         if rel.ends_with(".bstro") {
             let text0 = try { std.sys.Fs.read_text(full)? } catch { std.Malformed { .. } => "", _ => ? }
-            let text = resolve_asset_imports(root, cfg.base, assets_dir, files, file, text0, mut imported_assets, mut errors)?
+            let text = resolve_asset_imports(root, abase_dir, assets_dir, files, file, text0, mut imported_assets, mut errors)?
             let c = try { compile_component_with(file, text, style_strategy)? } catch {
                 e => {
                     errors.push(e)
@@ -455,8 +459,8 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     for u in units {
         for imp in u.compiled.imports {
             let target = import_target(u.file, imp.path)
-            if !std.sys.Fs.exists(std.path.join(root, target))? {
-                let text = try { std.sys.Fs.read_text(std.path.join(root, u.file))? } catch { std.Malformed { .. } => "", _ => ? }
+            if !std.sys.Fs.exists(phys(root, target))? {
+                let text = try { std.sys.Fs.read_text(phys(root, u.file))? } catch { std.Malformed { .. } => "", _ => ? }
                 errors.push(err_at(u.file, text, imp.pos, "cannot find `${imp.path}` (looked for $target)"))
             }
         }
@@ -523,7 +527,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     let cfg_ns = ""
     let ep: Vec<(u64, str, u32)> = []
     for rel in blood_files {
-        let full = std.path.join(std.path.join(root, "src"), rel)
+        let full = phys(root, "src/$rel")
         let text = try { std.sys.Fs.read_text(full)? } catch { std.Malformed { .. } => "", _ => ? }
         let ub = user_blood(text, rel)
         let name = "site/u/${mangle(sub(rel, 0, rel.len() - 6))}.blood"
@@ -571,11 +575,11 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     let nav_head = std.bytes.Bytes.new()
     if cfg.view_transitions {
         let u = extras_asset(fw, "bs-router", assets_dir, mut asset_names)?
-        nav_head.push_str("<meta name=\"view-transition\" content=\"same-origin\"><script type=\"module\" src=\"$base$u\"></script>")
+        nav_head.push_str("<meta name=\"view-transition\" content=\"same-origin\"><script type=\"module\" src=\"$abase$u\"></script>")
     }
     if !cfg.prefetch.is_empty() {
         let u = extras_asset(fw, "bs-prefetch", assets_dir, mut asset_names)?
-        nav_head.push_str("<meta name=\"bs-prefetch\" content=\"${cfg.prefetch}\"><meta name=\"bs-prefetch-all\"><script type=\"module\" src=\"$base$u\"></script>")
+        nav_head.push_str("<meta name=\"bs-prefetch\" content=\"${cfg.prefetch}\"><meta name=\"bs-prefetch-all\"><script type=\"module\" src=\"$abase$u\"></script>")
     }
     let nav_text = nav_head.to_str() ?? ""
     // custom client directives (`client:hover` runs `src/directives/hover.js`): one fingerprinted module each
@@ -586,16 +590,16 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             for cu in custom_urls { if cu.0 == cn { have = true } }
             if have { continue }
             let rel = "src/directives/$cn.js"
-            if !std.sys.Fs.exists(std.path.join(root, rel))? {
+            if !std.sys.Fs.exists(phys(root, rel))? {
                 errors.push(CompileError { file: u.file.clone(), line: 1, col: 1, message: "`client:$cn` is a custom directive: create $rel (export default (start, options, element) => { ... start() })" })
                 continue
             }
-            let text = try { std.sys.Fs.read_text(std.path.join(root, rel))? } catch { std.Malformed { .. } => "", _ => ? }
+            let text = try { std.sys.Fs.read_text(phys(root, rel))? } catch { std.Malformed { .. } => "", _ => ? }
             let h = hash_str(text)
             let fname = "dir-$cn.$h.js"
             write_if_changed(std.path.join(assets_dir, fname), text)?
             if !asset_names.contains(fname) { asset_names.push(fname.clone()) }
-            custom_urls.push((cn.clone(), "/_bs/$fname"))
+            custom_urls.push((cn.clone(), "/$aseg/$fname"))
         }
     }
     // hoisted scripts: bundled per page, shared modules in chunks
@@ -617,21 +621,21 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
                 if !imp.alias.is_empty() { continue }
                 let target = import_target(units[sidx].file, imp.path)
                 if target.ends_with(".js") || target.ends_with(".mjs") || target.ends_with(".ts") {
-                    let full = std.path.join(root, target)
+                    let full = phys(root, target)
                     if std.sys.Fs.exists(full)? {
                         let t = try { std.sys.Fs.read_text(full)? } catch { std.Malformed { .. } => "", _ => ? }
-                        entries.push(bundle_add(root, base, assets_dir, mut bundle, target, std.path.parent(target) ?? "", t, target.ends_with(".ts"))?)
+                        entries.push(bundle_add(root, abase_dir, assets_dir, mut bundle, target, std.path.parent(target) ?? "", t, target.ends_with(".ts"))?)
                     }
                 }
             }
         }
         for j in js {
-            entries.push(bundle_add(root, base, assets_dir, mut bundle, j.0, std.path.parent(sub(j.0, 0, index_from(j.0, "#", 0))) ?? "", j.1, j.2)?)
+            entries.push(bundle_add(root, abase_dir, assets_dir, mut bundle, j.0, std.path.parent(sub(j.0, 0, index_from(j.0, "#", 0))) ?? "", j.1, j.2)?)
         }
         page_entries.push(entries)
         page_slot.push(page_entries.len() - 1)
     }
-    let emitted = bundle_emit(bundle, page_entries, base)
+    let emitted = bundle_emit(bundle, page_entries, abase_dir)
     for e in bundle.errors { errors.push(e.clone()) }
     for f in emitted.files {
         write_if_changed(std.path.join(assets_dir, f.0), f.1)?
@@ -670,7 +674,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
                 let fname = "$h.css"
                 write_bytes_if_changed(std.path.join(assets_dir, fname), all_css.view_of().to_vec())?
                 if !asset_names.contains(fname) { asset_names.push(fname.clone()) }
-                head.push_str("<link rel=\"stylesheet\" href=\"$base/_bs/$fname\">")
+                head.push_str("<link rel=\"stylesheet\" href=\"$abase/$aseg/$fname\">")
             }
         }
         head.push_str(emitted.heads[page_slot[pi]])
@@ -714,7 +718,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         } else { 1 }
         let pre = true
         if pg.kind == PK_ENDPOINT {
-            let etext = try { std.sys.Fs.read_text(std.path.join(root, pg.file))? } catch { std.Malformed { .. } => "", _ => ? }
+            let etext = try { std.sys.Fs.read_text(phys(root, pg.file))? } catch { std.Malformed { .. } => "", _ => ? }
             pre = if endpoint_prerender(etext) is .Some(x) { x } else { !cfg.server }
         } else {
             let ui = find_unit(units, pg.file).unwrap_or(0)
@@ -770,11 +774,11 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "}")
     out_line(mut r, "")
     out_line(mut r, "fn island_manifest() -> bloodstro.islands.Manifest {")
-    let loader_url = "/_bs/bloodstro-islands.js"
+    let loader_url = "/$aseg/bloodstro-islands.js"
     for iu in island_urls { if iu.0 == "__loader" { loader_url = iu.1.clone() } }
-    out_line(mut r, "    let m = bloodstro.islands.Manifest.new(${blood_str("$base$loader_url")})")
-    for iu in island_urls { if iu.0 != "__loader" { out_line(mut r, "    m.add(${blood_str(iu.0)}, ${blood_str("$base${iu.1}")})") } }
-    for cu in custom_urls { out_line(mut r, "    m.add(${blood_str("client:${cu.0}")}, ${blood_str("$base${cu.1}")})") }
+    out_line(mut r, "    let m = bloodstro.islands.Manifest.new(${blood_str("$abase$loader_url")})")
+    for iu in island_urls { if iu.0 != "__loader" { out_line(mut r, "    m.add(${blood_str(iu.0)}, ${blood_str("$abase${iu.1}")})") } }
+    for cu in custom_urls { out_line(mut r, "    m.add(${blood_str("client:${cu.0}")}, ${blood_str("$abase${cu.1}")})") }
     out_line(mut r, "    m")
     out_line(mut r, "}")
     out_line(mut r, "")
@@ -798,7 +802,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             ns = units[ui].compiled.ns.clone()
         } else {
             for e in ep { if e.0 == pi { ns = e.1.clone(); has_paths = true } }
-            let src_text = try { std.sys.Fs.read_text(std.path.join(root, pg.file))? } catch { std.Malformed { .. } => "", _ => ? }
+            let src_text = try { std.sys.Fs.read_text(phys(root, pg.file))? } catch { std.Malformed { .. } => "", _ => ? }
             has_paths = has_fn(src_text, "get_static_paths")
             if endpoint_prerender(src_text) is .Some(x) { pre = x }
             if has_paths {
