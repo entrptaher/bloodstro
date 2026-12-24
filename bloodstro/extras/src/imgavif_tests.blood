@@ -1,0 +1,32 @@
+namespace bloodstro.extras.img
+
+fn tiny_png() -> Vec<u8> {
+    let px: Vec<u8> = []
+    for i in 0..(32u64 * 24) { px.push((i & 255).to_u8()); px.push(80); px.push(160); px.push(255) }
+    image.png_encode(image.Image { w: 32, h: 24, pixels: px }) catch { _ => [] }
+}
+
+test "avif: a mocked avifenc found through the env value produces an .avif variant" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsavif")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let root = t.path()
+        let mock = std.path.join(root, "avifenc-mock")
+        // writes a minimal ftyp box followed by the input bytes to the last argument
+        try { std.sys.write_text(mock, "#!/bin/sh\nfor a; do last=$$a; done\nfor a; do case $$a in *.png) in=$$a;; esac; done\n{ printf '\\000\\000\\000\\030ftypavif'; cat \"$$in\"; } > \"$$last\"\n")? } catch { _ => assert false }
+        let cmd = std.sys.command("chmod")
+        std.sys.arg(mut cmd, "+x")
+        std.sys.arg(mut cmd, mock.clone())
+        try { std.sys.Process.run(cmd)? } catch { _ => assert false }
+        assert find_avifenc(mock.clone(), "") == .Some(mock.clone())
+        assert find_avifenc("", root) is .None
+        let op = Optimizer { out_dir: std.path.join(root, "out"), cache_dir: std.path.join(root, "cache") }
+        let r = op.transform_avif(tiny_png().view_of(), "p", 16, 12, Options { quality: 50 }, find_avifenc(mock.clone(), ""))?
+        assert r.1 == ""
+        assert r.0.format == .Avif
+        assert r.0.file_name.ends_with("-16x12.avif")
+        let missing = op.transform_avif(tiny_png().view_of(), "p", 16, 12, Options { quality: 50 }, find_avifenc(std.path.join(root, "nope"), ""))?
+        assert missing.0.format == .Webp
+        assert missing.1.starts_with("avifenc not found")
+    }
+}

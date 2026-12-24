@@ -1,0 +1,67 @@
+namespace bloodstro.extras.img
+
+// AVIF through the optional `avifenc` binary (libavif): `BLOODSTRO_AVIFENC` names it, else it is looked up on
+// PATH. Without it, `.Avif` requests produce lossy WebP and a warning (Astro needs sharp's libvips for AVIF the
+// same way; here the encoder is external because pkg/image has no AV1 encoder).
+
+/// The avifenc to use: `env_value` (the `BLOODSTRO_AVIFENC` value, "" when unset) if it is a file, else the first
+/// `avifenc` in the `path` directories (`PATH` value).
+pub fn find_avifenc(env_value: str, path: str) -> Option<str> needs { std.sys.Fs } {
+    if !env_value.is_empty() {
+        let ok = try { std.sys.Fs.exists(env_value)? } catch { _ => false }
+        return if ok { .Some(env_value.clone()) } else { .None }
+    }
+    for d in path.split(":") {
+        if d.is_empty() { continue }
+        let p = std.path.join(d, "avifenc")
+        let ok = try { std.sys.Fs.exists(p)? } catch { _ => false }
+        if ok { return .Some(p) }
+    }
+    .None
+}
+
+/// `find_avifenc` from the process environment.
+pub fn avifenc_from_env() -> Option<str> needs { std.sys.Fs, std.sys.Env } {
+    find_avifenc(std.sys.Env.var_non_empty("BLOODSTRO_AVIFENC") ?? "", std.sys.Env.var_non_empty("PATH") ?? "")
+}
+
+fn is_avif(b: [u8]) -> bool {
+    b.len() >= 12 && b[4] == 'f' && b[5] == 't' && b[6] == 'y' && b[7] == 'p' && ((b[8] == 'a' && b[9] == 'v' && b[10] == 'i') || (b[8] == 'm' && b[9] == 'i' && b[10] == 'f'))
+}
+
+/// Run `bin -q <quality> -s 6 in.png out.avif` in `tmp_dir`. `.None` when the tool fails or writes no AVIF.
+pub fn avif_encode_with(bin: str, png: Vec<u8>, quality: u32, tmp_dir: str) -> Option<Vec<u8>> needs { std.sys.Fs, std.sys.Process } {
+    try { std.sys.Fs.make_dir_all(tmp_dir)? } catch { _ => return .None }
+    let tag = bloodstro.extras.util.blake3_hex(png.clone(), 12)
+    let inp = std.path.join(tmp_dir, "${tag}.png")
+    let out = std.path.join(tmp_dir, "${tag}.avif")
+    try { std.sys.Fs.write(inp, png)? } catch { _ => return .None }
+    let cmd = std.sys.command(bin)
+    for a in ["-q", "${quality}", "-s", "6", inp.clone(), out.clone()] { std.sys.arg(mut cmd, a) }
+    cmd.stderr = std.sys.Stream.MergeStdout
+    let ran = try { std.sys.Process.run(cmd)?; true } catch { _ => false }
+    let bytes: Vec<u8> = if ran { try { std.sys.Fs.read(out)? } catch { _ => [] } } else { [] }
+    try { std.sys.Fs.remove(inp)? } catch { _ => () }
+    try { std.sys.Fs.remove(out)? } catch { _ => () }
+    if bytes.is_empty() || !is_avif(bytes.view_of()) { return .None }
+    .Some(bytes)
+}
+
+/// One AVIF file of `src` at `tw` x `th` (PNG intermediate through `bin`). With no `bin`, or when the tool fails,
+/// the file is lossy WebP and the second value is the warning to show.
+pub fn Optimizer.transform_avif(o: Optimizer, src: [u8], stem: str, tw: u32, th: u32, opts: Options, bin: Option<str>) -> (Variant, str) needs { std.sys.Fs, std.sys.Process } fails { Error } {
+    let .Some(b) = bin else {
+        return (o.transform(src, stem, tw, th, .Webp, opts)?, "avifenc not found (set BLOODSTRO_AVIFENC or put avifenc on PATH): wrote WebP instead of AVIF")
+    }
+    let (png, w, h, _f) = render(src, tw, th, .Png, opts)?
+    let enc = avif_encode_with(b, png, opts.quality, std.path.join(o.cache_dir, "avif-tmp"))
+    let .Some(bytes) = enc else {
+        return (o.transform(src, stem, tw, th, .Webp, opts)?, "avifenc failed: wrote WebP instead of AVIF")
+    }
+    let digest = bloodstro.extras.util.blake3_hex(bytes.clone(), 10)
+    let name = "${safe_stem(stem)}-${digest}-${w}x${h}.avif"
+    try { std.sys.Fs.make_dir_all(o.out_dir)? } catch { _ => fail Error.Io }
+    let n = bytes.len()
+    if !write_if_missing(std.path.join(o.out_dir, name), bytes) { fail Error.Io }
+    (Variant { url: "${o.url_prefix}${name}", file_name: name, width: w, height: h, format: .Avif, bytes: n, cache_hit: false }, "")
+}

@@ -8,7 +8,7 @@ namespace bloodstro.extras.img
 
 /// Output formats.
 @derive(Eq, Show, Copy)
-pub enum Fmt { Auto, Jpeg, Png, Webp, Qoi }
+pub enum Fmt { Auto, Jpeg, Png, Webp, Qoi, Avif }
 
 /// How a requested width x height box is filled (Astro `fit`).
 @derive(Eq, Show, Copy)
@@ -88,6 +88,7 @@ pub fn Fmt.ext(f: Fmt) -> str {
         .Png => "png",
         .Webp => "webp",
         .Qoi => "qoi",
+        .Avif => "avif",
         .Auto => "bin",
     }
 }
@@ -98,6 +99,7 @@ pub fn Fmt.mime(f: Fmt) -> str {
         .Png => "image/png",
         .Webp => "image/webp",
         .Qoi => "image/qoi",
+        .Avif => "image/avif",
         .Auto => "application/octet-stream",
     }
 }
@@ -109,12 +111,13 @@ pub fn parse_format(s: str) -> Option<Fmt> {
     if l == "png" { return .Some(.Png) }
     if l == "webp" { return .Some(.Webp) }
     if l == "qoi" { return .Some(.Qoi) }
+    if l == "avif" { return .Some(.Avif) }
     if l == "auto" { return .Some(.Auto) }
     .None
 }
 
 fn fmt_of_ext(e: str) -> Fmt {
-    if e == "jpg" { .Jpeg } else if e == "png" { .Png } else if e == "webp" { .Webp } else { .Qoi }
+    if e == "jpg" { .Jpeg } else if e == "png" { .Png } else if e == "webp" { .Webp } else if e == "avif" { .Avif } else { .Qoi }
 }
 
 fn is_opaque(img: image.Image) -> bool {
@@ -195,6 +198,8 @@ fn encode_as(img: image.Image, f: Fmt, quality: u32, bg: u32) -> Vec<u8> fails {
         // lossy VP8 like sharp's default; quality 100 keeps the lossless VP8L encoder
         .Webp => if quality >= 100 { image.webp_encode(img)? } else { bloodstro.extras.webp.encode_lossy(img, quality) },
         .Qoi => image.qoi_encode(img)?,
+        // AVIF needs the external encoder (imgavif.blood); without it the output is lossy WebP
+        .Avif => bloodstro.extras.webp.encode_lossy(img, quality),
         .Auto => image.png_encode(img)?,
     }
 }
@@ -227,8 +232,9 @@ pub fn render(src: [u8], tw: u32, th: u32, f: Fmt, o: Options) -> (Vec<u8>, u32,
         let (b, pick) = encode_auto(out, o.quality, o.background) catch { _ => fail Error.Encode }
         return (b, out.w, out.h, pick)
     }
-    let b = encode_as(out, f, o.quality, o.background) catch { _ => fail Error.Encode }
-    (b, out.w, out.h, f)
+    let ff = if f == .Avif { Fmt.Webp } else { f }
+    let b = encode_as(out, ff, o.quality, o.background) catch { _ => fail Error.Encode }
+    (b, out.w, out.h, ff)
 }
 
 // ------------------------------------------------------------------ naming and cache
