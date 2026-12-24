@@ -23,7 +23,7 @@ def suites():
         if "v" not in cache:
             tw.build()
             sm = open(os.path.join(tw.dist, "sitemap-0.xml")).read()
-            pages = sorted(set(re.sub(r"^https://fieldnotes\.example", "", u) or "/" for u in re.findall(r"<loc>([^<]+)</loc>", sm))) + ["/does-not-exist"]
+            pages = sorted(set(re.sub(r"^https://fieldnotes\.example", "", u) or "/" for u in re.findall(r"<loc>([^<]+)</loc>", sm))) + ["/404.html"]   # the 404 page itself: Lighthouse scores a 404 status as 0
             st = _demo.StaticServer(tw.dist, _demo.PORTS[1])
             out = {}
             try:
