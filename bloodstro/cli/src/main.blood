@@ -387,8 +387,10 @@ fn cmd_create_key() -> u8 needs { std.sys.Random, std.sys.Stdio } fails { std.sy
 /// Generates the gen project including island assets.
 pub fn prepare(root: str, fw: str, dev: bool, output: str) -> GenResult needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env, std.sys.Clock } fails { std.sys.IoError, std.Malformed } {
     let t0 = std.sys.Clock.now()
+    prefetch_seed_dbs(root)?
     let ierr = integrations_setup(root, fw, dev)?
     if !ierr.is_empty() { return GenResult { errors: integration_compile_errors(ierr), cfg: load_cfg(root), routes: 0, pages: [], assets: [], changed: false } }
+    phase_time(root, "integrations setup", ms_since(t0))
     let isl = build_islands(root, fw)?
     let t1 = std.sys.Clock.now()
     let r = generate(root, fw, dev, isl, output)?

@@ -166,3 +166,50 @@ Tried, no gain:
   996 MB.
 Remaining levers are upstream (GAPS.md [build/blood]): admit added files with nominal items into a frozen checkout
 under `blood build`, and bound emit by shard instead of the closed program.
+
+## #20 spike: can a site build reuse a prebuilt framework library? (2026-12-24 19:30, blood 0.0.19)
+
+Blood has no prebuilt Blood-library artifact. `blood build --emit` knows exe, dylib (a hot-reload image for an
+`--export-rt` host), cdylib/staticlib (C ABI) and ir; dependencies are always source (`.Blood`, `.Path`, `.Git`;
+docs/guide/packages.md). What a built dependency saves was measured with `~/.cache/bs-build/spike/run.sh` and
+`run2.sh` (private db and blood cache per case, BLOOD_JOBS=2, `/usr/bin/time` peak, `--self-profile-json` stages):
+
+| case | wall | CPU | peak | stage |
+|---|---|---|---|---|
+| hello, no deps, cold | 0.56 s | 0.64 s | 158 MB | +44 MB |
+| hello + `http` declared, never called, cold | 1.12 s | 1.58 s | 283 MB | +124 MB |
+| app + rt path dep (rt, http, tls...), calls one rt fn, cold | 1.32 s | 1.70 s | 293 MB | +126 MB |
+| same, string literal edited in app | 0.23 s | 0.20 s | 134 MB | +26 MB |
+| same, new file with a struct added to app | 1.42 s | 1.56 s | 317 MB | +260 MB (full re-stage) |
+
+So a dependency that is already built costs nothing extra only for body edits. Any added declaration in the app
+re-stages every package it declares, whether its code is reached or not (http declared but unused: +125 MB), and
+the re-stage costs more than the cold stage. A new site always adds declarations relative to the seed, so "stage only
+the 288 KB of generated code" is out of reach without the upstream staging fix (GAPS [build/blood] ask (a)). The demo
+now (seeded, `--dev`, `stageprof.sh`): stage +415..431 MB, close +150, emit +87, peak 915-938 MB; with the seed the
+framework objects are reused (5,749 of 8,030 emit shards hit), only staging is redone. No large refactor started.
+A seed project built with server output (`~/.cache/bs-build/relseed.sh`) gives release builds of the demo
+7,219 of 8,040 shard hits (a `--dev` seed gives 0), but its peak was 1,138 MB and the release timings I took mixed
+shared and private blood caches, so no release number is claimed here; the demo builds with `--dev` (static).
+
+Measurement trap found on the way: `valid_seed()` treats any value of `BLOODSTRO_NO_SEED` as "no seed", so
+`BLOODSTRO_NO_SEED=0` also disables the seed (my 19:20 "seed vs no seed: no difference" runs were all unseeded:
+25-27 s, 1.22-1.27 GB; seeded: 8.9-9.8 s, 942-1,000 MB). Also: blood auto-prunes `~/.cache/blood` (pkgs included) over
+`BLOOD_CACHE_MAX_GB` (10 GB default); perf.sh now takes `PKGS=<complete pkgs dir>`.
+
+## #15 dev cold start: the remaining seconds (2026-12-24 19:50)
+
+Profile of the quick build (`~/.cache/bs-build/ds.sh` + a timing shim around blood, phases from BLOODSTRO_TIMING):
+generate 558 ms (parse 234, copy_framework 188), islands planning 213-281 ms (of it the island seed database copy,
+130 ms), site seed database copy 130 ms, blood 3.0 s (stage 1.0 s = fallback_full_stage, check 1.0 s, emit 0.7 s,
+close 0.4 s, link 0.3 s). Cut on the bloodstro side:
+- `write_if_changed`/`write_bytes_if_changed` used `std.sys.Fs.write`, which fsyncs the file and its directory
+  (about 2 ms per file); generated files now use `std.sys.Fs.write_atomic` (temp file + rename, no fsync):
+  copy_framework 188 -> 3 ms, generate 558 -> 242 ms.
+- `prefetch_seed_dbs` (build.blood) starts both seed database copies in the background at the top of `prepare`;
+  the site build claims its copy (`<db>.seed-site[-extras]`), island jobs wait for theirs inside the job script
+  (`blood_args_job`): islands planning 213 -> 18-24 ms, no copy left on the critical path.
+Result, `PKGS=... RUNS=3 BUDGET=0 bash cli/scripts/perf.sh devstart` at load 4.9: first 200 on / 2.78 / 2.82 / 2.80 s,
+median 2.80 s (3.83 s at load 2.6 before these changes, same harness), all routes 8.9-10.9 s (11.5-15.0 s), restart
+0.16 s. Astro dev: 3.29 s. What is left is blood itself (stage fallback and check of the quick subset: upstream).
+Cold build (`perf.sh cold`, seeded): 8.9-9.8 s wall, 16.1-17.1 s CPU, 942-1,000 MB peak; RAM unchanged (staging floor).

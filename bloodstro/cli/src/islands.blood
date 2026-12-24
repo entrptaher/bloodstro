@@ -167,8 +167,10 @@ pub fn build_islands(root: str, fw: str) -> Vec<(str, str)> needs { std.sys.Fs, 
         let tmp = std.path.join(assets, "$name.tmp.wasm")
         let opt = std.path.join(assets, "$name.opt.wasm")
         let log = std.path.join(ws_dir, "$name.log")
-        let bargs = blood_args_in(ws_dir.clone(), "isl", ["build", "entry", "--target", "wasm32-unknown-unknown", "--emit", "cdylib", "--opt", "z", "-o", tmp.clone()])?
+        let ba = blood_args_job(ws_dir.clone(), "isl", ["build", "entry", "--target", "wasm32-unknown-unknown", "--emit", "cdylib", "--opt", "z", "-o", tmp.clone()])?
+        let bargs = ba.0.clone()
         let job_start = script.len()
+        script.push_str(ba.1)
         script.push_str("cp '$exports' entry/exports.blood\nif blood")
         for x in bargs { script.push_str(" '$x'") }
         script.push_str(" > '$log' 2>&1; then\n")
@@ -270,7 +272,9 @@ pub fn build_page_modules(root: str, fw: str, sets: Vec<Vec<str>>, singles: Vec<
         let tmp = std.path.join(assets, "islands$j.tmp.wasm")
         let opt = std.path.join(assets, "islands$j.opt.wasm")
         let log = std.path.join(ws_dir, "set$j.log")
-        let bargs = blood_args_in(ws_dir.clone(), "isl", ["build", "entry", "--target", "wasm32-unknown-unknown", "--emit", "cdylib", "--opt", "z", "-o", tmp.clone()])?
+        let ba = blood_args_job(ws_dir.clone(), "isl", ["build", "entry", "--target", "wasm32-unknown-unknown", "--emit", "cdylib", "--opt", "z", "-o", tmp.clone()])?
+        let bargs = ba.0.clone()
+        script.push_str(ba.1)
         script.push_str("cp '$exports' entry/exports.blood\nif blood")
         for x in bargs { script.push_str(" '$x'") }
         script.push_str(" > '$log' 2>&1; then\n")

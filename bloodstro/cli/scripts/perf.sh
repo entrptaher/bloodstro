@@ -28,7 +28,8 @@ if [ "$mode" = cold ] || [ "$mode" = devedit ] || [ "$mode" = devstart ]; then
   else
     git -C "${REPO:-/home/ubuntu/dev}" archive HEAD bloodstro-demo | tar -x -C "$W/site" --strip-components=1
   fi
-  rsync -a --exclude '.*blood-tmp-*' "$HOME/.cache/blood/pkgs" "$W/xdg/blood/"
+  # PKGS: where the downloaded package trees come from (read only)
+  rsync -a --exclude '.*blood-tmp-*' "${PKGS:-$HOME/.cache/blood/pkgs}" "$W/xdg/blood/"
 fi
 export BLOODSTRO_STORE="$W/cache/store" XDG_CACHE_HOME="$W/xdg"
 # the demo has `<script lang="ts">`, which needs esbuild; same lookup as bloodstro-demo/scripts/build.sh (npx copy)

@@ -120,10 +120,12 @@ fn copy_dir(src: str, dst: str) -> bool needs { std.sys.Process, std.sys.Fs } fa
 /// Copies a seed database to `dst`. Content-addressed files (a 64-hex digest in the name) are hard links to the seed's:
 /// blood never rewrites them, while it rewrites journals, packs and indexes in place, so those are real copies
 /// (verified: after a build and a rebuild every seed file is unchanged). A fresh database costs ~75 MB instead of ~125 MB.
+/// `sh -c SEED_COPY_SH sh SRC DST`: the copy `copy_seed_db` makes (hard links for content-addressed files).
+const SEED_COPY_SH: str = "cp -al \"$$1\" \"$$2\" && find \"$$2\" -regextype egrep -type f ! -regex '.*[0-9a-f]{64}[^/]*' -exec sh -c 'for f; do cp -p \"$$f\" \"$$f.cp\" && mv -f \"$$f.cp\" \"$$f\"; done' _ {} +"
+
 fn copy_seed_db(src: str, dst: str) -> bool needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
     ensure_parent(dst.clone())?
-    let script = "cp -al \"$$1\" \"$$2\" && find \"$$2\" -regextype egrep -type f ! -regex '.*[0-9a-f]{64}[^/]*' -exec sh -c 'for f; do cp -p \"$$f\" \"$$f.cp\" && mv -f \"$$f.cp\" \"$$f\"; done' _ {} +"
-    let o = run_cmd("/bin/sh", ["-c", script, "sh", src.clone(), dst.clone()], "", false)?
+    let o = run_cmd("/bin/sh", ["-c", SEED_COPY_SH, "sh", src.clone(), dst.clone()], "", false)?
     if exit_ok(o) { return true }
     // another filesystem (no hard links): plain copy
     let _ = run_cmd("rm", ["-rf", dst.clone()], "", false)?
@@ -152,11 +154,65 @@ pub fn project_db(root: str, kind: str) -> (str, str) needs { std.sys.Env, std.s
     r
 }
 
-fn project_db_at(root: str, kind: str) -> (str, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+/// Name of the database of project `root` (`kind` "site", "isl", ...): `p<hash>[-kind]`.
+fn project_db_name(root: str, kind: str) -> str {
     let h = std.hash.xxh64(root, 0)
     let b = std.bytes.Bytes.new()
     b.push_hex(h, 16, std.enc.Case.Lower)
-    let name = if kind == "site" { "p${b.to_str() ?? "x"}" } else { "p${b.to_str() ?? "x"}-$kind" }
+    if kind == "site" { "p${b.to_str() ?? "x"}" } else { "p${b.to_str() ?? "x"}-$kind" }
+}
+
+/// Starts the seed copies of a project's site and island databases in the background (`prepare` calls it first),
+/// so the copies (0.13 s each for the demo, on ext4 without reflinks) overlap source generation instead of
+/// delaying the island planning and the site build. While a copy runs `<db>.pending` exists; each finished copy
+/// is `<db>.seed-<seed name>` (the site gets both `site` and `site-extras`: which one fits is known only after
+/// generation). `project_db_at` waits for it and renames the fitting copy into place. Nothing happens when the
+/// database exists already or there is no valid seed.
+pub fn prefetch_seed_dbs(root: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let .Some(d) = valid_seed() else { return }
+    let jobs = std.bytes.Bytes.new()
+    let pairs: Vec<(str, str)> = [(cache_path(root, "gen"), "site"), (cache_path(root, "isl"), "isl")]
+    for pr in pairs {
+        let key = pr.0.clone()
+        let kind = pr.1.clone()
+        let db = std.path.join(std.path.join(store_dir(), "db"), project_db_name(key, kind))
+        if std.sys.Fs.exists(db.clone())? || std.sys.Fs.exists("$db.pending")? { continue }
+        ensure_parent(db.clone())?
+        std.sys.Fs.write_atomic("$db.pending", std.bytes.of_str("copying\n"))?
+        let seeds: Vec<str> = if kind == "site" { ["site", "site-extras"] } else { [kind] }
+        jobs.push_str("( ")
+        for sd in seeds {
+            let src = std.path.join(d.clone(), sd)
+            if !std.sys.Fs.exists(src.clone())? { continue }
+            let dst = "$db.seed-$sd"
+            jobs.push_str("rm -rf '$dst' '$dst.tmp'; sh -c \"$$0\" sh '$src' '$dst.tmp' && mv '$dst.tmp' '$dst'; ")
+        }
+        jobs.push_str("rm -f '$db.pending' ) </dev/null >/dev/null 2>&1 & ")
+    }
+    if jobs.len() == 0 { return }
+    let _ = run_cmd("/bin/sh", ["-c", "${jobs.to_str() ?? ""}", SEED_COPY_SH], "", false)?
+}
+
+/// Waits for a background seed copy of `db` (`prefetch_seed_dbs`, at most 60 s) and moves the copy of seed `sd` into
+/// place. True when `db` exists afterwards.
+fn claim_prefetched_db(db: str, sd: str) -> bool needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    for _i in 0..6000 {
+        if !std.sys.Fs.exists("$db.pending")? { break }
+        let _ = run_cmd("sleep", ["0.01"], "", false)?
+    }
+    let pre = "$db.seed-$sd"
+    let ok = std.sys.Fs.exists(pre.clone())? && (try { std.sys.Fs.rename(pre, db.clone())?; true } catch { _ => false })
+    // the other variant (site vs site-extras) is not needed
+    let parent = std.path.parent(db.clone()) ?? ""
+    let base = std.path.file_name(db.clone()) ?? ""
+    for e in (try { std.sys.Fs.list(parent)? } catch { _ => [] }) {
+        if e.name.starts_with("$base.seed-") { let _ = run_cmd("rm", ["-rf", std.path.join(parent, e.name.clone())], "", false)? }
+    }
+    ok
+}
+
+fn project_db_at(root: str, kind: str) -> (str, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let name = project_db_name(root, kind)
     let db = std.path.join(std.path.join(store_dir(), "db"), name.clone())
     if std.sys.Fs.exists(db.clone())? { return (db, kind.clone()) }
     // `BLOODSTRO_OWN_DB` (used by cli/scripts/seed.sh): a database of its own even without a seed
@@ -165,7 +221,9 @@ fn project_db_at(root: str, kind: str) -> (str, str) needs { std.sys.Env, std.sy
         return (store_dir(), name)
     }
     let extras = kind == "site" && std.sys.Fs.exists(std.path.join(root, "_fw/extras"))?
-    let src = std.path.join(d, if extras { "site-extras" } else { kind.clone() })
+    let sd = if extras { "site-extras" } else { kind.clone() }
+    if claim_prefetched_db(db.clone(), sd.clone())? { return (db, kind.clone()) }
+    let src = std.path.join(d, sd)
     if !std.sys.Fs.exists(src.clone())? || !copy_seed_db(src, db.clone())? { return (store_dir(), name) }
     (db, kind.clone())
 }
@@ -177,6 +235,20 @@ pub fn blood_args_in(key: str, kind: str, verb: Vec<str>) -> Vec<str> needs { st
     let a: Vec<str> = ["--db", db.0.clone(), "--store-branch", db.1.clone()]
     for v in verb { a.push(v.clone()) }
     a
+}
+
+/// `blood_args_in` for a command that a shell job runs later (island builds, next to the site build): while the
+/// database's background seed copy (`prefetch_seed_dbs`) still runs, this does not wait for it; the returned shell
+/// prelude waits and moves the copy into place. ("", when nothing is pending.)
+pub fn blood_args_job(key: str, kind: str, verb: Vec<str>) -> (Vec<str>, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let db = std.path.join(std.path.join(store_dir(), "db"), project_db_name(key, kind))
+    if !std.sys.Fs.exists(db.clone())? && std.sys.Fs.exists("$db.pending")? {
+        seed_std()?
+        let a: Vec<str> = ["--db", db.clone(), "--store-branch", kind.clone()]
+        for v in verb { a.push(v.clone()) }
+        return (a, "while [ -e '$db.pending' ]; do sleep 0.02; done; [ -d '$db' ] || mv '$db.seed-$kind' '$db' 2>/dev/null\n")
+    }
+    (blood_args_in(key, kind, verb)?, "")
 }
 
 pub fn blood_args(root: str, verb: Vec<str>) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
