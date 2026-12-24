@@ -316,6 +316,8 @@ pub fn attrs_source_with(with_slots: bool, with_strs: bool) -> str {
     if with_strs {
         s.push_str("/// `import_glob(...)` results: a list literal as a `Vec<str>`.\npub fn strs(move xs: Vec<str>) -> Vec<str> { xs }\n")
     }
+    s.push_str("/// `?` and `#` inside a static path value would end the URL path: Astro writes them as `%3F` and `%23`.\n")
+    s.push_str("pub fn enc_reserved(p: str) -> str {\n    p.replace(\"?\", \"%3F\").replace(\"#\", \"%23\")\n}\n")
     s.push_str("/// A view transition name as a CSS identifier (Astro's `reEncode`): other characters become `_xx`, `_` becomes `__`.\n")
     s.push_str("pub fn vt_ident(v: str) -> str {\n")
     s.push_str("    let out = std.bytes.Bytes.new()\n")
@@ -812,7 +814,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         if pg.pattern.contains("[") {
             if has_paths {
                 out_line(mut r, "    let sp$pi: Vec<bloodstro.rt.StaticPath> = $ns.get_static_paths()$q")
-                out_line(mut r, "    for x in bloodstro.rt.expand_paths(${blood_str(pat_nobase)}, sp$pi) { p.push(x.clone()) }")
+                out_line(mut r, "    for x in bloodstro.rt.expand_paths(${blood_str(pat_nobase)}, sp$pi) { p.push(site.bs_attrs.enc_reserved(x)) }")
             } else {
                 out_line(mut r, "    std.sys.Stdio.eprintln(${blood_str("skipping dynamic route ${pg.pattern}: add `pub fn get_static_paths()` to prerender it")})")
             }
@@ -830,7 +832,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             let t = redirect_targets[i]
             out_line(mut r, "            ${blood_str(t.0)} => {")
             out_line(mut r, "                let rsp$i: Vec<bloodstro.rt.StaticPath> = ${t.1}.get_static_paths()${t.2}")
-            out_line(mut r, "                for x in bloodstro.rt.expand_paths(rd.from, rsp$i) { p.push(x.clone()) }")
+            out_line(mut r, "                for x in bloodstro.rt.expand_paths(rd.from, rsp$i) { p.push(site.bs_attrs.enc_reserved(x)) }")
             out_line(mut r, "            },")
         }
         out_line(mut r, "            _ => std.sys.Stdio.eprintln(\"redirect $${rd.from} -> $${rd.to}: the target is not a route with `get_static_paths`, so no static redirect pages are written\"),")

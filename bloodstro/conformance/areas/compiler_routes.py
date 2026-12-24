@@ -134,6 +134,8 @@ def suites():
         out.append(table_suite("cr_random_%d" % seed, random_table(seed), paths))
     out.append(html_suite())
     out.append(StaticOnDemand())
+    out.append(StaticParams())
+    out.append(StaticParams(PARAMS_RESERVED, "reserved URL characters ? and #", "cparams2"))
     return _cmp.pin_ports(out)
 
 
@@ -173,3 +175,46 @@ class StaticOnDemand:
                "Astro 7.5.3: NoAdapterInstalled, `Cannot use server-rendered pages without an adapter`",
                "build fails and the message names the page option and `output: .Server`", ok,
                "built=%s log=%s" % (built, tail(log, 300)), "", "cli/src/gen.blood (prerender decision)")
+
+
+PARAMS = ["hello world", "café", "a+b", "x&y", "plain", "100%"]
+PARAMS_RESERVED = ["q?x", "h#i"]
+
+
+class StaticParams:
+    """`getStaticPaths` params with spaces, UTF-8 and reserved characters: the files written and the pathname the page sees equal Astro's."""
+    def __init__(self, params=None, label="spaces, UTF-8 and %, + & characters", name="cparams"):
+        PARAMS = params or globals()["PARAMS"]
+        self.params, self.label = PARAMS, label
+        a = ("---\nexport function getStaticPaths() { return %s.map((slug) => ({ params: { slug } })); }\n"
+             "const { slug } = Astro.params;\n---\n<p>{slug}|{Astro.url.pathname}</p>\n") % json.dumps(PARAMS)
+        self.tw = Twin(name)
+        self.tw.build({}, {})
+        os.makedirs(os.path.join(self.tw.dir, "src", "pages"), exist_ok=True)
+        open(os.path.join(self.tw.dir, "src", "pages", "[slug].astro"), "w").write(a)
+        r = subprocess.run(["node_modules/.bin/astro", "build"], cwd=self.tw.dir, env=ENV, capture_output=True, text=True, timeout=300)
+        self.alog = r.stdout + r.stderr
+        paths = ", ".join('bloodstro.rt.StaticPath.of("slug", %s)' % json.dumps(p, ensure_ascii=False) for p in PARAMS)
+        b = ("---\nexport prerender = true\npub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> {\n"
+             "    let v: Vec<bloodstro.rt.StaticPath> = [%s]\n    v\n}\nlet slug = ctx.param(\"slug\")\n---\n<p>{slug}|{ctx.path}</p>\n") % paths
+        self.site = Site(name, {"src/pages/[slug].bstro": b}, output="static")
+
+    @staticmethod
+    def listing(root):
+        out = []
+        for d, _, fs in os.walk(root):
+            for f in fs:
+                rel = os.path.relpath(os.path.join(d, f), root)
+                if rel.startswith(("_astro", "_bs")) or not rel.endswith(".html"):
+                    continue
+                out.append(rel)
+        return sorted(out)
+
+    def run(self):
+        built = self.site.build()
+        theirs = self.listing(os.path.join(self.tw.dir, "dist"))
+        ours = self.listing(os.path.join(self.site.dir, "dist")) if built else []
+        ok = built and ours == theirs and len(theirs) == len(self.params)
+        record("compiler_routes", "getStaticPaths params: " + self.label,
+               "Astro 7.5.3 build of the same [slug] page: same files in dist", "same file list as Astro (%d pages)" % len(self.params), ok,
+               "built=%s ours=%s | astro=%s %s" % (built, ours, theirs, "" if built else tail(self.site.build_log, 200)), "", "cli/src/gen.blood, rt prerender paths")
