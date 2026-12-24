@@ -176,7 +176,7 @@ db items: see "round 5: db" (db-agent; merge the audit list there).
 
 ## round 5: demo
 - [ ] DB demo: guestbook page using `db/config.blood`, `seed.blood`, a form action that inserts a row; test: Chromium posts a message and sees it after reload.
-- [ ] Docs-theme demo: a Starlight-like template (sidebar, TOC, `Aside`, `Tabs`, search) built with Bloodstro; test: build produces a search index and the search box finds a heading.
+- [x] Docs-theme demo: a Starlight-like template (sidebar, TOC, `Aside`, `Tabs`, search) built with Bloodstro; test: build produces a search index and the search box finds a heading. (ce4ff33, `/docs`, `demo_docs.py` 6/6; Blood search index, no Pagefind)
 - [ ] Tailwind demo and React `client:only` demo using the esbuild/tailwindcss shell-outs; test: both build and run in Chromium.
 
 ## round 5: db (owner: db-agent)
