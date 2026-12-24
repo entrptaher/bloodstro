@@ -137,9 +137,7 @@ pub fn entry_exports_many_text(entry_ns: str, tys: Vec<str>) -> str {
     b.push_str("namespace ${entry_ns}\\n")
     for k in 0..tys.len() {
         let ty = tys[k].clone()
-        b.push_str("\\n@export(\\"bs_mount${k}\\")\\npub fn mount${k}(props: [u8], mode: u32) -> u64 {\\n")
-        b.push_str("    provide { bsclient.Sys } { bsclient.mount<${ty}>(props, mode) }\\n}\\n\\n")
-        b.push_str("@export(\\"bs_event${k}\\")\\npub fn event${k}(h: u64, token: u32, payload: [u8]) {\\n")
+        b.push_str("\\n@export(\\"bs_event${k}\\")\\npub fn event${k}(h: u64, token: u32, payload: [u8]) {\\n")
         b.push_str("    provide { bsclient.Sys } { bsclient.dispatch<${ty}>(h, token, payload) }\\n}\\n")
     }
     b.to_str() ?? ""
@@ -147,6 +145,11 @@ pub fn entry_exports_many_text(entry_ns: str, tys: Vec<str>) -> str {
 '''
 
 ISL_FN_ANCHOR = '''/// Shell command that runs the pending island builds'''
+
+# ABI 3: bs_event with an empty history is the mount, so modules export bs_event only (islands/src/entry.blood)
+SINGLE_OLD = '''    b.push_str("@export(\\"bs_mount\\")\\npub fn mount(props: [u8], mode: u32) -> u64 {\\n")
+    b.push_str("    provide { bsclient.Sys } { bsclient.mount<${ty}>(props, mode) }\\n}\\n\\n")
+'''
 
 ISL_STALE_OLD = '''        let dst = std.path.join(assets, fname.clone())
         if std.sys.Fs.exists(dst.clone())? { continue }'''
@@ -162,6 +165,11 @@ edit("islands.blood", [
     (ISL_JOB2_OLD, ISL_JOB2_NEW, 'name, type and source file of every island'),
     (ISL_FN_ANCHOR, PAGE_FN.lstrip("\n") + "\n" + ISL_FN_ANCHOR, "pub fn build_page_modules("),
 ])
+p = os.path.join(src, "islands.blood")
+t = open(p).read()
+if SINGLE_OLD in t:
+    open(p, "w").write(t.replace(SINGLE_OLD, "", 1))
+    print("islands.blood: entry_exports_text without bs_mount")
 
 GEN_OLD = '''    for cu in custom_urls { out_line(mut r, "    m.add(${blood_str("client:${cu.0}")}, ${blood_str("$abase${cu.1}")})") }
     out_line(mut r, "    m")'''

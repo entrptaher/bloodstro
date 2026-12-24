@@ -69,14 +69,16 @@ customElements.get("bloodstro-island") || customElements.define("bloodstro-islan
       return sb;
     };
     // ABI 3: the island keeps no state, so every event sends the whole history (mode, props, then token/payload records)
-    const lg = [], P = E.encode(el.getAttribute("props") || "{}"), send = (t, s) => {
-      lg.push([t, E.encode(s)]);
+    const lg = [], P = E.encode(el.getAttribute("props") || "{}"), go = c => {
       let n = 8 + P.length, i = 8 + P.length;
       for (const r of lg) n += 8 + r[1].length;
       const p = A(n), d = new DataView(x.memory.buffer, p, n), b = new Uint8Array(x.memory.buffer, p, n);
       d.setUint32(0, +only, 1); d.setUint32(4, P.length, 1); b.set(P, 8);
       for (const [t, r] of lg) { d.setUint32(i, t, 1); d.setUint32(i + 4, r.length, 1); b.set(r, i + 8); i += 8 + r.length }
-      try { x["bs_event" + k](H, lg.length, p, n) } finally { x.blood_free?.(p, n) }
+      try { x["bs_event" + k](H, c, p, n) } finally { x.blood_free?.(p, n) }
+    }, send = (t, s) => {
+      lg.push([t, E.encode(s)]);
+      go(lg.length);
     }, later = (t, s) => queueMicrotask(() => send(t, s));
     const w = () => (o += 4, v.getUint32(o - 4, 1)), n = () => hs.get(w()), s = () => { const l = w(); return D.decode(m.subarray(o, o += l)) };
     // every loader script loaded in this visit registers its op table (a page loader keeps only the ops of its islands,
@@ -97,10 +99,7 @@ customElements.get("bloodstro-island") || customElements.define("bloodstro-islan
       } } })).exports;
       x.__wasm_call_ctors?.();
       only && el.replaceChildren();
-      const q = A(P.length + 1);
-      new Uint8Array(x.memory.buffer).set(P, q);
-      H = x["bs_mount" + k](q, P.length, +only);
-      x.blood_free?.(q, P.length + 1);
+      H = 0n; go(0); // bs_event with an empty history is the mount (modules are rebuilt when the runtime changes)
       el.p = send;
       el.setAttribute("hydrated", "");
     } catch (e) { console.error(e) }

@@ -1,15 +1,12 @@
 namespace bloodstro.islands
 
-test "entry exports wrap bs_mount and bs_event around the island type" {
+test "entry exports wrap bs_event around the island type (ABI 3: count 0 mounts)" {
     let s = entry_exports("counter_wasm", "counter.Counter")
     assert s.starts_with("namespace counter_wasm\n")
-    for sym in ["bs_mount", "bs_event"] {
-        assert s.contains("@export(\"${sym}\")")
-    }
-    for sym in ["bs_abi", "bs_props", "bs_unmount"] {
+    assert s.contains("@export(\"bs_event\")")
+    for sym in ["bs_mount", "bs_abi", "bs_props", "bs_unmount"] {
         assert !s.contains("@export(\"${sym}\")")
     }
-    assert s.contains("bsclient.mount<counter.Counter>(props, mode)")
     assert s.contains("bsclient.dispatch<counter.Counter>(h, token, payload)")
 }
 
@@ -33,9 +30,9 @@ test "generated sources match the reference islands byte for byte" {
 test "one module exports every island under its number" {
     let s = entry_exports_many("isl_entry", ["a.A", "b.B"])
     assert s.starts_with("namespace isl_entry\n")
-    for sym in ["bs_mount0", "bs_event0", "bs_mount1", "bs_event1"] { assert s.contains("@export(\"${sym}\")") }
-    assert !s.contains("@export(\"bs_mount\")")
-    assert s.contains("bsclient.mount<a.A>(props, mode)")
+    for sym in ["bs_event0", "bs_event1"] { assert s.contains("@export(\"${sym}\")") }
+    assert !s.contains("bs_mount")
+    assert s.contains("bsclient.dispatch<a.A>(h, token, payload)")
     assert s.contains("bsclient.dispatch<b.B>(h, token, payload)")
-    assert s.contains("pub fn mount1(") && s.contains("pub fn event0(")
+    assert s.contains("pub fn event1(") && s.contains("pub fn event0(")
 }

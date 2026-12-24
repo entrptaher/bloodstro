@@ -1,10 +1,5 @@
 namespace counter_wasm
 
-@export("bs_mount")
-pub fn mount(props: [u8], mode: u32) -> u64 {
-    provide { bsclient.Sys } { bsclient.mount<counter.Counter>(props, mode) }
-}
-
 @export("bs_event")
 pub fn event(h: u64, token: u32, payload: [u8]) {
     provide { bsclient.Sys } { bsclient.dispatch<counter.Counter>(h, token, payload) }

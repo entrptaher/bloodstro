@@ -37,18 +37,20 @@ async function boot(el, mod, mode, k = "") {
   // ABI 3: the island keeps no state; every event sends the whole history (mode, props, then token/payload records)
   // and the module replays it (islands/client/island.blood dispatch).
   const log = [], props0 = E.encode(el.getAttribute("props") || "{}");
+  const call = count => {
+    let n = 8 + props0.length, i = n;
+    for (const r of log) n += 8 + r[1].length;
+    const p = alloc(n), d = new DataView(x.memory.buffer, p, n), b = new Uint8Array(x.memory.buffer, p, n);
+    d.setUint32(0, mode, true); d.setUint32(4, props0.length, true); b.set(props0, 8);
+    for (const [t, r] of log) { d.setUint32(i, t, true); d.setUint32(i + 4, r.length, true); b.set(r, i + 8); i += 8 + r.length }
+    try { x["bs_event" + k](H, count, p, n) } finally { x.blood_free?.(p, n) }
+  };
   const send = (tok, s) => {
     if (dead) return;
     log.push([tok, E.encode(s)]);
-    let n = 8 + props0.length, i = n;
-    for (const r of log) n += 8 + r[1].length;
-    try {
-      const p = alloc(n), d = new DataView(x.memory.buffer, p, n), b = new Uint8Array(x.memory.buffer, p, n);
-      d.setUint32(0, mode, true); d.setUint32(4, props0.length, true); b.set(props0, 8);
-      for (const [t, r] of log) { d.setUint32(i, t, true); d.setUint32(i + 4, r.length, true); b.set(r, i + 8); i += 8 + r.length }
-      try { x["bs_event" + k](H, log.length, p, n) } finally { x.blood_free?.(p, n) }
-    } catch (e) { fail(el, e) }
+    try { call(log.length) } catch (e) { fail(el, e) }
   };
+
   const later = (tok, s) => queueMicrotask(() => send(tok, s));
   // Delegation: one listener per event type on the island; walk target -> island and dispatch.
   const fire = e => {
@@ -109,10 +111,12 @@ async function boot(el, mod, mode, k = "") {
     }
   };
   x = (await WebAssembly.instantiate(mod, { env: { bs_flush: (p, n) => run(p >>> 0, n >>> 0) } })).exports;
-  if (!x["bs_mount" + k] || !x["bs_event" + k]) throw Error("island ABI mismatch"); // ABI 3 = bs_mount + bs_event(handle, count, history)
+  if (!x["bs_event" + k]) throw Error("island ABI mismatch"); // ABI 3 = bs_mount + bs_event(handle, count, history)
   x.__wasm_call_ctors?.();
   if (mode) el.replaceChildren();
-  H = withStr(el.getAttribute("props") || "{}", (p, n) => x["bs_mount" + k](p, n, mode));
+  // ABI 3 modules have no bs_mount: bs_event with an empty history is the mount
+  if (x["bs_mount" + k]) H = withStr(el.getAttribute("props") || "{}", (p, n) => x["bs_mount" + k](p, n, mode));
+  else { H = 0n; call(0) }
   return {
     props: s => send(NONE, s), // token 0xFFFFFFFF: props changed
     stop() {
