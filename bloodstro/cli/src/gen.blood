@@ -131,7 +131,7 @@ fn hash_hex(bytes: [u8]) -> str {
 }
 
 /// `src/styles/x.css` style imports of one unit's closure: their text, in order.
-fn side_effect_imports(root: str, u: Unit, mut css: Vec<str>, mut js: Vec<str>, mut errors: Vec<CompileError>) needs { std.sys.Fs } {
+fn side_effect_imports(root: str, u: Unit, mut css: Vec<str>, mut js: Vec<str>, mut errors: Vec<CompileError>) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
     for imp in u.compiled.imports {
         if !imp.alias.is_empty() { continue }
         let target = import_target(u.file, imp.path)
@@ -142,7 +142,12 @@ fn side_effect_imports(root: str, u: Unit, mut css: Vec<str>, mut js: Vec<str>, 
                 ""
             },
         }
-        if target.ends_with(".css") { css.push(minify_css(text)) } 
+        if target.ends_with(".css") {
+            // Tailwind (`@import "tailwindcss"`) is compiled by the standalone binary first (cli/src/tailwind.blood)
+            let cs = css_source(root, target, phys(root, target), text)
+            if !cs.1.is_empty() { errors.push(CompileError { file: target.clone(), line: 1, col: 1, message: cs.1.clone() }) }
+            css.push(minify_css(cs.0))
+        }
     }
 }
 
@@ -567,6 +572,11 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     let mw_ns = ""
     let mw_before = false
     let mw_after = false
+    let srv_handle = false
+    let srv_routes = false
+    let srv_ns = ""
+    let fetch_hook = false
+    let fetch_ns = ""
     let mw_on_request = false
     let act_server = false
     let act_ns = ""
@@ -585,6 +595,15 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         if rel == "actions.blood" && has_fn(text, "server") {
             act_server = true
             act_ns = ub.1.clone()
+        }
+        if rel == "fetch.blood" && has_fn(text, "fetch") {
+            fetch_hook = true
+            fetch_ns = ub.1.clone()
+        }
+        if rel == "server.blood" && has_fn(text, "handle") {
+            srv_handle = true
+            srv_routes = has_fn(text, "routes")
+            srv_ns = ub.1.clone()
         }
         if rel == "middleware.blood" {
             mw_ns = ub.1.clone()
@@ -974,7 +993,11 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     }
     out_line(mut r, "fn dispatch(st: bloodstro.rt.State, req: http.Request, idx: u64) -> http.Response $NEEDS {")
     out_line(mut r, "    let ctx = st.make_ctx(req, idx)")
-    out_line(mut r, "    let res = dispatch_ctx(st, req, idx, mut ctx)")
+    if fetch_hook {
+        out_line(mut r, "    let res = $fetch_ns.fetch(mut ctx, { mut c => dispatch_ctx(st, req, idx, mut c) })")
+    } else {
+        out_line(mut r, "    let res = dispatch_ctx(st, req, idx, mut ctx)")
+    }
     out_line(mut r, "    st.seal(mut ctx, res)")
     out_line(mut r, "}")
     out_line(mut r, "")
@@ -1126,9 +1149,13 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut m, "layer SiteApp(move st: bloodstro.rt.State): http.App $NEEDS {")
     out_line(mut m, "    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {")
     out_line(mut m, "        st.router.register(mut b)?")
+    if srv_routes { out_line(mut m, "        $srv_ns.routes(mut b)?") }
     out_line(mut m, "    }")
     out_line(mut m, "    fn handle(mut req: http.Request) -> http.Response {")
-    if cfg.security_headers {
+    let site_call: str = if cfg.security_headers { "bloodstro.rt.add_headers(site.routes.handle(st, mut r), st.sec_headers)" } else { "site.routes.handle(st, mut r)" }
+    if srv_handle {
+        out_line(mut m, "        $srv_ns.handle(st, mut req, { mut r => $site_call })")
+    } else if cfg.security_headers {
         out_line(mut m, "        bloodstro.rt.add_headers(site.routes.handle(st, mut req), st.sec_headers)")
     } else {
         out_line(mut m, "        site.routes.handle(st, mut req)")
