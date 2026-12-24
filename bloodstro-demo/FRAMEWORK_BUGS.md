@@ -157,3 +157,10 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   Astro's middleware steps are ordinary async functions (`performance.now()` in a timing step works).
 - Demo: the timer wraps `sequence2(request_id, auth_gate)` inside `on_request` (which may use the clock); the twin uses
   `sequence(timing, requestId, authGate)` so the order is the same. Requested from rt-agent.
+
+## 26. Markdown images come out as PNG where Astro writes WebP
+- `/gallery/notes` (`![..](../../assets/gallery/arterial.png)`): Bloodstro writes `/_bs/img/arterial-<h>-960x640.png` (14225 B), Astro 7.5.3
+  writes `/_astro/arterial.<h>.webp`. `imgmd.Options.format` defaults to `.Auto`, which picks the smallest of JPEG, lossless WebP and PNG
+  (lossless WebP is 44862 B here), so a flat drawing stays PNG. Astro's default output format for local images, Markdown ones included, is
+  WebP (lossy, quality 80), and the lossy encoder exists since 7264cfe. Seen with af022b3 and HEAD 7078d79; it passed (webp) with the CLI before.
+- Proof: `demo_gallery.py` "Markdown images: same attributes (... webp) and text" (4/5). Requested from content-agent.
