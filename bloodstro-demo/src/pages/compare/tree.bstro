@@ -1,4 +1,6 @@
 ---
+// reads its data file under src/data/compare while rendering (not compiled in): prerendered in every output
+export prerender = true
 import "../../styles/demo.css"
 import Base from "../../layouts/Base.bstro"
 @derive(std.Json)
@@ -9,8 +11,7 @@ pub struct Row { depth: u64, name: str, kind: str, code_files: u64, code_loc: u6
 pub struct Side { rows: Vec<Row>, total: T }
 @derive(std.Json)
 pub struct Tr { bs: Side, astro: Side }
-let zero = T { code_files: 0, code_loc: 0, content_files: 0, content_loc: 0, asset_files: 0, files: 0 }
-let tr = try { std.json.decode<Tr>(import_raw("../../data/compare/tree.json"))? } catch { _ => Tr { bs: Side { rows: [], total: zero.clone() }, astro: Side { rows: [], total: zero.clone() } } }
+let tr: Tr = std.json.decode<Tr>(std.sys.Fs.read_text("src/data/compare/tree.json")?)?
 let sides = [("Bloodstro", "bloodstro-demo/", tr.bs.clone()), ("Astro", "astro-compare/", tr.astro.clone())]
 fn info(r: Row) -> str {
     if r.kind == "dir" {

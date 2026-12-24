@@ -1,4 +1,6 @@
 ---
+// reads its data file under src/data/compare while rendering (not compiled in): prerendered in every output
+export prerender = true
 import "../../styles/home.css"
 import "../../styles/demo.css"
 import Base from "../../layouts/Base.bstro"
@@ -8,7 +10,7 @@ pub struct T { code_files: u64, code_loc: u64, content_files: u64, content_loc: 
 pub struct R { slug: str, route: str, title: str, feature: str, twin: bool, server_only: bool, pairs: u64, bs_files: u64, bs_lines: u64, astro_files: u64, astro_lines: u64, weighed: bool, bs_br: u64, astro_br: u64, bs_script_br: u64, astro_script_br: u64 }
 @derive(std.Json)
 pub struct Ix { astro_version: str, source_commit: str, source_date: str, weights_commit: str, weights_date: str, pages: Vec<R>, project_pairs: u64, project_bs_lines: u64, project_astro_lines: u64, bs_total: T, astro_total: T }
-let ix = try { std.json.decode<Ix>(import_raw("../../data/compare/index.json"))? } catch { _ => Ix { astro_version: "", source_commit: "", source_date: "", weights_commit: "", weights_date: "", pages: [], project_pairs: 0, project_bs_lines: 0, project_astro_lines: 0, bs_total: T { code_files: 0, code_loc: 0, content_files: 0, content_loc: 0, asset_files: 0, files: 0 }, astro_total: T { code_files: 0, code_loc: 0, content_files: 0, content_loc: 0, asset_files: 0, files: 0 } } }
+let ix: Ix = std.json.decode<Ix>(std.sys.Fs.read_text("src/data/compare/index.json")?)?
 fn kb(n: u64) -> str {
     if n < 1000 { return "$n B" }
     let t = (n * 10 + 500) / 1000

@@ -1,4 +1,6 @@
 ---
+// reads its data file under src/data/compare while rendering (not compiled in): prerendered in every output
+export prerender = true
 import Base from "../../layouts/Base.bstro"
 @derive(std.Json)
 pub struct Row { n: u64, metric: str, target: str, owner: str, astro: str, astro_variant: str, astro_node: str, bloodstro: str, bs_variant: str, winner: str, stamp: str, date: str, commit: str, source: str, note: str }
@@ -6,7 +8,7 @@ pub struct Row { n: u64, metric: str, target: str, owner: str, astro: str, astro
 pub struct Counts { bloodstro: u64, astro: u64, tie: u64, split: u64, none: u64, open: u64 }
 @derive(std.Json)
 pub struct Sc { rows: Vec<Row>, counts: Counts, total: u64 }
-let sc = try { std.json.decode<Sc>(import_raw("../../data/compare/score.json"))? } catch { _ => Sc { rows: [], counts: Counts { bloodstro: 0, astro: 0, tie: 0, split: 0, none: 0, open: 0 }, total: 0 } }
+let sc: Sc = std.json.decode<Sc>(std.sys.Fs.read_text("src/data/compare/score.json")?)?
 ---
 <Base title="Compare: scoreboard" description="Every scoreboard row against Astro 7.5.3 with both measured values, the winner, and the date and commit of the measurement.">
   <p class="cmp-crumb"><a href="/compare">Compare</a> / Scoreboard</p>

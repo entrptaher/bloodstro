@@ -1,4 +1,6 @@
 ---
+// reads its data file under src/data/compare while rendering (not compiled in): prerendered in every output
+export prerender = true
 import "../../styles/home.css"
 import "../../styles/bench.css"
 import "../../styles/demo.css"
@@ -27,11 +29,9 @@ pub struct Tick { y: u64, label: str }
 pub struct Dot { x: u64, bs_y: u64, astro_y: u64, label: str }
 @derive(std.Json)
 pub struct Hist { points: Vec<HP>, width: u64, height: u64, bs_line: str, astro_line: str, ticks: Vec<Tick>, dots: Vec<Dot>, top_kb: u64 }
-let hist = try { std.json.decode<Hist>(import_raw("../../data/compare/history.json"))? } catch { _ => Hist { points: [], width: 600, height: 160, bs_line: "", astro_line: "", ticks: [], dots: [], top_kb: 0 } }
+let hist: Hist = std.json.decode<Hist>(std.sys.Fs.read_text("src/data/compare/history.json")?)?
 let vbox = "0 0 ${hist.width} ${hist.height}"
-let z = S { raw: 0, gzip: 0, br: 0 }
-let zs = Sum { pages: 0, total: z.clone(), median: z.clone(), js_total: z.clone(), js_median: z.clone(), wasm_total: z.clone(), wasm_median: z.clone(), html_total: z.clone(), css_total: z.clone(), script_total: z.clone(), script_median: z.clone(), requests_total: 0, requests_median: 0 }
-let w = try { std.json.decode<Wt>(import_raw("../../data/compare/weight.json"))? } catch { _ => Wt { method: "", rows: [], skipped: [], summary: Sums { bs: zs.clone(), astro: zs.clone() }, more: [], less: [] } }
+let w: Wt = std.json.decode<Wt>(std.sys.Fs.read_text("src/data/compare/weight.json")?)?
 fn kb(n: u64) -> str {
     if n < 1000 { return "$n B" }
     let t = (n * 10 + 500) / 1000
