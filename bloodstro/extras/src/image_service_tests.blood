@@ -1,0 +1,50 @@
+namespace bloodstro.extras.image_service
+
+fn tiny_png(w: u32, h: u32) -> Vec<u8> {
+    let px: Vec<u8> = []
+    for y in 0..h {
+        for x in 0..w {
+            px.push((x & 255).to_u8())
+            px.push((y & 255).to_u8())
+            px.push(128)
+            px.push(255)
+        }
+    }
+    image.png_encode(image.Image { w: w, h: h, pixels: px }) catch { _ => [] }
+}
+
+/// A service that does not encode at all: it answers a fixed marker and tags every response.
+struct Marker {}
+
+impl ImageService for Marker {
+    fn transform(s: Marker, src: [u8], t: bloodstro.extras.imgsvc.Transform, cfg: bloodstro.extras.imgsvc.ImageConfig) -> Result<Output, str> {
+        let w: u32 = t.width ?? 0
+        .Ok(Output { data: std.bytes.of_str("marked:${src.len()}:$w"), mime: "image/x-marked" })
+    }
+    fn headers(s: Marker, t: bloodstro.extras.imgsvc.Transform) -> str { "X-Image-Service: marker\r\n" }
+}
+
+test "a custom image service replaces the encoder and marks every output" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsimgservice")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let root = t.path()
+        let png = tiny_png(20, 10)
+        try { std.sys.Fs.write(std.path.join(root, "a.png"), png.clone())? } catch { _ => assert false }
+        let c = bloodstro.extras.imgsvc.ImageConfig { public_dir: root.clone() }
+        let r = respond_with("href=/a.png&w=8", c, Marker {})
+        assert r.status == 200
+        assert r.mime == "image/x-marked"
+        assert r.headers == "X-Image-Service: marker\r\n"
+        let body: str = std.text.from_utf8(r.body.clone()) ?? ""
+        assert body == "marked:${png.len()}:8"
+        // the source checks stay the built-in ones
+        assert respond_with("href=/../x.png", c, Marker {}).status == 403
+        assert respond_with("href=/missing.png", c, Marker {}).status == 404
+        // the default service is the built-in encoder
+        let d = respond_with("href=/a.png&w=10&f=png", c, DefaultService {})
+        assert d.status == 200 && d.mime == "image/png" && d.headers.is_empty()
+        let hd = image.inspect(d.body.view_of(), image.Caps.default()) catch { _ => assert false }
+        assert hd.w == 10 && hd.h == 5
+    }
+}

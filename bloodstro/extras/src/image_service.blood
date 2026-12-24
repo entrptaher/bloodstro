@@ -1,0 +1,100 @@
+namespace bloodstro.extras.image_service
+
+// Image service extension point (Astro `image.service.entrypoint`: an object with `parseURL`, `transform`,
+// `getHTMLAttributes`). A site replaces the encoder by implementing `ImageService` for its own struct and answering
+// its image endpoint with `respond_with(query, cfg, MyService {})`. The request parsing (`?href&w&h&f&q&fit`), the
+// remote allowlist and the public-dir checks are the same as `bloodstro.extras.imgsvc.respond`.
+
+/// What a service produces for one request (Astro `transform` returns `{ data, format }`).
+pub struct Output {
+    pub data: Vec<u8>
+    /// MIME type of `data` (`image/webp`, ...).
+    pub mime: str
+}
+
+/// An image service. `transform` turns the source bytes into the response image for the parsed request;
+/// `headers` adds response header lines (`Name: value\r\n`, may be empty) to every image it serves.
+pub trait ImageService {
+    fn transform(s: Self, src: [u8], t: bloodstro.extras.imgsvc.Transform, cfg: bloodstro.extras.imgsvc.ImageConfig) -> Result<Output, str>
+    fn headers(s: Self, t: bloodstro.extras.imgsvc.Transform) -> str
+}
+
+/// The built-in encoder (Astro's sharp service equivalent): decode, resize/fit, encode with `bloodstro.extras.img`.
+pub struct DefaultService {}
+
+impl ImageService for DefaultService {
+    fn transform(s: DefaultService, src: [u8], t: bloodstro.extras.imgsvc.Transform, cfg: bloodstro.extras.imgsvc.ImageConfig) -> Result<Output, str> {
+        let fmt = if t.format.is_empty() { bloodstro.extras.img.Fmt.Auto } else { bloodstro.extras.img.parse_format(t.format) ?? bloodstro.extras.img.Fmt.Auto }
+        let q: u32 = quality_of(t.quality)
+        let fit: bloodstro.extras.img.Fit = if t.fit == "contain" { .Contain } else if t.fit == "fill" { .Fill } else if t.fit == "scale-down" { .Inside } else { .Cover }
+        let o = bloodstro.extras.img.Options { width: t.width, height: t.height, format: fmt, quality: q, fit }
+        let plan: Option<(u32, u32, Vec<u32>)> = try { .Some(bloodstro.extras.img.plan_for(src, o)?) } catch { _ => .None }
+        let .Some(p) = plan else { return .Err("decode failed") }
+        let res: Option<(Vec<u8>, u32, u32, bloodstro.extras.img.Fmt)> = try { .Some(bloodstro.extras.img.render(src, p.0, p.1, fmt, o)?) } catch { _ => .None }
+        let .Some(r) = res else { return .Err("encode failed") }
+        .Ok(Output { data: r.0.clone(), mime: r.3.mime() })
+    }
+    fn headers(s: DefaultService, t: bloodstro.extras.imgsvc.Transform) -> str { "" }
+}
+
+fn quality_of(q: str) -> u32 {
+    if q.is_empty() { return 80 }
+    let v: u64 = 0
+    for i in 0..q.len() {
+        let c = q.byte(i)
+        if c < '0' || c > '9' { return 80 }
+        v = v * 10 + (c - '0').to_u64()
+        if v > 100 { return 80 }
+    }
+    if v < 1 { 80 } else { v.to_u32() }
+}
+
+/// An endpoint answer: like `imgsvc.Reply` plus the header lines the service added.
+pub struct Reply {
+    pub status: u32
+    pub mime: str
+    pub body: Vec<u8>
+    pub message: str
+    pub etag: str
+    pub headers: str = ""
+}
+
+fn fail_reply(status: u32, msg: str) -> Reply {
+    Reply { status, mime: "text/plain; charset=utf-8", body: [], message: msg.clone(), etag: "" }
+}
+
+fn clean_rel(p: str) -> Option<str> {
+    if p.contains("\\") || p.contains("\u{0}") { return .None }
+    let segs: Vec<str> = []
+    for s in p.split("/") {
+        if s.is_empty() || s == "." { continue }
+        if s == ".." { return .None }
+        segs.push(s.clone())
+    }
+    if segs.is_empty() { return .None }
+    .Some(std.text.join(segs, "/"))
+}
+
+/// `imgsvc.respond` with a replaceable service: the source checks are the built-in ones, `service.transform` makes the
+/// image and `service.headers` adds headers to it.
+pub fn respond_with<S: ImageService>(query: str, cfg: bloodstro.extras.imgsvc.ImageConfig, service: S) -> Reply needs { std.sys.Fs } {
+    let .Some(t) = bloodstro.extras.imgsvc.parse_query(query) else { return fail_reply(500, "Internal Server Error") }
+    if t.src.starts_with("http:") || t.src.starts_with("https:") || t.src.starts_with("//") || t.src.starts_with("data:") {
+        if !bloodstro.extras.imgsvc.is_remote_allowed(t.src, cfg) { return fail_reply(403, "Forbidden") }
+        return fail_reply(501, "Not Implemented")
+    }
+    if !t.src.starts_with("/") { return fail_reply(403, "Forbidden") }
+    let .Some(rel) = clean_rel(t.src) else { return fail_reply(403, "Forbidden") }
+    let path = std.path.join(cfg.public_dir, rel)
+    let ex = try { std.sys.Fs.exists(path)? } catch { _ => false }
+    if !ex { return fail_reply(404, "Not Found") }
+    let bytes = try { std.sys.Fs.read(path)? } catch { _ => return fail_reply(404, "Not Found") }
+    if t.width is .Some(w) { if w > cfg.max_width { return fail_reply(400, "Bad Request") } }
+    match ImageService.transform(service, bytes.view_of(), t, cfg) {
+        .Err(_) => fail_reply(500, "Internal Server Error"),
+        .Ok(out) => {
+            let tag = bloodstro.extras.util.blake3_hex(out.data.view_of(), 16)
+            Reply { status: 200, mime: out.mime.clone(), body: out.data.clone(), message: "", etag: "\"$tag\"", headers: ImageService.headers(service, t) }
+        },
+    }
+}
