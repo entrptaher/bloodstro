@@ -6,7 +6,7 @@
 .docs-side ul{list-style:none;margin:.3rem 0;padding:0}
 .docs-side li a{display:block;padding:.3rem .6rem;color:var(--ink);text-decoration:none;border-left:2px solid var(--rule)}
 .docs-side li a:hover{border-left-color:var(--ink2)}
-.docs-side li a[aria-current=page]{color:var(--on-red);background:var(--red);border-left-color:var(--red)}
+.docs-side li a[aria-current=page]{color:var(--on-red);background:var(--stamp);border-left-color:var(--red)}
 .docs-search{position:relative;margin:0 0 1.2rem}
 .docs-search input{width:100%;padding:.55rem .7rem;font:400 .85rem/1.4 var(--text);color:var(--ink);background:var(--panel);border:0;border-left:3px solid var(--red);border-radius:0}
 .docs-search input:focus-visible{outline:2px solid var(--red-hi);outline-offset:2px}

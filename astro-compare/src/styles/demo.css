@@ -43,13 +43,13 @@ button[aria-label=Increment]:active,button[aria-label=Decrement]:active{transfor
 .splat{position:relative;height:16rem;overflow:hidden}
 .splat .drop{position:absolute;border-radius:50% 50% 50% 0;transform:translate(-50%,-50%) rotate(-45deg);background:var(--red);box-shadow:0 0 0 1px var(--red-hi) inset}
 .splat-bar{display:flex;gap:1rem;align-items:center;margin:0;padding:.8rem 1.1rem;border-top:1px solid var(--rule)}
-.splat-bar button{padding:.45rem .9rem;font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--on-red);background:var(--red);border:0;cursor:pointer}
+.splat-bar button{padding:.45rem .9rem;font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--on-red);background:var(--stamp);border:0;cursor:pointer}
 .splat-bar button#mop{color:var(--ink);background:transparent;border:1px solid var(--rule)}
 .splat-bar span{margin-left:auto;color:var(--ink2);font-size:.85rem}
 .swatches{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.8rem;margin:1.5rem 0;padding:0}
 .swatches li{padding:0 0 .8rem;background:var(--panel);font-size:.85rem}
 .swatches li>:not(.sw){margin-left:.9rem}
-.swatches .sw{display:block;height:5rem;margin-bottom:.7rem;background:var(--c);border-bottom:3px solid var(--red)}
+.swatches .sw{display:block;width:100%;height:5rem;margin-bottom:.7rem;border-bottom:3px solid var(--red)}
 .greet{margin:1.5rem 0;padding:1.1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}
 .greet p{margin:0}
 .greet-wait{color:var(--ink2);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--red) 14%,transparent) 0 2px,transparent 2px 8px),var(--panel)}
@@ -69,7 +69,8 @@ button[aria-label=Increment]:active,button[aria-label=Decrement]:active{transfor
 .bank{list-style:none;margin:1.5rem 0;padding:0}
 .bank li{display:flex;align-items:center;gap:.8rem;padding:.5rem 0;border-bottom:1px solid var(--rule)}
 .bank-type{width:2.5rem;font:400 1.4rem/1 var(--display);color:var(--red)}
-.bank-bar{height:.8rem;width:calc(var(--u)*.3rem);background:var(--blood);border-radius:.35rem}
+.bank-bar{flex:none;height:.8rem;width:15rem;max-width:50%}
+.bank-bar rect{fill:var(--b1,#a3001b)}
 .bank-n{font-variant-numeric:tabular-nums}
 .bank-err,.bank-one{padding:.9rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}
 .thumb{display:flex;align-items:end;gap:1rem}
@@ -84,4 +85,5 @@ button[aria-label=Increment]:active,button[aria-label=Decrement]:active{transfor
 .contact input,.contact textarea{display:block;width:100%;margin-top:.35rem;padding:.65rem .8rem;font:400 1rem/1.5 var(--text);color:var(--ink);background:var(--panel);border:0;border-left:3px solid var(--red);border-radius:0}
 .contact .ferr{margin:.3rem 0 0;color:var(--red-hi);font-size:.85rem}
 .contact-done{padding:.9rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}
+.cmp-note a{text-decoration:underline;text-underline-offset:.2em}
 button[aria-label=Increment]::before,button[aria-label=Decrement]::before{filter:url(#grunge)}
