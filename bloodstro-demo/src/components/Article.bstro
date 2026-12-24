@@ -11,7 +11,7 @@ let date_text = site.lib.posts.fmt_date(pub_date)
   <Fragment slot="head"><style set:html={code_css.clone()}></style></Fragment>
   <article>
     <h1>{title}</h1>
-    <p class="meta" style={"--m:$minutes"}><time datetime={site.lib.posts.iso_datetime(pub_date)}>{date_text}</time> · {minutes} min read</p>
+    <p class={"meta rt m$minutes"}><time datetime={site.lib.posts.iso_datetime(pub_date)}>{date_text}</time> · {minutes} min read</p>
     <TagList tags={tags.clone()} />
     <nav class="toc" aria-label="Table of contents">
       <strong>Contents</strong>

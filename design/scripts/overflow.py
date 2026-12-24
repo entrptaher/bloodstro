@@ -11,7 +11,7 @@ with sync_playwright() as p:
         if only and n not in only: continue
         r=[]
         for port,sfx in ((4480,""),(4481,"-astro")):
-            pg=b.new_page(viewport={"width":W,"height":800}); pg.goto(f"http://127.0.0.1:{port}{u}"); pg.wait_for_timeout(300)
+            pg=b.new_page(viewport={"width":W,"height":800}); pg.goto(f"http://127.0.0.1:{port}{u}"); pg.wait_for_timeout(600)
             sw=pg.evaluate("document.documentElement.scrollWidth")
             off=pg.evaluate("""()=>{const w=innerWidth;return [...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>w+1&&getComputedStyle(e).position!='fixed').slice(0,4).map(e=>e.tagName.toLowerCase()+'.'+e.className)}""")
             r.append((sw,off))

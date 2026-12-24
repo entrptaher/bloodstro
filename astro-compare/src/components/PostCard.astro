@@ -6,7 +6,7 @@ const { post } = Astro.props;
 ---
 <article class="card">
   <h3><a href={`/blog/${post.id}`}>{post.data.title}</a></h3>
-  <p class="meta" style={`--m:${readingTime(post.body)}`}><time datetime={post.data.pubDate.toISOString()}>{fmtDate(post.data.pubDate)}</time> · {readingTime(post.body)} min read</p>
+  <p class={`meta rt m${readingTime(post.body)}`}><time datetime={post.data.pubDate.toISOString()}>{fmtDate(post.data.pubDate)}</time> · {readingTime(post.body)} min read</p>
   <p>{post.data.description}</p>
   <TagList tags={post.data.tags} />
 </article>
