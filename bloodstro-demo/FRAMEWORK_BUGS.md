@@ -140,7 +140,7 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   `RunOpts.client` is the cwd-relative string `"dist/client"`. Astro's `entry.mjs` resolves its client dir from its own location.
 - Proof: `demo_cwd.py` "from another cwd with no flags" (4 pages differ; with `--client` set they do not). Requested from rt-agent.
 
-## 24. WORKED AROUND in the demo (library helper still requested): actions field rules cannot report several fields, and do not run when another field fails decoding
+## 24. FIXED (82b28e6, demo switched to `bloodstro.rt.action_validated`): actions field rules cannot report several fields, and do not run when another field fails decoding
 - `/contact` posts `name=&email=x&message=`. Astro 7.5.3 (Zod `z.object` with `.refine` rules) answers 400 with three fields:
   `name` and `message` ("Invalid input: expected string, received null") and `email` ("This is not an email address.").
   Bloodstro answers with the two decode errors only: the handler, where the rules live, never runs when decoding fails, and
