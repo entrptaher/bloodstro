@@ -62,7 +62,7 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [x] (cf6f430; rt_session 18/18) Conformance for sessions: `rt_session.py` sets, reads, regenerates and destroys a session across requests with the memory and file drivers, and a tampered cookie id gets a new session
 - [x] (81e427a; rt_cache 17/17) Conformance for route cache: `rt_cache.py` checks `HIT`/`STALE`/`MISS` with `maxAge`, `swr`, tag invalidation and disabled-in-dev
 - [x] (331e736; rt_server_islands 7/7) Server islands endpoint: `rt_server_islands.py` fetches `/_server-islands/<Name>` with encrypted props and gets the component HTML; tampered props give 400
-- [ ] `ctx.generator`, `origin_pathname`, `route_pattern`, `status_text`, `cookies.has`, typed cookie reads: `rt_ctx.py` prints each for a dynamic route and equals the Astro values
+- [x] (5c28909; rt_ctx 4/4 vs live Astro; status_text/generator limits in GAPS.md) `ctx.generator`, `origin_pathname`, `route_pattern`, `status_text`, `cookies.has`, typed cookie reads: `rt_ctx.py` prints each for a dynamic route and equals the Astro values
 - [ ] `security.allowedDomains` and `ctx.csp.insert_script_src/style_src/directive`: `rt_security.py` ignores a spoofed `X-Forwarded-Host` and shows the inserted directive in the CSP header
 - [ ] `render_to_string(component, props)` (Container API): unit test output equals the built page's HTML for the same component
 - [ ] Public env for templates (`astro:env/client` equivalent): `PUBLIC_*` fields readable in `.bstro`, secret fields rejected at compile time (with compiler), validated at start with a clear error
