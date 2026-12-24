@@ -144,6 +144,81 @@ fn page_pattern_with_base(base: str, pattern: str) -> str {
     "$base$pattern"
 }
 
+/// A route segment that mixes parameters with text (`[lang]-[version]`, `[name].json`): the router only
+/// knows whole-segment parameters, so the segment is routed as one parameter `__s<index>` and split in `r_<n>`.
+pub struct SegPlan {
+    pub index: u64
+    /// Text before, between and after the parameters (`["", "-", ""]`).
+    pub lits: Vec<str>
+    pub names: Vec<str>
+}
+
+fn is_mixed_segment(seg: str) -> bool {
+    if !seg.contains("[") || seg.starts_with("[...") { return false }
+    !(seg.starts_with("[") && seg.ends_with("]") && !sub(seg, 1, seg.len() - 1).contains("["))
+}
+
+pub fn seg_plans(pattern: str) -> Vec<SegPlan> {
+    let out: Vec<SegPlan> = []
+    let segs = pattern.split("/")
+    for i in 0..segs.len() {
+        let seg = segs[i].clone()
+        if !is_mixed_segment(seg) { continue }
+        let lits: Vec<str> = []
+        let names: Vec<str> = []
+        let cur = std.bytes.Bytes.new()
+        let k: u64 = 0
+        while k < seg.len() {
+            let c = seg.byte(k)
+            if c == '[' {
+                let e = index_from(seg, "]", k)
+                lits.push(cur.to_str() ?? "")
+                cur.clear()
+                names.push(sub(seg, k + 1, e))
+                k = e + 1
+            } else {
+                cur.push_byte(c)
+                k += 1
+            }
+        }
+        lits.push(cur.to_str() ?? "")
+        out.push(SegPlan { index: i, lits, names })
+    }
+    out
+}
+
+/// `pattern` with each mixed segment replaced by the single parameter `[__s<index>]`.
+pub fn router_pattern(pattern: str) -> str {
+    let plans = seg_plans(pattern)
+    if plans.is_empty() { return pattern.clone() }
+    let segs = pattern.split("/")
+    let out: Vec<str> = []
+    for i in 0..segs.len() {
+        let seg: str = segs[i].clone()
+        for pl in plans {
+            if pl.index == i { seg = "[__s$i]" }
+        }
+        out.push(seg)
+    }
+    std.text.join(out, "/")
+}
+
+/// Lines at the top of `r_<n>` that split the mixed segments into the declared parameters.
+fn seg_split_lines(pattern: str, not_found: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for pl in seg_plans(pattern) {
+        let lits: Vec<str> = []
+        for l in pl.lits { lits.push(blood_str(l)) }
+        let v = "sg${pl.index}"
+        out.push("    let $v = site.bs_attrs.split_seg(ctx.param(\"__s${pl.index}\"), [${std.text.join(lits, ", ")}])")
+        out.push("    if $v.len() != ${pl.names.len()} { return $not_found }")
+        for j in 0..pl.names.len() {
+            out.push("    ctx.set_param(${blood_str(pl.names[j])}, $v[$j].clone())")
+        }
+    }
+    out
+}
+
 /// Compiles the project into `<root>/.bloodstro/gen`. Returns compile errors instead of failing.
 /// `site/bs_attrs.blood`: dynamic values on attributes that are not boolean HTML attributes.
 /// Astro writes `data-a={false}` as `data-a="false"` and `data-t={true}` as `data-t="true"`; `None` writes nothing.
@@ -160,6 +235,28 @@ pub fn attrs_source() -> str {
     }
     s.push_str("impl<T: AttrVal> AttrVal for Option<T> {\n    fn write_val(v: Option<T>, name: str, omit_false: bool, mut out: http.HtmlBuf) {\n")
     s.push_str("        if v is .Some(x) { AttrVal.write_val(x, name, omit_false, mut out) }\n    }\n}\n")
+    s.push_str("/// Splits a segment such as `en-1.0` by the text around its parameters (`[\"\", \"-\", \"\"]`); empty when it does not fit.\n")
+    s.push_str("pub fn split_seg(seg: str, lits: Vec<str>) -> Vec<str> {\n")
+    s.push_str("    let out: Vec<str> = []\n")
+    s.push_str("    let first: str = lits[0].clone()\n")
+    s.push_str("    let last: str = lits[lits.len() - 1].clone()\n")
+    s.push_str("    if seg.len() < first.len() + last.len() || !seg.starts_with(first) || !seg.ends_with(last) { return out }\n")
+    s.push_str("    let rest: str = seg[first.len()..seg.len() - last.len()].clone()\n")
+    s.push_str("    for k in 1..lits.len() - 1 {\n")
+    s.push_str("        let d: str = lits[k].clone()\n")
+    s.push_str("        let at: u64 = 1\n")
+    s.push_str("        let found = false\n")
+    s.push_str("        while at + d.len() < rest.len() {\n")
+    s.push_str("            if rest[at..at + d.len()].clone() == d {\n                found = true\n                break\n            }\n")
+    s.push_str("            at += 1\n")
+    s.push_str("        }\n")
+    s.push_str("        if !found { return [] }\n")
+    s.push_str("        out.push(rest[0..at].clone())\n")
+    s.push_str("        rest = rest[at + d.len()..rest.len()].clone()\n")
+    s.push_str("    }\n")
+    s.push_str("    if rest.is_empty() { return [] }\n")
+    s.push_str("    out.push(rest)\n")
+    s.push_str("    out\n}\n")
     s.push_str("pub fn attr_val<T: AttrVal>(mut out: http.HtmlBuf, name: str, v: T) {\n    AttrVal.write_val(v, name, false, mut out)\n}\n")
     s.push_str("pub fn attr_enum<T: AttrVal>(mut out: http.HtmlBuf, name: str, v: T) {\n    AttrVal.write_val(v, name, true, mut out)\n}\n")
     s.to_str() ?? ""
@@ -394,7 +491,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         }
         let has_paths = if pg.kind != PK_ENDPOINT { units[find_unit(units, pg.file).unwrap_or(0)].compiled.has_static_paths } else { false }
         let kind: u8 = if pg.kind == PK_ENDPOINT { 1 } else { 0 }
-        out_line(mut r, "    d.push(bloodstro.rt.RouteDef { pattern: ${blood_str(page_pattern_with_base(base, pg.pattern))}, kind: $kind, methods: $methods, prerender: ${bool_text(pre)}, has_paths: ${bool_text(has_paths)} })")
+        out_line(mut r, "    d.push(bloodstro.rt.RouteDef { pattern: ${blood_str(page_pattern_with_base(base, router_pattern(pg.pattern)))}, kind: $kind, methods: $methods, prerender: ${bool_text(pre)}, has_paths: ${bool_text(has_paths)} })")
     }
     out_line(mut r, "    d")
     out_line(mut r, "}")
@@ -558,6 +655,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             let mask: u32 = 0
             for e in ep { if e.0 == pi { ns = e.1.clone(); mask = e.2 } }
             out_line(mut r, "fn r_$pi(st: bloodstro.rt.State, mut ctx: bloodstro.rt.Ctx) -> http.Response $NEEDS {")
+            for l in seg_split_lines(pg.pattern, "http.Response.status(404)") { out_line(mut r, l) }
             out_line(mut r, "    let res = match ctx.method {")
             if mask & 1 != 0 { out_line(mut r, "        \"GET\" | \"HEAD\" => $ns.get(ctx),") }
             if mask & 2 != 0 { out_line(mut r, "        \"POST\" => $ns.post(ctx),") }
@@ -575,6 +673,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         let ui = find_unit(units, pg.file).unwrap_or(0)
         let ns = units[ui].compiled.ns.clone()
         out_line(mut r, "fn r_$pi(st: bloodstro.rt.State, mut ctx: bloodstro.rt.Ctx) -> http.Response $NEEDS {")
+        for l in seg_split_lines(pg.pattern, "st.not_found_ctx(ctx)") { out_line(mut r, l) }
         out_line(mut r, "    ctx.head.push(st.heads[$pi])")
         if pg.pattern == "/404" { out_line(mut r, "    ctx.status = 404") }
         if units[ui].compiled.has_static_paths && (units[ui].compiled.prerender ?? !cfg.server) {
@@ -737,4 +836,19 @@ pub fn mdx_options() -> bloodstro.content.MarkdownOptions {
     let o = bloodstro.content.MarkdownOptions.default()
     o.allow_html = true
     o
+}
+
+test "segments with text and several parameters are routed as one parameter" {
+    assert router_pattern("/v/[lang]-[version]") == "/v/[__s2]"
+    assert router_pattern("/a/[id]/[...rest]") == "/a/[id]/[...rest]"
+    assert router_pattern("/x/[name].json") == "/x/[__s2]"
+    let p = seg_plans("/v/[lang]-[version]")
+    assert p.len() == 1
+    assert p[0].index == 2
+    assert p[0].names[1] == "version"
+    assert p[0].lits[1] == "-"
+    let l = seg_split_lines("/v/[lang]-[version]", "NF")
+    assert l[0].contains("split_seg(ctx.param(\"__s2\"), [\"\", \"-\", \"\"])")
+    assert l[2].contains("ctx.set_param(\"lang\", sg2[0].clone())")
+    assert seg_plans("/a/[b]/c").len() == 0
 }
