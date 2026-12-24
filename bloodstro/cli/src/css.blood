@@ -40,7 +40,7 @@ pub fn minify_css(css: str) -> str {
         }
         if pending_space {
             let last: u8 = if out.len() > 0 { out.view_of()[out.len() - 1] } else { '{' }
-            if !css_tight_after(last) && !css_tight_before(c) { out.push_byte(' ') }
+            if !css_tight_after(last) && (!css_tight_before(c) || (c == ':' && starts_at(css, i, ":global(") && last != '{' && last != ';')) { out.push_byte(' ') }
             pending_space = false
         }
         out.push_byte(c)
