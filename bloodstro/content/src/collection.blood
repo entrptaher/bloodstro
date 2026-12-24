@@ -145,10 +145,13 @@ pub struct Loader {
     pub cache: Cache
     /// Markdown plugin hooks (remark/rehype equivalents), see `MarkdownHooks`. Not applied to MDX.
     pub hooks: MarkdownHooks = MarkdownHooks {}
+    /// Tags, variables and partials for `.mdoc` entries (Astro's `markdoc.config`). Entries render without the
+    /// `<article>` wrapper, like Astro's `<Content />` for Markdoc.
+    pub markdoc: MarkdocConfig = MarkdocConfig { article: false }
 }
 
 pub fn Loader.new() -> Loader {
-    Loader { opts: MarkdownOptions.default(), include_drafts: false, cache: Cache.memory(), hooks: MarkdownHooks {} }
+    Loader { opts: MarkdownOptions.default(), include_drafts: false, cache: Cache.memory(), hooks: MarkdownHooks {}, markdoc: MarkdocConfig { article: false } }
 }
 
 /// Fingerprint of the options that change rendered output.
@@ -217,7 +220,7 @@ pub fn entry_id(rel_path: str) -> str {
 }
 
 priv fn is_content_file(name: str) -> bool {
-    !name.starts_with("_") && !name.starts_with(".") && (name.ends_with(".md") || name.ends_with(".mdx") || name.ends_with(".markdown"))
+    !name.starts_with("_") && !name.starts_with(".") && (name.ends_with(".md") || name.ends_with(".mdx") || name.ends_with(".markdown") || name.ends_with(".mdoc"))
 }
 
 /// Recursively list content files under `dir` as paths relative to `dir`, sorted.
@@ -275,6 +278,9 @@ pub fn load_entry<T: std.Json>(root: str, rel: str, mut loader: Loader) -> Entry
         if is_mdx {
             let m = mdx_compile(path, src, loader.opts)?
             CacheRecord { path: path.clone(), hash: key.clone(), mtime, size: src.len(), html: "", bstro: m.bstro.clone(), headings: m.headings.clone(), words: m.words, reading_minutes: m.reading_minutes, excerpt: "" }
+        } else if rel.ends_with(".mdoc") {
+            let h = render_markdoc(sp.body, MarkdocConfig { article: false, ..loader.markdoc.clone() })
+            CacheRecord { path: path.clone(), hash: key.clone(), mtime, size: src.len(), html: h, bstro: "", headings: [], words: 0, reading_minutes: 1, excerpt: "" }
         } else {
             let r = if loader.hooks.is_empty() { render_markdown(sp.body, loader.opts) } else { hooked_render(sp.body, loader.opts, loader.hooks) }
             CacheRecord { path: path.clone(), hash: key.clone(), mtime, size: src.len(), html: r.html.clone(), bstro: "", headings: r.headings.clone(), words: r.words, reading_minutes: r.reading_minutes, excerpt: r.excerpt.clone() }
@@ -297,7 +303,7 @@ pub fn load_entry<T: std.Json>(root: str, rel: str, mut loader: Loader) -> Entry
         words: rec.words,
         reading_minutes: rec.reading_minutes,
         excerpt: rec.excerpt.clone(),
-        kind: if is_mdx { "mdx" } else { "md" },
+        kind: if is_mdx { "mdx" } else if rel.ends_with(".mdoc") { "mdoc" } else { "md" },
         rendered_fresh: !hit,
     }
 }

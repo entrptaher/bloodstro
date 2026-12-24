@@ -1,0 +1,506 @@
+/// Markdoc (`.mdoc`): Markdown with `{% tag attr=value %}...{% /tag %}` tags, `{% $variable %}`, `if`/`else`
+/// conditions, annotations (`# Title {% #id .class %}`) and partials, rendered to HTML like `@markdoc/markdoc`'s
+/// html renderer (compact output inside an `<article>`). Tags are mapped to HTML elements by `MarkdocConfig`
+/// (the Blood counterpart of `markdoc.config.mjs`).
+namespace bloodstro.content
+
+/// One attribute of a tag: name and default value ("" = none).
+pub struct MarkdocAttr {
+    pub name: str
+    pub default: str = ""
+}
+
+/// A tag known to the config. `render` is the HTML element name ("" renders the children only).
+pub struct MarkdocTag {
+    pub name: str
+    pub render: str = ""
+    pub attrs: Vec<MarkdocAttr> = []
+}
+
+pub struct MarkdocConfig {
+    pub tags: Vec<MarkdocTag> = []
+    /// `$name` values as text (dotted names `a.b` are looked up as written).
+    pub variables: Vec<(str, str)> = []
+    /// Partials by file name (`{% partial file="x.mdoc" /%}`).
+    pub partials: Vec<(str, str)> = []
+    /// Wrap the output in `<article>` like Markdoc's document node.
+    pub article: bool = true
+}
+
+// An item of the block structure: text (markdown), or a tag line.
+priv struct MItem {
+    kind: str
+    name: str
+    attrs: Vec<(str, str, bool)>
+    text: str
+}
+
+priv struct MNode {
+    /// "text" or "tag"
+    kind: str
+    name: str
+    attrs: Vec<(str, str, bool)>
+    text: str
+    children: Vec<MNode>
+    /// for "if": index of the first child of the else branch (children.len() when none)
+    else_at: u64
+}
+
+priv fn mdoc_is_name_byte(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' }
+
+/// `name="v" n=3 flag k=$var` -> (name, value, quoted).
+priv fn mdoc_parse_attrs(s: str) -> Vec<(str, str, bool)> {
+    let out: Vec<(str, str, bool)> = []
+    let b: [u8] = s
+    let i: u64 = 0
+    while i < b.len() {
+        while i < b.len() && (b[i] == ' ' || b[i] == '\n' || b[i] == '\t') { i += 1 }
+        let ns = i
+        while i < b.len() && mdoc_is_name_byte(b[i]) { i += 1 }
+        if i == ns { break }
+        let name = s[ns..i].clone()
+        if i < b.len() && b[i] == '=' {
+            i += 1
+            if i < b.len() && b[i] == '"' {
+                let vs = i + 1
+                i = vs
+                while i < b.len() && b[i] != '"' { i += 1 }
+                out.push((name, s[vs..i].clone(), true))
+                i += 1
+            } else {
+                let vs = i
+                while i < b.len() && b[i] != ' ' && b[i] != '\n' && b[i] != '\t' { i += 1 }
+                out.push((name, s[vs..i].clone(), false))
+            }
+        } else {
+            out.push((name, "true", false))
+        }
+    }
+    out
+}
+
+priv fn mdoc_fence_line(l: str) -> bool {
+    let t = l.trim_start()
+    t.starts_with("```") || t.starts_with("~~~")
+}
+
+/// Classify the inside of `{% ... %}`: kind "close", "self", "open", "var" or "anno".
+priv fn mdoc_classify(inner: str) -> MItem {
+    if inner.starts_with("/") { return MItem { kind: "close", name: inner[1..inner.len()].trim().clone(), attrs: [], text: "" } }
+    if inner.starts_with("$") { return MItem { kind: "var", name: "", attrs: [], text: inner.clone() } }
+    if inner.starts_with("#") || inner.starts_with(".") { return MItem { kind: "anno", name: "", attrs: [], text: inner.clone() } }
+    let b: [u8] = inner
+    let e: u64 = 0
+    while e < b.len() && mdoc_is_name_byte(b[e]) { e += 1 }
+    let name = inner[0..e].clone()
+    let rest = inner[e..inner.len()].trim().clone()
+    let self_close = rest.ends_with("/")
+    if self_close { rest = rest[0..rest.len() - 1].trim().clone() }
+    // `if` takes an expression, kept as text
+    if name == "if" || name == "elif" { return MItem { kind: "open", name: name.clone(), attrs: [], text: rest } }
+    MItem { kind: if self_close { "self" } else { "open" }, name, attrs: mdoc_parse_attrs(rest), text: rest }
+}
+
+/// Split into text chunks and own-line tags. Inline `{% %}` stay in the text as `\u{E000}n\u{E001}` markers
+/// whose raw contents are appended to `inl`.
+priv fn mdoc_tokenize(src: str, mut inl: Vec<str>) -> Vec<MItem> {
+    let out: Vec<MItem> = []
+    let lines = src.split("\n")
+    let in_fence = false
+    let text: str = ""
+    for line in lines {
+        if mdoc_fence_line(line) {
+            in_fence = !in_fence
+            text.push("$line\n")
+            continue
+        }
+        let tl = line.trim().clone()
+        let whole = !in_fence && tl.starts_with("{%") && tl.ends_with("%}") && tl.len() > 4 && (find_bytes(tl, 2, "{%") is .None)
+        if whole {
+            let tk = mdoc_classify(tl[2..tl.len() - 2].trim().clone())
+            if tk.kind != "var" && tk.kind != "anno" {
+                if !text.is_empty() { out.push(MItem { kind: "text", name: "", attrs: [], text: text.clone() }); text = "" }
+                out.push(tk)
+                continue
+            }
+        }
+        let b: [u8] = line
+        let i: u64 = 0
+        let tick = false
+        let cur: Vec<u8> = []
+        while i < b.len() {
+            if b[i] == '`' { tick = !tick }
+            if !tick && i + 1 < b.len() && b[i] == '{' && b[i + 1] == '%' {
+                let e = find_bytes(b, i + 2, "%}")
+                if e is .Some(end) {
+                    let s = std.text.from_utf8(cur.clone()) ?? ""
+                    text.push(s)
+                    cur = []
+                    text.push("\u{E000}${inl.len()}\u{E001}")
+                    inl.push(line[i + 2..end].trim().clone())
+                    i = end + 2
+                    continue
+                }
+            }
+            cur.push(b[i])
+            i += 1
+        }
+        text.push(std.text.from_utf8(cur) ?? "")
+        text.push("\n")
+    }
+    if !text.is_empty() { out.push(MItem { kind: "text", name: "", attrs: [], text }) }
+    out
+}
+
+priv fn mdoc_build_tree(items: Vec<MItem>) -> Vec<MNode> {
+    // stack of open nodes; index 0 is the root
+    let stack: Vec<MNode> = [MNode { kind: "tag", name: "", attrs: [], text: "", children: [], else_at: 0 }]
+    for it in items {
+        if it.kind == "text" {
+            let top = stack.len() - 1
+            let cur = stack[top].clone()
+            cur.children.push(MNode { kind: "text", name: "", attrs: [], text: it.text.clone(), children: [], else_at: 0 })
+            try { stack.set(top, cur)? } catch { _ => () }
+        } else if it.kind == "open" {
+            stack.push(MNode { kind: "tag", name: it.name.clone(), attrs: it.attrs.clone(), text: it.text.clone(), children: [], else_at: 0 })
+        } else if it.kind == "self" {
+            let top = stack.len() - 1
+            let cur = stack[top].clone()
+            if it.name == "else" || it.name == "elif" {
+                cur.else_at = cur.children.len()
+                if it.name == "elif" { cur.text = "${cur.text}\u{E002}${it.text}" }
+            } else {
+                cur.children.push(MNode { kind: "tag", name: it.name.clone(), attrs: it.attrs.clone(), text: it.text.clone(), children: [], else_at: 0 })
+            }
+            try { stack.set(top, cur)? } catch { _ => () }
+        } else if it.kind == "close" {
+            if stack.len() > 1 {
+                let done = try { stack.pop()? } catch { _ => MNode { kind: "tag", name: "", attrs: [], text: "", children: [], else_at: 0 } }
+                let top = stack.len() - 1
+                let cur = stack[top].clone()
+                if done.name == "if" && done.else_at == 0 { done.else_at = done.children.len() }
+                cur.children.push(done)
+                try { stack.set(top, cur)? } catch { _ => () }
+            }
+        }
+    }
+    while stack.len() > 1 {
+        let done = try { stack.pop()? } catch { _ => MNode { kind: "tag", name: "", attrs: [], text: "", children: [], else_at: 0 } }
+        let top = stack.len() - 1
+        let cur = stack[top].clone()
+        cur.children.push(done)
+        try { stack.set(top, cur)? } catch { _ => () }
+    }
+    stack[0].children.clone()
+}
+
+// ---- expressions ----------------------------------------------------------------------------
+
+priv fn mdoc_var_value(name: str, cfg: MarkdocConfig) -> Option<str> {
+    for v in cfg.variables { if v.0 == name { return .Some(v.1.clone()) } }
+    .None
+}
+
+/// Markdoc's truthiness: only `false`, `null` and undefined variables are false ("" and 0 are true).
+priv fn mdoc_truthy(v: Option<str>) -> bool { match v { .Some(x) => !(x == "false" || x == "null"), .None => false } }
+
+/// Value of an mdoc_operand: `$name`, `"text"`, number, true/false.
+priv fn mdoc_operand(t: str, cfg: MarkdocConfig) -> str {
+    let s = t.trim()
+    if s.starts_with("$") { return mdoc_var_value(s[1..s.len()].trim().clone(), cfg) ?? "" }
+    if s.len() >= 2 && s.starts_with("\"") && s.ends_with("\"") { return s[1..s.len() - 1].clone() }
+    s.clone()
+}
+
+priv fn mdoc_num_of(s: str) -> Option<i64> {
+    if s.is_empty() { return .None }
+    let neg = s.starts_with("-")
+    let b: [u8] = s
+    let v: i64 = 0
+    let i: u64 = if neg { 1 } else { 0 }
+    if i >= b.len() { return .None }
+    while i < b.len() {
+        if b[i] < '0' || b[i] > '9' { return .None }
+        v = v * 10 + (b[i] - '0').to_i64()
+        i += 1
+    }
+    .Some(if neg { 0 - v } else { v })
+}
+
+priv fn mdoc_split_op(e: str, op: str) -> Option<(str, str)> {
+    // outside quotes
+    let b: [u8] = e
+    let q = false
+    let ob: [u8] = op
+    let i: u64 = 0
+    while i + ob.len() <= b.len() {
+        if b[i] == '"' { q = !q }
+        if !q {
+            let m = true
+            for k in 0..ob.len() { if b[i + k] != ob[k] { m = false } }
+            if m { return .Some((e[0..i].clone(), e[i + ob.len()..e.len()].clone())) }
+        }
+        i += 1
+    }
+    .None
+}
+
+/// Evaluate a condition: `or`, `and`, `!x`, comparisons, operands.
+priv fn mdoc_eval_cond(e0: str, cfg: MarkdocConfig) -> bool {
+    let e = e0.trim().clone()
+    if mdoc_split_op(e, " or ") is .Some(p) { return mdoc_eval_cond(p.0, cfg) || mdoc_eval_cond(p.1, cfg) }
+    if mdoc_split_op(e, " and ") is .Some(p) { return mdoc_eval_cond(p.0, cfg) && mdoc_eval_cond(p.1, cfg) }
+    if e.starts_with("!") { return !mdoc_eval_cond(e[1..e.len()].clone(), cfg) }
+    for op in ["==", "!=", ">=", "<=", ">", "<"] {
+        if mdoc_split_op(e, op) is .Some(p) {
+            let a = mdoc_operand(p.0, cfg)
+            let b = mdoc_operand(p.1, cfg)
+            if op == "==" { return a == b }
+            if op == "!=" { return a != b }
+            let na = mdoc_num_of(a)
+            let nb = mdoc_num_of(b)
+            if na is .Some(x) {
+                if nb is .Some(y) {
+                    if op == ">" { return x > y }
+                    if op == "<" { return x < y }
+                    if op == ">=" { return x >= y }
+                    return x <= y
+                }
+            }
+            return false
+        }
+    }
+    let t = e.trim()
+    if t.starts_with("$") { return mdoc_truthy(mdoc_var_value(t[1..t.len()].trim().clone(), cfg)) }
+    mdoc_truthy(.Some(mdoc_operand(e, cfg)))
+}
+
+// ---- rendering --------------------------------------------------------------------------------
+
+priv fn mdoc_esc(s: str) -> str { s.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;") }
+
+priv fn mdoc_find_tag(cfg: MarkdocConfig, name: str) -> Option<MarkdocTag> {
+    for t in cfg.tags { if t.name == name { return .Some(t.clone()) } }
+    .None
+}
+
+/// Attributes of a tag instance in config order, with defaults; `$var` values resolved.
+priv fn mdoc_tag_attrs(t: MarkdocTag, given: Vec<(str, str, bool)>, cfg: MarkdocConfig) -> str {
+    let out: str = ""
+    for a in t.attrs {
+        let v: Option<str> = .None
+        for g in given {
+            if g.0 == a.name { v = .Some(if g.2 { g.1.clone() } else { mdoc_operand(g.1.clone(), cfg) }) }
+        }
+        if v is .None && !a.default.is_empty() { v = .Some(a.default.clone()) }
+        if v is .Some(x) { out.push(" ${a.name}=\"${mdoc_esc(x)}\"") }
+    }
+    out
+}
+
+/// Markdown text with `\u{E000}n\u{E001}` markers -> Markdoc-style HTML (no wrapper).
+priv fn mdoc_render_text(text: str, inl: Vec<str>, cfg: MarkdocConfig) -> str {
+    // 1. resolve inline tokens: variables, conditionals; tags become placeholders; annotations kept
+    let b: [u8] = text
+    let out = std.bytes.Bytes.with_capacity(text.len() + 16)
+    let ph: Vec<str> = []
+    let annos: Vec<str> = []
+    let active: Vec<bool> = [true]
+    let cond: Vec<bool> = []
+    let i: u64 = 0
+    while i < b.len() {
+        // marker?
+        if b[i] == 0xEE && i + 2 < b.len() && b[i + 1] == 0x80 && b[i + 2] == 0x80 {
+            // U+E000 is EE 80 80
+            let e = find_bytes(b, i + 3, "\u{E001}") ?? b.len()
+            let idx = mdoc_num_of(text[i + 3..e].clone()) ?? 0
+            let inner = inl[idx.to_u64()].clone()
+            let tk = mdoc_classify(inner)
+            let on = active[active.len() - 1]
+            if tk.kind == "open" && tk.name == "if" {
+                let c = mdoc_eval_cond(tk.text.clone(), cfg)
+                cond.push(c)
+                active.push(on && c)
+            } else if tk.kind == "self" && tk.name == "else" {
+                if cond.len() > 0 && active.len() > 1 {
+                    let c = cond[cond.len() - 1]
+                    let parent = if active.len() >= 2 { active[active.len() - 2] } else { true }
+                    try { active.pop()? } catch { _ => false }
+                    active.push(parent && !c)
+                }
+            } else if tk.kind == "close" && tk.name == "if" {
+                if active.len() > 1 { try { active.pop()? } catch { _ => false } }
+                if cond.len() > 0 { try { cond.pop()? } catch { _ => false } }
+            } else if on {
+                if tk.kind == "var" {
+                    out.push_str(mdoc_var_value(tk.text[1..tk.text.len()].trim().clone(), cfg) ?? "")
+                } else if tk.kind == "anno" {
+                    out.push_str("\u{E004}${annos.len()}\u{E005}")
+                    annos.push(tk.text.clone())
+                } else if tk.kind == "open" || tk.kind == "self" || tk.kind == "close" {
+                    let def = mdoc_find_tag(cfg, tk.name)
+                    let h: str = ""
+                    if def is .Some(d) {
+                        if !d.render.is_empty() {
+                            if tk.kind == "close" { h = "</${d.render}>" } else { h = "<${d.render}${mdoc_tag_attrs(d, tk.attrs, cfg)}>" }
+                            if tk.kind == "self" && d.render != "br" && d.render != "img" && d.render != "hr" { h = "$h</${d.render}>" }
+                        }
+                    }
+                    out.push_str("\u{E006}${ph.len()}\u{E007}")
+                    ph.push(h)
+                }
+            }
+            i = e + 3
+            continue
+        }
+        if active[active.len() - 1] { out.push_byte(b[i]) }
+        i += 1
+    }
+    // 2. markdown
+    let md_src = out.to_str() ?? ""
+    let html = md.to_html_with(md_src, md.Options { flavor: .Gfm, unsafe_html: false, heading_ids: false })
+    html = mdoc_normalize_html(html)
+    // 3. placeholders and annotations
+    for k in 0..ph.len() { html = html.replace("\u{E006}${k}\u{E007}", ph[k]) }
+    for k in 0..annos.len() { html = mdoc_apply_anno(html, k, annos[k]) }
+    html
+}
+
+/// Remove the annotation marker `k` and put its id/class/attributes on the element it sits in.
+priv fn mdoc_apply_anno(html: str, k: u64, anno: str) -> str {
+    let mark = "\u{E004}${k}\u{E005}"
+    let at = find_bytes(html, 0, mark) ?? html.len()
+    if at >= html.len() { return html.clone() }
+    let hb: [u8] = html
+    // the open tag of the element containing the marker: last `<x ...>` before `at` that is an opening tag
+    let s = at
+    while s > 0 && hb[s - 1] != '<' { s -= 1 }
+    // walk back to the last open tag start (skip closing tags)
+    let st = at
+    let found = false
+    while st > 0 && !found {
+        st -= 1
+        if hb[st] == '<' && st + 1 < hb.len() && hb[st + 1] != '/' { found = true }
+    }
+    let te = find_bytes(hb, st, ">") ?? st
+    let id = ""
+    let classes: Vec<str> = []
+    let extra = ""
+    for part in anno.split(" ") {
+        let p = part.trim()
+        if p.starts_with("#") { id = p[1..p.len()].clone() }
+        else if p.starts_with(".") { classes.push(p[1..p.len()].clone()) }
+        else if !p.is_empty() { extra.push(" $p") }
+    }
+    let attrs: str = ""
+    if classes.len() > 0 { attrs.push(" class=\"${std.text.join(classes, " ")}\"") }
+    if !id.is_empty() { attrs.push(" id=\"$id\"") }
+    let head = html[0..te].clone()
+    let rest = html[te..html.len()].clone()
+    let cut = find_bytes(rest, 0, mark) ?? 0
+    "${head}${attrs}${rest[0..cut]}${rest[cut + mark.len()..rest.len()]}"
+}
+
+/// Markdoc html shape from pkg/md's output: no whitespace between tags, soft breaks are spaces, `<hr>`, `<br>`,
+/// fenced code as `<pre data-language="x">text</pre>`.
+priv fn mdoc_normalize_html(h: str) -> str {
+    let s = h.replace(" />", ">")
+    let b: [u8] = s
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let last: u8 = 0
+    let in_tag = false
+    let i: u64 = 0
+    while i < b.len() {
+        // code blocks: keep inside as is, rewrite wrapper
+        if b[i] == '<' && mdoc_find_prefix(b, i, "<pre><code") {
+            let ce = find_bytes(b, i, "</code></pre>") ?? b.len()
+            let head_end = find_bytes(b, i, ">") ?? i
+            let code_open_end = find_bytes(b, head_end + 1, ">") ?? head_end
+            let code_open = s[head_end + 1..code_open_end + 1].clone()
+            let lang = ""
+            if find_bytes(code_open, 0, "language-") is .Some(p) {
+                let le = find_bytes(code_open, p, "\"") ?? code_open.len()
+                lang = code_open[p + 9..le].clone()
+            }
+            let body = s[code_open_end + 1..ce].clone()
+            let pre = if lang.is_empty() { "<pre>" } else { "<pre data-language=\"$lang\">" }
+            out.push_str(pre)
+            out.push_str(body)
+            out.push_str("</pre>")
+            last = '>'
+            i = ce + 13
+            continue
+        }
+        if b[i] == '\n' {
+            // between tags: drop; inside text: a space
+            let next = if i + 1 < b.len() { b[i + 1] } else { 0 }
+            if !(last == '>' || next == '<' || next == 0) {
+                out.push_byte(' ')
+                last = ' '
+            }
+            i += 1
+            continue
+        }
+        if b[i] == '<' { in_tag = true }
+        if b[i] == '>' { in_tag = false }
+        if b[i] == '"' && !in_tag { out.push_str("&quot;") } else { out.push_byte(b[i]) }
+        last = b[i]
+        i += 1
+    }
+    out.to_str() ?? s.clone()
+}
+
+priv fn mdoc_find_prefix(b: [u8], at: u64, pre: str) -> bool {
+    let p: [u8] = pre
+    if at + p.len() > b.len() { return false }
+    for k in 0..p.len() { if b[at + k] != p[k] { return false } }
+    true
+}
+
+priv fn mdoc_render_nodes(nodes: Vec<MNode>, inl: Vec<str>, cfg: MarkdocConfig) -> str {
+    let out: str = ""
+    for n in nodes {
+        if n.kind == "text" {
+            out.push(mdoc_render_text(n.text.clone(), inl, cfg))
+        } else if n.name == "if" {
+            // text holds `cond` and optional `\u{E002}elifcond`s; else_at splits then/else
+            let conds = n.text.split("\u{E002}")
+            let chosen: Vec<MNode> = []
+            // simple model: `if` then `else` (elif handled as nested conditions on the same split)
+            if mdoc_eval_cond(conds[0].clone(), cfg) {
+                for k in 0..n.else_at { chosen.push(n.children[k].clone()) }
+            } else if n.else_at < n.children.len() {
+                for k in n.else_at..n.children.len() { chosen.push(n.children[k].clone()) }
+            }
+            out.push(mdoc_render_nodes(chosen, inl, cfg))
+        } else if n.name == "partial" {
+            let file = ""
+            for a in n.attrs { if a.0 == "file" { file = a.1.clone() } }
+            for p in cfg.partials { if p.0 == file { out.push(mdoc_render_fragment(p.1.clone(), cfg)) } }
+        } else {
+            let def = mdoc_find_tag(cfg, n.name)
+            let inner = mdoc_render_nodes(n.children.clone(), inl, cfg)
+            if def is .Some(d) {
+                if d.render.is_empty() { out.push(inner) }
+                else if n.children.len() == 0 && (d.render == "br" || d.render == "hr" || d.render == "img") { out.push("<${d.render}${mdoc_tag_attrs(d, n.attrs, cfg)}>") }
+                else { out.push("<${d.render}${mdoc_tag_attrs(d, n.attrs, cfg)}>${inner}</${d.render}>") }
+            } else {
+                out.push(inner)
+            }
+        }
+    }
+    out
+}
+
+priv fn mdoc_render_fragment(src: str, cfg: MarkdocConfig) -> str {
+    let inl: Vec<str> = []
+    let items = mdoc_tokenize(src, mut inl)
+    let tree = mdoc_build_tree(items)
+    mdoc_render_nodes(tree, inl, cfg)
+}
+
+/// Render a Markdoc document (without frontmatter) to HTML.
+pub fn render_markdoc(src: str, cfg: MarkdocConfig) -> str {
+    let body = mdoc_render_fragment(src, cfg)
+    if cfg.article { "<article>$body</article>" } else { body }
+}

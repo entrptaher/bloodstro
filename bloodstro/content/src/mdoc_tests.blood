@@ -1,0 +1,79 @@
+namespace bloodstro.content
+
+priv fn mcfg() -> MarkdocConfig {
+    MarkdocConfig {
+        tags: [MarkdocTag { name: "callout", render: "aside", attrs: [MarkdocAttr { name: "type", default: "note" }, MarkdocAttr { name: "title" }] }, MarkdocTag { name: "box", render: "div", attrs: [MarkdocAttr { name: "id" }] }, MarkdocTag { name: "em2", render: "em" }],
+        variables: [("name", "World"), ("flag", "true"), ("n", "3"), ("empty", "")],
+        partials: [("p.mdoc", "Partial **body** {% $$name %}")],
+    }
+}
+
+test "markdoc golden 0 equals @markdoc/markdoc" {
+    let h = render_markdoc("# Hello {% $$name %}\n\nText with *em* and {% em2 %}inline{% /em2 %} tag.\n\n{% callout type=\"warning\" title=\"Careful\" %}\nBody **bold**\n\n- a\n- b\n{% /callout %}\n", mcfg())
+    assert h == "<article><h1>Hello World</h1><p>Text with <em>em</em> and <em>inline</em> tag.</p><aside type=\"warning\" title=\"Careful\"><p>Body <strong>bold</strong></p><ul><li>a</li><li>b</li></ul></aside></article>"
+}
+
+test "markdoc golden 1 equals @markdoc/markdoc" {
+    let h = render_markdoc("{% if $$flag %}\nShown\n{% else /%}\nHidden\n{% /if %}\n", mcfg())
+    assert h == "<article><p>Shown</p></article>"
+}
+
+test "markdoc golden 2 equals @markdoc/markdoc" {
+    let h = render_markdoc("# Title {% #the-id .big %}\n\nPara {% .x %}\n", mcfg())
+    assert h == "<article><h1 class=\"big\" id=\"the-id\">Title </h1><p class=\"x\">Para </p></article>"
+}
+
+test "markdoc golden 3 equals @markdoc/markdoc" {
+    let h = render_markdoc("{% callout %}\nInner\n{% /callout %}\n\n---\n\n> quote\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```js\nlet a = 1\n```\n", mcfg())
+    assert h == "<article><aside type=\"note\"><p>Inner</p></aside><hr><blockquote><p>quote</p></blockquote><table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table><pre data-language=\"js\">let a = 1\n</pre></article>"
+}
+
+test "markdoc golden 4 equals @markdoc/markdoc" {
+    let h = render_markdoc("```\nplain {% $$name %}\n```\n\n`code {% $$name %}` and & \"q\"\n\nline\\\nbreak\n", mcfg())
+    assert h == "<article><pre>plain World\n</pre><p><code>code {% $$name %}</code> and &amp; &quot;q&quot;</p><p>line<br>break</p></article>"
+}
+
+test "markdoc golden 5 equals @markdoc/markdoc" {
+    let h = render_markdoc("1. one\n2. two\n\n![alt](/i.png \"t\") [l](/u \"ti\")\n", mcfg())
+    assert h == "<article><ol><li>one</li><li>two</li></ol><p><img src=\"/i.png\" alt=\"alt\" title=\"t\"> <a href=\"/u\" title=\"ti\">l</a></p></article>"
+}
+
+test "markdoc golden 6 equals @markdoc/markdoc" {
+    let h = render_markdoc("{% partial file=\"p.mdoc\" /%}\n", mcfg())
+    assert h == "<article><p>Partial <strong>body</strong> World</p></article>"
+}
+
+test "markdoc golden 7 equals @markdoc/markdoc" {
+    let h = render_markdoc("{% box id=\"x\" %}\n{% callout %}\nnested\n{% /callout %}\n{% /box %}\n\n## H2\n\nline1\nline2\n", mcfg())
+    assert h == "<article><div id=\"x\"><aside type=\"note\"><p>nested</p></aside></div><h2>H2</h2><p>line1 line2</p></article>"
+}
+
+test "markdoc golden 8 equals @markdoc/markdoc" {
+    let h = render_markdoc("{% if $$empty %}\nno\n{% else /%}\nyes\n{% /if %}\n\n{% if $$flag %}A {% $$n %}{% /if %}\n", mcfg())
+    assert h == "<article><p>no</p><p>A 3</p></article>"
+}
+
+test "markdoc golden 9 equals @markdoc/markdoc" {
+    let h = render_markdoc("Some {% em2 %}one{% /em2 %} and {% em2 %}two{% /em2 %}.\n\n### Deep {% .k %}\n", mcfg())
+    assert h == "<article><p>Some <em>one</em> and <em>two</em>.</p><h3 class=\"k\">Deep </h3></article>"
+}
+
+@derive(std.Json)
+priv struct MdocFm { title: str }
+
+test "mdoc files are collection entries rendered with the loader's markdoc config" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsmdoc")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let root = t.path()
+        try { std.sys.write_text(std.path.join(root, "a.mdoc"), "---\ntitle: A\n---\n{% callout %}\nHi {% $$name %}\n{% /callout %}\n")? } catch { _ => assert false }
+        let ld = Loader.new()
+        ld.markdoc = mcfg()
+        let es = collection_with<MdocFm>(root, mut ld)?
+        assert es.len() == 1
+        assert es[0].id == "a"
+        assert es[0].kind == "mdoc"
+        assert es[0].data.title == "A"
+        assert es[0].body_html == "<aside type=\"note\"><p>Hi World</p></aside>"
+    }
+}
