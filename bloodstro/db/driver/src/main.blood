@@ -91,6 +91,8 @@ const EXEC_STUB: str = "namespace db.exec\n\npub fn run() needs { sql.Db } fails
 
 const WORKSPACE: str = "Workspace {\n    members: [\"_fw/db\", \"tool\"]\n    grants: [\n        Grant { via: [\"sql.sqlite\", \"bsqlite\"], caps: [.Clock, .Fs, .Stdio] }\n    ]\n}\n"
 
+const PG_DEP: str = "        Dep { name: \"sql.pg\", source: .Blood, caps: [.Clock, .Fs, .Net, .Random] }\n"
+
 const TOOL_PKG: str = "Package {\n    name: \"bloodstro.db.tool\"\n    version: \"0.1.0\"\n    src: \"src\"\n    entry: \"dbtool.main\"\n    deps: [\n        Dep { name: \"bloodstro.db\", source: .Path { path: \"../_fw/db\" }, caps: [.Clock, .Fs, .Stdio, .Env] }\n        Dep { name: \"sql\", source: .Blood, caps: [.Clock] }\n        Dep { name: \"sql.sqlite\", source: .Blood, caps: [.Clock, .Fs, .Stdio] }\n    ]\n}\n"
 
 fn read_or(path: str, fallback: str) -> str needs { std.sys.Fs } {
@@ -101,7 +103,7 @@ fn read_or(path: str, fallback: str) -> str needs { std.sys.Fs } {
 
 /// Generates the tool workspace `gen` (one per machine, see `tool_home`) for the project `root`. `exec_file` is the file
 /// `db execute` runs ("" otherwise).
-fn generate(root: str, gen: str, fw: str, exec_file: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+fn generate(root: str, gen: str, fw: str, exec_file: str, pg: bool) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     // framework db package (without tests)
     let src = std.path.join(fw, "db/src")
     let keep: Set<str> = Set.new()
@@ -116,10 +118,12 @@ fn generate(root: str, gen: str, fw: str, exec_file: str) -> str needs { std.sys
     }
     write_if_changed(std.path.join(gen.clone(), "_fw/db/package.blood"), std.sys.Fs.read_text(std.path.join(fw, "db/package.blood"))?)?
     // the tool
-    write_if_changed(std.path.join(gen.clone(), "workspace.blood"), WORKSPACE)?
-    write_if_changed(std.path.join(gen.clone(), "tool/package.blood"), TOOL_PKG)?
+    let ws = if pg { WORKSPACE.replace("    ]\n}", "        Grant { via: [\"sql.pg\", \"pg\"], caps: [.Clock, .Fs, .Net, .Random] }\n        Grant { via: [\"sql.pg\", \"pg\", \"tls.io\"], caps: [.Fs, .Net] }\n        Grant { via: [\"sql.pg\", \"tls\"], caps: [.Fs] }\n    ]\n}") } else { WORKSPACE.clone() }
+    let pkg = if pg { TOOL_PKG.replace("    ]\n}", "${PG_DEP}    ]\n}") } else { TOOL_PKG.clone() }
+    write_if_changed(std.path.join(gen.clone(), "workspace.blood"), ws)?
+    write_if_changed(std.path.join(gen.clone(), "tool/package.blood"), pkg)?
     write_if_changed(std.path.join(gen.clone(), "tool/src/main.blood"), std.sys.Fs.read_text(std.path.join(fw, "db/runner/src/main.blood"))?)?
-    write_if_changed(std.path.join(gen.clone(), "tool/src/pg.blood"), std.sys.Fs.read_text(std.path.join(fw, "db/runner/src/pg.blood"))?)?
+    write_if_changed(std.path.join(gen.clone(), "tool/src/pg.blood"), std.sys.Fs.read_text(std.path.join(fw, if pg { "db/runner/pg/pg.blood" } else { "db/runner/src/pg.blood" }))?)?
     write_if_changed(std.path.join(gen.clone(), "tool/src/config.blood"), std.sys.Fs.read_text(std.path.join(root, "db/config.blood"))?)?
     write_if_changed(std.path.join(gen.clone(), "tool/src/seed.blood"), read_or(std.path.join(root, "db/seed.blood"), SEED_STUB))?
     write_if_changed(std.path.join(gen.clone(), "tool/src/exec.blood"), if exec_file.is_empty() { EXEC_STUB.clone() } else { std.sys.Fs.read_text(exec_file)? })?
@@ -176,11 +180,17 @@ fn build_tool(gen: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Stdi
     bin
 }
 
+/// A PostgreSQL remote is named: only then is sql.pg (and its TLS stack) part of the tool.
+fn wants_pg() -> bool needs { std.sys.Env } {
+    let u = std.sys.Env.var("BLOODSTRO_DB_REMOTE_URL") ?? ""
+    u.starts_with("postgres://") || u.starts_with("postgresql://")
+}
+
 /// `bsdb __build <root> <dest> [exec-file]` (run under the tool lock): generates the tool for `root`, builds it and
 /// copies the binary to `dest`.
 fn build_into(root: str, dest: str, exec_file: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
     let fw = framework_home()
-    let gen = generate(root, std.path.join(tool_home(), "ws"), fw, exec_file)?
+    let gen = generate(root, std.path.join(tool_home(), "ws"), fw, exec_file, wants_pg())?
     let bin = build_tool(gen)?
     if bin.is_empty() { return 1 }
     ensure_parent(dest.clone())?

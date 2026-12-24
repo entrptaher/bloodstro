@@ -169,7 +169,7 @@ pub fn describe_error(e: sql.Error) -> str {
         .Decode => "a value could not be read as the type asked for",
         .Transaction => "transaction error",
         .MigrationMismatch { version } => "migration $version does not match",
-        .Usage => "the statement is not valid here",
+        .Usage => "the database rejected the statement",
         .Internal => "internal database error",
     }
 }

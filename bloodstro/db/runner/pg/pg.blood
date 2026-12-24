@@ -1,0 +1,19 @@
+namespace dbtool
+
+// Real PostgreSQL support: replaces runner/src/pg.blood when the driver builds a tool for a postgres:// remote.
+
+fn pg_dispatch(url: str, a: Args) -> u8 needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, std.sys.Stdio } fails { sql.Error } {
+    let pool = sql.pg.Pool.open_url(url)?
+    defer pool.close()
+    provide { sql.pg.Pooled(pool) } {
+        dispatch(a)?
+    }
+}
+
+pub fn run_pg(url: str, a: Args) -> u8 needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, std.sys.Stdio } {
+    let r = try { pg_dispatch(url, a)? }
+    match r {
+        .Ok(c) => c,
+        .Err(e) => { std.sys.Stdio.eprintln("db: ${a.cmd} failed on the PostgreSQL remote: ${bloodstro.db.describe_error(e)}"); 1 },
+    }
+}
