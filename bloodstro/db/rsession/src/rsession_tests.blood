@@ -1,0 +1,21 @@
+namespace bloodstro.db.rsession
+
+test "session data round-trips through its JSON value" {
+    let d: Vec<(str, str)> = [("user", "ada \"q\""), ("n", "5")]
+    let back = decode(encode(d)) ?? []
+    assert back.len() == 2
+    assert back[0].0 == "user" && back[0].1 == "ada \"q\""
+    assert back[1].1 == "5"
+    assert (decode("not json")) is .None
+}
+
+test "keys are prefixed and the url comes from the environment" {
+    assert key_of("abc") == "bloodstro:session:abc"
+    provide { std.sys.Env.Test } {
+        assert redis_url() == "redis://127.0.0.1:6379/0"
+        std.sys.Env.Test.set("REDIS_URL", "redis://h:1/2")
+        assert redis_url() == "redis://h:1/2"
+        std.sys.Env.Test.set("BLOODSTRO_REDIS_URL", "redis://x:3/0")
+        assert redis_url() == "redis://x:3/0"
+    }
+}

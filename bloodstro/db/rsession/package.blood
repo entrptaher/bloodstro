@@ -1,0 +1,9 @@
+Package {
+    name: "bloodstro.db.rsession"
+    version: "0.1.0"
+    src: "src"
+    caps: [.Clock, .Env, .Fs, .Net, .Random]
+    deps: [
+        Dep { name: "redis", source: .Blood, caps: [.Clock, .Fs, .Net, .Random] }
+    ]
+}

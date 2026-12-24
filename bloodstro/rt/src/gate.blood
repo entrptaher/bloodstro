@@ -129,7 +129,7 @@ pub fn Ctx.log_error(c: Ctx, msg: str) needs { std.sys.Stdio, std.sys.Clock } { 
 /// route cache is shared by the workers through one file (`State.cache_mutate`, `cache_refresh`), so it no longer
 /// needs one worker.
 pub fn needs_single_worker(cfg: Config) -> bool {
-    cfg.session.enabled && cfg.session.driver != "file" && cfg.session.driver != "sql"
+    cfg.session.enabled && cfg.session.driver != "file" && cfg.session.driver != "sql" && cfg.session.driver != "redis"
 }
 
 // ---------------------------------------------------------------- origin check (security.checkOrigin)
@@ -253,8 +253,8 @@ pub fn State.session_remove(st: State, id: str) needs { std.sys.Fs, std.sys.Cloc
 pub fn State.load_session(st: State, mut ctx: Ctx) needs { std.sys.Fs, std.sys.Clock } {
     ctx.session.enabled = st.cfg.session.enabled
     if !st.cfg.session.enabled { return }
-    // the generated site code loads "sql" sessions from the site database (bloodstro.db)
-    if st.cfg.session.driver == "sql" { return }
+    // the generated site code loads "sql" sessions from the site database (bloodstro.db) and "redis" ones from Redis
+    if (st.cfg.session.driver == "sql" || st.cfg.session.driver == "redis") { return }
     let .Some(raw) = ctx.cookies.get(st.cfg.session.cookie_name) else { return }
     let .Some(id) = verify_value(st.key, "session", raw) else { return }
     if st.session_read(id) is .Some(d) {
@@ -277,7 +277,7 @@ pub fn session_cookie_options(st: State) -> bloodstro.rt.cookies.CookieOptions {
 /// Persists session changes made during the request and queues the session cookie.
 pub fn State.save_session(st: State, mut ctx: Ctx) needs { std.sys.Fs, std.sys.Clock, std.sys.Random } {
     if !st.cfg.session.enabled { return }
-    if st.cfg.session.driver == "sql" { return }
+    if (st.cfg.session.driver == "sql" || st.cfg.session.driver == "redis") { return }
     let s = ctx.session
     if !s.dirty { return }
     let name = st.cfg.session.cookie_name.clone()

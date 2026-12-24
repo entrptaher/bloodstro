@@ -1,0 +1,66 @@
+namespace bloodstro.db.rsession
+
+// Session storage for `session: { driver: "redis" }`: one key per session (`bloodstro:session:<id>`, a JSON value with
+// a Redis expiry), so sessions survive server restarts and are shared by every worker process and every server behind
+// the same Redis. The generated site code (db/patches/gen-redis-session.py) loads and saves `ctx.session` through these.
+// One connection per operation (a `redis.Client` is a single blocking connection, requests run on many tasks).
+
+pub const KEY_PREFIX: str = "bloodstro:session:"
+
+@derive(std.Json)
+struct SessData {
+    keys: Vec<str>
+    vals: Vec<str>
+}
+
+/// The Redis URL of the site: `BLOODSTRO_REDIS_URL`, else `REDIS_URL`, else a local server.
+pub fn redis_url() -> str needs { std.sys.Env } {
+    let u = std.sys.Env.var("BLOODSTRO_REDIS_URL") ?? ""
+    if !u.is_empty() { return u }
+    let r = std.sys.Env.var("REDIS_URL") ?? ""
+    if r.is_empty() { "redis://127.0.0.1:6379/0" } else { r }
+}
+
+pub fn key_of(id: str) -> str { "$KEY_PREFIX$id" }
+
+pub fn encode(data: Vec<(str, str)>) -> str {
+    let keys: Vec<str> = []
+    let vals: Vec<str> = []
+    for kv in data { keys.push(kv.0.clone()); vals.push(kv.1.clone()) }
+    std.json.encode(SessData { keys, vals })
+}
+
+pub fn decode(text: str) -> Option<Vec<(str, str)>> {
+    let d = try { std.json.decode<SessData>(text)? }
+    let .Ok(sd) = d else { return .None }
+    let out: Vec<(str, str)> = []
+    for i in 0..sd.keys.len() { if i < sd.vals.len() { out.push((sd.keys[i].clone(), sd.vals[i].clone())) } }
+    .Some(out)
+}
+
+/// The (key, value) pairs stored for session `id`, or None when it is unknown or expired.
+pub fn session_read(url: str, id: str) -> Option<Vec<(str, str)>> needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots } fails { redis.Error } {
+    let client = redis.Client.connect_url(url)?
+    let got = try { client.get_str(key_of(id))? }
+    client.close()
+    match got {
+        .Ok(.Some(text)) => decode(text),
+        .Ok(.None) => .None,
+        .Err(e) => fail e,
+    }
+}
+
+/// Stores `data` under `id` for `ttl_seconds` (renewed on every write).
+pub fn session_write(url: str, id: str, data: Vec<(str, str)>, ttl_seconds: u64) needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots } fails { redis.Error } {
+    let client = redis.Client.connect_url(url)?
+    let w = try { client.set_ex(key_of(id), encode(data), ttl_seconds)? }
+    client.close()
+    if w is .Err(e) { fail e }
+}
+
+pub fn session_remove(url: str, id: str) needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots } fails { redis.Error } {
+    let client = redis.Client.connect_url(url)?
+    let w = try { client.del(key_of(id))? }
+    client.close()
+    if w is .Err(e) { fail e }
+}

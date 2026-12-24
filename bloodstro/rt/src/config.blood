@@ -165,7 +165,8 @@ pub struct SessionConfig {
     /// Off by default: `ctx.session` then ignores writes and never sets a cookie.
     pub enabled: bool = false
     /// `"memory"` (per server process; with several shard processes use `"file"`), `"file"`, or `"sql"` (the site
-    /// database through bloodstro.db; the generated site code loads and saves it, db/patches/gen-db-scope.py).
+    /// database through bloodstro.db; the generated site code loads and saves it, db/patches/gen-db-scope.py), or `"redis"`
+    /// (one key per session in the Redis at BLOODSTRO_REDIS_URL / REDIS_URL, db/patches/gen-redis-session.py).
     pub driver: str = "memory"
     /// Directory of the file driver (one file per session).
     pub dir: str = ".bloodstro/sessions"

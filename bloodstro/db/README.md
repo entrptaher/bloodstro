@@ -87,6 +87,10 @@ Performance on a shared machine (`bash db/bench/run.sh`, 10,000 rows, median of 
 
 A built server reads its database provider when the process starts (`db/patches/gen-db-remote.py`): `BLOODSTRO_DB_REMOTE_URL` (or `DATABASE_URL`) unset or `file:` uses the local SQLite file; `postgres://...` a PostgreSQL pool (`sql.pg`); `libsql://`, `https://`, `http://` libSQL over HTTP with `BLOODSTRO_DB_APP_TOKEN`. The same pages and endpoints run on all three. `bloodstro build` prerenders against the remote when the variable is set during the build. Push the schema first with `bloodstro db push` (same variable). An unreachable remote answers 500 and logs a database error; the server keeps running. Proof: `conf.sh db_remote`.
 
+## Sessions in Redis
+
+`session: SessionConfig { enabled: true, driver: "redis" }` keeps each session in one Redis key (`bloodstro:session:<id>`, JSON value, expiry = `ttl_seconds`, renewed on every write). The URL comes from `BLOODSTRO_REDIS_URL`, else `REDIS_URL`, else `redis://127.0.0.1:6379/0` (`rediss://` for TLS). It needs no database in the site. If Redis is down, pages still answer and the failed read or write is logged. Package `db/rsession`, wired by `db/patches/gen-redis-session.py` (generator) and `db/patches/rt-session-redis.py` (rt). Proof: `conf.sh db_redis`.
+
 ## Tests
 
 `TEST=1 bash db/scripts/build.sh` runs the unit tests. Conformance: `~/.cache/bs-db/conf.sh db_schema db_local db_query` (see `conformance/areas/db_*.py`).
