@@ -69,3 +69,130 @@ test "paginate math and urls" {
     let paths = paginate_paths_from(14, 5, 2)
     assert paths.len() == 2 && paths[0].params[0].value == "2"
 }
+
+// ---- Astro-shaped pagination (`paginate(data, { pageSize })` in getStaticPaths) ----
+
+/// `page.url` of Astro: `None` is `undefined` (no previous page, no first/last link on the first/last page).
+pub struct PageUrls {
+    pub current: str
+    pub prev: Option<str>
+    pub next: Option<str>
+    pub first: Option<str>
+    pub last: Option<str>
+}
+
+/// One page of `data`, shaped like Astro's `page` prop: `data`, `start` and `end` (inclusive indexes into the full
+/// list), `size`, `total`, `current_page` (1-based), `last_page`, `url`.
+pub struct PageOf<T> {
+    pub data: Vec<T>
+    pub start: u64
+    /// Index of the last item on this page (Astro: `end`, inclusive); `0` for an empty list.
+    pub end: u64
+    pub size: u64
+    pub total: u64
+    pub current_page: u64
+    pub last_page: u64
+    pub url: PageUrls
+}
+
+/// Where the pages live. `pattern` is the route (`/blog/[page]` or `/blog/[...page]`, relative to `base`);
+/// `[page]` writes `/blog/1`, `/blog/2`; `[...page]` writes `/blog` for the first page and `/blog/2` after it.
+/// `params` are the other route parameters of the pattern (for `/[tag]/[page]`), `base` is the configured base path.
+pub struct PaginateOptions {
+    pub pattern: str = "/[page]"
+    pub size: u64 = 10
+    pub base: str = ""
+    pub params: Vec<Param> = []
+}
+
+fn page_number_url(o: PaginateOptions, n: u64, last: u64) -> str {
+    let rest = o.pattern.contains("[...page]")
+    let ps = o.params.clone()
+    let value: str = if rest && n == 1 { "" } else { "$n" }
+    ps.push(Param { name: "page", value })
+    let p = fill_pattern(o.pattern.replace("[...page]", "[page]"), ps)
+    // `[...page]` on page 1 leaves an empty segment: `/blog/` -> `/blog`
+    let clean: str = if p.len() > 1 && p.ends_with("/") && rest && n == 1 { p[0..p.len() - 1].clone() } else { p }
+    let u = join_base(o.base, if clean.is_empty() { "/" } else { clean })
+    if last == 0 { "" } else { u }
+}
+
+/// Page `current` of `data` (clamped to the existing pages).
+pub fn paginate_data<T: std.Clone>(data: Vec<T>, o: PaginateOptions, current: u64) -> PageOf<T> {
+    let size: u64 = if o.size == 0 { 10 } else { o.size }
+    let total = data.len()
+    let last = page_count(total, size)
+    let c = if current < 1 { 1 } else if current > last { last } else { current }
+    let start = (c - 1) * size
+    let stop = if start + size > total { total } else { start + size }
+    let items: Vec<T> = []
+    for i in start..stop { items.push(data[i].clone()) }
+    let urls = PageUrls {
+        current: page_number_url(o, c, last)
+        prev: if c > 1 { .Some(page_number_url(o, c - 1, last)) } else { .None }
+        next: if c < last { .Some(page_number_url(o, c + 1, last)) } else { .None }
+        first: if c > 1 { .Some(page_number_url(o, 1, last)) } else { .None }
+        last: if c < last { .Some(page_number_url(o, last, last)) } else { .None }
+    }
+    PageOf { data: items, start, end: if stop > start { stop - 1 } else { start }, size, total, current_page: c, last_page: last, url: urls }
+}
+
+/// The static paths of every page (`[page]` is `1..=last`; `[...page]` omits the parameter for page 1),
+/// each carrying `o.params`. Return it from `get_static_paths`; the page recomputes its slice with
+/// `paginate_data(items, opts, current_page_of(ctx))`.
+pub fn paginate_data_paths(total: u64, o: PaginateOptions) -> Vec<StaticPath> {
+    let size: u64 = if o.size == 0 { 10 } else { o.size }
+    let last = page_count(total, size)
+    let rest = o.pattern.contains("[...page]")
+    let out: Vec<StaticPath> = []
+    for n in 1..last + 1 {
+        let sp = StaticPath { params: o.params.clone() }
+        if !(rest && n == 1) { sp.params.push(Param { name: "page", value: "$n" }) } else { sp.params.push(Param { name: "page", value: "" }) }
+        out.push(sp)
+    }
+    out
+}
+
+/// Current page number from the route parameter `page` (1 when the parameter is empty or missing).
+pub fn current_page_of(ctx: Ctx) -> u64 {
+    let v = ctx.param("page")
+    if v.is_empty() { 1 } else { std.num.parse_u64(v) ?? 1 }
+}
+
+test "astro-shaped page object" {
+    let d: Vec<str> = ["a", "b", "c", "d", "e", "f", "g"]
+    let o = PaginateOptions { pattern: "/blog/[page]", size: 3 }
+    let p = paginate_data(d.clone(), o.clone(), 2)
+    assert p.data.len() == 3 && p.data[0] == "d"
+    assert p.start == 3 && p.end == 5 && p.total == 7 && p.size == 3
+    assert p.current_page == 2 && p.last_page == 3
+    assert p.url.current == "/blog/2"
+    assert p.url.prev is .Some("/blog/1") && p.url.next is .Some("/blog/3")
+    assert p.url.first is .Some("/blog/1") && p.url.last is .Some("/blog/3")
+    let f = paginate_data(d.clone(), o.clone(), 1)
+    assert f.url.prev is .None && f.url.first is .None
+    let l = paginate_data(d.clone(), o.clone(), 3)
+    assert l.data.len() == 1 && l.end == 6 && l.url.next is .None && l.url.last is .None
+}
+
+test "rest page parameter omits the first page number and honors base" {
+    let d: Vec<u64> = [1, 2, 3, 4, 5]
+    let o = PaginateOptions { pattern: "/blog/[...page]", size: 2, base: "/docs" }
+    let a = paginate_data(d.clone(), o.clone(), 1)
+    assert a.url.current == "/docs/blog" && a.url.next is .Some("/docs/blog/2")
+    let b = paginate_data(d.clone(), o.clone(), 2)
+    assert b.url.prev is .Some("/docs/blog") && b.url.first is .Some("/docs/blog")
+    let paths = paginate_data_paths(5, o.clone())
+    assert paths.len() == 3 && paths[0].params[0].value == "" && paths[2].params[0].value == "3"
+    let e: Vec<u64> = []
+    let z = paginate_data(e, o.clone(), 1)
+    assert z.last_page == 1 && z.data.len() == 0 && z.url.next is .None
+}
+
+test "other route params are kept in page urls" {
+    let o = PaginateOptions { pattern: "/t/[tag]/[page]", size: 1, params: [Param { name: "tag", value: "rust" }] }
+    let d: Vec<u64> = [1, 2]
+    let p = paginate_data(d.clone(), o.clone(), 1)
+    assert p.url.current == "/t/rust/1" && p.url.next is .Some("/t/rust/2")
+    assert paginate_data_paths(2, o.clone())[1].params[1].value == "2"
+}

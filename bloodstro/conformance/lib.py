@@ -19,7 +19,8 @@ _port_lock = threading.Lock()
 def next_port():
     with _port_lock:
         # 4440-4459 is this agent's range; at most JOBS+2 sites run at once, so cycling never collides
-        return 4440 + (next(_ports) - 4440) % 20
+        base = int(os.environ.get("CONF_PORT_BASE", "4440"))
+        return base + (next(_ports) - base) % int(os.environ.get("CONF_PORT_SPAN", "20"))
 
 
 RESULTS = []          # dicts
