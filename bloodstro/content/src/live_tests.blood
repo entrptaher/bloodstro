@@ -1,0 +1,49 @@
+namespace bloodstro.content
+
+@derive(std.Json)
+priv struct Prod { name: str, price: u64 = 0 }
+
+priv fn ek(e: Option<LiveError>) -> str { match e { .Some(x) => x.kind.clone(), .None => "none" } }
+priv fn em(e: Option<LiveError>) -> str { match e { .Some(x) => x.message.clone(), .None => "" } }
+priv fn en(e: Option<DataEntry<Prod>>) -> str { match e { .Some(x) => x.data.name.clone(), .None => "none" } }
+
+priv fn raw(id: str, json: str, tag: str, lm: str) -> LiveRaw {
+    LiveRaw { id: id.clone(), json: json.clone(), cache_hint: CacheHint { tags: if tag.is_empty() { [] } else { [tag.clone()] }, last_modified: lm.clone() } }
+}
+
+test "live collection: entries validated, hints merged and deduped" {
+    let load = LiveLoad { entries: [raw("a", "{\"name\":\"A\",\"price\":3}", "p:a", "2024-01-02T00:00:00Z"), raw("b", "{\"name\":\"B\"}", "p:b", "2024-03-01T00:00:00Z"), raw("c", "{\"name\":\"C\"}", "p:a", "")], cache_hint: CacheHint { tags: ["products"], last_modified: "2024-02-01T00:00:00Z" } }
+    let r = get_live_collection<Prod>("products", load)
+    assert r.error is .None
+    assert r.entries.len() == 3
+    assert r.entries[0].data.price == 3
+    assert r.cache_hint.tags.len() == 3
+    assert r.cache_hint.tags[0] == "products"
+    assert r.cache_hint.tags[2] == "p:b"
+    assert r.cache_hint.last_modified == "2024-03-01T00:00:00Z"
+}
+
+test "live collection: loader error and schema error come back as error values" {
+    let e1 = get_live_collection<Prod>("products", LiveLoad { error: "upstream 503" })
+    assert ek(e1.error.clone()) == "LiveCollectionError"
+    assert em(e1.error.clone()) == "upstream 503"
+    let e2 = get_live_collection<Prod>("products", LiveLoad { entries: [raw("z", "{\"price\":1}", "", "")] })
+    assert ek(e2.error.clone()) == "LiveCollectionValidationError"
+    assert em(e2.error.clone()).contains("products \u{2192} z")
+    assert em(e2.error.clone()).contains("name")
+}
+
+test "live collection: invalid cache hint date is LiveCollectionCacheHintError" {
+    let e = get_live_collection<Prod>("products", LiveLoad { entries: [raw("a", "{\"name\":\"A\"}", "", "not a date")] })
+    assert ek(e.error.clone()) == "LiveCollectionCacheHintError"
+}
+
+test "live entry: found, not found, hint passes through" {
+    let ok = get_live_entry<Prod>("products", "a", .Some(raw("a", "{\"name\":\"A\"}", "t", "2024-01-01T00:00:00Z")), "")
+    assert ok.error is .None
+    assert en(ok.entry.clone()) == "A"
+    assert ok.cache_hint.tags[0] == "t"
+    let nf = get_live_entry<Prod>("products", "zzz", .None, "")
+    assert ek(nf.error.clone()) == "LiveEntryNotFoundError"
+    assert em(nf.error.clone()) == "Entry products \u{2192} zzz was not found."
+}

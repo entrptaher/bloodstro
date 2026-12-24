@@ -1,0 +1,158 @@
+/// Live collections: entries fetched at request time (Astro's `defineLiveCollection`, `getLiveCollection`,
+/// `getLiveEntry`). The page calls its own loader (an HTTP API, a database, a file) and hands the records to
+/// `get_live_collection` / `get_live_entry`, which validate each against the schema type `T`, merge cache
+/// hints and return Astro's result shapes: `error` is set instead of throwing, with Astro's four error kinds.
+///
+/// ```
+/// let load = bloodstro.content.LiveLoad { entries: fetch_products(ctx.query("q")), ..bloodstro.content.LiveLoad.empty() }
+/// let r = bloodstro.content.get_live_collection<Product>("products", load)
+/// if r.error is .Some(e) { return 500 page } else { r.entries ... r.cache_hint.tags ... }
+/// ```
+namespace bloodstro.content
+
+/// Astro's `cacheHint`: `tags` and `lastModified` (an ISO 8601 date, "" when absent).
+@derive(std.Show)
+pub struct CacheHint {
+    pub tags: Vec<str> = []
+    pub last_modified: str = ""
+}
+
+/// One record a live loader returned, with an optional per-entry cache hint.
+pub struct LiveRaw {
+    pub id: str
+    pub json: str
+    pub cache_hint: CacheHint = CacheHint {}
+}
+
+pub fn LiveRaw.new(id: str, json: str) -> LiveRaw {
+    LiveRaw { id: id.clone(), json: json.clone() }
+}
+
+/// What a live loader returned for a collection request. `error` non-empty means the loader failed (Astro:
+/// returning `{ error }` from `loadCollection`); it is passed through as a `LiveCollectionError`.
+pub struct LiveLoad {
+    pub entries: Vec<LiveRaw> = []
+    pub cache_hint: CacheHint = CacheHint {}
+    pub error: str = ""
+}
+
+pub fn LiveLoad.empty() -> LiveLoad {
+    LiveLoad {}
+}
+
+/// Astro's error classes by `kind`: "LiveCollectionError", "LiveEntryNotFoundError",
+/// "LiveCollectionValidationError", "LiveCollectionCacheHintError".
+@derive(std.Show)
+pub struct LiveError {
+    pub kind: str
+    pub collection: str
+    pub message: str
+}
+
+pub struct LiveCollectionResult<T> {
+    pub entries: Vec<DataEntry<T>>
+    pub cache_hint: CacheHint
+    pub error: Option<LiveError>
+}
+
+pub struct LiveEntryResult<T> {
+    pub entry: Option<DataEntry<T>>
+    pub cache_hint: CacheHint
+    pub error: Option<LiveError>
+}
+
+/// Check a cache hint (the `lastModified` date must parse). `Some(message)` when invalid.
+priv fn hint_problem(h: CacheHint) -> Option<str> {
+    if !h.last_modified.is_empty() {
+        if iso_to_epoch(h.last_modified) is .None { return .Some("  **lastModified**: Invalid input: expected date, received `${h.last_modified}`") }
+    }
+    for t in h.tags {
+        if t.is_empty() { return .Some("  **tags**: Invalid input: expected a non-empty string") }
+    }
+    .None
+}
+
+priv fn live_err(kind: str, collection: str, message: str) -> LiveError {
+    LiveError { kind: kind.clone(), collection: collection.clone(), message: message.clone() }
+}
+
+/// Entry `data` fails the schema: Astro's `LiveCollectionValidationError` message.
+priv fn decode_live<T: std.Json>(collection: str, r: LiveRaw) -> Result<DataEntry<T>, LiveError> {
+    let data: T = try { std.json.decode<T>(r.json)? } catch {
+        std.json.Bad { field, expected, found, .. } => {
+            let name = field ?? ""
+            let msg = if found is std.json.Token.Missing { "Invalid input: required (expected ${expected})" } else { "Invalid input: expected ${expected}, received ${found}" }
+            return .Err(live_err("LiveCollectionValidationError", collection, "**${collection} \u{2192} ${r.id}** data does not match the collection schema.\n\n  **${name}**: ${msg}\n"))
+        },
+    }
+    .Ok(DataEntry { id: r.id.clone(), path: "live:${collection}/${r.id}", data, mtime: 0, size: 0 })
+}
+
+priv fn merge_hints(a: CacheHint, entries: Vec<LiveRaw>) -> CacheHint {
+    let tags: Vec<str> = a.tags.clone()
+    let latest: str = a.last_modified.clone()
+    for e in entries {
+        for t in e.cache_hint.tags {
+            let seen = false
+            for x in tags { if x == t { seen = true } }
+            if !seen { tags.push(t.clone()) }
+        }
+        if !e.cache_hint.last_modified.is_empty() {
+            let cur = if latest.is_empty() { -9223372036854775807 } else { iso_to_epoch(latest) ?? -9223372036854775807 }
+            let ts = iso_to_epoch(e.cache_hint.last_modified) ?? -9223372036854775807
+            if ts > cur { latest = e.cache_hint.last_modified.clone() }
+        }
+    }
+    CacheHint { tags, last_modified: latest }
+}
+
+/// `getLiveCollection(name)`: validate `load.entries` against `T`, merge entry hints into the collection hint.
+/// The first failing entry returns its error, like Astro.
+pub fn get_live_collection<T: std.Json>(collection: str, load: LiveLoad) -> LiveCollectionResult<T> {
+    let none = CacheHint {}
+    if !load.error.is_empty() {
+        return LiveCollectionResult { entries: [], cache_hint: none, error: .Some(live_err("LiveCollectionError", collection, load.error)) }
+    }
+    let out: Vec<DataEntry<T>> = []
+    for r in load.entries {
+        match decode_live<T>(collection, r.clone()) {
+            .Ok(e) => {
+                if hint_problem(r.cache_hint.clone()) is .Some(m) {
+                    return LiveCollectionResult { entries: [], cache_hint: CacheHint {}, error: .Some(live_err("LiveCollectionCacheHintError", collection, "**${collection} \u{2192} ${r.id}** returned an invalid cache hint.\n\n${m}\n")) }
+                }
+                out.push(e)
+            },
+            .Err(err) => return LiveCollectionResult { entries: [], cache_hint: CacheHint {}, error: .Some(err) },
+        }
+    }
+    if hint_problem(load.cache_hint.clone()) is .Some(m) {
+        return LiveCollectionResult { entries: [], cache_hint: CacheHint {}, error: .Some(live_err("LiveCollectionCacheHintError", collection, "**${collection}** returned an invalid cache hint.\n\n${m}\n")) }
+    }
+    LiveCollectionResult { entries: out, cache_hint: merge_hints(load.cache_hint.clone(), load.entries.clone()), error: .None }
+}
+
+/// `getLiveEntry(name, lookup)`: `found` is what the loader's `loadEntry` returned (`.None` for no such entry,
+/// which becomes `LiveEntryNotFoundError`); `lookup` is only used in the message (the id, or the filter as JSON).
+pub fn get_live_entry<T: std.Json>(collection: str, lookup: str, found: Option<LiveRaw>, loader_error: str) -> LiveEntryResult<T> {
+    if !loader_error.is_empty() {
+        return LiveEntryResult { entry: .None, cache_hint: CacheHint {}, error: .Some(live_err("LiveCollectionError", collection, loader_error)) }
+    }
+    let .Some(r) = found else {
+        return LiveEntryResult { entry: .None, cache_hint: CacheHint {}, error: .Some(live_err("LiveEntryNotFoundError", collection, "Entry ${collection} \u{2192} ${lookup} was not found.")) }
+    }
+    match decode_live<T>(collection, r.clone()) {
+        .Ok(e) => {
+            if hint_problem(r.cache_hint.clone()) is .Some(m) {
+                return LiveEntryResult { entry: .None, cache_hint: CacheHint {}, error: .Some(live_err("LiveCollectionCacheHintError", collection, "**${collection} \u{2192} ${r.id}** returned an invalid cache hint.\n\n${m}\n")) }
+            }
+            LiveEntryResult { entry: .Some(e), cache_hint: r.cache_hint.clone(), error: .None }
+        },
+        .Err(err) => LiveEntryResult { entry: .None, cache_hint: CacheHint {}, error: .Some(err) },
+    }
+}
+
+/// `Cache-Control` / `Last-Modified`-style header values for a hint (Astro leaves the policy to the page; this
+/// is the common case): `max-age` is up to the caller, tags go in `Cache-Tag`.
+pub fn CacheHint.tag_header(h: CacheHint) -> str {
+    std.text.join(h.tags, ",")
+}
