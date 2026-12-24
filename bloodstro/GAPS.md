@@ -82,3 +82,12 @@ Hooks: config:setup, config:done, routes:resolved, server:setup/start/done, buil
 ## Platform updates (platform-agent)
 - Config reading: resolved (a0e9b1f): expression values are evaluated by compiling `config()`.
 - Integrations: addMiddleware chains up to 5 handlers (8c171f7); before-hydration runs on island pages only (2ff594b); Tailwind is supported through the Tailwind CLI (`bloodstro add tailwind`). Still not supported: `page-ssr` (Bloodstro pages are compiled Blood with no per-page server module to inject into; `add_middleware` covers the server-side per-request case), `addRenderer` (UI frameworks are build-agent's esbuild bundles), Markdoc (no Markdoc renderer in Blood).
+
+## pkg/http: no borrowed or shared response body (perf-agent, upstream ask)
+`http.Body` is `Empty | Text(str) | Bytes(Vec<u8>) | SizedEmpty(u64)`; `str` and `Vec<u8>` clones are deep copies (45 KB: 1.2 us,
+bench/perf-scripts/clonebench). A static file therefore costs two full copies per request: `Store.respond` clones the stored body
+(profile: 6.3% of the CSS path) and `write_response` copies it into the connection's tx buffer (8.7%). Ask upstream: a body variant
+that references immutable shared bytes (e.g. `Body.Shared(SharedBytes)` with a non-linear refcounted bytes type, or a `ReadMap`
+range) and a vectored send in the io_uring reactor so prebuilt head + body go out without the tx copy. Measured locally: doubling
+the clone moves CSS/woff2 req/s within run-to-run noise (1 worker 61-63k / 83-89k, 3 workers 112-120k / 127-153k), i.e. removing it
+alone is below the 8% bar for vendoring a patched pkg/http (7.5 MB, 74k lines), so it stays an upstream ask.
