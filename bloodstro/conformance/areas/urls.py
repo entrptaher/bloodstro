@@ -80,6 +80,8 @@ def trailing_suites():
 def base_suite():
     files = dict(BASEFILES)
     files["src/pages/styled.bstro"] = P("<p class=\"c\">S</p><style>.c{color:red}</style>", prerender="true")
+    # a stylesheet above the 4 KB inline limit is linked (small CSS is inlined by inlineStylesheets 'auto')
+    files["src/pages/styled.bstro"] = P("<p class=\"c\">S</p><style>.c{color:red}" + "".join(".c%d{color:#%06x;margin:%dpx}" % (i, i * 977, i) for i in range(400)) + "</style>" + "".join("<i class=\"c%d\"></i>" % i for i in range(400)), prerender="true")
     s = Site("base", files, base="/docs")
     su = Suite(s, "base", "rt/src/server.blood (strip_base), cli (asset URLs)")
     A = "docs.astro.build/en/reference/configuration-reference/#base"
@@ -148,7 +150,9 @@ def redirect_suite():
     su.t("redirect with trailing slash /old/", A, "301 /new (slash ignored)",
          lambda s: (s.get("/old/").status in (301, 308) and s.get("/old/").h("location") == "/new", s.get("/old/")))
     su.t("redirect body has no page content", A, "body without NEW page", lambda s: ("<p>NEW</p>" not in s.get("/old").text, s.get("/old").text[:100]))
-    s2 = Site("redirects-static", files, output="static", redirects=reds[:2] + reds[5:6])
+    # a static site must not contain on-demand pages (Astro: NoAdapterInstalled), so the static fixture is all prerendered
+    sfiles = {"src/pages/new.bstro": P("<p>NEW</p>", prerender="true"), "src/pages/index.bstro": P("<p>I</p>", prerender="true")}
+    s2 = Site("redirects-static", sfiles, output="static", redirects=reds[:2])
     su2 = Suite(s2, "redirects", "cli (static redirect pages)")
 
     def meta(s):

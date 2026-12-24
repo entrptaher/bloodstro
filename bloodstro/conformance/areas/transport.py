@@ -27,7 +27,7 @@ def assets(s):
 
 
 def suites():
-    s = Site("transport", FILES)
+    s = Site("transport", FILES, config_extra='        inline_stylesheets: "never"')
     su = Suite(s, "http", SUSPECT)
     E = "RFC 9110 section 8.8.3 (ETag) / 13.1.2 (If-None-Match) / 15.4.5 (304)"
     N = "RFC 9110 section 12.5.3 (Accept-Encoding) and 8.8.3: distinct representations need distinct validators"
