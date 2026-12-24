@@ -10,6 +10,7 @@ BIN=${BLOODSTRO:-$HERE/../out/bloodstro}
 # the scratch dir instead of the shared store, where each run would leave several behind. Without a seed builds share
 # one database, so the shared store stays. E2E_STORE overrides.
 SEED=${BLOODSTRO_SEED:-$(dirname "$BIN")/seed}
+[ -f "$SEED/toolchain" ] || SEED=$HOME/.cache/bloodstro/seed
 if [ -n "${E2E_STORE:-}" ]; then export BLOODSTRO_STORE=$E2E_STORE
 elif [ -f "$SEED/toolchain" ] && [ "$(cat "$SEED/toolchain")" = "$(blood --version 2>/dev/null | head -1)" ]; then export BLOODSTRO_STORE=$T/store
 fi

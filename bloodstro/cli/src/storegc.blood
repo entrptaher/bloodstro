@@ -211,7 +211,7 @@ pub fn cmd_cache_prune(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, st
         let age = if now > e.used_s { now - e.used_s } else { 0 }
         // the shared no-seed database is only age-pruned when asked explicitly (--older-than)
         if (e.name != "shared" || !ot.is_empty()) && is_stale(e.owner.clone(), exists, age, max_age) {
-            let why = if !e.owner.is_empty() && !exists { "project gone: ${e.owner}" } else { "unused ${age / 86400} days" }
+            let why = if !e.owner.is_empty() && !exists { "project gone: ${e.owner}" } else { if age >= 86400 { "unused ${age / 86400} days" } else { "unused ${age / 3600} h" } }
             if dry || remove_db(e.clone(), held) {
                 std.sys.Stdio.eprintln("  $verb ${e.name}  ${mb(e.bytes)}  ($why)")
                 freed += e.bytes

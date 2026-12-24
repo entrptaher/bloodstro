@@ -80,10 +80,18 @@ pub fn blood_cache_root() -> str needs { std.sys.Env } {
     "$home/.cache/blood"
 }
 
-/// Prebuilt framework state per toolchain (`bloodstro seed`): `$BLOODSTRO_SEED`, else `<framework>/cli/out/seed`.
+/// Prebuilt framework state per toolchain (`cli/scripts/seed.sh`): `$BLOODSTRO_SEED`, else `<framework>/cli/out/seed`,
+/// else the per-user copy `~/.cache/bloodstro/seed` (seed.sh links it there, so private framework copies and other
+/// checkouts use a seed instead of growing the shared no-seed database).
 pub fn seed_dir() -> str needs { std.sys.Env, std.sys.Fs } {
     if std.sys.Env.var("BLOODSTRO_SEED") is .Some(d) { return d }
-    "${framework_home()}/cli/out/seed"
+    let local = "${framework_home()}/cli/out/seed"
+    let have = try { std.sys.Fs.exists(std.path.join(local.clone(), "toolchain"))? } catch { _ => false }
+    if have { return local }
+    let home = std.sys.Env.var("HOME") ?? "/tmp"
+    let user = "$home/.cache/bloodstro/seed"
+    let have_user = try { std.sys.Fs.exists(std.path.join(user.clone(), "toolchain"))? } catch { _ => false }
+    if have_user { user } else { local }
 }
 
 /// First line of `blood --version`: the key a seed is valid for.

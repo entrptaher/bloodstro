@@ -57,5 +57,12 @@ for s in site site-extras isl; do cp -a "$W/store-$s/lock-cache/." "$SEED.new/lo
 cp -a "$W/xdg/blood/k2-std" "$SEED.new/k2-std"
 blood --version | head -1 > "$SEED.new/toolchain"
 rm -rf "$SEED"; mv "$SEED.new" "$SEED"; rm -rf "$W"
+# per-user copy (hard links, no extra space) for framework checkouts without a seed of their own (build.blood seed_dir)
+USEED=$HOME/.cache/bloodstro/seed
+if [ "$SEED" != "$USEED" ] && [ -z "${NO_USER_SEED:-}" ]; then
+  mkdir -p "$(dirname "$USEED")"; rm -rf "$USEED.new"
+  cp -al "$SEED" "$USEED.new" 2>/dev/null || cp -a "$SEED" "$USEED.new"
+  rm -rf "$USEED"; mv "$USEED.new" "$USEED"
+fi
 du -sh "$SEED"/* | sed "s#$SEED/##"
 echo "seed ready: $SEED ($(cat "$SEED/toolchain"))"
