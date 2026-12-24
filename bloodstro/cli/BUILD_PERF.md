@@ -144,3 +144,25 @@ that also compiles on 0.0.19). A project's generated `package.lock` from the old
 an upgrade (it is only redone when a manifest is newer), which fails the build; the lock is now stamped with the
 toolchain and its cache key includes it (build.blood `ensure_lock`, integrations runner lock). With those three
 changes: CLI builds, unit 503/503, e2e 216/216 (including a project still holding a 0.0.19 lock).
+
+## Build peak RAM (SCOREBOARD #13), 2026-12-24 17:30, 16-core machine
+
+Cold demo build, HEAD 97c99cf, fresh seed: `BUDGET=0 bash cli/scripts/perf.sh cold` -> 14.26 s wall, 17.85 s CPU,
+peak 934 MB (704 MB at the 11:18 measurement; the demo and framework grew since). Per stage
+(`cli/scripts/agent/stageprof.sh`, seeded site compile alone, `--self-profile-json`): stage +447 MB (fallback_full_stage:
+`layout_changed`), close +154 MB (peak 940 MB), release_for_emit -508 MB, emit peak 1075 MB without an object cache.
+The site's own generated code is 288 KB of 7.6 MB staged Blood source (http 2.6 MB, image 1.4 MB, extras 0.7 MB,
+tls 0.6 MB, md 0.4 MB, rt 0.4 MB, brotli 0.3 MB, content 0.3 MB, syntax 0.3 MB, yaml 0.2 MB), so the peak is set by
+re-staging and closing the framework and packages, not by the site.
+
+Tried, no gain:
+- `blood-staging-experiment.py` (ask (a)) built into a private 0.0.19 compiler (`~/.cache/bs-build/blood-dev`; it needs
+  its own std-store: `blood-dev build --std-store DIR` in the source copy, 116 s / 1.3 GB, then `BLOOD_STD_STORE=DIR`):
+  "pub fn appended" and "new file" still end in `pending_decl` + fallback_full_stage. The seeded build takes the
+  frozen-index branch (`edit.blood:471-484`, `checkout_bind_admit_added_indexed`), which the experiment does not change.
+  Even when fixed, a site's first build adds files with structs/impls, which `checkout_plain_item` refuses, so the cold
+  peak would stay.
+- `blood check` before `blood build` on the seeded db: check 838 MB (`cold_store`), the build still `layout_changed`,
+  996 MB.
+Remaining levers are upstream (GAPS.md [build/blood]): admit added files with nominal items into a frozen checkout
+under `blood build`, and bound emit by shard instead of the closed program.
