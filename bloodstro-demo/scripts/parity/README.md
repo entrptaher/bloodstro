@@ -20,3 +20,8 @@ The framework pages (`/react`, `/tailwind`, demo_frameworks) need `astro-compare
 twin with @astrojs/react and @tailwindcss/vite in `$BS_DEMO_WS/astro-fw`, the tailwindcss binary in `$BS_DEMO_WS/bin` and
 lightningcss-cli in `$BS_DEMO_WS/lcss`, all at the twin's versions. `conf.sh` gives the db tool a private workspace and store
 (`$BS_DEMO_WS/dbws`, `dbstore`, `store/dbtool`) so a server build never picks up another agent's working-tree bsdb.
+
+Disk (RESUME rule): keep `$BS_DEMO_WS` under 2 GB. Scratch from one-off runs (e2e/unit workspaces, perf.sh workdirs, compare
+builds, old `fw-<head>` CLI trees) can be deleted after the run; never prune `~/.cache/blood` or the shared store
+(`$BS_DEMO_WS/store` links into it; only its `dbtool/` is private).
+
