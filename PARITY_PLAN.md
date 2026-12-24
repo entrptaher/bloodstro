@@ -86,16 +86,16 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [~] Compile-time: report `blood` check time per generated unit and emit fewer, smaller units: unit test pins generated line count for the demo within a budget (lead sets the number from `perf.sh`) waiting for the lead's line budget from `perf.sh` (see item text). Not started. (3b8388a; unused bs_attrs helpers (slot_render, strs) are no longer generated, unit test pins the always-present part under 110 lines; the larger asks from build-agent (content_store as data, dev strings file) wait for its file format, see REQUESTS.md)
 
 ## round 3: content (content/**, extras/src/{img,code}*, conformance/areas/content_*.py)
-- [ ] Commit and test the data loaders (JSON/YAML/TOML, `file()`, custom loaders, `reference()`, `image()`): `content_data.py` shows each loader result equals the Astro content layer for the same fixture
+- [x] Commit and test the data loaders (JSON/YAML/TOML, `file()`, custom loaders, `reference()`, `image()`): `content_data.py` shows each loader result equals the Astro content layer for the same fixture (2ad067f; ONLY=content_data 8/8 compares with the Astro content layer)
 - [ ] `getEntries`, filter-callback `getCollection`, `Entry.collection/digest/file_path`, `remarkPluginFrontmatter`: `content_data.py` equality check
-- [ ] Sitemap index (`sitemap-index.xml`, `sitemap-0.xml`) with `filter`, `lastmod`, i18n alternates: output diff against `@astrojs/sitemap` is empty
+- [x] Sitemap index (`sitemap-index.xml`, `sitemap-0.xml`) with `filter`, `lastmod`, i18n alternates: output diff against `@astrojs/sitemap` is empty (d02031f; ONLY=content_sitemap 2/2 byte-equal to @astrojs/sitemap; `filter` is the caller filtering the page list)
 - [ ] MDX `components` overrides in `<Content/>`: `content_mdx.py` renders custom `h1`/`a`
-- [ ] Remark/rehype-style hooks as Blood functions over the md AST, configured in config: `content_markdown.py` adds an external-link attribute and a custom heading id
+- [~] Remark/rehype-style hooks as Blood functions over the md AST, configured in config: `content_markdown.py` adds an external-link attribute and a custom heading id (81e5772; ONLY=content_hooks 1/1 vs Sätteri plugins; config-driven hooks for page .md need CLI work, GAPS.md)
 - [ ] Shiki-compatible output: `wrap`, line highlight and `[!code ++]` transformers, `excludeLangs`; `content_highlight.py` fixtures
-- [ ] `get_image()` function, `noop` service, `inferSize`, `layout` with CSS: `content_images.py` shape equality with Astro's `getImage` result
-- [ ] On-demand `/_bs/image` with remote allowlist: `content_images.py` fetches a resized image and a disallowed host gives 403
-- [ ] Fonts API (local and downloaded, preload, fallback metrics): `content_fonts.py` checks `@font-face`, preload link and `size-adjust` fallback
-- [ ] Live collections: `content_live.py` fetches entries at request time with cache hints
+- [~] `get_image()` function, `noop` service, `inferSize`, `layout` with CSS: `content_images.py` shape equality with Astro's `getImage` result (d02031f get_image + layout CSS, ONLY=content_imgsvc 6/6; `noop` service and `inferSize` not done)
+- [~] On-demand `/_bs/image` with remote allowlist: `content_images.py` fetches a resized image and a disallowed host gives 403 (fbbe612 imgsvc.respond + allowlist unit-tested; not mounted at /_bs/image, no remote fetch, no conformance fetch check yet; GAPS.md)
+- [~] Fonts API (local and downloaded, preload, fallback metrics): `content_fonts.py` checks `@font-face`, preload link and `size-adjust` fallback (99aba57; ONLY=content_fonts 1/1 local provider; downloaded providers open)
+- [x] Live collections: `content_live.py` fetches entries at request time with cache hints (7a9dac5; ONLY=content_live 4/4)
 - [ ] RSS options (`stylesheet`, `customData`, `trailingSlash`, `content`): diff against `@astrojs/rss`
 
 ## round 3: build (cli/src/{main,build,project,scaffold,islands,util,post}.blood, scripts, fixtures, workspace.blood, conformance/areas/build_*.py)
