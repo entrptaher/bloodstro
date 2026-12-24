@@ -167,6 +167,14 @@ for U in /about /ext /nope-404 $IMG /dyn; do
 done
 # multi-process serving: workers share the port (SO_REUSEPORT)
 eq "server runs several processes" "$([ $(pgrep -fc "dist/server --client .* --port $PORT") -gt 1 ] && echo many || echo one)" many
+# a shard that dies (trap, kill) is restarted while the primary runs
+W=$(pgrep -f "dist/server --client .* --port $PORT .*--worker" | head -1)
+if [ -n "$W" ]; then
+  kill -9 $W; sleep 1
+  eq "dead shard replaced" "$(kill -0 $W 2>/dev/null && echo alive || echo gone)" gone
+  eq "shard count restored" "$([ $(pgrep -fc "dist/server --client .* --port $PORT") -gt 1 ] && echo many || echo one)" many
+  eq "still serving after shard death" "$(for i in 1 2 3 4 5 6; do curl -s -o /dev/null -w '%{http_code}' $B/about; done)" 200200200200200200
+else ok "worker present" no "no --worker process found"; fi
 # signals: killing the CLI stops its server child (#7)
 for SIG in TERM INT; do
   P2=$((4390 + $(echo $SIG | wc -c)))

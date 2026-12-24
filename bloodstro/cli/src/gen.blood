@@ -629,7 +629,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut m, "fn spawn_workers(n: u64) needs { std.sys.Process, std.sys.Env } fails { std.sys.IoError } {")
     out_line(mut m, "    let me = std.sys.Process.pid()")
     out_line(mut m, "    let args = std.os.args()")
-    out_line(mut m, "    let sh: Vec<str> = [\"-c\", \"exe=$$$$(readlink /proc/$$$$PPID/exe 2>/dev/null); n=$$$$1; shift; i=0; while [ $$$$i -lt $$$$n ]; do \\\"$$$$exe\\\" \\\"$$$$@\\\" </dev/null >/dev/null 2>&1 & i=$$$$((i+1)); done\", \"sh\", \"$$n\"]")
+    out_line(mut m, "    let sh: Vec<str> = [\"-c\", \"P=$$$$PPID; exe=$$$$(readlink /proc/$$$$PPID/exe 2>/dev/null); n=$$$$1; shift; i=0; while [ $$$$i -lt $$$$n ]; do ( while kill -0 $$$$P 2>/dev/null; do \\\"$$$$exe\\\" \\\"$$$$@\\\" </dev/null >/dev/null 2>&1; sleep 0.2; done ) </dev/null >/dev/null 2>&1 & i=$$$$((i+1)); done\", \"sh\", \"$$n\"]")
     out_line(mut m, "    for a in args { sh.push(a.clone()) }")
     out_line(mut m, "    sh.push(\"--worker\")")
     out_line(mut m, "    sh.push(\"$$me\")")
