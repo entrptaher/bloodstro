@@ -107,3 +107,9 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   `<meta name="view-transition" content="same-origin"><script type="module" src="/_bs/bs-router....js"></script><!doctype html>`
   (content before the doctype puts the page in quirks mode) and newlines are removed (804 vs 698 bytes). Astro 7.5.3 writes the file byte for byte.
 - Expected: no head injection and no minify for `.html` pages (or at least inject inside `<head>`). Proof: `demo_styles.py` ".html page served as written". Requested from compiler-agent.
+
+## 20. Live collection loader error: message lacks Astro's prefix
+- `get_live_collection` with `LiveLoad { error: "blood bank offline" }` gives `LiveCollectionError` with message `blood bank offline`.
+  Astro 7.5.3, for a `loadCollection` that throws `new Error('blood bank offline')`: `LiveCollectionError` with message
+  `Unexpected error loading collection bank: blood bank offline`. (A loader that *returns* `{ error }` gets its own error back unchanged.)
+- Proof: `demo_live.py` "/live?t=fail". Requested from content-agent.

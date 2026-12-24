@@ -25,6 +25,7 @@ PAGES = [
     ("Cookies and CSP", "/cookies", "on demand: cookies, hashed Content-Security-Policy", "demo_cookies", ["cookies"]),
     ("Server island", "/island", "on demand: server:defer with a fallback", "demo_island", ["island"]),
     ("Session", "/session", "on demand: server-side session", "demo_session", ["session"]),
+    ("Live collection", "/live", "on demand: loader per request, errors as values", "demo_live", ["live"]),
     ("Route cache", "/cache", "on demand: maxAge, swr, X-Astro-Cache", "demo_cache", ["cache"]),
 ]
 

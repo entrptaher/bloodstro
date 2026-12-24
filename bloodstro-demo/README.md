@@ -90,6 +90,7 @@ results and screenshot diffs (`scripts/parity/`).
 | `/slots` | function slot rendered per item with `slots.render(name, args)`, named slot as a string | `demo_slots` 2/2 |
 | `/styles`, `/styles/plain` | `scoped_style_strategy: .Attribute` (site-wide), `define:vars`, `.html` page | `demo_styles` 2/3 (#19) |
 | footer (every page) | typed public env `PUBLIC_EDITION` (set it in the build environment; default "first edition") | `demo_env` 1/1 |
+| `/live` (on demand) | live collection: loader per request, cache tags, errors as values | `demo_live` 5/6 (#20) |
 | `/cache` (on demand) | route cache rules, `X-Astro-Cache` | `demo_cache` 1/4 (#18) |
 
 Run one check: `ONLY=demo_routes bash ../bloodstro/conformance/run.sh`. The demo-agent uses `~/.cache/bs-demo/conf.sh demo_routes`

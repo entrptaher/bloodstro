@@ -1,0 +1,41 @@
+---
+import Base from "../layouts/Base.bstro"
+export prerender = false
+@derive(std.Json)
+pub struct Unit { type: str, units: u64 }
+// the live loader: runs on every request; `t` stands for the moment the bank is read
+pub fn bank_entry(i: u64, t: u64) -> bloodstro.content.LiveRaw {
+    let types: Vec<(str, str)> = [("A+", "a-pos"), ("A-", "a-neg"), ("B+", "b-pos"), ("O-", "o-neg")]
+    let units = (t * (i + 3) + i * 7) % 50
+    bloodstro.content.LiveRaw { id: types[i].1.clone(), json: "{\"type\": \"${types[i].0}\", \"units\": $units}", cache_hint: bloodstro.content.CacheHint { tags: ["bank", types[i].0.clone()], last_modified: "" } }
+}
+pub fn bank_load(t: str) -> bloodstro.content.LiveLoad {
+    let load = bloodstro.content.LiveLoad { cache_hint: bloodstro.content.CacheHint { tags: ["bank"], last_modified: "" } }
+    if t == "fail" { load.error = "blood bank offline"; return load }
+    let n = std.num.parse_u64(t) ?? 1
+    for i in 0..4 { load.entries.push(bank_entry(i, n)) }
+    load
+}
+let t = ctx.query_param("t") ?? "1"
+let r = bloodstro.content.get_live_collection<Unit>("bank", bank_load(t))
+let rows: Vec<(str, str, u64)> = []
+for e in r.entries { rows.push((e.id.clone(), e.data.type.clone(), e.data.units)) }
+let err: str = if r.error is .Some(e) { "${e.kind}: ${e.message}" } else { "" }
+let tags = std.text.join(r.cache_hint.tags, ", ")
+let want = ctx.query_param("id") ?? "o-neg"
+let found: Option<bloodstro.content.LiveRaw> = .None
+for i in 0..4 { let x = bank_entry(i, 1); if x.id == want { found = .Some(x) } }
+// the lookup is shown as Astro shows the filter object
+let one = bloodstro.content.get_live_entry<Unit>("bank", "{\"id\":\"$want\"}", found, "")
+let one_text: str = if one.error is .Some(e) { "${e.kind}: ${e.message}" } else if one.entry is .Some(x) { "${x.data.type}: ${x.data.units} units" } else { "" }
+---
+<Base title="Live collection" description="A collection loaded on every request, with cache hints and errors as values.">
+  <h1>Live collection</h1>
+  <p class="lede">The blood bank is a live collection: its loader runs on every request instead of at build time. Change <code>?t=</code> to read the bank at another moment, or try <a href="/live?t=fail">?t=fail</a> to see the loader error come back as a value.</p>
+  {err.is_empty() && <ul class="bank">{rows.map { x => <li><span class="bank-type">{x.1}</span><span class="bank-bar" style={"--u:${x.2}"}></span><span class="bank-n">{x.2}</span> <code>{x.0}</code></li> }}</ul>}
+  {!err.is_empty() && <p class="bank-err">{err}</p>}
+  <p class="meta">cache tags: {tags}</p>
+  <h2>One entry</h2>
+  <p class="bank-one">{one_text}</p>
+  <p><a href="/live?id=o-neg">o-neg</a> · <a href="/live?id=ab-pos">ab-pos (not stocked)</a> · <a href="/live?t=7">t=7</a></p>
+</Base>

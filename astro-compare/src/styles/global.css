@@ -264,3 +264,9 @@ pre.bs-code .line{display:inline-block;min-width:100%}
 .ledger li{padding:.7rem 1.1rem;margin:0 0 .5rem;background:var(--panel);border-left:3px solid var(--red)}
 .ledger-row b{color:var(--red);margin-right:.6rem}
 .ledger-note{color:var(--ink2);font-size:.85rem}
+.bank{list-style:none;margin:1.5rem 0;padding:0}
+.bank li{display:flex;align-items:center;gap:.8rem;padding:.5rem 0;border-bottom:1px solid var(--rule)}
+.bank-type{width:2.5rem;font:400 1.4rem/1 var(--display);color:var(--red)}
+.bank-bar{height:.8rem;width:calc(var(--u)*.3rem);background:var(--hatch);box-shadow:inset 0 0 0 1px var(--red)}
+.bank-n{font-variant-numeric:tabular-nums}
+.bank-err,.bank-one{padding:.9rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}
