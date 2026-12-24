@@ -11,7 +11,7 @@ compiled to WebAssembly.
 | Linux x86-64 or arm64 (glibc 2.27+) or macOS 15+ on Apple Silicon | what the Blood toolchain supports |
 | Clang 16+ | Blood links native code with it |
 | `wasm-ld` | only for projects with islands (they compile to `wasm32`) |
-| `brotli` command (optional) | precompressed `.br` files in `dist/` |
+| `brotli` command (optional) | smaller `.br` files in `dist/` (a built-in encoder is used otherwise) |
 
 ## 1. Install Blood
 
