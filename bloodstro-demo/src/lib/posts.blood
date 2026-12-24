@@ -160,8 +160,8 @@ pub struct Bench {
     tabs: Vec<BenchTab>
 }
 
-pub fn bench() -> Bench needs { std.sys.Fs } {
-    let text = try { std.sys.Fs.read_text("src/data/bench.json")? } catch { _ => "" }
+/// `text` is src/data/bench.json, imported at build time by the page (`import_raw`), so server output does not read files.
+pub fn bench_of(text: str) -> Bench {
     try { std.json.decode<Bench>(text)? } catch { _ => Bench { title: "", tabs: [] } }
 }
 
@@ -189,8 +189,8 @@ pub struct Parity {
     pages: Vec<ParityRow>
 }
 
-pub fn parity() -> Parity needs { std.sys.Fs } {
-    let text = try { std.sys.Fs.read_text("src/data/parity.json")? } catch { _ => "" }
+/// `text` is src/data/parity.json, imported at build time by the page (`import_raw`).
+pub fn parity_of(text: str) -> Parity {
     try { std.json.decode<Parity>(text)? } catch { _ => Parity { generated: "", framework: "", passed: 0, total: 0, pages: [] } }
 }
 

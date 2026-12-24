@@ -1,8 +1,8 @@
 {
- "generated": "2026-12-24 07:04 UTC",
+ "generated": "2026-12-24 07:11 UTC",
  "framework": "8d99ccc",
- "passed": 75,
- "total": 78,
+ "passed": 76,
+ "total": 81,
  "pages": [
   {
    "title": "View transitions",
@@ -161,6 +161,21 @@
    "diff_permille": -1,
    "diff": "n/a",
    "ok": true
+  },
+  {
+   "title": "Server build from any cwd",
+   "link": "/",
+   "feature": "server output serves the same pages from another directory",
+   "check": "demo_cwd",
+   "passed": 1,
+   "total": 3,
+   "failing": [
+    "from another cwd with --client <abs dist/client>: every page the same (the demo reads no files at request time)",
+    "from another cwd with no flags: every page the same (the server finds dist/client next to itself)"
+   ],
+   "diff_permille": -1,
+   "diff": "n/a",
+   "ok": false
   },
   {
    "title": "Env footer",

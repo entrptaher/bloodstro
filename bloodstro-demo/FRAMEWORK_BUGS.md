@@ -120,3 +120,19 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
 - `let r = op.get_image(...)?` in a `.bstro` frontmatter is refused: `bloodstro.extras.img.Error` is not in the generated render function's
   `fails` row (std and content errors are). The gallery wraps it in `try`/`catch` with an empty result. Astro: a failing `getImage` fails the build.
 - Requested from compiler-agent (add the extras error kinds to the page `fails` row, like `bloodstro.content.ContentError`).
+
+## 22. On-demand pages read project files at request time (data collections, get_image, fonts, Markdown images)
+- In server output every page renders on demand, and `data_collection`/`file_collection` (glob_raw/file_raw), `Optimizer.get_image` (`Fs.read` of
+  the source image), `fonts.render_family` (font file) and the image step of on-demand `.md` pages read `src/...` relative to the working directory
+  at request time. Started from another directory: `/data` and `/gallery` answer 500, `/fonts` loses its `@font-face`, `/gallery/notes` emits
+  `src="../../assets/gallery/arterial.png"`. Astro bundles these at build time, so its server runs from anywhere.
+- Demo: `/data`, `/gallery`, `/fonts` now `export prerender = true` (built once, also in server output); the home page and BenchCard read their
+  JSON with build-time `import_raw`. Left: `.md` pages cannot be prerendered from frontmatter, so `/gallery/notes` still depends on the cwd.
+- Proof: `demo_cwd.py` "--client <abs dist/client>" (66/67 paths equal, /gallery/notes differs). Requested from content-agent (snapshot data
+  collections and optimized assets into the build like md collections) and compiler-agent (`prerender` for .md pages).
+
+## 23. The server binary looks for `dist/client` relative to the working directory
+- `cd elsewhere && /path/to/dist/server --port N`: every static file 404s (`/_bs/<css>`, `/favicon.svg`) and prerendered pages are not served
+  (`/data` falls through to an on-demand render, 500). `rt/src/config.blood` says the default is "dist/client next to the binary", but
+  `RunOpts.client` is the cwd-relative string `"dist/client"`. Astro's `entry.mjs` resolves its client dir from its own location.
+- Proof: `demo_cwd.py` "from another cwd with no flags" (4 pages differ; with `--client` set they do not). Requested from rt-agent.

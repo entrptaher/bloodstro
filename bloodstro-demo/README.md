@@ -87,11 +87,12 @@ results and screenshot diffs (`scripts/parity/`).
 | `/island` (on demand) | `server:defer` greeting from the visitor cookie | `demo_island` 4/4 |
 | `/session` (on demand) | session visit counter, regenerate, destroy | `demo_session` 4/4 |
 | `/gallery`, `/gallery/notes` | `<Picture>`, Markdown images, `get_image()` thumbnail | `demo_gallery` 5/5 |
-| `/sitemap-index.xml`, `/sitemap-0.xml` | every prerendered page (`site.routes.prerender_paths`), i18n alternates; byte-equal to `@astrojs/sitemap` | `demo_sitemap` 3/3 |
+| `/sitemap-index.xml`, `/sitemap-0.xml` (static output; in server output nothing is prerendered, so the list is empty) | every prerendered page (`site.routes.prerender_paths`), i18n alternates; byte-equal to `@astrojs/sitemap` | `demo_sitemap` 3/3 |
 | `/hooks` | Markdown source, HTML and heading-id hooks (twin: Sätteri plugins acting on the same markers) | `demo_hooks` 3/3 |
 | `/fonts` | local font via the Fonts API (`render_family` / `<Font>`), preload | `demo_fonts` 3/3 |
 | `/slots` | function slot rendered per item with `slots.render(name, args)`, named slot as a string | `demo_slots` 2/2 |
 | `/styles`, `/styles/plain` | `scoped_style_strategy: .Attribute` (site-wide), `define:vars`, `.html` page | `demo_styles` 2/3 (#19) |
+| server build from another cwd | every page equal to the run from the project dir; home/bench data via build-time `import_raw` | `demo_cwd` 1/3 (#22, #23) |
 | footer (every page) | typed public env `PUBLIC_EDITION` (set it in the build environment; default "first edition") | `demo_env` 1/1 |
 | `/live` (on demand) | live collection: loader per request, cache tags, errors as values | `demo_live` 5/6 (#20) |
 | `/cache` (on demand) | route cache rules, `X-Astro-Cache` | `demo_cache` 1/4 (#18) |

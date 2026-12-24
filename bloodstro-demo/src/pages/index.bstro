@@ -6,7 +6,8 @@ import PostCard from "../components/PostCard.bstro"
 let posts = site.lib.posts.all_posts()?
 let latest = site.lib.posts.take(posts, 3)
 let tags = site.lib.posts.tag_counts(posts)
-let par = site.lib.posts.parity()
+// build-time import, like Astro's `import par from "../data/parity.json"`
+let par = site.lib.posts.parity_of(import_raw("../data/parity.json"))
 ---
 <Base title="Field Notes">
   <section class="hero">
