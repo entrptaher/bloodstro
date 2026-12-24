@@ -8,11 +8,18 @@ import os, sys
 SRC = sys.argv[1]
 ONLY = set(sys.argv[2:])
 
+# a file that already calls into integrations was patched (by this script or by hand): leave it alone
+MARKERS = {"gen.blood": "list_src_files(root)", "main.blood": "integrations_setup(root, fw", "dev.blood": "integrations_server_hook("}
+
+
 def edit(fname, pairs):
     if ONLY and fname not in ONLY:
         return
     path = os.path.join(SRC, fname)
     text = open(path).read()
+    if MARKERS.get(fname, "\0") in text:
+        print("%-12s already patched" % fname)
+        return
     done = 0
     for old, new in pairs:
         if new in text:

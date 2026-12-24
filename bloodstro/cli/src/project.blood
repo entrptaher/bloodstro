@@ -471,13 +471,23 @@ pub fn phys(root: str, rel: str) -> str needs { std.sys.Fs } {
     if rel.starts_with("src/") {
         let c = load_cfg(root)
         let own = std.path.join(std.path.join(root, c.src_dir), sub(rel, 4, rel.len()))
-        let inj = std.path.join(std.path.join(root, c.cache_dir), "injected/${rel}")
+        let idir = std.path.join(std.path.join(root, c.cache_dir), "injected")
+        let inj = std.path.join(idir.clone(), rel)
+        // an integration middleware chain replaces the project's middleware.blood (it includes it)
+        if rel == "src/middleware.blood" && (try { std.sys.Fs.exists(std.path.join(idir, "middleware.chain"))? } catch { _ => false }) { return inj }
         if !(try { std.sys.Fs.exists(own.clone())? } catch { _ => false }) && (try { std.sys.Fs.exists(inj.clone())? } catch { _ => false }) { return inj }
         return own
     }
     if rel == "src" { return std.path.join(root, load_cfg(root).src_dir) }
     if rel == "public" { return std.path.join(root, load_cfg(root).public_dir) }
     if rel.starts_with("public/") { return std.path.join(std.path.join(root, load_cfg(root).public_dir), sub(rel, 7, rel.len())) }
+    std.path.join(root, rel)
+}
+
+/// The project's own file for a `src/` path, never an injected one.
+pub fn phys_own(root: str, rel: str) -> str needs { std.sys.Fs } {
+    let c = load_cfg(root)
+    if rel.starts_with("src/") { return std.path.join(std.path.join(root, c.src_dir), sub(rel, 4, rel.len())) }
     std.path.join(root, rel)
 }
 
