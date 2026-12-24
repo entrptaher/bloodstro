@@ -201,3 +201,29 @@ test "Alpine attributes pass through unchanged" {
     assert b.contains("x-on:keyup.enter=\\\"go()\\\"")
     assert b.contains(" x-cloak")
 }
+
+test "template text compression matches Astro compressHTML jsx (compiler-rs 0.6.0)" {
+    // input -> @astrojs/compiler-binding compileAstroSync(<p>INPUT</p>, { compact: "jsx" }) text
+    assert compress_text("\n    ssr   spaces\n  ") == "ssr   spaces"
+    assert compress_text("a\n  b\n\n  c") == "a b c"
+    assert compress_text(" a ") == " a "
+    assert compress_text("\ta\t") == " a "
+    assert compress_text("a\t\tb \t c") == "a  b   c"
+    assert compress_text("\n  a ") == "a "
+    assert compress_text("\n  b\n") == "b"
+    assert compress_text("a\r\n  b") == "a b"
+    assert compress_text("a\rb") == "a b"
+    assert compress_text("a  \n  ") == "a"
+    assert compress_text("  ") == "  "
+    assert compress_text(" ") == " "
+    assert compress_text("\n  ") == ""
+    assert compress_text("") == ""
+    assert compress_text("  x\n y") == "  x y"
+    assert compress_text("a\u{2003} \n b") == "a\u{2003} b"
+    assert compress_text("a\u{c}\n b") == "a\u{c} b"
+    assert compress_text("&nbsp;a\u{a0}  b") == "&nbsp;a\u{a0}  b"
+    assert compress_component_text("\n  hi  \n") == "\n  hi  \n"
+    assert compress_component_text("\t\ta") == "\t\ta"
+    assert compress_component_text("\n  ") == ""
+    assert compress_component_text("  ") == "  "
+}

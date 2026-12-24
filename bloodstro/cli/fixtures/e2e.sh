@@ -69,11 +69,14 @@ has "class:list" "$H" 'class="card active'
 has "set:html" "$H" "<div><em>trusted</em></div>"
 has "set:html Fragment" "$H" "<i>frag</i>"
 has "is:inline script kept" "$H" "<script>window.x = 1</script>"
-# the fixture's stylesheets are small, so Astro's default inlineStylesheets "auto" inlines them (3293d3e)
-has "small css inlined (inlineStylesheets auto)" "$H" '<style data-bs-css>'
-lacks "no bare inline style block" "$H" '<style>'
+# CSS output (compiler, cli/src/gen.blood + cssout.blood): modules most pages use are one core file `/_bs/c.<hash>.css`, a page's own
+# small CSS is inlined (Astro inlineStylesheets "auto"), a page links at most the core and one bundle
+has "small css inlined (inlineStylesheets auto)" "$H" '<style>.card:'
+lacks "css pass removes its inline marker" "$H" 'data-bs-css'
 has "scoped css" "$H" ".card:hover:where(.bs-"
-has "global css import" "$H" "body{margin:0}"
+CSSF=$(echo "$H" | grep -o '/_bs/[cb]\.[0-9a-f]*\.css' | head -1)
+has "global css import (core file)" "$(body "$CSSF")" "body{margin:0}"
+eq "page links at most core + one bundle" "$([ "$(echo "$H" | grep -o '<link rel="stylesheet"' | wc -l)" -le 2 ] && echo ok)" ok
 JS=$(echo "$H" | grep -o '/_bs/[0-9a-f]*\.js' | head -1)
 has "hoisted script linked" "$H" 'src="/_bs/'
 has "hashed asset immutable" "$(hdrs $B$JS)" "immutable"
@@ -201,16 +204,17 @@ lacks "html has no must-revalidate (Astro)" "$H" "must-revalidate"
 for f in index.html about/index.html index.html.br index.html.gz; do
   if [ -f dist/client/$f ]; then ok "dist/client/$f" ok; else ok "dist/client/$f" no missing; fi
 done
-# html minifier (config compress_html, default on): comments and whitespace go, <pre> stays
+# template whitespace like Astro 7.5.3 compressHTML "jsx" (default; conformance build_compress): runs with a newline go,
+# runs without one stay, comments and <pre> stay
 WSF=$(curl -s $B/ws)
 has "minify: comment kept (Astro keeps comments)" "$WSF" 'build comment'
-has "minify: whitespace trimmed" "$WSF" '<title>ws test</title></head><body><!-- build comment --><p>two spaces inside</p>'
-has "minify: text kept" "$WSF" 'two spaces inside'
+has "minify: whitespace trimmed" "$WSF" '<title>  ws   test </title></head><body><!-- build comment --><p>two    spaces   inside</p><pre>'
+has "minify: text kept" "$WSF" 'two    spaces   inside'
 has "minify: pre untouched" "$WSF" '  keep   this
      as is'
 lacks "no router unless enabled" "$H" 'bs-router'
-# on-demand (SSR) html is minified too
-has "ssr html minified" "$(curl -s $B/ssrws)" '<p>ssr spaces</p>'
+# on-demand (SSR) html gets the same template compression (Astro keeps `ssr    spaces`)
+has "ssr html minified" "$(curl -s $B/ssrws)" '<p>ssr    spaces</p>'
 # built-in components and security headers (config security_headers, hsts_max_age)
 X=$(curl -s $B/ext)
 has "<Code> block markup" "$X" '<pre class="bs-ln astro-code github-dark"'
@@ -321,7 +325,7 @@ has "static redirect page for each target path" "$(cat $SD/dist/legacy/one/index
 # Astro writes the canonical absolute from `site` (https://fixture.test/blog/one); ours becomes absolute with
 # compiler-agent's rt/patches/06-gen-redirect-pages.py, relative until then (tighten to the absolute form after 06)
 eq "static redirect page canonical" "$(grep -oE '<link rel="canonical" href="(https://fixture\.test)?/blog/one">' $SD/dist/legacy/one/index.html | head -1 | grep -c canonical)" 1
-has "static build minifies too" "$(cat $SD/dist/ws/index.html)" 'two spaces inside'
+has "static build compresses too" "$(cat $SD/dist/ws/index.html)" '<p>two    spaces   inside</p>'
 # files copied from public/ stay byte for byte (Astro compressHTML only touches rendered pages)
 eq "public html copied unminified" "$(cmp -s $SD/public/raw.html $SD/dist/raw.html && echo same || echo differ)" same
 rm -rf $SD/dist

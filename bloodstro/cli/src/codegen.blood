@@ -331,30 +331,74 @@ fn html_escape_text(s: str) -> str {
     out.to_str() ?? s.clone()
 }
 
-/// Collapses whitespace like Astro's `compressHTML`: runs become one space, and text that is only
-/// whitespace with a newline disappears.
-fn compress_text(t: str) -> str {
-    let only_space = true
+/// Astro's default `compressHTML: "jsx"` for element text (@astrojs/compiler-rs 0.6.0, Babel's JSX text rule):
+/// lines split on `\r\n`, `\n` or `\r`, tabs become spaces, every line but the first loses its leading spaces and
+/// every line but the last its trailing spaces, empty lines go and the rest join with one space. A whitespace run
+/// with a line break disappears; one without stays as written (`a   b`).
+pub fn compress_text(t: str) -> str {
+    let n = t.len()
+    let ls: Vec<u64> = []
+    let le: Vec<u64> = []
+    let s: u64 = 0
+    let i: u64 = 0
+    while i < n {
+        let c = t.byte(i)
+        if c == '\n' || c == '\r' {
+            ls.push(s)
+            le.push(i)
+            if c == '\r' && i + 1 < n && t.byte(i + 1) == '\n' { i += 1 }
+            s = i + 1
+        }
+        i += 1
+    }
+    ls.push(s)
+    le.push(n)
+    // Babel's lastNonEmptyLine: the last line holding a byte other than space and tab (0 when none does)
+    let last_ne: u64 = 0
+    for k in 0..ls.len() {
+        for j in ls[k]..le[k] {
+            let c = t.byte(j)
+            if c != ' ' && c != '\t' { last_ne = k; break }
+        }
+    }
+    let out = std.bytes.Bytes.with_capacity(n)
+    for k in 0..ls.len() {
+        let a = ls[k]
+        let b = le[k]
+        if k > 0 { while a < b && (t.byte(a) == ' ' || t.byte(a) == '\t') { a += 1 } }
+        if k + 1 < ls.len() { while b > a && (t.byte(b - 1) == ' ' || t.byte(b - 1) == '\t') { b -= 1 } }
+        if a >= b { continue }
+        for j in a..b {
+            let c = t.byte(j)
+            out.push_byte(if c == '\t' { ' ' } else { c })
+        }
+        if k != last_ne { out.push_byte(' ') }
+    }
+    out.to_str() ?? t.clone()
+}
+
+/// Text written directly inside a component, `<Fragment>` or a custom element: Astro ("jsx") keeps it as written
+/// and drops it only when it is whitespace with a line break.
+pub fn compress_component_text(t: str) -> str {
     let has_nl = false
     for i in 0..t.len() {
         let c = t.byte(i)
-        if !is_space(c) { only_space = false }
-        if c == '\n' { has_nl = true }
+        if !is_space(c) { return t.clone() }
+        if c == '\n' || c == '\r' { has_nl = true }
     }
-    if only_space { return if has_nl { "" } else { if t.is_empty() { "" } else { " " } } }
-    let out = std.bytes.Bytes.with_capacity(t.len())
-    let prev_space = false
-    for i in 0..t.len() {
-        let c = t.byte(i)
-        if is_space(c) {
-            if !prev_space { out.push_byte(' ') }
-            prev_space = true
+    if has_nl { "" } else { t.clone() }
+}
+
+/// Children of a component slot, `<Fragment>` or custom element: their own text follows `compress_component_text`.
+fn gen_component_children(mut g: Gen, nodes: Vec<Node>) fails { CompileError } {
+    for c in nodes {
+        if c.kind == N_TEXT && g.pre == 0 {
+            let t = compress_component_text(c.text)
+            if !t.is_empty() { raw(mut g, t, c.pos) }
         } else {
-            out.push_byte(c)
-            prev_space = false
+            gen_node(mut g, c)?
         }
     }
-    out.to_str() ?? t.clone()
 }
 
 // ---- node emitters ----
@@ -390,7 +434,7 @@ fn gen_fragment(mut g: Gen, n: Node) fails { CompileError } {
         emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, ${attr_code(a)})", a.pos)
         return
     }
-    gen_children(mut g, n.children)?
+    gen_component_children(mut g, n.children)?
 }
 
 fn gen_slot(mut g: Gen, n: Node) fails { CompileError } {
@@ -712,7 +756,7 @@ fn gen_element_as(mut g: Gen, n: Node, dynamic: bool) fails { CompileError } {
     } else {
         let keep_ws = tag == "pre" || tag == "textarea"
         if keep_ws { g.pre += 1 }
-        gen_children(mut g, n.children)?
+        if tag.contains("-") { gen_component_children(mut g, n.children)? } else { gen_children(mut g, n.children)? }
         if keep_ws { g.pre -= 1 }
     }
     if tag == "head" {
@@ -1383,10 +1427,8 @@ fn gen_slot_body(mut g: Gen, slots: str, name: str, nodes: Vec<Node>) fails { Co
         emit_line(mut g, "$slots.put(${blood_str(name)}, $b.finish().into_str())", 0)
         return
     }
-    for c in nodes {
-        // `<Fragment slot="x">` contributes only its children
-        gen_node(mut g, c)?
-    }
+    // `<Fragment slot="x">` contributes only its children
+    gen_component_children(mut g, nodes)?
     flush(mut g)
     g.cur = saved
     emit_line(mut g, "$slots.put(${blood_str(name)}, $b.finish().into_str())", 0)
