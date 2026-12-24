@@ -2,7 +2,7 @@
 expected winner and params for every request path; Bloodstro must serve the same page with the same params.
 Rules (core/routing/priority.js): more segments first, static before dynamic, partly dynamic (`game-[x]`) before
 fully dynamic, `[x]` before `[...x]`, `/foo` before `/foo/[...bar]`, endpoints before pages, then alphabetical."""
-import json, os, random, subprocess
+import json, os, random, shutil, subprocess
 from lib import *
 import _cmp
 
@@ -135,6 +135,8 @@ def suites():
     out.append(html_suite())
     out.append(StaticOnDemand())
     out.append(StaticParams())
+    for mode in ("warn", "error", "ignore"):
+        out.append(ConflictBehavior(mode))
     out.append(StaticParams(PARAMS_RESERVED, "reserved URL characters ? and #", "cparams2"))
     return _cmp.pin_ports(out)
 
@@ -218,3 +220,39 @@ class StaticParams:
         record("compiler_routes", "getStaticPaths params: " + self.label,
                "Astro 7.5.3 build of the same [slug] page: same files in dist", "same file list as Astro (%d pages)" % len(self.params), ok,
                "built=%s ours=%s | astro=%s %s" % (built, ours, theirs, "" if built else tail(self.site.build_log, 200)), "", "cli/src/gen.blood, rt prerender paths")
+
+
+class ConflictBehavior:
+    """`prerenderConflictBehavior`: two routes for one URL warn (default), fail the build (`error`) or stay quiet (`ignore`)."""
+    def __init__(self, mode):
+        self.mode = mode
+        a = {"a.astro": "<p>static</p>\n", "[slug].astro": "---\nexport function getStaticPaths() { return [{ params: { slug: 'a' } }]; }\n---\n<p>dyn</p>\n"}
+        self.tw = Twin("cconf-" + mode)
+        self.tw.dir  # build below with a configured astro
+        d = self.tw.dir
+        shutil.rmtree(d, ignore_errors=True)
+        os.makedirs(os.path.join(d, "src", "pages"))
+        os.symlink(ASTRO_DIR + "/node_modules", os.path.join(d, "node_modules"))
+        open(os.path.join(d, "package.json"), "w").write('{"name":"twin","type":"module"}')
+        open(os.path.join(d, "astro.config.mjs"), "w").write("export default { devToolbar: { enabled: false }, prerenderConflictBehavior: %r }\n" % mode)
+        for f, t in a.items():
+            open(os.path.join(d, "src", "pages", f), "w").write(t)
+        r = subprocess.run(["node_modules/.bin/astro", "build"], cwd=d, env=ENV, capture_output=True, text=True, timeout=300)
+        self.astro_ok = r.returncode == 0
+        self.astro_warns = "conflict" in (r.stdout + r.stderr).lower() or "collision" in (r.stdout + r.stderr).lower()
+        extra = '        prerender_conflict_behavior: "%s"' % mode
+        self.site = Site("cconf-" + mode, {"src/pages/a.bstro": "<p>static</p>\n",
+                         "src/pages/[slug].bstro": "---\nexport prerender = true\npub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> {\n    let v: Vec<bloodstro.rt.StaticPath> = [bloodstro.rt.StaticPath.of(\"slug\", \"a\")]\n    v\n}\n---\n<p>dyn</p>\n"},
+                         output="static", config_extra=extra)
+
+    def run(self):
+        built = self.site.build()
+        log = self.site.build_log
+        warns = "warning" in log.lower() and "a" in log
+        if self.mode == "error":
+            ok = (not built) == (not self.astro_ok) and "extra_struct_field" not in log
+        else:
+            ok = built and self.astro_ok and (warns if self.mode == "warn" else not ("warning:" in log.lower()))
+        record("compiler_routes", "prerenderConflictBehavior %s" % self.mode, "docs.astro.build/en/reference/configuration-reference#prerenderconflictbehavior",
+               "build %s like Astro (astro ok=%s warns=%s)" % ("fails" if not self.astro_ok else "succeeds", self.astro_ok, self.astro_warns), ok,
+               "built=%s astro_ok=%s log=%s" % (built, self.astro_ok, tail(log, 300)), "", "cli/src/gen.blood (collisions)")

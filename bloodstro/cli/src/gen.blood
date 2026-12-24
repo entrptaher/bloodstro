@@ -450,6 +450,12 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         }
         pages = kept
         route_warnings = coll.warnings.clone()
+        // Astro `prerenderConflictBehavior`: `warn` (default), `error` or `ignore`; config text `prerender_conflict_behavior: "error"`
+        if cfg_text.contains("prerender_conflict_behavior: \"error\"") {
+            for w in route_warnings { errors.push(CompileError { file: "src/pages", line: 1, col: 1, message: w.clone() }) }
+        } else if cfg_text.contains("prerender_conflict_behavior: \"ignore\"") {
+            route_warnings = []
+        }
     }
     // segments that mix text and parameters (`game-[title]`, `[name].json`) next to other dynamic routes need Astro's
     // ordered matching: the dynamic routes share one catch-all route that tries them in priority order
@@ -783,7 +789,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "}")
     out_line(mut r, "")
     // prerender paths
-    out_line(mut r, "pub fn prerender_paths(cfg: bloodstro.rt.Config) -> Vec<str> $NEEDS ${FAILS} {")
+    out_line(mut r, "pub fn prerender_paths(cfg: bloodstro.rt.Config) -> Vec<str> $NEEDS fails { std.sys.IoError, bloodstro.content.ContentError, std.NotFound, std.Malformed, std.json.Bad, bloodstro.rt.PrerenderError } {")
     out_line(mut r, "    let p: Vec<str> = []")
     let redirect_targets: Vec<(str, str, str)> = []
     for pi in 0..pages.len() {
@@ -843,7 +849,20 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         out_line(mut r, "        }")
         out_line(mut r, "    }")
     }
-    out_line(mut r, "    p")
+    // two routes that produce the same file (`prerenderConflictBehavior`: `warn` by default, `error`, `ignore`)
+    out_line(mut r, "    let uniq: Vec<str> = []")
+    out_line(mut r, "    for x in p {")
+    out_line(mut r, "        if uniq.contains(x) {")
+    if cfg_text.contains("prerender_conflict_behavior: \"error\"") {
+        out_line(mut r, "            fail bloodstro.rt.PrerenderError { path: x.clone(), status: 0, message: \"more than one route generates this path (prerenderConflictBehavior: error)\" }")
+    } else if !cfg_text.contains("prerender_conflict_behavior: \"ignore\"") {
+        out_line(mut r, "            std.sys.Stdio.eprintln(\"warning: more than one route generates the path $${x}; the first one is kept\")")
+    }
+    out_line(mut r, "            continue")
+    out_line(mut r, "        }")
+    out_line(mut r, "        uniq.push(x.clone())")
+    out_line(mut r, "    }")
+    out_line(mut r, "    uniq")
     out_line(mut r, "}")
     out_line(mut r, "")
     // handle + dispatch
