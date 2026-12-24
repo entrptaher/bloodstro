@@ -127,7 +127,7 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [ ] Fonts page with a local font via the Fonts API and preload
 - [x] View-transition showcase (`transition:name`, `persist`, `animate`) between list and detail (54c89e7, `demo_transitions.py` 6/6)
 - [x] Script page with a bundled TypeScript-style module and `import.meta.glob` (ea46251, `demo_scripts.py` 3/3)
-- [ ] Sitemap index and env-driven (`PUBLIC_*`) footer
+- [~] Sitemap index and env-driven (`PUBLIC_*`) footer (footer: f5a93ba, `demo_env.py` 1/1, `PUBLIC_EDITION` typed field on both; sitemap index waits for content-agent)
 - [ ] Bench page listing build CPU/RSS per phase generated from `perf.sh`, next to the Astro numbers
 
 ## round 4: compiler (from _work/parity-audit.md sections 2 and 3; cli/src/{parse,codegen,gen,css,front,ast}.blood, conformance/areas/compiler_*.py)
