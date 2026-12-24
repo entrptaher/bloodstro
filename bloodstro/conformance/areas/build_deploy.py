@@ -1,6 +1,7 @@
 """Build/deploy: `_headers` and `_redirects` (Cloudflare Pages / Netlify syntax, what Astro's Cloudflare adapter writes),
 Dockerfile and systemd unit generators, `bloodstro add`. Output is parsed and compared with what the built server
 answers; the image is built when the docker daemon is reachable, the unit goes through `systemd-analyze verify`."""
+import json
 from lib import *
 import lib
 
@@ -23,7 +24,9 @@ pub fn config() -> bloodstro.rt.Config {
 }
 """
 
-FILES = {"bloodstro.config.blood": CONFIG, "src/pages/index.bstro": PAGE, "src/pages/about.bstro": PAGE, "src/pages/blog/[slug].bstro": BLOG}
+PAGE_CSS = "---\nexport prerender = true\n---\n" + PAGE + "<style>p { color: tomato }</style>\n"
+
+FILES = {"bloodstro.config.blood": CONFIG, "src/pages/index.bstro": PAGE_CSS, "src/pages/about.bstro": PAGE, "src/pages/blog/[slug].bstro": BLOG}
 
 
 def parse_headers(text):
@@ -112,6 +115,45 @@ class DeploySuite:
         def add(args, files_wanted, cwd=None):
             r = subprocess.run([BIN, "add", *args], cwd=cwd or d, env=ENV, capture_output=True, text=True, timeout=120)
             return r, all(os.path.exists(os.path.join(d, f)) for f in files_wanted)
+
+        def other_cwd():
+            """`dist/server` started from an unrelated directory finds `dist/client` next to itself (Astro's entry.mjs finds ../client)."""
+            if not built:
+                return False, "build failed"
+            html = open(os.path.join(client, "index.html")).read()
+            css = re.findall(r'href="(/_bs/[0-9a-f]+\.css)"', html)
+            if not css:
+                return False, "no stylesheet link in dist/client/index.html"
+            elsewhere = os.path.join(TMP, "bd-elsewhere")
+            os.makedirs(elsewhere, exist_ok=True)
+            port = next_port()
+            f = open(os.path.join(elsewhere, "server.log"), "w")
+            p = subprocess.Popen([os.path.join(d, "dist", "server"), "--port", str(port)], cwd=elsewhere, env=ENV, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
+            try:
+                for _ in range(100):
+                    try:
+                        socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+                        break
+                    except OSError:
+                        time.sleep(0.1)
+                got = {}
+                for path in ["/"] + css + ["/_headers"]:
+                    r = subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code} %{content_type}", "http://127.0.0.1:%d%s" % (port, path)], capture_output=True, text=True)
+                    got[path] = r.stdout
+                ok = got["/"].startswith("200") and got[css[0]].startswith("200 text/css") and got["/_headers"].startswith("200")
+                return ok, json.dumps(got)
+            finally:
+                try:
+                    os.killpg(p.pid, signal.SIGTERM)
+                    p.wait(8)
+                except Exception:  # noqa
+                    try:
+                        os.killpg(p.pid, signal.SIGKILL)
+                    except Exception:
+                        pass
+                shutil.rmtree(elsewhere, ignore_errors=True)
+        t("dist/server started from another directory serves its assets", "@astrojs/node standalone: entry.mjs resolves ../client from its own location, any cwd",
+          "`cd <other> && <dist>/server --port N`: / is 200, the /_bs/<hash>.css link is 200 text/css, a client file is served", other_cwd)
 
         def docker_file():
             r, ok = add(["docker"], ["Dockerfile", ".dockerignore"])
