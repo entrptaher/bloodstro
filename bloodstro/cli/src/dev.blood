@@ -183,8 +183,36 @@ fn wait_ready(root: str, g: Generation) -> bool needs { std.sys.Fs, std.sys.Cloc
     false
 }
 
+/// First step of a swap (ZERO-GAPS #19b). pkg/http's drain closes a connection that it accepted but whose
+/// request it has not read yet (it looks like an idle keep-alive), so an old worker that still accepts when
+/// its drain begins drops that client ("empty reply"/"connection reset"). Both generations share the listening
+/// socket and the new one is ready, so the old worker first stops accepting: this writes `quiet` into
+/// `<stop file>.quiet`, the worker answers `off` on its next tick once its listener descriptor points at a socket
+/// nobody connects to (`bloodstro.rt.quiet_listener`), and every new connection goes to the new worker. The
+/// connections the old worker accepted before that are read on its following turns; the drain (stop file) starts
+/// 100 ms after the answer, and its tick comes later still. A worker that does not answer within 3 s (an older
+/// runtime) is retired as before. `BLOODSTRO_DEV_SWAP_QUIET=0` skips this step (for the swapstress control run).
+fn stop_accepting(g: Generation) needs { std.sys.Process, std.sys.Fs, std.sys.Clock, std.sys.Env } {
+    if (std.sys.Env.var("BLOODSTRO_DEV_SWAP_QUIET") ?? "") == "0" { return }
+    let q = "${g.stop_file}.quiet"
+    let worker = read_pid(g.pid_file)
+    if !pid_alive(worker) { return }
+    if !(try { std.sys.Fs.write(q.clone(), std.bytes.of_str("quiet"))?; true } catch { _ => false }) { return }
+    for _i in 0..300 {
+        let state = try { std.sys.Fs.read_text(q.clone())? } catch { _ => "" }
+        if state.trim() == "off" {
+            std.time.sleep(std.time.Duration { ns: 100_000_000 })
+            return
+        }
+        if state.trim() == "failed" || !pid_alive(worker) { return }
+        std.time.sleep(std.time.Duration { ns: 10_000_000 })
+    }
+}
+
 /// Stops a generation: the worker finishes its requests and leaves (`--retire-file`), SIGKILL after 3 s.
-fn retire(g: Generation) needs { std.sys.Process, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+/// `swap`: a newer generation serves the same socket, so the worker stops accepting first (`stop_accepting`).
+fn retire(g: Generation, swap: bool) needs { std.sys.Process, std.sys.Fs, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
+    if swap { stop_accepting(g) }
     std.sys.Fs.write(g.stop_file.clone(), std.bytes.of_str("stop"))?
     let worker = read_pid(g.pid_file)
     for _i in 0..60 {
@@ -195,6 +223,7 @@ fn retire(g: Generation) needs { std.sys.Process, std.sys.Fs, std.sys.Clock } fa
     if pid_alive(g.loop_pid) { std.sys.Process.kill(g.loop_pid, 9) catch { _ => {} } }
     if std.sys.Fs.exists(g.bin.clone()) ?? false { std.sys.Fs.remove(g.bin.clone()) catch { _ => {} } }
     if std.sys.Fs.exists(g.stop_file.clone()) ?? false { std.sys.Fs.remove(g.stop_file.clone()) catch { _ => {} } }
+    if std.sys.Fs.exists("${g.stop_file}.quiet") ?? false { std.sys.Fs.remove("${g.stop_file}.quiet") catch { _ => {} } }
     if std.sys.Fs.exists(g.pid_file.clone()) ?? false { std.sys.Fs.remove(g.pid_file.clone()) catch { _ => {} } }
 }
 
@@ -322,7 +351,7 @@ fn quick_generation(root: str, fw: str, output: str, port_text: str, fd: i32, id
     copy_tree(public_root(root), cache_path(root, "assets"))?
     let g = start_generation(root, bin, port_text, id, fd)?
     if wait_ready(root, g) { return .Some(g) }
-    retire(g)?
+    retire(g, false)?
     .None
 }
 
@@ -419,7 +448,7 @@ fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, all
                     let g = start_generation(root, bin, port_text, id, fd)?
                     if wait_ready(root, g) {
                         if std.sys.Fs.exists(error_page_path(root))? { std.sys.Fs.remove(error_page_path(root))? }
-                        if current is .Some(old) { retire(old)? }
+                        if current is .Some(old) { retire(old, true)? }
                         current = .Some(g)
                         served = .Some(snap)
                         std.sys.Stdio.eprintln("${if first { "started" } else { "rebuilt" }} in ${ms_since(t0)} ms: http://${if host.is_empty() || host == "0.0.0.0" { "127.0.0.1" } else { host.clone() }}:$port_text")
@@ -431,7 +460,7 @@ fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, all
                         }
                     } else {
                         logpos = pump_log(root, logpos)
-                        retire(g)?
+                        retire(g, false)?
                         show_build_error(root, fw, "the new build did not start (see .bloodstro/dev-server.log)")?
                         served = .None
                     }
@@ -446,7 +475,7 @@ fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, all
         // SIGINT/SIGTERM/SIGHUP stop the worker before this process leaves
         if std.sys.Signals.wait(w, .Some(150_000_000u64))? is .Some(_) { running = false }
     }
-    if current is .Some(g) { retire(g)? }
+    if current is .Some(g) { retire(g, false)? }
     for e in integrations_server_hook(root, fw, "server:done") { std.sys.Stdio.eprintln("error: $e") }
     remove_own_lock(root, "dev")
     0

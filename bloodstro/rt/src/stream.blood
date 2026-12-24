@@ -369,16 +369,19 @@ pub layer bloodstro.rt.StreamEx(on: bool): http.Exchange needs { Site, Stream } 
     }
 }
 
-/// Stops the server when `bloodstro.rt.should_stop` says so (dev rebuilds, a gone supervisor).
-pub layer bloodstro.rt.StopTicker(opts: RunOpts): http.Ticker needs { std.sys.Fs } {
+/// Stops the server when `bloodstro.rt.should_stop` says so (dev rebuilds, a gone supervisor); before that,
+/// a dev swap asks it to stop accepting (`quiet_listener`).
+pub layer bloodstro.rt.StopTicker(opts: RunOpts): http.Ticker needs { std.sys.Fs, std.sys.Net, FdSys } {
     fn on_tick(_now_ms: u64) -> http.TickAction {
-        if should_stop(opts) { .Stop } else { .Continue }
+        if should_stop(opts) { return .Stop }
+        quiet_listener(opts)
+        .Continue
     }
 }
 
 /// Serves the site on `listener` with streamed pages: the reactor on this task, pages on a render task.
 pub fn serve_streaming(move listener: std.os.Fd, cfg: Config, addr: u32, port: u16, opts: RunOpts)
-    needs { Site, Stream, std.tasks.Tasks, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Fs, std.sys.Stdio } {
+    needs { Site, Stream, FdSys, std.tasks.Tasks, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Fs, std.sys.Stdio } {
     let _ = try { std.sys.Net.set_nonblocking(listener, true)? } catch { _ => () }
     let so = serve_options(cfg, addr)
     let sc = http.ServerConfig { addr, port, config: so.config, tick_ms: so.tick_ms }

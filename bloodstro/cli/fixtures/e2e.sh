@@ -457,6 +457,56 @@ touch $T/e2e-poll.stop; sleep 0.3; kill $POLL 2>/dev/null; wait $POLL 2>/dev/nul
 POLLS=$(grep -c . $T/e2e-poll.txt)
 eq "dev: poller made requests" "$([ $POLLS -gt 20 ] && echo many || echo "few:$POLLS")" many
 eq "dev: no refused or dropped connection across two swaps and two failed builds" "$(grep -vc ' 0$' $T/e2e-poll.txt)" 0
+# ZERO-GAPS #19b: the first step of a swap makes the old worker stop accepting (`<stop file>.quiet`: quiet -> off);
+# pkg/http's drain would drop a connection it accepted but had not read. A connection made while the only worker
+# is quiet must not be answered by it; it waits in the socket queue and the next generation answers it.
+# (a swap still retiring its old generation has two pid files for a moment)
+waitfor 30 "[ \$(ls $DD/.bloodstro/gen-*.pid 2>/dev/null | grep -c .) = 1 ]"
+GP=$(ls $DD/.bloodstro/gen-*.pid 2>/dev/null)
+eq "dev swap: one generation running" "$(echo "$GP" | grep -c .)" 1
+OLDW=$(cat $GP); QF=${GP%.pid}.stop.quiet
+LFD=$(tr '\0' '\n' < /proc/$OLDW/cmdline | grep -A1 -x -- --listen-fd | tail -1)
+echo quiet > $QF
+waitfor 10 "grep -q off $QF"
+eq "dev swap: the worker answers the quiet request" "$(cat $QF 2>/dev/null)" off
+eq "dev swap: the quiet worker's listener is no longer the shared socket" "$([ "$(readlink /proc/$OLDW/fd/$LFD)" != "$(readlink /proc/$DEVCLI/fd/$LFD)" ] && [ -n "$(readlink /proc/$DEVCLI/fd/$LFD)" ] && echo moved)" moved
+rm -f $T/e2e-quiet.out
+python3 - $PD $T/e2e-quiet.out <<'PY' &
+import socket, sys
+s = socket.create_connection(("127.0.0.1", int(sys.argv[1])))
+s.sendall(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+out = open(sys.argv[2], "w")
+s.settimeout(1.5)
+buf = b""
+try:
+    buf = s.recv(65536)
+    out.write("answered before the swap\n")
+except socket.timeout:
+    out.write("waiting\n")
+out.flush()
+s.settimeout(180)
+try:
+    while True:
+        d = s.recv(65536)
+        if not d:
+            break
+        buf += d
+except Exception as e:
+    out.write("error %s\n" % e)
+out.write("status %s\n" % buf.split(b"\r\n", 1)[0].decode(errors="replace"))
+out.write("new page %s\n" % (b"Hello Quiet" in buf))
+out.close()
+PY
+QPY=$!
+waitfor 10 "[ -s $T/e2e-quiet.out ]"
+eq "dev swap: a quiet worker accepts no new connection" "$(head -1 $T/e2e-quiet.out)" waiting
+sed -i 's/Hello Rebuilt<\/h1>/Hello Quiet<\/h1>/' $DD/src/pages/index.bstro
+wait $QPY
+eq "dev swap: the queued connection is answered by the next generation" "$(sed -n 2p $T/e2e-quiet.out)" "status HTTP/1.1 200 OK"
+eq "dev swap: with the new page" "$(sed -n 3p $T/e2e-quiet.out)" "new page True"
+waitfor 15 "[ ! -e /proc/$OLDW ]"
+eq "dev swap: the quiet worker is retired" "$([ -e /proc/$OLDW ] && echo running || echo gone)" gone
+rm -f $T/e2e-quiet.out
 kill -TERM $DEVCLI
 waitfor 30 "[ \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PD/)\" = 000 ]"
 eq "dev: port released on SIGTERM" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PD/)" 000

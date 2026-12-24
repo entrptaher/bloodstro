@@ -1,0 +1,64 @@
+namespace bloodstro.rt
+
+// Dev swaps (ZERO-GAPS #19b). `bloodstro dev` runs a new generation on the same listening socket, then retires
+// the old one. pkg/http's drain closes a connection that was accepted but not read yet (it cannot tell it from
+// an idle keep-alive), so an old worker must stop accepting before its drain starts. pkg/http has no call for
+// that, and a descriptor cannot be taken out of another process, so the old worker does it itself: when
+// `<retire-file>.quiet` says `quiet`, the listener's descriptor number is pointed (dup2) at a listening socket on
+// an unused loopback port. Its reactor then accepts nothing more (the old registration still wakes it when the
+// shared queue has connections; `accept` on the new socket answers "none") while the new worker takes every new
+// connection. The worker answers `off` in the same file; `bloodstro dev` writes the stop file after that.
+
+/// `dup2`, the only atomic way to replace what a descriptor number refers to. Outside std an extern service is
+/// provided at the root: the generated `main` provides it (gen.blood).
+pub extern service bloodstro.rt.FdSys {
+    fn dup2(oldfd: i32, newfd: i32) -> i32 fails { std.os.Errno } = "dup2";
+}
+
+/// The file `bloodstro dev` writes `quiet` into before it retires this worker.
+pub fn quiet_file(opts: RunOpts) -> str { "${opts.retire_file}.quiet" }
+
+/// Stops accepting on the inherited listener when `bloodstro dev` asked for it (see the top of this file) and
+/// answers `off`, or `failed` when the socket could not be replaced (the worker then keeps accepting).
+pub fn quiet_listener(opts: RunOpts) needs { std.sys.Fs, std.sys.Net, FdSys } {
+    if opts.retire_file.is_empty() || opts.listen_fd < 0 { return }
+    let f = quiet_file(opts)
+    let want: str = try { std.sys.Fs.read_text(f.clone())? } catch { _ => return }
+    if want.trim() != "quiet" { return }
+    let done: bool = try { replace_listener(opts.listen_fd)? } catch { _ => false }
+    let _ = try { std.sys.Fs.write(f, std.bytes.of_str(if done { "off" } else { "failed" }))? }
+}
+
+/// Points descriptor `fd` at a new non-blocking listening socket on 127.0.0.1, port chosen by the kernel.
+fn replace_listener(fd: i32) -> bool needs { std.sys.Net, FdSys } fails { std.sys.IoError } {
+    let d = std.sys.Net.listen(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(0x7f000001u32), 0), std.sys.ListenOptions {})?
+    let ok: bool = try { std.sys.Net.set_nonblocking(d, true)?; true } catch { _ => false }
+    let raw: i32 = d.borrow().raw_fd()
+    let rc: i32 = if ok { FdSys.dup2(raw, fd) catch { _ => -1i32 } } else { -1i32 }
+    let moved: bool = rc >= 0i32
+    std.sys.Net.close(move d)?
+    moved
+}
+
+test "quiet: on request the listener descriptor names an unused listening socket, once" {
+    provide { std.sys.Host, FdSys } {
+        let t = std.r#test.TempDir.with_prefix("bsquiet")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let l = std.sys.Net.listen(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(0x7f000001u32), 0), std.sys.ListenOptions {})?
+        defer { std.sys.Net.close(move l) ?? () }
+        let port = std.sys.Net.local_port(l)?
+        let raw = l.borrow().raw_fd()
+        let opts = RunOpts { retire_file: path_join(t.path(), "gen.stop"), listen_fd: raw }
+        // nothing asked: nothing changes
+        quiet_listener(opts)
+        assert std.sys.Net.local_port(l)? == port
+        std.sys.Fs.write(quiet_file(opts), std.bytes.of_str("quiet"))?
+        quiet_listener(opts)
+        assert std.sys.Fs.read_text(quiet_file(opts))? == "off"
+        // the number now names another listening socket; a second request is a no-op
+        let now = std.sys.Net.local_port(l)?
+        assert now != port
+        quiet_listener(opts)
+        assert std.sys.Net.local_port(l)? == now
+    }
+}
