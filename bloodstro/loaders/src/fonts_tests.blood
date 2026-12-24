@@ -1,0 +1,25 @@
+namespace bloodstro.loaders.fonts
+
+const CSS: str = "/* cyrillic */\n@font-face {\n  font-family: 'Inter';\n  font-style: normal;\n  font-weight: 400;\n  font-display: swap;\n  src: url(https://fonts.gstatic.test/s/inter/cyr.ttf) format('truetype');\n  unicode-range: U+0400-045F;\n}\n/* latin */\n@font-face {\n  font-family: 'Inter';\n  font-style: normal;\n  font-weight: 400;\n  font-display: swap;\n  src: url(https://fonts.gstatic.test/s/inter/lat.ttf) format('truetype');\n  unicode-range: U+0000-00FF;\n}\n"
+
+test "google provider: css2 url, faces parsed, latin subset downloaded and cached" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsgfont")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let dir = t.path()
+        provide { http.Client.Stub(.empty()) } {
+            http.ClientStubCtrl.on(http.Method.Get, http.StubMatch.Target { target: "/css2?family=Inter+Tight:wght@400;700&display=swap" }, 200, CSS)
+            http.ClientStubCtrl.on_get("/s/inter/lat.ttf", 200, "TTFDATA")
+            let vs = google("Inter Tight", ["400", "700"], ["normal"], ["latin"], dir, "https://fonts.test")?
+            assert vs.len() == 1
+            assert vs[0].weight == "400"
+            assert vs[0].unicode_range == "U+0000-00FF"
+            assert vs[0].src[0].ends_with(".ttf")
+            let b = std.sys.Fs.read_text(vs[0].src[0])?
+            assert b == "TTFDATA"
+        }
+        let fs = parse_faces(CSS)
+        assert fs.len() == 2
+        assert fs[0].subset == "cyrillic"
+    }
+}

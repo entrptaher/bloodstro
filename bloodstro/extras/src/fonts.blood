@@ -5,8 +5,8 @@ namespace bloodstro.extras.fonts
 // (assets/fonts/core/optimize-fallbacks.js, infra/capsize-font-metrics-resolver.js, system-fallbacks-provider.js).
 //
 // Metrics are read from the font file like @capsizecss/unpack does (hhea ascent/descent/lineGap, head unitsPerEm,
-// xWidthAvg from the latin letter-frequency weights over cmap + hmtx). TrueType/OpenType (.ttf/.otf) only: WOFF and
-// WOFF2 need a decompressor, so for those families the fallback faces are omitted (see GAPS.md).
+// xWidthAvg from the latin letter-frequency weights over cmap + hmtx). TTF/OTF are read directly; WOFF tables are
+// inflated (zlib) and WOFF2 tables are brotli-decompressed (a transformed hmtx keeps its advance widths) first.
 
 /// One font file set for one weight/style (`variants[]` of Astro's local provider). `src` is tried in order.
 pub struct FontVariant {
@@ -118,6 +118,123 @@ fn glyph_of(b: [u8], cmap: u64, cp: u64) -> u64 {
         }
     }
     0
+}
+
+const WOFF2_TAGS: [str; 63] = ["cmap", "head", "hhea", "hmtx", "maxp", "name", "OS/2", "post", "cvt ", "fpgm", "glyf", "loca", "prep", "CFF ", "VORG", "EBDT", "EBLC", "gasp", "hdmx", "kern", "LTSH", "PCLT", "VDMX", "vhea", "vmtx", "BASE", "GDEF", "GPOS", "GSUB", "EBSC", "JSTF", "MATH", "CBDT", "CBLC", "COLR", "CPAL", "SVG ", "sbix", "acnt", "avar", "bdat", "bloc", "bsln", "cvar", "fdsc", "feat", "fmtx", "fvar", "gvar", "hsty", "just", "lcar", "mort", "morx", "opbd", "prop", "trak", "Zapf", "Silf", "Glat", "Gloc", "Feat", "Sill"]
+
+/// An sfnt with the given tables (only what `read_metrics` needs: the table directory and data).
+fn build_sfnt(tables: Vec<(str, Vec<u8>)>) -> Vec<u8> {
+    let n = tables.len()
+    let out: Vec<u8> = [0, 1, 0, 0, ((n >> 8) & 255).to_u8(), (n & 255).to_u8(), 0, 0, 0, 0, 0, 0]
+    let off: u64 = 12 + n * 16
+    for t in tables {
+        let tb: [u8] = t.0
+        for c in tb { out.push(c) }
+        for _ in 0..4 { out.push(0) }
+        for sh in [24u64, 16, 8, 0] { out.push(((off >> sh) & 255).to_u8()) }
+        let l = t.1.len()
+        for sh in [24u64, 16, 8, 0] { out.push(((l >> sh) & 255).to_u8()) }
+        off += (l + 3) / 4 * 4
+    }
+    for t in tables {
+        for b in t.1 { out.push(b) }
+        let pad = (4 - t.1.len() % 4) % 4
+        for _ in 0..pad { out.push(0) }
+    }
+    out
+}
+
+fn base128(b: [u8], mut at: u64) -> u64 {
+    let v: u64 = 0
+    for _ in 0..5 {
+        if at >= b.len() { return v }
+        let c = b[at]
+        at += 1
+        v = (v << 7) | (c & 0x7f).to_u64()
+        if c & 0x80 == 0 { return v }
+    }
+    v
+}
+
+/// The font as a plain sfnt (`.ttf`/`.otf` bytes), unpacking WOFF (zlib) and WOFF2 (brotli). `.None` for anything else.
+fn to_sfnt(b: [u8]) -> Option<Vec<u8>> {
+    if b.len() < 12 { return .None }
+    let sig = u32be(b, 0)
+    if sig == 0x00010000 || sig == 0x4F54544F || sig == 0x74727565 { return .Some(b.to_vec()) }
+    if sig == 0x774F4646 {
+        // WOFF 1.0: 44-byte header, 20-byte directory entries
+        let n = u16be(b, 12)
+        let tables: Vec<(str, Vec<u8>)> = []
+        for i in 0..n {
+            let e = 44 + i * 20
+            if e + 20 > b.len() { return .None }
+            let tag = std.text.from_utf8(b[e..e + 4].to_vec()) ?? ""
+            let off = u32be(b, e + 4)
+            let clen = u32be(b, e + 8)
+            let olen = u32be(b, e + 12)
+            if off + clen > b.len() { return .None }
+            let raw = b[off..off + clen]
+            let data = if clen < olen { try { std.compress.deflate.inflate_zlib(raw, std.compress.deflate.Options.default())? } catch { _ => return .None } } else { raw.to_vec() }
+            tables.push((tag, data))
+        }
+        return .Some(build_sfnt(tables))
+    }
+    if sig == 0x774F4632 {
+        // WOFF2: 48-byte header, variable directory, one brotli stream with every table
+        let n = u16be(b, 12)
+        let total_comp = u32be(b, 20)
+        let at: u64 = 48
+        let tags: Vec<str> = []
+        let lens: Vec<u64> = []
+        let xform: Vec<bool> = []
+        for _ in 0..n {
+            if at >= b.len() { return .None }
+            let flags = b[at]
+            at += 1
+            let idx = (flags & 63).to_u64()
+            let tag = if idx == 63 {
+                let t = std.text.from_utf8(b[at..at + 4].to_vec()) ?? ""
+                at += 4
+                t
+            } else { WOFF2_TAGS[idx].clone() }
+            let ver = (flags >> 6) & 3
+            let orig = base128(b, mut at)
+            let transformed = if tag == "glyf" || tag == "loca" { ver == 0 } else { ver != 0 }
+            let len = if transformed { base128(b, mut at) } else { orig }
+            tags.push(tag)
+            lens.push(len)
+            xform.push(transformed)
+        }
+        if at + total_comp > b.len() { return .None }
+        let data = try { brotli.decompress(b[at..at + total_comp], 64 * 1024 * 1024)? } catch { _ => return .None }
+        let tables: Vec<(str, Vec<u8>)> = []
+        let pos: u64 = 0
+        let num_hmetrics: u64 = 0
+        for i in 0..tags.len() {
+            let l = lens[i]
+            if pos + l > data.len() { return .None }
+            let chunk = data[pos..pos + l].to_vec()
+            pos += l
+            if tags[i] == "hhea" && chunk.len() >= 36 { num_hmetrics = u16be(chunk.view_of(), 34) }
+            if tags[i] == "glyf" || tags[i] == "loca" { continue }
+            if tags[i] == "hmtx" && xform[i] {
+                // transformed hmtx: flags, then the advance widths (left side bearings omitted)
+                let hm: Vec<u8> = []
+                for k in 0..num_hmetrics {
+                    let o = 1 + k * 2
+                    hm.push(if o < chunk.len() { chunk[o] } else { 0 })
+                    hm.push(if o + 1 < chunk.len() { chunk[o + 1] } else { 0 })
+                    hm.push(0)
+                    hm.push(0)
+                }
+                tables.push((tags[i].clone(), hm))
+                continue
+            }
+            tables.push((tags[i].clone(), chunk))
+        }
+        return .Some(build_sfnt(tables))
+    }
+    .None
 }
 
 fn read_metrics(b: [u8]) -> Option<Metrics> {
@@ -293,7 +410,7 @@ pub fn render_family(family: FontFamily, opts: FontOptions) -> FontOutput needs 
             let key: (u64, u64) = (if v.style == "normal" { 0 } else { 1 }, (weight_num(v.weight) - 400).abs().to_u64())
             if key.0 < best_key.0 || (key.0 == best_key.0 && key.1 < best_key.1) { best_key = key; pick = i }
         }
-        let m: Option<Metrics> = if pick < first_bytes.len() { read_metrics(first_bytes[pick].view_of()) } else { .None }
+        let m: Option<Metrics> = if pick < first_bytes.len() { match to_sfnt(first_bytes[pick].view_of()) { .Some(sf) => read_metrics(sf.view_of()), .None => .None } } else { .None }
         let fams: Vec<str> = []
         let faces: Vec<str> = []
         let used_any = false

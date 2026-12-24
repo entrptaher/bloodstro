@@ -1,0 +1,153 @@
+namespace bloodstro.loaders.fonts
+
+// Downloaded font providers for `bloodstro.extras.fonts` (Astro `fontProviders.google()` / `fontsource()`): at build
+// time the provider's CSS is fetched, every `@font-face` file is downloaded into `dir`, and the faces come back as
+// `FontVariant`s for `render_family` (which then hashes, copies, preloads and computes fallback metrics as for local
+// fonts). Requests are sent without a browser User-Agent, so Google answers with TrueType files and the fallback
+// metrics can be read.
+
+pub struct ProviderError {
+    pub url: str
+    pub message: str
+}
+
+fn get_text(url: str) -> str needs { http.Client } fails { ProviderError } {
+    let resp = try { http.Client.execute(http.ClientRequest.get(url))? } catch { _ => fail ProviderError { url: url.clone(), message: "request failed" } }
+    if !resp.is_ok() { fail ProviderError { url: url.clone(), message: "HTTP ${resp.status}" } }
+    try { resp.text()? } catch { _ => fail ProviderError { url: url.clone(), message: "body is not UTF-8" } }
+}
+
+fn get_bytes(url: str) -> Vec<u8> needs { http.Client } fails { ProviderError } {
+    let resp = try { http.Client.execute(http.ClientRequest.get(url))? } catch { _ => fail ProviderError { url: url.clone(), message: "request failed" } }
+    if !resp.is_ok() { fail ProviderError { url: url.clone(), message: "HTTP ${resp.status}" } }
+    resp.bytes().to_vec()
+}
+
+fn prop(block: str, name: str) -> str {
+    let b: [u8] = block
+    let at = bloodstro.content.find_bytes(b, 0, "${name}:") ?? b.len()
+    if at >= b.len() { return "" }
+    let e = bloodstro.content.find_bytes(b, at, ";") ?? b.len()
+    block[at + name.len() + 1..e].trim().clone()
+}
+
+/// One parsed `@font-face` of a provider stylesheet.
+pub struct Face {
+    pub weight: str
+    pub style: str
+    pub url: str
+    pub unicode_range: str
+    /// The `/* latin */` comment before the face ("" when none).
+    pub subset: str
+}
+
+/// Parse the `@font-face` blocks of a CSS text (Google Fonts css2 / Fontsource format).
+pub fn parse_faces(css: str) -> Vec<Face> {
+    let out: Vec<Face> = []
+    let b: [u8] = css
+    let at: u64 = 0
+    let subset = ""
+    while at < b.len() {
+        let c = bloodstro.content.find_bytes(b, at, "/*")
+        let f = bloodstro.content.find_bytes(b, at, "@font-face")
+        let .Some(fs) = f else { break }
+        if c is .Some(cs) {
+            if cs < fs {
+                let ce = bloodstro.content.find_bytes(b, cs, "*/") ?? cs
+                subset = css[cs + 2..ce].trim().clone()
+                at = ce + 2
+                continue
+            }
+        }
+        let bo = bloodstro.content.find_bytes(b, fs, "{") ?? b.len()
+        let bc = bloodstro.content.find_bytes(b, bo, "}") ?? b.len()
+        if bc >= b.len() { break }
+        let block = css[bo + 1..bc].clone()
+        let src = prop(block, "src")
+        let sb: [u8] = src
+        let u0 = bloodstro.content.find_bytes(sb, 0, "url(") ?? sb.len()
+        let u1 = bloodstro.content.find_bytes(sb, u0, ")") ?? sb.len()
+        let url = if u0 < sb.len() { src[u0 + 4..u1].trim().replace("\"", "").replace("'", "") } else { "" }
+        out.push(Face { weight: prop(block, "font-weight"), style: prop(block, "font-style"), url, unicode_range: prop(block, "unicode-range"), subset: subset.clone() })
+        subset = ""
+        at = bc + 1
+    }
+    out
+}
+
+fn ext_of_url(u: str) -> str {
+    let q = u.split("?")[0].clone()
+    let b: [u8] = q
+    let k = b.len()
+    while k > 0 {
+        if b[k - 1] == '.' { return q[k..q.len()].clone() }
+        if b[k - 1] == '/' { break }
+        k -= 1
+    }
+    "ttf"
+}
+
+/// Download every face into `dir` (named by a hash of its URL) and return the variants. `subsets` empty = all.
+pub fn download_faces(faces: Vec<Face>, dir: str, subsets: Vec<str>) -> Vec<bloodstro.extras.fonts.FontVariant> needs { std.sys.Fs, http.Client } fails { ProviderError } {
+    try { std.sys.Fs.make_dir_all(dir)? } catch { _ => fail ProviderError { url: dir.clone(), message: "cannot create the font cache directory" } }
+    let out: Vec<bloodstro.extras.fonts.FontVariant> = []
+    for f in faces {
+        if f.url.is_empty() { continue }
+        if subsets.len() > 0 && !f.subset.is_empty() {
+            let keep = false
+            for s in subsets { if s == f.subset { keep = true } }
+            if !keep { continue }
+        }
+        let name = "${bloodstro.extras.util.blake3_hex(std.bytes.of_str(f.url), 12)}.${ext_of_url(f.url)}"
+        let path = std.path.join(dir, name)
+        let have = try { std.sys.Fs.exists(path)? } catch { _ => false }
+        if !have {
+            let bytes = get_bytes(f.url)?
+            try { std.sys.Fs.write(path, bytes)? } catch { _ => fail ProviderError { url: path.clone(), message: "cannot write font file" } }
+        }
+        out.push(bloodstro.extras.fonts.FontVariant { weight: f.weight.clone(), style: f.style.clone(), src: [path], unicode_range: f.unicode_range.clone() })
+    }
+    out
+}
+
+/// `fontProviders.google()`: the css2 API for `family` with `weights` and `styles` ("normal", "italic").
+/// `api` "" = https://fonts.googleapis.com. Files are cached in `dir` between builds.
+pub fn google(family: str, weights: Vec<str>, styles: Vec<str>, subsets: Vec<str>, dir: str, api: str) -> Vec<bloodstro.extras.fonts.FontVariant> needs { std.sys.Fs, http.Client } fails { ProviderError } {
+    let base = if api.is_empty() { "https://fonts.googleapis.com" } else { api.clone() }
+    let ital = false
+    for s in styles { if s == "italic" { ital = true } }
+    let tuples: Vec<str> = []
+    let ws: Vec<str> = if weights.is_empty() { ["400"] } else { weights.clone() }
+    if ital {
+        for i in ["0", "1"] { for w in ws.clone() { tuples.push("${i},${w}") } }
+    } else {
+        for w in ws { tuples.push(w.clone()) }
+    }
+    let axis = if ital { "ital,wght@" } else { "wght@" }
+    let url = "${base}/css2?family=${family.replace(" ", "+")}:${axis}${std.text.join(tuples, ";")}&display=swap"
+    download_faces(parse_faces(get_text(url)?), dir, subsets)?
+}
+
+/// `fontProviders.fontsource()`: `https://cdn.jsdelivr.net/npm/@fontsource/<id>@latest/<weight>[-italic].css` per
+/// weight and style. `cdn` "" = jsdelivr.
+pub fn fontsource(id: str, weights: Vec<str>, styles: Vec<str>, subsets: Vec<str>, dir: str, cdn: str) -> Vec<bloodstro.extras.fonts.FontVariant> needs { std.sys.Fs, http.Client } fails { ProviderError } {
+    let base = if cdn.is_empty() { "https://cdn.jsdelivr.net/npm/@fontsource" } else { cdn.clone() }
+    let all: Vec<bloodstro.extras.fonts.FontVariant> = []
+    let ss: Vec<str> = if styles.is_empty() { ["normal"] } else { styles.clone() }
+    let ws: Vec<str> = if weights.is_empty() { ["400"] } else { weights.clone() }
+    for w in ws {
+        for s in ss {
+            let suffix = if s == "italic" { "-italic" } else { "" }
+            let css = get_text("${base}/${id}@latest/${w}${suffix}.css")?
+            // Fontsource CSS links files relative to the CSS (`./files/...`)
+            let faces = parse_faces(css)
+            let fixed: Vec<Face> = []
+            for f in faces {
+                let u = if f.url.starts_with("./") { "${base}/${id}@latest/${f.url[2..f.url.len()]}" } else { f.url.clone() }
+                fixed.push(Face { url: u, ..f })
+            }
+            for v in download_faces(fixed, dir, subsets)? { all.push(v.clone()) }
+        }
+    }
+    all
+}
