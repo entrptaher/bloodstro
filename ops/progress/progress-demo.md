@@ -44,3 +44,12 @@
 - 5ff847d: /live?t=fail uses LiveLoad.thrown (c165d11) to match the twin's throwing loader. demo_live 6/6, #20 closed.
 - SCORE #18: parity 23/26 rows, 99/103 checks -> 24/26 rows, 100/103 checks (red: Styles #19, cwd #22, both compiler-agent).
 - Next: Tailwind + React client:only demo pages.
+
+## 11:25 ede1793, 7078d79, 83868b3, ee6ff1c
+- ede1793: design-agent's per-page CSS split applied to both twins (css_split.py). demo_styles 2/3 (#19 as before), demo_audit 3/3, demo_docs 5/5, demo_routes 10/10.
+- 7078d79: build.sh skips the /compare snapshot outside a git checkout. demo_clean was 0/2 since 9706c2c (the snapshot's `git archive` failed in the exported tree).
+- 83868b3: FRAMEWORK_BUGS #26: Markdown images stay PNG (imgmd format .Auto) where Astro writes WebP; demo_gallery 4/5. Requested from content-agent.
+- ee6ff1c: /react (React client:only) and /tailwind (Tailwind 4) in bloodstro-demo/frameworks, twin astro-compare/frameworks-twin; demo_frameworks 6/6 without a browser. #27 (Tailwind minifier targets, LOW) to build-agent.
+- fw CLI refreshed to HEAD 7078d79 (old tree kept as ~/.cache/bs-demo/fw-af022b3). Full rerun of 28 areas in progress.
+- rt-agent's /posts redirects request: already 14 = 14. ThemeToggle as a script: decided yes, waiting for design-agent (Header.bstro line).
+- SCORE #18: 24/26 rows -> 24/27 rows (new React+Tailwind row green; gallery red on #26). Final numbers after the rerun.

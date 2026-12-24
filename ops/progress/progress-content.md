@@ -20,3 +20,8 @@
 10:06 9e37d81 sitemap write_sitemap [~]; round 5 content: all rows ticked or [~]
 10:29 c165d11 demo #20 live error prefix; proof ONLY=content_live 5/5 + content units 123/123; full test.sh blocked by HEAD cli duplicate Compiled (0d85eac, not mine)
 10:54 3685ce1 #22 md images build-time (patch for compiler); proof ONLY=content_images 9/9 with patch; test.sh 481+215
+11:03 95aaa43 remarkPluginFrontmatter; proof ONLY=content_hooks 3/3; next: noop service, inferSize, remote fetch
+11:20 fabb74d noop service + remote images/inferSize; proof ONLY=content_imgsvc 8/8, loaders 8/8
+11:46 8cbab04 shiki transformers + excludeLangs; proof ONLY=content_highlight 57/57
+12:08 5b115e3 WOFF/WOFF2 metrics + google/fontsource providers; proof ONLY=content_fonts 1/1, loaders 9/9
+12:15 b9dd72c markdoc functions + table; proof ONLY=content_markdoc 13/13
