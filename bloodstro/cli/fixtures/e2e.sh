@@ -264,6 +264,8 @@ eq "BLOODSTRO_OUTPUT=static: no server binary" "$([ -e $SD/dist/server ] && echo
 eq "BLOODSTRO_OUTPUT=static: files in dist/" "$([ -e $SD/dist/index.html ] && echo yes || echo no)" yes
 "$BIN" build --output bogus >/dev/null 2>&1
 eq "--output rejects unknown mode" "$?" 2
+# the config becomes static below: on-demand pages would fail that build (Astro NoAdapterInstalled), so drop them
+rm -rf $SD/src/pages/ssrws.bstro $SD/src/pages/fail.bstro $SD/src/pages/docs.bstro $SD/src/pages/trap.bstro $SD/src/pages/rw.bstro "$SD/src/pages/files" $SD/src/pages/api/live.json.blood
 # compress_html: false keeps the markup as rendered
 sed -i 's/output: .Server,\?/output: .Static,\n        compress_html: false,/;s/output: .Server$/output: .Static\n        compress_html: false/' $SD/bloodstro.config.blood
 rm -rf $SD/dist
