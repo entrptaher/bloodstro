@@ -1,0 +1,11 @@
+Package {
+    name: "bloodstro.db.runner"
+    version: "0.1.0"
+    src: "src"
+    entry: "dbtool.main"
+    deps: [
+        Dep { name: "bloodstro.db", source: .Path { path: ".." }, caps: [.Clock, .Fs, .Stdio, .Env] }
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
+        Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }
+    ]
+}

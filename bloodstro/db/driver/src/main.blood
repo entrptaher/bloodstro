@@ -1,0 +1,242 @@
+namespace bsdb
+
+// `bsdb`: the driver behind `bloodstro db ...`. A project's schema and seed are Blood code, so every command
+// builds a small per-project tool (framework db package + db/config.blood + db/seed.blood + runner/src/main.blood)
+// in `<root>/.bloodstro/db` and runs it. Usage: bsdb <command> [--root DIR] [args...]
+
+fn eprint(s: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln(s) }
+
+fn sub(s: str, from: u64, to: u64) -> str { s[from..to].to_owned() }
+
+fn list_files(root: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<str> = []
+    list_into(root, "", mut out)?
+    out.sort()
+    out
+}
+
+fn list_into(root: str, rel: str, mut out: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dir = if rel.is_empty() { root.clone() } else { std.path.join(root, rel) }
+    for e in std.sys.Fs.list(dir)? {
+        if e.name.starts_with(".") { continue }
+        let r = if rel.is_empty() { e.name.clone() } else { "$rel/${e.name}" }
+        match e.kind {
+            .File => out.push(r),
+            .Dir => list_into(root, r, mut out)?,
+            _ => {},
+        }
+    }
+}
+
+fn ensure_parent(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let p = std.path.parent(path) ?? ""
+    if !p.is_empty() { std.sys.Fs.make_dir_all(p)? }
+}
+
+/// Writes only when the content differs, so unchanged files keep their mtime and blood sees no change.
+fn write_if_changed(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if std.sys.Fs.exists(path)? {
+        let old = try { std.sys.Fs.read_text(path)? } catch { std.Malformed { .. } => "\u{0}", _ => ? }
+        if old == text { return }
+    }
+    ensure_parent(path)?
+    std.sys.write_text(path, text)?
+}
+
+fn run(program: str, args: Vec<str>, cwd: str, inherit: bool) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command(program)
+    for a in args { std.sys.arg(mut cmd, a) }
+    if !cwd.is_empty() { std.sys.in_dir(mut cmd, cwd) }
+    if inherit {
+        cmd.stdout = std.sys.Stream.Inherit
+        cmd.stderr = std.sys.Stream.Inherit
+    } else {
+        cmd.stderr = std.sys.Stream.MergeStdout
+    }
+    std.sys.Process.run_status(cmd)?
+}
+
+fn ok(o: std.sys.Output) -> bool {
+    match o.status {
+        .Code { code } => code == 0,
+        _ => false,
+    }
+}
+
+fn code_of(o: std.sys.Output) -> u8 {
+    match o.status {
+        .Code { code } => code,
+        _ => 1,
+    }
+}
+
+/// Framework directory (holds `db/`): $BLOODSTRO_HOME, else two levels above this binary (`<fw>/db/out/bsdb`).
+fn framework_home() -> str needs { std.sys.Env, std.sys.Fs } {
+    if std.sys.Env.var("BLOODSTRO_HOME") is .Some(h) { return h }
+    let exe = try { std.path.resolve("/proc/self/exe")? } catch { _ => "" }
+    if !exe.is_empty() {
+        let d = std.path.parent(exe) ?? ""
+        let up = std.path.parent(d.clone()) ?? ""
+        let up2 = std.path.parent(up.clone()) ?? ""
+        for c in [up2, up] {
+            let has = try { std.sys.Fs.exists(std.path.join(c.clone(), "db/runner/src/main.blood"))? } catch { _ => false }
+            if !c.is_empty() && has { return c.clone() }
+        }
+    }
+    "/home/ubuntu/dev/bloodstro"
+}
+
+const SEED_STUB: str = "namespace db.seed\n\npub fn seed() needs { sql.Db } fails { sql.Error } {}\n"
+const EXEC_STUB: str = "namespace db.exec\n\npub fn run() needs { sql.Db } fails { sql.Error } {}\n"
+
+const WORKSPACE: str = "Workspace {\n    members: [\"_fw/db\", \"tool\"]\n    grants: [\n        Grant { via: [\"sql.sqlite\", \"bsqlite\"], caps: [.Clock, .Fs, .Stdio] }\n    ]\n}\n"
+
+const TOOL_PKG: str = "Package {\n    name: \"bloodstro.db.tool\"\n    version: \"0.1.0\"\n    src: \"src\"\n    entry: \"dbtool.main\"\n    deps: [\n        Dep { name: \"bloodstro.db\", source: .Path { path: \"../_fw/db\" }, caps: [.Clock, .Fs, .Stdio, .Env] }\n        Dep { name: \"sql\", source: .Blood, caps: [.Clock] }\n        Dep { name: \"sql.sqlite\", source: .Blood, caps: [.Clock, .Fs, .Stdio] }\n    ]\n}\n"
+
+fn read_or(path: str, fallback: str) -> str needs { std.sys.Fs } {
+    let have = try { std.sys.Fs.exists(path.clone())? } catch { _ => false }
+    if !have { return fallback.clone() }
+    try { std.sys.Fs.read_text(path)? } catch { _ => fallback.clone() }
+}
+
+/// Generates the tool workspace `gen` (one per machine, see `tool_home`) for the project `root`. `exec_file` is the file
+/// `db execute` runs ("" otherwise).
+fn generate(root: str, gen: str, fw: str, exec_file: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    // framework db package (without tests)
+    let src = std.path.join(fw, "db/src")
+    let keep: Set<str> = Set.new()
+    for f in list_files(src.clone())? {
+        if f.ends_with("_tests.blood") || !f.ends_with(".blood") { continue }
+        keep.insert(f.clone())
+        write_if_changed(std.path.join(std.path.join(gen.clone(), "_fw/db/src"), f), std.sys.Fs.read_text(std.path.join(src.clone(), f))?)?
+    }
+    let have = try { list_files(std.path.join(gen.clone(), "_fw/db/src"))? } catch { _ => [] }
+    for f in have {
+        if !keep.contains(f) { std.sys.Fs.remove(std.path.join(std.path.join(gen.clone(), "_fw/db/src"), f))? }
+    }
+    write_if_changed(std.path.join(gen.clone(), "_fw/db/package.blood"), std.sys.Fs.read_text(std.path.join(fw, "db/package.blood"))?)?
+    // the tool
+    write_if_changed(std.path.join(gen.clone(), "workspace.blood"), WORKSPACE)?
+    write_if_changed(std.path.join(gen.clone(), "tool/package.blood"), TOOL_PKG)?
+    write_if_changed(std.path.join(gen.clone(), "tool/src/main.blood"), std.sys.Fs.read_text(std.path.join(fw, "db/runner/src/main.blood"))?)?
+    write_if_changed(std.path.join(gen.clone(), "tool/src/config.blood"), std.sys.Fs.read_text(std.path.join(root, "db/config.blood"))?)?
+    write_if_changed(std.path.join(gen.clone(), "tool/src/seed.blood"), read_or(std.path.join(root, "db/seed.blood"), SEED_STUB))?
+    write_if_changed(std.path.join(gen.clone(), "tool/src/exec.blood"), if exec_file.is_empty() { EXEC_STUB.clone() } else { std.sys.Fs.read_text(exec_file)? })?
+    gen.clone()
+}
+
+/// Locks the dependencies when the lock file is missing or older than the manifests.
+fn ensure_lock(gen: str) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let lock = std.path.join(gen, "package.lock")
+    let need = !std.sys.Fs.exists(lock.clone())?
+    if !need {
+        let lt = std.sys.Fs.stat(lock)?.modified.ns
+        for f in [std.path.join(gen, "workspace.blood"), std.path.join(gen, "tool/package.blood"), std.path.join(gen, "_fw/db/package.blood")] {
+            if std.sys.Fs.stat(f)?.modified.ns > lt { need = true }
+        }
+    }
+    if !need { return true }
+    let o = run("blood", ["pkg", "lock", "--offline"], gen, false)?
+    if !ok(o) { o = run("blood", ["pkg", "lock"], gen, false)? }
+    if !ok(o) { eprint("db: blood pkg lock failed:\n${o.stdout}"); return false }
+    true
+}
+
+/// One workspace and one compile store for every project of this machine: a blood store is bound to the directory it
+/// first built, so projects share the directory (`<store>/dbtool/ws`) and are serialized by a lock. Objects are
+/// content addressed, so a second project only rebuilds its own config and seed.
+fn tool_home() -> str needs { std.sys.Env } {
+    let base = std.sys.Env.var("BLOODSTRO_STORE") ?? "${std.sys.Env.var("HOME") ?? "/tmp"}/.cache/bloodstro/store"
+    std.path.join(base, "dbtool")
+}
+
+fn store_dir() -> str needs { std.sys.Env } {
+    if std.sys.Env.var("BLOODSTRO_DB_STORE") is .Some(s) { if !s.is_empty() { return s } }
+    std.path.join(tool_home(), "db")
+}
+
+/// Builds the tool; returns its path or "" after printing the compiler output.
+fn build_tool(gen: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    if !ensure_lock(gen.clone())? { return "" }
+    let bin = std.path.join(gen, "bin/dbtool")
+    std.sys.Fs.make_dir_all(std.path.join(gen, "bin"))?
+    let tries: u32 = 0
+    let o = run("blood", ["--db", store_dir(), "build", "dbtool.main", "-o", bin.clone()], gen, false)?
+    // another build holding a shared store at the same moment is transient
+    while !ok(o) && tries < 8 && o.stdout.contains("superseded by a newer owner") {
+        tries += 1
+        run("sleep", ["2"], gen, false)?
+        o = run("blood", ["--db", store_dir(), "build", "dbtool.main", "-o", bin.clone()], gen, false)?
+    }
+    if !ok(o) {
+        eprint("db: building the db tool failed:\n${o.stdout}")
+        return ""
+    }
+    bin
+}
+
+/// `bsdb __build <root> <dest> [exec-file]` (run under the tool lock): generates the tool for `root`, builds it and
+/// copies the binary to `dest`.
+fn build_into(root: str, dest: str, exec_file: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    let fw = framework_home()
+    let gen = generate(root, std.path.join(tool_home(), "ws"), fw, exec_file)?
+    let bin = build_tool(gen)?
+    if bin.is_empty() { return 1 }
+    ensure_parent(dest.clone())?
+    std.sys.Fs.write(std.path.join(std.path.parent(dest.clone()) ?? ".", "dbtool.new"), std.sys.Fs.read(bin)?)?
+    let tmp = std.path.join(std.path.parent(dest.clone()) ?? ".", "dbtool.new")
+    let o = run("sh", ["-c", "chmod +x '$tmp' && mv -f '$tmp' '$dest'"], root, false)?
+    if !ok(o) { eprint("db: cannot install the db tool: ${o.stdout}"); return 1 }
+    0
+}
+
+fn work(root: str, cmd: str, rest: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    let cfg = std.path.join(root.clone(), "db/config.blood")
+    if !std.sys.Fs.exists(cfg)? { eprint("db: no db/config.blood in ${root}"); return 1 }
+    let dest = std.path.join(root.clone(), ".bloodstro/db/dbtool")
+    let exe = try { std.path.resolve("/proc/self/exe")? } catch { _ => "bsdb" }
+    std.sys.Fs.make_dir_all(tool_home())?
+    let lock = std.path.join(tool_home(), "lock")
+    let have_flock = std.sys.Fs.exists("/usr/bin/flock")?
+    let built = if have_flock { run("/usr/bin/flock", ["-w", "1200", lock, exe, "__build", root.clone(), dest.clone()], root.clone(), true)? } else { run(exe, ["__build", root.clone(), dest.clone()], root.clone(), true)? }
+    if !ok(built) { return 1 }
+    let a: Vec<str> = [cmd.clone(), root.clone()]
+    for x in rest { a.push(x.clone()) }
+    code_of(run(dest, a, root.clone(), true)?)
+}
+
+fn real_main() -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } {
+    let args = std.os.args()
+    if args.is_empty() { eprint("usage: bsdb <prepare|ddl> [--root DIR]"); return 2 }
+    let cmd = args[0].clone()
+    if cmd == "__build" && args.len() >= 3 {
+        let ef = if args.len() > 3 { args[3].clone() } else { "" }
+        return try { build_into(args[1].clone(), args[2].clone(), ef)? } catch {
+            std.sys.IoError { .. } => { eprint("db: i/o error while building the db tool"); 1 },
+            std.Malformed { .. } => { eprint("db: a file is not valid UTF-8"); 1 },
+        }
+    }
+    let root = ""
+    let rest: Vec<str> = []
+    let i: u64 = 1
+    while i < args.len() {
+        if args[i] == "--root" && i + 1 < args.len() {
+            root = args[i + 1].clone()
+            i += 2
+        } else {
+            rest.push(args[i].clone())
+            i += 1
+        }
+    }
+    if root.is_empty() { root = try { std.path.resolve(".")? } catch { _ => "." } }
+    try {
+        work(root.clone(), cmd.clone(), rest)?
+    } catch {
+        std.sys.IoError { .. } => { eprint("db: i/o error"); 1 },
+        std.Malformed { .. } => { eprint("db: a file is not valid UTF-8"); 1 },
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } { real_main() }
+}

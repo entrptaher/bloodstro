@@ -1,0 +1,29 @@
+namespace bloodstro.db
+
+// The local development database: `.bloodstro/content.db` (Astro: `.astro/content.db`).
+
+pub const LOCAL_DB_PATH: str = ".bloodstro/content.db"
+
+/// Path of the local database inside a project; `BLOODSTRO_DATABASE_FILE` overrides it (Astro: ASTRO_DATABASE_FILE).
+pub fn local_path(root: str) -> str needs { std.sys.Env } {
+    match std.sys.Env.var("BLOODSTRO_DATABASE_FILE") {
+        .Some(p) => if p.is_empty() { std.path.join(root, LOCAL_DB_PATH) } else if p.starts_with("/") { p } else { std.path.join(root, p) },
+        .None => std.path.join(root, LOCAL_DB_PATH),
+    }
+}
+
+/// Drops and creates every table of the schema (and its indexes) in one transaction, as Astro's dev server does on
+/// every start: `pragma defer_foreign_keys`, then DROP TABLE IF EXISTS / CREATE TABLE / CREATE INDEX per table.
+/// Tables that are not in the schema are left alone.
+pub fn recreate(cfg: DbConfig) needs { sql.Db } fails { sql.Error } {
+    let target: Target = if sql.Db.dialect() is sql.Dialect.Postgres { .Pg } else { .Sqlite }
+    let script = std.bytes.Bytes.new()
+    script.push_str("BEGIN;\n")
+    if target is .Sqlite { script.push_str("PRAGMA defer_foreign_keys=true;\n") }
+    for q in recreate_sqls(cfg, target) {
+        script.push_str(q)
+        script.push_str(";\n")
+    }
+    script.push_str("COMMIT;\n")
+    sql.exec_script(script.to_str() ?? "")?
+}

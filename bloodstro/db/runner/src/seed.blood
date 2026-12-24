@@ -1,0 +1,8 @@
+namespace db.seed
+
+pub fn seed() needs { sql.Db } fails { sql.Error } {
+    let _ = sql.exec("INSERT INTO Author(id, name, email) VALUES(?, ?, ?)", [sql.int(1), sql.text("Ada"), sql.text("ada@example.com")])?
+    let _ = sql.exec("INSERT INTO Author(id, name) VALUES(?, ?)", [sql.int(2), sql.text("Grace")])?
+    let _ = sql.exec("INSERT INTO Comment(body, authorId, at) VALUES(?, ?, ?)", [sql.text("first"), sql.int(1), sql.text("2024-01-02T03:04:05.000Z")])?
+    let _ = sql.exec("INSERT INTO Comment(body, flag, authorId, at) VALUES(?, ?, ?, ?)", [sql.text("it's second"), sql.bool(false), sql.int(2), sql.text("2024-02-03T00:00:00.000Z")])?
+}

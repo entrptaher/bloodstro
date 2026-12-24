@@ -47,6 +47,34 @@ def astro_ref(script, *args):
 
 def tool(*args, env=None, cwd=None, inp=None):
     e = dict(ENV)
+    e.update(BLOODSTRO_STORE=os.path.join(CACHE, "pstore"), BLOODSTRO_HOME=os.path.dirname(SRC))
     e.update(env or {})
-    r = subprocess.run([BSDB, *args], capture_output=True, text=True, timeout=300, env=e, cwd=cwd, input=inp)
+    r = subprocess.run([BSRUN, BSDB, *args], capture_output=True, text=True, timeout=1500, env=e, cwd=cwd, input=inp)
     return r.returncode, r.stdout, r.stderr
+
+
+def project(name, config=None, seed=None):
+    """A fixture project dir under ~/.cache/bs-db/proj/<name> with db/config.blood (+ db/seed.blood); the sample from
+    runner/src by default."""
+    d = os.path.join(CACHE, "proj", name)
+    os.makedirs(os.path.join(d, "db"), exist_ok=True)
+    open(os.path.join(d, "db", "config.blood"), "w").write(config if config is not None else open(os.path.join(SRC, "runner/src/config.blood")).read())
+    seed_p = os.path.join(d, "db", "seed.blood")
+    text = seed if seed is not None else open(os.path.join(SRC, "runner/src/seed.blood")).read()
+    open(seed_p, "w").write(text)
+    return d
+
+
+def dump(path):
+    """Everything observable in a SQLite file: the schema rows and every table's rows."""
+    import sqlite3
+    c = sqlite3.connect(path)
+    out = []
+    schema = c.execute("select type, name, tbl_name, sql from sqlite_master order by name").fetchall()
+    for r in schema:
+        out.append(("schema",) + tuple(r))
+    for (t,) in c.execute("select name from sqlite_master where type='table' order by name").fetchall():
+        for r in c.execute('select * from "%s" order by rowid' % t).fetchall():
+            out.append((t,) + tuple(r))
+    c.close()
+    return out

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Builds db/out/bsdb (the driver behind `bloodstro db ...`) and runs the db unit tests (TEST=1) from a private workspace
+# copy (~/.cache/bs-db/ws by default). The driver is std-only, so this takes seconds.
+set -eu
+export PATH=$HOME/.blood/bin:$PATH
+FW=$(cd "$(dirname "$0")/../.." && pwd)
+WS=${DB_WS:-$HOME/.cache/bs-db/ws}
+STORE=${DB_STORE:-$HOME/.cache/bs-db/store}
+mkdir -p "$WS"
+cat > "$WS/workspace.blood" <<'W'
+Workspace {
+    members: ["db", "db/runner", "db/driver"]
+    grants: [
+        Grant { via: ["sql.sqlite", "bsqlite"], caps: [.Clock, .Fs, .Stdio] }
+    ]
+}
+W
+rsync -a --delete --exclude out --exclude scripts "$FW/db/" "$WS/db/"
+cd "$WS"
+[ -f package.lock ] || blood pkg lock >/dev/null
+[ -z "${TEST:-}" ] || blood --db "$STORE" test
+blood --db "$STORE" build bsdb.main -o "$WS/bsdb"
+mkdir -p "$FW/db/out"
+cp "$WS/bsdb" "$FW/db/out/bsdb.new" && mv -f "$FW/db/out/bsdb.new" "$FW/db/out/bsdb"
+echo "ok: built $FW/db/out/bsdb"

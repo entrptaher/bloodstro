@@ -1,0 +1,54 @@
+namespace dbtool
+
+// The per-project db tool. `bsdb` (the driver) generates a workspace that holds this file, the project's
+// `db/config.blood` (namespace db.config, `pub fn config() -> bloodstro.db.DbConfig`) and `db/seed.blood`
+// (namespace db.seed, `pub fn seed() needs { sql.Db } fails { sql.Error }`), builds it and runs it.
+
+fn out(s: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out(std.bytes.of_str("$s\n")) catch { _ => () }
+}
+
+fn err(s: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln(s) }
+
+fn prepare_db(path: str) needs { std.sys.Fs, std.sys.Clock } fails { sql.Error } {
+    provide { sql.sqlite.Open(path, .{}) } {
+        bloodstro.db.recreate(db.config.config())?
+        db.seed.seed()?
+        // leave a self-contained content.db (no -wal beside it)
+        let _ = sql.sqlite.Sqlite.wal_checkpoint_mode(.Truncate)?
+    }
+}
+
+/// Recreates the local database from the schema, then runs the seed (what Astro does on every dev start and build).
+fn prepare(path: str) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+    let made = try { std.sys.Fs.make_dir_all(std.path.parent(path) ?? ".")? }
+    if made is .Err(_) { err("db: cannot create the directory of ${path}"); return 1 }
+    let r = try { prepare_db(path)? }
+    match r {
+        .Ok(_) => 0,
+        .Err(e) => { err("db: could not prepare ${path}: ${std.text.show(e)}"); 1 },
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let cmd = if args.len() > 0 { args[0].clone() } else { "" }
+        let cfg = db.config.config()
+        let problems = cfg.problems()
+        if !problems.is_empty() {
+            for p in problems { err("db config error: $p") }
+            return 1
+        }
+        if cmd == "ddl" {
+            for q in bloodstro.db.recreate_sqls(cfg, .Sqlite) { out(q) }
+            return 0
+        }
+        if cmd == "prepare" {
+            let root = if args.len() > 1 { args[1].clone() } else { "." }
+            return prepare(bloodstro.db.local_path(root))
+        }
+        err("usage: dbtool ddl | prepare <root>")
+        2
+    }
+}

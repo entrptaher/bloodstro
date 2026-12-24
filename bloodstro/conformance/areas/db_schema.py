@@ -19,12 +19,13 @@ class Suite:
             record(AREA, "recreate statements for a schema with every column type, defaults, references and indexes", DOC, "same as Astro", False,
                    "bsdb built=%s astro ok=%s %s %s" % (ok, aok, log[-300:], aerr[-300:]))
             return
-        rc, out, err = _db.tool("ddl-sample")
+        proj = _db.project("schema")
+        rc, out, err = _db.tool("ddl", "--root", proj)
         theirs = aout.strip().splitlines()
         ours = out.strip().splitlines()
         record(AREA, "recreate statements for a schema with every column type, defaults, references and indexes", DOC,
                "%d statements, identical text" % len(theirs), rc == 0 and ours == theirs,
-               "rc=%s ours=%r" % (rc, ours[:6]), "bsdb ddl-sample vs node _db_ref.mjs")
+               "rc=%s ours=%r" % (rc, ours[:6]), "bsdb ddl --root %s vs node _db_ref.mjs (%s)" % (proj, err[-200:]))
 
 
 def suites():

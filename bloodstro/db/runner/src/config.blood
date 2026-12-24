@@ -1,0 +1,23 @@
+namespace db.config
+
+// The sample project used by the db conformance areas: every column kind, defaults, a reference and two indexes.
+
+pub fn config() -> bloodstro.db.DbConfig {
+    bloodstro.db.define_db([
+        bloodstro.db.define_table("Author", [
+            bloodstro.db.number("id").primary_key(),
+            bloodstro.db.text("name"),
+            bloodstro.db.text("email").unique().optional(),
+        ]),
+        bloodstro.db.define_table("Comment", [
+            bloodstro.db.text("body"),
+            bloodstro.db.boolean("flag").default_bool(true),
+            bloodstro.db.number("score").default_float(1.5),
+            bloodstro.db.number("likes").default_int(3).optional(),
+            bloodstro.db.date("at").default_sql("CURRENT_TIMESTAMP"),
+            bloodstro.db.json("meta").default_json("{\"a\":1}"),
+            bloodstro.db.text("note").default_str("it's"),
+            bloodstro.db.number("authorId").references("Author", "id"),
+        ]).index(["authorId", "body"], false).named_index("c_flag", ["flag"], true),
+    ])
+}

@@ -1,0 +1,55 @@
+namespace bloodstro.db
+
+fn cfg_v1() -> DbConfig {
+    define_db([
+        define_table("Author", [number("id").primary_key(), text("name")]),
+        define_table("Post", [text("title"), number("authorId").references("Author", "id")]).index(["authorId"], false),
+    ])
+}
+
+fn cfg_v2() -> DbConfig {
+    define_db([
+        define_table("Author", [number("id").primary_key(), text("name"), text("bio").optional()]),
+    ])
+}
+
+fn names() -> Vec<str> needs { sql.Db } fails { sql.Error } {
+    let out: Vec<str> = []
+    let rows = sql.query_as<TableName>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name", [])?
+    for r in rows { out.push(r.name.clone()) }
+    out
+}
+
+@derive(sql.Row)
+struct TableName { name: str }
+
+fn table_sql(name: str) -> str needs { sql.Db } fails { sql.Error } {
+    sql.scalar<str>("SELECT sql FROM sqlite_master WHERE name = ?", [sql.text(name)])?
+}
+
+test "recreate builds the schema, drops data on the next call, applies schema changes" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let dir = std.r#test.TempDir.with_prefix("bsdb-local")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let path = std.path.join(std.r#test.TempDir.path(dir), "content.db")
+        provide { std.sys.Clock.Fixed, sql.sqlite.Open(path, .{}) } {
+            recreate(cfg_v1())?
+            let n = names()?
+            assert n.len() == 2 && n[0] == "Author" && n[1] == "Post"
+            let _ = sql.exec("INSERT INTO Author(id, name) VALUES(?, ?)", [sql.int(1), sql.text("ada")])?
+            let _ = sql.exec("INSERT INTO Post(title, authorId) VALUES(?, ?)", [sql.text("hi"), sql.int(1)])?
+            assert sql.scalar<i64>("SELECT count(*) FROM Post", [])? == 1
+            // second start: tables are recreated empty (Astro dev behaviour)
+            recreate(cfg_v1())?
+            assert sql.scalar<i64>("SELECT count(*) FROM Author", [])? == 0
+            assert sql.scalar<i64>("SELECT count(*) FROM Post", [])? == 0
+            // implicit _id and foreign keys exist
+            assert table_sql("Post")?.contains("_id INTEGER PRIMARY KEY")
+            assert table_sql("Post")?.contains("FOREIGN KEY")==false
+            // schema change: the new column is there, Post (still in the file, no longer in the schema) is untouched
+            recreate(cfg_v2())?
+            assert table_sql("Author")?.contains("\"bio\" text")
+            assert names()?.len() == 2
+        }
+    }
+}
