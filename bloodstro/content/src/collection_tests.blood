@@ -233,3 +233,26 @@ test "a corrupt cache file is discarded and rebuilt" {
         assert l.cache.misses == 1
     }
 }
+
+priv fn fm_has_title(body: str, fm: str) -> str { json_set(fm, "hasTitle", "true") }
+priv fn fm_words(body: str, fm: str) -> str { json_set(fm, "words", "${body.split(" ").len()}") }
+
+@derive(std.Json)
+priv struct RpfFm { title: str }
+
+test "remark_plugin_frontmatter: hooks add keys after the frontmatter, no hooks = frontmatter" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsrpf")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let root = t.path()
+        try { std.sys.write_text(std.path.join(root, "a.md"), "---\ntitle: A\n---\none two\n")? } catch { _ => assert false }
+        let plain = Loader.new()
+        let es = collection_with<RpfFm>(root, mut plain)?
+        assert es[0].remark_plugin_frontmatter == "{\"title\":\"A\"}"
+        let ld = Loader.new()
+        ld.hooks = MarkdownHooks { frontmatter: [fm_has_title, fm_words] }
+        let es2 = collection_with<RpfFm>(root, mut ld)?
+        assert es2[0].remark_plugin_frontmatter == "{\"title\":\"A\",\"hasTitle\":true,\"words\":2}"
+        assert json_set("{\"a\":1}", "a", "2") == "{\"a\":2}"
+    }
+}

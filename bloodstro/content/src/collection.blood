@@ -31,6 +31,9 @@ pub struct Entry<T> {
     pub kind: str
     /// Whether this load re-rendered the body (false means the cache supplied it).
     pub rendered_fresh: bool
+    /// Astro's `remarkPluginFrontmatter`: the frontmatter JSON after `Loader.hooks.frontmatter` ran (equal to the
+    /// frontmatter without hooks).
+    pub remark_plugin_frontmatter: str = ""
 }
 
 /// One cached render, keyed by file path and validated by content hash.
@@ -307,6 +310,7 @@ pub fn load_entry<T: std.Json>(root: str, rel: str, mut loader: Loader) -> Entry
         excerpt: rec.excerpt.clone(),
         kind: if is_mdx { "mdx" } else if rel.ends_with(".mdoc") { "mdoc" } else { "md" },
         rendered_fresh: !hit,
+        remark_plugin_frontmatter: plugin_frontmatter(loader.hooks, sp.body, json),
     }
 }
 
