@@ -1,0 +1,3 @@
+/* Tailwind CSS 4 for the /tailwind page only: no automatic source detection, only this page's classes. */
+@import "tailwindcss" source(none);
+@source "../pages/tailwind.bstro";

@@ -18,6 +18,54 @@ pub struct Manifest {
     sets: Vec<(Vec<str>, str)> = []
     /// The loader's source when the build inlines it (one request less per page, see `with_inline_loader`); "" links `loader`.
     inline: str = ""
+    /// The inline loader in parts (islands/tools/loader-parts.py): head, one entry per op, tail. With them each page gets
+    /// a loader that keeps only the ops its islands can emit (the others are `0`).
+    loader_head: str = ""
+    loader_ops: Vec<str> = []
+    loader_tail: str = ""
+    /// Op numbers each island can emit (cli/src/islandops.blood); an island without an entry keeps every op.
+    island_ops: Vec<(str, Vec<u8>)> = []
+}
+
+/// Inlines the loader per page, keeping only the ops the page's islands use (see `loader_head`). Falls back to the whole
+/// loader when any part contains `</script`.
+pub fn Manifest.with_loader_parts(mut m: Manifest, head: str, ops: Vec<str>, tail: str) {
+    if head.contains("</script") || tail.contains("</script") { return }
+    for o in ops { if o.contains("</script") { return } }
+    m.loader_head = head.clone()
+    m.loader_ops = ops.clone()
+    m.loader_tail = tail.clone()
+}
+
+/// Records the op numbers island `name` can emit.
+pub fn Manifest.add_ops(mut m: Manifest, name: str, ops: Vec<u8>) {
+    m.island_ops.push((name.clone(), ops.clone()))
+}
+
+/// The page loader for `used`: head, then each op entry the page's islands need (else `0`), then tail. Directive
+/// modules (`client:<name>`) do not emit ops. Every op is kept when one island has no op list.
+pub fn Manifest.loader_for(m: Manifest, used: Vec<str>) -> str {
+    let need: Vec<bool> = []
+    for _i in 0..m.loader_ops.len() { need.push(false) }
+    for u in used {
+        if u.starts_with("client:") { continue }
+        let found = false
+        for e in m.island_ops {
+            if e.0 == u {
+                found = true
+                for op in e.1 { let k = op.to_u64(); if k >= 1 && k <= need.len() { need[k - 1] = true } }
+            }
+        }
+        if !found { for i in 0..need.len() { need[i] = true } }
+    }
+    let b = std.bytes.Bytes.with_capacity(m.loader_head.len() + m.loader_tail.len() + 4096)
+    b.push_str(m.loader_head)
+    for i in 0..m.loader_ops.len() {
+        if i > 0 { b.push_byte(',') }
+        if need[i] { b.push_str(m.loader_ops[i]) } else { b.push_byte('0') }
+    }
+    b.push_str(m.loader_tail)
+    b.to_str() ?? ""
 }
 
 /// Inlines the loader source into every page that has islands instead of linking `loader` (saves a request; costs the

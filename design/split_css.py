@@ -31,7 +31,7 @@ B = [  # first match wins; tested against one selector (no commas)
  ("notfound", r"\.scene\b|\.tape\b"),
  ("search", r"\[role=\"?search\"?\]|site-search|input\[type=\"?search\"?\]|ul\[aria-live\]"),
  ("post", r"^article\b|\barticle[\s:>]|\.toc\b|\.prose\b|\.callout\b|\.tok-|pre\.bs-code|\.bank-table\b"),
- ("demo", r"\.vt-|\.dir\b|\.dir-|\.routes\b|\.route-kind|\.pg-|\.ck-|\.lang\b|\.notes\b|\.splat|\.swatches|\.sw\b|\.sw-grid|\.greet|\.btn-red|\.cache-log|\.c-miss|\.c-stale|\.ledger|\.bank|\.thumb\b|\.contact|\.lede\b|\.shot\b|\.quote\b|output\b|button\[aria-label=\"?(Increment|Decrement)"),
+ ("demo", r"\.cmp-|\.vt-|\.dir\b|\.dir-|\.routes\b|\.route-kind|\.pg-|\.ck-|\.lang\b|\.notes\b|\.splat|\.swatches|\.sw\b|\.sw-grid|\.greet|\.btn-red|\.cache-log|\.c-miss|\.c-stale|\.ledger|\.bank|\.thumb\b|\.contact|\.lede\b|\.shot\b|\.quote\b|output\b|button\[aria-label=\"?(Increment|Decrement)"),
 ]
 def bucket(sel):
     s = sel.strip()

@@ -98,4 +98,50 @@ let r = both()
         return ok, "ours md=%r mx=%r | astro md=%r mx=%r" % (md[:120], mx[-160:], a_md[-120:], a_mx[-120:])
     su2.t("hooks: the same source and heading-id plugins change both .md and .mdx (extendMarkdownConfig)", "docs.astro.build/en/guides/integrations-guide/mdx/#extendmarkdownconfig",
           "LOUD and s1-intro in both, like Astro", both)
-    return [su, su2]
+
+    # remarkPluginFrontmatter: a plugin that adds keys to the frontmatter, read back from render(entry)
+    tw3 = Twin("crpf")
+    cfg3 = """import { satteri } from '@astrojs/markdown-satteri';
+const fmp = { name: 'fm', text(node, ctx) { const fm = ctx.data.astro.frontmatter; fm.hasTitle = true; fm.slug2 = String(fm.title).toLowerCase(); } };
+export default { devToolbar: { enabled: false }, markdown: { processor: satteri({ mdastPlugins: [fmp] }) } };
+"""
+    tw3.build({"../astro.config.mjs": cfg3, "content.config.ts": """import { defineCollection, z } from 'astro:content';
+import { glob } from 'astro/loaders';
+export const collections = { posts: defineCollection({ loader: glob({ pattern: '*.md', base: './src/content/posts' }), schema: z.object({ title: z.string() }) }) };
+""", "content/posts/a.md": "---\ntitle: Hello World\n---\n# Hi\n\nText.\n"},
+        {"p": """---
+import { getEntry, render } from 'astro:content';
+const e = await getEntry('posts', 'a');
+const { remarkPluginFrontmatter } = await render(e);
+---
+<pre id="f">{JSON.stringify(remarkPluginFrontmatter)}</pre>
+"""})
+    page3 = """---
+export prerender = true
+@derive(std.Json)
+pub struct Post { title: str }
+pub fn add(body: str, fm: str) -> str {
+    let t = bloodstro.content.json_str(fm, "title")
+    bloodstro.content.json_set(bloodstro.content.json_set(fm, "hasTitle", "true"), "slug2", std.json.encode(std.text.lower(t)))
+}
+pub fn get() -> str needs { std.sys.Fs } {
+    let ld = bloodstro.content.Loader.new()
+    ld.hooks = bloodstro.content.MarkdownHooks { frontmatter: [add] }
+    let es: Vec<bloodstro.content.Entry<Post>> = try { bloodstro.content.collection_with<Post>("src/content/posts", mut ld)? } catch { _ => [] }
+    if es.len() == 0 { return "none" }
+    es[0].remark_plugin_frontmatter.clone()
+}
+let f = get()
+---
+<pre id="f">{f}</pre>
+"""
+    su3 = Suite(Site("content-rpf", {"src/content/posts/a.md": "---\ntitle: Hello World\n---\n# Hi\n\nText.\n", "src/pages/p.bstro": page3}, output="static"), "content_hooks", SUSPECT)
+
+    def rpf(s):
+        import html as H
+        g = lambda t: H.unescape((re.search(r'<pre id="f">(.*?)</pre>', t or "", re.S) or [None, None])[1] or "") if re.search(r'<pre id="f">(.*?)</pre>', t or "", re.S) else None
+        o, a = g(s.get("/p").text), g(tw3.pages.get("p"))
+        return o is not None and o == a, "ours=%r astro=%r" % (o, a)
+    su3.t("remarkPluginFrontmatter: plugin-added keys come after the frontmatter, like render(entry)", "docs.astro.build/en/guides/markdown-content/#modifying-frontmatter-programmatically",
+          "same JSON as Astro", rpf)
+    return [su, su2, su3]

@@ -841,11 +841,14 @@ pub struct MarkdownHooks {
     pub source: Vec<fn(str) -> str> = []
     pub html: Vec<fn(str) -> str> = []
     pub heading_id: Option<fn(str, u64) -> str> = .None
+    /// remark plugins that add frontmatter (`file.data.astro.frontmatter`): `(markdown body, frontmatter JSON) -> new
+    /// frontmatter JSON`, run in order. The result is `Entry.remark_plugin_frontmatter` (Astro's `render(entry)`).
+    pub frontmatter: Vec<fn(str, str) -> str> = []
     pub salt: str = ""
 }
 
 pub fn MarkdownHooks.is_empty(h: MarkdownHooks) -> bool {
-    h.source.len() == 0 && h.html.len() == 0 && h.heading_id is .None
+    h.source.len() == 0 && h.html.len() == 0 && h.heading_id is .None && h.frontmatter.len() == 0
 }
 
 /// Replace the `id` of the `n`-th heading element (`<h1>`..`<h6>`) in `html`.
@@ -916,4 +919,48 @@ pub fn render_markdown_hooked(src: str, opts: MarkdownOptions, hooks: MarkdownHo
 /// Convenience: render with default options and return only the HTML.
 pub fn markdown_to_html(src: str) -> str {
     render_markdown(src, MarkdownOptions.default()).html
+}
+
+/// Astro's `remarkPluginFrontmatter`: the frontmatter after the `frontmatter` hooks ran over `body`.
+pub fn plugin_frontmatter(hooks: MarkdownHooks, body: str, fm_json: str) -> str {
+    let cur = fm_json.clone()
+    let i: u64 = 0
+    while i < hooks.frontmatter.len() {
+        let f = hooks.frontmatter[i]
+        cur = f(body, cur).clone()
+        i += 1
+    }
+    cur
+}
+
+/// Set (or replace) top-level `key` of a JSON object to the JSON value `value_json`, keeping key order (new keys go
+/// last, like assigning a property in JavaScript). For `frontmatter` hooks.
+pub fn json_set(obj_json: str, key: str, value_json: str) -> str {
+    let v = try { std.json.Value.parse(obj_json)? } catch { _ => return obj_json.clone() }
+    let out = std.bytes.Bytes.with_capacity(obj_json.len() + key.len() + value_json.len() + 8)
+    out.push_byte('{')
+    let first = true
+    let done = false
+    match v {
+        .Object { keys, values } => {
+            let i: u64 = 0
+            while i < keys.len() {
+                if !first { out.push_byte(',') }
+                first = false
+                std.json.push_str_with(mut out, keys.get(i), std.json.PutStrOptions {})
+                out.push_byte(':')
+                if keys.get(i) == key { out.push_str(value_json); done = true } else { out.push_str(std.json.encode(values.get(i))) }
+                i += 1
+            }
+        },
+        _ => return obj_json.clone(),
+    }
+    if !done {
+        if !first { out.push_byte(',') }
+        std.json.push_str_with(mut out, key, std.json.PutStrOptions {})
+        out.push_byte(':')
+        out.push_str(value_json)
+    }
+    out.push_byte('}')
+    bytes_to_str(move out)
 }

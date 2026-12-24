@@ -1,0 +1,10 @@
+---
+import "../styles/demo.css"
+import Base from "../layouts/Base.bstro"
+import RCounter from "../components/RCounter.tsx"
+---
+<Base title="React" description="A React component that renders only in the browser, with client:only.">
+  <h1>React</h1>
+  <p class="lede">The counter below is a React component in a <code>.tsx</code> file. <code>client:only="react"</code> skips server rendering: the build bundles the component with React, and the browser mounts it.</p>
+  <section class="dir" id="r-only"><h2><code>client:only="react"</code></h2><p>Starts at 3. The server sends an empty island.</p><RCounter client:only="react" start={3} /></section>
+</Base>

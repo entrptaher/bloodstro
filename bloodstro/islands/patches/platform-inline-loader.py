@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
-"""Inlines the islands loader into the pages that have islands (one request less per page). Idempotent.
-usage: platform-inline-loader.py <cli/src dir>   (gen.blood: island_manifest() calls Manifest.with_inline_loader)"""
+"""Inlines the islands loader into the pages that have islands (one request less per page), each page keeping only the
+ops its islands can emit (cli/src/islandops.blood, islands/src/manifest.blood loader_for). Idempotent.
+usage: platform-inline-loader.py <cli/src dir>   (gen.blood: island_manifest())"""
 import os, sys
 path = os.path.join(sys.argv[1], "gen.blood")
 s = open(path).read()
-if "with_inline_loader" in s:
-    print("gen.blood already inlines the loader"); sys.exit(0)
-old = '''    out_line(mut r, "    let m = bloodstro.islands.Manifest.new(${blood_str("$abase$loader_url")})")\n'''
-assert old in s, "anchor not found"
-new = old + '''    // the loader (islands/assets/bloodstro-islands.min.js, about 4 KB raw / 1.8 KB br) goes inline: one request less per page
-    let loader_js = try { std.sys.Fs.read_text(std.path.join(fw, "islands/assets/bloodstro-islands.min.js"))? } catch { _ => "" }
-    if !loader_js.is_empty() { out_line(mut r, "    m.with_inline_loader(${blood_str(loader_js.trim_end().clone())})") }
+if "loader_parts_lines(root, fw)" in s:
+    print("gen.blood already inlines the loader per page"); sys.exit(0)
+anchor = '''    out_line(mut r, "    let m = bloodstro.islands.Manifest.new(${blood_str("$abase$loader_url")})")\n'''
+assert anchor in s, "anchor not found"
+# an earlier version of this patch inlined the whole loader: replace it
+old_block_start = "    // the loader (islands/assets/bloodstro-islands.min.js"
+if old_block_start in s:
+    a = s.index(old_block_start)
+    b = s.index("\n", s.index("with_inline_loader", a)) + 1
+    s = s[:a] + s[b:]
+new = anchor + '''    // the loader goes inline (one request less per page), with only the ops the page's islands can emit
+    for l in loader_parts_lines(root, fw) { out_line(mut r, l) }
 '''
-s = s.replace(old, new, 1)
+s = s.replace(anchor, new, 1)
 open(path, "w").write(s)
-print("gen.blood: loader inlined")
+print("gen.blood: loader inlined per page")

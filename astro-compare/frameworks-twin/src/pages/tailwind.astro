@@ -1,0 +1,13 @@
+---
+import '../styles/demo.css';
+import '../styles/tailwind.css';
+import Base from '../layouts/Base.astro';
+const types: [string, string][] = [['O-', 'gives to every type'], ['AB+', 'takes from every type'], ['A+', 'gives to A+ and AB+']];
+---
+<Base title="Tailwind" description="A page styled with Tailwind CSS utility classes, compiled at build time.">
+  <h1>Tailwind</h1>
+  <p class="lede">This page imports a stylesheet with <code>@import "tailwindcss"</code>. The build runs Tailwind CSS 4 over the page and ships only the utilities it uses.</p>
+  <div class="my-6 grid gap-4 sm:grid-cols-3">
+    {types.map((t) => <div class="rounded-lg border border-red-800/60 bg-red-950/30 p-4 transition-colors hover:bg-red-900/40"><div class="text-3xl font-bold tracking-tight text-red-500">{t[0]}</div><div class="mt-1 text-sm uppercase tracking-wide opacity-80">{t[1]}</div></div>)}
+  </div>
+</Base>

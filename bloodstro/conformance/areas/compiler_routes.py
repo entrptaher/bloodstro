@@ -134,6 +134,7 @@ def suites():
         out.append(table_suite("cr_random_%d" % seed, random_table(seed), paths))
     out.append(html_suite())
     out.append(StaticOnDemand())
+    out.append(StaticFlagDropsOnDemand())
     out.append(StaticParams())
     for mode in ("warn", "error", "ignore"):
         out.append(ConflictBehavior(mode))
@@ -256,3 +257,20 @@ class ConflictBehavior:
         record("compiler_routes", "prerenderConflictBehavior %s" % self.mode, "docs.astro.build/en/reference/configuration-reference#prerenderconflictbehavior",
                "build %s like Astro (astro ok=%s warns=%s)" % ("fails" if not self.astro_ok else "succeeds", self.astro_ok, self.astro_warns), ok,
                "built=%s astro_ok=%s log=%s" % (built, self.astro_ok, tail(log, 300)), "", "cli/src/gen.blood (collisions)")
+
+
+class StaticFlagDropsOnDemand:
+    """`--output static` over a site with an on-demand page and endpoint: the build succeeds and warns for each dropped route."""
+    def __init__(self):
+        self.site = Site("cstaticflag", {"src/pages/index.bstro": "<p>i</p>\n", "src/pages/live.bstro": "---\nexport prerender = false\n---\n<p>l</p>\n",
+                                         "src/pages/api.blood": "namespace site.e_api\npub const prerender: bool = false\npub fn get(ctx: bloodstro.rt.Ctx) -> http.Response {\n    http.Response.text(200, \"x\")\n}\n"},
+                         output="server", build_args=("--output", "static"))
+
+    def run(self):
+        built = self.site.build()
+        log = self.site.build_log
+        ok = (built and "/live (src/pages/live.bstro) is rendered on demand and is not written" in log
+              and "/api (src/pages/api.blood) is rendered on demand" in log)
+        record("compiler_routes", "--output static warns for each on-demand route it leaves out",
+               "no Astro equivalent (Astro has no output flag); Astro fails such a static build from config (NoAdapterInstalled)",
+               "build succeeds, one warning per dropped route naming its path and file", ok, "built=%s log=%s" % (built, tail(log, 400)), "", "cli/src/gen.blood")

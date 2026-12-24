@@ -196,7 +196,7 @@ pub struct FrontmatterInfo {
 }
 
 /// Value of a top-level string key in a JSON object produced by `yaml_to_json`, or "".
-priv fn json_str(json: str, key: str) -> str {
+pub fn json_str(json: str, key: str) -> str {
     let c = std.json.Cursor.new(json)
     try {
         let f = c.field(key)?
