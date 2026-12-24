@@ -177,18 +177,19 @@ class DeploySuite:
             ins = [ln.split()[0] for ln in lines]
             good = (r.returncode == 0 and ins[0] == "FROM" and "CMD" in ins and "COPY" in ins and "EXPOSE" in ins
                     and 'CMD ["./server", "--client", "client"]' in df and "HOST=0.0.0.0" in df)
-            detail = "rc=%d instructions=%s" % (r.returncode, ins)
-            if good and have_docker():
-                tag = "bs-deploy-check"
-                b = subprocess.run(["docker", "build", "-t", tag, "."], cwd=d, capture_output=True, text=True, timeout=900)
-                good = b.returncode == 0
-                detail += " docker build rc=%d %s" % (b.returncode, tail(b.stderr, 200))
-                subprocess.run(["docker", "rmi", "-f", tag], capture_output=True)
-            else:
-                detail += " docker build skipped: daemon not reachable" if not have_docker() else ""
-            return good, detail
+            return good, "rc=%d instructions=%s" % (r.returncode, ins)
         t("add docker writes a Dockerfile for the build output", "deploy recipe (@astrojs/node standalone docs): FROM, COPY the build, ENV HOST/PORT, EXPOSE, CMD",
-          "Dockerfile runs ./server --client client on 0.0.0.0:4321; `docker build` succeeds when the daemon is reachable", docker_file)
+          "Dockerfile runs ./server --client client on 0.0.0.0:4321", docker_file)
+
+        def docker_build():
+            tag = "bs-deploy-check"
+            b = subprocess.run(["docker", "build", "-t", tag, "."], cwd=d, capture_output=True, text=True, timeout=900)
+            subprocess.run(["docker", "rmi", "-f", tag], capture_output=True)
+            return b.returncode == 0, "docker build rc=%d %s" % (b.returncode, tail(b.stderr, 200))
+        if have_docker():
+            t("docker build of the generated Dockerfile succeeds", "the recipe's image builds", "`docker build .` rc 0", docker_build)
+        else:
+            print("SKIP [build_deploy] docker build of the generated Dockerfile: docker daemon not reachable (`docker info` failed)", flush=True)
 
         def unit_file():
             r, ok = add(["systemd"], [os.path.basename(d) + ".service"])
@@ -240,18 +241,24 @@ export default { devToolbar: { enabled: false }, site: 'https://fixture.test', a
                        "src/pages/blog/[slug].astro": "---\nexport function getStaticPaths(){return [{params:{slug:'a'}}]}\n---\n<p>post</p>\n",
                        "src/pages/docs/[...rest].astro": "---\nexport function getStaticPaths(){return [{params:{rest:'x/y'}}]}\n---\n<p>d</p>\n"}
 
-        def adapter_pair(which):
-            ad = os.path.join(TMP, "bd-astro-" + which)
+        def adapter_pair(which, trailing=""):
+            ad = os.path.join(TMP, "bd-astro-" + which + trailing)
             shutil.rmtree(ad, ignore_errors=True)
-            for rel, text in dict(ASTRO_PAGES, **{"astro.config.mjs": ASTRO_ADAPT % which, "package.json": '{"name":"twin","type":"module"}'}).items():
+            acfg = ASTRO_ADAPT % which
+            if trailing:
+                acfg = acfg.replace("export default { ", "export default { trailingSlash: '%s', " % trailing.lower())
+            for rel, text in dict(ASTRO_PAGES, **{"astro.config.mjs": acfg, "package.json": '{"name":"twin","type":"module"}'}).items():
                 p = os.path.join(ad, rel)
                 os.makedirs(os.path.dirname(p), exist_ok=True)
                 open(p, "w").write(text)
             os.symlink(adapt_nm, os.path.join(ad, "node_modules"))
             ar = subprocess.run(["node_modules/.bin/astro", "build"], cwd=ad, env=ENV, capture_output=True, text=True, timeout=300)
-            bd = os.path.join(TMP, "bd-blood-" + which)
+            bd = os.path.join(TMP, "bd-blood-" + which + trailing)
             shutil.rmtree(bd, ignore_errors=True)
-            for rel, text in dict(ADAPT_PAGES, **{"bloodstro.config.blood": ADAPT_CFG % which}).items():
+            bcfg = ADAPT_CFG % which
+            if trailing:
+                bcfg = bcfg.replace("        output: .Static\n", "        output: .Static\n        trailing_slash: .%s\n" % trailing)
+            for rel, text in dict(ADAPT_PAGES, **{"bloodstro.config.blood": bcfg}).items():
                 p = os.path.join(bd, rel)
                 os.makedirs(os.path.dirname(p), exist_ok=True)
                 open(p, "w").write(text)
@@ -287,15 +294,19 @@ export default { devToolbar: { enabled: false }, site: 'https://fixture.test', a
             a = (rd(os.path.join(ar_dir, "_redirects")) or "").strip("\n")
             b = (rd(os.path.join(bd, "dist/_redirects")) or "").strip("\n")
             ha, hb = norm_assets(rd(os.path.join(ar_dir, "_headers"))), rd(os.path.join(bd, "dist/_headers"))
-            ok = ar.returncode == 0 and br.returncode == 0 and a != "" and a == b and ha.strip() == (hb or "").strip() and "immutable" in ha
+            # _routes.json: @astrojs/cloudflare 15 writes it only for on-demand routes; both sides must agree (none for a static site)
+            ra = rd(os.path.join(ar_dir, "_routes.json")) or rd(os.path.join(ad, "dist/_routes.json"))
+            rb = rd(os.path.join(bd, "dist/_routes.json"))
+            ok = (ar.returncode == 0 and br.returncode == 0 and a != "" and a == b and ha.strip() == (hb or "").strip() and "immutable" in ha
+                  and (ra is None) == (rb is None))
             if ok:
                 shutil.rmtree(ad, ignore_errors=True); shutil.rmtree(bd, ignore_errors=True)
-            return ok, "astro rc=%d ours rc=%d\nredirects astro=%r ours=%r\nheaders astro=%r ours=%r" % (ar.returncode, br.returncode, a, b, ha, hb)
-        t("adapter cloudflare: _redirects and _headers equal @astrojs/cloudflare's", "@astrojs/cloudflare writes `_redirects` (underscore-redirects) and an immutable Cache-Control rule for the assets directory in `_headers`",
-          "the same redirects and the same `/_bs/*` immutable rule (asset directory name aside)", cloudflare)
+            return ok, "astro rc=%d ours rc=%d\nredirects astro=%r ours=%r\nheaders astro=%r ours=%r\n_routes.json astro=%r ours=%r" % (ar.returncode, br.returncode, a, b, ha, hb, ra, rb)
+        t("adapter cloudflare: _redirects and _headers equal @astrojs/cloudflare's", "@astrojs/cloudflare writes `_redirects` (underscore-redirects) and an immutable Cache-Control rule for the assets directory in `_headers`; `_routes.json` only with on-demand routes",
+          "the same redirects, the same `/_bs/*` immutable rule (asset directory name aside), and no `_routes.json` for a static site, like Astro", cloudflare)
 
-        def vercel():
-            ad, ar, bd, br = adapter_pair("vercel")
+        def vercel(trailing=""):
+            ad, ar, bd, br = adapter_pair("vercel", trailing)
             ja = json.loads(rd(os.path.join(ad, ".vercel/output/config.json")) or "{}")
             jb = json.loads(rd(os.path.join(bd, ".vercel/output/config.json")) or "{}")
             ja = json.loads(norm_assets(json.dumps(ja)))
@@ -307,6 +318,9 @@ export default { devToolbar: { enabled: false }, site: 'https://fixture.test', a
             return ok, "astro rc=%d ours rc=%d static=%s\nastro=%s\nours=%s" % (ar.returncode, br.returncode, static_ok, json.dumps(ja)[:700], json.dumps(jb)[:700])
         t("adapter vercel: .vercel/output/config.json equals @astrojs/vercel's and static/ holds the site", "@astrojs/vercel Build Output API v3: redirects as routes (`^/posts(?:/([^/]+?))$`, `Location: /blog/$1`), cache rule, filesystem handle",
           "the same routes in the same order (asset directory name aside), the build in .vercel/output/static", vercel)
+        for ts in ("Never", "Always"):
+            t("adapter vercel with trailing_slash .%s: routes equal @astrojs/vercel's" % ts, "@astrojs/vercel maps trailingSlash to Vercel's trailingSlash routes",
+              "the same routes in the same order", lambda ts=ts: vercel(ts))
 
         def add_sitemap():
             nd = os.path.join(TMP, "bd-new-sitemap")

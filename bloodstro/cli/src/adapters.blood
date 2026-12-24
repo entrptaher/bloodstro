@@ -218,13 +218,38 @@ pub fn vercel_route(from: str, to: str, base: str) -> (str, str) {
 
 /// `.vercel/output/config.json` (Build Output API v3) for a static site, in the shape `@astrojs/vercel` writes it.
 pub fn vercel_config(rules: Vec<(str, str, str)>, base: str, assets: str, has_404: bool) -> str {
-    let routes: Vec<(str, str)> = []   // (src, json)
+    vercel_config_ts(rules, base, assets, has_404, 0)
+}
+
+fn vercel_redirect_json(src: str, loc: str, status: str) -> str {
+    "\t\t{\n\t\t\t\"src\": ${json_str(src)},\n\t\t\t\"headers\": {\n\t\t\t\t\"Location\": ${json_str(loc)}\n\t\t\t},\n\t\t\t\"status\": $status\n\t\t}"
+}
+
+/// `vercel_config` with Astro's `trailingSlash` (0 ignore, 1 always, 2 never) mapped like @astrojs/vercel 12 does
+/// (Vercel's own `trailingSlash` routes): never adds a redirect from `x/` to `x`; always adds the `.well-known` pass,
+/// the redirect to `x/` (and from `file.ext/` back), and gives each redirect its `/` form (dynamic ones keep both).
+pub fn vercel_config_ts(rules: Vec<(str, str, str)>, base: str, assets: str, has_404: bool, trailing: u8) -> str {
+    // (sort key, json): key = source without the slash variant, then 0 for the `/` form, 1 for the plain one
+    let routes: Vec<(str, str)> = []
     for r in rules {
         let v = vercel_route(r.0.clone(), r.1.clone(), base.clone())
-        routes.push((v.0.clone(), "\t\t{\n\t\t\t\"src\": ${json_str(v.0.clone())},\n\t\t\t\"headers\": {\n\t\t\t\t\"Location\": ${json_str(v.1.clone())}\n\t\t\t},\n\t\t\t\"status\": ${r.2}\n\t\t}"))
+        let plain = v.0.clone()
+        if trailing == 1 {
+            let slashed = "${sub(plain, 0, plain.len() - 1)}/$$"
+            routes.push(("$plain 0", vercel_redirect_json(slashed, v.1.clone(), r.2.clone())))
+            if plain.contains("(") { routes.push(("$plain 1", vercel_redirect_json(plain, v.1.clone(), r.2.clone()))) }
+        } else {
+            routes.push(("$plain 1", vercel_redirect_json(plain, v.1.clone(), r.2.clone())))
+        }
     }
     routes.sort()
     let parts: Vec<str> = []
+    if trailing == 2 { parts.push(vercel_redirect_json("^/(.*)/$$", "/$$1", "308")) }
+    if trailing == 1 {
+        parts.push("\t\t{\n\t\t\t\"src\": \"^/\\\\.well-known(?:/.*)?$$\"\n\t\t}")
+        parts.push(vercel_redirect_json("^/((?:[^/]+/)*[^/\\.]+)$$", "/$$1/", "308"))
+        parts.push(vercel_redirect_json("^/((?:[^/]+/)*[^/]+\\.\\w+)/$$", "/$$1", "308"))
+    }
     for r in routes { parts.push(r.1.clone()) }
     parts.push("\t\t{\n\t\t\t\"src\": \"^$base/$assets(?:/(.*))$$\",\n\t\t\t\"headers\": {\n\t\t\t\t\"cache-control\": \"public, max-age=31536000, immutable\"\n\t\t\t},\n\t\t\t\"continue\": true\n\t\t}")
     parts.push("\t\t{\n\t\t\t\"handle\": \"filesystem\"\n\t\t}")
@@ -246,7 +271,7 @@ pub fn write_deploy_files(root: str, out_dir: str) needs { std.sys.Fs } fails { 
         // Build Output API v3: `.vercel/output/{config.json,static}` (static output only)
         let out = std.path.join(root, ".vercel/output")
         // Astro always has a /404 route (its default page when the project has none), so the route is always written
-        write_if_changed(std.path.join(out.clone(), "config.json"), vercel_config(rules, cfg.base.clone(), cfg.build_assets.clone(), true))?
+        write_if_changed(std.path.join(out.clone(), "config.json"), vercel_config_ts(rules, cfg.base.clone(), cfg.build_assets.clone(), true, cfg.trailing_slash))?
         let st = std.path.join(out, "static")
         if std.sys.Fs.exists(st.clone())? { std.sys.Fs.remove_tree(st.clone())? }
         let _n = copy_tree(out_dir, st)?
