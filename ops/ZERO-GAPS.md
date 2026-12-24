@@ -18,3 +18,7 @@ A gap is closed only by a test that passes. No skipping, no "known gap" notes. U
 | 12 | Full conformance and e2e at HEAD, no skips | lead | conformance/RESULTS.md all pass |
 | 13 | e2e "router asset is extras bs-router.min.js: got 'differ'" (introduced by router merge; e2e 216/217) | platform | e2e 217/217 |
 | 14 | rt_cache "tag invalidation" failed once under load (flake or race: find the cause, fix it) | rt | rt_cache 20/20 in 10 consecutive runs, including one under load |
+| 15 | compiler_frameworks 2 checks fail: `vue` cannot be resolved (needs npm install in the fixture) | compiler | compiler_frameworks all pass |
+| 16 | dev.blood must write/clear the dev-subset marker (REQUESTS 385089e) or #15 dev start does not change | build | dev start measured at first 200 on `/` |
+| 17 | generated code 251 KB vs 120 KB budget (50 KB page text, 20 KB head strings, rest render code) | compiler | demo generated code size reduced further; budget revisited with numbers |
+| 18 | compare snapshot not regenerated after CSS fix (#8/#10/#11 unmeasured through build.sh) | compare | compare/build.sh run at the new HEAD, weights committed |
