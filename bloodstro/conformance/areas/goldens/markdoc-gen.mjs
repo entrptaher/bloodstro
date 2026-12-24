@@ -14,6 +14,9 @@ const docs = [
   "{% box id=\"x\" %}\n{% callout %}\nnested\n{% /callout %}\n{% /box %}\n\n## H2\n\nline1\nline2\n",
   "{% if $empty %}\nno\n{% else /%}\nyes\n{% /if %}\n\n{% if $flag %}A {% $n %}{% /if %}\n",
   "Some {% em2 %}one{% /em2 %} and {% em2 %}two{% /em2 %}.\n\n### Deep {% .k %}\n",
+  "{% if equals($n, \"3\") %}\nthree\n{% /if %}\n\n{% if and($flag, not(equals($name, \"X\"))) %}\nboth\n{% /if %}\n\n{% if or(false, $flag) %}\nany\n{% /if %}\n",
+  "Hi {% default($missing, \"anon\") %} and {% default($name, \"anon\") %}.\n",
+  "{% table %}\n* Head A\n* Head B\n---\n* a1\n* b1\n---\n* a2\n* **b2**\n{% /table %}\n",
 ];
 const out = docs.map((d) => ({ src: d, html: Markdoc.renderers.html(Markdoc.transform(Markdoc.parse(d), cfg)) }));
 fs.writeFileSync(process.argv[2], JSON.stringify(out, null, 1) + '\n');

@@ -38,5 +38,17 @@
  {
   "src": "Some {% em2 %}one{% /em2 %} and {% em2 %}two{% /em2 %}.\n\n### Deep {% .k %}\n",
   "html": "<article><p>Some <em>one</em> and <em>two</em>.</p><h3 class=\"k\">Deep </h3></article>"
+ },
+ {
+  "src": "{% if equals($n, \"3\") %}\nthree\n{% /if %}\n\n{% if and($flag, not(equals($name, \"X\"))) %}\nboth\n{% /if %}\n\n{% if or(false, $flag) %}\nany\n{% /if %}\n",
+  "html": "<article><p>three</p><p>both</p><p>any</p></article>"
+ },
+ {
+  "src": "Hi {% default($missing, \"anon\") %} and {% default($name, \"anon\") %}.\n",
+  "html": "<article><p>Hi anon and World.</p></article>"
+ },
+ {
+  "src": "{% table %}\n* Head A\n* Head B\n---\n* a1\n* b1\n---\n* a2\n* **b2**\n{% /table %}\n",
+  "html": "<article><table><thead><tr><th>Head A</th><th>Head B</th></tr></thead><tbody><tr><td>a1</td><td>b1</td></tr><tr><td>a2</td><td><strong>b2</strong></td></tr></tbody></table></article>"
  }
 ]
