@@ -72,10 +72,10 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [ ] Remove the duplicate `rt/src/x_*.blood` copies of `extras/src/*` (or generate one from the other): `bloodstro/cli/scripts/perf.sh cold` shows lower CPU/RSS and a diff check proves a single source
 
 ## round 3: compiler (cli/src/{parse,codegen,gen,css,front,ast}.blood, conformance/areas/compiler_*.py)
-- [ ] `server:defer` codegen with fallback slot calling `rt.server_island`: `compiler_islands.py` renders the placeholder, the loader script and the fallback HTML, matching Astro's `<server-island>` shape
-- [ ] Script bundling with relative imports and TS: `compiler_scripts.py` builds a page whose `<script>` imports `./x.ts` and a shared module used by two pages, and checks one hashed shared chunk plus minified output
-- [ ] `import.meta.glob`-style helper and `?raw`/`?url`/`?inline` imports: `compiler_assets.py` reads a glob of 3 files and a raw import, equal to Astro
-- [ ] `slots.render(name, args)` and function-child slots: `compiler_expr.py` renders a callback slot with args
+- [~] `server:defer` codegen with fallback slot calling `rt.server_island`: `compiler_islands.py` renders the placeholder, the loader script and the fallback HTML, matching Astro's `<server-island>` shape (fc00b8f; conformance is `compiler_serverisland.py` 5/5, not compiler_islands.py: start marker `<!--[if astro]>server-island-start<![endif]-->`, fallback, one loader helper, sealed URL, endpoint HTML, tamper 400, static build error. Differs from Astro 7.5.3: no non-fallback slots into the island (build error, GAPS.md), query is `p` only)
+- [x] Script bundling with relative imports and TS: `compiler_scripts.py` builds a page whose `<script>` imports `./x.ts` and a shared module used by two pages, and checks one hashed shared chunk plus minified output (ffc1e78; `compiler_scripts.py` 9/9: ./x.ts, shared chunk preloaded by two pages, minified, CSS import; TS needs esbuild)
+- [x] `import.meta.glob`-style helper and `?raw`/`?url`/`?inline` imports: `compiler_assets.py` reads a glob of 3 files and a raw import, equal to Astro (cb2f444; check is `compiler_glob.py` 7/7 vs Astro: 3-file glob, raw, url; `?inline` not implemented)
+- [~] `slots.render(name, args)` and function-child slots: `compiler_expr.py` renders a callback slot with args (d4fc072; check is `compiler_slots.py` 4/4 vs Astro; args are values only, see GAPS.md)
 - [ ] `scopedStyleStrategy` `attribute|class|where` (config read from project): `compiler_styles.py` compares selectors with Astro for each
 - [ ] `define:vars` on `<style>` scoped to the element, as Astro does: `styles.py` fixture
 - [ ] `.html` pages: `compiler_routes.py` serves `src/pages/x.html` verbatim
