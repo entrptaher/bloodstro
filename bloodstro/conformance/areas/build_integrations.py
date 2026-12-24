@@ -352,6 +352,34 @@ pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {
         t("addMiddleware pre/post chain around the project middleware in Astro's order", "`addMiddleware({ order: 'pre' | 'post' })`: pre middleware run before src/middleware, post after",
           "the response passes the handlers in the same order on Astro and here (x-chain header lists the same names in the same order)", mw_chain)
 
+        def before_hydration():
+            """injectScript('before-hydration'): Astro puts it in the hydration bundle, so it runs on pages with islands,
+            before they hydrate, and pages without islands do not get it."""
+            isl = "/home/ubuntu/dev/bloodstro-demo/src/islands/"
+            mod = """namespace site.integrations.bh
+
+pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {
+    api.inject_script(.BeforeHydration, "window.__bh = (window.__bh || 0) + 1")
+}
+"""
+            files = {"bloodstro.config.blood": BLOOD_CONFIG.replace("site.integrations.demo", "site.integrations.bh"), "integrations/bh.blood": mod,
+                     "src/pages/index.bstro": INDEX_BSTRO,
+                     "src/pages/isl.bstro": '---\nimport Counter from "../islands/Counter.bstro"\n---\n<html><head><title>I</title></head><body><Counter client:load start={1} /></body></html>\n',
+                     "src/islands/Counter.bstro": open(isl + "Counter.bstro").read(), "src/islands/Counter.island.blood": open(isl + "Counter.island.blood").read(),
+                     "src/styles/demo.css": ""}
+            d, rc, log = blood_build("bi-blood-bh", files)
+            plain = read(d, "dist/index.html") or ""
+            page = read(d, "dist/isl/index.html") or ""
+            m = re.search(r'"__before":"(/_bs/bs-before\.[0-9a-f]+\.js)"', page)
+            body = read(d, "dist" + m.group(1)) if m else None
+            ok = (rc == 0 and "__bh" not in plain and "bs-before" not in plain and m is not None and body is not None and "window.__bh" in body
+                  and "window.__bh" not in page)
+            if ok:
+                shutil.rmtree(d, ignore_errors=True)
+            return ok, "rc=%d plain has it=%s island page manifest=%s module=%r %s" % (rc, "__bh" in plain, bool(m), (body or "")[:60], tail(log, 300))
+        t("injectScript before-hydration reaches pages with islands only, through the loader", "Astro bundles before-hydration scripts with hydration: island pages only, before the islands hydrate",
+          "no trace on the page without islands; the island page's manifest names /_bs/bs-before.<hash>.js holding the script", before_hydration)
+
         def dev_run(argv, cwd, port, ready_wait=240):
             """Starts a dev server, fetches `/`, stops it with SIGTERM; returns (log, headers of /)."""
             f = open(os.path.join(cwd, "dev-%d.log" % port), "w")

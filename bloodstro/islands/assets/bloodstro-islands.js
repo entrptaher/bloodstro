@@ -86,8 +86,10 @@ customElements.get("bloodstro-island") || customElements.define("bloodstro-islan
     const ops = [];
     // the page's own loader file (`__loader`) has run before its islands use it: a client-router visit may have
     // inserted it into <head> just now, and its op table must be in W first
-    const lf = mf().__loader;
+    const lf = mf().__loader, bf = mf().__before;
     if (lf) try { await import(lf) } catch { }
+    // integrations' before-hydration scripts (injectScript('before-hydration')): once, before the first island runs
+    if (bf) try { await import(bf) } catch (e) { console.error(e) }
     for (const mk of W) mk(hs, el, send, later).forEach((f, i) => ops[i] ||= f);
     try {
       u ||= mf()[el.getAttribute("component")];

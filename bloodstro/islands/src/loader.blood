@@ -9,6 +9,15 @@ pub fn loader_tag(mut out: http.HtmlBuf, m: Manifest, used: Vec<str>) {
     let b = std.bytes.Bytes.new()
     page_islands_object(mut b, m, used)
     let lurl = m.loader_url_for(used)
+    if !m.before.is_empty() && b.len() > 1 {
+        // `__before`: the integrations' before-hydration module, imported by the loader before the page's first island
+        let t = b.to_str() ?? "{}"
+        b = std.bytes.Bytes.new()
+        b.push_str(sub_text(t, 0, t.len() - 1))
+        b.push_str(if t.len() > 2 { ",\"__before\":" } else { "\"__before\":" })
+        json_string(mut b, m.before)
+        b.push_str("}")
+    }
     if !m.loader_variants.is_empty() && b.len() > 1 {
         // `__loader`: the page's loader file, which the loader imports before an island runs (client-router visits)
         let t = b.to_str() ?? "{}"

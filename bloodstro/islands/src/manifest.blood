@@ -26,6 +26,8 @@ pub struct Manifest {
     /// Loader files per page island set: (sorted island names joined by ",", url). A page whose island set has one
     /// links that file (a loader with only the ops those islands use) instead of `loader`.
     loader_variants: Vec<(str, str)> = []
+    /// Integrations' `before-hydration` scripts as one module: the loader imports it before a page's first island.
+    before: str = ""
     /// Op numbers each island can emit (cli/src/islandops.blood); an island without an entry keeps every op.
     island_ops: Vec<(str, Vec<u8>)> = []
 }
@@ -60,6 +62,11 @@ pub fn Manifest.loader_url_for(m: Manifest, used: Vec<str>) -> str {
     for v in m.loader_variants { if v.0 == k { return v.1.clone() } }
     for v in m.loader_variants { if v.0 == "*" { return v.1.clone() } }
     m.loader.clone()
+}
+
+/// Sets the module of the integrations' `before-hydration` scripts (see `before`).
+pub fn Manifest.with_before_hydration(mut m: Manifest, url: str) {
+    m.before = url.clone()
 }
 
 /// Records the op numbers island `name` can emit.

@@ -330,6 +330,20 @@ pub fn injected_before(root: str) -> str needs { std.sys.Fs } {
     try { std.sys.Fs.read_text(std.path.join(injected_dir(root), "before.html"))? } catch { _ => "" }
 }
 
+/// The `before-hydration` scripts as a module file in `assets_dir` (`bs-before.<hash>.js`) for the islands loader,
+/// which imports it before the first island of a page hydrates (Astro runs them in the hydration bundle, so only pages
+/// with islands get them). Returns the file name, "" when no integration injected one.
+pub fn before_hydration_asset(root: str, assets_dir: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let js = try { std.sys.Fs.read_text(std.path.join(injected_dir(root), "before.js"))? } catch { _ => "" }
+    if js.is_empty() { return "" }
+    let h = std.bytes.Bytes.new()
+    h.push_hex(std.hash.xxh64(js.clone(), 0), 16, std.enc.Case.Lower)
+    let fname = "bs-before.${sub(h.to_str() ?? "x", 0, 10)}.js"
+    std.sys.Fs.make_dir_all(assets_dir.clone())?
+    write_if_changed(std.path.join(assets_dir, fname.clone()), js)?
+    fname
+}
+
 /// Scripts for every page head, after them.
 pub fn injected_head(root: str) -> str needs { std.sys.Fs } {
     try { std.sys.Fs.read_text(std.path.join(injected_dir(root), "head.html"))? } catch { _ => "" }
@@ -413,6 +427,10 @@ fn write_injected(root: str, r: HookResult) -> Vec<str> needs { std.sys.Fs, std.
     for sc in r.scripts { if sc.0 == "page-ssr" { errors.push("injectScript('page-ssr') is not supported: Bloodstro pages have no per-page server module (use 'page')") } }
     let m = script_markup(r.scripts.clone(), load_cfg(root).base.clone())
     write_or_remove(std.path.join(dir.clone(), "before.html"), m.0)?
+    // the same scripts as one module, for the islands loader (pages with islands only, before the first hydration)
+    let bjs = std.bytes.Bytes.new()
+    for sc in r.scripts { if sc.0 == "before-hydration" { bjs.push_str(sc.1.clone()); bjs.push_str(";\n") } }
+    write_or_remove(std.path.join(dir.clone(), "before.js"), bjs.to_str() ?? "")?
     write_or_remove(std.path.join(dir.clone(), "head.html"), m.1)?
     let w = std.bytes.Bytes.new()
     for x in r.watch { w.push_str(x.clone()); w.push_byte('\n') }

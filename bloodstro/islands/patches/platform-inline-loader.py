@@ -10,6 +10,7 @@ path = os.path.join(sys.argv[1], "gen.blood")
 s = open(path).read()
 if "let lv_site = false" in s:
     print("gen.blood already writes loader variants"); sys.exit(0)
+# (an older run of this patch without the before-hydration part is upgraded below)
 anchor = '''    out_line(mut r, "    let m = bloodstro.islands.Manifest.new(${blood_str("$abase$loader_url")})")\n'''
 assert anchor in s, "anchor not found"
 # earlier versions of this patch inlined the loader: take those lines out
@@ -49,3 +50,16 @@ new = anchor + '''    // loader files with only the ops the islands can emit, on
 s = s.replace(anchor, new, 1)
 open(path, "w").write(s)
 print("gen.blood: per-page loader files")
+s = open(path).read()
+# before-hydration scripts: only pages with islands, through the loader (instead of every page head)
+BH_OLD = "    nav_head.push_str(injected_before(root))\n"
+if BH_OLD in s:
+    s = s.replace(BH_OLD, "", 1)
+    s = s.replace(new, new + '''    let bh = before_hydration_asset(root, assets_dir)?
+    if !bh.is_empty() {
+        if !asset_names.contains(bh) { asset_names.push(bh.clone()) }
+        out_line(mut r, "    m.with_before_hydration(${blood_str("$abase/$aseg/$bh")})")
+    }
+''', 1)
+    open(path, "w").write(s)
+    print("gen.blood: before-hydration through the loader")

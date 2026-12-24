@@ -243,3 +243,12 @@ test "a page links the loader file of its island set" {
     loader_tag(mut d, m, ["A"])
     assert d.finish().into_str().contains("src=\"/_bs/site.js\"")
 }
+
+test "the before-hydration module is named in the page manifest" {
+    let m = Manifest.new("/_bs/l.js")
+    m.add("A", "/_bs/A.wasm")
+    m.with_before_hydration("/_bs/bs-before.1.js")
+    let b = http.HtmlBuf.new()
+    loader_tag(mut b, m, ["A"])
+    assert b.finish().into_str().contains("{\"A\":\"/_bs/A.wasm\",\"__before\":\"/_bs/bs-before.1.js\"}")
+}
