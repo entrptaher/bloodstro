@@ -237,3 +237,7 @@ pre.bs-code .line{display:inline-block;min-width:100%}
 .splat-bar button{padding:.45rem .9rem;font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--on-red);background:var(--red);border:0;cursor:pointer}
 .splat-bar button#mop{color:var(--ink);background:transparent;border:1px solid var(--rule)}
 .splat-bar span{margin-left:auto;color:var(--ink2);font-size:.85rem}
+.swatches{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.8rem;margin:1.5rem 0;padding:0}
+.swatches li{padding:0 0 .8rem;background:var(--panel);font-size:.85rem}
+.swatches li>:not(.sw){margin-left:.9rem}
+.swatches .sw{display:block;height:5rem;margin-bottom:.7rem;background:var(--c);border-bottom:3px solid var(--red)}

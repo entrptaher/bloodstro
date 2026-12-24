@@ -1,0 +1,37 @@
+---
+import Base from "../layouts/Base.bstro"
+@derive(std.Json)
+pub struct Author { name: str, role: str, bio: str }
+@derive(std.Json)
+pub struct Tag { label: str, author: bloodstro.content.Ref, blurb: str }
+@derive(std.Json)
+pub struct Color { name: str, hex: str, use: str }
+let authors: Vec<bloodstro.content.DataEntry<Author>> = bloodstro.content.data_collection<Author>("src/data/authors")?
+let tag_entries: Vec<bloodstro.content.DataEntry<Tag>> = bloodstro.content.file_collection<Tag>("src/data/tags.yaml")?
+let author_raw = bloodstro.content.glob_raw("src/data/authors")?
+let tags: Vec<(str, str, str, str)> = []
+for t in tag_entries {
+    let who: bloodstro.content.DataEntry<Author> = bloodstro.content.resolve_reference<Author>(author_raw.clone(), t.data.author.clone(), t.path.clone(), "author")?
+    tags.push((t.id.clone(), t.data.label.clone(), t.data.blurb.clone(), who.data.name.clone()))
+}
+tags.sort_by { a, b => a.0.cmp(b.0) }
+let palette: Vec<bloodstro.content.DataEntry<Color>> = bloodstro.content.file_collection<Color>("src/data/palette.toml")?
+// collection order is not specified (Astro docs); show entries by id, like the twin
+palette.sort_by { a, b => a.id.cmp(b.id) }
+---
+<Base title="Data" description="JSON, YAML and TOML data collections with a reference between them.">
+  <h1>Data</h1>
+  <p class="lede">Three data collections. Authors are JSON files, one per entry. Tags live in one YAML file and point at their author with a reference. The palette is a TOML file, one table per color.</p>
+  <h2>Authors</h2>
+  <ul class="notes">
+    {authors.map { a => <li><strong>{a.data.name}</strong> <code>{a.id}</code> · {a.data.role}<br />{a.data.bio}</li> }}
+  </ul>
+  <h2>Tags</h2>
+  <ul class="notes">
+    {tags.map { t => <li><a href={"/tags/${t.0}"}>#{t.1}</a> by {t.3}<br />{t.2}</li> }}
+  </ul>
+  <h2>Palette</h2>
+  <ul class="swatches">
+    {palette.map { c => <li><span class="sw" style={"--c:${c.data.hex}"}></span><strong>{c.data.name}</strong> <code>{c.data.hex}</code> <code>{c.id}</code><br />{c.data.use}</li> }}
+  </ul>
+</Base>

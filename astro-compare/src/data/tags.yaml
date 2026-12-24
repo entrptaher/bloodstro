@@ -1,0 +1,12 @@
+performance:
+  label: Performance
+  author: oskar
+  blurb: Bytes, milliseconds and the habit of counting both.
+content:
+  label: Content
+  author: mara
+  blurb: Markdown, collections and the shape of a post.
+css:
+  label: CSS
+  author: mara
+  blurb: Scoped styles, custom properties and very red borders.

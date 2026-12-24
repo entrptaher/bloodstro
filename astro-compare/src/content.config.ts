@@ -1,5 +1,5 @@
-import { defineCollection } from 'astro:content';
-import { glob } from 'astro/loaders';
+import { defineCollection, reference } from 'astro:content';
+import { glob, file } from 'astro/loaders';
 import { z } from 'astro/zod';
 
 const blog = defineCollection({
@@ -12,4 +12,18 @@ const blog = defineCollection({
   }),
 });
 
-export const collections = { blog };
+// data collections for /data: JSON glob, YAML file() with reference(), TOML file()
+const authors = defineCollection({
+  loader: glob({ pattern: '*.json', base: './src/data/authors' }),
+  schema: z.object({ name: z.string(), role: z.string(), bio: z.string() }),
+});
+const tags = defineCollection({
+  loader: file('src/data/tags.yaml'),
+  schema: z.object({ label: z.string(), author: reference('authors'), blurb: z.string() }),
+});
+const palette = defineCollection({
+  loader: file('src/data/palette.toml'),
+  schema: z.object({ name: z.string(), hex: z.string(), use: z.string() }),
+});
+
+export const collections = { blog, authors, tags, palette };
