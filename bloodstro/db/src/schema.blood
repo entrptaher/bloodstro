@@ -1,0 +1,170 @@
+namespace bloodstro.db
+
+// Schema definition, the Blood counterpart of Astro DB's `defineDb`/`defineTable` and the column
+// helpers `column.text/number/boolean/date/json`. A schema is plain data: `config()` in
+// `db/config.blood` returns a `DbConfig`, the CLI and the dev server turn it into DDL (ddl.blood).
+
+pub enum ColType { Text, Number, Boolean, Date, Json }
+
+/// A column default. `Sql` is raw SQL (Astro: sql`CURRENT_TIMESTAMP`), `Json` is the JSON text of the value,
+/// `Date` is an ISO 8601 string (Astro serializes `new Date()` defaults with toISOString()).
+pub enum DefaultVal {
+    None
+    Str(str)
+    Int(i64)
+    Float(f64)
+    Bool(bool)
+    Date(str)
+    Json(str)
+    Sql(str)
+}
+
+pub struct Column {
+    pub name: str
+    pub ty: ColType
+    pub primary_key: bool = false
+    pub optional: bool = false
+    pub unique: bool = false
+    pub default_val: DefaultVal = .None
+    /// `references: () => Other.columns.id` becomes ref_table + ref_column
+    pub ref_table: str = ""
+    pub ref_column: str = ""
+    /// `deprecated: true` keeps a column in the database but removes it from the rows (push semantics)
+    pub deprecated: bool = false
+}
+
+pub struct Index {
+    pub name: str = ""
+    pub on: Vec<str>
+    pub unique: bool = false
+}
+
+pub struct ForeignKey {
+    pub columns: Vec<str>
+    pub ref_table: str
+    pub ref_columns: Vec<str>
+}
+
+pub struct Table {
+    pub name: str
+    pub columns: Vec<Column>
+    pub indexes: Vec<Index> = []
+    pub foreign_keys: Vec<ForeignKey> = []
+    pub deprecated: bool = false
+}
+
+pub struct DbConfig {
+    pub tables: Vec<Table> = []
+}
+
+// ---- column constructors (Astro: column.text({...}) etc.)
+
+pub fn text(name: str) -> Column { Column { name: name.clone(), ty: .Text } }
+pub fn number(name: str) -> Column { Column { name: name.clone(), ty: .Number } }
+pub fn boolean(name: str) -> Column { Column { name: name.clone(), ty: .Boolean } }
+pub fn date(name: str) -> Column { Column { name: name.clone(), ty: .Date } }
+pub fn json(name: str) -> Column { Column { name: name.clone(), ty: .Json } }
+
+pub fn Column.primary_key(move c: Column) -> Column { Column { primary_key: true, ..c } }
+pub fn Column.optional(move c: Column) -> Column { Column { optional: true, ..c } }
+pub fn Column.unique(move c: Column) -> Column { Column { unique: true, ..c } }
+pub fn Column.deprecated(move c: Column) -> Column { Column { deprecated: true, ..c } }
+pub fn Column.default_str(move c: Column, v: str) -> Column { Column { default_val: .Str(v.clone()), ..c } }
+pub fn Column.default_int(move c: Column, v: i64) -> Column { Column { default_val: .Int(v), ..c } }
+pub fn Column.default_float(move c: Column, v: f64) -> Column { Column { default_val: .Float(v), ..c } }
+pub fn Column.default_bool(move c: Column, v: bool) -> Column { Column { default_val: .Bool(v), ..c } }
+pub fn Column.default_date(move c: Column, iso: str) -> Column { Column { default_val: .Date(iso.clone()), ..c } }
+pub fn Column.default_json(move c: Column, json_text: str) -> Column { Column { default_val: .Json(json_text.clone()), ..c } }
+/// Raw SQL default such as `CURRENT_TIMESTAMP`
+pub fn Column.default_sql(move c: Column, expr: str) -> Column { Column { default_val: .Sql(expr.clone()), ..c } }
+pub fn Column.references(move c: Column, table: str, column: str) -> Column { Column { ref_table: table.clone(), ref_column: column.clone(), ..c } }
+
+// ---- tables
+
+pub fn define_table(name: str, columns: Vec<Column>) -> Table { Table { name: name.clone(), columns: columns.clone() } }
+
+pub fn Table.index(move t: Table, on: Vec<str>, unique: bool) -> Table {
+    t.indexes.push(Index { on: on.clone(), unique })
+    t
+}
+
+pub fn Table.named_index(move t: Table, name: str, on: Vec<str>, unique: bool) -> Table {
+    t.indexes.push(Index { name: name.clone(), on: on.clone(), unique })
+    t
+}
+
+pub fn Table.foreign_key(move t: Table, columns: Vec<str>, ref_table: str, ref_columns: Vec<str>) -> Table {
+    t.foreign_keys.push(ForeignKey { columns: columns.clone(), ref_table: ref_table.clone(), ref_columns: ref_columns.clone() })
+    t
+}
+
+pub fn Table.deprecate(move t: Table) -> Table { Table { deprecated: true, ..t } }
+
+pub fn define_db(tables: Vec<Table>) -> DbConfig { DbConfig { tables: tables.clone() } }
+
+pub fn Table.find_column(t: Table, name: str) -> Option<Column> {
+    for c in t.columns { if c.name == name { return .Some(c.clone()) } }
+    .None
+}
+
+pub fn DbConfig.find_table(cfg: DbConfig, name: str) -> Option<Table> {
+    for t in cfg.tables { if t.name == name { return .Some(t.clone()) } }
+    .None
+}
+
+/// A table without a primary key column gets Astro's implicit `_id INTEGER PRIMARY KEY`.
+pub fn Table.has_primary_key(t: Table) -> bool {
+    for c in t.columns { if c.primary_key { return true } }
+    false
+}
+
+/// Index names as Astro resolves them: the explicit name, else `<table>_<on sorted, joined by _>_idx`.
+pub fn Table.index_name(t: Table, i: Index) -> str {
+    if !i.name.is_empty() { return i.name.clone() }
+    let cols: Vec<str> = i.on.clone()
+    cols.sort()
+    "${t.name}_${std.text.join(cols, "_")}_idx"
+}
+
+// ---- validation (messages follow @astrojs/db's runtime/errors.js)
+
+/// Problems with the schema, one message per problem. Empty when the schema is valid.
+pub fn DbConfig.problems(cfg: DbConfig) -> Vec<str> {
+    let out: Vec<str> = []
+    for t in cfg.tables {
+        let seen: Set<str> = Set.new()
+        let pks: u64 = 0
+        for c in t.columns {
+            if !seen.insert(c.name.clone()) { out.push("Table ${t.name} has two columns named ${c.name}.") }
+            if c.primary_key {
+                pks += 1
+                if c.optional { out.push("Column ${c.name} of table ${t.name}: a primary key cannot be optional.") }
+                if !(c.default_val is .None) { out.push("Column ${c.name} of table ${t.name}: a primary key cannot have a default.") }
+            }
+            if !c.ref_table.is_empty() {
+                if c.ty is .Number || c.ty is .Text {
+                    match cfg.find_table(c.ref_table) {
+                        .None => out.push("Column ${c.name} references a table that does not exist. Did you apply the referenced table to the `tables` object in your db config?"),
+                        .Some(rt) => if (rt.find_column(c.ref_column) is .None) { out.push("Column ${c.name} references a column that does not exist: ${c.ref_table}.${c.ref_column}.") },
+                    }
+                } else {
+                    out.push("Column ${c.name} of table ${t.name}: only number and text columns can have references.")
+                }
+            }
+        }
+        if pks > 1 { out.push("Table ${t.name} has more than one primary key column.") }
+        for i in t.indexes {
+            for on in i.on { if t.find_column(on) is .None { out.push("Index ${t.index_name(i)} of table ${t.name} is on a column that does not exist: ${on}.") } }
+        }
+        for fk in t.foreign_keys {
+            if fk.columns.len() != fk.ref_columns.len() {
+                out.push("Foreign key on ${t.name} is misconfigured. `columns` and `references` must be the same length.")
+            } else if fk.ref_columns.is_empty() {
+                out.push("Foreign key on ${t.name} is misconfigured. `references` array cannot be empty.")
+            } else if cfg.find_table(fk.ref_table) is .None {
+                out.push("Table ${t.name} references a table that does not exist. Did you apply the referenced table to the `tables` object in your db config?")
+            }
+        }
+    }
+    out
+}

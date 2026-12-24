@@ -178,3 +178,11 @@ db items: see "round 5: db" (db-agent; merge the audit list there).
 - [ ] DB demo: guestbook page using `db/config.blood`, `seed.blood`, a form action that inserts a row; test: Chromium posts a message and sees it after reload.
 - [ ] Docs-theme demo: a Starlight-like template (sidebar, TOC, `Aside`, `Tabs`, search) built with Bloodstro; test: build produces a search index and the search box finds a heading.
 - [ ] Tailwind demo and React `client:only` demo using the esbuild/tailwindcss shell-outs; test: both build and run in Chromium.
+
+## round 5: db (owner: db-agent)
+Reference: Astro 7 removed `@astrojs/db` (docs now say "removed since v7.0"); the reference is the last release, @astrojs/db 0.21.3, installed at `~/.cache/bs-db/astro-db`. Areas: `conformance/areas/db_*.py`, run with `~/.cache/bs-db/conf.sh db_<area>`.
+- [x] 1. Schema: `db/config.blood` with `define_db`/`define_table`, column types text/number/boolean/date/json, primary_key/optional/unique/default/references, indexes and foreign keys, typed row structs via `@derive(sql.Row)`; test: `bloodstro/db/src/ddl_tests.blood` and `db_schema` (DDL text identical to @astrojs/db's for a schema with every column kind).
+- [ ] 2. Local dev database `.bloodstro/content.db` created from the schema, `db/seed.blood` run on dev start and build, tables recreated each start (Astro's behaviour); test: `db_local`.
+- [ ] 3. Query API in pages, endpoints and actions: select/insert/update/delete with typed rows and bound parameters via `ctx`; test: `db_query`.
+- [ ] 4. CLI: `bloodstro db push`, `db execute <file>`, `db shell --query`, `--remote` with `BLOODSTRO_DB_REMOTE_URL` (SQLite file or PostgreSQL); test: `db_cli`.
+- [ ] 5. Build time: prerendered pages query the DB, on-demand pages query at request time; test: `db_build`.

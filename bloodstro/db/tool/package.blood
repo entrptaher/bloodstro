@@ -1,0 +1,9 @@
+Package {
+    name: "bloodstro.db.tool"
+    version: "0.1.0"
+    src: "src"
+    entry: "bsdb.main"
+    deps: [
+        Dep { name: "bloodstro.db", source: .Path { path: ".." }, caps: [.Clock, .Fs, .Stdio] }
+    ]
+}

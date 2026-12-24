@@ -1,0 +1,10 @@
+Package {
+    name: "bloodstro.db"
+    version: "0.1.0"
+    src: "src"
+    caps: [.Clock, .Fs, .Stdio]
+    deps: [
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
+        Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }
+    ]
+}
