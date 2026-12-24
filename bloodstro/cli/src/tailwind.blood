@@ -1,0 +1,52 @@
+namespace bloodstro.cli
+
+// Tailwind CSS (Astro 7.5.3 + Tailwind 4 via @tailwindcss/vite): a CSS file imported by a page or component that
+// contains `@import "tailwindcss"` is compiled by the standalone `tailwindcss` binary (`$TAILWINDCSS`, else PATH)
+// with the project root as `--cwd`, so Tailwind's automatic source detection scans the project's templates. The
+// result then goes through the usual CSS path (minify_css, fingerprinted /_bs/<hash>.css). Without the binary the
+// build fails with an install hint. Dev re-runs it on every rebuild (every edit regenerates), which covers --watch.
+
+/// True when the CSS needs Tailwind: `@import "tailwindcss"` (v4) or the v3 `@tailwind` directives.
+pub fn uses_tailwind(css: str) -> bool {
+    css.contains("@import \"tailwindcss") || css.contains("@import 'tailwindcss") || css.contains("@tailwind ")
+}
+
+/// The tailwindcss binary: `$TAILWINDCSS`, else `tailwindcss` on PATH; `None` when neither exists.
+pub fn tailwind_binary() -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if std.sys.Env.var("TAILWINDCSS") is .Some(t) {
+        if !t.trim().is_empty() { return .Some(t.trim().clone()) }
+    }
+    let o = try { run_cmd("/bin/sh", ["-c", "command -v tailwindcss"], "", false)? } catch { _ => return .None }
+    if exit_ok(o) && !o.stdout.trim().is_empty() { .Some(o.stdout.trim().clone()) } else { .None }
+}
+
+pub const TAILWIND_MISSING: str = "this stylesheet imports Tailwind CSS, which needs the standalone tailwindcss binary, which was not found: download `tailwindcss-linux-x64` (or your platform's) from https://github.com/tailwindlabs/tailwindcss/releases onto PATH as `tailwindcss`, or point the TAILWINDCSS environment variable at it"
+
+/// The CSS a stylesheet import contributes: `text` itself, or Tailwind's output for it. Returns (css, error);
+/// `rel` is the stylesheet's project-relative path, `full` its path on disk.
+pub fn css_source(root: str, rel: str, full: str, text: str) -> (str, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if !uses_tailwind(text) { return (text.clone(), "") }
+    let .Some(bin) = tailwind_binary() else { return ("", TAILWIND_MISSING) }
+    let out = cache_path(root, "tailwind/${mangle(rel)}.css")
+    let _ = try { ensure_parent(out.clone())? } catch { _ => {} }
+    // Tailwind's automatic source detection would also scan our generated code and the previous output (Astro's
+    // Vite plugin never sees them), so the input is a wrapper that excludes both and imports the stylesheet
+    let wrapper = cache_path(root, "tailwind/${mangle(rel)}.in.css")
+    let w = "@source not \"${cache_root(root)}\";\n@source not \"${out_root(root)}\";\n@import \"$full\";\n"
+    let _ = try { std.sys.Fs.write(wrapper.clone(), std.bytes.of_str(w))? } catch { _ => return ("", "cannot write $wrapper") }
+    // --minify: Tailwind's optimizer (Lightning CSS) like the Vite plugin in an Astro build, including the
+    // @supports fallback for @property
+    let o = try { run_cmd(bin.clone(), ["--input", wrapper, "--output", out.clone(), "--cwd", root.clone(), "--minify"], root, false)? } catch {
+        _ => return ("", "cannot run the tailwindcss binary `$bin`")
+    }
+    if !exit_ok(o) { return ("", "tailwindcss failed for $rel:\n${o.stdout.trim()}") }
+    let css = try { std.sys.Fs.read_text(out)? } catch { _ => return ("", "tailwindcss wrote no output for $rel") }
+    (css, "")
+}
+
+test "tailwind: detection" {
+    assert uses_tailwind("@import \"tailwindcss\";\n")
+    assert uses_tailwind("@import 'tailwindcss' source(none);")
+    assert uses_tailwind("@tailwind base;")
+    assert !uses_tailwind("@import \"./reset.css\";\n.a { color: red }")
+}

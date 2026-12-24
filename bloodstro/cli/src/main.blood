@@ -245,6 +245,7 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str) -> u8 needs { st
     std.sys.Fs.make_dir_all(out_dir)?
     let t2 = std.sys.Clock.now()
     let n_public = copy_tree(public_root(root), out_dir)?
+    prune_stale_assets(asset_dir(root), res.assets.clone())
     let n_assets = copy_tree(cache_path(root, "assets"), out_dir)?
     let args: Vec<str> = ["--prerender", "--out", out_dir.clone(), "--client", out_dir.clone()]
     let silent = run_flag(root, "silent")
@@ -283,6 +284,32 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str) -> u8 needs { st
     std.sys.Stdio.eprintln("  precompress              $t_comp ms  (${cs.files} files, gzip ${cs.gz_bytes}/${cs.raw_bytes} bytes, brotli ${cs.br_files} files ${cs.br_bytes} bytes)")
     std.sys.Stdio.eprintln("  output: ${if res.cfg.server { "$out_name/client + $out_name/${res.cfg.server_entry}" } else { "$out_name/" }}")
     0
+}
+
+/// gen's bundle names: 10 hex digits and `.css` or `.js` (other files in the asset dir, such as the island loader
+/// `bloodstro-islands.<hash>.js` and island wasm, are written by other steps and never pruned here).
+pub fn is_gen_fingerprint(n: str) -> bool {
+    let dot = index_from(n, ".", 0)
+    if dot != 10 { return false }
+    let ext = sub(n, dot, n.len())
+    if ext != ".css" && ext != ".js" { return false }
+    for i in 0..10 {
+        let c = n.byte(i)
+        if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) { return false }
+    }
+    true
+}
+
+/// Fingerprinted stylesheets and scripts of earlier builds stay in the asset cache (a changed file gets a new name);
+/// remove gen's bundles this build does not reference (`assets`), so dist ships only current files as Astro does.
+fn prune_stale_assets(dir: str, assets: Vec<str>) needs { std.sys.Fs } {
+    let es = try { std.sys.Fs.list(dir.clone())? } catch { _ => return }
+    for e in es {
+        if !(e.kind is .File) { continue }
+        let n = e.name.clone()
+        if !is_gen_fingerprint(n) || assets.contains(n) { continue }
+        let _ = try { std.sys.Fs.remove(std.path.join(dir.clone(), n))? } catch { _ => {} }
+    }
 }
 
 /// `build --force` (Astro: clears the content layer cache, forcing a full rebuild): removes the generated sources,
@@ -648,4 +675,13 @@ test "cli: boolean flags" {
     assert dir_arg(["build", "--force", "s"]) == "s"
     assert dir_arg(["build", "--mode", "staging", "s"]) == "s"
     assert dir_arg(["build", "--outDir", "out", "s"]) == "s"
+}
+
+test "build: stale bundle names" {
+    assert is_gen_fingerprint("2098e3e28c.css")
+    assert is_gen_fingerprint("4a52f7128e.js")
+    assert !is_gen_fingerprint("bloodstro-islands.e61b5740d0.js")
+    assert !is_gen_fingerprint("Counter.65149f36c5.wasm")
+    assert !is_gen_fingerprint("2098e3e28c.css.gz")
+    assert !is_gen_fingerprint("ZZ98e3e28c.css")
 }
