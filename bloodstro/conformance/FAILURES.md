@@ -1,6 +1,6 @@
 # Conformance failures
 
-42 failing of 449. Each entry: repro, expected, actual, suspected file.
+29 failing of 449. Each entry: repro, expected, actual, suspected file.
 
 ## [static-paths] getStaticPaths props reach the page
 
@@ -17,15 +17,6 @@
 5 |     let v: Vec<bloodstro.rt.StaticPath> = [bloodstro.rt.StaticPath.of("slug", "a").with_prop("title", "Alp`
 - Suspected: rt/src/ctx.blood: StaticPath has only params; no props channel
 
-## [static-paths] params: non-ASCII value is built and served, param decoded
-
-- Astro behavior: docs.astro.build/en/reference/routing-reference/#getstaticpaths (params are percent-encoded in the URL)
-- Repro: cd /home/ubuntu/.cache/bs-conformance/data-utf8 && /home/ubuntu/dev/bloodstro/conformance/out/bloodstro build
-- Expected: S:café
-- Actual: `fixture did not build (data-utf8): prerender failed for /sp/café (400): route answered 400 while prerendering
-prerender failed`
-- Suspected: rt/src/prerender.blood (path encoding while prerendering)
-
 ## [static-paths] params: value with a space is built and served, param decoded
 
 - Astro behavior: docs.astro.build/en/reference/routing-reference/#getstaticpaths (params are percent-encoded in the URL)
@@ -35,16 +26,14 @@ prerender failed`
 prerender failed`
 - Suspected: rt/src/prerender.blood (path encoding while prerendering)
 
-## [markdown] md: braces_literal
+## [static-paths] params: non-ASCII value is built and served, param decoded
 
-- Astro behavior: Astro .md does not evaluate {braces} (only MDX does)
-- Repro: cd /home/ubuntu/.cache/bs-conformance/markdown-braces_literal && /home/ubuntu/dev/bloodstro/conformance/out/bloodstro build
-- Expected: same canonical HTML as Astro
-- Actual: `fixture did not build (markdown-braces_literal): [load] rejected unbound_name: x is not bound; did you mean std.f32.E or std.f64.E? (site/c/pages__braces_literal.blood) at src/pages/braces_literal.md:4:32
- --> src/pages/braces_literal.md:4:32
-  |
-9 |     bloodstro.rt.emit(mut out, x)`
-- Suspected: content/src (markdown renderer), cli/src (md page wiring)
+- Astro behavior: docs.astro.build/en/reference/routing-reference/#getstaticpaths (params are percent-encoded in the URL)
+- Repro: cd /home/ubuntu/.cache/bs-conformance/data-utf8 && /home/ubuntu/dev/bloodstro/conformance/out/bloodstro build
+- Expected: S:café
+- Actual: `fixture did not build (data-utf8): prerender failed for /sp/café (400): route answered 400 while prerendering
+prerender failed`
+- Suspected: rt/src/prerender.blood (path encoding while prerendering)
 
 ## [markdown] md: entities
 
@@ -78,6 +67,17 @@ prerender failed`
 - Actual: `ours=<p>para</p> | astro=<!--c--><p>para</p>`
 - Suspected: content/src (markdown renderer), cli/src (md page wiring)
 
+## [markdown] md: braces_literal
+
+- Astro behavior: Astro .md does not evaluate {braces} (only MDX does)
+- Repro: cd /home/ubuntu/.cache/bs-conformance/markdown-braces_literal && /home/ubuntu/dev/bloodstro/conformance/out/bloodstro build
+- Expected: same canonical HTML as Astro
+- Actual: `fixture did not build (markdown-braces_literal): [load] rejected unbound_name: x is not bound; did you mean std.f32.E or std.f64.E? (site/c/pages__braces_literal.blood) at src/pages/braces_literal.md:4:32
+ --> src/pages/braces_literal.md:4:32
+  |
+9 |     bloodstro.rt.emit(mut out, x)`
+- Suspected: content/src (markdown renderer), cli/src (md page wiring)
+
 ## [mdx] mdx: {/* comment */} renders nothing
 
 - Astro behavior: docs.astro.build/en/guides/integrations-guide/mdx/
@@ -89,6 +89,34 @@ prerender failed`
 9 |     bloodstro.rt.emit(mut out, /* c */)
 root cause: 1 file failed to parse (1 unbound_name reference hidden; may be downstream); fix the parse error first (pass --all-errors to show all)`
 - Suspected: content/src (mdx_to_bstro), cli/src
+
+## [render] class_list_nested
+
+- Astro behavior: clsx: nested arrays
+- Repro: cd /home/ubuntu/.cache/bs-conformance/render-class_list_nested && /home/ubuntu/dev/bloodstro/conformance/out/bloodstro build
+- Expected: same canonical HTML as Astro
+- Actual: `fixture did not build (render-class_list_nested): [load] rejected syntax_error: expected a newline or ';' (site/c/pages__class_list_nested.blood) at src/pages/class_list_nested.bstro:4:29
+  --> src/pages/class_list_nested.bstro:4:29
+   |
+11 |     __cl1.add(["b", ["c", {d: t}]])
+root cause: 1 file failed to parse (1 unbound_name reference hidden; may be downstream); fix the parse error first (pass --all-errors to show all)`
+- Suspected: cli/src/codegen.blood (template codegen), rt/src/render.blood
+
+## [render] attr_data_true
+
+- Astro behavior: Astro 7.5.3 renders data-*={true} as data-t="true"
+- Repro: fixture render-attr_data_true (/home/ubuntu/.cache/bs-conformance/render-attr_data_true), port 4455
+- Expected: same canonical HTML as Astro
+- Actual: `ours=<p data-t="">x</p> | astro=<p data-t="true">x</p>`
+- Suspected: cli/src/codegen.blood (template codegen), rt/src/render.blood
+
+## [render] attr_false_omitted
+
+- Astro behavior: docs: attribute values false/null/undefined are omitted
+- Repro: fixture render-attr_false_omitted (/home/ubuntu/.cache/bs-conformance/render-attr_false_omitted), port 4453
+- Expected: same canonical HTML as Astro
+- Actual: `ours=<input> | astro=<input data-a="false">`
+- Suspected: cli/src/codegen.blood (template codegen), rt/src/render.blood
 
 ## [render] spread_props
 
@@ -165,48 +193,12 @@ error: 1 definition(s) refused`
 error: 1 definition(s) refused`
 - Suspected: cli/src/codegen.blood (untyped integer literal in emitted code)
 
-## [render] class_list_nested
-
-- Astro behavior: clsx: nested arrays
-- Repro: cd /home/ubuntu/.cache/bs-conformance/render-class_list_nested && /home/ubuntu/dev/bloodstro/conformance/out/bloodstro build
-- Expected: same canonical HTML as Astro
-- Actual: `fixture did not build (render-class_list_nested): [load] rejected syntax_error: expected a newline or ';' (site/c/pages__class_list_nested.blood) at src/pages/class_list_nested.bstro:4:29
-  --> src/pages/class_list_nested.bstro:4:29
-   |
-11 |     __cl1.add(["b", ["c", {d: t}]])
-root cause: 1 file failed to parse (1 unbound_name reference hidden; may be downstream); fix the parse error first (pass --all-errors to show all)`
-- Suspected: cli/src/codegen.blood (template codegen), rt/src/render.blood
-
-## [render] attr_false_omitted
-
-- Astro behavior: docs: attribute values false/null/undefined are omitted
-- Repro: fixture render-attr_false_omitted (/home/ubuntu/.cache/bs-conformance/render-attr_false_omitted), port 4453
-- Expected: same canonical HTML as Astro
-- Actual: `ours=<input> | astro=<input data-a="false">`
-- Suspected: cli/src/codegen.blood (template codegen), rt/src/render.blood
-
-## [render] attr_data_true
-
-- Astro behavior: Astro 7.5.3 renders data-*={true} as data-t="true"
-- Repro: fixture render-attr_data_true (/home/ubuntu/.cache/bs-conformance/render-attr_data_true), port 4455
-- Expected: same canonical HTML as Astro
-- Actual: `ours=<p data-t="">x</p> | astro=<p data-t="true">x</p>`
-- Suspected: cli/src/codegen.blood (template codegen), rt/src/render.blood
-
 ## [http] q-values: gzip;q=1, br;q=0.5 prefers gzip
 
 - Astro behavior: RFC 9110 section 12.5.3 (Accept-Encoding) and 8.8.3: distinct representations need distinct validators (q-values rank the codings)
 - Repro: fixture transport (/home/ubuntu/.cache/bs-conformance/transport), port 4451
 - Expected: gzip
 - Actual: `Accept-Encoding 'gzip;q=1.0, br;q=0.5' -> Content-Encoding 'br' (status 200)`
-- Suspected: rt/src/assets.blood (store.respond), rt/src/server.blood
-
-## [http] Accept-Encoding: * served compressed
-
-- Astro behavior: RFC 9110 section 12.5.3 (Accept-Encoding) and 8.8.3: distinct representations need distinct validators
-- Repro: fixture transport (/home/ubuntu/.cache/bs-conformance/transport), port 4451
-- Expected: br or gzip
-- Actual: ``
 - Suspected: rt/src/assets.blood (store.respond), rt/src/server.blood
 
 ## [http] OPTIONS on static page: Allow header with GET and HEAD
@@ -216,23 +208,6 @@ root cause: 1 file failed to parse (1 unbound_name reference hidden; may be down
 - Expected: Allow: GET, HEAD, OPTIONS
 - Actual: `status 405 allow 'GET, HEAD'`
 - Suspected: rt/src/assets.blood (store.respond), rt/src/server.blood
-
-## [styles] :global(.inner) inside a scoped selector
-
-- Astro behavior: docs.astro.build/en/guides/styles/#global-styles (:global())
-- Repro: fixture styles (/home/ubuntu/.cache/bs-conformance/styles), port 4448
-- Expected: .w:where(.bs-x) .inner{color:gold}
-- Actual: `scope 'bs-8cc213ef' css=.w.inner{color:gold}body{margin:3px}.w:where(.bs-8cc213ef)>em{x:1}
-`
-- Suspected: cli/src/css.blood, cli/src/gen.blood, cli/src/codegen.blood
-
-## [styles] define:vars on <script>: inline script with const n = 5, s = "a"
-
-- Astro behavior: docs.astro.build/en/reference/directives-reference/#definevars (implies is:inline)
-- Repro: fixture styles (/home/ubuntu/.cache/bs-conformance/styles), port 4448
-- Expected: inline <script> with n and s bound, user code kept
-- Actual: `<script>const n = {"n":5};const s = {"s":"a"};console.log(n, s)</script>`
-- Suspected: cli/src/css.blood, cli/src/gen.blood, cli/src/codegen.blood
 
 ## [build-format] build.format=file writes dist/about.html
 
@@ -258,108 +233,28 @@ error: 1 definition(s) refused`
 error: 1 definition(s) refused`
 - Suspected: rt/src/config.blood + cli/src/project.blood (no build.format option exists)
 
-## [redirects] redirect default status is 301 + Location
-
-- Astro behavior: docs.astro.build/en/guides/routing/#configured-redirects: default 301
-- Repro: cd /home/ubuntu/.cache/bs-conformance/redirects && /home/ubuntu/dev/bloodstro/conformance/out/bloodstro build
-- Expected: 301 /new
-- Actual: `fixture did not build (redirects): error: the compiler store could not be read`
-- Suspected: rt/src/router.blood (redirect rules), rt/src/server.blood
-
-## [redirects] redirect status 302
-
-- Astro behavior: docs.astro.build/en/guides/routing/#configured-redirects
-- Repro: cd /home/ubuntu/.cache/bs-conformance/redirects && /home/ubuntu/dev/bloodstro/conformance/out/bloodstro build
-- Expected: 302
-- Actual: `fixture did not build (redirects): error: the compiler store could not be read`
-- Suspected: rt/src/router.blood (redirect rules), rt/src/server.blood
-
-## [redirects] redirect status 307
-
-- Astro behavior: docs.astro.build/en/guides/routing/#configured-redirects
-- Repro: cd /home/ubuntu/.cache/bs-conformance/redirects && /home/ubuntu/dev/bloodstro/conformance/out/bloodstro build
-- Expected: 307
-- Actual: `fixture did not build (redirects): error: the compiler store could not be read`
-- Suspected: rt/src/router.blood (redirect rules), rt/src/server.blood
-
 ## [redirects] redirect status 308
 
 - Astro behavior: docs.astro.build/en/guides/routing/#configured-redirects
-- Repro: cd /home/ubuntu/.cache/bs-conformance/redirects && /home/ubuntu/dev/bloodstro/conformance/out/bloodstro build
+- Repro: fixture redirects (/home/ubuntu/.cache/bs-conformance/redirects), port 4458
 - Expected: 308
-- Actual: `fixture did not build (redirects): error: the compiler store could not be read`
-- Suspected: rt/src/router.blood (redirect rules), rt/src/server.blood
-
-## [redirects] redirect status 303
-
-- Astro behavior: docs.astro.build/en/guides/routing/#configured-redirects (303 is an allowed status)
-- Repro: cd /home/ubuntu/.cache/bs-conformance/redirects && /home/ubuntu/dev/bloodstro/conformance/out/bloodstro build
-- Expected: 303
-- Actual: `fixture did not build (redirects): error: the compiler store could not be read`
-- Suspected: rt/src/router.blood (redirect rules), rt/src/server.blood
-
-## [redirects] dynamic redirect [slug]
-
-- Astro behavior: docs.astro.build/en/guides/routing/#configured-redirects: /blog/[slug] -> /posts/[slug]
-- Repro: cd /home/ubuntu/.cache/bs-conformance/redirects && /home/ubuntu/dev/bloodstro/conformance/out/bloodstro build
-- Expected: 301 /posts/hello
-- Actual: `fixture did not build (redirects): error: the compiler store could not be read`
-- Suspected: rt/src/router.blood (redirect rules), rt/src/server.blood
-
-## [redirects] dynamic redirect rest + status
-
-- Astro behavior: docs.astro.build/en/guides/routing/#configured-redirects
-- Repro: cd /home/ubuntu/.cache/bs-conformance/redirects && /home/ubuntu/dev/bloodstro/conformance/out/bloodstro build
-- Expected: 302 /d/a/b/c
-- Actual: `fixture did not build (redirects): error: the compiler store could not be read`
-- Suspected: rt/src/router.blood (redirect rules), rt/src/server.blood
-
-## [redirects] redirect to absolute URL
-
-- Astro behavior: docs.astro.build/en/guides/routing/#configured-redirects: external destination
-- Repro: cd /home/ubuntu/.cache/bs-conformance/redirects && /home/ubuntu/dev/bloodstro/conformance/out/bloodstro build
-- Expected: 301 https://example.com/x?y=1
-- Actual: `fixture did not build (redirects): error: the compiler store could not be read`
-- Suspected: rt/src/router.blood (redirect rules), rt/src/server.blood
-
-## [redirects] redirect target page is reachable
-
-- Astro behavior: docs.astro.build/en/guides/routing/#configured-redirects
-- Repro: cd /home/ubuntu/.cache/bs-conformance/redirects && /home/ubuntu/dev/bloodstro/conformance/out/bloodstro build
-- Expected: 200 POST:hello
-- Actual: `fixture did not build (redirects): error: the compiler store could not be read`
-- Suspected: rt/src/router.blood (redirect rules), rt/src/server.blood
-
-## [redirects] redirect on HEAD
-
-- Astro behavior: docs.astro.build/en/guides/routing/#configured-redirects
-- Repro: cd /home/ubuntu/.cache/bs-conformance/redirects && /home/ubuntu/dev/bloodstro/conformance/out/bloodstro build
-- Expected: 301 + Location
-- Actual: `fixture did not build (redirects): error: the compiler store could not be read`
+- Actual: `status 200 location ''`
 - Suspected: rt/src/router.blood (redirect rules), rt/src/server.blood
 
 ## [redirects] redirect with POST uses 308
 
 - Astro behavior: Astro redirects non-GET requests with 308 (core/redirects: method GET ? 301 : 308)
-- Repro: cd /home/ubuntu/.cache/bs-conformance/redirects && /home/ubuntu/dev/bloodstro/conformance/out/bloodstro build
+- Repro: fixture redirects (/home/ubuntu/.cache/bs-conformance/redirects), port 4458
 - Expected: 308 /new
-- Actual: `fixture did not build (redirects): error: the compiler store could not be read`
+- Actual: `status 405 location ''`
 - Suspected: rt/src/router.blood (redirect rules), rt/src/server.blood
 
 ## [redirects] redirect with trailing slash /old/
 
 - Astro behavior: docs.astro.build/en/guides/routing/#configured-redirects
-- Repro: cd /home/ubuntu/.cache/bs-conformance/redirects && /home/ubuntu/dev/bloodstro/conformance/out/bloodstro build
+- Repro: fixture redirects (/home/ubuntu/.cache/bs-conformance/redirects), port 4458
 - Expected: 301 /new (slash ignored)
-- Actual: `fixture did not build (redirects): error: the compiler store could not be read`
-- Suspected: rt/src/router.blood (redirect rules), rt/src/server.blood
-
-## [redirects] redirect body has no page content
-
-- Astro behavior: docs.astro.build/en/guides/routing/#configured-redirects
-- Repro: cd /home/ubuntu/.cache/bs-conformance/redirects && /home/ubuntu/dev/bloodstro/conformance/out/bloodstro build
-- Expected: body without NEW page
-- Actual: `fixture did not build (redirects): error: the compiler store could not be read`
+- Actual: `<200 text/html; charset=utf-8 '<!doctype html><title>Redirecting to: /new</title><meta http-equiv="refresh" content="0;url=/new"><meta name="robots" content="noindex"><link rel="canonical" href="/new"><body><a href="/new">Redirecti'>`
 - Suspected: rt/src/router.blood (redirect rules), rt/src/server.blood
 
 ## [rewrite] middleware rewrite serves target content, URL unchanged (200)
