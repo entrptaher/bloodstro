@@ -91,8 +91,11 @@ pub struct Config {
     pub i18n: bloodstro.rt.i18n.I18n = bloodstro.rt.i18n.I18n { default_locale: "", locales: [] }
     /// `astro:env` schema. Validated when the server binary starts (and when it prerenders, so `bloodstro build` fails on a bad env).
     pub env_schema: Vec<bloodstro.rt.env.Field> = []
-    /// Directory with `.env`, `.env.local`, `.env.<mode>` files.
+    /// Directory with `.env`, `.env.local`, `.env.<mode>` files (read by `bloodstro build` and `dev`; a production
+    /// server reads only its process environment, as `@astrojs/node`).
     pub env_dir: str = "."
+    /// Astro `env.validateSecrets`: also validate secret variables at build and in dev.
+    pub env_validate_secrets: bool = false
     pub session: SessionConfig = SessionConfig {}
     pub cache: CacheConfig = CacheConfig {}
     /// Dev server: one log line per request, errors always. `.Silent` prints nothing but crashes.

@@ -57,3 +57,4 @@
 
 ## Config keys (platform-agent, 325c695)
 `build_assets` renames the fingerprinted directory for CSS, scripts, islands and imported assets; the image optimizer (`builtins.blood`: `/_bs/img`) and rt's immutable `Cache-Control` rule still use `_bs`. `assets_prefix` is not applied to optimized images either. `cache_dir` does not move `.bloodstro/config-path` and the `--silent/--timings` run flags (read before the config is known). The keys take effect only after compiler-, build- and rt-agent run `islands/patches/platform-*.py` (REQUESTS.md).
+- rt (astro:env): a secret that is missing or invalid in the production server environment is left unset (ctx.env_str gives None) and reported once at server start. Astro throws when the page that imports it from astro:env/server is evaluated (500 for that page). Blood accessors cannot throw. Build and dev behave like Astro (rt_env).

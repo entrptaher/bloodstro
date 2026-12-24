@@ -56,7 +56,7 @@ pub struct Ctx {
     pub i18n: bloodstro.rt.i18n.I18n = bloodstro.rt.i18n.I18n { default_locale: "", locales: [] }
     pub locale: str = ""
     /// Validated `astro:env` values.
-    pub env: bloodstro.rt.env.Env = bloodstro.rt.env.Env { fields: [], values: [] }
+    pub env: bloodstro.rt.env.Env = bloodstro.rt.env.Env { fields: [], values: [], raw: [] }
     pub trust_proxy: bool = false
     /// Cache hints set by the page (`ctx.cache_set`), applied by the server to the response.
     pub cache_max_age: Option<u64> = .None
@@ -302,6 +302,8 @@ pub fn Ctx.env_str(c: Ctx, name: str) -> Option<str> { c.env.get_str(name) }
 pub fn Ctx.env_int(c: Ctx, name: str) -> Option<i64> { c.env.get_int(name) }
 pub fn Ctx.env_num(c: Ctx, name: str) -> Option<f64> { c.env.get_num(name) }
 pub fn Ctx.env_bool(c: Ctx, name: str) -> Option<bool> { c.env.get_bool(name) }
+/// `getSecret(name)` from `astro:env/server`: the raw variable, not validated (any name).
+pub fn Ctx.get_secret(c: Ctx, name: str) -> Option<str> { c.env.get_secret(name) }
 
 /// `Astro.cache.set({ maxAge, swr })`: caches the response of this on-demand route in the server's route cache
 /// (`max_age` seconds fresh, then `swr` seconds served stale). Overrides a matching `Config.cache.rules` entry.

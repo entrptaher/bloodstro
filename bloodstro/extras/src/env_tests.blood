@@ -11,36 +11,55 @@ test "dotenv parsing" {
     assert v.len() == 5
 }
 
-test "validation names the key" {
+test "validation follows validateEnvVariable and invalidVariablesToError" {
     let fields: Vec<Field> = [
         Field { name: "PORT", kind: .Int, min: .Some(1.0), max: .Some(65535.0), default: .Some("3000") },
         Field.str("API_URL"),
         Field { name: "DEBUG", kind: .Bool, optional: true },
         Field { name: "MODE", kind: .Enum, values: ["dev", "prod"] },
-        Field { name: "SECRET", access: "secret", min_length: .Some(8) },
+        Field { name: "SECRET", access: "secret", min: .Some(8.0) },
         Field { name: "SITE_NAME", context: "client", default: .Some("Field \"Notes\"") },
         Field { name: "RATIO", kind: .Num, optional: true },
+        Field { name: "HOME_URL", url: true, starts_with: .Some("https"), optional: true },
     ]
-    let in1: Vec<(str, str)> = [("API_URL", "https://x"), ("MODE", "dev"), ("SECRET", "12345678"), ("RATIO", "0.5"), ("DEBUG", "true")]
+    let in1: Vec<(str, str)> = [("API_URL", "https://x"), ("MODE", "dev"), ("SECRET", "12345678"), ("RATIO", "0.5abc"), ("DEBUG", "true"), ("HOME_URL", "")]
     let ok = validate(fields, in1)
     assert ok.1.len() == 0
     assert ok.0.get_int("PORT") == .Some(3000)
     assert ok.0.get_bool("DEBUG") == .Some(true)
+    // Number.parseFloat reads the leading number
     assert ok.0.get_num("RATIO") == .Some(0.5)
     assert ok.0.get_str("MODE") == .Some("dev")
+    // an empty value is unset
+    assert ok.0.get_str("HOME_URL") is .None
     assert ok.0.client_module() == "export const SITE_NAME = \"Field \\\"Notes\\\"\";\n"
     assert ok.0.secret_names().len() == 1
+    assert ok.0.get_secret("SECRET") == .Some("12345678")
 
-    let in2: Vec<(str, str)> = [("PORT", "99999"), ("MODE", "stage"), ("SECRET", "short"), ("RATIO", "abc"), ("DEBUG", "yes")]
+    let in2: Vec<(str, str)> = [("PORT", "99999.5"), ("MODE", "stage"), ("SECRET", "short"), ("RATIO", "abc"), ("DEBUG", "yes"), ("HOME_URL", "ftp:x")]
     let bad = validate(fields, in2)
-    let msgs = format_errors(bad.1)
-    assert msgs.contains("env `PORT`: must be <= 65535")
-    assert msgs.contains("env `API_URL`: is required but missing")
-    assert msgs.contains("env `MODE`: expected one of [dev, prod], got `stage`")
-    assert msgs.contains("env `SECRET`: must be at least 8 characters")
-    assert msgs.contains("env `RATIO`: expected a number, got `abc`")
-    assert msgs.contains("env `DEBUG`: expected `true` or `false`")
-    assert bad.1.len() == 6
+    let msg = format_errors(bad.1)
+    assert msg.starts_with("The following environment variables defined in `env.schema` are invalid:\n\n- ")
+    assert msg.contains("- The following constraints for PORT are not met: max, int\n")
+    assert msg.contains("- API_URL is missing\n")
+    assert msg.contains("- MODE's type is invalid, expected: 'dev' | 'prod'\n")
+    assert msg.contains("- The following constraints for SECRET are not met: min\n")
+    assert msg.contains("- RATIO's type is invalid, expected: number | undefined\n")
+    assert msg.contains("- DEBUG's type is invalid, expected: boolean | undefined\n")
+    assert msg.contains("- The following constraints for HOME_URL are not met: startsWith\n")
+    assert bad.1.len() == 7
+    // public variables only, as Astro validates at build without validateSecrets
+    let pub_only = validate_with(fields, in2, false)
+    assert pub_only.1.len() == 6
+}
+
+test "parseFloat" {
+    assert parse_float("12") == .Some(12.0)
+    assert parse_float(" 1.5e2x") == .Some(150.0)
+    assert parse_float(".5") == .Some(0.5)
+    assert parse_float("-3.") == .Some(-3.0)
+    assert parse_float("abc") is .None
+    assert parse_float("") is .None
 }
 
 test "schema errors" {
@@ -50,13 +69,15 @@ test "schema errors" {
         Field { name: "9x" },
         Field { name: "B", kind: .Int, default: .Some("nope") },
         Field { name: "C", kind: .Enum },
+        Field { name: "D", kind: .Enum, values: ["x"], default: .Some("y") },
     ])
     let m = format_errors(e)
-    assert m.contains("env `A`: a secret cannot have context \"client\"")
-    assert m.contains("env `A`: defined twice")
-    assert m.contains("env `9x`: name must match")
-    assert m.contains("env `B`: invalid default")
-    assert m.contains("env `C`: enum field needs")
+    assert m.contains("A: **Invalid combination** of \"access\" and \"context\" options")
+    assert m.contains("A: defined twice")
+    assert m.contains("9x: name must match")
+    assert m.contains("B: invalid default")
+    assert m.contains("C: enum field needs")
+    assert m.contains("D: The default value \"y\" must be one of the specified values: x.")
 }
 
 test "files layered and process env wins" {

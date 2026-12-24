@@ -33,21 +33,83 @@ pub fn State.init(cfg: Config, opts: RunOpts, defs: Vec<RouteDef>, heads: Vec<st
     let store = if opts.prerender { Store.empty() } else { Store.load(opts.client)? }
     let router = Router.build(defs, cfg.redirects.clone(), cfg.trailing_slash)
     let started = std.sys.Clock.wall().ns.to_u64()
-    // astro:env is validated before anything is served or prerendered, so a bad environment fails the build
-    let mode: str = if opts.dev { "development" } else { "production" }
-    let loaded = bloodstro.rt.env.load(cfg.env_schema.clone(), cfg.env_dir.clone(), mode)
-    if loaded.1.len() > 0 {
-        std.sys.Stdio.eprintln("environment variables do not match the env schema:\n${bloodstro.rt.env.format_errors(loaded.1.clone())}")
-        std.sys.Process.exit(1)
-    }
+    let env = load_env(cfg, opts)
     let rules: Vec<RouteDef> = []
     for r in cfg.cache.rules { rules.push(RouteDef { pattern: join_base(cfg.base.clone(), r.pattern.clone()) }) }
     State {
         cfg: cfg.clone(), opts: opts.clone(), router, store, counter: std.sync.Atomic.new(0u64), started, heads: heads.clone(), sec_headers: ""
-        key: load_key(cfg, opts), env: loaded.0.clone(), log: effective_log_level(cfg, opts)
+        key: load_key(cfg, opts), env: env.clone(), log: effective_log_level(cfg, opts)
         sessions: std.hot.box_new_shared<Vec<MemSession>>([]), cache: std.hot.box_new_shared<Vec<CacheEntry>>([])
         rule_router: Router.build(rules, [], .Ignore)
     }
+}
+
+@derive(std.Json)
+pub struct EnvFile {
+    pub keys: Vec<str>
+    pub vals: Vec<str>
+}
+
+fn env_file(dir: str) -> str { path_join(path_join(dir, ".."), ".bs-env.json") }
+
+/// `astro:env` as Astro handles it. Build (`--prerender`) and dev read `.env` files plus the process environment and
+/// validate the public variables (secrets too with `env_validate_secrets`); an invalid one stops with Astro's message.
+/// The build freezes the public values into `dist/.bs-env.json` (Astro inlines them into the server bundle). A
+/// production server takes public values from that file and secrets from its process environment; a secret that is
+/// missing or invalid there is unset and reported once at start.
+pub fn load_env(cfg: Config, opts: RunOpts) -> bloodstro.rt.env.Env needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Process } {
+    let schema = cfg.env_schema.clone()
+    let building = opts.prerender || opts.dev
+    let mode: str = if opts.dev { "development" } else { "production" }
+    let vars = bloodstro.rt.env.load_vars(schema, cfg.env_dir.clone(), mode, building)
+    let all = bloodstro.rt.env.validate(schema, vars)
+    let fatal: Vec<bloodstro.rt.env.EnvError> = []
+    let late: Vec<bloodstro.rt.env.EnvError> = []
+    for e in all.1 {
+        let secret = schema_access(schema, e.key) == "secret"
+        if !secret && building { fatal.push(e.clone()) }
+        else if secret && building && cfg.env_validate_secrets { fatal.push(e.clone()) }
+        else if !secret && !building { late.push(e.clone()) }
+        else if secret && !building { late.push(e.clone()) }
+    }
+    if fatal.len() > 0 {
+        std.sys.Stdio.eprintln(bloodstro.rt.env.format_errors(fatal))
+        std.sys.Process.exit(1)
+    }
+    let env = all.0.clone()
+    if opts.prerender {
+        if cfg.output == .Server && schema.len() > 0 {
+            let pairs = env.public_pairs()
+            let keys: Vec<str> = []
+            let vals: Vec<str> = []
+            for p in pairs { keys.push(p.0.clone()); vals.push(p.1.clone()) }
+            let _ = try { std.sys.Fs.write_atomic(env_file(opts.out), std.json.encode(EnvFile { keys, vals }))? } catch { _ => () }
+        }
+        return env.clone()
+    }
+    if opts.dev { return env.clone() }
+    // production server: public values as frozen by the build
+    let frozen: Option<str> = try { .Some(std.sys.Fs.read_text(env_file(opts.client))?) } catch { _ => .None }
+    let public_late: bool = true
+    let out: bloodstro.rt.env.Env = env.clone()
+    if frozen is .Some(t) {
+        let f: Option<EnvFile> = try { .Some(std.json.decode<EnvFile>(t)?) } catch { _ => .None }
+        if f is .Some(ef) {
+            let pairs: Vec<(str, str)> = []
+            for i in 0..ef.keys.len() { if i < ef.vals.len() { pairs.push((ef.keys[i].clone(), ef.vals[i].clone())) } }
+            out = env.with_public(pairs)
+            public_late = false
+        }
+    }
+    let report: Vec<bloodstro.rt.env.EnvError> = []
+    for e in late { if schema_access(schema, e.key) == "secret" || public_late { report.push(e.clone()) } }
+    if report.len() > 0 { std.sys.Stdio.eprintln(bloodstro.rt.env.format_errors(report)) }
+    out.clone()
+}
+
+fn schema_access(schema: Vec<bloodstro.rt.env.Field>, name: str) -> str {
+    for f in schema { if f.name == name { return f.access.clone() } }
+    "public"
 }
 
 fn header_or(req: http.Request, name: str) -> str {
