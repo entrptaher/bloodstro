@@ -13,6 +13,8 @@ pub fn config() -> bloodstro.rt.Config {
         }
         // sessions for /session; "file" because the server runs one process per core
         session: bloodstro.rt.SessionConfig { enabled: true, driver: "file" }
+        // route cache for /cache/now and /api/time.json (server output; ignored when prerendering)
+        cache: bloodstro.rt.CacheConfig { enabled: true, rules: [bloodstro.rt.CacheRule { pattern: "/cache/now", max_age: 5, swr: 30 }, bloodstro.rt.CacheRule { pattern: "/api/time.json", max_age: 5, swr: 30 }] }
         redirects: [bloodstro.rt.Redirect { from: "/posts/[slug]", to: "/blog/[slug]" }]
     }
 }

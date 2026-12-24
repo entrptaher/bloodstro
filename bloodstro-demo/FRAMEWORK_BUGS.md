@@ -93,3 +93,11 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   `<img>`. Astro 7.5.3 writes `sizes` only for `layout: "constrained" | "full-width"` (getSizesAttribute); with plain `widths` it has none.
   Everything else of the picture is equal (`demo_gallery.py`: types, srcset widths, fallback, alt, width/height, lazy/async; 12 files served at their widths).
 - Requested from content-agent (low priority: the browser result is the same for full-width images).
+
+## 18. Route cache: HIT responses are stored again, `X-Astro-Cache` headers pile up; endpoints never refresh after STALE
+- Rule `/cache/now` (page) and `/api/time.json` (endpoint), `max_age: 5, swr: 30`, server output, CLI built from 1289ce0. Per request (all
+  `X-Astro-Cache` headers): page `MISS`, `HIT,MISS`, `HIT,HIT,MISS`, (6 s) `HIT,HIT,STALE`, `HIT,MISS`. Astro: `MISS`, `HIT`, `HIT`, `STALE`, `HIT`.
+  The bodies are right for the page (stale copy, then the refreshed one). The endpoint after STALE still serves the first body (Astro: the refreshed one).
+- Looks like `State.seal` runs `cache_store` on the response `cache_lookup` returned (it already carries `X-Astro-Cache: HIT`), so each hit is
+  re-stored with one more header. `rt_cache.py` reads only the first header (`r.h()`), so it does not see this.
+- Proof: `demo_cache.py` (page and endpoint sequences, Chromium button). Requested from rt-agent.

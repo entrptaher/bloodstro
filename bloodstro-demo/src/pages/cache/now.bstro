@@ -1,0 +1,5 @@
+---
+export prerender = false
+let ms = std.sys.Clock.wall().ns.to_u64() / 1_000_000
+---
+<p id="now" data-ms={"$ms"} data-render={"r${ctx.request_id}"}>rendered</p>

@@ -2,6 +2,7 @@
 import { defineConfig } from 'astro/config';
 import mdx from '@astrojs/mdx';
 import node from '@astrojs/node';
+import { memoryCache } from 'astro/config';
 
 // ASTRO_OUTPUT=server -> SSR with @astrojs/node standalone (dist-ssr); default is static (dist-static).
 const ssr = process.env.ASTRO_OUTPUT === 'server';
@@ -21,8 +22,13 @@ export default defineConfig({
       injectRoute({ pattern: '/cookies', entrypoint: './src/ondemand/cookies.astro', prerender: false });
       injectRoute({ pattern: '/island', entrypoint: './src/ondemand/island.astro', prerender: false });
       injectRoute({ pattern: '/session', entrypoint: './src/ondemand/session.astro', prerender: false });
+      injectRoute({ pattern: '/cache', entrypoint: './src/ondemand/cache.astro', prerender: false });
+      injectRoute({ pattern: '/cache/now', entrypoint: './src/ondemand/now.astro', prerender: false });
+      injectRoute({ pattern: '/api/time.json', entrypoint: './src/ondemand/time.json.ts', prerender: false });
     } },
   }] : [])],
+  // route cache for /cache/now and /api/time.json (server build only)
+  ...(ssr ? { cache: { provider: memoryCache() }, routeRules: { '/api/time.json': { maxAge: 5, swr: 30 }, '/cache/now': { maxAge: 5, swr: 30 } } } : {}),
   // CSP for the server build only (Bloodstro's /cookies sets its policy per page): same base directives as Csp.strict()
   security: ssr ? { csp: { directives: ["default-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "img-src 'self' data:"],
     scriptDirective: { resources: ["'self'", "'wasm-unsafe-eval'"] }, styleDirective: { resources: ["'self'"] } } } : {},

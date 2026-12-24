@@ -247,3 +247,8 @@ pre.bs-code .line{display:inline-block;min-width:100%}
 .shot{margin:1.5rem 0;background:var(--panel);border-left:3px solid var(--red)}
 .shot img,.prose img{display:block;width:100%;height:auto}
 .shot figcaption{padding:.6rem 1.1rem;color:var(--ink2);font:600 .75rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em}
+.btn-red{padding:.55rem 1rem;font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--on-red);background:var(--red);border:0;cursor:pointer}
+.cache-log{margin:1rem 0;padding:0 0 0 2rem;font-size:.9rem}
+.cache-log li{padding:.35rem 0;border-bottom:1px solid var(--rule)}
+.cache-log .c-miss{color:var(--red-hi)}
+.cache-log .c-stale{color:var(--ink2)}
