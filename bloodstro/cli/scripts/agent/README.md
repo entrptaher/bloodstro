@@ -23,6 +23,8 @@ the copy here, so this directory is the only source. Heavy commands go through `
 | `round5.sh` | tree + both rt patches, CLI build, unit tests, e2e, `perf.sh devstart` with `seed-tree` |
 | `restart-ab.sh` | dev restart timing, CLI with dev.blood at HEAD vs the tree (`PROD=1`: a production build before each) |
 | `devprof.sh` | `--self-profile` of the dev site compile on a fresh copy of a seed database |
+| `blood-0.0.22/` | Blood 0.0.22 upgrade kit: `install-private.sh` (private toolchain, SHA-256 checked), `env.sh`, updated `package.lock` files, `rt-sizedempty.py` |
+| `next-build.sh`, `next-eval.sh`, `next-test.sh`, `next-retest.sh` | 0.0.22 vs 0.0.19: CLI build, seeds, cold builds, profiles, unit, e2e (BUILD_PERF.md "Blood 0.0.22 evaluated") |
 | `gcdbg.py` | the store-GC sequence of `build_cli`, printing each condition |
 
 External tools the checks expect: `~/.cache/bs-build/bin/tailwindcss` (standalone v4.3.5) and
@@ -39,4 +41,9 @@ directory), plus the Astro twins `~/.cache/bs-build/astro-tw` and `astro-fw` (no
 - compiler-agent: the gen.blood half of `islands/patches/platform-page-modules.py`; then re-measure the island CPU share
   (tilde-review item 2, 2.80 s against the 2 s target) with `perf-wrap.sh cold`.
 - perf-03 (`--compile`) waits on rt-agent's perf-02.
+- Blood upgrade: 0.0.22 is not a clear win (BUILD_PERF.md); the kit in `blood-0.0.22/` makes it a 3-step change
+  if the lead decides to upgrade (rt-sizedempty.py, the two locks, a new seed).
+- reuse-plan: `pkg/watch` in dev.blood (replaces the 150 ms stat polling of tree_signature); per-entry loader
+  rebuilds need a content-agent API first.
+- Disk: keep ~/.cache/bs-build under 2 GB (RESUME): delete e2e/perf/scratch copies after each step.
 - Not started: Solid SSR with `hydratable: true`, cold CPU under 10 s, dev content watcher (tilde-review build-agent).

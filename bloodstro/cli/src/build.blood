@@ -272,7 +272,10 @@ pub fn ensure_lock(gen_dir: str) -> bool needs { std.sys.Process, std.sys.Fs, st
     let lock = std.path.join(gen_dir, "package.lock")
     let site_pkg = std.path.join(gen_dir, "site/package.blood")
     let ws = std.path.join(gen_dir, "workspace.blood")
-    let need = !std.sys.Fs.exists(lock)?
+    // the lock pins official packages to the toolchain's release tag, so a lock made by another toolchain is redone
+    let tool = toolchain_id()
+    let stamp = std.path.join(gen_dir, "package.lock.toolchain")
+    let need = !std.sys.Fs.exists(lock)? || (try { std.sys.Fs.read_text(stamp.clone())? } catch { _ => "" }) != tool
     if !need {
         let lt = std.sys.Fs.stat(lock)?.modified.ns
         for f in [site_pkg.clone(), ws.clone(), std.path.join(gen_dir, "_fw/rt/package.blood"), std.path.join(gen_dir, "_fw/islands/package.blood"), std.path.join(gen_dir, "_fw/content/package.blood")] {
@@ -286,18 +289,26 @@ pub fn ensure_lock(gen_dir: str) -> bool needs { std.sys.Process, std.sys.Fs, st
     for f in [ws.clone(), site_pkg.clone(), std.path.join(gen_dir, "_fw/rt/package.blood"), std.path.join(gen_dir, "_fw/islands/package.blood"), std.path.join(gen_dir, "_fw/content/package.blood"), std.path.join(gen_dir, "_fw/extras/package.blood")] {
         if std.sys.Fs.exists(f.clone())? { key.push_bytes(std.sys.Fs.read(f)?.view_of()) }
     }
+    // keyed by the manifests and the toolchain; seeds made before the toolchain joined the key (valid_seed already
+    // matched their toolchain) hold manifest-only names
+    let h0 = std.bytes.Bytes.new()
+    h0.push_hex(std.hash.xxh64(key.view_of(), 0), 16, std.enc.Case.Lower)
+    key.push_str(tool.clone())
     let h = std.bytes.Bytes.new()
     h.push_hex(std.hash.xxh64(key.view_of(), 0), 16, std.enc.Case.Lower)
     let cache_dir = std.path.join(store_dir(), "lock-cache")
     let cached = std.path.join(cache_dir.clone(), "${h.to_str() ?? "x"}.lock")
     if std.sys.Fs.exists(cached.clone())? {
         std.sys.Fs.write(lock.clone(), std.sys.Fs.read(cached.clone())?)?
+        write_if_changed(stamp, tool)?
         return true
     }
     if valid_seed() is .Some(d) {
-        let sl = std.path.join(std.path.join(d, "lock-cache"), "${h.to_str() ?? "x"}.lock")
+        let sl_new = std.path.join(std.path.join(d.clone(), "lock-cache"), "${h.to_str() ?? "x"}.lock")
+        let sl = if std.sys.Fs.exists(sl_new.clone())? { sl_new } else { std.path.join(std.path.join(d, "lock-cache"), "${h0.to_str() ?? "x"}.lock") }
         if std.sys.Fs.exists(sl.clone())? {
             std.sys.Fs.write(lock.clone(), std.sys.Fs.read(sl)?)?
+            write_if_changed(stamp, tool)?
             return true
         }
     }
@@ -310,6 +321,7 @@ pub fn ensure_lock(gen_dir: str) -> bool needs { std.sys.Process, std.sys.Fs, st
     }
     std.sys.Fs.make_dir_all(cache_dir)?
     std.sys.Fs.write(cached, std.sys.Fs.read(lock)?)?
+    write_if_changed(stamp, tool)?
     true
 }
 

@@ -11,7 +11,7 @@ rm -f $O/bloodstro/cli/out/bloodstro
 fi
 [ -x $O/bloodstro/cli/out/bloodstro ] || { echo NO OLD BINARY; exit 1; }
 cd $HOME/.cache/bs-build/perf/site
-export BLOODSTRO_STORE=$HOME/.cache/bs-build/perf/cache/store XDG_CACHE_HOME=$HOME/.cache/bs-build/perf/xdg BLOODSTRO_SEED=$HOME/.cache/bs-build/seed-tree ESBUILD=$(ls ~/.npm/_npx/*/node_modules/esbuild/bin/esbuild | head -1)
+export BLOODSTRO_STORE=$HOME/.cache/bs-build/perf/cache/store XDG_CACHE_HOME=$HOME/.cache/bs-build/perf/xdg BLOODSTRO_SEED=$HOME/.cache/bs-build/seed ESBUILD=$(ls ~/.npm/_npx/*/node_modules/esbuild/bin/esbuild | head -1)
 for b in ${ORDER:-tree tree-old tree-old tree tree}; do
   # PROD=1: a production `bloodstro build` of the project before each dev start
   [ -n "${PROD:-}" ] && BLOODSTRO_HOME=$HOME/.cache/bs-build/tree/bloodstro $HOME/.cache/bs-build/$b/bloodstro/cli/out/bloodstro build > /dev/null 2>&1

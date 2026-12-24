@@ -121,3 +121,26 @@ was not re-measured (CPU limits); BUILD_PERF above has 1.06 s for a one-literal 
 regenerated on every content edit.
 Deploy: `dist/server` needs `dist/server.content.json` (copy of the cache file) when it runs on another machine or
 path; requested from build-agent.
+
+## Blood 0.0.22 evaluated against 0.0.19 (2026-12-24)
+
+Private toolchain (`cli/scripts/agent/blood-0.0.22/install-private.sh`: own HOME, own `.cache/blood`; `~/.blood` and
+the shared cache untouched), same tree, a fresh seed per toolchain, alternating `perf.sh cold` runs on the demo
+(shared machine, load about 4), plus `--self-profile` of the seeded site compile (`agent/next-eval.sh`):
+
+| | 0.0.19 | 0.0.22 |
+|---|---|---|
+| cold build, run 1 (noisy) | 30.71 s CPU, 27.49 s wall, 742 MB | 39.93 s CPU, 35.36 s wall, 730 MB |
+| cold build, run 2 | 19.16 s CPU, 15.68 s wall, 728 MB | 19.20 s CPU, 15.66 s wall, 719 MB |
+| site compile alone | 12.66 s wall, 13.46 s CPU, 747 MB | 13.76 s wall, 13.70 s CPU, 718 MB |
+| check / stage / `fallback_full_stage` | 8.64 s / +315 MB / 1.40 s | 9.00 s / +339 MB / 1.61 s |
+
+0.0.22 still re-stages every package on a new declaration (`fallback_full_stage` present, stage +339 MB), so the
+#13 memory floor is unchanged; peak RSS is 1-4% lower, CPU and wall equal within noise. Breaking changes that hit
+bloodstro: both committed `package.lock` files pin official packages to `refs/tags/v0.0.19` (`blood pkg update`
+moves them to v0.0.22; kit has the updated locks), and pkg/http adds the body variant `SizedEmpty`, which makes the
+exhaustive match in rt/src/middleware.blood `response_text` fail (`blood-0.0.22/rt-sizedempty.py`, a catch-all arm
+that also compiles on 0.0.19). A project's generated `package.lock` from the old toolchain used to be reused after
+an upgrade (it is only redone when a manifest is newer), which fails the build; the lock is now stamped with the
+toolchain and its cache key includes it (build.blood `ensure_lock`, integrations runner lock). With those three
+changes: CLI builds, unit 503/503, e2e 216/216 (including a project still holding a 0.0.19 lock).

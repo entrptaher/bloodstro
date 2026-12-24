@@ -269,6 +269,8 @@ fn ensure_runner_lock(dir: str) -> bool needs { std.sys.Process, std.sys.Fs, std
     for f in [std.path.join(dir.clone(), "workspace.blood"), std.path.join(dir.clone(), "site/package.blood"), std.path.join(dir.clone(), "_fw/islands/package.blood"), std.path.join(dir.clone(), "_fw/rt/package.blood")] {
         if std.sys.Fs.exists(f.clone())? { key.push_bytes(std.sys.Fs.read(f)?.view_of()) }
     }
+    // the lock pins official packages to the toolchain's release tag
+    key.push_str(toolchain_id())
     let h = std.bytes.Bytes.new()
     h.push_hex(std.hash.xxh64(key.view_of(), 0), 16, std.enc.Case.Lower)
     let cache_dir = std.path.join(store_dir(), "lock-cache")
