@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""GENERATED from bloodstro-demo/test/islands.py (hydration waits replaced by timeouts): same checks against the Astro twin.\nPlaywright checks of the three islands against a running site. usage: islands.py http://127.0.0.1:4411
+Run with the venv in bloodstro/islands/.venv (see bloodstro/islands/test/browser/run.sh)."""
+import sys
+from playwright.sync_api import sync_playwright
+base = (sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:4411").rstrip("/")
+fails = []
+def check(name, ok, detail=""):
+    print(("ok   " if ok else "FAIL ") + name + ("" if ok else f": {detail}"))
+    if not ok: fails.append(name)
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    ctx = b.new_context()
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    # Search (client:idle)
+    page.goto(base + "/search")
+    page.wait_for_timeout(800)
+    page.fill("input[type=search]", "css")
+    page.wait_for_selector('a[href^="/blog/"]', timeout=5000)
+    hits = page.locator('a[href^="/blog/"]').count()
+    check("search: 'css' lists posts", hits >= 2, hits)
+    check("search: result links to a post", page.locator('a[href^="/blog/"]').first.get_attribute("href").startswith("/blog/"))
+    page.fill("input[type=search]", "zzzzqqq")
+    page.wait_for_function("document.querySelectorAll('main a[href^=\"/blog/\"]').length === 0", timeout=3000)
+    check("search: no hits clears the list", True)
+    # Counter (client:visible)
+    page.goto(base + "/about")
+    page.locator("button[aria-label=Increment]").scroll_into_view_if_needed()
+    page.wait_for_timeout(800)
+    page.click('button[aria-label="Increment"]'); page.click('button[aria-label="Increment"]')
+    check("counter: increments", page.inner_text("output") == "2", page.inner_text("output"))
+    page.click('button[aria-label="Decrement"]')
+    check("counter: decrements", page.inner_text("output") == "1", page.inner_text("output"))
+    # Theme toggle (client:load)
+    page.goto(base + "/")
+    page.wait_for_timeout(800)
+    page.click('button[aria-label="Toggle theme"]')
+    check("theme: dark after click", page.evaluate("document.documentElement.dataset.theme") == "dark")
+    page.reload()
+    check("theme: persisted over reload", page.evaluate("document.documentElement.dataset.theme") == "dark")
+    page.wait_for_timeout(800)
+    page.click('button[aria-label="Toggle theme"]')
+    check("theme: light after second click", page.evaluate("document.documentElement.dataset.theme") == "light")
+    # Benchmark card (client:visible): tabs switch the visible panel, bars exist
+    page.goto(base + "/")
+    page.locator("[role=tablist]").scroll_into_view_if_needed()
+    page.wait_for_timeout(800)
+    check("bench: 4 tabs, first selected", page.locator("[role=tab]").count() == 4 and page.get_attribute("[role=tab] >> nth=0", "aria-selected") == "true")
+    page.click("[role=tab] >> nth=2")
+    check("bench: third tab selected", page.get_attribute("[role=tab] >> nth=2", "aria-selected") == "true" and page.get_attribute("[role=tab] >> nth=0", "aria-selected") == "false")
+    check("bench: one panel shown, the memory one", page.locator(".panel.on").count() == 1 and "server idle" in page.inner_text(".panel.on").lower())
+    check("bench: panel has hatched bars", page.locator(".panel.on .bar").count() == 6)
+    # a page without an island ships no island script
+    page.goto(base + "/blog/why-static-first")
+    check("no console/page errors", not errors, errors)
+    b.close()
+print("FAILED" if fails else "all island checks passed")
+sys.exit(1 if fails else 0)

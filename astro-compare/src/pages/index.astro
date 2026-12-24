@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import BenchCard from '../components/BenchCard.astro';
 import PostCard from '../components/PostCard.astro';
 import { allPosts, tagCounts } from '../lib/posts';
 const posts = await allPosts();
@@ -14,6 +15,8 @@ const tags = tagCounts(posts);
   </section>
   <h2>Latest posts</h2>
   {latest.map((post) => <PostCard post={post} />)}
+  <h2>Benchmarks</h2>
+  <BenchCard />
   <h2>Tags</h2>
   <ul class="cloud">
     {tags.map(([tag, n]) => <li style={`--n:${n}`}><a href={`/tags/${tag}`}>{tag} ({n})</a></li>)}

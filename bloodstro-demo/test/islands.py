@@ -44,6 +44,15 @@ with sync_playwright() as p:
     page.wait_for_selector("bloodstro-island[component=ThemeToggle][hydrated]", timeout=10000)
     page.click('button[aria-label="Toggle theme"]')
     check("theme: light after second click", page.evaluate("document.documentElement.dataset.theme") == "light")
+    # Benchmark card (client:visible): tabs switch the visible panel, bars exist
+    page.goto(base + "/")
+    page.locator("[role=tablist]").scroll_into_view_if_needed()
+    page.wait_for_selector("bloodstro-island[component=BenchCard][hydrated]", timeout=10000)
+    check("bench: 4 tabs, first selected", page.locator("[role=tab]").count() == 4 and page.get_attribute("[role=tab] >> nth=0", "aria-selected") == "true")
+    page.click("[role=tab] >> nth=2")
+    check("bench: third tab selected", page.get_attribute("[role=tab] >> nth=2", "aria-selected") == "true" and page.get_attribute("[role=tab] >> nth=0", "aria-selected") == "false")
+    check("bench: one panel shown, the memory one", page.locator(".panel.on").count() == 1 and "server idle" in page.inner_text(".panel.on").lower())
+    check("bench: panel has hatched bars", page.locator(".panel.on .bar").count() == 6)
     # a page without an island ships no island script
     page.goto(base + "/blog/why-static-first")
     check("post page loads only the theme island", page.locator("bloodstro-island").count() == 1)

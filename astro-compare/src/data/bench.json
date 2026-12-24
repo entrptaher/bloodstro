@@ -1,0 +1,113 @@
+{
+ "title": "Bloodstro against Astro 7.5.3 on this same site, lower is better.",
+ "tabs": [
+  {
+   "id": "build",
+   "label": "build",
+   "rows": [
+    {
+     "name": "cold build",
+     "blood": "13.2 s",
+     "astro": "2.81 s",
+     "blood_pct": 100,
+     "astro_pct": 21
+    },
+    {
+     "name": "rebuild, nothing changed",
+     "blood": "0.89 s",
+     "astro": "2.05 s",
+     "blood_pct": 44,
+     "astro_pct": 100
+    },
+    {
+     "name": "rebuild after one post edit",
+     "blood": "0.87 s",
+     "astro": "2.24 s",
+     "blood_pct": 39,
+     "astro_pct": 100
+    }
+   ]
+  },
+  {
+   "id": "ssr",
+   "label": "ssr",
+   "rows": [
+    {
+     "name": "time to ready",
+     "blood": "0.01 s",
+     "astro": "0.24 s",
+     "blood_pct": 5,
+     "astro_pct": 100
+    },
+    {
+     "name": "first byte, median",
+     "blood": "1.18 ms",
+     "astro": "2.28 ms",
+     "blood_pct": 52,
+     "astro_pct": 100
+    },
+    {
+     "name": "latency under load, median",
+     "blood": "36.7 ms",
+     "astro": "48.7 ms",
+     "blood_pct": 75,
+     "astro_pct": 100
+    }
+   ]
+  },
+  {
+   "id": "memory",
+   "label": "memory",
+   "rows": [
+    {
+     "name": "server idle",
+     "blood": "6.36 MB",
+     "astro": "142 MB",
+     "blood_pct": 4,
+     "astro_pct": 100
+    },
+    {
+     "name": "server under load",
+     "blood": "6.95 MB",
+     "astro": "343 MB",
+     "blood_pct": 2,
+     "astro_pct": 100
+    },
+    {
+     "name": "cold build peak",
+     "blood": "939 MB",
+     "astro": "450 MB",
+     "blood_pct": 100,
+     "astro_pct": 48
+    }
+   ]
+  },
+  {
+   "id": "deploy",
+   "label": "deploy",
+   "rows": [
+    {
+     "name": "static site folder",
+     "blood": "551 KB",
+     "astro": "171 KB",
+     "blood_pct": 100,
+     "astro_pct": 31
+    },
+    {
+     "name": "server deploy folder",
+     "blood": "2.36 MB",
+     "astro": "127 MB",
+     "blood_pct": 2,
+     "astro_pct": 100
+    },
+    {
+     "name": "files to ship, static",
+     "blood": "115 files",
+     "astro": "57.0 files",
+     "blood_pct": 100,
+     "astro_pct": 50
+    }
+   ]
+  }
+ ]
+}

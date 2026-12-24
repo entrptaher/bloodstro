@@ -136,3 +136,31 @@ pub fn slug_of_path(path: str) -> str {
     let i = path.rfind("/") ?? 0
     path[i + 1..path.len()].clone()
 }
+
+// ---- benchmark card data: src/data/bench.json, written by design/site/gen-bench.py from bench/results ----
+@derive(std.Json)
+pub struct BenchRow {
+    name: str
+    blood: str
+    astro: str
+    blood_pct: u64
+    astro_pct: u64
+}
+
+@derive(std.Json)
+pub struct BenchTab {
+    id: str
+    label: str
+    rows: Vec<BenchRow>
+}
+
+@derive(std.Json)
+pub struct Bench {
+    title: str
+    tabs: Vec<BenchTab>
+}
+
+pub fn bench() -> Bench needs { std.sys.Fs } {
+    let text = try { std.sys.Fs.read_text("src/data/bench.json")? } catch { _ => "" }
+    try { std.json.decode<Bench>(text)? } catch { _ => Bench { title: "", tabs: [] } }
+}

@@ -1,0 +1,29 @@
+---
+import bench from '../data/bench.json';
+const first = bench.tabs[0].id;
+---
+<bench-card class="bench">
+  <p class="note">{bench.title}</p>
+  <div class="tabs" role="tablist" aria-label="Benchmark">{bench.tabs.map((t) => <button type="button" role="tab" data-tab={t.id} aria-selected={t.id === first ? 'true' : 'false'}>{t.label}</button>)}</div>
+  {bench.tabs.map((t) => <div class={t.id === first ? 'panel on' : 'panel'} role="tabpanel" data-panel={t.id}>{t.rows.map((r) => <div class="row"><span class="k">{r.name}</span><span class="bar bs" style={`--w:${r.blood_pct}%`}><b>Bloodstro</b> {r.blood}</span><span class="bar as" style={`--w:${r.astro_pct}%`}><b>Astro</b> {r.astro}</span></div>)}</div>)}
+</bench-card>
+<script>
+  // Island, hydrate when visible: tab clicks show one panel.
+  class BenchCard extends HTMLElement {
+    connectedCallback() {
+      const wire = () => {
+        const tabs = [...this.querySelectorAll<HTMLElement>('[role=tab]')];
+        const panels = [...this.querySelectorAll<HTMLElement>('[role=tabpanel]')];
+        tabs.forEach((t, i) => t.addEventListener('click', () => {
+          tabs.forEach((x, j) => x.setAttribute('aria-selected', String(i === j)));
+          panels.forEach((p, j) => p.classList.toggle('on', i === j));
+        }));
+      };
+      const io = new IntersectionObserver((es) => {
+        if (es.some((e) => e.isIntersecting)) { io.disconnect(); wire(); }
+      });
+      io.observe(this);
+    }
+  }
+  customElements.define('bench-card', BenchCard);
+</script>
