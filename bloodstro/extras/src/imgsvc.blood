@@ -1,0 +1,272 @@
+namespace bloodstro.extras.imgsvc
+
+// The image service pieces of Astro 7.5.3 that are not the encoder: remote allowlist (`image.domains`,
+// `image.remotePatterns`, assets/endpoint + @astrojs/internal-helpers/remote), the `/_image`-style request
+// parser (`href`, `w`, `h`, `f`, `q`, `fit`), the on-demand endpoint (`respond`) and the layout stylesheet
+// (`generateImageStylesCSS`).
+
+/// One `image.remotePatterns` entry. Empty fields match anything (protocol: http or https).
+pub struct RemotePattern {
+    pub protocol: str = ""
+    pub hostname: str = ""
+    pub port: str = ""
+    pub pathname: str = ""
+}
+
+pub struct ImageConfig {
+    pub domains: Vec<str> = []
+    pub remote_patterns: Vec<RemotePattern> = []
+    /// Directory served at `/` (local `href=/x.png` resolves here).
+    pub public_dir: str = "public"
+    /// Persistent encode cache and output directory for the optimizer.
+    pub cache_dir: str = ".bloodstro/cache/img"
+    /// Largest output width the endpoint accepts (it re-encodes on demand, so this bounds CPU).
+    pub max_width: u32 = 4096
+}
+
+/// Parsed URL parts needed for matching.
+struct Url {
+    protocol: str
+    hostname: str
+    port: str
+    pathname: str
+}
+
+fn parse_url(s: str) -> Option<Url> {
+    let b: [u8] = s
+    let i = bloodstro.content.find_bytes(b, 0, "://") ?? 0
+    if i == 0 && !s.starts_with("data:") { return .None }
+    if s.starts_with("data:") { return .Some(Url { protocol: "data", hostname: "", port: "", pathname: "" }) }
+    let protocol = std.text.ascii_lower_str(s[0..i].clone())
+    let rest = s[i + 3..s.len()]
+    let rb: [u8] = rest
+    let e = rb.len()
+    for k in 0..rb.len() {
+        if rb[k] == '/' || rb[k] == '?' || rb[k] == '#' { e = k; break }
+    }
+    let auth = rest[0..e]
+    let tail = rest[e..rest.len()]
+    // userinfo is dropped
+    let ab: [u8] = auth
+    let at: u64 = 0
+    for k in 0..ab.len() { if ab[k] == '@' { at = k + 1 } }
+    let hp = auth[at..auth.len()]
+    let hb: [u8] = hp
+    let colon: u64 = hb.len()
+    for k in 0..hb.len() { if hb[k] == ':' { colon = k } }
+    let host = std.text.ascii_lower_str(hp[0..colon].clone())
+    let port = if colon < hb.len() { hp[colon + 1..hp.len()].clone() } else { "" }
+    let tb: [u8] = tail
+    let pe = tb.len()
+    for k in 0..tb.len() { if tb[k] == '?' || tb[k] == '#' { pe = k; break } }
+    let path = if pe == 0 { "/" } else { tail[0..pe].clone() }
+    if host.is_empty() { return .None }
+    .Some(Url { protocol, hostname: host, port, pathname: path })
+}
+
+fn match_protocol(u: Url, p: str) -> bool {
+    if p.is_empty() { return u.protocol == "http" || u.protocol == "https" }
+    std.text.ascii_lower_str(p) == u.protocol
+}
+
+fn match_port(u: Url, port: str) -> bool {
+    if port.is_empty() { return true }
+    let eff = if !u.port.is_empty() { u.port.clone() } else if u.protocol == "http" { "80" } else if u.protocol == "https" { "443" } else { "" }
+    port == eff
+}
+
+fn match_hostname(u: Url, hostname: str, wildcard: bool) -> bool {
+    if hostname.is_empty() { return true }
+    if !wildcard || !hostname.starts_with("*") { return hostname == u.hostname }
+    if hostname.starts_with("**.") {
+        let sliced = hostname[2..hostname.len()]
+        return sliced != u.hostname && u.hostname.ends_with(sliced)
+    }
+    if hostname.starts_with("*.") {
+        let sliced = hostname[1..hostname.len()]
+        if !u.hostname.ends_with(sliced) { return false }
+        let sub = u.hostname[0..u.hostname.len() - (sliced.len() - 1)]
+        if !sub.ends_with(".") { return false }
+        return !sub[0..sub.len() - 1].contains(".")
+    }
+    false
+}
+
+fn match_pathname(u: Url, pathname: str, wildcard: bool) -> bool {
+    if pathname.is_empty() { return true }
+    if !wildcard || !pathname.ends_with("*") { return pathname == u.pathname }
+    if pathname.ends_with("/**") {
+        let sliced = pathname[0..pathname.len() - 2]
+        return sliced != u.pathname && u.pathname.starts_with(sliced)
+    }
+    if pathname.ends_with("/*") {
+        let sliced = pathname[0..pathname.len() - 1]
+        if !u.pathname.starts_with(sliced) { return false }
+        let chunks: u64 = 0
+        let restp = u.pathname[sliced.len()..u.pathname.len()].clone()
+        for c in restp.split("/") { if !c.is_empty() { chunks += 1 } }
+        return chunks == 1
+    }
+    false
+}
+
+/// Astro's `isRemoteAllowed(src, { domains, remotePatterns })`.
+pub fn is_remote_allowed(src: str, cfg: ImageConfig) -> bool {
+    let .Some(u) = parse_url(src) else { return false }
+    if !(u.protocol == "http" || u.protocol == "https" || u.protocol == "data") { return false }
+    for d in cfg.domains {
+        if match_protocol(u, "") && match_hostname(u, d, false) { return true }
+    }
+    for p in cfg.remote_patterns {
+        if match_protocol(u, p.protocol) && match_hostname(u, p.hostname, true) && match_port(u, p.port) && match_pathname(u, p.pathname, true) { return true }
+    }
+    false
+}
+
+/// The `/_image?href=...&w=...` request after parsing (Astro's `baseService.parseURL`).
+pub struct Transform {
+    pub src: str
+    pub width: Option<u32> = .None
+    pub height: Option<u32> = .None
+    pub format: str = ""
+    pub quality: str = ""
+    pub fit: str = ""
+}
+
+fn pct_decode(s: str) -> str {
+    let b: [u8] = s
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i < b.len() {
+        let c = b[i]
+        if c == '+' { out.push(' ') }
+        else if c == '%' && i + 2 < b.len() + 0 && i + 2 <= b.len() - 1 {
+            let h = hex_val(b[i + 1])
+            let l = hex_val(b[i + 2])
+            if h < 16 && l < 16 { out.push((h * 16 + l).to_u8()); i += 2 } else { out.push(c) }
+        } else { out.push(c) }
+        i += 1
+    }
+    std.text.from_utf8(out) ?? s.clone()
+}
+
+fn hex_val(c: u8) -> u64 {
+    if c >= '0' && c <= '9' { return (c - '0').to_u64() }
+    if c >= 'a' && c <= 'f' { return (c - 'a').to_u64() + 10 }
+    if c >= 'A' && c <= 'F' { return (c - 'A').to_u64() + 10 }
+    99
+}
+
+fn qparam(query: str, key: str) -> Option<str> {
+    for part in query.split("&") {
+        let pb: [u8] = part
+        let eq: u64 = pb.len()
+        for k in 0..pb.len() { if pb[k] == '=' { eq = k; break } }
+        if pct_decode(part[0..eq].clone()) == key {
+            return .Some(if eq < pb.len() { pct_decode(part[eq + 1..part.len()].clone()) } else { "" })
+        }
+    }
+    .None
+}
+
+fn parse_u32(s: str) -> Option<u32> {
+    if s.is_empty() { return .None }
+    let v: u64 = 0
+    let sb: [u8] = s
+    for c in sb {
+        if c < '0' || c > '9' { return .None }
+        v = v * 10 + (c - '0').to_u64()
+        if v > 100000 { return .None }
+    }
+    .Some(v.to_u32())
+}
+
+/// Astro's `parseURL`: `.None` when there is no `href`.
+pub fn parse_query(query: str) -> Option<Transform> {
+    let q = if query.starts_with("?") { query[1..query.len()].clone() } else { query.clone() }
+    let .Some(href) = qparam(q, "href") else { return .None }
+    .Some(Transform {
+        src: href.clone(),
+        width: parse_u32(qparam(q, "w") ?? ""),
+        height: parse_u32(qparam(q, "h") ?? ""),
+        format: qparam(q, "f") ?? "",
+        quality: qparam(q, "q") ?? "",
+        fit: qparam(q, "fit") ?? "",
+    })
+}
+
+/// What the endpoint answers. `body` is empty for errors.
+pub struct Reply {
+    pub status: u32
+    pub mime: str
+    pub body: Vec<u8>
+    pub message: str
+    pub etag: str
+}
+
+fn fail_reply(status: u32, msg: str) -> Reply {
+    Reply { status, mime: "text/plain; charset=utf-8", body: [], message: msg.clone(), etag: "" }
+}
+
+fn clean_rel(p: str) -> Option<str> {
+    // `/a/b.png` -> `a/b.png`; any `..` segment, backslash or NUL is refused
+    if p.contains("\\") || p.contains("\u{0}") { return .None }
+    let segs: Vec<str> = []
+    for s in p.split("/") {
+        if s.is_empty() || s == "." { continue }
+        if s == ".." { return .None }
+        segs.push(s.clone())
+    }
+    if segs.is_empty() { return .None }
+    .Some(std.text.join(segs, "/"))
+}
+
+/// Astro's generic endpoint for local sources: `query` is the part after `?` of `/_bs/image`. A remote `href`
+/// is checked against the allowlist (403 when not listed); fetching an allowed remote needs an HTTP+TLS client
+/// that Bloodstro does not ship yet, so it answers 501 (see GAPS.md). A local `href` must be a file under
+/// `public_dir` (404 otherwise, 403 for traversal or a different origin).
+pub fn respond(query: str, cfg: ImageConfig) -> Reply needs { std.sys.Fs } {
+    let .Some(t) = parse_query(query) else { return fail_reply(500, "Internal Server Error") }
+    if t.src.starts_with("http:") || t.src.starts_with("https:") || t.src.starts_with("//") || t.src.starts_with("data:") {
+        if !is_remote_allowed(t.src, cfg) { return fail_reply(403, "Forbidden") }
+        return fail_reply(501, "Not Implemented")
+    }
+    if !t.src.starts_with("/") || t.src.starts_with("//") { return fail_reply(403, "Forbidden") }
+    let .Some(rel) = clean_rel(t.src) else { return fail_reply(403, "Forbidden") }
+    let path = std.path.join(cfg.public_dir, rel)
+    let ex = try { std.sys.Fs.exists(path)? } catch { _ => false }
+    if !ex { return fail_reply(404, "Not Found") }
+    let bytes = try { std.sys.Fs.read(path)? } catch { _ => return fail_reply(404, "Not Found") }
+    if t.width is .Some(w) { if w > cfg.max_width { return fail_reply(400, "Bad Request") } }
+    let fmt = if t.format.is_empty() { bloodstro.extras.img.Fmt.Auto } else { bloodstro.extras.img.parse_format(t.format) ?? bloodstro.extras.img.Fmt.Auto }
+    let q: u32 = parse_u32(t.quality) ?? 80
+    if q < 1 || q > 100 { q = 80 }
+    let fit: bloodstro.extras.img.Fit = if t.fit == "contain" { .Contain } else if t.fit == "fill" { .Fill } else if t.fit == "scale-down" { .Inside } else { .Cover }
+    let o = bloodstro.extras.img.Options { width: t.width, height: t.height, format: fmt, quality: q, fit }
+    let (tw, th, _ws) = try { bloodstro.extras.img.plan_for(bytes.view_of(), o)? } catch { _ => return fail_reply(500, "Internal Server Error") }
+    let res = try { bloodstro.extras.img.render(bytes.view_of(), tw, th, fmt, o)? } catch { _ => return fail_reply(500, "Internal Server Error") }
+    let tag = bloodstro.extras.util.blake3_hex(res.0, 16)
+    Reply { status: 200, mime: res.3.mime(), body: res.0, message: "", etag: "\"${tag}\"" }
+}
+
+/// Astro's `generateImageStylesCSS(defaultObjectFit, defaultObjectPosition)` (assets/utils/generateImageStylesCSS.js),
+/// byte for byte. Pass "" for no default.
+pub fn layout_css(default_fit: str, default_position: str) -> str {
+    let kws: Vec<str> = ["top", "bottom", "left", "right", "center"]
+    let fit_styles: Vec<str> = []
+    for f in ["fill", "contain", "cover", "scale-down"] { fit_styles.push("\n[data-astro-image-fit=\"${f}\"] {\n  object-fit: ${f};\n}") }
+    let default_fit_style = if default_fit == "fill" || default_fit == "contain" || default_fit == "cover" || default_fit == "scale-down" { "\n:where([data-astro-image]:not([data-astro-image-fit])) {\n  object-fit: ${default_fit};\n}" } else { "" }
+    let pos: Vec<str> = []
+    for k in kws { pos.push("\n[data-astro-image-pos=\"${k}\"] {\n  object-position: ${k};\n}") }
+    for a in kws {
+        for b in kws {
+            if a == b { continue }
+            if (a == "top" || a == "bottom") && (b == "top" || b == "bottom") { continue }
+            if (a == "left" || a == "right") && (b == "left" || b == "right") { continue }
+            pos.push("\n[data-astro-image-pos=\"${a}-${b}\"] {\n  object-position: ${a} ${b};\n}")
+        }
+    }
+    let default_pos_style = if default_position.is_empty() { "" } else { "\n:where([data-astro-image]:not([data-astro-image-pos])) {\n  object-position: ${default_position};\n}" }
+    let rules = ":where([data-astro-image]) {\n  height: auto;\n}\n:where([data-astro-image=\"full-width\"]) {\n  width: 100%;\n}\n:where([data-astro-image=\"constrained\"]) {\n  max-width: 100%;\n}\n${std.text.join(fit_styles, "\n")}\n${default_fit_style}\n${std.text.join(pos, "\n")}\n${default_pos_style}"
+    "@layer astro.images {\n${rules.trim()}\n}"
+}

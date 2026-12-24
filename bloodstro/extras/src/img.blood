@@ -53,6 +53,15 @@ pub struct Options {
     pub priority: bool = false
     /// Matte for JPEG output and `Contain` padding: 0xRRGGBB.
     pub background: u32 = 0xffffff
+    /// Astro's `layout`: "none" (default), "constrained", "fixed" or "full-width". Computes `widths` and `sizes`
+    /// like Astro and adds the `data-astro-image*` attributes that `bloodstro.extras.imgsvc.layout_css` styles.
+    pub layout: str = "none"
+    /// CSS `object-fit` keyword written as `data-astro-image-fit` (`fill`, `contain`, `cover`, `scale-down`); "" = none.
+    pub object_fit: str = ""
+    /// `object-position` keywords (`top left`); "" = `center`. Written as `data-astro-image-pos`.
+    pub position: str = ""
+    /// Layout breakpoints; empty = Astro's limited list for local services.
+    pub breakpoints: Vec<u32> = []
 }
 
 pub struct Variant {
@@ -360,13 +369,78 @@ fn height_for(w: u32, tw: u32, th: u32, sw: u32, sh: u32, o: Options) -> u32 {
 /// All srcset variants for `o`, smallest first. The last one is the default `src`.
 pub fn Optimizer.variants(op: Optimizer, src: [u8], stem: str, o: Options, f: Fmt) -> Vec<Variant> needs { std.sys.Fs } fails { Error } {
     let hd = image.inspect(src, image.Caps.default()) catch { _ => fail Error.Decode }
-    let (tw, th, widths) = plan(hd.w, hd.h, o)?
+    let (tw, th, widths) = plan(hd.w, hd.h, with_layout_widths(o, hd.w, hd.h))?
     let out: Vec<Variant> = []
     for w in widths {
         let h = height_for(w, tw, th, hd.w, hd.h, o)
         out.push(op.transform(src, stem, w, h, f, o)?)
     }
     out
+}
+
+/// Target size (and widths) the options give for `src`, without encoding.
+pub fn plan_for(src: [u8], o: Options) -> (u32, u32, Vec<u32>) fails { Error } {
+    let hd = image.inspect(src, image.Caps.default()) catch { _ => fail Error.Decode }
+    let r = plan(hd.w, hd.h, with_layout_widths(o, hd.w, hd.h))?
+    r
+}
+
+/// Size Astro writes in `width`/`height` under a layout: the requested width (or the source's) and its height at the
+/// source aspect ratio. (0, 0) without a layout.
+fn layout_dims(src: [u8], o: Options) -> (u32, u32) {
+    if o.layout == "none" { return (0, 0) }
+    let hd = image.inspect(src, image.Caps.default()) catch { _ => return (0, 0) }
+    if hd.w == 0 || hd.h == 0 { return (0, 0) }
+    let w = if o.width is .Some(x) { x } else if o.height is .Some(h) { (h.to_u64() * hd.w.to_u64() / hd.h.to_u64()).to_u32() } else { hd.w }
+    let h = if o.height is .Some(hh) { if o.width is .Some(_) { hh } else { (w.to_u64() * hd.h.to_u64() / hd.w.to_u64()).to_u32() } } else { round_div(w.to_u64() * hd.h.to_u64(), hd.w.to_u64()).to_u32() }
+    (w, h)
+}
+
+/// Astro's `getWidths` (assets/layout.js). `width` 0 = unknown, `original` 0 = unknown.
+pub fn layout_widths(width: u32, layout: str, original: u32, breakpoints: Vec<u32>) -> Vec<u32> {
+    let out: Vec<u32> = []
+    let bps: Vec<u32> = if breakpoints.is_empty() { [640, 750, 828, 1080, 1280, 1668, 2048, 2560] } else { breakpoints.clone() }
+    if layout == "full-width" {
+        for b in bps { if original == 0 || b <= original { out.push(b) } }
+        return out
+    }
+    if width == 0 { return out }
+    let dbl = width * 2
+    let max_size = if original != 0 && original < dbl { original } else { dbl }
+    if layout == "fixed" {
+        if original != 0 && width > original { out.push(original) } else { out.push(width); out.push(max_size) }
+        return out
+    }
+    if layout == "constrained" {
+        let all: Vec<u32> = [width, dbl]
+        for b in bps { all.push(b) }
+        for w in all { if w <= max_size { out.push(w) } }
+        out.sort()
+    }
+    out
+}
+
+/// Astro's `getSizesAttribute`: "" when there is none.
+pub fn layout_sizes(width: u32, layout: str) -> str {
+    if width == 0 { return "" }
+    if layout == "constrained" { return "(min-width: ${width}px) ${width}px, 100vw" }
+    if layout == "fixed" { return "${width}px" }
+    if layout == "full-width" { return "100vw" }
+    ""
+}
+
+/// The width Astro's layout logic starts from: requested width, or from the height by aspect ratio, or the source's.
+fn layout_base_width(o: Options, sw: u32, sh: u32) -> u32 {
+    if o.width is .Some(w) { return w }
+    if o.height is .Some(h) { return (h.to_u64() * sw.to_u64() / sh.to_u64()).to_u32() }
+    sw
+}
+
+/// `o` with `widths` filled from `layout` when the caller gave none.
+fn with_layout_widths(o: Options, sw: u32, sh: u32) -> Options {
+    if o.layout == "none" || !o.widths.is_empty() || sh == 0 { return o.clone() }
+    let w = layout_widths(layout_base_width(o, sw, sh), o.layout, sw, o.breakpoints)
+    Options { widths: w, densities: [], ..o.clone() }
 }
 
 fn srcset_of(vs: Vec<Variant>) -> str {
@@ -377,18 +451,40 @@ fn srcset_of(vs: Vec<Variant>) -> str {
 
 fn sizes_of(o: Options, vs: Vec<Variant>) -> str {
     if !o.sizes.is_empty() { return o.sizes.clone() }
+    if o.layout != "none" {
+        let ls = layout_sizes(layout_base_width_of(o, vs), o.layout)
+        if !ls.is_empty() { return ls }
+    }
     let w = vs[vs.len() - 1].width
     "(max-width: ${w}px) 100vw, ${w}px"
 }
 
-fn img_attrs(o: Options, v: Variant, vs: Vec<Variant>, with_src: bool) -> str {
+fn layout_base_width_of(o: Options, vs: Vec<Variant>) -> u32 {
+    if o.width is .Some(w) { return w }
+    // no requested width: Astro uses the source width, the largest variant stands for it here
+    vs[vs.len() - 1].width
+}
+
+fn img_attrs(o: Options, v: Variant, vs: Vec<Variant>, with_src: bool, dims: (u32, u32)) -> str {
     let s: str = ""
     if with_src { s.push(" src=\"${esc(v.url)}\"") }
-    if vs.len() > 1 {
-        s.push(" srcset=\"${esc(srcset_of(vs))}\" sizes=\"${esc(sizes_of(o, vs))}\"")
+    if vs.len() > 1 { s.push(" srcset=\"${esc(srcset_of(vs))}\"") }
+    if vs.len() > 1 || (o.layout != "none" && !layout_sizes(layout_base_width_of(o, vs), o.layout).is_empty()) {
+        s.push(" sizes=\"${esc(sizes_of(o, vs))}\"")
     }
-    s.push(" alt=\"${esc(o.alt)}\" width=\"${v.width}\" height=\"${v.height}\"")
+    let shown_w = if dims.0 > 0 { dims.0 } else { v.width }
+    let shown_h = if dims.0 > 0 { dims.1 } else { v.height }
+    s.push(" alt=\"${esc(o.alt)}\" width=\"${shown_w}\" height=\"${shown_h}\"")
     if !o.class.is_empty() { s.push(" class=\"${esc(o.class)}\"") }
+    if o.layout != "none" {
+        s.push(" data-astro-image=\"${esc(o.layout)}\"")
+        let fit = if o.object_fit.is_empty() { "cover" } else { o.object_fit.clone() }
+        if fit == "fill" || fit == "contain" || fit == "cover" || fit == "scale-down" {
+            s.push(" data-astro-image-fit=\"${fit}\"")
+        }
+        let pos = if o.position.is_empty() { "center" } else { o.position.trim().replace("  ", " ").replace(" ", "-") }
+        s.push(" data-astro-image-pos=\"${esc(pos)}\"")
+    }
     if o.priority {
         s.push(" loading=\"eager\" decoding=\"async\" fetchpriority=\"high\"")
     } else {
@@ -402,7 +498,7 @@ fn img_attrs(o: Options, v: Variant, vs: Vec<Variant>, with_src: bool) -> str {
 pub fn Optimizer.img(op: Optimizer, src: [u8], stem: str, o: Options) -> (str, Vec<Variant>) needs { std.sys.Fs } fails { Error } {
     let vs = op.variants(src, stem, o, o.format)?
     let v = vs[vs.len() - 1].clone()
-    ("<img${img_attrs(o, v, vs, true)}>", vs)
+    ("<img${img_attrs(o, v, vs, true, layout_dims(src, o))}>", vs)
 }
 
 /// `<picture>` with one `<source type=...>` per format in `formats` (most preferred first) and an `<img>`
@@ -420,7 +516,7 @@ pub fn Optimizer.picture(op: Optimizer, src: [u8], stem: str, o: Options, format
     }
     let fb = op.variants(src, stem, o, fallback)?
     let v = fb[fb.len() - 1].clone()
-    html.push("<img${img_attrs(o, v, fb, true)}></picture>")
+    html.push("<img${img_attrs(o, v, fb, true, layout_dims(src, o))}></picture>")
     for x in fb { all.push(x.clone()) }
     (html, all)
 }

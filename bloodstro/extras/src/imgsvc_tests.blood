@@ -1,0 +1,99 @@
+namespace bloodstro.extras.imgsvc
+
+priv fn cfg() -> ImageConfig {
+    ImageConfig { domains: ["images.example.com"], remote_patterns: [RemotePattern { protocol: "https", hostname: "**.cdn.test", pathname: "/img/**" }, RemotePattern { hostname: "*.one.test", pathname: "/a/*", port: "8443" }] }
+}
+
+test "remote allowlist follows Astro's isRemoteAllowed" {
+    let c = cfg()
+    assert is_remote_allowed("https://images.example.com/a.png", c)
+    assert is_remote_allowed("http://images.example.com/a.png", c)
+    assert !is_remote_allowed("https://evil.example.com/a.png", c)
+    assert !is_remote_allowed("ftp://images.example.com/a.png", c)
+    assert is_remote_allowed("https://x.cdn.test/img/p/q.png", c)
+    assert !is_remote_allowed("https://cdn.test/img/p.png", c)
+    assert !is_remote_allowed("https://x.cdn.test/other/p.png", c)
+    assert !is_remote_allowed("http://x.cdn.test/img/p.png", c)
+    assert is_remote_allowed("https://s.one.test:8443/a/b.png", c)
+    assert !is_remote_allowed("https://s.one.test/a/b.png", c)
+    assert !is_remote_allowed("https://s.t.one.test:8443/a/b.png", c)
+    assert !is_remote_allowed("https://s.one.test:8443/a/b/c.png", c)
+}
+
+test "parse_query reads href, w, h, f, q, fit" {
+    let t = parse_query("?href=%2Fa%2Fb.png&w=200&h=100&f=webp&q=50&fit=contain")
+    match t {
+        .Some(x) => {
+            assert x.src == "/a/b.png"
+            assert x.width is .Some(200)
+            assert x.height is .Some(100)
+            assert x.format == "webp"
+            assert x.quality == "50"
+            assert x.fit == "contain"
+        },
+        .None => assert false,
+    }
+    assert parse_query("w=3") is .None
+}
+
+priv fn png(w: u32, h: u32) -> Vec<u8> {
+    let px: Vec<u8> = Vec.with_capacity(w.to_u64() * h.to_u64() * 4)
+    for y in 0..h {
+        for x in 0..w {
+            px.push((x * 255 / w).to_u8())
+            px.push((y * 255 / h).to_u8())
+            px.push(((x + y) & 255).to_u8())
+            px.push(255)
+        }
+    }
+    image.png_encode(image.Image { w: w, h: h, pixels: px }) catch { _ => [] }
+}
+
+test "endpoint: forbidden, traversal, not found, remote not listed, local resize" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsimgsvc")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let root = t.path()
+        try { std.sys.Fs.write(std.path.join(root, "a.png"), png(100, 80))? } catch { _ => assert false }
+        let c = ImageConfig { domains: ["images.example.com"], public_dir: root.clone() }
+        assert respond("href=https://evil.test/a.png", c).status == 403
+        assert respond("href=//evil.test/a.png", c).status == 403
+        assert respond("href=/../secret.png", c).status == 403
+        assert respond("href=/a/..%2F..%2Fb.png", c).status == 403
+        assert respond("href=a.png", c).status == 403
+        assert respond("href=/missing.png", c).status == 404
+        assert respond("w=3", c).status == 500
+        assert respond("href=https://images.example.com/a.png", c).status == 501
+        assert respond("href=/a.png&w=5000", c).status == 400
+        let ok = respond("href=/a.png&w=50&f=png", c)
+        assert ok.status == 200
+        assert ok.mime == "image/png"
+        assert ok.etag.starts_with("\"")
+        let hd = image.inspect(ok.body.view_of(), image.Caps.default()) catch { _ => assert false }
+        assert hd.w == 50
+        assert hd.h == 40
+    }
+}
+
+test "layout widths and sizes follow Astro's getWidths/getSizesAttribute" {
+    let bp: Vec<u32> = []
+    assert bloodstro.extras.img.layout_widths(300, "constrained", 2000, bp.clone()) == [300, 600]
+    assert bloodstro.extras.img.layout_widths(640, "constrained", 4000, bp.clone()) == [640, 640, 750, 828, 1080, 1280, 1280]
+    assert bloodstro.extras.img.layout_widths(300, "fixed", 2000, bp.clone()) == [300, 600]
+    assert bloodstro.extras.img.layout_widths(300, "fixed", 200, bp.clone()) == [200]
+    assert bloodstro.extras.img.layout_widths(0, "full-width", 1000, bp.clone()) == [640, 750, 828]
+    assert bloodstro.extras.img.layout_widths(0, "constrained", 1000, bp.clone()) == []
+    assert bloodstro.extras.img.layout_sizes(300, "constrained") == "(min-width: 300px) 300px, 100vw"
+    assert bloodstro.extras.img.layout_sizes(300, "fixed") == "300px"
+    assert bloodstro.extras.img.layout_sizes(300, "full-width") == "100vw"
+    assert bloodstro.extras.img.layout_sizes(0, "fixed") == ""
+}
+
+test "layout CSS starts like Astro's and has every position combination" {
+    let css = layout_css("cover", "center")
+    assert css.starts_with("@layer astro.images {\n:where([data-astro-image]) {\n  height: auto;\n}")
+    assert css.contains("[data-astro-image-pos=\"top-left\"] {\n  object-position: top left;\n}")
+    assert !css.contains("top-bottom")
+    assert css.contains(":where([data-astro-image]:not([data-astro-image-fit])) {\n  object-fit: cover;\n}")
+    assert css.ends_with("object-position: center;\n}\n}")
+}

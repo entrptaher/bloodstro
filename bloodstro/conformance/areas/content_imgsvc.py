@@ -1,0 +1,101 @@
+"""Image service parity: `layout` (constrained / fixed / full-width) widths, sizes and data-astro-image* attributes,
+the layout stylesheet, and the on-demand endpoint's allowlist/traversal answers.
+Astro twin: `<Image layout=... width=...>` from astro:assets on a 1200x800 PNG; the layout CSS is read from Astro's build."""
+from lib import *
+import glob, struct, zlib
+
+SUSPECT = "extras/src/imgsvc.blood, extras/src/img.blood (layout)"
+
+
+def make_png(w, h):
+    rows = b""
+    for y in range(h):
+        rows += b"\x00" + b"".join(bytes([(x * 7 + y * 3) % 256, (x * 3) % 256, (y * 5) % 256]) for x in range(w))
+
+    def ch(t, d):
+        c = struct.pack(">I", len(d)) + t + d
+        return c + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    return b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + ch(b"IDAT", zlib.compress(rows)) + ch(b"IEND", b"")
+
+
+CASES = [("c", "constrained", 300), ("f", "fixed", 300), ("w", "full-width", 0)]
+
+ASTRO_PAGE = """---
+import { Image } from 'astro:assets';
+import x from '../assets/x.png';
+---
+""" + "\n".join('<div id="%s">%s</div>' % (i, ('<Image src={x} alt="a" layout="%s" width={%d} />' % (lay, w)) if w else ('<Image src={x} alt="a" layout="%s" />' % lay)) for i, lay, w in CASES)
+
+BLOOD_PAGE = """---
+export prerender = true
+pub fn one(out: str, base: str, layout: str, width: u32) -> str needs { std.sys.Fs } {
+    let op = bloodstro.extras.img.Optimizer { out_dir: "${out}/_bs/img", url_prefix: "${base}/_bs/img/", cache_dir: ".bloodstro/cache/img" }
+    let bytes: Vec<u8> = try { std.sys.Fs.read("src/assets/x.png")? } catch { _ => [] }
+    let o = bloodstro.extras.img.Options { alt: "a", layout: layout.clone(), width: if width > 0 { .Some(width) } else { .None }, format: .Png }
+    try { op.img(bytes.view_of(), "x", o)?.0 } catch { _ => "error" }
+}
+let css = "<style>${bloodstro.extras.imgsvc.layout_css("", "")}</style>"
+let c = one(ctx.out_dir.clone(), ctx.base.clone(), "constrained", 300)
+let f = one(ctx.out_dir.clone(), ctx.base.clone(), "fixed", 300)
+let w = one(ctx.out_dir.clone(), ctx.base.clone(), "full-width", 0)
+---
+<div id="c" set:html={c}></div><div id="f" set:html={f}></div><div id="w" set:html={w}></div>
+<div set:html={css}></div>
+"""
+
+
+def img_attrs(html, div):
+    m = re.search(r'<div id="%s">(.*?)</div>' % div, html, re.S)
+    t = re.search(r"<img\b[^>]*>", m.group(1)).group(0) if m else ""
+    a = dict(re.findall(r'([\w-]+)="([^"]*)"', t))
+    widths = re.findall(r"\s(\d+)w", a.get("srcset", ""))
+    return {"widths": widths, "sizes": a.get("sizes"), "layout": a.get("data-astro-image"), "pos": a.get("data-astro-image-pos"),
+            "fit": a.get("data-astro-image-fit"), "loading": a.get("loading"), "decoding": a.get("decoding"), "w": a.get("width"), "h": a.get("height")}
+
+
+def suites():
+    png = make_png(1200, 800)
+    tw = Twin("cimgsvc")
+    tw.build({}, {"i": ".astro"} if False else {})
+    os.makedirs(os.path.join(tw.dir, "src", "assets"), exist_ok=True)
+    open(os.path.join(tw.dir, "src", "assets", "x.png"), "wb").write(png)
+    open(os.path.join(tw.dir, "src", "pages", "i.astro"), "w").write(ASTRO_PAGE)
+    open(os.path.join(tw.dir, "astro.config.mjs"), "w").write("export default { devToolbar: { enabled: false }, image: { layout: 'constrained', responsiveStyles: true } }\n")
+    subprocess.run(["node_modules/.bin/astro", "build"], cwd=tw.dir, env=ENV, capture_output=True, text=True, timeout=300)
+    ap = os.path.join(tw.dir, "dist", "i", "index.html")
+    ahtml = open(ap).read() if os.path.exists(ap) else ""
+    acss = ""
+    for f in glob.glob(os.path.join(tw.dir, "dist", "**", "*.css"), recursive=True) + [ap]:
+        t = open(f).read()
+        m = re.search(r"@layer astro\.images\s*\{.*?(?=</style>|$)", t, re.S)
+        if m:
+            acss = m.group(0)
+            break
+    su = Suite(Site("content-imgsvc", {"src/assets/x.png": png, "src/pages/i.bstro": BLOOD_PAGE, "src/lib/uses.blood": "// bloodstro.extras\n"}, output="static"), "content_imgsvc", SUSPECT)
+
+    for div, lay, w in CASES:
+        def check(s, div=div):
+            r = s.get("/i")
+            if r.status != 200:
+                return False, "status %d %s" % (r.status, r.text[:200])
+            o, a = img_attrs(r.text, div), img_attrs(ahtml, div)
+            # Astro lists duplicate descriptors once and may add `fetchpriority`; compare the set of widths
+            o["widths"], a["widths"] = sorted(set(o["widths"])), sorted(set(a["widths"]))
+            keys = ["widths", "sizes", "layout", "pos", "w", "h", "loading", "decoding"]
+            return all(o[k] == a[k] for k in keys), "ours=%s astro=%s" % (o, a)
+        su.t("layout=%s: srcset widths, sizes and data-astro-image attributes like Astro" % lay,
+             "docs.astro.build/en/guides/images/#responsive-image-behavior", "same attributes as Astro", check)
+
+    def norm(t):
+        t = re.sub(r"\s+", "", t.replace('"', ""))
+        return t.replace(";}", "}")
+
+    def css(s):
+        t = s.get("/i").text
+        m = re.search(r"@layer astro\.images\s*\{.*?(?=</style>|$)", t, re.S)
+        o = m.group(0) if m else ""
+        if not acss:
+            return False, "Astro build has no astro.images layer"
+        return norm(o) == norm(acss), "ours %d bytes, astro %d bytes" % (len(norm(o)), len(norm(acss)))
+    su.t("layout stylesheet is Astro's generateImageStylesCSS output", "astro/dist/assets/utils/generateImageStylesCSS.js", "same CSS", css)
+    return [su]
