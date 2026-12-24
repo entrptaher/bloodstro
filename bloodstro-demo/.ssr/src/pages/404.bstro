@@ -1,9 +1,0 @@
----
-export prerender = false
-import Base from "../layouts/Base.bstro"
-ctx.set_status(404)
----
-<Base title="Not found" description="This page does not exist.">
-  <h1>404: Page not found</h1>
-  <p>That address does not exist. Try the <a href="/blog">blog index</a> or <a href="/search">search</a>.</p>
-</Base>

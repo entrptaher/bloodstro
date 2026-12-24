@@ -1,8 +1,0 @@
----
-import Article from "../components/Article.bstro"
-struct Props { frontmatter_json: str = "", title: str = "", description: str = "" }
-let { title, description } = props
-let slug = site.lib.posts.slug_of_path(ctx.path)
-let found = site.lib.posts.find(site.lib.posts.all_posts()?, slug)
----
-{found.map { post => <Article title={post.data.title.clone()} description={post.data.description.clone()} pub_date={post.data.pubDate.clone()} tags={post.data.tags.clone()} minutes={site.lib.posts.reading_time(post.raw)} headings={site.lib.posts.toc(post.headings)}><slot /></Article> }}

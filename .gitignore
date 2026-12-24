@@ -1,12 +1,45 @@
+# Local reference checkouts and scratch space
 _ref/
 probe/
+_work/
+
+# Dependencies and toolchain caches
 node_modules/
+.venv/
+__pycache__/
+*.pyc
+*.whl
+
+# Blood content-addressed stores and Bloodstro generated code
 .blood/
 **/.blood/
 .bloodstro/
+
+# Build output
 dist/
 dist-*/
 out/
-.venv/
 *.wasm
-cli/out
+*.vsix
+bloodstro/islands/build/
+bloodstro/extras/assets/dist/
+bloodstro/conformance/out/
+
+# Generated staging copy for the demo's server build (scripts/build.sh server)
+bloodstro-demo/.ssr/
+
+# Astro
+.astro/
+
+# Benchmark tools and scratch runs (installed/created by bench scripts)
+bench/tools/
+bench/work/
+*.log
+
+# Editors, OS, secrets
+.DS_Store
+.idea/
+*.swp
+.env
+.env.*
+!.env.example
