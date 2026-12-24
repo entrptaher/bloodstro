@@ -192,7 +192,7 @@ class CacheSuite:
             "    http.Response.json(200, \"<p id=\\\"id\\\">r${ctx.request_id}</p>$ms\")\n}\n")
         files["src/middleware.blood"] = ("namespace site.middleware\n\npub fn before(mut ctx: bloodstro.rt.Ctx) -> Option<http.Response> {\n    .None\n}\n\n"
             "pub fn after(mut ctx: bloodstro.rt.Ctx, mut res: http.Response) {\n    ctx.add_header(\"X-Powered-By\", \"bloodstro\")\n}\n")
-        # cache.enabled makes the server run one worker (needs_single_worker), like Astro's single process
+        # the server runs one worker per core; they share the cache through dist/.bs-cache.json (gate.blood cache_mutate)
         self.site = Site("rt-cache", files, output="server", config_extra=BLOOD_CACHE, build_args=())
         self.astro = AstroServer("rt-cache")
 
@@ -240,7 +240,8 @@ class CacheSuite:
             if not up:
                 return False, "dev did not start"
             rs = []
-            for _ in range(20):
+            # dev answers before its first build finishes (about 10 s cold); wait up to 60 s for the page
+            for _ in range(120):
                 r = s.req("/p")
                 if r.status == 200:
                     rs.append(r)
