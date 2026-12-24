@@ -269,7 +269,7 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool) -
     }
     // bundles written by the SSR pass go to the output too
     let _ = copy_tree(cache_path(root, "assets"), out_dir.clone())?
-    let ms = if res.cfg.compress_html { minify_html_dir(out_dir.clone(), copied)? } else { MinifyStats { files: 0, before: 0, after: 0 } }
+    let ms = if res.cfg.compress_html { minify_html_dir(out_dir.clone(), with_verbatim(copied, res))? } else { MinifyStats { files: 0, before: 0, after: 0 } }
     let t_min = ms_since(t3)
     let t3b = std.sys.Clock.now()
     // .br/.gz copies: the bloodstro server serves them (it does not compress static files per request), so server
