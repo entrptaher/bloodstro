@@ -142,25 +142,63 @@ fn max_age_s() -> u64 needs { std.sys.Env } {
     d * 86400
 }
 
-/// Removes stale project databases (`is_stale`), at most once per `$BLOODSTRO_GC_INTERVAL_S` (default 3600) per
-/// store: a cheap check run at the start of build, check and dev. Skips databases while any build holds the lock.
+/// Automatic store GC at the start of build, check and dev. Every time (cheap: one directory listing and an
+/// existence check per database): databases whose project directory is gone are removed (scratch projects of tests,
+/// e2e and conformance are deleted right after use). At most once per `$BLOODSTRO_GC_INTERVAL_S` (default 3600):
+/// databases unused for `$BLOODSTRO_STORE_MAX_AGE_DAYS` (14), then least recently used ones while the store is over
+/// `$BLOODSTRO_STORE_MAX_SIZE` (default 3G; `0` disables the cap). Databases in use by a build are skipped (lock).
 pub fn auto_prune() needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } {
+    let now = now_s()
+    let gone_only = true
     let stamp = std.path.join(store_dir(), "gc.stamp")
     let interval = std.num.parse_u64((std.sys.Env.var("BLOODSTRO_GC_INTERVAL_S") ?? "3600").trim()) ?? 3600
     let last = std.num.parse_u64((try { std.sys.Fs.read_text(stamp.clone())? } catch { _ => "" }).trim()) ?? 0
-    let now = now_s()
-    if now < last + interval { return }
-    let _ = try { std.sys.Fs.make_dir_all(store_dir())? } catch { _ => {} }
-    let _ = try { std.sys.Fs.write(stamp, std.bytes.of_str("$now"))? } catch { _ => {} }
+    if now >= last + interval {
+        gone_only = false
+        let _ = try { std.sys.Fs.make_dir_all(store_dir())? } catch { _ => {} }
+        let _ = try { std.sys.Fs.write(stamp, std.bytes.of_str("$now"))? } catch { _ => {} }
+    }
     let max_age = max_age_s()
+    let left: Vec<DbEntry> = []
     for e in list_dbs(false) {
-        if e.name == "shared" { continue }
+        if e.name == "shared" { left.push(e.clone()); continue }
         let exists = !e.owner.is_empty() && (try { std.sys.Fs.exists(e.owner.clone())? } catch { _ => false })
         let age = if now > e.used_s { now - e.used_s } else { 0 }
-        if is_stale(e.owner.clone(), exists, age, max_age) {
+        let gone = !e.owner.is_empty() && !exists
+        if gone || (!gone_only && is_stale(e.owner.clone(), exists, age, max_age)) {
             if remove_db(e.clone(), false) {
-                std.sys.Stdio.eprintln("store: removed unused database ${e.name}${if e.owner.is_empty() { "" } else { " (${e.owner})" }}")
+                std.sys.Stdio.eprintln("store: removed database ${e.name}${if gone { " (project gone: ${e.owner})" } else { " (unused)" }}")
+                continue
             }
+        }
+        left.push(e.clone())
+    }
+    if gone_only { return }
+    let cap = parse_size(std.sys.Env.var("BLOODSTRO_STORE_MAX_SIZE") ?? "3G") ?? 0
+    if cap == 0 { return }
+    let total = disk_bytes([store_dir()])
+    if total <= cap { return }
+    // LRU down to the cap; the shared no-seed database goes last (it serves every project without a seed)
+    let sized: Vec<DbEntry> = []
+    for e in left {
+        let x = e.clone()
+        x.bytes = disk_bytes(e.paths.clone())
+        sized.push(x)
+    }
+    while total > cap && sized.len() > 0 {
+        let at: u64 = 0
+        for i in 0..sized.len() {
+            let a = sized[i].clone()
+            let b = sized[at].clone()
+            let a_key = if a.name == "shared" { std.u64.MAX } else { a.used_s }
+            let b_key = if b.name == "shared" { std.u64.MAX } else { b.used_s }
+            if a_key < b_key { at = i }
+        }
+        let e = sized[at].clone()
+        let _ = try { sized.remove(at)? } catch { _ => break }
+        if remove_db(e.clone(), false) {
+            std.sys.Stdio.eprintln("store: removed database ${e.name} (store over ${mb(cap)}, least recently used)")
+            total = if total > e.bytes { total - e.bytes } else { 0 }
         }
     }
 }
