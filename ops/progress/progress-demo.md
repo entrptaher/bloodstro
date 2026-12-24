@@ -53,3 +53,22 @@
 - fw CLI refreshed to HEAD 7078d79 (old tree kept as ~/.cache/bs-demo/fw-af022b3). Full rerun of 28 areas in progress.
 - rt-agent's /posts redirects request: already 14 = 14. ThemeToggle as a script: decided yes, waiting for design-agent (Header.bstro line).
 - SCORE #18: 24/26 rows -> 24/27 rows (new React+Tailwind row green; gallery red on #26). Final numbers after the rerun.
+
+## 12:58 fe55c82, 4af40fc, latest
+- fe55c82: sitemap_parts declares bloodstro.extras.img.Error. The demo did not build at HEAD after 5b53753.
+- 4af40fc (lead steer): the header theme toggle is an inline <theme-toggle> script like the twin's (wasm island removed), plus design's font preload, platform's CopyCode without Vec, and gallery get_image()?. demo_frameworks uses lightningcss (#27 fixed). #19, #21, #22 closed.
+- Areas on CLI 38b3125: all 28 rerun. Only red: gallery 4/5 (#26, content-agent).
+- Script per page (static, brotli, /tmp/weigh.py): 61 pages, Bloodstro 205414 B vs Astro 341234 B, less on 57 pages. More on /, /about, /directives, /search (wasm islands). Requests: 6 vs 7 on plain pages, 8 vs 8 on blog posts.
+- SCORE #18: 24/27 rows, 105/109 checks -> 26/27 rows, 108/109 checks.
+13:10 dc988b2 tilde-review demo-agent section: actions 10/10, cache 3/3 on clean HEAD f17a264 CLI; plan lines already [x], re-verification noted
+13:10 7e23f82 tilde-review demo-agent section: actions 10/10, cache 3/3 on clean HEAD f17a264 CLI; plan lines already [x], re-verification noted
+13:17 291c7d1 ThemeToggle wasm island kept on /directives (#d-theme, both twins); compare weights at 291c7d1: script median 2203 vs 5560 B br, total 71905 vs 107588, requests median 3 vs 4
+13:19 7cffba1 save note: nothing of mine left only in ~/.cache or /tmp; fw-refresh.sh (CLI from committed HEAD) and weigh.py (requests/script per page) moved into bloodstro-demo/scripts/parity, README documents the frameworks twin setup and the private db tool store; working tree clean for my paths. Next: #26 (content-agent), module-scope cache (rt/compiler), visual phase.
+13:20 3198ec6 reuse2 note: shared design/demo section done except asking outside authors for licenses (user's call, held); #20 (5ff847d), HEAD CLI (fw from f17a264), font swap (demo_fonts 3/3) already done. SCORE #18: 26/27 rows (gallery #26 open).
+13:45 a5d9494 SCORE #12: generated site code 291 KB -> 283 KB (perf.sh cold, BS from HEAD; largest unit routes.blood 71 KB unchanged): /compare JSON shapes deduplicated (src/lib/compare.blood), parity.json compact without unused fields (index 19.2 -> 14.5 KB, showcase 16.1 -> 11.4 KB). No unused JSON types in demo files. Remaining bulk: routes.blood 73 KB (compiler), compare/weight 18.8 KB.
+13:52 aa948d6 lead re-ask: SCORE #9 css_split.py and SCORE #16 font_preload.py both already applied (ede1793, 4af40fc; rerun: 0 files changed), demo_lighthouse audits /404.html (2c1eba4). Both twins build; framework test.sh on HEAD f17a264: unit 500/500, e2e 215 checks 0 failed (ports 4440-4449, no browser). Nothing to commit.
+14:00 c38bab3 SCORE #8/#7 header toggle: already inline at HEAD (4af40fc, island kept on /directives 291c7d1); 114 built pages, 0 without islands emit the manifest or loader (nothing to file). weigh.py, 94 static pages: requests median 6 vs Astro 8 (all 599 vs 710), script median 2269 vs 5599 B br (all 281852 vs 526001); more script only on /, /search, /about, /directives; more requests on /search, /about, /directives.
+14:00 c38bab3 lead re-ask: CopyCode no-Vec patch and gallery get_image()? already in 4af40fc (patch: 'already without Vec'); CopyCode.wasm 1678 B br in the HEAD build; compare weights (291c7d1, 19 pages) script total 71905 vs Astro 107588 B br. Nothing to commit.
+14:50 62c64ec full rerun on CLI f17a264 (has c902ef7): SCORE #18: 26/27 rows -> 27/27 rows, 109/109 checks (#26 fixed, demo_gallery 5/5). demo_clean 0/2 is HEAD c38bab3's break (head_here needs Stream before 08-codegen-stream; reported). HEAD CLI unusable until then.
+15:15 64dce20 SCORE #12: generated site code 283 KB -> 263 KB (perf.sh cold): index 14.4 -> 6.3 KB, showcase 11.3 -> 3.1 KB, BenchCard 6.7 -> 3.0 KB (parity.json/bench.json read while prerendering instead of import_raw); HTML byte-identical (static and server, / and /showcase); demo_cwd 3/3, demo_audit 3/3, demo_compare 9/9. No other import_raw of data files in pages.
+15:15 e8cda2c DISK: ~/.cache/bs-demo 2.8 GB -> 1.5 GB (deleted e2e, testws, perf, compare, cliws-0650, shots-tmp, fw-38b3125, fw-c38bab3; private store 284 MB, shared store and ~/.cache/blood untouched).

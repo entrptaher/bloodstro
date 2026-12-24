@@ -32,3 +32,14 @@ SCORE #13: cold build peak RSS 705 MB (unchanged); Astro 634 MB on the same site
 SCORE #13: 555 MB -> 704 MB (seeded cold site compile, demo grew; not a regression of the build; floor is blood emit, GAPS)
 11:47 16a0a72 check options wired (compiler_check 4/4), islands.blood wasm-slim + page-modules parts, build_cli prune-message check fixed (22/22); 8fa74e5 Tailwind via optional lightningcss like Vite (build_tailwind 5/5, byte-identical to Astro on same sources); 12aae07 replies. Island CPU share 2.80 s (5 builds), site compile 12.96 s of 19.8 s cold CPU
 11:57 clean HEAD 93f3b69: build_cli 22/22, build_deploy 12/12 (allowed-hosts e0d0e28, #23 c9ceb1c verified); REQUESTS ticked
+12:24 75408fe perf.sh devedit; content-store copy verified on moved dist (clean HEAD); HEAD demo build broken by 5b53753 vs demo posts.blood (reported)
+SCORE #14: 1.4-2.0 s -> 0.17 s median, 0.24 s slowest (perf.sh devedit, dev text edit -> served; Astro 2.24 s)
+12:49 dfe240b @astrojs/sitemap in bloodstro build (build_sitemap 4/4 byte-identical vs real integration; needs rt-sitemap.py on rt)
+12:50 849193f save note: helper scripts in cli/scripts/agent (cache copies are symlinks), open items in its README; nothing of mine left only in ~/.cache or /tmp
+13:57 2c72cd0 dev restart reuse across sessions, perf.sh devstart, config precompress (rt patch pending)
+SCORE #15: dev start cold 11.81 s (referee 2026-12-23) -> 14.3-15.1 s with a fresh seed / 29-42 s with the stale per-user seed (perf.sh devstart, median 14.57 s; Astro 3.29 s: LOST, needs on-demand routes from compiler-agent); restart with unchanged sources 0.15-0.33 s, after a production build 5.4-5.7 s -> 0.27 s
+SCORE #11: static output without .br/.gz by default (55afb34, unchanged: won 4.93 MB/161 files vs Astro 5.22 MB/145); config precompress: true in 2c72cd0 (needs rt-precompress.py); --compile precompress waits on perf-02/03
+15:15 0a13b89 Blood 0.0.22 evaluated: no clear win (cold 19.16->19.20 s CPU, 728->719 MB; re-staging unchanged), upgrade kit + toolchain-stamped locks; e2e CSS checks for inlineStylesheets auto; bs-build 7.8 GB -> 1.9 GB
+SCORE #12: 19.16 s CPU (0.0.19) vs 19.20 s (0.0.22): no change from the toolchain
+SCORE #13: 728 MB (0.0.19) vs 719 MB (0.0.22): -1%, floor unchanged (re-staging + emit)
+15:34 c0c70b6 e2e unsets precompress/output env (500.html.br from a leaked BLOODSTRO_PRECOMPRESS); check options already on HEAD (16a0a72); e2e 215/216: ssr html minified red since 012bed0 (perf-01 minify_fast), reported

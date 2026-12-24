@@ -21,3 +21,7 @@
 09:02 b898fb0 ImageService | rt_image_service 4/4, unit 451 | round 5 rt done (embed waits on gen patch 05)
 09:12 82b28e6 #24 action_validated (all field errors like Zod) | rt_actions 21/21 vs Astro | #25 GAPS (language limit) | next: wait for gen patches 04/05
 10:35 8c417fa redirect pages + header parity | rt_redirect_pages 5/5, rt_headers 12/12 vs Astro; e2e 211/213 (2 old expectations, build-agent) | next: wait for gen 04/05/06, post 07
+- 2026-12-24T13:44:10Z 3886175 streaming SSR (stream.blood, Outcome.Pull + render task, rt_stream 4/5 vs Astro, gen/codegen patch 08); plan/requests 607e0ef
+- 2026-12-24T14:02:01Z d36f9f6 perf-04 supervisor (argv[0] kept), e2e 215/215
+- 2026-12-24T14:22:16Z 25b4bbd dev assets from disk (#15), e2e 215/215
+- 2026-12-24T15:08:21Z 012bed0 HEAD layout build fix + perf-01/02/05rt/06 + affinity + session sql; e2e 215/215

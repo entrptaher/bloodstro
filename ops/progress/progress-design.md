@@ -15,3 +15,4 @@
 - FieldSerif CLS by calculation (design/scripts/fontwrap.py): Field Serif, Times-metric Liberation and old FreeSerif all wrap the /fonts quote to 2 lines at 1280 and 4 at 390 (line-height fixed 1.3) -> no height change on swap. Font itself already OFL since 6e46a80.
 - SCORE #9 prune reference: design/tools/css_prune.py: 5.2 -> 3.8 KB brotli median/page (max 7.2 -> 5.2), prunecheck.sh 0.000% on 30 pages x 2 widths; handed to compiler/build (REQUESTS).
 - browser scripts gated (BS_VISUAL=1). css_prune --modules (lead's form): 5.2 -> 3.9 KB brotli median/page, max 7.2 -> 5.2; 0 bundles under 4 KB raw. No browser run.
+- mobile header toggle selector independent of the ThemeToggle island (demo-agent replaces it with an inline script); Header.bstro untouched.

@@ -8,3 +8,9 @@
 - 10:11 db: HEAD fixed (structs.blood was untracked in the items 6-7 commit); clean-export unit tests 21/21, db_query 2/2; Hrana client WIP kept outside the repo (~/.cache/bs-db/wip/hrana)
 - SCORE #19 (db perf, shared machine, 10k-row table, median of 5, `bash bloodstro/db/bench/run.sh`): bloodstro.db vs @astrojs/db client stack (libSQL+drizzle, same file, both WAL/synchronous=NORMAL). open 1046 vs 7969 us; point select 12.0 -> 6.4 us (vs 118.1; prepared-statement cache on builder queries); range 100 rows 60.7 vs 749 us; count where 198 vs 556 us (scan-bound); insert autocommit 23.7 -> 16.7 us (vs 98.9); insert 1000 in tx 8.6 -> 6.4 us/row (vs 45.8); peak RSS 9.4 vs 322.5 MB. Before the cache: count 216, point 12.0.
 - 12:13 db item 8: Hrana client + CLI remote (db_hrana 3/3, db_hrana_cli 5/5); db_cli 11/11, db_local 5/5, unit 21/21 rerun
+- 13:21 db item 9: db_scope 5/5, db_build 5/5 with private CLI (HEAD+gen-db-scope); unit 22/22; patch requested from compiler-agent
+- 14:06 db item 10: sql session driver, db_session 5/5 + db_scope 5/5 (private CLI HEAD f8b4a23 + 3 patches); unit 23/23; patches requested (rt-agent, compiler-agent)
+- 14:51 disk: ~/.cache/bs-db 4.3 GB -> 880 MB (one store root ~/.cache/bs-db/store, pruned to 380 MB; conf.sh prunes after each run)
+- 15:10 db items 6/9/10 with private patched CLI: db_sync 2/2 (no manual copy), db_scope 5/5, db_session 5/5; folder 1.3 GB
+- 15:24 db: keyed tool/build workspaces per framework copy (demo-agent bug); db_local/db_cli/db_session 21/21; folder 1.4G
+- 15:45 tilde review: items 2,3 re-verified on clean HEAD 892ef64 (unpatched CLI): db_local 5/5, db_build 5/5, db_query 2/2, unit 23/23
