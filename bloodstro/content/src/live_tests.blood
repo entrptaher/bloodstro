@@ -25,7 +25,7 @@ test "live collection: entries validated, hints merged and deduped" {
 
 test "live collection: loader error and schema error come back as error values" {
     let e1 = get_live_collection<Prod>("products", LiveLoad { error: "upstream 503" })
-    assert ek(e1.error.clone()) == "LiveCollectionError"
+    assert ek(e1.error.clone()) == "Error"
     assert em(e1.error.clone()) == "upstream 503"
     let e2 = get_live_collection<Prod>("products", LiveLoad { entries: [raw("z", "{\"price\":1}", "", "")] })
     assert ek(e2.error.clone()) == "LiveCollectionValidationError"
@@ -46,4 +46,14 @@ test "live entry: found, not found, hint passes through" {
     let nf = get_live_entry<Prod>("products", "zzz", .None, "")
     assert ek(nf.error.clone()) == "LiveEntryNotFoundError"
     assert em(nf.error.clone()) == "Entry products \u{2192} zzz was not found."
+}
+
+test "live collection: a thrown loader error gets Astro's prefix, a returned one does not" {
+    let t = get_live_collection<Prod>("bank", LiveLoad { thrown: "blood bank offline" })
+    assert em(t.error.clone()) == "Unexpected error loading collection bank: blood bank offline"
+    assert ek(t.error.clone()) == "LiveCollectionError"
+    let r = get_live_collection<Prod>("bank", LiveLoad { error: "blood bank offline" })
+    assert em(r.error.clone()) == "blood bank offline"
+    let e = get_live_entry_thrown<Prod>("bank", "a")
+    assert em(e.error.clone()) == "Unexpected error loading entry bank \u{2192} a"
 }

@@ -28,12 +28,16 @@ pub fn LiveRaw.new(id: str, json: str) -> LiveRaw {
     LiveRaw { id: id.clone(), json: json.clone() }
 }
 
-/// What a live loader returned for a collection request. `error` non-empty means the loader failed (Astro:
-/// returning `{ error }` from `loadCollection`); it is passed through as a `LiveCollectionError`.
+/// What a live loader returned for a collection request. `error` non-empty means the loader returned
+/// `{ error }` from `loadCollection`: the message is passed through as is. `thrown` non-empty means the loader threw:
+/// Astro wraps it as `Unexpected error loading collection <name>: <message>`.
 pub struct LiveLoad {
     pub entries: Vec<LiveRaw> = []
     pub cache_hint: CacheHint = CacheHint {}
     pub error: str = ""
+    /// The class name of the returned error (Astro keeps the loader's own error object; `Error` for `new Error()`).
+    pub error_name: str = "Error"
+    pub thrown: str = ""
 }
 
 pub fn LiveLoad.empty() -> LiveLoad {
@@ -110,8 +114,11 @@ priv fn merge_hints(a: CacheHint, entries: Vec<LiveRaw>) -> CacheHint {
 /// The first failing entry returns its error, like Astro.
 pub fn get_live_collection<T: std.Json>(collection: str, load: LiveLoad) -> LiveCollectionResult<T> {
     let none = CacheHint {}
+    if !load.thrown.is_empty() {
+        return LiveCollectionResult { entries: [], cache_hint: none, error: .Some(live_err("LiveCollectionError", collection, "Unexpected error loading collection ${collection}: ${load.thrown}")) }
+    }
     if !load.error.is_empty() {
-        return LiveCollectionResult { entries: [], cache_hint: none, error: .Some(live_err("LiveCollectionError", collection, load.error)) }
+        return LiveCollectionResult { entries: [], cache_hint: none, error: .Some(live_err(load.error_name, collection, load.error)) }
     }
     let out: Vec<DataEntry<T>> = []
     for r in load.entries {
@@ -133,6 +140,7 @@ pub fn get_live_collection<T: std.Json>(collection: str, load: LiveLoad) -> Live
 
 /// `getLiveEntry(name, lookup)`: `found` is what the loader's `loadEntry` returned (`.None` for no such entry,
 /// which becomes `LiveEntryNotFoundError`); `lookup` is only used in the message (the id, or the filter as JSON).
+/// `loader_error` is a returned `{ error }` (passed through); use `get_live_entry_thrown` for a loader that threw.
 pub fn get_live_entry<T: std.Json>(collection: str, lookup: str, found: Option<LiveRaw>, loader_error: str) -> LiveEntryResult<T> {
     if !loader_error.is_empty() {
         return LiveEntryResult { entry: .None, cache_hint: CacheHint {}, error: .Some(live_err("LiveCollectionError", collection, loader_error)) }
@@ -155,4 +163,9 @@ pub fn get_live_entry<T: std.Json>(collection: str, lookup: str, found: Option<L
 /// is the common case): `max-age` is up to the caller, tags go in `Cache-Tag`.
 pub fn CacheHint.tag_header(h: CacheHint) -> str {
     std.text.join(h.tags, ",")
+}
+
+/// `getLiveEntry` when `loadEntry` threw: Astro's `Unexpected error loading entry <name> → <lookup>`.
+pub fn get_live_entry_thrown<T: std.Json>(collection: str, lookup: str) -> LiveEntryResult<T> {
+    LiveEntryResult { entry: .None, cache_hint: CacheHint {}, error: .Some(live_err("LiveCollectionError", collection, "Unexpected error loading entry ${collection} \u{2192} ${lookup}")) }
 }

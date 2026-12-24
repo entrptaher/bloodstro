@@ -19,11 +19,20 @@ async function boot(el, mod, mode, k = "") {
   // Window-level listeners (keys, scroll) are removed on stop; the clipboard needs a secure context.
   const win = (t, f, o) => (addEventListener(t, f, o), W.push([t, f]));
   const clip = t => navigator.clipboard?.writeText(t).catch(e => console.warn(C, "clipboard", e));
+  // Input buffer: the module's allocator when it exports one, else memory above the module's initial size (a module
+  // without blood_alloc has no allocator, so nothing else uses that memory; islands/tools/wasm-slim.sh).
+  let scratch;
+  const alloc = n => {
+    if (x.blood_alloc) return x.blood_alloc(n, 16) >>> 0;
+    const mem = x.memory; scratch ??= mem.buffer.byteLength;
+    if (scratch + n > mem.buffer.byteLength) mem.grow(Math.ceil((scratch + n - mem.buffer.byteLength) / 65536));
+    return scratch;
+  };
   // Copies text into wasm memory for the duration of f(ptr, len).
   const withStr = (s, f) => {
-    const b = E.encode(s), n = b.length, p = x.blood_alloc(n || 1, 16) >>> 0;
+    const b = E.encode(s), n = b.length, p = alloc(n || 1);
     new Uint8Array(x.memory.buffer).set(b, p);
-    try { return f(p, n) } finally { x.blood_free(p, n || 1) }
+    try { return f(p, n) } finally { x.blood_free?.(p, n || 1) }
   };
   // ABI 3: the island keeps no state; every event sends the whole history (mode, props, then token/payload records)
   // and the module replays it (islands/client/island.blood dispatch).
@@ -34,10 +43,10 @@ async function boot(el, mod, mode, k = "") {
     let n = 8 + props0.length, i = n;
     for (const r of log) n += 8 + r[1].length;
     try {
-      const p = x.blood_alloc(n, 16) >>> 0, d = new DataView(x.memory.buffer, p, n), b = new Uint8Array(x.memory.buffer, p, n);
+      const p = alloc(n), d = new DataView(x.memory.buffer, p, n), b = new Uint8Array(x.memory.buffer, p, n);
       d.setUint32(0, mode, true); d.setUint32(4, props0.length, true); b.set(props0, 8);
       for (const [t, r] of log) { d.setUint32(i, t, true); d.setUint32(i + 4, r.length, true); b.set(r, i + 8); i += 8 + r.length }
-      try { x["bs_event" + k](H, log.length, p, n) } finally { x.blood_free(p, n) }
+      try { x["bs_event" + k](H, log.length, p, n) } finally { x.blood_free?.(p, n) }
     } catch (e) { fail(el, e) }
   };
   const later = (tok, s) => queueMicrotask(() => send(tok, s));

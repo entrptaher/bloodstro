@@ -17,3 +17,4 @@
 08:31 dd6d614 MDX hooks parity; proof ONLY=content_hooks 2/2; next: lossy WebP + EXIF
 09:46 7264cfe lossy WebP + EXIF; proof ONLY=content_images 8/8; next: AVIF via avifenc
 09:56 94a92f3 AVIF [~] (unit test; page wiring needs compiler); next: sitemap auto-wiring
+10:06 9e37d81 sitemap write_sitemap [~]; round 5 content: all rows ticked or [~]

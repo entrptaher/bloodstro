@@ -9,9 +9,7 @@ OUT="${1:-build/_bs}"
 mkdir -p "$OUT"
 for n in counter theme_toggle search shortcuts; do
   blood build "examples/$n/wasm" --target wasm32-unknown-unknown --emit cdylib --opt z -o "$OUT/$n.wasm" >/dev/null
-  if [ -z "${BS_NO_OPT:-}" ] && command -v wasm-opt >/dev/null; then
-    wasm-opt -Oz --all-features --strip-debug --strip-producers "$OUT/$n.wasm" -o "$OUT/$n.wasm.tmp" && mv "$OUT/$n.wasm.tmp" "$OUT/$n.wasm"
-  fi
+  if [ -z "${BS_NO_OPT:-}" ]; then sh tools/wasm-slim.sh "$OUT/$n.wasm" "$OUT/$n.wasm.tmp" && mv "$OUT/$n.wasm.tmp" "$OUT/$n.wasm"; fi
 done
 # the shipped (lean) loader is committed minified so the cli can embed it without Node; BS_LOADER=full builds
 # the test site with the full loader instead (unmount, rehydrate, events), which the lifecycle tests need

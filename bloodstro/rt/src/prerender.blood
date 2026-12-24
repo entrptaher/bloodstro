@@ -19,24 +19,53 @@ pub fn out_file(p: str) -> str {
     "$t2/index.html"
 }
 
-/// The page Astro writes for a redirect in static builds: a meta refresh with a canonical link.
-pub fn meta_refresh_html(from: str, to: str) -> str {
+/// The page Astro writes for a redirect in static builds (`redirectTemplate` in astro/dist/core/routing/3xx.js, with
+/// `compressHTML` removing the newlines): 2 s refresh for a 302, 0 otherwise; the canonical link is absolute when
+/// `site` is set (`new URL(location, site)`).
+pub fn redirect_page(status: u16, from: str, to: str, site: str, compress: bool) -> str {
+    let delay: str = if status == 302 { "2" } else { "0" }
+    let abs = absolute_location(to, site)
     let b = http.HtmlBuf.new()
-    b.raw("<!doctype html><title>Redirecting to: ")
+    let nl: str = if compress { "" } else { "\n" }
+    b.raw("<!doctype html>$nl<title>Redirecting to: ")
     b.text(to)
-    b.raw("</title><meta http-equiv=\"refresh\" content=\"0;url=")
+    b.raw("</title>$nl<meta http-equiv=\"refresh\" content=\"$delay;url=")
     b.text(to)
-    b.raw("\"><meta name=\"robots\" content=\"noindex\"><link rel=\"canonical\" href=\"")
+    b.raw("\">$nl<meta name=\"robots\" content=\"noindex\">$nl<link rel=\"canonical\" href=\"")
+    b.text(abs)
+    b.raw("\">$nl<body>$nl\t<a href=\"")
     b.text(to)
-    b.raw("\"><body><a href=\"")
+    b.raw("\">Redirecting ")
+    if !from.is_empty() {
+        b.raw("from <code>")
+        b.text(from)
+        b.raw("</code> ")
+    }
+    b.raw("to <code>")
     b.text(to)
-    b.raw("\">Redirecting from <code>")
-    b.text(from)
-    b.raw("</code> to <code>")
-    b.text(to)
-    b.raw("</code></a></body>")
+    b.raw("</code></a>$nl</body>")
     b.finish().into_str()
 }
+
+/// `new URL(location, site).toString()` for the usual shapes (absolute URL, `//host`, `/path`, relative path).
+pub fn absolute_location(to: str, site: str) -> str {
+    if site.is_empty() || to.contains("://") { return to.clone() }
+    let at: Option<u64> = try { .Some(site.find("://")?) } catch { _ => .None }
+    let .Some(sch) = at else { return to.clone() }
+    if to.starts_with("//") { return "${site[0..sch + 1]}$to" }
+    let rest: str = site[sch + 3..site.len()].clone()
+    let slash: Option<u64> = try { .Some(rest.find("/")?) } catch { _ => .None }
+    let origin: str = match slash { .Some(i) => site[0..sch + 3 + i].clone(), .None => site.clone() }
+    if to.starts_with("/") { return "$origin$to" }
+    // relative to the directory of the site URL
+    let path: str = match slash { .Some(i) => rest[i..rest.len()].clone(), .None => "/" }
+    let dir: str = path[0..(last_index_of(path, '/') ?? 0) + 1].clone()
+    "$origin$dir$to"
+}
+
+/// The page `meta_refresh_html` always wrote: a permanent redirect without `site`, compressed.
+pub fn meta_refresh_html(from: str, to: str) -> str { redirect_page(301, from, to, "", true) }
+
 
 /// Request paths for a route pattern with parameters filled from `paths`.
 pub fn expand_paths(pattern: str, paths: Vec<StaticPath>) -> Vec<str> {
@@ -62,6 +91,15 @@ fn body_bytes(r: http.Response) -> Vec<u8> {
 /// number of files written. Fails the build on a non-200 answer (except redirects, written as
 /// meta refresh pages, and `/404`).
 pub fn prerender_all(base: str, out_dir: str, paths: Vec<str>) -> u64 needs { http.App, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, PrerenderError } {
+    prerender_paths_to(base, "", true, .Never, .Directory, out_dir, paths)?
+}
+
+/// `prerender_all` with the config: redirect pages get Astro's absolute canonical (`site`) and follow `compress_html`.
+pub fn prerender_all_with(cfg: Config, out_dir: str, paths: Vec<str>) -> u64 needs { http.App, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, PrerenderError } {
+    prerender_paths_to(cfg.base, cfg.site, cfg.compress_html, cfg.trailing_slash, cfg.build_format, out_dir, paths)?
+}
+
+fn prerender_paths_to(base: str, site: str, compress: bool, trailing: TrailingSlash, format: BuildFormat, out_dir: str, paths: Vec<str>) -> u64 needs { http.App, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, PrerenderError } {
     let written: u64 = 0
     for p in paths {
         let target = join_base(base, p)
@@ -71,7 +109,8 @@ pub fn prerender_all(base: str, out_dir: str, paths: Vec<str>) -> u64 needs { ht
         let is_404 = rel_url == "/404" || rel_url == "/404/"
         if r.status >= 300 && r.status < 400 {
             let loc = r.header("Location") ?? "/"
-            let html = meta_refresh_html(target, loc)
+            // Astro's build requests the page in its file form (`/posts/a/` with build.format directory)
+            let html = redirect_page(r.status, origin_pathname_of(target, trailing, format), loc, site, compress)
             let file = path_join(out_dir, out_file(rel_url))
             write_file(file, std.bytes.of_str(html))?
             written += 1
@@ -110,6 +149,13 @@ test "output files for urls" {
 }
 
 test "redirect pages escape and point at the target" {
+    let a = redirect_page(301, "/posts/why-static-first", "/blog/why-static-first", "https://fieldnotes.example", true)
+    // byte for byte what Astro 7.5.3 writes (astro-compare/dist-static/posts/why-static-first/index.html)
+    assert a == "<!doctype html><title>Redirecting to: /blog/why-static-first</title><meta http-equiv=\"refresh\" content=\"0;url=/blog/why-static-first\"><meta name=\"robots\" content=\"noindex\"><link rel=\"canonical\" href=\"https://fieldnotes.example/blog/why-static-first\"><body>\t<a href=\"/blog/why-static-first\">Redirecting from <code>/posts/why-static-first</code> to <code>/blog/why-static-first</code></a></body>"
+    assert redirect_page(302, "/a", "/b", "", false).contains("content=\"2;url=/b\">\n<meta")
+    assert absolute_location("/x", "https://ex.com/docs/") == "https://ex.com/x"
+    assert absolute_location("y", "https://ex.com/docs/") == "https://ex.com/docs/y"
+    assert absolute_location("https://o.test/z", "https://ex.com") == "https://o.test/z"
     let h = meta_refresh_html("/old", "/new?a=1&b=\"x\"")
     assert h.contains("content=\"0;url=/new?a=1&amp;b=&quot;x&quot;\"")
     assert h.contains("<link rel=\"canonical\"")

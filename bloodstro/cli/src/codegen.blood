@@ -42,6 +42,8 @@ pub struct Compiled {
     pub deferred: Vec<str>
     /// Dev builds: the static markup chunks the code reads from the strings file, in index order.
     pub strings: Vec<str>
+    /// The template has framework islands (`<bloodstro-island framework=...>` placeholders with `@@BS...@@` markers).
+    pub fw_islands: bool
 }
 
 struct Gen {
@@ -84,6 +86,7 @@ struct Gen {
     /// generated Blood identical and the dev server can skip `blood build`.
     dev: bool
     strs: Vec<str>
+    fw_islands: bool
 }
 
 fn line_starts(src: str) -> Vec<u64> {
@@ -998,6 +1001,10 @@ fn gen_component(mut g: Gen, n: Node) fails { CompileError } {
         fail gerr(g, n.pos, "unknown component `<$alias>`: import it in the frontmatter, e.g. `import $alias from \"../components/$alias.bstro\"`")
     }
     if !builtin && !g.used.contains(alias) { g.used.push(alias.clone()) }
+    if !builtin && is_framework_file(decl.path) {
+        gen_framework_island(mut g, n, alias, decl)?
+        return
+    }
     if n.has_attr("server:defer") {
         if builtin { fail gerr(g, n.pos, "`server:defer` applies to your own components, not to `<$alias>`") }
         gen_server_defer(mut g, n, alias)?
@@ -1203,6 +1210,71 @@ fn gen_component(mut g: Gen, n: Node) fails { CompileError } {
         emit_line(mut g, "bloodstro.islands.$call(mut ${g.cur}, ${blood_str(island_name)}, ${blood_str(directive)}, $json.finish(), $html$extra)", dir_pos)
     }
     emit_line(mut g, "bloodstro.islands.close(mut ${g.cur})", n.pos)
+}
+
+/// A component written for a UI framework (`.tsx`, `.jsx`, `.ts`, `.js`): bundled by the build (cli/src/fwbundle.blood).
+pub fn is_framework_file(path: str) -> bool {
+    path.ends_with(".tsx") || path.ends_with(".jsx") || path.ends_with(".ts") || path.ends_with(".js") || path.ends_with(".mjs") || path.ends_with(".vue") || path.ends_with(".svelte")
+}
+
+/// `<Counter client:load start={3} />` with `import Counter from "../components/Counter.tsx"`: the compiler does not read
+/// JSX; it writes the island placeholder the build fills (`bloodstro-island framework=... data-bs-ssr=<file>`, server
+/// markup for non-`only` islands and the client bundle URL come from cli/src/ssr.blood and fwbundle.blood).
+/// The framework is the `client:only` value, else found from the component's imports (`@@BSFW:<file>@@`, resolved in gen).
+fn gen_framework_island(mut g: Gen, n: Node, alias: str, decl: ImportDecl) fails { CompileError } {
+    let target = import_target(g.file, decl.path)
+    if decl.path.ends_with(".vue") || decl.path.ends_with(".svelte") {
+        fail gerr(g, n.pos, "`${decl.path}`: single-file components need the framework's compiler, which Bloodstro does not run; write `$alias` as .js/.ts (Vue: defineComponent with a render function)")
+    }
+    let client = ""
+    let fwname = ""
+    let media = ""
+    for a in n.attrs {
+        if !a.name.starts_with("client:") { continue }
+        if !client.is_empty() { fail gerr(g, a.pos, "a component takes one `client:*` directive") }
+        client = sub(a.name, 7, a.name.len())
+        if client == "only" {
+            if a.kind != A_STATIC || a.value.is_empty() { fail gerr(g, a.pos, "`client:only` on a framework component names the framework: client:only=\"react\" (react, preact, vue or solid)") }
+            fwname = a.value.clone()
+            if fwname != "react" && fwname != "preact" && fwname != "vue" && fwname != "solid" && fwname != "solid-js" {
+                fail gerr(g, a.pos, "unknown framework `$fwname` for client:only; use react, preact, vue or solid")
+            }
+        } else if client == "media" {
+            media = a.value.clone()
+        } else if client != "load" && client != "idle" && client != "visible" {
+            fail gerr(g, a.pos, "`${a.name}` is not available on framework components; use client:load, client:idle, client:visible, client:media or client:only")
+        }
+    }
+    if client.is_empty() {
+        fail gerr(g, n.pos, "`<$alias>` is a ${sub(decl.path, last_dot(decl.path) + 1, decl.path.len())} component: give it a `client:*` directive (Bloodstro renders framework components through the client bundle, not as static server-only HTML)")
+    }
+    for c in n.children {
+        if c.kind != N_TEXT || !c.text.trim().is_empty() { fail gerr(g, c.pos, "children (slots) of framework islands are not supported yet; pass the content as a prop") }
+    }
+    flush(mut g)
+    let json = fresh(mut g, "__fj")
+    emit_line(mut g, "let $json = bloodstro.rt.JsonObj.new()", n.pos)
+    for a in n.attrs {
+        if a.name.contains(":") || a.name == "slot" { continue }
+        if a.name == "..." { fail gerr(g, a.pos, "`{...spread}` is not supported on framework islands; pass each prop by name") }
+        let key = blood_str(a.name)
+        if a.kind == A_STATIC {
+            emit_line(mut g, "$json.put($key, ${blood_str(a.value)})", a.pos)
+        } else if a.kind == A_BOOL {
+            emit_line(mut g, "$json.put($key, true)", a.pos)
+        } else if is_int_literal(a.value.trim()) {
+            emit_line(mut g, "$json.put_raw($key, ${blood_str(a.value.trim())})", a.pos)
+        } else {
+            emit_line(mut g, "$json.put($key, ${attr_code(a)})", a.pos)
+        }
+    }
+    let fwattr: str = if fwname.is_empty() { "@@BSFW:$target@@" } else if fwname == "solid-js" { "solid" } else { fwname.clone() }
+    let media_attr: str = if media.is_empty() { "" } else { " media=\"${html_escape_text(media)}\"" }
+    raw(mut g, "<bloodstro-island client=\"$client\"$media_attr framework=\"$fwattr\" component=\"${html_escape_text(alias)}\" data-bs-ssr=\"$target\" component-url=\"@@BSURL:$target|${if fwname.is_empty() { "auto" } else { fwattr.clone() }}|$alias@@\" props=\"", n.pos)
+    flush(mut g)
+    emit_line(mut g, "${g.cur}.text($json.finish())", n.pos)
+    raw(mut g, "\"></bloodstro-island>", n.pos)
+    g.fw_islands = true
 }
 
 /// `<C server:defer a="x" n={n}><p slot="fallback">...</p></C>`: the page writes the fallback and a script that fetches the
@@ -1660,7 +1732,7 @@ pub fn compile_component_dev(file: str, src: str, strategy: str, dev: bool) -> C
     let g = Gen {
         file: file.clone(), src: src.clone(), starts: line_starts(src), scope: "", imports: front.imports.clone(),
         raw: std.bytes.Bytes.new(), raw_pos: 0, cur: "out", lines: [], map: [], tmp: 0, depth: 0,
-        css_scoped: [], css_global: [], scripts: [], script_ts: [], used: [], islands: [], pre: 0, locals: frontmatter_names(front), tcount: 0, tstyle: false, tid: "", tname: "", tdyn: "", tvar: "", tanim: "", custom: [], deferred: [], dvars: [], strategy: strategy.clone(), dev, strs: [],
+        css_scoped: [], css_global: [], scripts: [], script_ts: [], used: [], islands: [], pre: 0, locals: frontmatter_names(front), tcount: 0, tstyle: false, tid: "", tname: "", tdyn: "", tvar: "", tanim: "", custom: [], deferred: [], dvars: [], strategy: strategy.clone(), dev, strs: [], fw_islands: false,
     }
     let marks: Vec<u8> = []
     for n in nodes { collect_styles(n, mut marks) }
@@ -1722,6 +1794,6 @@ pub fn compile_component_dev(file: str, src: str, strategy: str, dev: bool) -> C
         file: file.clone(), ns, blood: std.text.join(g.lines, "\n"), map: g.map.clone(),
         css: css.to_str() ?? "", global_css: gcss.to_str() ?? "", scripts: g.scripts.clone(), script_ts: g.script_ts.clone(),
         imports: front.imports.clone(), used: g.used.clone(), islands: g.islands.clone(),
-        is_document: doc, prerender: front.prerender, has_static_paths: has_paths, paths_fail, custom_directives: g.custom.clone(), transitions: g.tstyle, deferred: g.deferred.clone(), strings: g.strs.clone(),
+        is_document: doc, prerender: front.prerender, has_static_paths: has_paths, paths_fail, custom_directives: g.custom.clone(), transitions: g.tstyle, deferred: g.deferred.clone(), strings: g.strs.clone(), fw_islands: g.fw_islands,
     }
 }

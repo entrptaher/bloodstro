@@ -28,15 +28,24 @@ customElements.define("bloodstro-island", class extends HTMLElement {
       } catch (e) { console.error(e) }
       return;
     }
+    // Input buffer: the module's allocator when it exports one, else memory above the module's initial size (a module
+    // without blood_alloc has no allocator, so nothing else uses that memory; islands/tools/wasm-slim.sh)
+    let sb;
+    const A = n => {
+      if (x.blood_alloc) return x.blood_alloc(n, 16) >>> 0;
+      const M = x.memory; sb ??= M.buffer.byteLength;
+      if (sb + n > M.buffer.byteLength) M.grow(Math.ceil((sb + n - M.buffer.byteLength) / 65536));
+      return sb;
+    };
     // ABI 3: the island keeps no state, so every event sends the whole history (mode, props, then token/payload records)
     const lg = [], P = E.encode(el.getAttribute("props") || "{}"), send = (t, s) => {
       lg.push([t, E.encode(s)]);
       let n = 8 + P.length, i = 8 + P.length;
       for (const r of lg) n += 8 + r[1].length;
-      const p = x.blood_alloc(n, 16) >>> 0, d = new DataView(x.memory.buffer, p, n), b = new Uint8Array(x.memory.buffer, p, n);
+      const p = A(n), d = new DataView(x.memory.buffer, p, n), b = new Uint8Array(x.memory.buffer, p, n);
       d.setUint32(0, +only, 1); d.setUint32(4, P.length, 1); b.set(P, 8);
       for (const [t, r] of lg) { d.setUint32(i, t, 1); d.setUint32(i + 4, r.length, 1); b.set(r, i + 8); i += 8 + r.length }
-      try { x.bs_event(H, lg.length, p, n) } finally { x.blood_free(p, n) }
+      try { x.bs_event(H, lg.length, p, n) } finally { x.blood_free?.(p, n) }
     }, later = (t, s) => queueMicrotask(() => send(t, s));
     const w = () => (o += 4, v.getUint32(o - 4, 1)), n = () => hs.get(w()), s = () => { const l = w(); return D.decode(m.subarray(o, o += l)) };
     const ops = [0,
@@ -77,10 +86,10 @@ customElements.define("bloodstro-island", class extends HTMLElement {
       } } })).exports;
       x.__wasm_call_ctors?.();
       only && el.replaceChildren();
-      const q = x.blood_alloc(P.length + 1, 16) >>> 0;
+      const q = A(P.length + 1);
       new Uint8Array(x.memory.buffer).set(P, q);
       H = x.bs_mount(q, P.length, +only);
-      x.blood_free(q, P.length + 1);
+      x.blood_free?.(q, P.length + 1);
       el.p = send;
       el.setAttribute("hydrated", "");
     } catch (e) { console.error(e) }

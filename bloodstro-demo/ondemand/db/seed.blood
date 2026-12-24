@@ -1,0 +1,7 @@
+namespace db.seed
+
+// Two entries in a fresh database; dev and build recreate the tables and run this, as Astro DB's seed file.
+pub fn seed() needs { sql.Db } fails { sql.Error } {
+    let _ = bloodstro.db.insert("Entry").set("author", "Mara").set("message", "First drop in the book.").exec()?
+    let _ = bloodstro.db.insert("Entry").set("author", "Oskar").set("message", "Built once, served from SQLite.").exec()?
+}

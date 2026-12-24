@@ -7,8 +7,9 @@ D=/home/ubuntu/dev; W=$HOME/.cache/bs-design; FW=$HOME/.cache/bs-demo/fw/cli/out
 mkdir -p $W/results; cd $W
 case $1 in
 build)
-  rsync -a --delete --exclude dist --exclude .bloodstro --exclude .ssr --exclude ondemand ${BS_EXCLUDE:+--exclude $BS_EXCLUDE} $D/bloodstro-demo/ demo/
-  rsync -a --delete --exclude 'dist*' --exclude node_modules $D/astro-compare/ astro/
+  [ -n "$SKIP_SYNC" ] || rsync -a --delete --exclude dist --exclude .bloodstro --exclude .ssr --exclude ondemand ${BS_EXCLUDE:+--exclude $BS_EXCLUDE} $D/bloodstro-demo/ demo/
+  [ -n "$SKIP_SYNC" ] || rsync -a --delete --exclude 'dist*' --exclude node_modules $D/astro-compare/ astro/
+  [ -n "$CSS_SPLIT" ] && python3 $D/design/patches/css_split.py $W
   [ -n "$BS_EXCLUDE" ] && rm -rf "demo/$BS_EXCLUDE"
   [ -e astro/node_modules ] || ln -s $D/astro-compare/node_modules astro/node_modules
   [ -d $D/design/overlay/demo ] && rsync -a $D/design/overlay/demo/ demo/
