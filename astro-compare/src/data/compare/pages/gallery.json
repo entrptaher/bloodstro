@@ -76,8 +76,8 @@
    "present": true,
    "html": {
     "raw": 10656,
-    "gzip": 3429,
-    "br": 2821
+    "gzip": 3428,
+    "br": 2807
    },
    "css": {
     "raw": 23314,
@@ -96,8 +96,8 @@
    },
    "total": {
     "raw": 38729,
-    "gzip": 12237,
-    "br": 10550
+    "gzip": 12236,
+    "br": 10536
    },
    "requests": 4,
    "inline_css": {

@@ -1,10 +1,10 @@
 {
  "astro_version": "7.5.3",
- "source_commit": "fa5636c",
- "source_date": "2026-12-24T15:29:59Z",
- "weights_commit": "fa5636c",
- "weights_date": "2026-12-24T15:29:59Z",
- "weights_cli": "fa5636c",
+ "source_commit": "bbb2cef",
+ "source_date": "2026-12-24T16:15:12Z",
+ "weights_commit": "bbb2cef",
+ "weights_date": "2026-12-24T16:15:12Z",
+ "weights_cli": "bbb2cef",
  "pages": [
   {
    "route": "/",
@@ -2067,7 +2067,7 @@
        "path": "src/pages/sitemap-index.xml.blood",
        "snap": "bs__src_pages_sitemap-index.xml.blood.txt",
        "lines": 11,
-       "bytes": 710,
+       "bytes": 731,
        "lang": "blood",
        "lang_shiki": "rust"
       }
@@ -2083,7 +2083,7 @@
        "path": "src/pages/sitemap-0.xml.blood",
        "snap": "bs__src_pages_sitemap-0.xml.blood.txt",
        "lines": 11,
-       "bytes": 702,
+       "bytes": 723,
        "lang": "blood",
        "lang_shiki": "rust"
       }
@@ -2713,7 +2713,7 @@
      "path": "src/lib/posts.blood",
      "snap": "bs__src_lib_posts.blood.txt",
      "lines": 237,
-     "bytes": 8179,
+     "bytes": 8200,
      "lang": "blood",
      "lang_shiki": "rust"
     }
@@ -2853,7 +2853,7 @@
      "path": "src/lib/posts.blood",
      "snap": "bs__src_lib_posts.blood.txt",
      "lines": 237,
-     "bytes": 8179,
+     "bytes": 8200,
      "lang": "blood",
      "lang_shiki": "rust"
     }
@@ -5658,9 +5658,9 @@
  "weights": {
   "dist": {
    "bs": {
-    "bytes": 1501357,
+    "bytes": 1385161,
     "files": 128,
-    "bytes_no_precompressed": 1501357,
+    "bytes_no_precompressed": 1385161,
     "files_no_precompressed": 128
    },
    "astro": {
@@ -5683,7 +5683,7 @@
      "html": {
       "raw": 30418,
       "gzip": 7801,
-      "br": 6461
+      "br": 6481
      },
      "css": {
       "raw": 22672,
@@ -5691,19 +5691,19 @@
       "br": 5667
      },
      "js": {
-      "raw": 9281,
-      "gzip": 4310,
-      "br": 3759
+      "raw": 10077,
+      "gzip": 4623,
+      "br": 4061
      },
      "wasm": {
-      "raw": 6551,
-      "gzip": 3595,
-      "br": 3253
+      "raw": 10632,
+      "gzip": 4851,
+      "br": 4443
      },
      "total": {
-      "raw": 68922,
-      "gzip": 22372,
-      "br": 19140
+      "raw": 73799,
+      "gzip": 23941,
+      "br": 20652
      },
      "requests": 7,
      "inline_css": {
@@ -5739,24 +5739,24 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.c9023cffbc.js",
-        "raw": 4522,
-        "gzip": 2126,
-        "br": 1866
+        "url": "/_bs/bloodstro-islands.9e984a97f1.js",
+        "raw": 5318,
+        "gzip": 2439,
+        "br": 2168
        }
       ],
       "wasm": [
        {
         "url": "/_bs/BenchCard.e2c7df352f.wasm",
-        "raw": 3266,
-        "gzip": 1763,
-        "br": 1575
+        "raw": 5318,
+        "gzip": 2407,
+        "br": 2195
        },
        {
         "url": "/_bs/CopyCode.3ccaef0f52.wasm",
-        "raw": 3285,
-        "gzip": 1832,
-        "br": 1678
+        "raw": 5314,
+        "gzip": 2444,
+        "br": 2248
        }
       ]
      }
@@ -5848,8 +5848,8 @@
      "present": true,
      "html": {
       "raw": 9508,
-      "gzip": 3164,
-      "br": 2550
+      "gzip": 3163,
+      "br": 2549
      },
      "css": {
       "raw": 23314,
@@ -5857,19 +5857,19 @@
       "br": 5836
      },
      "js": {
-      "raw": 9281,
-      "gzip": 4310,
-      "br": 3759
+      "raw": 10077,
+      "gzip": 4623,
+      "br": 4061
      },
      "wasm": {
-      "raw": 4243,
-      "gzip": 2340,
-      "br": 2173
+      "raw": 6363,
+      "gzip": 2993,
+      "br": 2796
      },
      "total": {
-      "raw": 46346,
-      "gzip": 16438,
-      "br": 14318
+      "raw": 49262,
+      "gzip": 17403,
+      "br": 15242
      },
      "requests": 6,
      "inline_css": {
@@ -5905,18 +5905,18 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.c9023cffbc.js",
-        "raw": 4522,
-        "gzip": 2126,
-        "br": 1866
+        "url": "/_bs/bloodstro-islands.9e984a97f1.js",
+        "raw": 5318,
+        "gzip": 2439,
+        "br": 2168
        }
       ],
       "wasm": [
        {
         "url": "/_bs/Counter.a33279a0f4.wasm",
-        "raw": 4243,
-        "gzip": 2340,
-        "br": 2173
+        "raw": 6363,
+        "gzip": 2993,
+        "br": 2796
        }
       ]
      }
@@ -6134,19 +6134,19 @@
       "br": 3906
      },
      "js": {
-      "raw": 9281,
-      "gzip": 4310,
-      "br": 3759
+      "raw": 10077,
+      "gzip": 4623,
+      "br": 4061
      },
      "wasm": {
-      "raw": 3285,
-      "gzip": 1832,
-      "br": 1678
+      "raw": 5314,
+      "gzip": 2444,
+      "br": 2248
      },
      "total": {
-      "raw": 46687,
-      "gzip": 16829,
-      "br": 14538
+      "raw": 49512,
+      "gzip": 17754,
+      "br": 15410
      },
      "requests": 5,
      "inline_css": {
@@ -6176,18 +6176,18 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.c9023cffbc.js",
-        "raw": 4522,
-        "gzip": 2126,
-        "br": 1866
+        "url": "/_bs/bloodstro-islands.9e984a97f1.js",
+        "raw": 5318,
+        "gzip": 2439,
+        "br": 2168
        }
       ],
       "wasm": [
        {
         "url": "/_bs/CopyCode.3ccaef0f52.wasm",
-        "raw": 3285,
-        "gzip": 1832,
-        "br": 1678
+        "raw": 5314,
+        "gzip": 2444,
+        "br": 2248
        }
       ]
      }
@@ -6274,7 +6274,7 @@
      "html": {
       "raw": 10593,
       "gzip": 3669,
-      "br": 2986
+      "br": 2989
      },
      "css": {
       "raw": 15049,
@@ -6282,19 +6282,19 @@
       "br": 3906
      },
      "js": {
-      "raw": 9281,
-      "gzip": 4310,
-      "br": 3759
+      "raw": 10077,
+      "gzip": 4623,
+      "br": 4061
      },
      "wasm": {
-      "raw": 8468,
-      "gzip": 4582,
-      "br": 4235
+      "raw": 11720,
+      "gzip": 5383,
+      "br": 4922
      },
      "total": {
-      "raw": 43391,
-      "gzip": 16949,
-      "br": 14886
+      "raw": 47439,
+      "gzip": 18063,
+      "br": 15878
      },
      "requests": 5,
      "inline_css": {
@@ -6324,18 +6324,18 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.c9023cffbc.js",
-        "raw": 4522,
-        "gzip": 2126,
-        "br": 1866
+        "url": "/_bs/bloodstro-islands.9e984a97f1.js",
+        "raw": 5318,
+        "gzip": 2439,
+        "br": 2168
        }
       ],
       "wasm": [
        {
         "url": "/_bs/Search.4cbcb7c8d5.wasm",
-        "raw": 8468,
-        "gzip": 4582,
-        "br": 4235
+        "raw": 11720,
+        "gzip": 5383,
+        "br": 4922
        }
       ]
      }
@@ -6685,8 +6685,8 @@
      "present": true,
      "html": {
       "raw": 12129,
-      "gzip": 3569,
-      "br": 2902
+      "gzip": 3568,
+      "br": 2904
      },
      "css": {
       "raw": 23314,
@@ -6694,19 +6694,19 @@
       "br": 5836
      },
      "js": {
-      "raw": 9281,
-      "gzip": 4310,
-      "br": 3759
+      "raw": 10077,
+      "gzip": 4623,
+      "br": 4061
      },
      "wasm": {
-      "raw": 7003,
-      "gzip": 4012,
-      "br": 3702
+      "raw": 11418,
+      "gzip": 5421,
+      "br": 5011
      },
      "total": {
-      "raw": 51727,
-      "gzip": 18515,
-      "br": 16199
+      "raw": 56938,
+      "gzip": 20236,
+      "br": 17812
      },
      "requests": 8,
      "inline_css": {
@@ -6742,24 +6742,24 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.c9023cffbc.js",
-        "raw": 4522,
-        "gzip": 2126,
-        "br": 1866
+        "url": "/_bs/bloodstro-islands.9e984a97f1.js",
+        "raw": 5318,
+        "gzip": 2439,
+        "br": 2168
        }
       ],
       "wasm": [
        {
         "url": "/_bs/Counter.a33279a0f4.wasm",
-        "raw": 4243,
-        "gzip": 2340,
-        "br": 2173
+        "raw": 6363,
+        "gzip": 2993,
+        "br": 2796
        },
        {
         "url": "/_bs/ThemeToggle.64103baafa.wasm",
-        "raw": 2493,
-        "gzip": 1460,
-        "br": 1363
+        "raw": 4788,
+        "gzip": 2216,
+        "br": 2049
        },
        {
         "url": "/_bs/dir-hover.0f16efa612.js",
@@ -8072,8 +8072,8 @@
      "present": true,
      "html": {
       "raw": 10656,
-      "gzip": 3429,
-      "br": 2821
+      "gzip": 3428,
+      "br": 2807
      },
      "css": {
       "raw": 23314,
@@ -8092,8 +8092,8 @@
      },
      "total": {
       "raw": 38729,
-      "gzip": 12237,
-      "br": 10550
+      "gzip": 12236,
+      "br": 10536
      },
      "requests": 4,
      "inline_css": {
@@ -9172,19 +9172,19 @@
    "bs": {
     "pages": 18,
     "total": {
-     "raw": 747701,
-     "gzip": 246814,
-     "br": 212784
+     "raw": 767578,
+     "gzip": 253107,
+     "br": 218683
     },
     "median": {
      "raw": 38701,
-     "gzip": 12212,
-     "br": 10511
+     "gzip": 12211,
+     "br": 10504
     },
     "js_total": {
-     "raw": 109526,
-     "gzip": 50598,
-     "br": 43962
+     "raw": 113506,
+     "gzip": 52163,
+     "br": 45472
     },
     "js_median": {
      "raw": 4759,
@@ -9192,9 +9192,9 @@
      "br": 1893
     },
     "wasm_total": {
-     "raw": 29550,
-     "gzip": 16361,
-     "br": 15041
+     "raw": 45447,
+     "gzip": 21092,
+     "br": 19420
     },
     "wasm_median": {
      "raw": 0,
@@ -9203,8 +9203,8 @@
     },
     "html_total": {
      "raw": 222675,
-     "gzip": 69525,
-     "br": 56622
+     "gzip": 69522,
+     "br": 56632
     },
     "css_total": {
      "raw": 385950,
@@ -9212,9 +9212,9 @@
      "br": 97159
     },
     "script_total": {
-     "raw": 153998,
-     "gzip": 74195,
-     "br": 64583
+     "raw": 173875,
+     "gzip": 80491,
+     "br": 70472
     },
     "script_median": {
      "raw": 5588,
@@ -9283,12 +9283,12 @@
   "bs_more_script": [
    "/",
    "/about",
+   "/blog/why-static-first",
    "/search",
    "/directives"
   ],
   "bs_less_script": [
    "/blog",
-   "/blog/why-static-first",
    "/404",
    "/transitions",
    "/routes",
@@ -9302,7 +9302,7 @@
    "/styles",
    "/gallery"
   ],
-  "bs_dist": "/home/ubuntu/.cache/bs-compare/demo/dist",
-  "astro_dist": "/home/ubuntu/.cache/bs-compare/astro/dist-static"
+  "bs_dist": "/data/home/.cache/bs-compare/demo/dist",
+  "astro_dist": "/data/home/.cache/bs-compare/astro/dist-static"
  }
 }
