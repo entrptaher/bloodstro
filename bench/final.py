@@ -15,6 +15,10 @@ DUR = int(os.environ.get('DUR', 2 if Q else 10))
 WARM = int(os.environ.get('WARM', 1 if Q else 5))
 DEV_RUNS = int(os.environ.get('DEV_RUNS', 2 if Q else 5))
 SKIP = set(filter(None, os.environ.get('SKIP', '').split(',')))
+# browser measurements (page weight in Chromium, Lighthouse, dev reload in Playwright) belong to the visual phase
+VISUAL = os.environ.get('BS_VISUAL') == '1'
+if not VISUAL:
+    SKIP |= {'weight', 'lighthouse', 'devreload'}
 ONLY = os.environ.get('ONLY', '')
 SRV_CORES, LOAD_CORES = '0-2', '3-5'
 CONNS = 64
@@ -25,6 +29,31 @@ ROUTES = [('/', 200), ('/about', 200), ('/blog', 200), ('/blog/page/2', 200), ('
           ('/blog/why-static-first', 200), ('/blog/callouts-in-mdx', 200), ('/blog/mixing-components-and-data', 200),
           ('/tags/css', 200), ('/rss.xml', 200), ('/sitemap.xml', 200), ('/api/posts.json', 200), ('/search', 200),
           ('/404', 'any'), ('/nope', 404)]
+# BENCH_SRC: root of the checkout the sites are taken from (final.sh: a clean `git archive HEAD`); default the repo.
+# BENCH_FIXTURE: a dir with astro/, bloodstro/ and fixture.json (routes, edit file, weight pages) instead of the demo twins
+# (final.sh --quick uses bench/fixture/tiny). BENCH_DRY=1: gates record the load but never wait or fail (dry runs).
+SRC = os.environ.get('BENCH_SRC', ROOT)
+FIXTURE = os.environ.get('BENCH_FIXTURE', '')
+DRY = os.environ.get('BENCH_DRY') == '1'
+WEIGHT_PAGES = ['/', '/blog', '/blog/why-static-first', '/blog/callouts-in-mdx', '/about', '/search']
+ISLAND_CHECKS = True
+REQUEST_ID_CHECK = True
+POSTS_DIR = 'src/content/blog'
+if FIXTURE:
+    _fx = json.load(open(os.path.join(FIXTURE, 'fixture.json')))
+    ROUTES = [(r[0], r[1]) for r in _fx['routes']]
+    EDIT_REL, EDIT_URL = _fx['edit_rel'], _fx['edit_url']
+    WEIGHT_PAGES = _fx['weight_pages']
+    ISLAND_CHECKS = _fx.get('island_checks', False)
+    POSTS_DIR = _fx.get('posts_dir', POSTS_DIR)
+    REQUEST_ID_CHECK = _fx.get('request_id_check', False)
+
+
+def edit_rel(site):
+    """The post file the edit builds change; a fixture may write `.EXT` for the per-framework page extension."""
+    return EDIT_REL.replace('.EXT', '.astro' if site['key'] == 'astro' else '.bstro')
+
+
 FAILS = []
 NOTES = []
 PREFIX = os.path.expanduser('~/.blood/bin')
@@ -40,11 +69,22 @@ def fail(msg):
     log('CHECK FAILED:', msg)
 
 
+def pct(xs, q):
+    """q-th percentile (0..100) with linear interpolation."""
+    ys = sorted(xs)
+    if len(ys) == 1:
+        return ys[0]
+    k = (len(ys) - 1) * q / 100
+    f = math.floor(k)
+    c = min(f + 1, len(ys) - 1)
+    return ys[f] + (ys[c] - ys[f]) * (k - f)
+
+
 def stats(xs):
     xs = [x for x in xs if x is not None]
     if not xs:
         return None
-    return {'n': len(xs), 'median': statistics.median(xs), 'min': min(xs), 'max': max(xs),
+    return {'n': len(xs), 'median': statistics.median(xs), 'p50': pct(xs, 50), 'p95': pct(xs, 95), 'min': min(xs), 'max': max(xs),
             'mean': statistics.fmean(xs), 'stddev': statistics.stdev(xs) if len(xs) > 1 else 0.0, 'values': xs}
 
 
@@ -124,6 +164,12 @@ FOREIGN_MAX = 0.5
 
 
 def quiet_gate(label, thresh=0.3):
+    if DRY:
+        return {'quiet': None, 'waited_s': 0, 'load1': os.getloadavg()[0], 'dry_run': True}
+    return _quiet_gate(label, thresh)
+
+
+def _quiet_gate(label, thresh=0.3):
     """Block until the rest of the machine (other agents) has used < thresh cores for QUIET_S seconds, up to GATE_WAIT.
     Returns what it saw. /proc/loadavg is recorded too, but it includes our own previous runs, so it cannot be the criterion."""
     t0 = time.time()
@@ -148,6 +194,14 @@ PHASES = []
 
 
 def phase_gate(label):
+    if DRY:
+        PHASES.append({'phase': label, 'load1_at_start': os.getloadavg()[0], 'waited_s': 0, 'ok': None, 'dry_run': True,
+                       'time': time.strftime('%H:%M:%S')})
+        return
+    _phase_gate(label)
+
+
+def _phase_gate(label):
     """Start of a measured phase: wait until the 1-minute load average is < 1.0 for QUIET_S seconds (lead's rule); record it.
     Inside a phase our own runs raise loadavg, so quiet_gate (foreign CPU from /proc/stat) is used there."""
     t0, streak = time.time(), None
@@ -303,15 +357,16 @@ def timed_build(site, cmd, env_extra=None):
     env = dict(site['env'], **(env_extra or {}))
     with Meter() as m:
         t0 = time.perf_counter()
-        p = sh(f'/usr/bin/time -f "%M" {cmd}', site['dir'], env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        p = sh(f'/usr/bin/time -f "BENCHTIME %M %U %S" {cmd}', site['dir'], env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
         dt = time.perf_counter() - t0
     if p.returncode != 0:
         fail(f'{site["key"]}: build failed ({cmd}): {p.stderr[-400:]}')
-    rss = None
-    m_ = re.findall(r'^(\d+)$', p.stderr.strip(), re.M)
+    rss = cpu = None
+    m_ = re.findall(r'^BENCHTIME (\d+) ([\d.]+) ([\d.]+)$', p.stderr.strip(), re.M)
     if m_:
-        rss = int(m_[-1]) / 1024
-    return {'s': dt, 'peak_rss_mb': rss, 'rc': p.returncode, 'foreign_cores': round(m.foreign_cores, 2)}
+        rss = int(m_[-1][0]) / 1024
+        cpu = float(m_[-1][1]) + float(m_[-1][2])
+    return {'s': dt, 'cpu_s': cpu, 'peak_rss_mb': rss, 'rc': p.returncode, 'foreign_cores': round(m.foreign_cores, 2)}
 
 
 def build_measured(site, cmd, env_extra, pre=None):
@@ -332,7 +387,7 @@ def build_suite(site, kind, with_edit):
     cmd = site['build_static'] if kind == 'static' else site['build_ssr']
     env_extra = site['ssr_env'] if kind == 'ssr' else {}
     out = {'command': cmd + (f' (env {env_extra})' if env_extra else '')}
-    edit_path = f'{site["dir"]}/{EDIT_REL}'
+    edit_path = f'{site["dir"]}/{edit_rel(site)}'
     orig = open(edit_path, 'rb').read()
     try:
         log(site['key'], kind, 'cold builds', BUILD_RUNS)
@@ -367,6 +422,7 @@ def build_suite(site, kind, with_edit):
         if k in out:
             out[k]['s'] = stats([r['s'] for r in out[k]['runs']])
             out[k]['peak_rss_mb'] = stats([r['peak_rss_mb'] for r in out[k]['runs']])
+            out[k]['cpu_s'] = stats([r.get('cpu_s') for r in out[k]['runs']])
     # final build so the served output is current
     r = timed_build(site, cmd, env_extra)
     return out
@@ -560,7 +616,8 @@ def ssr_proof(port, site, S, static=False):
             fail(f'{site["key"]} SSR: only {seen}/{len(toks)} per-request tokens echoed')
         if len(set(counters)) < 2:
             fail(f'{site["key"]} SSR: request counter did not change across requests: {counters}')
-        if not all(rids) or len(set(rids)) < 2:
+        # the demo's middleware stamps every page response; a fixture without middleware opts out (fixture.json)
+        if REQUEST_ID_CHECK and (not all(rids) or len(set(rids)) < 2):
             fail(f'{site["key"]} SSR: page `/` responses lack varying X-Request-Id: {rids}')
         cl = f'{site["dir"]}/{site["ssr_client"]}'
         htmls = [os.path.join(r, f) for r, _, fs in os.walk(cl) for f in fs if f.endswith('.html')]
@@ -610,10 +667,10 @@ def start_server(site, vname, start_cmd, port, cores, static_nginx=False, nginx_
 def weight_suite(sv):
     log(sv.key, 'page weight + island checks')
     base = f'http://127.0.0.1:{sv.port}'
-    wp = ','.join(['/', '/blog', '/blog/why-static-first', '/blog/callouts-in-mdx', '/about', '/search'])
+    wp = ','.join(WEIGHT_PAGES)
     sv.S['weight'] = json.loads(subprocess.check_output(['node', f'{HERE}/weight.mjs', base, wp], text=True))
     for k, v in sv.S['weight']['island_checks'].items():
-        if not v:
+        if not v and ISLAND_CHECKS:
             fail(f'{sv.key}: island check {k} failed')
     if 'lighthouse' not in SKIP:
         log(sv.key, 'lighthouse')
@@ -643,15 +700,20 @@ def serve_group(ss, vname, out_key, SR, mk, weight=False):
 
 
 def dist_size(site, rel_list):
-    tot = n = 0
+    """Deploy folder size; `*_without_precompressed` leaves out .gz/.br copies (Astro writes none, Bloodstro writes both)."""
+    tot = n = tot_np = n_np = 0
     for rel in rel_list:
         for r, _, fs in os.walk(f'{site["dir"]}/{rel}'):
             for f in fs:
                 fp = os.path.join(r, f)
                 if not os.path.islink(fp):
-                    tot += os.path.getsize(fp)
+                    sz = os.path.getsize(fp)
+                    tot += sz
                     n += 1
-    return {'bytes': tot, 'files': n}
+                    if not (f.endswith('.gz') or f.endswith('.br')):
+                        tot_np += sz
+                        n_np += 1
+    return {'bytes': tot, 'files': n, 'bytes_without_precompressed': tot_np, 'files_without_precompressed': n_np}
 
 
 # ---------------------------------------------------------------- dev server
@@ -678,7 +740,7 @@ def poll_edit(port, edit_path, token_prefix='POLL'):
 def dev_suite(site):
     phase_gate(f"{site['key']} dev")
     port = site['base'] + 4
-    edit_path = f'{site["dir"]}/{EDIT_REL}'
+    edit_path = f'{site["dir"]}/{edit_rel(site)}'
     orig = open(edit_path, 'rb').read()
     D = {'command': site['dev'](port), 'cold_runs': []}
     try:
@@ -727,18 +789,21 @@ def dev_suite(site):
             D['warm_edit_connection_errors'] = stats([x['connection_errors'] for x in polls])
             open(edit_path, 'wb').write(orig)
             time.sleep(3)
-            o = subprocess.run(['node', f'{HERE}/devreload.mjs', f'http://127.0.0.1:{port}', EDIT_URL, edit_path, str(DEV_RUNS)],
-                               capture_output=True, text=True, cwd=HERE)
-            try:
-                B = json.loads(o.stdout)
-            except Exception:
-                fail(f'{site["key"]} devreload.mjs failed: {o.stderr[-300:]}')
+            if 'devreload' in SKIP:
                 B = {'runs': [], 'transports': {}}
+            else:
+                o = subprocess.run(['node', f'{HERE}/devreload.mjs', f'http://127.0.0.1:{port}', EDIT_URL, edit_path, str(DEV_RUNS)],
+                                   capture_output=True, text=True, cwd=HERE)
+                try:
+                    B = json.loads(o.stdout)
+                except Exception:
+                    fail(f'{site["key"]} devreload.mjs failed: {o.stderr[-300:]}')
+                    B = {'runs': [], 'transports': {}}
             D['browser'] = {'runs': B['runs'], 'transports': {k: sorted(set(v)) if isinstance(v, list) else v for k, v in B['transports'].items()},
                             'token_in_dom_s': stats([r['token_in_dom_ms'] / 1000 for r in B['runs'] if r.get('token_in_dom_ms')]),
                             'load_event_s': stats([r['load_event_ms'] / 1000 for r in B['runs'] if r.get('load_event_ms')]),
                             'full_reload_runs': sum(1 for r in B['runs'] if r.get('full_reload'))}
-            if len(B['runs']) != DEV_RUNS or any(r.get('timeout') for r in B['runs']):
+            if 'devreload' not in SKIP and (len(B['runs']) != DEV_RUNS or any(r.get('timeout') for r in B['runs'])):
                 fail(f'{site["key"]} browser reload check: timeouts {B["runs"]}')
         finally:
             open(edit_path, 'wb').write(orig)
@@ -771,7 +836,8 @@ def machine():
         'astro': pkg(ad, 'astro'), 'astrojs_node': pkg(ad, '@astrojs/node'), 'astrojs_mdx': pkg(ad, '@astrojs/mdx'),
         'blood': o('blood --version 2>&1 | head -1'), 'bloodstro_cli': o(f'{bs} --help 2>&1 | head -1'),
         'bloodstro_binary_sha256': hashlib.sha256(open(bs, 'rb').read()).hexdigest()[:16],
-        'bloodstro_git': o(f'git -C {ROOT} rev-parse --short HEAD') + (' (dirty)' if o(f'git -C {ROOT} status --porcelain bloodstro bloodstro-demo | head -1') else ''),
+        # final.sh measures a clean `git archive` of this revision; without final.sh, the working tree (dirty flag)
+        'bloodstro_git': (os.environ['BENCH_REV'] + ' (clean snapshot)') if os.environ.get('BENCH_REV') else o(f'git -C {ROOT} rev-parse --short HEAD') + (' (dirty)' if o(f'git -C {ROOT} status --porcelain bloodstro bloodstro-demo | head -1') else ''),
         'nginx': o('nginx -v 2>&1'), 'nginx_config_sha256_prefix': NGINX_SHA, 'wrk': o('wrk --version 2>&1 | head -1'),
         'oha': o(f'{OHA} --version'), 'oha_sha256': hashlib.sha256(open(OHA, 'rb').read()).hexdigest()[:16],
         'chromium': o('ls ~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome | head -1 | xargs -I{} {} --version'),
@@ -795,16 +861,25 @@ def tree_hash(path):
 
 
 def prepare_astro():
+    src = f'{FIXTURE}/astro' if FIXTURE else f'{SRC}/astro-compare'
     subprocess.run(['rsync', '-a', '--delete', '--exclude', 'dist-static', '--exclude', 'dist-ssr', '--exclude', '.astro',
-                    f'{ROOT}/astro-compare/', f'{WORK}/astro-compare/'], check=True)
+                    '--exclude', 'node_modules', f'{src}/', f'{WORK}/astro-compare/'], check=True)
+    # a clean checkout has no node_modules: use the repo's installed one (package-lock.json equality is noted)
+    nm = f'{WORK}/astro-compare/node_modules'
+    if not os.path.exists(nm):
+        os.symlink(f'{ROOT}/astro-compare/node_modules', nm)
+    a, b = f'{src}/package-lock.json', f'{ROOT}/astro-compare/package-lock.json'
+    if not FIXTURE and os.path.exists(a) and os.path.exists(b) and open(a, 'rb').read() != open(b, 'rb').read():
+        NOTES.append('astro-compare/package-lock.json at the benchmarked revision differs from the installed node_modules')
 
 
 def prepare_bloodstro():
     os.makedirs(f'{WORK}/bin', exist_ok=True)
     src = os.environ.get('BLOODSTRO', f'{ROOT}/bloodstro/cli/out/bloodstro')
     shutil.copy2(src, f'{WORK}/bin/bloodstro')
+    src = f'{FIXTURE}/bloodstro' if FIXTURE else f'{SRC}/bloodstro-demo'
     subprocess.run(['rsync', '-a', '--delete', '--exclude', 'dist', '--exclude', '.bloodstro', '--exclude', '.ssr',
-                    f'{ROOT}/bloodstro-demo/', f'{WORK}/bloodstro-demo/'], check=True)
+                    f'{src}/', f'{WORK}/bloodstro-demo/'], check=True)
 
 
 def rebuild(site, kind):
@@ -826,7 +901,7 @@ def main():
     R = {'machine': machine(), 'sites': {}}
     R['snapshots'] = {s['key']: {'src_tree_sha256_prefix': tree_hash(f'{s["dir"]}/src'),
                                  'public_tree_sha256_prefix': tree_hash(f'{s["dir"]}/public'),
-                                 'posts': len(os.listdir(f'{s["dir"]}/src/content/blog'))} for s in ss}
+                                 'posts': len(os.listdir(f'{s["dir"]}/{POSTS_DIR}')) if os.path.isdir(f'{s["dir"]}/{POSTS_DIR}') else 0} for s in ss}
     SR = {s['key']: {'label': s['label']} for s in ss}
     R['sites'] = SR
     try:

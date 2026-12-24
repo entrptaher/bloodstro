@@ -1,0 +1,3 @@
+{ "routes": [["/", 200], ["/about", 200], ["/blog/why-static-first", 200], ["/nope", 404]],
+  "edit_rel": "src/pages/blog/why-static-first.EXT", "edit_url": "/blog/why-static-first",
+  "weight_pages": ["/", "/about"], "island_checks": false, "posts_dir": "src/pages/blog" }

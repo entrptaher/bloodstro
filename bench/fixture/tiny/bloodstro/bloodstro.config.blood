@@ -1,0 +1,5 @@
+namespace site.config
+
+pub fn config() -> bloodstro.rt.Config {
+    bloodstro.rt.Config { site: "https://tiny.example", output: .Static, trailing_slash: .Never }
+}
