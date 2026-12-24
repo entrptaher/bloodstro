@@ -42,3 +42,4 @@ Test runs: `nice -n 10 bash bloodstro/cli/scripts/test.sh` must stay green befor
 
 - Never delete or prune `~/.cache/blood` (blood's global package cache, shared by every agent): no `blood cache prune`, no `rm` under it. On 2026-12-24 8 of its 19 packages vanished and fresh workspace builds failed for everyone.
 - Disk budget: each agent keeps its ~/.cache/bs-<agent> folder under 2 GB. Delete your own e2e, ws and perf copies once a check is done, keep one private store and prune it (`bloodstro cache prune --max-size 1G` with your BLOODSTRO_STORE). Never touch other agents' folders, ~/.cache/blood or the shared ~/.cache/bloodstro/store (the lead prunes that).
+- Never commit a library change that needs a matching gen.blood or codegen.blood change without that change in the same push. 3886175 (rt streaming) broke every HEAD site build for about an hour until patch 08 landed in 9ceaf40.
