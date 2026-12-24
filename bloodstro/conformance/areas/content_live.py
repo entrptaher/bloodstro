@@ -35,6 +35,34 @@ if er.error is .Some(e) { lines.push("entry-error|${e.kind}|${e.message}") } els
 """
 
 
+LIVE_CONFIG = """import { defineLiveCollection } from 'astro:content';
+const thrower = { name: 'bank', loadCollection: async () => { throw new Error('blood bank offline'); }, loadEntry: async () => { throw new Error('x'); } };
+const returner = { name: 'ret', loadCollection: async () => ({ error: new Error('returned failure') }), loadEntry: async () => undefined };
+export const collections = { bank: defineLiveCollection({ loader: thrower }), ret: defineLiveCollection({ loader: returner }) };
+"""
+LIVE_PAGE_ASTRO = """---
+import { getLiveCollection, getLiveEntry } from 'astro:content';
+const a = await getLiveCollection('bank');
+const b = await getLiveCollection('ret');
+const c = await getLiveEntry('bank', 'a');
+const d = await getLiveEntry('ret', 'zz');
+---
+<pre id="a">{a.error?.name}|{a.error?.message}</pre><pre id="b">{b.error?.name}|{b.error?.message}</pre><pre id="c">{c.error?.name}|{c.error?.message}</pre><pre id="d">{d.error?.name}|{d.error?.message}</pre>
+"""
+LIVE_PAGE_BLOOD = """---
+export prerender = true
+@derive(std.Json)
+pub struct Unit { units: u64 = 0 }
+pub fn show(e: Option<bloodstro.content.LiveError>) -> str { match e { .Some(x) => "${x.kind}|${x.message}", .None => "|" } }
+let a = bloodstro.content.get_live_collection<Unit>("bank", bloodstro.content.LiveLoad { thrown: "blood bank offline" })
+let b = bloodstro.content.get_live_collection<Unit>("ret", bloodstro.content.LiveLoad { error: "returned failure" })
+let c = bloodstro.content.get_live_entry_thrown<Unit>("bank", "a")
+let d = bloodstro.content.get_live_entry<Unit>("ret", "zz", .None, "")
+---
+<pre id="a">{show(a.error)}</pre><pre id="b">{show(b.error)}</pre><pre id="c">{show(c.error)}</pre><pre id="d">{show(d.error)}</pre>
+"""
+
+
 def suites():
     su = Suite(Site("content-live", {"src/pages/live.bstro": PAGE}, output="server"), "content_live", SUSPECT)
 
@@ -51,10 +79,24 @@ def suites():
     su.t("live: schema failure is a LiveCollectionValidationError value",
          "astro errors.js LiveCollectionValidationError", "error|LiveCollectionValidationError|**products → z** data does not match...",
          lambda s: (lines(s, "bad")[0].startswith("error|LiveCollectionValidationError|**products \u2192 z** data does not match the collection schema."), str(lines(s, "bad"))))
-    su.t("live: loader error is a LiveCollectionError value",
-         "astro runtime.js: `{ error }` from loadCollection is returned as is", "error|LiveCollectionError|upstream 503",
-         lambda s: (lines(s, "down")[0] == "error|LiveCollectionError|upstream 503", str(lines(s, "down"))))
+    su.t("live: a returned loader error passes through as is",
+         "astro runtime.js: `{ error }` from loadCollection is returned as is", "error|Error|upstream 503",
+         lambda s: (lines(s, "down")[0] == "error|Error|upstream 503", str(lines(s, "down"))))
     su.t("live: missing entry is LiveEntryNotFoundError with Astro's message",
          "astro errors.js LiveEntryNotFoundError", "entry-error|LiveEntryNotFoundError|Entry products \u2192 a was not found.",
          lambda s: ("entry-error|LiveEntryNotFoundError|Entry products \u2192 a was not found." in lines(s, "down") or "entry-error|LiveEntryNotFoundError|Entry products \u2192 a was not found." in lines(s, "bad"), str(lines(s, "bad"))))
-    return [su]
+
+    # loader errors: thrown vs returned, and getLiveEntry, compared with Astro's runtime on a prerendered page
+    tw = Twin("clive")
+    tw.build({"live.config.ts": LIVE_CONFIG}, {"l": LIVE_PAGE_ASTRO})
+    su2 = Suite(Site("content-live-err", {"src/pages/l.bstro": LIVE_PAGE_BLOOD}, output="static"), "content_live", SUSPECT)
+
+    def errs(s):
+        import html as H
+        def grab(t):
+            return [H.unescape(x) for x in re.findall(r'<pre id="[a-d]">(.*?)</pre>', t or "", re.S)]
+        o, a = grab(s.get("/l").text), grab(tw.pages.get("l"))
+        return o == a and len(a) == 4, "ours=%s astro=%s" % (o, a)
+    su2.t("live: thrown loader error gets 'Unexpected error loading collection <name>:', returned error passes through, entry errors match",
+          "astro/dist/content/runtime.js createGetLiveCollection / createGetLiveEntry", "same name|message for 4 cases", errs)
+    return [su, su2]
