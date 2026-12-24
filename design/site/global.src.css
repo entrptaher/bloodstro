@@ -384,7 +384,7 @@ dd,li,p,td,h1,h2,h3{overflow-wrap:anywhere}
 @media (max-width:40rem){
   header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.6rem 1rem;padding:1rem 1.25rem .4rem}
   header>.brand{grid-column:1;grid-row:1;margin:0}
-  header>:last-child{grid-column:2;grid-row:1}
+  header>:last-child:not(script),header>button[aria-label="Toggle theme"],header>:has(>button[aria-label="Toggle theme"]){grid-column:2;grid-row:1}
   header>nav{grid-column:1/-1;grid-row:2;flex-wrap:nowrap;overflow-x:auto;gap:1.1rem;margin:0 -1.25rem;padding:0 1.25rem;scrollbar-width:none}
   header>nav::-webkit-scrollbar{display:none}
   header nav a{flex:none;font-size:.74rem;letter-spacing:.1em}
