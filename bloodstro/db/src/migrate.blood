@@ -1,0 +1,240 @@
+namespace bloodstro.db
+
+// Schema migrations for `db push` and `db verify`: a port of @astrojs/db's core/cli/migration-queries.js
+// (getMigrationQueries). The schema last pushed is kept as a JSON snapshot in `_bloodstro_db_snapshot`.
+
+pub const SNAPSHOT_TABLE: str = "_bloodstro_db_snapshot"
+pub const SNAPSHOT_VERSION: str = "2024-03-12"
+
+/// A change that cannot be planned at all (Astro throws): a possible rename.
+pub struct PlanError {
+    pub message: str
+}
+
+pub struct Plan {
+    pub queries: Vec<str>
+    /// changes that would lose data: push refuses them without `--force-reset`
+    pub confirmations: Vec<str>
+}
+
+fn col_sig(c: Column) -> str {
+    let d: str = match c.default_val {
+        .None => "-",
+        .Str(s) => "s:$s",
+        .Int(n) => "i:$n",
+        .Float(f) => "f:$f",
+        .Bool(b) => "b:$b",
+        .Date(s) => "d:$s",
+        .Json(s) => "j:$s",
+        .Sql(s) => "q:$s",
+    }
+    "${std.text.show(c.ty)}|${c.primary_key}|${c.optional}|${c.unique}|$d|${c.ref_table}.${c.ref_column}|${c.deprecated}"
+}
+
+fn fk_sig(t: Table) -> str {
+    let parts: Vec<str> = []
+    for fk in t.foreign_keys {
+        parts.push("${std.text.join(fk.columns, ",")}>${fk.ref_table}(${std.text.join(fk.ref_columns, ",")})")
+    }
+    std.text.join(parts, ";")
+}
+
+fn index_sig(i: Index) -> str {
+    let on: Vec<str> = i.on.clone()
+    "${std.text.join(on, ",")}|${i.unique}"
+}
+
+fn find_col(cols: Vec<Column>, name: str) -> Option<Column> {
+    for c in cols { if c.name == name { return .Some(c.clone()) } }
+    .None
+}
+
+fn find_table(tables: Vec<Table>, name: str) -> Option<Table> {
+    for t in tables { if t.name == name { return .Some(t.clone()) } }
+    .None
+}
+
+/// boolean to number, date to text and json to text need no data change (same SQLite storage class)
+fn type_change_is_free(old: Column, new: Column) -> bool {
+    (old.ty is .Boolean && new.ty is .Number) || (old.ty is .Date && new.ty is .Text) || (old.ty is .Json && new.ty is .Text)
+}
+
+fn has_runtime_default(c: Column) -> bool { c.default_val is .Sql(_) }
+
+fn can_alter_add(c: Column) -> bool {
+    if c.unique { return false }
+    if has_runtime_default(c) { return false }
+    if !c.optional && !has_default(c) { return false }
+    if c.primary_key { return false }
+    if !c.ref_table.is_empty() && (c.ty is .Number || c.ty is .Text) { return false }
+    true
+}
+
+fn can_alter_drop(c: Column) -> bool { !c.unique && !c.primary_key }
+
+fn tmp_name(table: str) -> str {
+    // Astro appends 10 random letters; a hash of the name keeps a dry run reproducible
+    let h = std.hash.xxh64(table, 7)
+    let out = std.bytes.Bytes.new()
+    for i in 0..10 {
+        let d: u64 = (h >> (i * 5)) & 31
+        out.push_byte('a' + (d % 26).to_u8())
+    }
+    "${table}_${out.to_str() ?? "tmpname"}"
+}
+
+fn table_changes(old: Table, new: Table, target: Target) -> Plan {
+    let queries: Vec<str> = []
+    let confirmations: Vec<str> = []
+    let added: Vec<Column> = []
+    let dropped: Vec<Column> = []
+    let updated: Vec<(Column, Column)> = []
+    for c in new.columns {
+        match find_col(old.columns, c.name) {
+            .None => added.push(c.clone()),
+            .Some(oc) => {
+                let o = oc.clone()
+                if o.ty != c.ty && type_change_is_free(oc, c) { o = Column { ty: c.ty, ..oc } }
+                if col_sig(o) != col_sig(c) { updated.push((o, c.clone())) }
+            },
+        }
+    }
+    for c in old.columns { if find_col(new.columns, c.name) is .None { dropped.push(c.clone()) } }
+    let fk_changed = fk_sig(old) != fk_sig(new)
+    if !fk_changed && updated.is_empty() && added.is_empty() && dropped.is_empty() {
+        return Plan { queries: index_changes(old, new), confirmations }
+    }
+    let alter_ok = true
+    for c in dropped { if !can_alter_drop(c) { alter_ok = false } }
+    for c in added { if !can_alter_add(c) { alter_ok = false } }
+    if !fk_changed && updated.is_empty() && alter_ok {
+        for c in added { queries.push("ALTER TABLE ${quote_ident(new.name)} ADD COLUMN ${column_def(c, target)}") }
+        for c in dropped { queries.push("ALTER TABLE ${quote_ident(new.name)} DROP COLUMN ${quote_ident(c.name)}") }
+        for q in index_changes(old, new) { queries.push(q.clone()) }
+        return Plan { queries, confirmations }
+    }
+    // data loss check
+    let loss = false
+    for c in added {
+        if c.primary_key && !(c.ty is .Number) && !has_default(c) {
+            loss = true
+            confirmations.push("You added new required column '${new.name}.${c.name}' with no default value.\n      This cannot be executed on an existing table.")
+            break
+        }
+        if !c.optional && !has_default(c) {
+            loss = true
+            confirmations.push("You added new required column '${new.name}.${c.name}' with no default value.\n      This cannot be executed on an existing table.")
+            break
+        }
+    }
+    if !loss {
+        for u in updated {
+            if u.0.ty != u.1.ty && !type_change_is_free(u.0, u.1) {
+                loss = true
+                confirmations.push("Updating existing column ${new.name}.${u.1.name} to a new type that cannot be handled automatically.")
+                break
+            }
+        }
+    }
+    let new_has_pk = new.has_primary_key()
+    let dropped_pk = false
+    for c in dropped { if c.primary_key { dropped_pk = true } }
+    if loss {
+        queries.push(drop_table_plain(new.name))
+        queries.push(create_table_sql(new, target))
+    } else {
+        let tmp = tmp_name(new.name)
+        let cols: Vec<str> = []
+        if !new_has_pk && !dropped_pk { cols.push(quote_ident("_id")) }
+        for c in new.columns {
+            if find_col(added, c.name) is .None { cols.push(quote_ident(c.name)) }
+        }
+        let list = std.text.join(cols, ", ")
+        queries.push(create_table_sql(Table { name: tmp.clone(), ..new.clone() }, target))
+        queries.push("INSERT INTO ${quote_ident(tmp)} (${list}) SELECT ${list} FROM ${quote_ident(new.name)}")
+        queries.push(drop_table_plain(new.name))
+        queries.push("ALTER TABLE ${quote_ident(tmp)} RENAME TO ${quote_ident(new.name)}")
+    }
+    for q in create_index_sqls(new) { queries.push(q.clone()) }
+    Plan { queries, confirmations }
+}
+
+fn drop_table_plain(name: str) -> str { "DROP TABLE ${quote_ident(name)}" }
+
+fn index_changes(old: Table, new: Table) -> Vec<str> {
+    let drops: Vec<str> = []
+    let creates: Vec<Index> = []
+    for i in old.indexes {
+        let n = old.index_name(i)
+        let found = false
+        for j in new.indexes { if new.index_name(j) == n { found = true; if index_sig(i) != index_sig(j) { drops.push(n.clone()) } } }
+        if !found { drops.push(n.clone()) }
+    }
+    for j in new.indexes {
+        let n = new.index_name(j)
+        let found = false
+        for i in old.indexes { if old.index_name(i) == n { found = true; if index_sig(i) != index_sig(j) { creates.push(j.clone()) } } }
+        if !found { creates.push(j.clone()) }
+    }
+    let out: Vec<str> = []
+    for n in drops { out.push("DROP INDEX ${quote_ident(n)}") }
+    for q in create_index_sqls(Table { indexes: creates, ..new.clone() }) { out.push(q.clone()) }
+    out
+}
+
+/// The statements that bring a database whose last pushed schema is `old` to `new` (`reset`: drop everything and start
+/// from scratch). Fails on a possible rename, like Astro.
+pub fn plan(old: DbConfig, new: DbConfig, reset: bool, target: Target) -> Plan fails { PlanError } {
+    let queries: Vec<str> = []
+    let confirmations: Vec<str> = []
+    let from: DbConfig = old.clone()
+    if reset {
+        let k: u64 = old.tables.len()
+        while k > 0 {
+            k -= 1
+            queries.push(drop_table_sql(old.tables[k].name))
+        }
+        from = DbConfig { tables: [] }
+    }
+    let added_tables: Vec<Table> = []
+    let dropped_tables: Vec<Table> = []
+    for t in new.tables { if find_table(from.tables, t.name) is .None { added_tables.push(t.clone()) } }
+    for t in from.tables { if find_table(new.tables, t.name) is .None { dropped_tables.push(t.clone()) } }
+    let live_dropped: Vec<Table> = dropped_tables.filter { t => !t.deprecated }
+    if !added_tables.is_empty() && !live_dropped.is_empty() {
+        fail PlanError { message: "Potential table rename detected: ${live_dropped[0].name} -> ${added_tables[0].name}\n  You cannot add and remove tables in the same schema update batch.\n\n  1. Use \"deprecated: true\" to deprecate a table before renaming.\n  2. Use \"--force-reset\" to ignore this warning and reset the database (deleting all of your data)." }
+    }
+    for t in added_tables {
+        queries.push(create_table_sql(t, target))
+        for q in create_index_sqls(t) { queries.push(q.clone()) }
+    }
+    for t in dropped_tables { queries.push(drop_table_plain(t.name)) }
+    for nt in new.tables {
+        let .Some(ot) = find_table(from.tables, nt.name) else { continue }
+        let added_cols: Vec<Column> = nt.columns.filter { c => find_col(ot.columns, c.name) is .None }
+        let dropped_cols: Vec<Column> = ot.columns.filter { c => find_col(nt.columns, c.name) is .None }
+        let live_dropped_cols: Vec<Column> = dropped_cols.filter { c => !c.deprecated }
+        if !added_cols.is_empty() && !live_dropped_cols.is_empty() {
+            fail PlanError { message: "Potential column rename detected: ${nt.name}.${added_cols[0].name}, ${nt.name}.${live_dropped_cols[0].name}\n  You cannot add and remove columns in the same table.\n  To resolve, add a 'deprecated: true' flag to '${nt.name}.${live_dropped_cols[0].name}' instead." }
+        }
+        let r = table_changes(ot, nt, target)
+        for q in r.queries { queries.push(q.clone()) }
+        for c in r.confirmations { confirmations.push(c.clone()) }
+    }
+    Plan { queries, confirmations }
+}
+
+/// What `push` and `verify` print for changes that need a decision.
+pub fn data_loss_message(confirmations: Vec<str>) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("\u{2716} We found some schema changes that cannot be handled automatically:\n\n")
+    for i in 0..confirmations.len() { out.push_str("  (${i + 1}) ${confirmations[i]}\n") }
+    out.push_str("\nTo resolve, revert these changes or update your schema, and re-run the command.\n")
+    out.push_str("You may also run 'bloodstro db push --force-reset' to ignore all warnings and force-push your local database schema to production instead. All data will be lost and the database will be reset.")
+    out.to_str() ?? ""
+}
+
+/// The schema as stored in the snapshot table.
+pub fn snapshot_json(cfg: DbConfig) -> str { std.json.encode(cfg) }
+
+pub fn snapshot_from_json(text: str) -> DbConfig fails { std.json.Bad } { std.json.decode<DbConfig>(text)? }

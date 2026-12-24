@@ -71,3 +71,7 @@ def build(variant="v1", seed=SEED, page=PAGE):
 
 def db_path():
     return os.path.join(PROJ, ".astro", "content.db")
+
+# the schema of the query/cli scenario (_db_scenario.py)
+import _db_scenario as _S
+CONFIG["q"] = _S.CONFIG_TS

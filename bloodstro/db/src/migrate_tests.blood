@@ -1,0 +1,45 @@
+namespace bloodstro.db
+
+fn v1() -> DbConfig {
+    define_db([define_table("Post", [number("id").primary_key(), text("title"), number("views").default_int(0)])])
+}
+
+test "plan: an optional column is added with ALTER TABLE" {
+    let v2 = define_db([define_table("Post", [number("id").primary_key(), text("title"), number("views").default_int(0), text("subtitle").optional()])])
+    let p = plan(v1(), v2, false, .Sqlite)?
+    assert p.queries.len() == 1
+    assert p.queries[0] == "ALTER TABLE \"Post\" ADD COLUMN \"subtitle\" text"
+    assert p.confirmations.is_empty()
+}
+
+test "plan: a required column without default is data loss and recreates the table" {
+    let v2 = define_db([define_table("Post", [number("id").primary_key(), text("title"), number("views").default_int(0), text("slug")])])
+    let p = plan(v1(), v2, false, .Sqlite)?
+    assert p.confirmations.len() == 1
+    assert p.confirmations[0].starts_with("You added new required column 'Post.slug'")
+    assert p.queries[0] == "DROP TABLE \"Post\""
+}
+
+test "plan: unique column goes through a temp table and keeps the data" {
+    let v2 = define_db([define_table("Post", [number("id").primary_key(), text("title"), number("views").default_int(0), text("code").unique().optional()])])
+    let p = plan(v1(), v2, false, .Sqlite)?
+    assert p.queries.len() == 4
+    assert p.queries[1].contains("SELECT \"id\", \"title\", \"views\" FROM \"Post\"")
+    assert p.queries[3].starts_with("ALTER TABLE ") && p.queries[3].ends_with(" RENAME TO \"Post\"")
+}
+
+test "plan: adding and removing a table in one go is a rename error; deprecated allows it" {
+    let v2 = define_db([define_table("Article", [number("id").primary_key()])])
+    let r = try { plan(v1(), v2, false, .Sqlite)? }
+    assert r is .Err(_)
+    let old = define_db([define_table("Post", [number("id").primary_key()]).deprecate()])
+    let ok = plan(old, v2, false, .Sqlite)?
+    assert ok.queries.len() == 2
+}
+
+test "plan: identical schemas need nothing; reset drops everything and creates it again" {
+    assert plan(v1(), v1(), false, .Sqlite)?.queries.is_empty()
+    let p = plan(v1(), v1(), true, .Sqlite)?
+    assert p.queries.len() == 2
+    assert p.queries[0] == "DROP TABLE IF EXISTS \"Post\""
+}

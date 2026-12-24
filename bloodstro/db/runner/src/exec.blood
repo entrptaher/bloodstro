@@ -1,0 +1,4 @@
+namespace db.exec
+
+// the file given to `bloodstro db execute <file>` takes this place in the tool the driver generates
+pub fn run() needs { sql.Db } fails { sql.Error } {}

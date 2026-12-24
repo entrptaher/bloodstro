@@ -4,6 +4,7 @@ namespace bloodstro.db
 // (getCreateTableQuery, getCreateIndexQueries, getDropTableIfExistsQuery); the PostgreSQL output
 // keeps the same shape with PostgreSQL types.
 
+@derive(Eq, Copy)
 pub enum Target { Sqlite, Pg }
 
 pub fn quote_ident(name: str) -> str {
@@ -34,7 +35,7 @@ fn sql_type(t: ColType, target: Target) -> str {
     }
 }
 
-fn has_default(c: Column) -> bool {
+pub fn has_default(c: Column) -> bool {
     if !(c.default_val is .None) { return true }
     c.primary_key && c.ty is .Number
 }

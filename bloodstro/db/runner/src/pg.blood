@@ -1,0 +1,7 @@
+namespace dbtool
+
+// Replaced by runner/pg/pg.blood (real PostgreSQL support) when the driver builds a tool for a postgres:// remote.
+pub fn run_pg(url: str, a: Args) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("db: this tool was built without PostgreSQL support")
+    1
+}

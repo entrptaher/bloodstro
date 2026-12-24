@@ -1,0 +1,175 @@
+namespace bloodstro.db
+
+// What `bloodstro db push|verify|shell` do once connected: the runner calls these inside a `provide` of the
+// right layer (SQLite file or PostgreSQL).
+
+pub fn target_of(d: sql.Dialect) -> Target {
+    if d is sql.Dialect.Postgres { .Pg } else { .Sqlite }
+}
+
+@derive(sql.Row)
+struct SnapRow { snapshot: str }
+
+fn snapshot_table_exists(target: Target) -> bool needs { sql.Db } fails { sql.Error } {
+    let n: i64 = if target is .Pg {
+        sql.scalar<i64>("SELECT count(*) FROM information_schema.tables WHERE table_name = $1", [sql.text(SNAPSHOT_TABLE)])?
+    } else {
+        sql.scalar<i64>("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?", [sql.text(SNAPSHOT_TABLE)])?
+    }
+    n > 0
+}
+
+/// The schema last pushed to this database, or None when it was never pushed.
+pub fn pushed_schema(target: Target) -> Option<DbConfig> needs { sql.Db } fails { sql.Error } {
+    if !snapshot_table_exists(target)? { return .None }
+    let rows: Vec<SnapRow> = sql.query_as<SnapRow>("SELECT snapshot FROM ${SNAPSHOT_TABLE} ORDER BY id DESC LIMIT 1", [])?
+    for r in rows {
+        let parsed = try { snapshot_from_json(r.snapshot)? }
+        match parsed {
+            .Ok(c) => return .Some(c),
+            .Err(_) => fail sql.Error.Decode,
+        }
+    }
+    .None
+}
+
+fn out(s: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out(std.bytes.of_str("$s\n")) catch { _ => () }
+}
+
+fn json_str_array(xs: Vec<str>) -> str {
+    let parts: Vec<str> = []
+    for x in xs { parts.push(std.json.encode(x.clone())) }
+    "[${std.text.join(parts, ",")}]"
+}
+
+/// `bloodstro db push`: prints what Astro prints; returns the exit code.
+pub fn push(cfg: DbConfig, dry_run: bool, force_reset: bool) -> u8 needs { sql.Db, std.sys.Stdio } fails { sql.Error } {
+    let target = target_of(sql.Db.dialect())
+    let pushed = pushed_schema(target)?
+    let from: DbConfig = match pushed.clone() { .Some(c) => c, .None => DbConfig { tables: [] } }
+    let p = try { plan(from, cfg.clone(), force_reset, target)? }
+    let .Ok(pl) = p else {
+        if p is .Err(e) { std.sys.Stdio.eprintln(e.message) }
+        return 1
+    }
+    if pl.queries.is_empty() { out("Database schema is up to date.") } else { out("Database schema is out of date.") }
+    if force_reset {
+        out("Force-pushing to the database. All existing data will be erased.")
+    } else if !pl.confirmations.is_empty() {
+        out("\n${data_loss_message(pl.confirmations)}\n")
+        std.sys.Stdio.eprintln("Exiting.")
+        return 1
+    }
+    if dry_run {
+        out("Statements: ${json_str_array(pl.queries)}")
+        out("Push complete!")
+        return 0
+    }
+    out("Pushing database schema updates...")
+    let script = std.bytes.Bytes.new()
+    script.push_str("BEGIN;\n")
+    let id_col = if target is .Pg { "id BIGSERIAL PRIMARY KEY" } else { "id INTEGER PRIMARY KEY AUTOINCREMENT" }
+    script.push_str("CREATE TABLE IF NOT EXISTS ${SNAPSHOT_TABLE} ($id_col, version TEXT, snapshot TEXT);\n")
+    for q in pl.queries {
+        script.push_str(q)
+        script.push_str(";\n")
+    }
+    script.push_str("INSERT INTO ${SNAPSHOT_TABLE} (version, snapshot) VALUES (${quote_str(SNAPSHOT_VERSION)}, ${quote_str(snapshot_json(cfg))});\n")
+    script.push_str("COMMIT;\n")
+    sql.exec_script(script.to_str() ?? "")?
+    out("Push complete!")
+    0
+}
+
+/// `bloodstro db verify`: compares the local schema with the pushed one (exit 1 only on data loss, like Astro).
+pub fn verify(cfg: DbConfig, json: bool) -> u8 needs { sql.Db, std.sys.Stdio } fails { sql.Error } {
+    let target = target_of(sql.Db.dialect())
+    let pushed = pushed_schema(target)?
+    let from: DbConfig = match pushed { .Some(c) => c, .None => DbConfig { tables: [] } }
+    let p = try { plan(from, cfg.clone(), false, target)? }
+    let .Ok(pl) = p else {
+        if p is .Err(e) { std.sys.Stdio.eprintln(e.message) }
+        return 1
+    }
+    let code = "MATCH"
+    let message = "Database schema is up to date."
+    let exit: u8 = 0
+    if !pl.queries.is_empty() {
+        code = "NO_MATCH"
+        message = "Database schema is out of date.\nRun 'bloodstro db push' to push up your latest changes."
+    }
+    if !pl.confirmations.is_empty() {
+        code = "DATA_LOSS"
+        exit = 1
+        message = data_loss_message(pl.confirmations)
+    }
+    if json {
+        out("{\"exitCode\":$exit,\"message\":${std.json.encode(message)},\"code\":\"$code\"}")
+    } else {
+        out(message)
+    }
+    exit
+}
+
+fn is_row_statement(q: str) -> bool {
+    let t = q.trim()
+    let head = std.text.join(t.split(" "), " ")
+    let lower = head.replace("\n", " ")
+    for kw in ["SELECT", "select", "PRAGMA", "pragma", "WITH", "with", "VALUES", "values", "EXPLAIN", "explain"] {
+        if lower.starts_with(kw) { return true }
+    }
+    // INSERT ... RETURNING
+    lower.contains(" RETURNING ") || lower.contains(" returning ")
+}
+
+fn val_text(v: sql.Val) -> str {
+    match v {
+        .Null => "NULL",
+        .Bool(b) => if b { "true" } else { "false" },
+        .Int(i) => "$i",
+        .Real(f) => "$f",
+        .Text(s) => s.clone(),
+        _ => "<blob>",
+    }
+}
+
+/// `bloodstro db shell --query "<sql>"`: runs one statement, prints the rows (tab separated, with a header) or the
+/// number of rows changed.
+pub fn shell(query: str) -> u8 needs { sql.Db, std.sys.Stdio } fails { sql.Error } {
+    if is_row_statement(query) {
+        let rows = match sql.Db.run(sql.TxScope.Auto, sql.BatchKind.Query, query, [], 0)? {
+            sql.BatchOut.Rows { rows } => move rows,
+            sql.BatchOut.Exec { .. } => fail sql.Error.Internal,
+        }
+        if !rows.columns.is_empty() { out(std.text.join(rows.columns, "\t")) }
+        for rec in rows.items {
+            let cells: Vec<str> = []
+            for v in rec.vals { cells.push(val_text(v.clone())) }
+            out(std.text.join(cells, "\t"))
+        }
+    } else {
+        let n = sql.exec(query, [])?
+        out("$n rows changed")
+    }
+    0
+}
+
+/// A sentence for a database failure (the adapters report a closed set of kinds, without the engine's text).
+pub fn describe_error(e: sql.Error) -> str {
+    match e {
+        .Connection => "could not connect to the database",
+        .Busy => "the database is locked by another process (try again)",
+        .Timeout => "the database did not answer in time",
+        .UniqueViolation => "UNIQUE constraint failed",
+        .ForeignKeyViolation => "FOREIGN KEY constraint failed",
+        .Constraint => "a constraint failed (NOT NULL, CHECK or PRIMARY KEY)",
+        .Syntax { at } => "SQL syntax error near offset $at",
+        .NotFound => "no such table or column",
+        .Decode => "a value could not be read as the type asked for",
+        .Transaction => "transaction error",
+        .MigrationMismatch { version } => "migration $version does not match",
+        .Usage => "the statement is not valid here",
+        .Internal => "internal database error",
+    }
+}

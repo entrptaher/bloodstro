@@ -4,10 +4,12 @@ namespace bloodstro.db
 // helpers `column.text/number/boolean/date/json`. A schema is plain data: `config()` in
 // `db/config.blood` returns a `DbConfig`, the CLI and the dev server turn it into DDL (ddl.blood).
 
+@derive(std.Json, Eq, Copy, Show)
 pub enum ColType { Text, Number, Boolean, Date, Json }
 
 /// A column default. `Sql` is raw SQL (Astro: sql`CURRENT_TIMESTAMP`), `Json` is the JSON text of the value,
 /// `Date` is an ISO 8601 string (Astro serializes `new Date()` defaults with toISOString()).
+@derive(std.Json)
 pub enum DefaultVal {
     None
     Str(str)
@@ -19,6 +21,7 @@ pub enum DefaultVal {
     Sql(str)
 }
 
+@derive(std.Json)
 pub struct Column {
     pub name: str
     pub ty: ColType
@@ -33,18 +36,21 @@ pub struct Column {
     pub deprecated: bool = false
 }
 
+@derive(std.Json)
 pub struct Index {
     pub name: str = ""
     pub on: Vec<str>
     pub unique: bool = false
 }
 
+@derive(std.Json)
 pub struct ForeignKey {
     pub columns: Vec<str>
     pub ref_table: str
     pub ref_columns: Vec<str>
 }
 
+@derive(std.Json)
 pub struct Table {
     pub name: str
     pub columns: Vec<Column>
@@ -53,6 +59,7 @@ pub struct Table {
     pub deprecated: bool = false
 }
 
+@derive(std.Json)
 pub struct DbConfig {
     pub tables: Vec<Table> = []
 }
