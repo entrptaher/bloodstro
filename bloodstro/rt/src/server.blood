@@ -29,7 +29,8 @@ pub struct State {
 
 /// Builds the state: routes from the compiler, assets from `opts.client` (empty while prerendering
 /// or when the directory does not exist).
-pub fn State.init(cfg: Config, opts: RunOpts, defs: Vec<RouteDef>, heads: Vec<str>) -> State needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Random, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
+pub fn State.init(cfg: Config, given: RunOpts, defs: Vec<RouteDef>, heads: Vec<str>) -> State needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Random, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
+    let opts = given.with_default_client()
     let store = if opts.prerender { Store.empty() } else { Store.load_in(opts.client, cfg.build_assets)? }
     let router = Router.build(defs, cfg.redirects.clone(), cfg.trailing_slash)
     let started = std.sys.Clock.wall().ns.to_u64()

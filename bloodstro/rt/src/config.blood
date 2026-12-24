@@ -57,6 +57,8 @@ pub struct Config {
     pub build_format: BuildFormat = .Directory
     /// How scoped styles select their elements (Astro `scopedStyleStrategy`).
     pub scoped_style_strategy: ScopedStyleStrategy = .Where
+    /// Astro `prerenderConflictBehavior`: `"warn"`, `"error"` or `"ignore"` (read by the compiler).
+    pub prerender_conflict_behavior: str = "warn"
     pub redirects: Vec<Redirect> = []
     pub port: u16 = 4321
     pub host: str = "127.0.0.1"
@@ -181,6 +183,8 @@ pub struct RunOpts {
     /// Directory with prerendered pages and assets (default `dist/client` next to the binary for
     /// `output: server`, `dist` for `--static`).
     pub client: str = "dist/client"
+    /// True when `--client` was given (otherwise `with_default_client` resolves it next to the binary).
+    pub client_set: bool = false
     /// Output directory of `--prerender`.
     pub out: str = "dist/client"
     /// Identity of this build, sent over the dev reload channel.
@@ -200,6 +204,22 @@ pub struct RunOpts {
     pub silent: bool = false
     /// Run exactly one worker process (the memory session driver needs it).
     pub single: bool = false
+}
+
+/// Without `--client`, a server binary started from any directory serves `<dir of the binary>/client`
+/// (`dist/server` -> `dist/client`, as Astro's `dist/server/entry.mjs` finds `../client`), when that directory exists.
+pub fn RunOpts.with_default_client(o: RunOpts) -> RunOpts needs { std.sys.Fs } {
+    if o.client_set || o.prerender || o.dev || o.static_only { return o.clone() }
+    let exe: str = try { std.sys.Fs.read_link("/proc/self/exe")? } catch { _ => "" }
+    if exe.is_empty() { return o.clone() }
+    let slash = last_index_of(exe, '/') ?? 0
+    if slash == 0 { return o.clone() }
+    let dir: str = path_join(exe[0..slash].clone(), "client")
+    let there = try { std.sys.Fs.exists(dir)? } catch { _ => false }
+    if !there { return o.clone() }
+    let r = o.clone()
+    r.client = dir
+    r
 }
 
 /// Parses `--prerender --dev --static --port N --host H --client DIR --out DIR --build-id ID`.
@@ -225,6 +245,7 @@ pub fn RunOpts.parse(args: Vec<str>) -> RunOpts {
             },
             "--client" => {
                 o.client = next
+                o.client_set = true
                 i += 1
             },
             "--out" => {

@@ -33,7 +33,7 @@ pub fn supervise(opts: RunOpts, host: str, port: u16, addr: u32) needs { std.sys
     // sockets are close-on-exec; workers must inherit this one
     let _ = try std.os.Libc.fcntl(fd, std.os.F_SETFD, 0)
     // the site key is created here, once, before any worker starts: workers then all read the same `.bs-key`
-    prepare_key_file(opts)
+    prepare_key_file(opts.with_default_client())
     let me = std.sys.Process.pid()
     let sh: Vec<str> = ["-c", WORKER_LOOP, "sh", "${worker_count(opts)}"]
     for a in std.os.args() { sh.push(a.clone()) }

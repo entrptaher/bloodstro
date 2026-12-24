@@ -156,6 +156,28 @@ def suites():
             kill(p)
     su4.t("PORT and HOST environment variables choose the listen address of the server binary", "@astrojs/node standalone: HOST, PORT", "server answers on $PORT", env_port)
 
+    def other_cwd(s):
+        # no --client: the binary finds dist/client next to itself, whatever the working directory
+        elsewhere = os.path.join(s.dir, "elsewhere")
+        os.makedirs(elsewhere, exist_ok=True)
+        env = dict(ENV, PORT=str(port_env))
+        logp = os.path.join(s.dir, "cwd.log")
+        p = subprocess.Popen([os.path.join(s.dir, "dist/server"), "--shards", "1"], cwd=elsewhere, env=env,
+                             stdout=open(logp, "w"), stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            if not wait_port(port_env):
+                return False, "no listener: %s" % open(logp).read()[-200:]
+            import urllib.request
+            try:
+                body = urllib.request.urlopen("http://127.0.0.1:%d/static/" % port_env, timeout=5).read().decode()
+            except Exception as e:
+                body = "error %r" % e
+            return "static" in body, "prerendered /static from another cwd: %r" % body[:120]
+        finally:
+            kill(p)
+    su4.t("dist/server started from another directory without --client serves dist/client (Astro entry.mjs finds ../client)",
+          "@astrojs/node standalone: node ./dist/server/entry.mjs from any cwd", "prerendered page served", other_cwd)
+
     def flag_wins(s):
         p, _ = spawn(s, {"PORT": str(port_env)}, ["--shards", "1", "--port", str(port_env - 1)])
         try:

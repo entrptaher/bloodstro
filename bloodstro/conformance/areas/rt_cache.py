@@ -25,9 +25,9 @@ PAGES = {
     "none": ("", ""),
 }
 
-ASTRO_RULES = "{ '/r/[x]': { maxAge: 2, tags: ['r'] }, '/off': { maxAge: 60 }, '/api/time': { maxAge: 2, swr: 3 } }"
+ASTRO_RULES = "{ '/r/[x]': { maxAge: 2, tags: ['r'] }, '/off': { maxAge: 60 }, '/api/time': { maxAge: 2, swr: 3 }, '/api/t.json': { maxAge: 2, swr: 30 } }"
 BLOOD_CACHE = ("        cache: bloodstro.rt.CacheConfig { enabled: true, rules: [bloodstro.rt.CacheRule { pattern: \"/r/[x]\", max_age: 2, tags: [\"r\"] }, "
-               "bloodstro.rt.CacheRule { pattern: \"/off\", max_age: 60 }, bloodstro.rt.CacheRule { pattern: \"/api/time\", max_age: 2, swr: 3 }] }")
+               "bloodstro.rt.CacheRule { pattern: \"/off\", max_age: 60 }, bloodstro.rt.CacheRule { pattern: \"/api/time\", max_age: 2, swr: 3 }, bloodstro.rt.CacheRule { pattern: \"/api/t.json\", max_age: 2, swr: 30 }] }")
 
 
 def astro_page(pid):
@@ -76,6 +76,8 @@ SCEN = [
                                                                  ("/api/inv?path=/q?a=9", {}), ("/q?a=9", {})]),
     ("endpoint under a rule: MISS, HIT, STALE after maxAge, then the refreshed copy",
      [("/api/time", {}), ("/api/time", {}), ("sleep", 2.6), ("/api/time", {}), ("/api/time", {})]),
+    ("endpoint with an extension (/api/t.json), long swr: the HIT after STALE is the refreshed body",
+     [("/api/t.json", {}), ("/api/t.json", {}), ("sleep", 2.6), ("/api/t.json", {}), ("/api/t.json", {}), ("/api/t.json", {})]),
     ("HIT responses are not stored again (one X-Astro-Cache header, age keeps counting)",
      [("/q?z=1", {}), ("/q?z=1", {}), ("/q?z=1", {}), ("/q?z=1", {})]),
     ("POST is never served from the cache", [("/p", {}), ("POST /p", {})]),
@@ -110,6 +112,7 @@ class AstroServer:
             open(p, "w").write(astro_page(pid))
         open(os.path.join(self.dir, "src", "pages", "api", "inv.ts"), "w").write(ASTRO_INV)
         open(os.path.join(self.dir, "src", "pages", "api", "time.ts"), "w").write(ASTRO_TIME)
+        open(os.path.join(self.dir, "src", "pages", "api", "t.json.ts"), "w").write(ASTRO_TIME)
         r = subprocess.run(["node_modules/.bin/astro", "build"], cwd=self.dir, env=ENV, capture_output=True, text=True, timeout=600)
         self.log = r.stdout + r.stderr
         return r.returncode == 0
@@ -145,7 +148,7 @@ class AstroServer:
 
 
 def body_id(r):
-    m = re.search(r'<p id="id">([^<]*)</p>', r.text)
+    m = re.search(r'<p id=\\?"id\\?">([^<]*)</p>', r.text)
     return m.group(1) if m else None
 
 
@@ -182,6 +185,13 @@ class CacheSuite:
         files = {"src/pages/%s.bstro" % p: blood_page(p) for p in PAGES}
         files["src/pages/api/inv.blood"] = BLOOD_INV
         files["src/pages/api/time.blood"] = BLOOD_TIME
+        # the same shape as bloodstro-demo's /api/time.json (Response.json, needs Clock), under a before/after middleware
+        files["src/pages/api/t.json.blood"] = ("namespace site.api.t\n\npub const prerender: bool = false\n\n"
+            "pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Clock } {\n"
+            "    let ms = std.sys.Clock.wall().ns.to_u64() / 1_000_000\n"
+            "    http.Response.json(200, \"<p id=\\\"id\\\">r${ctx.request_id}</p>$ms\")\n}\n")
+        files["src/middleware.blood"] = ("namespace site.middleware\n\npub fn before(mut ctx: bloodstro.rt.Ctx) -> Option<http.Response> {\n    .None\n}\n\n"
+            "pub fn after(mut ctx: bloodstro.rt.Ctx, mut res: http.Response) {\n    ctx.add_header(\"X-Powered-By\", \"bloodstro\")\n}\n")
         # cache.enabled makes the server run one worker (needs_single_worker), like Astro's single process
         self.site = Site("rt-cache", files, output="server", config_extra=BLOOD_CACHE, build_args=())
         self.astro = AstroServer("rt-cache")
