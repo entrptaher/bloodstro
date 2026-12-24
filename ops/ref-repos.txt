@@ -6,7 +6,7 @@ none
 Mvrxel_bloody-mrkdwn https://github.com/Mvrxel/bloody-mrkdwn c331d9c3b86d02552e31636e983ff8c7ad5bcec2
 PeterKruhoffer_SiteGore https://github.com/PeterKruhoffer/SiteGore 23d3c4437fd4f76582fa112de32e47f20e455365
 PhrolovaMoe_fasttp https://github.com/PhrolovaMoe/fasttp 9191ee233d9385366ef24cd634956cf0b6d52db1
-_awesome git@github.com:entrptaher/bloodstro.git a377cdb5816d3c09c48a5a0b9d777f4b126c3d08
+_awesome (plain folder, not a git checkout; copy it) none
 adonm_blood-css https://github.com/adonm/blood-css 0110b4d8290de0d3136e8a7573671c757fde4dee
 adonm_blood-html https://github.com/adonm/blood-html 02915234635e775a89c58558a9da706766d54a96
 adonm_blood-web https://github.com/adonm/blood-web 9221bfa2bdd433a0f733097d4bd794a35281e124
