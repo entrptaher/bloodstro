@@ -24,6 +24,13 @@ PAGES = {
     "t": ("Astro.cache.set({ tags: ['t'] });", "ctx.cache_tag(\"t\")"),     # tags only: never stored
     "none": ("", ""),
 }
+# Scenarios that cache a page with maxAge 2 / swr 3 get a page of their own (p1, p2, p3, pt, pp, all tagged with the id).
+# A shared /p let the entry of one scenario age into the next one: on a loaded machine the two servers disagreed about
+# whether it was still fresh, stale or gone (rt-agent, ZERO-GAPS #14), and Astro's background revalidation after a
+# STALE answer lands after the response.
+for _id in ("p1", "p2", "p3", "pt", "pp"):
+    PAGES[_id] = (PAGES["p"][0].replace("tags: ['p']", "tags: ['%s']" % _id),
+                  PAGES["p"][1].replace('cache_tag("p")', 'cache_tag("%s")' % _id))
 
 ASTRO_RULES = "{ '/r/[x]': { maxAge: 2, tags: ['r'] }, '/off': { maxAge: 60 }, '/api/time': { maxAge: 2, swr: 3 }, '/api/t.json': { maxAge: 2, swr: 30 } }"
 BLOOD_CACHE = ("        cache: bloodstro.rt.CacheConfig { enabled: true, rules: [bloodstro.rt.CacheRule { pattern: \"/r/[x]\", max_age: 2, tags: [\"r\"] }, "
@@ -56,9 +63,9 @@ BLOOD_TIME = ("namespace site.api.time\n\npub const prerender: bool = false\n\n"
 
 # scenarios: name -> list of steps; a step is (path, headers) or ("sleep", seconds)
 SCEN = [
-    ("page maxAge: MISS then HIT with the same body", [("/p", {}), ("/p", {}), ("/p", {})]),
-    ("after maxAge, within swr: STALE copy", [("/p", {}), ("sleep", 2.6), ("/p", {})]),
-    ("after maxAge + swr: rendered again", [("/p", {}), ("sleep", 5.6), ("/p", {})]),
+    ("page maxAge: MISS then HIT with the same body", [("/p1", {}), ("/p1", {}), ("/p1", {})]),
+    ("after maxAge, within swr: STALE copy", [("/p2", {}), ("sleep", 2.6), ("/p2", {})]),
+    ("after maxAge + swr: rendered again", [("/p3", {}), ("sleep", 5.6), ("/p3", {})]),
     ("routeRules entry caches a page that sets nothing", [("/r/a", {}), ("/r/a", {})]),
     ("page cache.set overrides the rule maxAge, rule tags stay (tag invalidation drops it)",
      [("/r/b", {}), ("sleep", 2.6), ("/r/b", {}), ("/api/inv?tag=r", {}), ("/r/b", {})]),
@@ -71,7 +78,7 @@ SCEN = [
     ("tracking params are ignored and the query is sorted", [("/q?b=1&a=2&utm_source=x", {}), ("/q?a=2&b=1&fbclid=9", {}), ("/q?a=3", {})]),
     ("tags without maxAge are not stored", [("/t", {}), ("/t", {})]),
     ("no options: no cache headers", [("/none", {}), ("/none", {})]),
-    ("tag invalidation", [("/p", {}), ("/api/inv?tag=p", {}), ("/p", {}), ("/p", {})]),
+    ("tag invalidation", [("/pt", {}), ("/api/inv?tag=pt", {}), ("/pt", {}), ("/pt", {})]),
     ("path invalidation is exact (path plus normalized query)", [("/q?a=9", {}), ("/api/inv?path=/q", {}), ("/q?a=9", {}),
                                                                  ("/api/inv?path=/q?a=9", {}), ("/q?a=9", {})]),
     ("endpoint under a rule: MISS, HIT, STALE after maxAge, then the refreshed copy",
@@ -80,7 +87,7 @@ SCEN = [
      [("/api/t.json", {}), ("/api/t.json", {}), ("sleep", 2.6), ("/api/t.json", {}), ("/api/t.json", {}), ("/api/t.json", {})]),
     ("HIT responses are not stored again (one X-Astro-Cache header, age keeps counting)",
      [("/q?z=1", {}), ("/q?z=1", {}), ("/q?z=1", {}), ("/q?z=1", {})]),
-    ("POST is never served from the cache", [("/p", {}), ("POST /p", {})]),
+    ("POST is never served from the cache", [("/pp", {}), ("POST /pp", {})]),
 ]
 
 
