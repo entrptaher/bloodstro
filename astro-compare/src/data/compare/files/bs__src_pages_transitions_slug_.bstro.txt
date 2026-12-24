@@ -1,4 +1,5 @@
 ---
+import "../../styles/demo.css"
 import Base from "../../layouts/Base.bstro"
 import NotFound from "../404.bstro"
 pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {

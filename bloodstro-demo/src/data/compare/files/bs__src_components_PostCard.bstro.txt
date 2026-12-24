@@ -1,4 +1,5 @@
 ---
+import "../styles/cards.css"
 import TagList from "./TagList.bstro"
 struct Props { id: str, title: str, description: str, pub_date: str, tags: Vec<str>, minutes: u64 }
 let { id, title, description, pub_date, tags, minutes } = props

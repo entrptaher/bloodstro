@@ -1,4 +1,5 @@
 ---
+import "../styles/cards.css"
 struct Props { tags: Vec<str> }
 let { tags } = props
 ---

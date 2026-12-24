@@ -1,4 +1,7 @@
 ---
+import "../styles/search.css"
+import "../styles/post.css"
+import "../styles/docs.css"
 import Base from "./Base.bstro"
 struct Props { title: str, description: str, current: str, sidebar: Vec<(str, Vec<(str, str)>)>, toc: Vec<bloodstro.content.Heading>, prev: (str, str), next: (str, str) }
 let { title, description, current, sidebar, toc, prev, next } = props

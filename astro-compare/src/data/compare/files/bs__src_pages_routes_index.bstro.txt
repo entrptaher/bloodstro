@@ -1,4 +1,5 @@
 ---
+import "../../styles/demo.css"
 import Base from "../../layouts/Base.bstro"
 ---
 <Base title="Route priority" description="Which file wins when several routes match one URL.">

@@ -16,25 +16,25 @@
     {
      "path": "src/pages/transitions/index.bstro",
      "snap": "bs__src_pages_transitions_index.bstro.txt",
-     "lines": 12,
-     "bytes": 848,
+     "lines": 13,
+     "bytes": 879,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from \"../../layouts/Base.bstro\"\nlet posts = site.lib.posts.take(site.lib.posts.all_posts()?, 4)\n---\n<Base title=\"View transitions\" description=\"Shared-element transitions between a list and its detail pages.\">\n  <h1>View transitions</h1>\n  <p class=\"lede\">Click a title. The heading flies to the detail page, the body slides in, and the scratchpad below keeps its text because it is marked <code>transition:persist</code>.</p>\n  <ul class=\"vt-list\">\n    {posts.map { p => <li class=\"vt-card\" transition:name={\"card-${p.id}\"}><h2 transition:name={\"title-${p.id}\"}><a href={\"/transitions/${p.id}\"}>{p.data.title}</a></h2><p>{p.data.description}</p></li> }}\n  </ul>\n  <label class=\"vt-pad\">Scratchpad (persisted)<input type=\"text\" name=\"pad\" placeholder=\"type here, then open a post\" transition:persist=\"scratchpad\" /></label>\n</Base>\n"
+     "text": "---\nimport \"../../styles/demo.css\"\nimport Base from \"../../layouts/Base.bstro\"\nlet posts = site.lib.posts.take(site.lib.posts.all_posts()?, 4)\n---\n<Base title=\"View transitions\" description=\"Shared-element transitions between a list and its detail pages.\">\n  <h1>View transitions</h1>\n  <p class=\"lede\">Click a title. The heading flies to the detail page, the body slides in, and the scratchpad below keeps its text because it is marked <code>transition:persist</code>.</p>\n  <ul class=\"vt-list\">\n    {posts.map { p => <li class=\"vt-card\" transition:name={\"card-${p.id}\"}><h2 transition:name={\"title-${p.id}\"}><a href={\"/transitions/${p.id}\"}>{p.data.title}</a></h2><p>{p.data.description}</p></li> }}\n  </ul>\n  <label class=\"vt-pad\">Scratchpad (persisted)<input type=\"text\" name=\"pad\" placeholder=\"type here, then open a post\" transition:persist=\"scratchpad\" /></label>\n</Base>\n"
     }
    ],
    "astro": [
     {
      "path": "src/pages/transitions/index.astro",
      "snap": "astro__src_pages_transitions_index.astro.txt",
-     "lines": 13,
-     "bytes": 874,
+     "lines": 14,
+     "bytes": 906,
      "lang": "astro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from '../../layouts/Base.astro';\nimport { allPosts } from '../../lib/posts';\nconst posts = (await allPosts()).slice(0, 4);\n---\n<Base title=\"View transitions\" description=\"Shared-element transitions between a list and its detail pages.\">\n  <h1>View transitions</h1>\n  <p class=\"lede\">Click a title. The heading flies to the detail page, the body slides in, and the scratchpad below keeps its text because it is marked <code>transition:persist</code>.</p>\n  <ul class=\"vt-list\">\n    {posts.map((p) => <li class=\"vt-card\" transition:name={`card-${p.id}`}><h2 transition:name={`title-${p.id}`}><a href={`/transitions/${p.id}`}>{p.data.title}</a></h2><p>{p.data.description}</p></li>)}\n  </ul>\n  <label class=\"vt-pad\">Scratchpad (persisted)<input type=\"text\" name=\"pad\" placeholder=\"type here, then open a post\" transition:persist=\"scratchpad\" /></label>\n</Base>\n"
+     "text": "---\nimport '../../styles/demo.css';\nimport Base from '../../layouts/Base.astro';\nimport { allPosts } from '../../lib/posts';\nconst posts = (await allPosts()).slice(0, 4);\n---\n<Base title=\"View transitions\" description=\"Shared-element transitions between a list and its detail pages.\">\n  <h1>View transitions</h1>\n  <p class=\"lede\">Click a title. The heading flies to the detail page, the body slides in, and the scratchpad below keeps its text because it is marked <code>transition:persist</code>.</p>\n  <ul class=\"vt-list\">\n    {posts.map((p) => <li class=\"vt-card\" transition:name={`card-${p.id}`}><h2 transition:name={`title-${p.id}`}><a href={`/transitions/${p.id}`}>{p.data.title}</a></h2><p>{p.data.description}</p></li>)}\n  </ul>\n  <label class=\"vt-pad\">Scratchpad (persisted)<input type=\"text\" name=\"pad\" placeholder=\"type here, then open a post\" transition:persist=\"scratchpad\" /></label>\n</Base>\n"
     }
    ],
-   "note": "Bloodstro 12 lines, Astro 13 lines (-1 for Bloodstro). 69% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 3 lines of TypeScript."
+   "note": "Bloodstro 13 lines, Astro 14 lines (-1 for Bloodstro). 64% of the non-blank lines are the same after trimming. Frontmatter: 3 lines of Blood against 4 lines of TypeScript."
   },
   {
    "name": "transitions/[slug]",
@@ -43,25 +43,52 @@
     {
      "path": "src/pages/transitions/[slug].bstro",
      "snap": "bs__src_pages_transitions_slug_.bstro.txt",
-     "lines": 24,
-     "bytes": 1287,
+     "lines": 25,
+     "bytes": 1318,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from \"../../layouts/Base.bstro\"\nimport NotFound from \"../404.bstro\"\npub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {\n    let out: Vec<bloodstro.rt.StaticPath> = []\n    for p in site.lib.posts.take(site.lib.posts.all_posts()?, 4) {\n        out.push(bloodstro.rt.StaticPath.of(\"slug\", p.id))\n    }\n    out\n}\nlet found = site.lib.posts.find(site.lib.posts.take(site.lib.posts.all_posts()?, 4), ctx.param(\"slug\"))\nlet has = found.len() > 0\nif !has { ctx.set_status(404) }\n---\n{!has && <NotFound />}\n{has && found.map { p => <Base title={p.data.title.clone()} description={p.data.description.clone()}>\n  <h1 transition:name={\"title-${p.id}\"}>{p.data.title}</h1>\n  <div class=\"vt-body\" transition:name={\"card-${p.id}\"} transition:animate=\"slide\">\n    <p class=\"meta\"><time datetime={site.lib.posts.iso_datetime(p.data.pubDate.clone())}>{site.lib.posts.fmt_date(p.data.pubDate.clone())}</time> \u00b7 {site.lib.posts.reading_time(p.raw)} min read</p>\n    <p>{p.data.description}</p>\n    <p><a href=\"/transitions\">&larr; Back to the list</a></p>\n  </div>\n  <label class=\"vt-pad\">Scratchpad (persisted)<input type=\"text\" name=\"pad\" placeholder=\"still here\" transition:persist=\"scratchpad\" /></label>\n</Base> }}\n"
+     "text": "---\nimport \"../../styles/demo.css\"\nimport Base from \"../../layouts/Base.bstro\"\nimport NotFound from \"../404.bstro\"\npub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {\n    let out: Vec<bloodstro.rt.StaticPath> = []\n    for p in site.lib.posts.take(site.lib.posts.all_posts()?, 4) {\n        out.push(bloodstro.rt.StaticPath.of(\"slug\", p.id))\n    }\n    out\n}\nlet found = site.lib.posts.find(site.lib.posts.take(site.lib.posts.all_posts()?, 4), ctx.param(\"slug\"))\nlet has = found.len() > 0\nif !has { ctx.set_status(404) }\n---\n{!has && <NotFound />}\n{has && found.map { p => <Base title={p.data.title.clone()} description={p.data.description.clone()}>\n  <h1 transition:name={\"title-${p.id}\"}>{p.data.title}</h1>\n  <div class=\"vt-body\" transition:name={\"card-${p.id}\"} transition:animate=\"slide\">\n    <p class=\"meta\"><time datetime={site.lib.posts.iso_datetime(p.data.pubDate.clone())}>{site.lib.posts.fmt_date(p.data.pubDate.clone())}</time> \u00b7 {site.lib.posts.reading_time(p.raw)} min read</p>\n    <p>{p.data.description}</p>\n    <p><a href=\"/transitions\">&larr; Back to the list</a></p>\n  </div>\n  <label class=\"vt-pad\">Scratchpad (persisted)<input type=\"text\" name=\"pad\" placeholder=\"still here\" transition:persist=\"scratchpad\" /></label>\n</Base> }}\n"
     }
    ],
    "astro": [
     {
      "path": "src/pages/transitions/[slug].astro",
      "snap": "astro__src_pages_transitions_slug_.astro.txt",
-     "lines": 17,
-     "bytes": 912,
+     "lines": 18,
+     "bytes": 944,
      "lang": "astro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from '../../layouts/Base.astro';\nimport { allPosts, fmtDate, readingTime } from '../../lib/posts';\nexport async function getStaticPaths() {\n  return (await allPosts()).slice(0, 4).map((p) => ({ params: { slug: p.id } }));\n}\nconst p = (await allPosts()).find((x) => x.id === Astro.params.slug)!;\n---\n<Base title={p.data.title} description={p.data.description}>\n  <h1 transition:name={`title-${p.id}`}>{p.data.title}</h1>\n  <div class=\"vt-body\" transition:name={`card-${p.id}`} transition:animate=\"slide\">\n    <p class=\"meta\"><time datetime={p.data.pubDate.toISOString()}>{fmtDate(p.data.pubDate)}</time> \u00b7 {readingTime(p.body)} min read</p>\n    <p>{p.data.description}</p>\n    <p><a href=\"/transitions\">&larr; Back to the list</a></p>\n  </div>\n  <label class=\"vt-pad\">Scratchpad (persisted)<input type=\"text\" name=\"pad\" placeholder=\"still here\" transition:persist=\"scratchpad\" /></label>\n</Base>\n"
+     "text": "---\nimport '../../styles/demo.css';\nimport Base from '../../layouts/Base.astro';\nimport { allPosts, fmtDate, readingTime } from '../../lib/posts';\nexport async function getStaticPaths() {\n  return (await allPosts()).slice(0, 4).map((p) => ({ params: { slug: p.id } }));\n}\nconst p = (await allPosts()).find((x) => x.id === Astro.params.slug)!;\n---\n<Base title={p.data.title} description={p.data.description}>\n  <h1 transition:name={`title-${p.id}`}>{p.data.title}</h1>\n  <div class=\"vt-body\" transition:name={`card-${p.id}`} transition:animate=\"slide\">\n    <p class=\"meta\"><time datetime={p.data.pubDate.toISOString()}>{fmtDate(p.data.pubDate)}</time> \u00b7 {readingTime(p.body)} min read</p>\n    <p>{p.data.description}</p>\n    <p><a href=\"/transitions\">&larr; Back to the list</a></p>\n  </div>\n  <label class=\"vt-pad\">Scratchpad (persisted)<input type=\"text\" name=\"pad\" placeholder=\"still here\" transition:persist=\"scratchpad\" /></label>\n</Base>\n"
     }
    ],
-   "note": "Bloodstro 24 lines, Astro 17 lines (+7 for Bloodstro). 29% of the non-blank lines are the same after trimming. Frontmatter: 12 lines of Blood against 6 lines of TypeScript."
+   "note": "Bloodstro 25 lines, Astro 18 lines (+7 for Bloodstro). 28% of the non-blank lines are the same after trimming. Frontmatter: 13 lines of Blood against 7 lines of TypeScript."
+  },
+  {
+   "name": "demo",
+   "kind": "style",
+   "bs": [
+    {
+     "path": "src/styles/demo.css",
+     "snap": "bs__src_styles_demo.css.txt",
+     "lines": 89,
+     "bytes": 8462,
+     "lang": "css",
+     "lang_shiki": "css",
+     "text": "/* generated by design/split_css.py from design/site/global.src.css; edit the source, then run the script */\nbutton[aria-label=Increment],button[aria-label=Decrement]{position:relative;isolation:isolate;background:none;color:var(--on-red);font-weight:600;text-transform:uppercase;letter-spacing:.06em}\nbutton[aria-label=Increment]::before,button[aria-label=Decrement]::before{content:\"\";position:absolute;z-index:-1;inset:.08em -.12em;background:var(--stamp);filter:url(#ink);transition:background-color .15s}\nbutton[aria-label=Increment]:hover::before,button[aria-label=Decrement]:hover::before{background:var(--red-hi)}\noutput{display:inline-block;min-width:2.5ch;text-align:center;font-weight:600;color:var(--ink)}\nbutton[aria-label=Increment],button[aria-label=Decrement]{cursor:pointer;border:0;width:2.2rem;height:2rem;font:600 1.1rem/1 var(--text);margin:0 .15rem;vertical-align:middle}\nbutton[aria-label=Increment]:active,button[aria-label=Decrement]:active{transform:translateY(1px)}\n.lede{max-width:40rem;color:var(--ink2)}\n.vt-list{list-style:none;margin:1.5rem 0;padding:0}\n.vt-card{padding:1rem 1.1rem;margin:0 0 .9rem;background:var(--panel);border-left:3px solid var(--red)}\n.vt-card h2{margin:0 0 .3rem;font:400 1.5rem/1.15 var(--display);text-transform:uppercase}\n.vt-card h2 a{text-decoration:none}\n.vt-card p{margin:.2rem 0}\n.vt-body{padding:1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.vt-pad{display:block;margin:2rem 0;color:var(--ink2);font-size:.85rem}\n.vt-pad input{display:block;width:100%;margin-top:.4rem;padding:.7rem .9rem;font:400 1rem/1.4 var(--text);color:var(--ink);background:var(--panel);border:0;border-left:3px solid var(--red);border-radius:0}\n.vt-pad input:focus-visible{outline:2px solid var(--red-hi);outline-offset:2px}\n.dir{padding:0 1.1rem 1.1rem;margin:0 0 1rem;background:var(--panel);border-left:3px solid var(--red)}\n.dir h2{margin-top:1.5rem}\n.dir p{margin:.3rem 0 .8rem}\n.dir button{min-width:2.2rem}\n.dir-gap{--drips:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='34'%3E%3Cpath d='M0 0h360v2H0z M30 0h5v13a2.5 2.5 0 0 1-5 0z M97 0h4v26a2 2 0 0 1-4 0z M150 0h6v8a3 3 0 0 1-6 0z M214 0h4v19a2 2 0 0 1-4 0z M280 0h6v31a3 3 0 0 1-6 0z M325 0h4v10a2 2 0 0 1-4 0z'/%3E%3Ccircle cx='283' cy='31' r='3.2'/%3E%3C/svg%3E\");display:flex;align-items:flex-end;justify-content:center;height:1500px;margin:1rem 0;padding-bottom:1rem;color:var(--ink2);font-size:.85rem;letter-spacing:.14em;text-transform:uppercase;background:var(--drips) repeat-x 0 0/360px 34px,linear-gradient(var(--rule),var(--rule)) 50% 0/1px 100% no-repeat}\n.routes{width:100%;border-collapse:collapse;margin:1.5rem 0}\n.routes th,.routes td{padding:.6rem .8rem;text-align:left;border-bottom:1px solid var(--rule)}\n.routes th{font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--ink2)}\n.route-kind{padding:1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.pg-list{margin:1.5rem 0;padding-left:2rem}\n.pg-list li{padding:.35rem 0}\n.pg-facts{display:grid;grid-template-columns:max-content 1fr;gap:.3rem 1.5rem;margin:1.5rem 0;padding:1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.pg-facts dt{color:var(--ink2);font-size:.85rem}\n.pg-facts dd{margin:0}\n.ck-count{display:flex;align-items:baseline;gap:1rem;margin:1.5rem 0;padding:1.2rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.ck-n{font:400 4rem/1 var(--display);color:var(--red)}\n.ck-l{color:var(--ink2);text-transform:uppercase;letter-spacing:.14em;font-size:.8rem}\n.lang{display:flex;gap:.25rem;margin:.5rem 0 0}\n.lang a{padding:.3rem .7rem;font:600 .75rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--ink2);text-decoration:none;border:1px solid var(--rule)}\n.lang a[aria-current=page]{color:var(--on-red);background:var(--red);border-color:var(--red)}\n.notes{list-style:none;margin:1.5rem 0;padding:0}\n.notes li{padding:.8rem 1.1rem;margin:0 0 .6rem;background:var(--panel);border-left:3px solid var(--red)}\n.notes q{display:block;margin-bottom:.3rem}\n.notes code{color:var(--ink2);font-size:.8rem}\n.splat-box{margin:2rem 0;background:var(--panel);border:1px solid var(--rule)}\n.splat{position:relative;height:16rem;overflow:hidden}\n.splat .drop{position:absolute;border-radius:50% 50% 50% 0;transform:translate(-50%,-50%) rotate(-45deg);background:var(--red);box-shadow:0 0 0 1px var(--red-hi) inset}\n.splat-bar{display:flex;gap:1rem;align-items:center;margin:0;padding:.8rem 1.1rem;border-top:1px solid var(--rule)}\n.splat-bar button{padding:.45rem .9rem;font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--on-red);background:var(--stamp);border:0;cursor:pointer}\n.splat-bar button#mop{color:var(--ink);background:transparent;border:1px solid var(--rule)}\n.splat-bar span{margin-left:auto;color:var(--ink2);font-size:.85rem}\n.swatches{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.8rem;margin:1.5rem 0;padding:0}\n.swatches li{padding:0 0 .8rem;background:var(--panel);font-size:.85rem}\n.swatches li>:not(.sw){margin-left:.9rem}\n.swatches .sw{display:block;width:100%;height:5rem;margin-bottom:.7rem;border-bottom:3px solid var(--red)}\n.greet{margin:1.5rem 0;padding:1.1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.greet p{margin:0}\n.greet-wait{color:var(--ink2);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--red) 14%,transparent) 0 2px,transparent 2px 8px),var(--panel)}\n.shot{margin:1.5rem 0;background:var(--panel);border-left:3px solid var(--red)}\n.shot img{display:block;width:100%;height:auto}\n.shot figcaption{padding:.6rem 1.1rem;color:var(--ink2);font:600 .75rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em}\n.btn-red{padding:.55rem 1rem;font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--on-red);background:var(--red);border:0;cursor:pointer}\n.cache-log{margin:1rem 0;padding:0 0 0 2rem;font-size:.9rem}\n.cache-log li{padding:.35rem 0;border-bottom:1px solid var(--rule)}\n.cache-log .c-miss{color:var(--red-hi)}\n.cache-log .c-stale{color:var(--ink2)}\n.sw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.8rem;margin:1.5rem 0}\n.ledger{margin:1.5rem 0;padding:0;list-style:none;counter-reset:l}\n.ledger li{padding:.7rem 1.1rem;margin:0 0 .5rem;background:var(--panel);border-left:3px solid var(--red)}\n.ledger-row b{color:var(--red);margin-right:.6rem}\n.ledger-note{color:var(--ink2);font-size:.85rem}\n.bank{list-style:none;margin:1.5rem 0;padding:0}\n.bank li{display:flex;align-items:center;gap:.8rem;padding:.5rem 0;border-bottom:1px solid var(--rule)}\n.bank-type{width:2.5rem;font:400 1.4rem/1 var(--display);color:var(--red)}\n.bank-bar{flex:none;height:.8rem;width:15rem;max-width:50%}\n.bank-bar rect{fill:var(--b1,#a3001b)}\n.bank-n{font-variant-numeric:tabular-nums}\n.bank-err,.bank-one{padding:.9rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.thumb{display:flex;align-items:end;gap:1rem}\n.thumb img{width:320px;height:auto;border-left:3px solid var(--red)}\n.quote{margin:2rem 0;padding:1.5rem 1.6rem;background:var(--panel);border-left:6px solid var(--red)}\n.quote p{margin:0;font:italic 400 clamp(1.5rem,4vw,2.3rem)/1.3 var(--font-quote,serif);color:var(--ink)}\n.ledger li{position:relative;isolation:isolate;background:none;border-left:3px solid transparent;--edge:var(--red)}\n.ledger li::before{content:\"\";position:absolute;z-index:-1;inset:0 0 0 -3px;background:var(--panel);box-shadow:inset 3px 0 0 var(--edge);filter:url(#ink)}\n@media (max-width:40rem){.routes{display:block;overflow-x:auto}}\n@media (max-width:30rem){.thumb{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}.thumb img{min-width:0}}\n.contact label{display:block;margin:1rem 0 .2rem;color:var(--ink2);font-size:.85rem}\n.contact input,.contact textarea{display:block;width:100%;margin-top:.35rem;padding:.65rem .8rem;font:400 1rem/1.5 var(--text);color:var(--ink);background:var(--panel);border:0;border-left:3px solid var(--red);border-radius:0}\n.contact .ferr{margin:.3rem 0 0;color:var(--red-hi);font-size:.85rem}\n.contact-done{padding:.9rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.cmp-note a{text-decoration:underline;text-underline-offset:.2em}\nbutton[aria-label=Increment]::before,button[aria-label=Decrement]::before{filter:url(#grunge)}\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/styles/demo.css",
+     "snap": "astro__src_styles_demo.css.txt",
+     "lines": 89,
+     "bytes": 8462,
+     "lang": "css",
+     "lang_shiki": "css",
+     "text": "/* generated by design/split_css.py from design/site/global.src.css; edit the source, then run the script */\nbutton[aria-label=Increment],button[aria-label=Decrement]{position:relative;isolation:isolate;background:none;color:var(--on-red);font-weight:600;text-transform:uppercase;letter-spacing:.06em}\nbutton[aria-label=Increment]::before,button[aria-label=Decrement]::before{content:\"\";position:absolute;z-index:-1;inset:.08em -.12em;background:var(--stamp);filter:url(#ink);transition:background-color .15s}\nbutton[aria-label=Increment]:hover::before,button[aria-label=Decrement]:hover::before{background:var(--red-hi)}\noutput{display:inline-block;min-width:2.5ch;text-align:center;font-weight:600;color:var(--ink)}\nbutton[aria-label=Increment],button[aria-label=Decrement]{cursor:pointer;border:0;width:2.2rem;height:2rem;font:600 1.1rem/1 var(--text);margin:0 .15rem;vertical-align:middle}\nbutton[aria-label=Increment]:active,button[aria-label=Decrement]:active{transform:translateY(1px)}\n.lede{max-width:40rem;color:var(--ink2)}\n.vt-list{list-style:none;margin:1.5rem 0;padding:0}\n.vt-card{padding:1rem 1.1rem;margin:0 0 .9rem;background:var(--panel);border-left:3px solid var(--red)}\n.vt-card h2{margin:0 0 .3rem;font:400 1.5rem/1.15 var(--display);text-transform:uppercase}\n.vt-card h2 a{text-decoration:none}\n.vt-card p{margin:.2rem 0}\n.vt-body{padding:1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.vt-pad{display:block;margin:2rem 0;color:var(--ink2);font-size:.85rem}\n.vt-pad input{display:block;width:100%;margin-top:.4rem;padding:.7rem .9rem;font:400 1rem/1.4 var(--text);color:var(--ink);background:var(--panel);border:0;border-left:3px solid var(--red);border-radius:0}\n.vt-pad input:focus-visible{outline:2px solid var(--red-hi);outline-offset:2px}\n.dir{padding:0 1.1rem 1.1rem;margin:0 0 1rem;background:var(--panel);border-left:3px solid var(--red)}\n.dir h2{margin-top:1.5rem}\n.dir p{margin:.3rem 0 .8rem}\n.dir button{min-width:2.2rem}\n.dir-gap{--drips:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='34'%3E%3Cpath d='M0 0h360v2H0z M30 0h5v13a2.5 2.5 0 0 1-5 0z M97 0h4v26a2 2 0 0 1-4 0z M150 0h6v8a3 3 0 0 1-6 0z M214 0h4v19a2 2 0 0 1-4 0z M280 0h6v31a3 3 0 0 1-6 0z M325 0h4v10a2 2 0 0 1-4 0z'/%3E%3Ccircle cx='283' cy='31' r='3.2'/%3E%3C/svg%3E\");display:flex;align-items:flex-end;justify-content:center;height:1500px;margin:1rem 0;padding-bottom:1rem;color:var(--ink2);font-size:.85rem;letter-spacing:.14em;text-transform:uppercase;background:var(--drips) repeat-x 0 0/360px 34px,linear-gradient(var(--rule),var(--rule)) 50% 0/1px 100% no-repeat}\n.routes{width:100%;border-collapse:collapse;margin:1.5rem 0}\n.routes th,.routes td{padding:.6rem .8rem;text-align:left;border-bottom:1px solid var(--rule)}\n.routes th{font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--ink2)}\n.route-kind{padding:1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.pg-list{margin:1.5rem 0;padding-left:2rem}\n.pg-list li{padding:.35rem 0}\n.pg-facts{display:grid;grid-template-columns:max-content 1fr;gap:.3rem 1.5rem;margin:1.5rem 0;padding:1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.pg-facts dt{color:var(--ink2);font-size:.85rem}\n.pg-facts dd{margin:0}\n.ck-count{display:flex;align-items:baseline;gap:1rem;margin:1.5rem 0;padding:1.2rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.ck-n{font:400 4rem/1 var(--display);color:var(--red)}\n.ck-l{color:var(--ink2);text-transform:uppercase;letter-spacing:.14em;font-size:.8rem}\n.lang{display:flex;gap:.25rem;margin:.5rem 0 0}\n.lang a{padding:.3rem .7rem;font:600 .75rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--ink2);text-decoration:none;border:1px solid var(--rule)}\n.lang a[aria-current=page]{color:var(--on-red);background:var(--red);border-color:var(--red)}\n.notes{list-style:none;margin:1.5rem 0;padding:0}\n.notes li{padding:.8rem 1.1rem;margin:0 0 .6rem;background:var(--panel);border-left:3px solid var(--red)}\n.notes q{display:block;margin-bottom:.3rem}\n.notes code{color:var(--ink2);font-size:.8rem}\n.splat-box{margin:2rem 0;background:var(--panel);border:1px solid var(--rule)}\n.splat{position:relative;height:16rem;overflow:hidden}\n.splat .drop{position:absolute;border-radius:50% 50% 50% 0;transform:translate(-50%,-50%) rotate(-45deg);background:var(--red);box-shadow:0 0 0 1px var(--red-hi) inset}\n.splat-bar{display:flex;gap:1rem;align-items:center;margin:0;padding:.8rem 1.1rem;border-top:1px solid var(--rule)}\n.splat-bar button{padding:.45rem .9rem;font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--on-red);background:var(--stamp);border:0;cursor:pointer}\n.splat-bar button#mop{color:var(--ink);background:transparent;border:1px solid var(--rule)}\n.splat-bar span{margin-left:auto;color:var(--ink2);font-size:.85rem}\n.swatches{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.8rem;margin:1.5rem 0;padding:0}\n.swatches li{padding:0 0 .8rem;background:var(--panel);font-size:.85rem}\n.swatches li>:not(.sw){margin-left:.9rem}\n.swatches .sw{display:block;width:100%;height:5rem;margin-bottom:.7rem;border-bottom:3px solid var(--red)}\n.greet{margin:1.5rem 0;padding:1.1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.greet p{margin:0}\n.greet-wait{color:var(--ink2);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--red) 14%,transparent) 0 2px,transparent 2px 8px),var(--panel)}\n.shot{margin:1.5rem 0;background:var(--panel);border-left:3px solid var(--red)}\n.shot img{display:block;width:100%;height:auto}\n.shot figcaption{padding:.6rem 1.1rem;color:var(--ink2);font:600 .75rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em}\n.btn-red{padding:.55rem 1rem;font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--on-red);background:var(--red);border:0;cursor:pointer}\n.cache-log{margin:1rem 0;padding:0 0 0 2rem;font-size:.9rem}\n.cache-log li{padding:.35rem 0;border-bottom:1px solid var(--rule)}\n.cache-log .c-miss{color:var(--red-hi)}\n.cache-log .c-stale{color:var(--ink2)}\n.sw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.8rem;margin:1.5rem 0}\n.ledger{margin:1.5rem 0;padding:0;list-style:none;counter-reset:l}\n.ledger li{padding:.7rem 1.1rem;margin:0 0 .5rem;background:var(--panel);border-left:3px solid var(--red)}\n.ledger-row b{color:var(--red);margin-right:.6rem}\n.ledger-note{color:var(--ink2);font-size:.85rem}\n.bank{list-style:none;margin:1.5rem 0;padding:0}\n.bank li{display:flex;align-items:center;gap:.8rem;padding:.5rem 0;border-bottom:1px solid var(--rule)}\n.bank-type{width:2.5rem;font:400 1.4rem/1 var(--display);color:var(--red)}\n.bank-bar{flex:none;height:.8rem;width:15rem;max-width:50%}\n.bank-bar rect{fill:var(--b1,#a3001b)}\n.bank-n{font-variant-numeric:tabular-nums}\n.bank-err,.bank-one{padding:.9rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.thumb{display:flex;align-items:end;gap:1rem}\n.thumb img{width:320px;height:auto;border-left:3px solid var(--red)}\n.quote{margin:2rem 0;padding:1.5rem 1.6rem;background:var(--panel);border-left:6px solid var(--red)}\n.quote p{margin:0;font:italic 400 clamp(1.5rem,4vw,2.3rem)/1.3 var(--font-quote,serif);color:var(--ink)}\n.ledger li{position:relative;isolation:isolate;background:none;border-left:3px solid transparent;--edge:var(--red)}\n.ledger li::before{content:\"\";position:absolute;z-index:-1;inset:0 0 0 -3px;background:var(--panel);box-shadow:inset 3px 0 0 var(--edge);filter:url(#ink)}\n@media (max-width:40rem){.routes{display:block;overflow-x:auto}}\n@media (max-width:30rem){.thumb{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}.thumb img{min-width:0}}\n.contact label{display:block;margin:1rem 0 .2rem;color:var(--ink2);font-size:.85rem}\n.contact input,.contact textarea{display:block;width:100%;margin-top:.35rem;padding:.65rem .8rem;font:400 1rem/1.5 var(--text);color:var(--ink);background:var(--panel);border:0;border-left:3px solid var(--red);border-radius:0}\n.contact .ferr{margin:.3rem 0 0;color:var(--red-hi);font-size:.85rem}\n.contact-done{padding:.9rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.cmp-note a{text-decoration:underline;text-underline-offset:.2em}\nbutton[aria-label=Increment]::before,button[aria-label=Decrement]::before{filter:url(#grunge)}\n"
+    }
+   ],
+   "note": "Bloodstro 89 lines, Astro 89 lines (0 for Bloodstro). 100% of the non-blank lines are the same after trimming."
   },
   {
    "name": "404",
@@ -70,11 +97,28 @@
     {
      "path": "src/pages/404.bstro",
      "snap": "bs__src_pages_404.bstro.txt",
-     "lines": 9,
-     "bytes": 1285,
+     "lines": 10,
+     "bytes": 1317,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nctx.set_status(404)\n---\n<Base title=\"Not found\" description=\"This page does not exist.\">\n  <div class=\"scene\" aria-hidden=\"true\"><div class=\"tape\"></div><svg viewBox=\"0 0 800 210\" focusable=\"false\"><g filter=\"url(#ink)\"><circle cx=\"400\" cy=\"70\" r=\"46\"/><circle cx=\"352\" cy=\"58\" r=\"26\"/><circle cx=\"452\" cy=\"52\" r=\"30\"/><circle cx=\"410\" cy=\"112\" r=\"28\"/><circle cx=\"330\" cy=\"92\" r=\"14\"/><circle cx=\"480\" cy=\"98\" r=\"16\"/><path d=\"M360 40l-60-16 56 30zM450 30l70-20-60 46zM400 118l-12 40 24-36zM300 70l-70 6 76 12zM500 78l80 14-84 4z\"/><circle cx=\"236\" cy=\"78\" r=\"7\"/><circle cx=\"588\" cy=\"96\" r=\"8\"/><circle cx=\"518\" cy=\"14\" r=\"6\"/><circle cx=\"296\" cy=\"22\" r=\"5\"/><circle cx=\"640\" cy=\"40\" r=\"4\"/><circle cx=\"170\" cy=\"60\" r=\"4\"/><circle cx=\"560\" cy=\"150\" r=\"5\"/><circle cx=\"260\" cy=\"140\" r=\"6\"/><rect class=\"run\" x=\"394\" y=\"90\" width=\"12\" height=\"96\" rx=\"6\"/><rect class=\"run\" x=\"346\" y=\"70\" width=\"8\" height=\"64\" rx=\"4\"/><rect class=\"run\" x=\"458\" y=\"70\" width=\"9\" height=\"116\" rx=\"4.5\"/><circle cx=\"400\" cy=\"196\" r=\"8\"/><circle cx=\"462\" cy=\"196\" r=\"6\"/></g></svg><div class=\"tape\"></div></div>\n  <h1>404: Page not found</h1>\n  <p>That address does not exist. Try the <a href=\"/blog\">blog index</a> or <a href=\"/search\">search</a>.</p>\n</Base>\n"
+     "text": "---\nimport \"../styles/notfound.css\"\nimport Base from \"../layouts/Base.bstro\"\nctx.set_status(404)\n---\n<Base title=\"Not found\" description=\"This page does not exist.\">\n  <div class=\"scene\" aria-hidden=\"true\"><div class=\"tape\"></div><svg viewBox=\"0 0 800 210\" focusable=\"false\"><g filter=\"url(#ink)\"><circle cx=\"400\" cy=\"70\" r=\"46\"/><circle cx=\"352\" cy=\"58\" r=\"26\"/><circle cx=\"452\" cy=\"52\" r=\"30\"/><circle cx=\"410\" cy=\"112\" r=\"28\"/><circle cx=\"330\" cy=\"92\" r=\"14\"/><circle cx=\"480\" cy=\"98\" r=\"16\"/><path d=\"M360 40l-60-16 56 30zM450 30l70-20-60 46zM400 118l-12 40 24-36zM300 70l-70 6 76 12zM500 78l80 14-84 4z\"/><circle cx=\"236\" cy=\"78\" r=\"7\"/><circle cx=\"588\" cy=\"96\" r=\"8\"/><circle cx=\"518\" cy=\"14\" r=\"6\"/><circle cx=\"296\" cy=\"22\" r=\"5\"/><circle cx=\"640\" cy=\"40\" r=\"4\"/><circle cx=\"170\" cy=\"60\" r=\"4\"/><circle cx=\"560\" cy=\"150\" r=\"5\"/><circle cx=\"260\" cy=\"140\" r=\"6\"/><rect class=\"run\" x=\"394\" y=\"90\" width=\"12\" height=\"96\" rx=\"6\"/><rect class=\"run\" x=\"346\" y=\"70\" width=\"8\" height=\"64\" rx=\"4\"/><rect class=\"run\" x=\"458\" y=\"70\" width=\"9\" height=\"116\" rx=\"4.5\"/><circle cx=\"400\" cy=\"196\" r=\"8\"/><circle cx=\"462\" cy=\"196\" r=\"6\"/></g></svg><div class=\"tape\"></div></div>\n  <h1>404: Page not found</h1>\n  <p>That address does not exist. Try the <a href=\"/blog\">blog index</a> or <a href=\"/search\">search</a>.</p>\n</Base>\n"
+    }
+   ],
+   "astro": [],
+   "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+  },
+  {
+   "name": "notfound",
+   "kind": "style",
+   "bs": [
+    {
+     "path": "src/styles/notfound.css",
+     "snap": "bs__src_styles_notfound.css.txt",
+     "lines": 9,
+     "bytes": 1539,
+     "lang": "css",
+     "lang_shiki": "css",
+     "text": "/* generated by design/split_css.py from design/site/global.src.css; edit the source, then run the script */\n.scene{position:relative;margin:1rem 0 0;overflow:hidden}\n.scene svg{display:block;width:100%;height:auto;max-height:15rem;fill:var(--red)}\n.tape{height:1.1rem;margin:1rem -1.25rem;background:repeating-linear-gradient(-45deg,var(--red) 0 .9rem,var(--ground) .9rem 1.8rem);transform:rotate(-1deg)}\n@media (prefers-reduced-motion:no-preference){.scene svg .run{transform-origin:top;animation:run 2.4s ease-out .3s both}@keyframes run{from{transform:scaleY(0)}}}\n@media (prefers-reduced-motion:no-preference){.scene::after{content:\"\";position:absolute;left:calc(50% - 6px);top:calc(50% + 5.7rem);width:12px;height:17px;border-radius:50% 50% 50% 50%/35% 35% 65% 65%;background:var(--red);opacity:0;animation:sdrop 3.2s ease-in 1.2s infinite both}@keyframes sdrop{0%{opacity:0;transform:scale(.2)}25%{opacity:1;transform:scale(1)}40%{opacity:1;transform:translateY(0)}85%{opacity:0;transform:translateY(3.2rem)}100%{opacity:0;transform:translateY(3.2rem)}}}\n.scene svg{fill:url(#bloodg)}\n.scene::after,.scene::before{background:var(--bulb)!important}\n@media (prefers-reduced-motion:no-preference){html:not([data-shot]) .scene::before{content:\"\";position:absolute;left:calc(50% - 4.6rem);top:calc(50% + 5.2rem);width:.7rem;height:1rem;border-radius:40% 40% 50% 50%/25% 25% 75% 75%;opacity:0;animation:sdrop 3.2s ease-in 2.2s infinite both}html:not([data-shot]) .scene svg .run{animation:run 5s ease-in-out .3s infinite alternate both}}\n"
     }
    ],
    "astro": [],
@@ -96,17 +140,17 @@
    "html": {
     "raw": 13887,
     "gzip": 3560,
-    "br": 2909
+    "br": 2908
    },
    "css": {
-    "raw": 47424,
-    "gzip": 11234,
-    "br": 9613
+    "raw": 23796,
+    "gzip": 6090,
+    "br": 5441
    },
    "js": {
-    "raw": 9075,
-    "gzip": 4205,
-    "br": 3674
+    "raw": 9109,
+    "gzip": 4228,
+    "br": 3687
    },
    "wasm": {
     "raw": 3620,
@@ -114,9 +158,9 @@
     "br": 1900
    },
    "total": {
-    "raw": 74006,
-    "gzip": 21046,
-    "br": 18096
+    "raw": 50412,
+    "gzip": 15925,
+    "br": 13936
    },
    "requests": 5,
    "inline_css": {
@@ -133,14 +177,14 @@
   "astro": {
    "present": true,
    "html": {
-    "raw": 29622,
-    "gzip": 4158,
-    "br": 3337
+    "raw": 29678,
+    "gzip": 4175,
+    "br": 3322
    },
    "css": {
-    "raw": 47044,
-    "gzip": 11344,
-    "br": 9765
+    "raw": 23782,
+    "gzip": 6923,
+    "br": 6109
    },
    "js": {
     "raw": 17324,
@@ -153,11 +197,11 @@
     "br": 0
    },
    "total": {
-    "raw": 93990,
-    "gzip": 21390,
-    "br": 18362
+    "raw": 70784,
+    "gzip": 16986,
+    "br": 14691
    },
-   "requests": 4,
+   "requests": 5,
    "inline_css": {
     "raw": 19286,
     "gzip": 794,

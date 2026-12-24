@@ -33,11 +33,62 @@
     {
      "path": "src/layouts/Docs.bstro",
      "snap": "bs__src_layouts_Docs.bstro.txt",
-     "lines": 83,
-     "bytes": 3889,
+     "lines": 86,
+     "bytes": 3975,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from \"./Base.bstro\"\nstruct Props { title: str, description: str, current: str, sidebar: Vec<(str, Vec<(str, str)>)>, toc: Vec<bloodstro.content.Heading>, prev: (str, str), next: (str, str) }\nlet { title, description, current, sidebar, toc, prev, next } = props\n---\n<Base title={\"$title | Docs\"} description={description}>\n  <div class=\"docs\">\n    <nav class=\"docs-side\" aria-label=\"Docs\">\n      <div class=\"docs-search\" role=\"search\">\n        <label for=\"docs-q\" class=\"sr-only\">Search the docs</label>\n        <input id=\"docs-q\" type=\"search\" placeholder=\"Search the docs\" autocomplete=\"off\" />\n        <ul id=\"docs-hits\" class=\"docs-hits\" hidden></ul>\n      </div>\n      {sidebar.map { g => <details open><summary>{g.0}</summary><ul>{g.1.map { l => <li><a href={l.0} aria-current={site.lib.posts.current(current, l.0)}>{l.1}</a></li> }}</ul></details> }}\n    </nav>\n    <article class=\"docs-main\">\n      <h1 id=\"_top\">{title}</h1>\n      <slot />\n      <nav class=\"docs-pager\" aria-label=\"Pages\">\n        {!prev.0.is_empty() && <a rel=\"prev\" href={prev.0}><span>Previous</span>{prev.1}</a>}\n        {!next.0.is_empty() && <a rel=\"next\" href={next.0}><span>Next</span>{next.1}</a>}\n      </nav>\n    </article>\n    <aside class=\"docs-toc\" aria-label=\"On this page\">\n      <h2>On this page</h2>\n      <ul><li><a href=\"#_top\">Overview</a></li>{toc.map { h => <li class={\"d${h.depth}\"}><a href={\"#${h.slug}\"}>{h.text}</a></li> }}</ul>\n    </aside>\n  </div>\n</Base>\n<script>\n  // run on the first load and after every client-router navigation (bs:page-load), binding each element once\n  function initDocs() {\n    // tabs: click or arrow keys select a tab, like Starlight's <Tabs>\n    for (const box of document.querySelectorAll(\"[data-bs-tabs]:not([data-bound])\")) {\n      box.dataset.bound = \"\"\n      const tabs = [...box.querySelectorAll('[role=\"tab\"]')]\n      const pick = (t) => {\n        for (const o of tabs) {\n          const on = o === t\n          o.setAttribute(\"aria-selected\", String(on))\n          o.tabIndex = on ? 0 : -1\n          document.getElementById(o.getAttribute(\"aria-controls\")).hidden = !on\n        }\n      }\n      tabs.forEach((t, i) => {\n        t.addEventListener(\"click\", () => pick(t))\n        t.addEventListener(\"keydown\", (e) => {\n          const d = e.key === \"ArrowRight\" ? 1 : e.key === \"ArrowLeft\" ? -1 : 0\n          if (d) { const n = tabs[(i + d + tabs.length) % tabs.length]; pick(n); n.focus() }\n        })\n      })\n    }\n    // search over the build-time index /docs/search.json: page titles and h2/h3 headings\n    const q = document.getElementById(\"docs-q\")\n    const hits = document.getElementById(\"docs-hits\")\n    if (!q || q.dataset.bound !== undefined) return\n    q.dataset.bound = \"\"\n    q.addEventListener(\"input\", async () => {\n      window.__docsIndex = window.__docsIndex || (await (await fetch(\"/docs/search.json\")).json())\n      const s = q.value.trim().toLowerCase()\n      hits.replaceChildren()\n      if (!s) { hits.hidden = true; return }\n      const found = []\n      for (const p of window.__docsIndex) {\n        if (p.title.toLowerCase().includes(s)) found.push([p.url, p.title, \"\"])\n        for (const h of p.headings) if (h.text.toLowerCase().includes(s)) found.push([p.url + \"#\" + h.id, h.text, p.title])\n      }\n      for (const [href, text, page] of found.slice(0, 8)) {\n        const li = document.createElement(\"li\")\n        const a = document.createElement(\"a\")\n        a.href = href\n        a.textContent = text\n        if (page) { const small = document.createElement(\"small\"); small.textContent = page; a.append(\" \", small) }\n        li.append(a)\n        hits.append(li)\n      }\n      if (!found.length) { const li = document.createElement(\"li\"); li.textContent = \"No results\"; hits.append(li) }\n      hits.hidden = false\n    })\n  }\n  initDocs()\n  document.addEventListener(\"bs:page-load\", initDocs)\n</script>\n"
+     "text": "---\nimport \"../styles/search.css\"\nimport \"../styles/post.css\"\nimport \"../styles/docs.css\"\nimport Base from \"./Base.bstro\"\nstruct Props { title: str, description: str, current: str, sidebar: Vec<(str, Vec<(str, str)>)>, toc: Vec<bloodstro.content.Heading>, prev: (str, str), next: (str, str) }\nlet { title, description, current, sidebar, toc, prev, next } = props\n---\n<Base title={\"$title | Docs\"} description={description}>\n  <div class=\"docs\">\n    <nav class=\"docs-side\" aria-label=\"Docs\">\n      <div class=\"docs-search\" role=\"search\">\n        <label for=\"docs-q\" class=\"sr-only\">Search the docs</label>\n        <input id=\"docs-q\" type=\"search\" placeholder=\"Search the docs\" autocomplete=\"off\" />\n        <ul id=\"docs-hits\" class=\"docs-hits\" hidden></ul>\n      </div>\n      {sidebar.map { g => <details open><summary>{g.0}</summary><ul>{g.1.map { l => <li><a href={l.0} aria-current={site.lib.posts.current(current, l.0)}>{l.1}</a></li> }}</ul></details> }}\n    </nav>\n    <article class=\"docs-main\">\n      <h1 id=\"_top\">{title}</h1>\n      <slot />\n      <nav class=\"docs-pager\" aria-label=\"Pages\">\n        {!prev.0.is_empty() && <a rel=\"prev\" href={prev.0}><span>Previous</span>{prev.1}</a>}\n        {!next.0.is_empty() && <a rel=\"next\" href={next.0}><span>Next</span>{next.1}</a>}\n      </nav>\n    </article>\n    <aside class=\"docs-toc\" aria-label=\"On this page\">\n      <h2>On this page</h2>\n      <ul><li><a href=\"#_top\">Overview</a></li>{toc.map { h => <li class={\"d${h.depth}\"}><a href={\"#${h.slug}\"}>{h.text}</a></li> }}</ul>\n    </aside>\n  </div>\n</Base>\n<script>\n  // run on the first load and after every client-router navigation (bs:page-load), binding each element once\n  function initDocs() {\n    // tabs: click or arrow keys select a tab, like Starlight's <Tabs>\n    for (const box of document.querySelectorAll(\"[data-bs-tabs]:not([data-bound])\")) {\n      box.dataset.bound = \"\"\n      const tabs = [...box.querySelectorAll('[role=\"tab\"]')]\n      const pick = (t) => {\n        for (const o of tabs) {\n          const on = o === t\n          o.setAttribute(\"aria-selected\", String(on))\n          o.tabIndex = on ? 0 : -1\n          document.getElementById(o.getAttribute(\"aria-controls\")).hidden = !on\n        }\n      }\n      tabs.forEach((t, i) => {\n        t.addEventListener(\"click\", () => pick(t))\n        t.addEventListener(\"keydown\", (e) => {\n          const d = e.key === \"ArrowRight\" ? 1 : e.key === \"ArrowLeft\" ? -1 : 0\n          if (d) { const n = tabs[(i + d + tabs.length) % tabs.length]; pick(n); n.focus() }\n        })\n      })\n    }\n    // search over the build-time index /docs/search.json: page titles and h2/h3 headings\n    const q = document.getElementById(\"docs-q\")\n    const hits = document.getElementById(\"docs-hits\")\n    if (!q || q.dataset.bound !== undefined) return\n    q.dataset.bound = \"\"\n    q.addEventListener(\"input\", async () => {\n      window.__docsIndex = window.__docsIndex || (await (await fetch(\"/docs/search.json\")).json())\n      const s = q.value.trim().toLowerCase()\n      hits.replaceChildren()\n      if (!s) { hits.hidden = true; return }\n      const found = []\n      for (const p of window.__docsIndex) {\n        if (p.title.toLowerCase().includes(s)) found.push([p.url, p.title, \"\"])\n        for (const h of p.headings) if (h.text.toLowerCase().includes(s)) found.push([p.url + \"#\" + h.id, h.text, p.title])\n      }\n      for (const [href, text, page] of found.slice(0, 8)) {\n        const li = document.createElement(\"li\")\n        const a = document.createElement(\"a\")\n        a.href = href\n        a.textContent = text\n        if (page) { const small = document.createElement(\"small\"); small.textContent = page; a.append(\" \", small) }\n        li.append(a)\n        hits.append(li)\n      }\n      if (!found.length) { const li = document.createElement(\"li\"); li.textContent = \"No results\"; hits.append(li) }\n      hits.hidden = false\n    })\n  }\n  initDocs()\n  document.addEventListener(\"bs:page-load\", initDocs)\n</script>\n"
+    }
+   ],
+   "astro": [],
+   "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+  },
+  {
+   "name": "search",
+   "kind": "style",
+   "bs": [
+    {
+     "path": "src/styles/search.css",
+     "snap": "bs__src_styles_search.css.txt",
+     "lines": 10,
+     "bytes": 1565,
+     "lang": "css",
+     "lang_shiki": "css",
+     "text": "/* generated by design/split_css.py from design/site/global.src.css; edit the source, then run the script */\ninput[type=search]{display:block;width:100%;margin:1rem 0;padding:.85rem 1rem .85rem 2.4rem;font:400 1rem/1.4 var(--text);color:var(--ink);background:var(--panel) url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Cpath d='M3 3l5 5-5 5' fill='none' stroke='%23dc1f3a' stroke-width='2'/%3E%3C/svg%3E\") no-repeat .9rem 50%;border:0;border-left:3px solid var(--red);border-radius:0;caret-color:var(--red-hi)}\ninput[type=search]::placeholder{color:var(--ink2);opacity:1}\ninput[type=search]:focus-visible{outline:2px solid var(--red-hi);outline-offset:2px}\nul[aria-live]{list-style:none;padding:0;margin:0}\nul[aria-live] li{margin:.6rem 0;padding-bottom:.6rem;border-bottom:1px solid var(--rule)}\nsite-search{display:block}\n[role=search]{position:relative;--cdrip:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='46'%3E%3Cpath d='M1.5 0h3v33a1.5 1.5 0 0 1-3 0z'/%3E%3Ccircle cx='3' cy='36.5' r='3'/%3E%3C/svg%3E\")}\n[role=search]::after{content:\"\";position:absolute;z-index:1;left:calc(.9rem + 5px);top:1.85rem;width:6px;height:46px;pointer-events:none;background:var(--red);-webkit-mask:var(--cdrip) no-repeat 0 0/6px 46px;mask:var(--cdrip) no-repeat 0 0/6px 46px}\n@media (prefers-reduced-motion:no-preference){[role=search]::after{animation:cdrip 5s ease-in-out infinite}@keyframes cdrip{0%{clip-path:inset(0 0 100% 0)}45%,85%{clip-path:inset(0)}100%{clip-path:inset(0);opacity:0}}}\n"
+    }
+   ],
+   "astro": [],
+   "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+  },
+  {
+   "name": "post",
+   "kind": "style",
+   "bs": [
+    {
+     "path": "src/styles/post.css",
+     "snap": "bs__src_styles_post.css.txt",
+     "lines": 50,
+     "bytes": 3935,
+     "lang": "css",
+     "lang_shiki": "css",
+     "text": "/* generated by design/split_css.py from design/site/global.src.css; edit the source, then run the script */\n.prose a,.toc a{text-decoration:none;background:linear-gradient(currentColor,currentColor) 0 100%/0 2px no-repeat;transition:background-size .25s}\n.prose a:hover,.toc a:hover{background-size:100% 2px}\n.callout .title{position:relative;isolation:isolate;background:none;color:var(--on-red);font-weight:600;text-transform:uppercase;letter-spacing:.06em}\n.callout .title::before{content:\"\";position:absolute;z-index:-1;inset:.08em -.12em;background:var(--stamp);filter:url(#ink);transition:background-color .15s}\n.prose a[href^=http]::after{content:\" \\2197\"}\narticle h1{margin-bottom:.25rem}\n.toc{border-left:3px solid var(--red);background:var(--panel);padding:.8rem 1.1rem;margin:1.5rem 0;font-size:.9rem}\n.toc strong{text-transform:uppercase;letter-spacing:.16em;font-size:.75rem}\n.toc ul{list-style:none;margin:.4rem 0 0;padding:0}\n.toc li{margin:.15rem 0}\n.toc .d3{padding-left:1.1rem}\n.prose{margin-top:1.5rem}\n.prose h2{margin-top:2.5rem}\n.prose h3{margin-top:1.8rem}\n.prose ul,.prose ol{padding-left:1.4rem}\n.prose li::marker{color:var(--red)}\n.prose blockquote{margin:1.2rem 0;padding:.1rem 1.1rem;border-left:3px solid var(--red);color:var(--ink2)}\n.prose hr{border:0;border-top:1px solid var(--rule)}\n:root:root:root pre.bs-code{--bs-code-bg:var(--panel);--bs-code-fg:var(--ink);--bs-keyword:#ff5a72;--bs-string:#e8c27a;--bs-comment:#8a8a8a;--bs-number:#ffa2ad;--bs-type:#7fd0c4;--bs-function:#f2f2f2;--bs-variable:#c7c7c7;--bs-parameter:#c7c7c7;--bs-punct:#a0a0a0;--bs-info:#7fd0c4;border-radius:0;padding:1rem 1.1rem}\n:root[data-theme=light]:root pre.bs-code{--bs-keyword:#a8112a;--bs-string:#7a4b00;--bs-comment:#665c4c;--bs-number:#8f0f22;--bs-type:#0b5f55;--bs-function:#18130f;--bs-variable:#3b3328;--bs-parameter:#3b3328;--bs-punct:#4d4438;--bs-info:#0b5f55}\n.callout{border-left:3px solid var(--red);background:var(--panel);padding:.8rem 1.1rem;margin:1.4rem 0}\n.callout.warning{border-left-color:#e8a33a}\n.callout.tip{border-left-color:#4cc38a}\n.callout .title{display:inline-block;margin-bottom:.4rem;padding:.05rem .6ch;font-size:.75rem}\n.callout div p{margin:.25rem 0}\n@supports (animation-timeline:scroll()){article:has(>.prose)::before{content:\"\";position:fixed;z-index:10;left:0;top:0;height:5px;width:100%;background:var(--red);border-radius:0 3px 3px 0;transform-origin:0 50%;transform:scaleX(0);box-shadow:0 2px 8px var(--red);animation:read linear both;animation-timeline:scroll(root)}@keyframes read{to{transform:scaleX(1)}}}\npre.bs-code{background:var(--bs-code-bg);color:var(--bs-code-fg);overflow:auto;line-height:1.5;tab-size:2}\npre.bs-code code{background:none;padding:0}\npre.bs-code .line{display:inline-block;min-width:100%}\n.tok-keyword,.tok-heading{color:var(--bs-keyword)}\n.tok-string{color:var(--bs-string)}\n.tok-comment{color:var(--bs-comment);font-style:italic}\n.tok-number,.tok-constant{color:var(--bs-number)}\n.tok-type,.tok-tag{color:var(--bs-type)}\n.tok-function,.tok-attr{color:var(--bs-function)}\n.tok-property,.tok-variable,.tok-key,.tok-parameter{color:var(--bs-variable)}\n.tok-operator,.tok-punctuation{color:var(--bs-punct)}\n.tok-link{color:var(--link);text-decoration:underline}\n.tok-addition{color:var(--bs-type)}\n.tok-deletion{color:var(--bs-keyword)}\n.tok-info{color:var(--bs-info)}\n.prose img{display:block;width:100%;height:auto}\n.bank-table{overflow-x:auto;margin:1rem 0;padding:.4rem;border:1px dashed var(--red)}\n.callout.warning,.callout.tip{border-left-color:transparent}\n.callout,.toc{position:relative;isolation:isolate;background:none;border-left:3px solid transparent;--edge:var(--red)}\n.callout.warning{--edge:#e8a33a}\n.callout.tip{--edge:#4cc38a}\n.callout::before,.toc::before{content:\"\";position:absolute;z-index:-1;inset:0 0 0 -3px;background:var(--panel);box-shadow:inset 3px 0 0 var(--edge);filter:url(#ink)}\n.callout .title::before{filter:url(#grunge)}\n"
+    }
+   ],
+   "astro": [],
+   "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+  },
+  {
+   "name": "docs",
+   "kind": "style",
+   "bs": [
+    {
+     "path": "src/styles/docs.css",
+     "snap": "bs__src_styles_docs.css.txt",
+     "lines": 43,
+     "bytes": 3399,
+     "lang": "css",
+     "lang_shiki": "css",
+     "text": "/* generated by design/split_css.py from design/site/global.src.css; edit the source, then run the script */\n.docs{display:grid;grid-template-columns:15rem minmax(0,1fr) 13rem;gap:2.5rem;width:min(80rem,calc(100vw - 2.5rem));position:relative;left:50%;transform:translateX(-50%)}\n.docs-side{position:sticky;top:1rem;align-self:start;max-height:calc(100vh - 2rem);overflow:auto;font-size:.85rem}\n.docs-side details{margin:0 0 1rem}\n.docs-side summary{cursor:pointer;font:600 .72rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--ink2);padding:.3rem 0}\n.docs-side ul{list-style:none;margin:.3rem 0;padding:0}\n.docs-side li a{display:block;padding:.3rem .6rem;color:var(--ink);text-decoration:none;border-left:2px solid var(--rule)}\n.docs-side li a:hover{border-left-color:var(--ink2)}\n.docs-side li a[aria-current=page]{color:var(--on-red);background:var(--stamp);border-left-color:var(--red)}\n.docs-search{position:relative;margin:0 0 1.2rem}\n.docs-search input{width:100%;padding:.55rem .7rem;font:400 .85rem/1.4 var(--text);color:var(--ink);background:var(--panel);border:0;border-left:3px solid var(--red);border-radius:0}\n.docs-search input:focus-visible{outline:2px solid var(--red-hi);outline-offset:2px}\n.docs-hits{position:absolute;z-index:5;left:0;right:0;margin:.3rem 0 0;padding:.3rem 0;background:var(--panel);border:1px solid var(--rule)}\n.docs-hits li a{border:0}\n.docs-hits small{color:var(--ink2)}\n.docs-main{min-width:0}\n.docs-main>h1{margin-top:0}\n.docs-toc{position:sticky;top:1rem;align-self:start;font-size:.8rem}\n.docs-toc h2{margin:0 0 .6rem;font:600 .72rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--ink2)}\n.docs-toc h2::before{display:none}\n.docs-toc ul{list-style:none;margin:0;padding:0}\n.docs-toc li{padding:.2rem 0}\n.docs-toc li.d3{padding-left:.9rem}\n.docs-toc a{color:var(--ink2);text-decoration:none}\n.docs-toc a:hover{color:var(--ink)}\n.docs-pager{display:flex;justify-content:space-between;gap:1rem;margin:3rem 0 0}\n.docs-pager a{flex:1;padding:.8rem 1rem;background:var(--panel);border-left:3px solid var(--red);text-decoration:none}\n.docs-pager a[rel=next]{text-align:right}\n.docs-pager span{display:block;color:var(--ink2);font-size:.75rem;text-transform:uppercase;letter-spacing:.14em}\n.bs-aside{margin:1.2rem 0;padding:.9rem 1.1rem;background:var(--panel);border-left:4px solid var(--c,var(--red))}\n.bs-aside--note{--c:#7fd0c4}\n.bs-aside--tip{--c:#e8c27a}\n.bs-aside--caution{--c:#f4a261}\n.bs-aside--danger{--c:var(--red)}\n.bs-aside__title{margin:0 0 .4rem;font:600 .75rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--c,var(--red))}\n.bs-aside__content>:last-child{margin-bottom:0}\n.bs-tabs{margin:1.2rem 0}\n.bs-tabs__list{display:flex;gap:.25rem;border-bottom:1px solid var(--rule)}\n.bs-tabs__list [role=tab]{padding:.45rem .9rem;font:600 .78rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.12em;color:var(--ink2);background:none;border:0;border-bottom:3px solid transparent;cursor:pointer}\n.bs-tabs__list [role=tab][aria-selected=true]{color:var(--ink);border-bottom-color:var(--red)}\n@media (max-width:64rem){.docs{grid-template-columns:13rem minmax(0,1fr)}.docs-toc{display:none}}\n@media (max-width:44rem){.docs{grid-template-columns:1fr;width:auto;left:0;transform:none}.docs-side{position:static;max-height:none}}\n.docs-toc h2::after{display:none!important}\n"
     }
    ],
    "astro": [],
@@ -60,17 +111,17 @@
    "html": {
     "raw": 10359,
     "gzip": 3386,
-    "br": 2729
+    "br": 2728
    },
    "css": {
-    "raw": 46841,
-    "gzip": 11094,
-    "br": 9493
+    "raw": 23420,
+    "gzip": 6274,
+    "br": 5554
    },
    "js": {
-    "raw": 10714,
-    "gzip": 4984,
-    "br": 4323
+    "raw": 10748,
+    "gzip": 5007,
+    "br": 4336
    },
    "wasm": {
     "raw": 3620,
@@ -78,9 +129,9 @@
     "br": 1900
    },
    "total": {
-    "raw": 71534,
-    "gzip": 21511,
-    "br": 18445
+    "raw": 48147,
+    "gzip": 16714,
+    "br": 14518
    },
    "requests": 6,
    "inline_css": {

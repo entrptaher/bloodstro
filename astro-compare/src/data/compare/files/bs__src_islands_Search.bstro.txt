@@ -1,3 +1,6 @@
+---
+import "../styles/search.css"
+---
 <div data-bs="form" role="search">
   <label class="sr-only" for="q">Search posts</label>
   <input id="q" type="search" data-bs="q" placeholder="Search posts..." autocomplete="off" />

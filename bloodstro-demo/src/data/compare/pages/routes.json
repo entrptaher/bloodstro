@@ -16,25 +16,25 @@
     {
      "path": "src/pages/routes/index.bstro",
      "snap": "bs__src_pages_routes_index.bstro.txt",
-     "lines": 18,
-     "bytes": 1220,
+     "lines": 19,
+     "bytes": 1251,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from \"../../layouts/Base.bstro\"\n---\n<Base title=\"Route priority\" description=\"Which file wins when several routes match one URL.\">\n  <h1>Route priority</h1>\n  <p class=\"lede\">One URL, several files that could match. The router picks the most specific: static segments before <code>[slug]</code>, <code>[slug]</code> before <code>[...rest]</code>, longer before shorter.</p>\n  <table class=\"routes\">\n    <thead><tr><th>URL</th><th>File that answers</th></tr></thead>\n    <tbody>\n      <tr><td><a href=\"/routes/about\">/routes/about</a></td><td><code>routes/about</code> (static)</td></tr>\n      <tr><td><a href=\"/routes/hello\">/routes/hello</a></td><td><code>routes/[slug]</code></td></tr>\n      <tr><td><a href=\"/routes/docs/intro\">/routes/docs/intro</a></td><td><code>routes/docs/intro</code> (static)</td></tr>\n      <tr><td><a href=\"/routes/docs/guide/setup\">/routes/docs/guide/setup</a></td><td><code>routes/docs/[...rest]</code></td></tr>\n      <tr><td><a href=\"/routes/docs/api\">/routes/docs/api</a></td><td><code>routes/docs/[...rest]</code> (one segment)</td></tr>\n      <tr><td><a href=\"/routes/x/y\">/routes/x/y</a></td><td><code>routes/[...rest]</code></td></tr>\n    </tbody>\n  </table>\n</Base>\n"
+     "text": "---\nimport \"../../styles/demo.css\"\nimport Base from \"../../layouts/Base.bstro\"\n---\n<Base title=\"Route priority\" description=\"Which file wins when several routes match one URL.\">\n  <h1>Route priority</h1>\n  <p class=\"lede\">One URL, several files that could match. The router picks the most specific: static segments before <code>[slug]</code>, <code>[slug]</code> before <code>[...rest]</code>, longer before shorter.</p>\n  <table class=\"routes\">\n    <thead><tr><th>URL</th><th>File that answers</th></tr></thead>\n    <tbody>\n      <tr><td><a href=\"/routes/about\">/routes/about</a></td><td><code>routes/about</code> (static)</td></tr>\n      <tr><td><a href=\"/routes/hello\">/routes/hello</a></td><td><code>routes/[slug]</code></td></tr>\n      <tr><td><a href=\"/routes/docs/intro\">/routes/docs/intro</a></td><td><code>routes/docs/intro</code> (static)</td></tr>\n      <tr><td><a href=\"/routes/docs/guide/setup\">/routes/docs/guide/setup</a></td><td><code>routes/docs/[...rest]</code></td></tr>\n      <tr><td><a href=\"/routes/docs/api\">/routes/docs/api</a></td><td><code>routes/docs/[...rest]</code> (one segment)</td></tr>\n      <tr><td><a href=\"/routes/x/y\">/routes/x/y</a></td><td><code>routes/[...rest]</code></td></tr>\n    </tbody>\n  </table>\n</Base>\n"
     }
    ],
    "astro": [
     {
      "path": "src/pages/routes/index.astro",
      "snap": "astro__src_pages_routes_index.astro.txt",
-     "lines": 18,
-     "bytes": 1221,
+     "lines": 19,
+     "bytes": 1253,
      "lang": "astro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from \"../../layouts/Base.astro\";\n---\n<Base title=\"Route priority\" description=\"Which file wins when several routes match one URL.\">\n  <h1>Route priority</h1>\n  <p class=\"lede\">One URL, several files that could match. The router picks the most specific: static segments before <code>[slug]</code>, <code>[slug]</code> before <code>[...rest]</code>, longer before shorter.</p>\n  <table class=\"routes\">\n    <thead><tr><th>URL</th><th>File that answers</th></tr></thead>\n    <tbody>\n      <tr><td><a href=\"/routes/about\">/routes/about</a></td><td><code>routes/about</code> (static)</td></tr>\n      <tr><td><a href=\"/routes/hello\">/routes/hello</a></td><td><code>routes/[slug]</code></td></tr>\n      <tr><td><a href=\"/routes/docs/intro\">/routes/docs/intro</a></td><td><code>routes/docs/intro</code> (static)</td></tr>\n      <tr><td><a href=\"/routes/docs/guide/setup\">/routes/docs/guide/setup</a></td><td><code>routes/docs/[...rest]</code></td></tr>\n      <tr><td><a href=\"/routes/docs/api\">/routes/docs/api</a></td><td><code>routes/docs/[...rest]</code> (one segment)</td></tr>\n      <tr><td><a href=\"/routes/x/y\">/routes/x/y</a></td><td><code>routes/[...rest]</code></td></tr>\n    </tbody>\n  </table>\n</Base>\n"
+     "text": "---\nimport '../../styles/demo.css';\nimport Base from \"../../layouts/Base.astro\";\n---\n<Base title=\"Route priority\" description=\"Which file wins when several routes match one URL.\">\n  <h1>Route priority</h1>\n  <p class=\"lede\">One URL, several files that could match. The router picks the most specific: static segments before <code>[slug]</code>, <code>[slug]</code> before <code>[...rest]</code>, longer before shorter.</p>\n  <table class=\"routes\">\n    <thead><tr><th>URL</th><th>File that answers</th></tr></thead>\n    <tbody>\n      <tr><td><a href=\"/routes/about\">/routes/about</a></td><td><code>routes/about</code> (static)</td></tr>\n      <tr><td><a href=\"/routes/hello\">/routes/hello</a></td><td><code>routes/[slug]</code></td></tr>\n      <tr><td><a href=\"/routes/docs/intro\">/routes/docs/intro</a></td><td><code>routes/docs/intro</code> (static)</td></tr>\n      <tr><td><a href=\"/routes/docs/guide/setup\">/routes/docs/guide/setup</a></td><td><code>routes/docs/[...rest]</code></td></tr>\n      <tr><td><a href=\"/routes/docs/api\">/routes/docs/api</a></td><td><code>routes/docs/[...rest]</code> (one segment)</td></tr>\n      <tr><td><a href=\"/routes/x/y\">/routes/x/y</a></td><td><code>routes/[...rest]</code></td></tr>\n    </tbody>\n  </table>\n</Base>\n"
     }
    ],
-   "note": "Bloodstro 18 lines, Astro 18 lines (0 for Bloodstro). 94% of the non-blank lines are the same after trimming. Frontmatter: 1 lines of Blood against 1 lines of TypeScript."
+   "note": "Bloodstro 19 lines, Astro 19 lines (0 for Bloodstro). 89% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript."
   },
   {
    "name": "routes/[...rest]",
@@ -43,25 +43,25 @@
     {
      "path": "src/pages/routes/[...rest].bstro",
      "snap": "bs__src_pages_routes_...rest_.bstro.txt",
-     "lines": 12,
-     "bytes": 502,
+     "lines": 13,
+     "bytes": 533,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from \"../../layouts/Base.bstro\"\npub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> {\n    [bloodstro.rt.StaticPath.of(\"rest\", \"x/y\"), bloodstro.rt.StaticPath.of(\"rest\", \"x/y/z\")]\n}\nlet rest = ctx.param(\"rest\")\n---\n<Base title={\"Route: $rest\"} description=\"A rest parameter takes every remaining segment.\">\n  <h1>Rest route</h1>\n  <p class=\"route-kind\">matched: <code>routes/[...rest]</code>, rest = <code>{rest}</code></p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
+     "text": "---\nimport \"../../styles/demo.css\"\nimport Base from \"../../layouts/Base.bstro\"\npub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> {\n    [bloodstro.rt.StaticPath.of(\"rest\", \"x/y\"), bloodstro.rt.StaticPath.of(\"rest\", \"x/y/z\")]\n}\nlet rest = ctx.param(\"rest\")\n---\n<Base title={\"Route: $rest\"} description=\"A rest parameter takes every remaining segment.\">\n  <h1>Rest route</h1>\n  <p class=\"route-kind\">matched: <code>routes/[...rest]</code>, rest = <code>{rest}</code></p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
     }
    ],
    "astro": [
     {
      "path": "src/pages/routes/[...rest].astro",
      "snap": "astro__src_pages_routes_...rest_.astro.txt",
-     "lines": 10,
-     "bytes": 458,
+     "lines": 11,
+     "bytes": 490,
      "lang": "astro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from '../../layouts/Base.astro';\nexport function getStaticPaths() { return [{ params: { rest: 'x/y' } }, { params: { rest: 'x/y/z' } }]; }\nconst { rest } = Astro.params;\n---\n<Base title={`Route: ${rest}`} description=\"A rest parameter takes every remaining segment.\">\n  <h1>Rest route</h1>\n  <p class=\"route-kind\">matched: <code>routes/[...rest]</code>, rest = <code>{rest}</code></p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
+     "text": "---\nimport '../../styles/demo.css';\nimport Base from '../../layouts/Base.astro';\nexport function getStaticPaths() { return [{ params: { rest: 'x/y' } }, { params: { rest: 'x/y/z' } }]; }\nconst { rest } = Astro.params;\n---\n<Base title={`Route: ${rest}`} description=\"A rest parameter takes every remaining segment.\">\n  <h1>Rest route</h1>\n  <p class=\"route-kind\">matched: <code>routes/[...rest]</code>, rest = <code>{rest}</code></p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
     }
    ],
-   "note": "Bloodstro 12 lines, Astro 10 lines (+2 for Bloodstro). 50% of the non-blank lines are the same after trimming. Frontmatter: 5 lines of Blood against 3 lines of TypeScript."
+   "note": "Bloodstro 13 lines, Astro 11 lines (+2 for Bloodstro). 46% of the non-blank lines are the same after trimming. Frontmatter: 6 lines of Blood against 4 lines of TypeScript."
   },
   {
    "name": "routes/[slug]",
@@ -70,25 +70,25 @@
     {
      "path": "src/pages/routes/[slug].bstro",
      "snap": "bs__src_pages_routes_slug_.bstro.txt",
-     "lines": 12,
-     "bytes": 482,
+     "lines": 13,
+     "bytes": 513,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from \"../../layouts/Base.bstro\"\npub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> {\n    [bloodstro.rt.StaticPath.of(\"slug\", \"hello\"), bloodstro.rt.StaticPath.of(\"slug\", \"world\")]\n}\nlet slug = ctx.param(\"slug\")\n---\n<Base title={\"Route: $slug\"} description=\"A single dynamic segment.\">\n  <h1>Dynamic route</h1>\n  <p class=\"route-kind\">matched: <code>routes/[slug]</code>, slug = <code>{slug}</code></p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
+     "text": "---\nimport \"../../styles/demo.css\"\nimport Base from \"../../layouts/Base.bstro\"\npub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> {\n    [bloodstro.rt.StaticPath.of(\"slug\", \"hello\"), bloodstro.rt.StaticPath.of(\"slug\", \"world\")]\n}\nlet slug = ctx.param(\"slug\")\n---\n<Base title={\"Route: $slug\"} description=\"A single dynamic segment.\">\n  <h1>Dynamic route</h1>\n  <p class=\"route-kind\">matched: <code>routes/[slug]</code>, slug = <code>{slug}</code></p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
     }
    ],
    "astro": [
     {
      "path": "src/pages/routes/[slug].astro",
      "snap": "astro__src_pages_routes_slug_.astro.txt",
-     "lines": 10,
-     "bytes": 438,
+     "lines": 11,
+     "bytes": 470,
      "lang": "astro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from '../../layouts/Base.astro';\nexport function getStaticPaths() { return [{ params: { slug: 'hello' } }, { params: { slug: 'world' } }]; }\nconst { slug } = Astro.params;\n---\n<Base title={`Route: ${slug}`} description=\"A single dynamic segment.\">\n  <h1>Dynamic route</h1>\n  <p class=\"route-kind\">matched: <code>routes/[slug]</code>, slug = <code>{slug}</code></p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
+     "text": "---\nimport '../../styles/demo.css';\nimport Base from '../../layouts/Base.astro';\nexport function getStaticPaths() { return [{ params: { slug: 'hello' } }, { params: { slug: 'world' } }]; }\nconst { slug } = Astro.params;\n---\n<Base title={`Route: ${slug}`} description=\"A single dynamic segment.\">\n  <h1>Dynamic route</h1>\n  <p class=\"route-kind\">matched: <code>routes/[slug]</code>, slug = <code>{slug}</code></p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
     }
    ],
-   "note": "Bloodstro 12 lines, Astro 10 lines (+2 for Bloodstro). 50% of the non-blank lines are the same after trimming. Frontmatter: 5 lines of Blood against 3 lines of TypeScript."
+   "note": "Bloodstro 13 lines, Astro 11 lines (+2 for Bloodstro). 46% of the non-blank lines are the same after trimming. Frontmatter: 6 lines of Blood against 4 lines of TypeScript."
   },
   {
    "name": "routes/about",
@@ -97,25 +97,25 @@
     {
      "path": "src/pages/routes/about.bstro",
      "snap": "bs__src_pages_routes_about.bstro.txt",
-     "lines": 8,
-     "bytes": 287,
+     "lines": 9,
+     "bytes": 318,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from \"../../layouts/Base.bstro\"\n---\n<Base title=\"Route: static\" description=\"A static file beats a dynamic segment.\">\n  <h1>Static route</h1>\n  <p class=\"route-kind\">matched: <code>routes/about</code> (static)</p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
+     "text": "---\nimport \"../../styles/demo.css\"\nimport Base from \"../../layouts/Base.bstro\"\n---\n<Base title=\"Route: static\" description=\"A static file beats a dynamic segment.\">\n  <h1>Static route</h1>\n  <p class=\"route-kind\">matched: <code>routes/about</code> (static)</p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
     }
    ],
    "astro": [
     {
      "path": "src/pages/routes/about.astro",
      "snap": "astro__src_pages_routes_about.astro.txt",
-     "lines": 8,
-     "bytes": 288,
+     "lines": 9,
+     "bytes": 320,
      "lang": "astro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from '../../layouts/Base.astro';\n---\n<Base title=\"Route: static\" description=\"A static file beats a dynamic segment.\">\n  <h1>Static route</h1>\n  <p class=\"route-kind\">matched: <code>routes/about</code> (static)</p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
+     "text": "---\nimport '../../styles/demo.css';\nimport Base from '../../layouts/Base.astro';\n---\n<Base title=\"Route: static\" description=\"A static file beats a dynamic segment.\">\n  <h1>Static route</h1>\n  <p class=\"route-kind\">matched: <code>routes/about</code> (static)</p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
     }
    ],
-   "note": "Bloodstro 8 lines, Astro 8 lines (0 for Bloodstro). 88% of the non-blank lines are the same after trimming. Frontmatter: 1 lines of Blood against 1 lines of TypeScript."
+   "note": "Bloodstro 9 lines, Astro 9 lines (0 for Bloodstro). 78% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript."
   },
   {
    "name": "routes/docs/[...rest]",
@@ -124,25 +124,25 @@
     {
      "path": "src/pages/routes/docs/[...rest].bstro",
      "snap": "bs__src_pages_routes_docs_...rest_.bstro.txt",
-     "lines": 12,
-     "bytes": 513,
+     "lines": 13,
+     "bytes": 547,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from \"../../../layouts/Base.bstro\"\npub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> {\n    [bloodstro.rt.StaticPath.of(\"rest\", \"guide/setup\"), bloodstro.rt.StaticPath.of(\"rest\", \"api\")]\n}\nlet rest = ctx.param(\"rest\")\n---\n<Base title={\"Route: docs/$rest\"} description=\"A rest parameter under a static folder.\">\n  <h1>Rest route</h1>\n  <p class=\"route-kind\">matched: <code>routes/docs/[...rest]</code>, rest = <code>{rest}</code></p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
+     "text": "---\nimport \"../../../styles/demo.css\"\nimport Base from \"../../../layouts/Base.bstro\"\npub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> {\n    [bloodstro.rt.StaticPath.of(\"rest\", \"guide/setup\"), bloodstro.rt.StaticPath.of(\"rest\", \"api\")]\n}\nlet rest = ctx.param(\"rest\")\n---\n<Base title={\"Route: docs/$rest\"} description=\"A rest parameter under a static folder.\">\n  <h1>Rest route</h1>\n  <p class=\"route-kind\">matched: <code>routes/docs/[...rest]</code>, rest = <code>{rest}</code></p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
     }
    ],
    "astro": [
     {
      "path": "src/pages/routes/docs/[...rest].astro",
      "snap": "astro__src_pages_routes_docs_...rest_.astro.txt",
-     "lines": 10,
-     "bytes": 469,
+     "lines": 11,
+     "bytes": 504,
      "lang": "astro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from '../../../layouts/Base.astro';\nexport function getStaticPaths() { return [{ params: { rest: 'guide/setup' } }, { params: { rest: 'api' } }]; }\nconst { rest } = Astro.params;\n---\n<Base title={`Route: docs/${rest}`} description=\"A rest parameter under a static folder.\">\n  <h1>Rest route</h1>\n  <p class=\"route-kind\">matched: <code>routes/docs/[...rest]</code>, rest = <code>{rest}</code></p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
+     "text": "---\nimport '../../../styles/demo.css';\nimport Base from '../../../layouts/Base.astro';\nexport function getStaticPaths() { return [{ params: { rest: 'guide/setup' } }, { params: { rest: 'api' } }]; }\nconst { rest } = Astro.params;\n---\n<Base title={`Route: docs/${rest}`} description=\"A rest parameter under a static folder.\">\n  <h1>Rest route</h1>\n  <p class=\"route-kind\">matched: <code>routes/docs/[...rest]</code>, rest = <code>{rest}</code></p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
     }
    ],
-   "note": "Bloodstro 12 lines, Astro 10 lines (+2 for Bloodstro). 50% of the non-blank lines are the same after trimming. Frontmatter: 5 lines of Blood against 3 lines of TypeScript."
+   "note": "Bloodstro 13 lines, Astro 11 lines (+2 for Bloodstro). 46% of the non-blank lines are the same after trimming. Frontmatter: 6 lines of Blood against 4 lines of TypeScript."
   },
   {
    "name": "routes/docs/intro",
@@ -151,25 +151,52 @@
     {
      "path": "src/pages/routes/docs/intro.bstro",
      "snap": "bs__src_pages_routes_docs_intro.bstro.txt",
-     "lines": 8,
-     "bytes": 305,
+     "lines": 9,
+     "bytes": 339,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from \"../../../layouts/Base.bstro\"\n---\n<Base title=\"Route: static docs/intro\" description=\"A static file beats a rest parameter.\">\n  <h1>Static route</h1>\n  <p class=\"route-kind\">matched: <code>routes/docs/intro</code> (static)</p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
+     "text": "---\nimport \"../../../styles/demo.css\"\nimport Base from \"../../../layouts/Base.bstro\"\n---\n<Base title=\"Route: static docs/intro\" description=\"A static file beats a rest parameter.\">\n  <h1>Static route</h1>\n  <p class=\"route-kind\">matched: <code>routes/docs/intro</code> (static)</p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
     }
    ],
    "astro": [
     {
      "path": "src/pages/routes/docs/intro.astro",
      "snap": "astro__src_pages_routes_docs_intro.astro.txt",
-     "lines": 8,
-     "bytes": 306,
+     "lines": 9,
+     "bytes": 341,
      "lang": "astro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from '../../../layouts/Base.astro';\n---\n<Base title=\"Route: static docs/intro\" description=\"A static file beats a rest parameter.\">\n  <h1>Static route</h1>\n  <p class=\"route-kind\">matched: <code>routes/docs/intro</code> (static)</p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
+     "text": "---\nimport '../../../styles/demo.css';\nimport Base from '../../../layouts/Base.astro';\n---\n<Base title=\"Route: static docs/intro\" description=\"A static file beats a rest parameter.\">\n  <h1>Static route</h1>\n  <p class=\"route-kind\">matched: <code>routes/docs/intro</code> (static)</p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
     }
    ],
-   "note": "Bloodstro 8 lines, Astro 8 lines (0 for Bloodstro). 88% of the non-blank lines are the same after trimming. Frontmatter: 1 lines of Blood against 1 lines of TypeScript."
+   "note": "Bloodstro 9 lines, Astro 9 lines (0 for Bloodstro). 78% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript."
+  },
+  {
+   "name": "demo",
+   "kind": "style",
+   "bs": [
+    {
+     "path": "src/styles/demo.css",
+     "snap": "bs__src_styles_demo.css.txt",
+     "lines": 89,
+     "bytes": 8462,
+     "lang": "css",
+     "lang_shiki": "css",
+     "text": "/* generated by design/split_css.py from design/site/global.src.css; edit the source, then run the script */\nbutton[aria-label=Increment],button[aria-label=Decrement]{position:relative;isolation:isolate;background:none;color:var(--on-red);font-weight:600;text-transform:uppercase;letter-spacing:.06em}\nbutton[aria-label=Increment]::before,button[aria-label=Decrement]::before{content:\"\";position:absolute;z-index:-1;inset:.08em -.12em;background:var(--stamp);filter:url(#ink);transition:background-color .15s}\nbutton[aria-label=Increment]:hover::before,button[aria-label=Decrement]:hover::before{background:var(--red-hi)}\noutput{display:inline-block;min-width:2.5ch;text-align:center;font-weight:600;color:var(--ink)}\nbutton[aria-label=Increment],button[aria-label=Decrement]{cursor:pointer;border:0;width:2.2rem;height:2rem;font:600 1.1rem/1 var(--text);margin:0 .15rem;vertical-align:middle}\nbutton[aria-label=Increment]:active,button[aria-label=Decrement]:active{transform:translateY(1px)}\n.lede{max-width:40rem;color:var(--ink2)}\n.vt-list{list-style:none;margin:1.5rem 0;padding:0}\n.vt-card{padding:1rem 1.1rem;margin:0 0 .9rem;background:var(--panel);border-left:3px solid var(--red)}\n.vt-card h2{margin:0 0 .3rem;font:400 1.5rem/1.15 var(--display);text-transform:uppercase}\n.vt-card h2 a{text-decoration:none}\n.vt-card p{margin:.2rem 0}\n.vt-body{padding:1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.vt-pad{display:block;margin:2rem 0;color:var(--ink2);font-size:.85rem}\n.vt-pad input{display:block;width:100%;margin-top:.4rem;padding:.7rem .9rem;font:400 1rem/1.4 var(--text);color:var(--ink);background:var(--panel);border:0;border-left:3px solid var(--red);border-radius:0}\n.vt-pad input:focus-visible{outline:2px solid var(--red-hi);outline-offset:2px}\n.dir{padding:0 1.1rem 1.1rem;margin:0 0 1rem;background:var(--panel);border-left:3px solid var(--red)}\n.dir h2{margin-top:1.5rem}\n.dir p{margin:.3rem 0 .8rem}\n.dir button{min-width:2.2rem}\n.dir-gap{--drips:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='34'%3E%3Cpath d='M0 0h360v2H0z M30 0h5v13a2.5 2.5 0 0 1-5 0z M97 0h4v26a2 2 0 0 1-4 0z M150 0h6v8a3 3 0 0 1-6 0z M214 0h4v19a2 2 0 0 1-4 0z M280 0h6v31a3 3 0 0 1-6 0z M325 0h4v10a2 2 0 0 1-4 0z'/%3E%3Ccircle cx='283' cy='31' r='3.2'/%3E%3C/svg%3E\");display:flex;align-items:flex-end;justify-content:center;height:1500px;margin:1rem 0;padding-bottom:1rem;color:var(--ink2);font-size:.85rem;letter-spacing:.14em;text-transform:uppercase;background:var(--drips) repeat-x 0 0/360px 34px,linear-gradient(var(--rule),var(--rule)) 50% 0/1px 100% no-repeat}\n.routes{width:100%;border-collapse:collapse;margin:1.5rem 0}\n.routes th,.routes td{padding:.6rem .8rem;text-align:left;border-bottom:1px solid var(--rule)}\n.routes th{font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--ink2)}\n.route-kind{padding:1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.pg-list{margin:1.5rem 0;padding-left:2rem}\n.pg-list li{padding:.35rem 0}\n.pg-facts{display:grid;grid-template-columns:max-content 1fr;gap:.3rem 1.5rem;margin:1.5rem 0;padding:1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.pg-facts dt{color:var(--ink2);font-size:.85rem}\n.pg-facts dd{margin:0}\n.ck-count{display:flex;align-items:baseline;gap:1rem;margin:1.5rem 0;padding:1.2rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.ck-n{font:400 4rem/1 var(--display);color:var(--red)}\n.ck-l{color:var(--ink2);text-transform:uppercase;letter-spacing:.14em;font-size:.8rem}\n.lang{display:flex;gap:.25rem;margin:.5rem 0 0}\n.lang a{padding:.3rem .7rem;font:600 .75rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--ink2);text-decoration:none;border:1px solid var(--rule)}\n.lang a[aria-current=page]{color:var(--on-red);background:var(--red);border-color:var(--red)}\n.notes{list-style:none;margin:1.5rem 0;padding:0}\n.notes li{padding:.8rem 1.1rem;margin:0 0 .6rem;background:var(--panel);border-left:3px solid var(--red)}\n.notes q{display:block;margin-bottom:.3rem}\n.notes code{color:var(--ink2);font-size:.8rem}\n.splat-box{margin:2rem 0;background:var(--panel);border:1px solid var(--rule)}\n.splat{position:relative;height:16rem;overflow:hidden}\n.splat .drop{position:absolute;border-radius:50% 50% 50% 0;transform:translate(-50%,-50%) rotate(-45deg);background:var(--red);box-shadow:0 0 0 1px var(--red-hi) inset}\n.splat-bar{display:flex;gap:1rem;align-items:center;margin:0;padding:.8rem 1.1rem;border-top:1px solid var(--rule)}\n.splat-bar button{padding:.45rem .9rem;font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--on-red);background:var(--stamp);border:0;cursor:pointer}\n.splat-bar button#mop{color:var(--ink);background:transparent;border:1px solid var(--rule)}\n.splat-bar span{margin-left:auto;color:var(--ink2);font-size:.85rem}\n.swatches{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.8rem;margin:1.5rem 0;padding:0}\n.swatches li{padding:0 0 .8rem;background:var(--panel);font-size:.85rem}\n.swatches li>:not(.sw){margin-left:.9rem}\n.swatches .sw{display:block;width:100%;height:5rem;margin-bottom:.7rem;border-bottom:3px solid var(--red)}\n.greet{margin:1.5rem 0;padding:1.1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.greet p{margin:0}\n.greet-wait{color:var(--ink2);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--red) 14%,transparent) 0 2px,transparent 2px 8px),var(--panel)}\n.shot{margin:1.5rem 0;background:var(--panel);border-left:3px solid var(--red)}\n.shot img{display:block;width:100%;height:auto}\n.shot figcaption{padding:.6rem 1.1rem;color:var(--ink2);font:600 .75rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em}\n.btn-red{padding:.55rem 1rem;font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--on-red);background:var(--red);border:0;cursor:pointer}\n.cache-log{margin:1rem 0;padding:0 0 0 2rem;font-size:.9rem}\n.cache-log li{padding:.35rem 0;border-bottom:1px solid var(--rule)}\n.cache-log .c-miss{color:var(--red-hi)}\n.cache-log .c-stale{color:var(--ink2)}\n.sw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.8rem;margin:1.5rem 0}\n.ledger{margin:1.5rem 0;padding:0;list-style:none;counter-reset:l}\n.ledger li{padding:.7rem 1.1rem;margin:0 0 .5rem;background:var(--panel);border-left:3px solid var(--red)}\n.ledger-row b{color:var(--red);margin-right:.6rem}\n.ledger-note{color:var(--ink2);font-size:.85rem}\n.bank{list-style:none;margin:1.5rem 0;padding:0}\n.bank li{display:flex;align-items:center;gap:.8rem;padding:.5rem 0;border-bottom:1px solid var(--rule)}\n.bank-type{width:2.5rem;font:400 1.4rem/1 var(--display);color:var(--red)}\n.bank-bar{flex:none;height:.8rem;width:15rem;max-width:50%}\n.bank-bar rect{fill:var(--b1,#a3001b)}\n.bank-n{font-variant-numeric:tabular-nums}\n.bank-err,.bank-one{padding:.9rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.thumb{display:flex;align-items:end;gap:1rem}\n.thumb img{width:320px;height:auto;border-left:3px solid var(--red)}\n.quote{margin:2rem 0;padding:1.5rem 1.6rem;background:var(--panel);border-left:6px solid var(--red)}\n.quote p{margin:0;font:italic 400 clamp(1.5rem,4vw,2.3rem)/1.3 var(--font-quote,serif);color:var(--ink)}\n.ledger li{position:relative;isolation:isolate;background:none;border-left:3px solid transparent;--edge:var(--red)}\n.ledger li::before{content:\"\";position:absolute;z-index:-1;inset:0 0 0 -3px;background:var(--panel);box-shadow:inset 3px 0 0 var(--edge);filter:url(#ink)}\n@media (max-width:40rem){.routes{display:block;overflow-x:auto}}\n@media (max-width:30rem){.thumb{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}.thumb img{min-width:0}}\n.contact label{display:block;margin:1rem 0 .2rem;color:var(--ink2);font-size:.85rem}\n.contact input,.contact textarea{display:block;width:100%;margin-top:.35rem;padding:.65rem .8rem;font:400 1rem/1.5 var(--text);color:var(--ink);background:var(--panel);border:0;border-left:3px solid var(--red);border-radius:0}\n.contact .ferr{margin:.3rem 0 0;color:var(--red-hi);font-size:.85rem}\n.contact-done{padding:.9rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.cmp-note a{text-decoration:underline;text-underline-offset:.2em}\nbutton[aria-label=Increment]::before,button[aria-label=Decrement]::before{filter:url(#grunge)}\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/styles/demo.css",
+     "snap": "astro__src_styles_demo.css.txt",
+     "lines": 89,
+     "bytes": 8462,
+     "lang": "css",
+     "lang_shiki": "css",
+     "text": "/* generated by design/split_css.py from design/site/global.src.css; edit the source, then run the script */\nbutton[aria-label=Increment],button[aria-label=Decrement]{position:relative;isolation:isolate;background:none;color:var(--on-red);font-weight:600;text-transform:uppercase;letter-spacing:.06em}\nbutton[aria-label=Increment]::before,button[aria-label=Decrement]::before{content:\"\";position:absolute;z-index:-1;inset:.08em -.12em;background:var(--stamp);filter:url(#ink);transition:background-color .15s}\nbutton[aria-label=Increment]:hover::before,button[aria-label=Decrement]:hover::before{background:var(--red-hi)}\noutput{display:inline-block;min-width:2.5ch;text-align:center;font-weight:600;color:var(--ink)}\nbutton[aria-label=Increment],button[aria-label=Decrement]{cursor:pointer;border:0;width:2.2rem;height:2rem;font:600 1.1rem/1 var(--text);margin:0 .15rem;vertical-align:middle}\nbutton[aria-label=Increment]:active,button[aria-label=Decrement]:active{transform:translateY(1px)}\n.lede{max-width:40rem;color:var(--ink2)}\n.vt-list{list-style:none;margin:1.5rem 0;padding:0}\n.vt-card{padding:1rem 1.1rem;margin:0 0 .9rem;background:var(--panel);border-left:3px solid var(--red)}\n.vt-card h2{margin:0 0 .3rem;font:400 1.5rem/1.15 var(--display);text-transform:uppercase}\n.vt-card h2 a{text-decoration:none}\n.vt-card p{margin:.2rem 0}\n.vt-body{padding:1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.vt-pad{display:block;margin:2rem 0;color:var(--ink2);font-size:.85rem}\n.vt-pad input{display:block;width:100%;margin-top:.4rem;padding:.7rem .9rem;font:400 1rem/1.4 var(--text);color:var(--ink);background:var(--panel);border:0;border-left:3px solid var(--red);border-radius:0}\n.vt-pad input:focus-visible{outline:2px solid var(--red-hi);outline-offset:2px}\n.dir{padding:0 1.1rem 1.1rem;margin:0 0 1rem;background:var(--panel);border-left:3px solid var(--red)}\n.dir h2{margin-top:1.5rem}\n.dir p{margin:.3rem 0 .8rem}\n.dir button{min-width:2.2rem}\n.dir-gap{--drips:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='34'%3E%3Cpath d='M0 0h360v2H0z M30 0h5v13a2.5 2.5 0 0 1-5 0z M97 0h4v26a2 2 0 0 1-4 0z M150 0h6v8a3 3 0 0 1-6 0z M214 0h4v19a2 2 0 0 1-4 0z M280 0h6v31a3 3 0 0 1-6 0z M325 0h4v10a2 2 0 0 1-4 0z'/%3E%3Ccircle cx='283' cy='31' r='3.2'/%3E%3C/svg%3E\");display:flex;align-items:flex-end;justify-content:center;height:1500px;margin:1rem 0;padding-bottom:1rem;color:var(--ink2);font-size:.85rem;letter-spacing:.14em;text-transform:uppercase;background:var(--drips) repeat-x 0 0/360px 34px,linear-gradient(var(--rule),var(--rule)) 50% 0/1px 100% no-repeat}\n.routes{width:100%;border-collapse:collapse;margin:1.5rem 0}\n.routes th,.routes td{padding:.6rem .8rem;text-align:left;border-bottom:1px solid var(--rule)}\n.routes th{font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--ink2)}\n.route-kind{padding:1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.pg-list{margin:1.5rem 0;padding-left:2rem}\n.pg-list li{padding:.35rem 0}\n.pg-facts{display:grid;grid-template-columns:max-content 1fr;gap:.3rem 1.5rem;margin:1.5rem 0;padding:1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.pg-facts dt{color:var(--ink2);font-size:.85rem}\n.pg-facts dd{margin:0}\n.ck-count{display:flex;align-items:baseline;gap:1rem;margin:1.5rem 0;padding:1.2rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.ck-n{font:400 4rem/1 var(--display);color:var(--red)}\n.ck-l{color:var(--ink2);text-transform:uppercase;letter-spacing:.14em;font-size:.8rem}\n.lang{display:flex;gap:.25rem;margin:.5rem 0 0}\n.lang a{padding:.3rem .7rem;font:600 .75rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--ink2);text-decoration:none;border:1px solid var(--rule)}\n.lang a[aria-current=page]{color:var(--on-red);background:var(--red);border-color:var(--red)}\n.notes{list-style:none;margin:1.5rem 0;padding:0}\n.notes li{padding:.8rem 1.1rem;margin:0 0 .6rem;background:var(--panel);border-left:3px solid var(--red)}\n.notes q{display:block;margin-bottom:.3rem}\n.notes code{color:var(--ink2);font-size:.8rem}\n.splat-box{margin:2rem 0;background:var(--panel);border:1px solid var(--rule)}\n.splat{position:relative;height:16rem;overflow:hidden}\n.splat .drop{position:absolute;border-radius:50% 50% 50% 0;transform:translate(-50%,-50%) rotate(-45deg);background:var(--red);box-shadow:0 0 0 1px var(--red-hi) inset}\n.splat-bar{display:flex;gap:1rem;align-items:center;margin:0;padding:.8rem 1.1rem;border-top:1px solid var(--rule)}\n.splat-bar button{padding:.45rem .9rem;font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--on-red);background:var(--stamp);border:0;cursor:pointer}\n.splat-bar button#mop{color:var(--ink);background:transparent;border:1px solid var(--rule)}\n.splat-bar span{margin-left:auto;color:var(--ink2);font-size:.85rem}\n.swatches{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.8rem;margin:1.5rem 0;padding:0}\n.swatches li{padding:0 0 .8rem;background:var(--panel);font-size:.85rem}\n.swatches li>:not(.sw){margin-left:.9rem}\n.swatches .sw{display:block;width:100%;height:5rem;margin-bottom:.7rem;border-bottom:3px solid var(--red)}\n.greet{margin:1.5rem 0;padding:1.1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.greet p{margin:0}\n.greet-wait{color:var(--ink2);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--red) 14%,transparent) 0 2px,transparent 2px 8px),var(--panel)}\n.shot{margin:1.5rem 0;background:var(--panel);border-left:3px solid var(--red)}\n.shot img{display:block;width:100%;height:auto}\n.shot figcaption{padding:.6rem 1.1rem;color:var(--ink2);font:600 .75rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em}\n.btn-red{padding:.55rem 1rem;font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--on-red);background:var(--red);border:0;cursor:pointer}\n.cache-log{margin:1rem 0;padding:0 0 0 2rem;font-size:.9rem}\n.cache-log li{padding:.35rem 0;border-bottom:1px solid var(--rule)}\n.cache-log .c-miss{color:var(--red-hi)}\n.cache-log .c-stale{color:var(--ink2)}\n.sw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.8rem;margin:1.5rem 0}\n.ledger{margin:1.5rem 0;padding:0;list-style:none;counter-reset:l}\n.ledger li{padding:.7rem 1.1rem;margin:0 0 .5rem;background:var(--panel);border-left:3px solid var(--red)}\n.ledger-row b{color:var(--red);margin-right:.6rem}\n.ledger-note{color:var(--ink2);font-size:.85rem}\n.bank{list-style:none;margin:1.5rem 0;padding:0}\n.bank li{display:flex;align-items:center;gap:.8rem;padding:.5rem 0;border-bottom:1px solid var(--rule)}\n.bank-type{width:2.5rem;font:400 1.4rem/1 var(--display);color:var(--red)}\n.bank-bar{flex:none;height:.8rem;width:15rem;max-width:50%}\n.bank-bar rect{fill:var(--b1,#a3001b)}\n.bank-n{font-variant-numeric:tabular-nums}\n.bank-err,.bank-one{padding:.9rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.thumb{display:flex;align-items:end;gap:1rem}\n.thumb img{width:320px;height:auto;border-left:3px solid var(--red)}\n.quote{margin:2rem 0;padding:1.5rem 1.6rem;background:var(--panel);border-left:6px solid var(--red)}\n.quote p{margin:0;font:italic 400 clamp(1.5rem,4vw,2.3rem)/1.3 var(--font-quote,serif);color:var(--ink)}\n.ledger li{position:relative;isolation:isolate;background:none;border-left:3px solid transparent;--edge:var(--red)}\n.ledger li::before{content:\"\";position:absolute;z-index:-1;inset:0 0 0 -3px;background:var(--panel);box-shadow:inset 3px 0 0 var(--edge);filter:url(#ink)}\n@media (max-width:40rem){.routes{display:block;overflow-x:auto}}\n@media (max-width:30rem){.thumb{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}.thumb img{min-width:0}}\n.contact label{display:block;margin:1rem 0 .2rem;color:var(--ink2);font-size:.85rem}\n.contact input,.contact textarea{display:block;width:100%;margin-top:.35rem;padding:.65rem .8rem;font:400 1rem/1.5 var(--text);color:var(--ink);background:var(--panel);border:0;border-left:3px solid var(--red);border-radius:0}\n.contact .ferr{margin:.3rem 0 0;color:var(--red-hi);font-size:.85rem}\n.contact-done{padding:.9rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.cmp-note a{text-decoration:underline;text-underline-offset:.2em}\nbutton[aria-label=Increment]::before,button[aria-label=Decrement]::before{filter:url(#grunge)}\n"
+    }
+   ],
+   "note": "Bloodstro 89 lines, Astro 89 lines (0 for Bloodstro). 100% of the non-blank lines are the same after trimming."
   }
  ],
  "uses_shared": [
@@ -190,14 +217,14 @@
     "br": 2417
    },
    "css": {
-    "raw": 46841,
-    "gzip": 11094,
-    "br": 9493
+    "raw": 23213,
+    "gzip": 5955,
+    "br": 5306
    },
    "js": {
-    "raw": 9075,
-    "gzip": 4205,
-    "br": 3674
+    "raw": 9109,
+    "gzip": 4228,
+    "br": 3687
    },
    "wasm": {
     "raw": 3620,
@@ -205,9 +232,9 @@
     "br": 1900
    },
    "total": {
-    "raw": 68830,
-    "gzip": 20304,
-    "br": 17484
+    "raw": 45236,
+    "gzip": 15188,
+    "br": 13310
    },
    "requests": 5,
    "inline_css": {
@@ -224,14 +251,14 @@
   "astro": {
    "present": true,
    "html": {
-    "raw": 9500,
-    "gzip": 3062,
-    "br": 2478
+    "raw": 9556,
+    "gzip": 3080,
+    "br": 2500
    },
    "css": {
-    "raw": 46372,
-    "gzip": 11085,
-    "br": 9531
+    "raw": 23110,
+    "gzip": 6664,
+    "br": 5875
    },
    "js": {
     "raw": 17324,
@@ -244,11 +271,11 @@
     "br": 0
    },
    "total": {
-    "raw": 73196,
-    "gzip": 20035,
-    "br": 17269
+    "raw": 49990,
+    "gzip": 15632,
+    "br": 13635
    },
-   "requests": 3,
+   "requests": 4,
    "inline_css": {
     "raw": 0,
     "gzip": 20,

@@ -1,4 +1,5 @@
 ---
+import "../styles/home.css"
 import Base from "../layouts/Base.bstro"
 import BenchCard from "../islands/BenchCard.bstro"
 import CopyCode from "../islands/CopyCode.bstro"

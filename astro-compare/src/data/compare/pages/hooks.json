@@ -16,11 +16,11 @@
     {
      "path": "src/pages/hooks.bstro",
      "snap": "bs__src_pages_hooks.bstro.txt",
-     "lines": 36,
-     "bytes": 1876,
+     "lines": 38,
+     "bytes": 1932,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nimport md from \"../data/hooks.md?raw\"\n// remark-style source hook: runs on the Markdown text\npub fn bleed(t: str) -> str { t.replace(\"BLEED\", \"bleed \\u{1FA78}\") }\n// rehype-style HTML hook: wraps tables whose first column is Group\npub fn wrap_group_tables(h: str) -> str {\n    let parts = h.split(\"<table>\")\n    let out = std.bytes.Bytes.new()\n    for i in 0..parts.len() {\n        if i == 0 { out.push_str(parts[0]); continue }\n        let head = parts[i].split(\"</th>\")\n        let first_col = head[0].replace(\"\\n\", \"\").replace(\"<thead>\", \"\").replace(\"<tr>\", \"\").replace(\"<th>\", \"\").trim().clone()\n        if first_col != \"Group\" {\n            out.push_str(\"<table>\")\n            out.push_str(parts[i])\n            continue\n        }\n        let rest = parts[i].split(\"</table>\")\n        out.push_str(\"<div class=\\\"bank-table\\\"><table>\")\n        for j in 0..rest.len() {\n            out.push_str(rest[j])\n            if j + 1 < rest.len() { out.push_str(if j == 0 { \"</table></div>\" } else { \"</table>\" }) }\n        }\n    }\n    out.to_str() ?? h.clone()\n}\n// heading id hook: headings that start with the section sign get `wound-<slug>`\npub fn wound_ids(text: str, depth: u64) -> str {\n    if text.starts_with(\"\\u{a7} \") { \"wound-${bloodstro.content.heading_slug(text.replace(\"\\u{a7} \", \"\"))}\" } else { bloodstro.content.heading_slug(text) }\n}\nlet hooks = bloodstro.content.MarkdownHooks { source: [bleed], html: [wrap_group_tables], heading_id: .Some(wound_ids) }\nlet sl = bloodstro.content.Slugger.new()\nlet r = bloodstro.content.render_markdown_hooked(md, bloodstro.content.MarkdownOptions.default(), hooks, mut sl)\n---\n<Base title=\"Markdown hooks\" description=\"Source, HTML and heading-id hooks over Markdown, the remark and rehype plugins of Astro.\"><h1>Markdown hooks</h1><div class=\"prose\" set:html={r.html}></div></Base>\n"
+     "text": "---\nimport \"../styles/post.css\"\nimport \"../styles/demo.css\"\nimport Base from \"../layouts/Base.bstro\"\nimport md from \"../data/hooks.md?raw\"\n// remark-style source hook: runs on the Markdown text\npub fn bleed(t: str) -> str { t.replace(\"BLEED\", \"bleed \\u{1FA78}\") }\n// rehype-style HTML hook: wraps tables whose first column is Group\npub fn wrap_group_tables(h: str) -> str {\n    let parts = h.split(\"<table>\")\n    let out = std.bytes.Bytes.new()\n    for i in 0..parts.len() {\n        if i == 0 { out.push_str(parts[0]); continue }\n        let head = parts[i].split(\"</th>\")\n        let first_col = head[0].replace(\"\\n\", \"\").replace(\"<thead>\", \"\").replace(\"<tr>\", \"\").replace(\"<th>\", \"\").trim().clone()\n        if first_col != \"Group\" {\n            out.push_str(\"<table>\")\n            out.push_str(parts[i])\n            continue\n        }\n        let rest = parts[i].split(\"</table>\")\n        out.push_str(\"<div class=\\\"bank-table\\\"><table>\")\n        for j in 0..rest.len() {\n            out.push_str(rest[j])\n            if j + 1 < rest.len() { out.push_str(if j == 0 { \"</table></div>\" } else { \"</table>\" }) }\n        }\n    }\n    out.to_str() ?? h.clone()\n}\n// heading id hook: headings that start with the section sign get `wound-<slug>`\npub fn wound_ids(text: str, depth: u64) -> str {\n    if text.starts_with(\"\\u{a7} \") { \"wound-${bloodstro.content.heading_slug(text.replace(\"\\u{a7} \", \"\"))}\" } else { bloodstro.content.heading_slug(text) }\n}\nlet hooks = bloodstro.content.MarkdownHooks { source: [bleed], html: [wrap_group_tables], heading_id: .Some(wound_ids) }\nlet sl = bloodstro.content.Slugger.new()\nlet r = bloodstro.content.render_markdown_hooked(md, bloodstro.content.MarkdownOptions.default(), hooks, mut sl)\n---\n<Base title=\"Markdown hooks\" description=\"Source, HTML and heading-id hooks over Markdown, the remark and rehype plugins of Astro.\"><h1>Markdown hooks</h1><div class=\"prose\" set:html={r.html}></div></Base>\n"
     }
    ],
    "astro": [
@@ -34,7 +34,41 @@
      "text": "---\nlayout: ../layouts/Md.astro\ntitle: \"Markdown hooks\"\ndescription: \"Source, HTML and heading-id hooks over Markdown, the remark and rehype plugins of Astro.\"\n---\n\nMarkdown on this page goes through three hooks. Each one acts only where its marker appears, so the rest of the site is untouched. The source hook turns the word BLEED into a drop of red ink before parsing.\n\n## \u00a7 Wounds\n\nA heading that starts with \u00a7 gets an id from the heading hook: `wound-` plus the slug, numbered when it repeats.\n\n| Group | Units |\n|---|---|\n| A+ | 3 |\n| O- | 27 |\n\nThe HTML hook wrapped the table above in a scroll box because its first column is Group.\n\n## \u00a7 Wounds\n\n## Plain heading\n\nThis heading keeps the default id.\n"
     }
    ],
-   "note": "Bloodstro 36 lines, Astro 24 lines (+12 for Bloodstro). 6% of the non-blank lines are the same after trimming. Frontmatter: 33 lines of Blood against 3 lines of TypeScript."
+   "note": "Bloodstro 38 lines, Astro 24 lines (+14 for Bloodstro). 5% of the non-blank lines are the same after trimming. Frontmatter: 35 lines of Blood against 3 lines of TypeScript."
+  },
+  {
+   "name": "post",
+   "kind": "style",
+   "bs": [
+    {
+     "path": "src/styles/post.css",
+     "snap": "bs__src_styles_post.css.txt",
+     "lines": 50,
+     "bytes": 3935,
+     "lang": "css",
+     "lang_shiki": "css",
+     "text": "/* generated by design/split_css.py from design/site/global.src.css; edit the source, then run the script */\n.prose a,.toc a{text-decoration:none;background:linear-gradient(currentColor,currentColor) 0 100%/0 2px no-repeat;transition:background-size .25s}\n.prose a:hover,.toc a:hover{background-size:100% 2px}\n.callout .title{position:relative;isolation:isolate;background:none;color:var(--on-red);font-weight:600;text-transform:uppercase;letter-spacing:.06em}\n.callout .title::before{content:\"\";position:absolute;z-index:-1;inset:.08em -.12em;background:var(--stamp);filter:url(#ink);transition:background-color .15s}\n.prose a[href^=http]::after{content:\" \\2197\"}\narticle h1{margin-bottom:.25rem}\n.toc{border-left:3px solid var(--red);background:var(--panel);padding:.8rem 1.1rem;margin:1.5rem 0;font-size:.9rem}\n.toc strong{text-transform:uppercase;letter-spacing:.16em;font-size:.75rem}\n.toc ul{list-style:none;margin:.4rem 0 0;padding:0}\n.toc li{margin:.15rem 0}\n.toc .d3{padding-left:1.1rem}\n.prose{margin-top:1.5rem}\n.prose h2{margin-top:2.5rem}\n.prose h3{margin-top:1.8rem}\n.prose ul,.prose ol{padding-left:1.4rem}\n.prose li::marker{color:var(--red)}\n.prose blockquote{margin:1.2rem 0;padding:.1rem 1.1rem;border-left:3px solid var(--red);color:var(--ink2)}\n.prose hr{border:0;border-top:1px solid var(--rule)}\n:root:root:root pre.bs-code{--bs-code-bg:var(--panel);--bs-code-fg:var(--ink);--bs-keyword:#ff5a72;--bs-string:#e8c27a;--bs-comment:#8a8a8a;--bs-number:#ffa2ad;--bs-type:#7fd0c4;--bs-function:#f2f2f2;--bs-variable:#c7c7c7;--bs-parameter:#c7c7c7;--bs-punct:#a0a0a0;--bs-info:#7fd0c4;border-radius:0;padding:1rem 1.1rem}\n:root[data-theme=light]:root pre.bs-code{--bs-keyword:#a8112a;--bs-string:#7a4b00;--bs-comment:#665c4c;--bs-number:#8f0f22;--bs-type:#0b5f55;--bs-function:#18130f;--bs-variable:#3b3328;--bs-parameter:#3b3328;--bs-punct:#4d4438;--bs-info:#0b5f55}\n.callout{border-left:3px solid var(--red);background:var(--panel);padding:.8rem 1.1rem;margin:1.4rem 0}\n.callout.warning{border-left-color:#e8a33a}\n.callout.tip{border-left-color:#4cc38a}\n.callout .title{display:inline-block;margin-bottom:.4rem;padding:.05rem .6ch;font-size:.75rem}\n.callout div p{margin:.25rem 0}\n@supports (animation-timeline:scroll()){article:has(>.prose)::before{content:\"\";position:fixed;z-index:10;left:0;top:0;height:5px;width:100%;background:var(--red);border-radius:0 3px 3px 0;transform-origin:0 50%;transform:scaleX(0);box-shadow:0 2px 8px var(--red);animation:read linear both;animation-timeline:scroll(root)}@keyframes read{to{transform:scaleX(1)}}}\npre.bs-code{background:var(--bs-code-bg);color:var(--bs-code-fg);overflow:auto;line-height:1.5;tab-size:2}\npre.bs-code code{background:none;padding:0}\npre.bs-code .line{display:inline-block;min-width:100%}\n.tok-keyword,.tok-heading{color:var(--bs-keyword)}\n.tok-string{color:var(--bs-string)}\n.tok-comment{color:var(--bs-comment);font-style:italic}\n.tok-number,.tok-constant{color:var(--bs-number)}\n.tok-type,.tok-tag{color:var(--bs-type)}\n.tok-function,.tok-attr{color:var(--bs-function)}\n.tok-property,.tok-variable,.tok-key,.tok-parameter{color:var(--bs-variable)}\n.tok-operator,.tok-punctuation{color:var(--bs-punct)}\n.tok-link{color:var(--link);text-decoration:underline}\n.tok-addition{color:var(--bs-type)}\n.tok-deletion{color:var(--bs-keyword)}\n.tok-info{color:var(--bs-info)}\n.prose img{display:block;width:100%;height:auto}\n.bank-table{overflow-x:auto;margin:1rem 0;padding:.4rem;border:1px dashed var(--red)}\n.callout.warning,.callout.tip{border-left-color:transparent}\n.callout,.toc{position:relative;isolation:isolate;background:none;border-left:3px solid transparent;--edge:var(--red)}\n.callout.warning{--edge:#e8a33a}\n.callout.tip{--edge:#4cc38a}\n.callout::before,.toc::before{content:\"\";position:absolute;z-index:-1;inset:0 0 0 -3px;background:var(--panel);box-shadow:inset 3px 0 0 var(--edge);filter:url(#ink)}\n.callout .title::before{filter:url(#grunge)}\n"
+    }
+   ],
+   "astro": [],
+   "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+  },
+  {
+   "name": "demo",
+   "kind": "style",
+   "bs": [
+    {
+     "path": "src/styles/demo.css",
+     "snap": "bs__src_styles_demo.css.txt",
+     "lines": 89,
+     "bytes": 8462,
+     "lang": "css",
+     "lang_shiki": "css",
+     "text": "/* generated by design/split_css.py from design/site/global.src.css; edit the source, then run the script */\nbutton[aria-label=Increment],button[aria-label=Decrement]{position:relative;isolation:isolate;background:none;color:var(--on-red);font-weight:600;text-transform:uppercase;letter-spacing:.06em}\nbutton[aria-label=Increment]::before,button[aria-label=Decrement]::before{content:\"\";position:absolute;z-index:-1;inset:.08em -.12em;background:var(--stamp);filter:url(#ink);transition:background-color .15s}\nbutton[aria-label=Increment]:hover::before,button[aria-label=Decrement]:hover::before{background:var(--red-hi)}\noutput{display:inline-block;min-width:2.5ch;text-align:center;font-weight:600;color:var(--ink)}\nbutton[aria-label=Increment],button[aria-label=Decrement]{cursor:pointer;border:0;width:2.2rem;height:2rem;font:600 1.1rem/1 var(--text);margin:0 .15rem;vertical-align:middle}\nbutton[aria-label=Increment]:active,button[aria-label=Decrement]:active{transform:translateY(1px)}\n.lede{max-width:40rem;color:var(--ink2)}\n.vt-list{list-style:none;margin:1.5rem 0;padding:0}\n.vt-card{padding:1rem 1.1rem;margin:0 0 .9rem;background:var(--panel);border-left:3px solid var(--red)}\n.vt-card h2{margin:0 0 .3rem;font:400 1.5rem/1.15 var(--display);text-transform:uppercase}\n.vt-card h2 a{text-decoration:none}\n.vt-card p{margin:.2rem 0}\n.vt-body{padding:1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.vt-pad{display:block;margin:2rem 0;color:var(--ink2);font-size:.85rem}\n.vt-pad input{display:block;width:100%;margin-top:.4rem;padding:.7rem .9rem;font:400 1rem/1.4 var(--text);color:var(--ink);background:var(--panel);border:0;border-left:3px solid var(--red);border-radius:0}\n.vt-pad input:focus-visible{outline:2px solid var(--red-hi);outline-offset:2px}\n.dir{padding:0 1.1rem 1.1rem;margin:0 0 1rem;background:var(--panel);border-left:3px solid var(--red)}\n.dir h2{margin-top:1.5rem}\n.dir p{margin:.3rem 0 .8rem}\n.dir button{min-width:2.2rem}\n.dir-gap{--drips:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='34'%3E%3Cpath d='M0 0h360v2H0z M30 0h5v13a2.5 2.5 0 0 1-5 0z M97 0h4v26a2 2 0 0 1-4 0z M150 0h6v8a3 3 0 0 1-6 0z M214 0h4v19a2 2 0 0 1-4 0z M280 0h6v31a3 3 0 0 1-6 0z M325 0h4v10a2 2 0 0 1-4 0z'/%3E%3Ccircle cx='283' cy='31' r='3.2'/%3E%3C/svg%3E\");display:flex;align-items:flex-end;justify-content:center;height:1500px;margin:1rem 0;padding-bottom:1rem;color:var(--ink2);font-size:.85rem;letter-spacing:.14em;text-transform:uppercase;background:var(--drips) repeat-x 0 0/360px 34px,linear-gradient(var(--rule),var(--rule)) 50% 0/1px 100% no-repeat}\n.routes{width:100%;border-collapse:collapse;margin:1.5rem 0}\n.routes th,.routes td{padding:.6rem .8rem;text-align:left;border-bottom:1px solid var(--rule)}\n.routes th{font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--ink2)}\n.route-kind{padding:1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.pg-list{margin:1.5rem 0;padding-left:2rem}\n.pg-list li{padding:.35rem 0}\n.pg-facts{display:grid;grid-template-columns:max-content 1fr;gap:.3rem 1.5rem;margin:1.5rem 0;padding:1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.pg-facts dt{color:var(--ink2);font-size:.85rem}\n.pg-facts dd{margin:0}\n.ck-count{display:flex;align-items:baseline;gap:1rem;margin:1.5rem 0;padding:1.2rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.ck-n{font:400 4rem/1 var(--display);color:var(--red)}\n.ck-l{color:var(--ink2);text-transform:uppercase;letter-spacing:.14em;font-size:.8rem}\n.lang{display:flex;gap:.25rem;margin:.5rem 0 0}\n.lang a{padding:.3rem .7rem;font:600 .75rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--ink2);text-decoration:none;border:1px solid var(--rule)}\n.lang a[aria-current=page]{color:var(--on-red);background:var(--red);border-color:var(--red)}\n.notes{list-style:none;margin:1.5rem 0;padding:0}\n.notes li{padding:.8rem 1.1rem;margin:0 0 .6rem;background:var(--panel);border-left:3px solid var(--red)}\n.notes q{display:block;margin-bottom:.3rem}\n.notes code{color:var(--ink2);font-size:.8rem}\n.splat-box{margin:2rem 0;background:var(--panel);border:1px solid var(--rule)}\n.splat{position:relative;height:16rem;overflow:hidden}\n.splat .drop{position:absolute;border-radius:50% 50% 50% 0;transform:translate(-50%,-50%) rotate(-45deg);background:var(--red);box-shadow:0 0 0 1px var(--red-hi) inset}\n.splat-bar{display:flex;gap:1rem;align-items:center;margin:0;padding:.8rem 1.1rem;border-top:1px solid var(--rule)}\n.splat-bar button{padding:.45rem .9rem;font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--on-red);background:var(--stamp);border:0;cursor:pointer}\n.splat-bar button#mop{color:var(--ink);background:transparent;border:1px solid var(--rule)}\n.splat-bar span{margin-left:auto;color:var(--ink2);font-size:.85rem}\n.swatches{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.8rem;margin:1.5rem 0;padding:0}\n.swatches li{padding:0 0 .8rem;background:var(--panel);font-size:.85rem}\n.swatches li>:not(.sw){margin-left:.9rem}\n.swatches .sw{display:block;width:100%;height:5rem;margin-bottom:.7rem;border-bottom:3px solid var(--red)}\n.greet{margin:1.5rem 0;padding:1.1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.greet p{margin:0}\n.greet-wait{color:var(--ink2);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--red) 14%,transparent) 0 2px,transparent 2px 8px),var(--panel)}\n.shot{margin:1.5rem 0;background:var(--panel);border-left:3px solid var(--red)}\n.shot img{display:block;width:100%;height:auto}\n.shot figcaption{padding:.6rem 1.1rem;color:var(--ink2);font:600 .75rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em}\n.btn-red{padding:.55rem 1rem;font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--on-red);background:var(--red);border:0;cursor:pointer}\n.cache-log{margin:1rem 0;padding:0 0 0 2rem;font-size:.9rem}\n.cache-log li{padding:.35rem 0;border-bottom:1px solid var(--rule)}\n.cache-log .c-miss{color:var(--red-hi)}\n.cache-log .c-stale{color:var(--ink2)}\n.sw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.8rem;margin:1.5rem 0}\n.ledger{margin:1.5rem 0;padding:0;list-style:none;counter-reset:l}\n.ledger li{padding:.7rem 1.1rem;margin:0 0 .5rem;background:var(--panel);border-left:3px solid var(--red)}\n.ledger-row b{color:var(--red);margin-right:.6rem}\n.ledger-note{color:var(--ink2);font-size:.85rem}\n.bank{list-style:none;margin:1.5rem 0;padding:0}\n.bank li{display:flex;align-items:center;gap:.8rem;padding:.5rem 0;border-bottom:1px solid var(--rule)}\n.bank-type{width:2.5rem;font:400 1.4rem/1 var(--display);color:var(--red)}\n.bank-bar{flex:none;height:.8rem;width:15rem;max-width:50%}\n.bank-bar rect{fill:var(--b1,#a3001b)}\n.bank-n{font-variant-numeric:tabular-nums}\n.bank-err,.bank-one{padding:.9rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.thumb{display:flex;align-items:end;gap:1rem}\n.thumb img{width:320px;height:auto;border-left:3px solid var(--red)}\n.quote{margin:2rem 0;padding:1.5rem 1.6rem;background:var(--panel);border-left:6px solid var(--red)}\n.quote p{margin:0;font:italic 400 clamp(1.5rem,4vw,2.3rem)/1.3 var(--font-quote,serif);color:var(--ink)}\n.ledger li{position:relative;isolation:isolate;background:none;border-left:3px solid transparent;--edge:var(--red)}\n.ledger li::before{content:\"\";position:absolute;z-index:-1;inset:0 0 0 -3px;background:var(--panel);box-shadow:inset 3px 0 0 var(--edge);filter:url(#ink)}\n@media (max-width:40rem){.routes{display:block;overflow-x:auto}}\n@media (max-width:30rem){.thumb{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}.thumb img{min-width:0}}\n.contact label{display:block;margin:1rem 0 .2rem;color:var(--ink2);font-size:.85rem}\n.contact input,.contact textarea{display:block;width:100%;margin-top:.35rem;padding:.65rem .8rem;font:400 1rem/1.5 var(--text);color:var(--ink);background:var(--panel);border:0;border-left:3px solid var(--red);border-radius:0}\n.contact .ferr{margin:.3rem 0 0;color:var(--red-hi);font-size:.85rem}\n.contact-done{padding:.9rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}\n.cmp-note a{text-decoration:underline;text-underline-offset:.2em}\nbutton[aria-label=Increment]::before,button[aria-label=Decrement]::before{filter:url(#grunge)}\n"
+    }
+   ],
+   "astro": [],
+   "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
   }
  ],
  "uses_shared": [
@@ -52,17 +86,17 @@
    "html": {
     "raw": 9193,
     "gzip": 3106,
-    "br": 2521
+    "br": 2532
    },
    "css": {
-    "raw": 46841,
-    "gzip": 11094,
-    "br": 9493
+    "raw": 26990,
+    "gzip": 6763,
+    "br": 6009
    },
    "js": {
-    "raw": 9075,
-    "gzip": 4205,
-    "br": 3674
+    "raw": 9109,
+    "gzip": 4228,
+    "br": 3687
    },
    "wasm": {
     "raw": 3620,
@@ -70,9 +104,9 @@
     "br": 1900
    },
    "total": {
-    "raw": 68729,
-    "gzip": 20452,
-    "br": 17588
+    "raw": 48912,
+    "gzip": 16144,
+    "br": 14128
    },
    "requests": 5,
    "inline_css": {
@@ -89,14 +123,14 @@
   "astro": {
    "present": true,
    "html": {
-    "raw": 9424,
-    "gzip": 3222,
-    "br": 2595
+    "raw": 9480,
+    "gzip": 3239,
+    "br": 2616
    },
    "css": {
-    "raw": 46372,
-    "gzip": 11085,
-    "br": 9531
+    "raw": 18613,
+    "gzip": 5768,
+    "br": 5071
    },
    "js": {
     "raw": 17324,
@@ -109,11 +143,11 @@
     "br": 0
    },
    "total": {
-    "raw": 73120,
-    "gzip": 20195,
-    "br": 17386
+    "raw": 45417,
+    "gzip": 14895,
+    "br": 12947
    },
-   "requests": 3,
+   "requests": 4,
    "inline_css": {
     "raw": 0,
     "gzip": 20,

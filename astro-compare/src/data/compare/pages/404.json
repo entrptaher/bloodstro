@@ -16,25 +16,52 @@
     {
      "path": "src/pages/404.bstro",
      "snap": "bs__src_pages_404.bstro.txt",
-     "lines": 9,
-     "bytes": 1285,
+     "lines": 10,
+     "bytes": 1317,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nctx.set_status(404)\n---\n<Base title=\"Not found\" description=\"This page does not exist.\">\n  <div class=\"scene\" aria-hidden=\"true\"><div class=\"tape\"></div><svg viewBox=\"0 0 800 210\" focusable=\"false\"><g filter=\"url(#ink)\"><circle cx=\"400\" cy=\"70\" r=\"46\"/><circle cx=\"352\" cy=\"58\" r=\"26\"/><circle cx=\"452\" cy=\"52\" r=\"30\"/><circle cx=\"410\" cy=\"112\" r=\"28\"/><circle cx=\"330\" cy=\"92\" r=\"14\"/><circle cx=\"480\" cy=\"98\" r=\"16\"/><path d=\"M360 40l-60-16 56 30zM450 30l70-20-60 46zM400 118l-12 40 24-36zM300 70l-70 6 76 12zM500 78l80 14-84 4z\"/><circle cx=\"236\" cy=\"78\" r=\"7\"/><circle cx=\"588\" cy=\"96\" r=\"8\"/><circle cx=\"518\" cy=\"14\" r=\"6\"/><circle cx=\"296\" cy=\"22\" r=\"5\"/><circle cx=\"640\" cy=\"40\" r=\"4\"/><circle cx=\"170\" cy=\"60\" r=\"4\"/><circle cx=\"560\" cy=\"150\" r=\"5\"/><circle cx=\"260\" cy=\"140\" r=\"6\"/><rect class=\"run\" x=\"394\" y=\"90\" width=\"12\" height=\"96\" rx=\"6\"/><rect class=\"run\" x=\"346\" y=\"70\" width=\"8\" height=\"64\" rx=\"4\"/><rect class=\"run\" x=\"458\" y=\"70\" width=\"9\" height=\"116\" rx=\"4.5\"/><circle cx=\"400\" cy=\"196\" r=\"8\"/><circle cx=\"462\" cy=\"196\" r=\"6\"/></g></svg><div class=\"tape\"></div></div>\n  <h1>404: Page not found</h1>\n  <p>That address does not exist. Try the <a href=\"/blog\">blog index</a> or <a href=\"/search\">search</a>.</p>\n</Base>\n"
+     "text": "---\nimport \"../styles/notfound.css\"\nimport Base from \"../layouts/Base.bstro\"\nctx.set_status(404)\n---\n<Base title=\"Not found\" description=\"This page does not exist.\">\n  <div class=\"scene\" aria-hidden=\"true\"><div class=\"tape\"></div><svg viewBox=\"0 0 800 210\" focusable=\"false\"><g filter=\"url(#ink)\"><circle cx=\"400\" cy=\"70\" r=\"46\"/><circle cx=\"352\" cy=\"58\" r=\"26\"/><circle cx=\"452\" cy=\"52\" r=\"30\"/><circle cx=\"410\" cy=\"112\" r=\"28\"/><circle cx=\"330\" cy=\"92\" r=\"14\"/><circle cx=\"480\" cy=\"98\" r=\"16\"/><path d=\"M360 40l-60-16 56 30zM450 30l70-20-60 46zM400 118l-12 40 24-36zM300 70l-70 6 76 12zM500 78l80 14-84 4z\"/><circle cx=\"236\" cy=\"78\" r=\"7\"/><circle cx=\"588\" cy=\"96\" r=\"8\"/><circle cx=\"518\" cy=\"14\" r=\"6\"/><circle cx=\"296\" cy=\"22\" r=\"5\"/><circle cx=\"640\" cy=\"40\" r=\"4\"/><circle cx=\"170\" cy=\"60\" r=\"4\"/><circle cx=\"560\" cy=\"150\" r=\"5\"/><circle cx=\"260\" cy=\"140\" r=\"6\"/><rect class=\"run\" x=\"394\" y=\"90\" width=\"12\" height=\"96\" rx=\"6\"/><rect class=\"run\" x=\"346\" y=\"70\" width=\"8\" height=\"64\" rx=\"4\"/><rect class=\"run\" x=\"458\" y=\"70\" width=\"9\" height=\"116\" rx=\"4.5\"/><circle cx=\"400\" cy=\"196\" r=\"8\"/><circle cx=\"462\" cy=\"196\" r=\"6\"/></g></svg><div class=\"tape\"></div></div>\n  <h1>404: Page not found</h1>\n  <p>That address does not exist. Try the <a href=\"/blog\">blog index</a> or <a href=\"/search\">search</a>.</p>\n</Base>\n"
     }
    ],
    "astro": [
     {
      "path": "src/pages/404.astro",
      "snap": "astro__src_pages_404.astro.txt",
-     "lines": 9,
-     "bytes": 1295,
+     "lines": 10,
+     "bytes": 1328,
      "lang": "astro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from '../layouts/Base.astro';\nAstro.response.status = 404;\n---\n<Base title=\"Not found\" description=\"This page does not exist.\">\n  <div class=\"scene\" aria-hidden=\"true\"><div class=\"tape\"></div><svg viewBox=\"0 0 800 210\" focusable=\"false\"><g filter=\"url(#ink)\"><circle cx=\"400\" cy=\"70\" r=\"46\"/><circle cx=\"352\" cy=\"58\" r=\"26\"/><circle cx=\"452\" cy=\"52\" r=\"30\"/><circle cx=\"410\" cy=\"112\" r=\"28\"/><circle cx=\"330\" cy=\"92\" r=\"14\"/><circle cx=\"480\" cy=\"98\" r=\"16\"/><path d=\"M360 40l-60-16 56 30zM450 30l70-20-60 46zM400 118l-12 40 24-36zM300 70l-70 6 76 12zM500 78l80 14-84 4z\"/><circle cx=\"236\" cy=\"78\" r=\"7\"/><circle cx=\"588\" cy=\"96\" r=\"8\"/><circle cx=\"518\" cy=\"14\" r=\"6\"/><circle cx=\"296\" cy=\"22\" r=\"5\"/><circle cx=\"640\" cy=\"40\" r=\"4\"/><circle cx=\"170\" cy=\"60\" r=\"4\"/><circle cx=\"560\" cy=\"150\" r=\"5\"/><circle cx=\"260\" cy=\"140\" r=\"6\"/><rect class=\"run\" x=\"394\" y=\"90\" width=\"12\" height=\"96\" rx=\"6\"/><rect class=\"run\" x=\"346\" y=\"70\" width=\"8\" height=\"64\" rx=\"4\"/><rect class=\"run\" x=\"458\" y=\"70\" width=\"9\" height=\"116\" rx=\"4.5\"/><circle cx=\"400\" cy=\"196\" r=\"8\"/><circle cx=\"462\" cy=\"196\" r=\"6\"/></g></svg><div class=\"tape\"></div></div>\n  <h1>404: Page not found</h1>\n  <p>That address does not exist. Try the <a href=\"/blog\">blog index</a> or <a href=\"/search\">search</a>.</p>\n</Base>\n"
+     "text": "---\nimport '../styles/notfound.css';\nimport Base from '../layouts/Base.astro';\nAstro.response.status = 404;\n---\n<Base title=\"Not found\" description=\"This page does not exist.\">\n  <div class=\"scene\" aria-hidden=\"true\"><div class=\"tape\"></div><svg viewBox=\"0 0 800 210\" focusable=\"false\"><g filter=\"url(#ink)\"><circle cx=\"400\" cy=\"70\" r=\"46\"/><circle cx=\"352\" cy=\"58\" r=\"26\"/><circle cx=\"452\" cy=\"52\" r=\"30\"/><circle cx=\"410\" cy=\"112\" r=\"28\"/><circle cx=\"330\" cy=\"92\" r=\"14\"/><circle cx=\"480\" cy=\"98\" r=\"16\"/><path d=\"M360 40l-60-16 56 30zM450 30l70-20-60 46zM400 118l-12 40 24-36zM300 70l-70 6 76 12zM500 78l80 14-84 4z\"/><circle cx=\"236\" cy=\"78\" r=\"7\"/><circle cx=\"588\" cy=\"96\" r=\"8\"/><circle cx=\"518\" cy=\"14\" r=\"6\"/><circle cx=\"296\" cy=\"22\" r=\"5\"/><circle cx=\"640\" cy=\"40\" r=\"4\"/><circle cx=\"170\" cy=\"60\" r=\"4\"/><circle cx=\"560\" cy=\"150\" r=\"5\"/><circle cx=\"260\" cy=\"140\" r=\"6\"/><rect class=\"run\" x=\"394\" y=\"90\" width=\"12\" height=\"96\" rx=\"6\"/><rect class=\"run\" x=\"346\" y=\"70\" width=\"8\" height=\"64\" rx=\"4\"/><rect class=\"run\" x=\"458\" y=\"70\" width=\"9\" height=\"116\" rx=\"4.5\"/><circle cx=\"400\" cy=\"196\" r=\"8\"/><circle cx=\"462\" cy=\"196\" r=\"6\"/></g></svg><div class=\"tape\"></div></div>\n  <h1>404: Page not found</h1>\n  <p>That address does not exist. Try the <a href=\"/blog\">blog index</a> or <a href=\"/search\">search</a>.</p>\n</Base>\n"
     }
    ],
-   "note": "Bloodstro 9 lines, Astro 9 lines (0 for Bloodstro). 78% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript."
+   "note": "Bloodstro 10 lines, Astro 10 lines (0 for Bloodstro). 70% of the non-blank lines are the same after trimming. Frontmatter: 3 lines of Blood against 3 lines of TypeScript."
+  },
+  {
+   "name": "notfound",
+   "kind": "style",
+   "bs": [
+    {
+     "path": "src/styles/notfound.css",
+     "snap": "bs__src_styles_notfound.css.txt",
+     "lines": 9,
+     "bytes": 1539,
+     "lang": "css",
+     "lang_shiki": "css",
+     "text": "/* generated by design/split_css.py from design/site/global.src.css; edit the source, then run the script */\n.scene{position:relative;margin:1rem 0 0;overflow:hidden}\n.scene svg{display:block;width:100%;height:auto;max-height:15rem;fill:var(--red)}\n.tape{height:1.1rem;margin:1rem -1.25rem;background:repeating-linear-gradient(-45deg,var(--red) 0 .9rem,var(--ground) .9rem 1.8rem);transform:rotate(-1deg)}\n@media (prefers-reduced-motion:no-preference){.scene svg .run{transform-origin:top;animation:run 2.4s ease-out .3s both}@keyframes run{from{transform:scaleY(0)}}}\n@media (prefers-reduced-motion:no-preference){.scene::after{content:\"\";position:absolute;left:calc(50% - 6px);top:calc(50% + 5.7rem);width:12px;height:17px;border-radius:50% 50% 50% 50%/35% 35% 65% 65%;background:var(--red);opacity:0;animation:sdrop 3.2s ease-in 1.2s infinite both}@keyframes sdrop{0%{opacity:0;transform:scale(.2)}25%{opacity:1;transform:scale(1)}40%{opacity:1;transform:translateY(0)}85%{opacity:0;transform:translateY(3.2rem)}100%{opacity:0;transform:translateY(3.2rem)}}}\n.scene svg{fill:url(#bloodg)}\n.scene::after,.scene::before{background:var(--bulb)!important}\n@media (prefers-reduced-motion:no-preference){html:not([data-shot]) .scene::before{content:\"\";position:absolute;left:calc(50% - 4.6rem);top:calc(50% + 5.2rem);width:.7rem;height:1rem;border-radius:40% 40% 50% 50%/25% 25% 75% 75%;opacity:0;animation:sdrop 3.2s ease-in 2.2s infinite both}html:not([data-shot]) .scene svg .run{animation:run 5s ease-in-out .3s infinite alternate both}}\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/styles/notfound.css",
+     "snap": "astro__src_styles_notfound.css.txt",
+     "lines": 9,
+     "bytes": 1539,
+     "lang": "css",
+     "lang_shiki": "css",
+     "text": "/* generated by design/split_css.py from design/site/global.src.css; edit the source, then run the script */\n.scene{position:relative;margin:1rem 0 0;overflow:hidden}\n.scene svg{display:block;width:100%;height:auto;max-height:15rem;fill:var(--red)}\n.tape{height:1.1rem;margin:1rem -1.25rem;background:repeating-linear-gradient(-45deg,var(--red) 0 .9rem,var(--ground) .9rem 1.8rem);transform:rotate(-1deg)}\n@media (prefers-reduced-motion:no-preference){.scene svg .run{transform-origin:top;animation:run 2.4s ease-out .3s both}@keyframes run{from{transform:scaleY(0)}}}\n@media (prefers-reduced-motion:no-preference){.scene::after{content:\"\";position:absolute;left:calc(50% - 6px);top:calc(50% + 5.7rem);width:12px;height:17px;border-radius:50% 50% 50% 50%/35% 35% 65% 65%;background:var(--red);opacity:0;animation:sdrop 3.2s ease-in 1.2s infinite both}@keyframes sdrop{0%{opacity:0;transform:scale(.2)}25%{opacity:1;transform:scale(1)}40%{opacity:1;transform:translateY(0)}85%{opacity:0;transform:translateY(3.2rem)}100%{opacity:0;transform:translateY(3.2rem)}}}\n.scene svg{fill:url(#bloodg)}\n.scene::after,.scene::before{background:var(--bulb)!important}\n@media (prefers-reduced-motion:no-preference){html:not([data-shot]) .scene::before{content:\"\";position:absolute;left:calc(50% - 4.6rem);top:calc(50% + 5.2rem);width:.7rem;height:1rem;border-radius:40% 40% 50% 50%/25% 25% 75% 75%;opacity:0;animation:sdrop 3.2s ease-in 2.2s infinite both}html:not([data-shot]) .scene svg .run{animation:run 5s ease-in-out .3s infinite alternate both}}\n"
+    }
+   ],
+   "note": "Bloodstro 9 lines, Astro 9 lines (0 for Bloodstro). 100% of the non-blank lines are the same after trimming."
   }
  ],
  "uses_shared": [
@@ -52,17 +79,17 @@
    "html": {
     "raw": 9518,
     "gzip": 3035,
-    "br": 2468
+    "br": 2470
    },
    "css": {
-    "raw": 46841,
-    "gzip": 11094,
-    "br": 9493
+    "raw": 16370,
+    "gzip": 4700,
+    "br": 4167
    },
    "js": {
-    "raw": 9075,
-    "gzip": 4205,
-    "br": 3674
+    "raw": 9109,
+    "gzip": 4228,
+    "br": 3687
    },
    "wasm": {
     "raw": 3620,
@@ -70,9 +97,9 @@
     "br": 1900
    },
    "total": {
-    "raw": 69054,
-    "gzip": 20381,
-    "br": 17535
+    "raw": 38617,
+    "gzip": 14010,
+    "br": 12224
    },
    "requests": 5,
    "inline_css": {
@@ -89,14 +116,14 @@
   "astro": {
    "present": true,
    "html": {
-    "raw": 9724,
-    "gzip": 3147,
-    "br": 2523
+    "raw": 9779,
+    "gzip": 3160,
+    "br": 2544
    },
    "css": {
-    "raw": 46372,
-    "gzip": 11085,
-    "br": 9531
+    "raw": 16237,
+    "gzip": 5005,
+    "br": 4417
    },
    "js": {
     "raw": 17324,
@@ -109,11 +136,11 @@
     "br": 0
    },
    "total": {
-    "raw": 73420,
-    "gzip": 20120,
-    "br": 17314
+    "raw": 43340,
+    "gzip": 14053,
+    "br": 12221
    },
-   "requests": 3,
+   "requests": 4,
    "inline_css": {
     "raw": 0,
     "gzip": 20,

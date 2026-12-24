@@ -43,11 +43,11 @@
     {
      "path": "src/islands/Search.bstro",
      "snap": "bs__src_islands_Search.bstro.txt",
-     "lines": 5,
-     "bytes": 239,
+     "lines": 8,
+     "bytes": 277,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "<div data-bs=\"form\" role=\"search\">\n  <label class=\"sr-only\" for=\"q\">Search posts</label>\n  <input id=\"q\" type=\"search\" data-bs=\"q\" placeholder=\"Search posts...\" autocomplete=\"off\" />\n  <ul data-bs=\"results\" aria-live=\"polite\"></ul>\n</div>\n"
+     "text": "---\nimport \"../styles/search.css\"\n---\n<div data-bs=\"form\" role=\"search\">\n  <label class=\"sr-only\" for=\"q\">Search posts</label>\n  <input id=\"q\" type=\"search\" data-bs=\"q\" placeholder=\"Search posts...\" autocomplete=\"off\" />\n  <ul data-bs=\"results\" aria-live=\"polite\"></ul>\n</div>\n"
     },
     {
      "path": "src/islands/Search.island.blood",
@@ -63,14 +63,41 @@
     {
      "path": "src/components/Search.astro",
      "snap": "astro__src_components_Search.astro.txt",
-     "lines": 42,
-     "bytes": 1765,
+     "lines": 43,
+     "bytes": 1796,
      "lang": "astro",
      "lang_shiki": "astro",
-     "text": "---\n---\n<site-search role=\"search\">\n  <label class=\"sr-only\" for=\"q\">Search posts</label>\n  <input id=\"q\" type=\"search\" placeholder=\"Search posts...\" autocomplete=\"off\" />\n  <ul aria-live=\"polite\"></ul>\n</site-search>\n<script>\n  // Island, hydrate when idle: fetch the index and attach handlers during idle time.\n  class SiteSearch extends HTMLElement {\n    connectedCallback() {\n      const start = async () => {\n        const input = this.querySelector('input')!;\n        document.addEventListener('keydown', (e) => {\n          const t = e.target as HTMLElement;\n          if (e.key === '/' && !(e.ctrlKey || e.metaKey || e.altKey || t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) {\n            e.preventDefault();\n            input.focus();\n          }\n        });\n        const posts: { slug: string; title: string; description: string; tags: string[] }[] =\n          await (await fetch('/api/posts.json')).json();\n        const list = this.querySelector('ul')!;\n        const render = () => {\n          const q = input.value.trim().toLowerCase();\n          const hits = q ? posts.filter((p) => (p.title + ' ' + p.description + ' ' + p.tags.join(' ')).toLowerCase().includes(q)) : [];\n          list.replaceChildren(...hits.map((p) => {\n            const li = document.createElement('li');\n            const a = document.createElement('a');\n            a.href = `/blog/${p.slug}`;\n            a.textContent = p.title;\n            li.append(a, ' - ' + p.description);\n            return li;\n          }));\n        };\n        input.addEventListener('input', render);\n      };\n      'requestIdleCallback' in window ? requestIdleCallback(start) : setTimeout(start, 200);\n    }\n  }\n  customElements.define('site-search', SiteSearch);\n</script>\n"
+     "text": "---\nimport '../styles/search.css';\n---\n<site-search role=\"search\">\n  <label class=\"sr-only\" for=\"q\">Search posts</label>\n  <input id=\"q\" type=\"search\" placeholder=\"Search posts...\" autocomplete=\"off\" />\n  <ul aria-live=\"polite\"></ul>\n</site-search>\n<script>\n  // Island, hydrate when idle: fetch the index and attach handlers during idle time.\n  class SiteSearch extends HTMLElement {\n    connectedCallback() {\n      const start = async () => {\n        const input = this.querySelector('input')!;\n        document.addEventListener('keydown', (e) => {\n          const t = e.target as HTMLElement;\n          if (e.key === '/' && !(e.ctrlKey || e.metaKey || e.altKey || t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) {\n            e.preventDefault();\n            input.focus();\n          }\n        });\n        const posts: { slug: string; title: string; description: string; tags: string[] }[] =\n          await (await fetch('/api/posts.json')).json();\n        const list = this.querySelector('ul')!;\n        const render = () => {\n          const q = input.value.trim().toLowerCase();\n          const hits = q ? posts.filter((p) => (p.title + ' ' + p.description + ' ' + p.tags.join(' ')).toLowerCase().includes(q)) : [];\n          list.replaceChildren(...hits.map((p) => {\n            const li = document.createElement('li');\n            const a = document.createElement('a');\n            a.href = `/blog/${p.slug}`;\n            a.textContent = p.title;\n            li.append(a, ' - ' + p.description);\n            return li;\n          }));\n        };\n        input.addEventListener('input', render);\n      };\n      'requestIdleCallback' in window ? requestIdleCallback(start) : setTimeout(start, 200);\n    }\n  }\n  customElements.define('site-search', SiteSearch);\n</script>\n"
     }
    ],
-   "note": "Bloodstro 118 lines, Astro 42 lines (+76 for Bloodstro). 4% of the non-blank lines are the same after trimming. Browser script inside the file: Bloodstro 0 lines, Astro 33 lines. The island logic is Blood (112 lines in Search.island.blood) compiled to a wasm module; the twin ships 33 lines of browser script instead."
+   "note": "Bloodstro 121 lines, Astro 43 lines (+78 for Bloodstro). 6% of the non-blank lines are the same after trimming. Frontmatter: 1 lines of Blood against 1 lines of TypeScript. Browser script inside the file: Bloodstro 0 lines, Astro 33 lines. The island logic is Blood (112 lines in Search.island.blood) compiled to a wasm module; the twin ships 33 lines of browser script instead."
+  },
+  {
+   "name": "search",
+   "kind": "style",
+   "bs": [
+    {
+     "path": "src/styles/search.css",
+     "snap": "bs__src_styles_search.css.txt",
+     "lines": 10,
+     "bytes": 1565,
+     "lang": "css",
+     "lang_shiki": "css",
+     "text": "/* generated by design/split_css.py from design/site/global.src.css; edit the source, then run the script */\ninput[type=search]{display:block;width:100%;margin:1rem 0;padding:.85rem 1rem .85rem 2.4rem;font:400 1rem/1.4 var(--text);color:var(--ink);background:var(--panel) url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Cpath d='M3 3l5 5-5 5' fill='none' stroke='%23dc1f3a' stroke-width='2'/%3E%3C/svg%3E\") no-repeat .9rem 50%;border:0;border-left:3px solid var(--red);border-radius:0;caret-color:var(--red-hi)}\ninput[type=search]::placeholder{color:var(--ink2);opacity:1}\ninput[type=search]:focus-visible{outline:2px solid var(--red-hi);outline-offset:2px}\nul[aria-live]{list-style:none;padding:0;margin:0}\nul[aria-live] li{margin:.6rem 0;padding-bottom:.6rem;border-bottom:1px solid var(--rule)}\nsite-search{display:block}\n[role=search]{position:relative;--cdrip:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='46'%3E%3Cpath d='M1.5 0h3v33a1.5 1.5 0 0 1-3 0z'/%3E%3Ccircle cx='3' cy='36.5' r='3'/%3E%3C/svg%3E\")}\n[role=search]::after{content:\"\";position:absolute;z-index:1;left:calc(.9rem + 5px);top:1.85rem;width:6px;height:46px;pointer-events:none;background:var(--red);-webkit-mask:var(--cdrip) no-repeat 0 0/6px 46px;mask:var(--cdrip) no-repeat 0 0/6px 46px}\n@media (prefers-reduced-motion:no-preference){[role=search]::after{animation:cdrip 5s ease-in-out infinite}@keyframes cdrip{0%{clip-path:inset(0 0 100% 0)}45%,85%{clip-path:inset(0)}100%{clip-path:inset(0);opacity:0}}}\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/styles/search.css",
+     "snap": "astro__src_styles_search.css.txt",
+     "lines": 10,
+     "bytes": 1565,
+     "lang": "css",
+     "lang_shiki": "css",
+     "text": "/* generated by design/split_css.py from design/site/global.src.css; edit the source, then run the script */\ninput[type=search]{display:block;width:100%;margin:1rem 0;padding:.85rem 1rem .85rem 2.4rem;font:400 1rem/1.4 var(--text);color:var(--ink);background:var(--panel) url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Cpath d='M3 3l5 5-5 5' fill='none' stroke='%23dc1f3a' stroke-width='2'/%3E%3C/svg%3E\") no-repeat .9rem 50%;border:0;border-left:3px solid var(--red);border-radius:0;caret-color:var(--red-hi)}\ninput[type=search]::placeholder{color:var(--ink2);opacity:1}\ninput[type=search]:focus-visible{outline:2px solid var(--red-hi);outline-offset:2px}\nul[aria-live]{list-style:none;padding:0;margin:0}\nul[aria-live] li{margin:.6rem 0;padding-bottom:.6rem;border-bottom:1px solid var(--rule)}\nsite-search{display:block}\n[role=search]{position:relative;--cdrip:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='46'%3E%3Cpath d='M1.5 0h3v33a1.5 1.5 0 0 1-3 0z'/%3E%3Ccircle cx='3' cy='36.5' r='3'/%3E%3C/svg%3E\")}\n[role=search]::after{content:\"\";position:absolute;z-index:1;left:calc(.9rem + 5px);top:1.85rem;width:6px;height:46px;pointer-events:none;background:var(--red);-webkit-mask:var(--cdrip) no-repeat 0 0/6px 46px;mask:var(--cdrip) no-repeat 0 0/6px 46px}\n@media (prefers-reduced-motion:no-preference){[role=search]::after{animation:cdrip 5s ease-in-out infinite}@keyframes cdrip{0%{clip-path:inset(0 0 100% 0)}45%,85%{clip-path:inset(0)}100%{clip-path:inset(0);opacity:0}}}\n"
+    }
+   ],
+   "note": "Bloodstro 10 lines, Astro 10 lines (0 for Bloodstro). 100% of the non-blank lines are the same after trimming."
   }
  ],
  "uses_shared": [
@@ -88,17 +115,17 @@
    "html": {
     "raw": 8683,
     "gzip": 2838,
-    "br": 2307
+    "br": 2310
    },
    "css": {
-    "raw": 46841,
-    "gzip": 11094,
-    "br": 9493
+    "raw": 16395,
+    "gzip": 4724,
+    "br": 4202
    },
    "js": {
-    "raw": 9075,
-    "gzip": 4205,
-    "br": 3674
+    "raw": 9109,
+    "gzip": 4228,
+    "br": 3687
    },
    "wasm": {
     "raw": 12082,
@@ -106,9 +133,9 @@
     "br": 6128
    },
    "total": {
-    "raw": 76681,
-    "gzip": 24763,
-    "br": 21602
+    "raw": 46269,
+    "gzip": 18416,
+    "br": 16327
    },
    "requests": 6,
    "inline_css": {
@@ -125,14 +152,14 @@
   "astro": {
    "present": true,
    "html": {
-    "raw": 9614,
-    "gzip": 3307,
-    "br": 2660
+    "raw": 9672,
+    "gzip": 3323,
+    "br": 2687
    },
    "css": {
-    "raw": 46372,
-    "gzip": 11085,
-    "br": 9531
+    "raw": 16323,
+    "gzip": 5125,
+    "br": 4513
    },
    "js": {
     "raw": 17324,
@@ -145,11 +172,11 @@
     "br": 0
    },
    "total": {
-    "raw": 73310,
-    "gzip": 20280,
-    "br": 17451
+    "raw": 43319,
+    "gzip": 14336,
+    "br": 12460
    },
-   "requests": 3,
+   "requests": 4,
    "inline_css": {
     "raw": 0,
     "gzip": 20,

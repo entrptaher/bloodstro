@@ -1,4 +1,5 @@
 ---
+import '../styles/bench.css';
 import bench from '../data/bench.json';
 const first = bench.tabs[0].id;
 ---

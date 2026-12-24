@@ -8,19 +8,19 @@
    "bs": {
     "present": true,
     "html": {
-     "raw": 25024,
-     "gzip": 6065,
-     "br": 5047
+     "raw": 25006,
+     "gzip": 6059,
+     "br": 5054
     },
     "css": {
-     "raw": 46841,
-     "gzip": 11094,
-     "br": 9493
+     "raw": 28735,
+     "gzip": 7018,
+     "br": 5937
     },
     "js": {
-     "raw": 9075,
-     "gzip": 4205,
-     "br": 3674
+     "raw": 9109,
+     "gzip": 4228,
+     "br": 3687
     },
     "wasm": {
      "raw": 13931,
@@ -28,9 +28,9 @@
      "br": 7067
     },
     "total": {
-     "raw": 94871,
-     "gzip": 29025,
-     "br": 25281
+     "raw": 76781,
+     "gzip": 24966,
+     "br": 21745
     },
     "requests": 7,
     "inline_css": {
@@ -47,14 +47,14 @@
    "astro": {
     "present": true,
     "html": {
-     "raw": 25983,
-     "gzip": 6462,
-     "br": 5355
+     "raw": 26134,
+     "gzip": 6507,
+     "br": 5397
     },
     "css": {
-     "raw": 46372,
-     "gzip": 11085,
-     "br": 9531
+     "raw": 26686,
+     "gzip": 8422,
+     "br": 7131
     },
     "js": {
      "raw": 17324,
@@ -67,11 +67,11 @@
      "br": 0
     },
     "total": {
-     "raw": 89679,
-     "gzip": 23435,
-     "br": 20146
+     "raw": 70144,
+     "gzip": 20817,
+     "br": 17788
     },
-    "requests": 3,
+    "requests": 6,
     "inline_css": {
      "raw": 0,
      "gzip": 20,
@@ -84,9 +84,9 @@
     }
    },
    "bs_script": {
-    "raw": 23404,
-    "gzip": 12125,
-    "br": 10934
+    "raw": 23438,
+    "gzip": 12148,
+    "br": 10947
    },
    "astro_script": {
     "raw": 19049,
@@ -95,11 +95,11 @@
    },
    "more_script": true,
    "bs_pct": 100,
-   "astro_pct": 80,
+   "astro_pct": 82,
    "bs_script_pct": 100,
    "astro_script_pct": 54,
    "bs_req_pct": 100,
-   "astro_req_pct": 43
+   "astro_req_pct": 86
   },
   {
    "route": "/about",
@@ -109,18 +109,18 @@
     "present": true,
     "html": {
      "raw": 9017,
-     "gzip": 2998,
-     "br": 2434
+     "gzip": 2999,
+     "br": 2421
     },
     "css": {
-     "raw": 46841,
-     "gzip": 11094,
-     "br": 9493
+     "raw": 31478,
+     "gzip": 6070,
+     "br": 5309
     },
     "js": {
-     "raw": 9075,
-     "gzip": 4205,
-     "br": 3674
+     "raw": 9109,
+     "gzip": 4228,
+     "br": 3687
     },
     "wasm": {
      "raw": 8625,
@@ -128,9 +128,9 @@
      "br": 4479
     },
     "total": {
-     "raw": 73558,
-     "gzip": 23128,
-     "br": 20080
+     "raw": 58229,
+     "gzip": 18128,
+     "br": 15896
     },
     "requests": 6,
     "inline_css": {
@@ -147,14 +147,14 @@
    "astro": {
     "present": true,
     "html": {
-     "raw": 9568,
-     "gzip": 3221,
-     "br": 2589
+     "raw": 9624,
+     "gzip": 3238,
+     "br": 2601
     },
     "css": {
-     "raw": 46372,
-     "gzip": 11085,
-     "br": 9531
+     "raw": 23110,
+     "gzip": 6664,
+     "br": 5875
     },
     "js": {
      "raw": 17324,
@@ -167,11 +167,11 @@
      "br": 0
     },
     "total": {
-     "raw": 73264,
-     "gzip": 20194,
-     "br": 17380
+     "raw": 50058,
+     "gzip": 15790,
+     "br": 13736
     },
-    "requests": 3,
+    "requests": 4,
     "inline_css": {
      "raw": 0,
      "gzip": 20,
@@ -184,9 +184,9 @@
     }
    },
    "bs_script": {
-    "raw": 18098,
-    "gzip": 9295,
-    "br": 8346
+    "raw": 18132,
+    "gzip": 9318,
+    "br": 8359
    },
    "astro_script": {
     "raw": 18482,
@@ -194,12 +194,12 @@
     "br": 5699
    },
    "more_script": true,
-   "bs_pct": 79,
-   "astro_pct": 69,
+   "bs_pct": 73,
+   "astro_pct": 63,
    "bs_script_pct": 76,
    "astro_script_pct": 52,
    "bs_req_pct": 86,
-   "astro_req_pct": 43
+   "astro_req_pct": 57
   },
   {
    "route": "/blog",
@@ -210,17 +210,17 @@
     "html": {
      "raw": 10547,
      "gzip": 3402,
-     "br": 2759
+     "br": 2756
     },
     "css": {
-     "raw": 46841,
-     "gzip": 11094,
-     "br": 9493
+     "raw": 18468,
+     "gzip": 4815,
+     "br": 4230
     },
     "js": {
-     "raw": 9075,
-     "gzip": 4205,
-     "br": 3674
+     "raw": 9109,
+     "gzip": 4228,
+     "br": 3687
     },
     "wasm": {
      "raw": 3620,
@@ -228,9 +228,9 @@
      "br": 1900
     },
     "total": {
-     "raw": 70083,
-     "gzip": 20748,
-     "br": 17826
+     "raw": 41744,
+     "gzip": 14492,
+     "br": 12573
     },
     "requests": 5,
     "inline_css": {
@@ -247,14 +247,14 @@
    "astro": {
     "present": true,
     "html": {
-     "raw": 10753,
-     "gzip": 3513,
-     "br": 2806
+     "raw": 10812,
+     "gzip": 3532,
+     "br": 2834
     },
     "css": {
-     "raw": 46372,
-     "gzip": 11085,
-     "br": 9531
+     "raw": 16634,
+     "gzip": 5199,
+     "br": 4544
     },
     "js": {
      "raw": 17324,
@@ -267,11 +267,11 @@
      "br": 0
     },
     "total": {
-     "raw": 74449,
-     "gzip": 20486,
-     "br": 17597
+     "raw": 44770,
+     "gzip": 14619,
+     "br": 12638
     },
-    "requests": 3,
+    "requests": 4,
     "inline_css": {
      "raw": 0,
      "gzip": 20,
@@ -284,9 +284,9 @@
     }
    },
    "bs_script": {
-    "raw": 13093,
-    "gzip": 6511,
-    "br": 5767
+    "raw": 13127,
+    "gzip": 6534,
+    "br": 5780
    },
    "astro_script": {
     "raw": 18035,
@@ -294,12 +294,12 @@
     "br": 5560
    },
    "more_script": true,
-   "bs_pct": 71,
-   "astro_pct": 70,
+   "bs_pct": 58,
+   "astro_pct": 58,
    "bs_script_pct": 53,
    "astro_script_pct": 51,
    "bs_req_pct": 71,
-   "astro_req_pct": 43
+   "astro_req_pct": 57
   },
   {
    "route": "/blog/why-static-first",
@@ -310,17 +310,17 @@
     "html": {
      "raw": 11596,
      "gzip": 3947,
-     "br": 3198
+     "br": 3197
     },
     "css": {
-     "raw": 46841,
-     "gzip": 11094,
-     "br": 9493
+     "raw": 21907,
+     "gzip": 5960,
+     "br": 5267
     },
     "js": {
-     "raw": 9075,
-     "gzip": 4205,
-     "br": 3674
+     "raw": 9109,
+     "gzip": 4228,
+     "br": 3687
     },
     "wasm": {
      "raw": 9904,
@@ -328,9 +328,9 @@
      "br": 5037
     },
     "total": {
-     "raw": 77416,
-     "gzip": 24692,
-     "br": 21402
+     "raw": 52516,
+     "gzip": 19581,
+     "br": 17188
     },
     "requests": 6,
     "inline_css": {
@@ -347,14 +347,14 @@
    "astro": {
     "present": true,
     "html": {
-     "raw": 11991,
-     "gzip": 4189,
-     "br": 3362
+     "raw": 12106,
+     "gzip": 4220,
+     "br": 3403
     },
     "css": {
-     "raw": 46372,
-     "gzip": 11085,
-     "br": 9531
+     "raw": 20366,
+     "gzip": 6564,
+     "br": 5700
     },
     "js": {
      "raw": 17324,
@@ -367,11 +367,11 @@
      "br": 0
     },
     "total": {
-     "raw": 75687,
-     "gzip": 21162,
-     "br": 18153
+     "raw": 49796,
+     "gzip": 16672,
+     "br": 14363
     },
-    "requests": 3,
+    "requests": 5,
     "inline_css": {
      "raw": 0,
      "gzip": 20,
@@ -384,9 +384,9 @@
     }
    },
    "bs_script": {
-    "raw": 19377,
-    "gzip": 9910,
-    "br": 8904
+    "raw": 19411,
+    "gzip": 9933,
+    "br": 8917
    },
    "astro_script": {
     "raw": 18586,
@@ -394,12 +394,12 @@
     "br": 5752
    },
    "more_script": true,
-   "bs_pct": 85,
-   "astro_pct": 72,
+   "bs_pct": 79,
+   "astro_pct": 66,
    "bs_script_pct": 81,
    "astro_script_pct": 53,
    "bs_req_pct": 86,
-   "astro_req_pct": 43
+   "astro_req_pct": 71
   },
   {
    "route": "/search",
@@ -410,17 +410,17 @@
     "html": {
      "raw": 8683,
      "gzip": 2838,
-     "br": 2307
+     "br": 2310
     },
     "css": {
-     "raw": 46841,
-     "gzip": 11094,
-     "br": 9493
+     "raw": 16395,
+     "gzip": 4724,
+     "br": 4202
     },
     "js": {
-     "raw": 9075,
-     "gzip": 4205,
-     "br": 3674
+     "raw": 9109,
+     "gzip": 4228,
+     "br": 3687
     },
     "wasm": {
      "raw": 12082,
@@ -428,9 +428,9 @@
      "br": 6128
     },
     "total": {
-     "raw": 76681,
-     "gzip": 24763,
-     "br": 21602
+     "raw": 46269,
+     "gzip": 18416,
+     "br": 16327
     },
     "requests": 6,
     "inline_css": {
@@ -447,14 +447,14 @@
    "astro": {
     "present": true,
     "html": {
-     "raw": 9614,
-     "gzip": 3307,
-     "br": 2660
+     "raw": 9672,
+     "gzip": 3323,
+     "br": 2687
     },
     "css": {
-     "raw": 46372,
-     "gzip": 11085,
-     "br": 9531
+     "raw": 16323,
+     "gzip": 5125,
+     "br": 4513
     },
     "js": {
      "raw": 17324,
@@ -467,11 +467,11 @@
      "br": 0
     },
     "total": {
-     "raw": 73310,
-     "gzip": 20280,
-     "br": 17451
+     "raw": 43319,
+     "gzip": 14336,
+     "br": 12460
     },
-    "requests": 3,
+    "requests": 4,
     "inline_css": {
      "raw": 0,
      "gzip": 20,
@@ -484,9 +484,9 @@
     }
    },
    "bs_script": {
-    "raw": 21555,
-    "gzip": 11090,
-    "br": 9995
+    "raw": 21589,
+    "gzip": 11113,
+    "br": 10008
    },
    "astro_script": {
     "raw": 18882,
@@ -494,12 +494,12 @@
     "br": 5887
    },
    "more_script": true,
-   "bs_pct": 85,
-   "astro_pct": 69,
+   "bs_pct": 75,
+   "astro_pct": 57,
    "bs_script_pct": 91,
    "astro_script_pct": 54,
    "bs_req_pct": 86,
-   "astro_req_pct": 43
+   "astro_req_pct": 57
   },
   {
    "route": "/404",
@@ -510,17 +510,17 @@
     "html": {
      "raw": 9518,
      "gzip": 3035,
-     "br": 2468
+     "br": 2470
     },
     "css": {
-     "raw": 46841,
-     "gzip": 11094,
-     "br": 9493
+     "raw": 16370,
+     "gzip": 4700,
+     "br": 4167
     },
     "js": {
-     "raw": 9075,
-     "gzip": 4205,
-     "br": 3674
+     "raw": 9109,
+     "gzip": 4228,
+     "br": 3687
     },
     "wasm": {
      "raw": 3620,
@@ -528,9 +528,9 @@
      "br": 1900
     },
     "total": {
-     "raw": 69054,
-     "gzip": 20381,
-     "br": 17535
+     "raw": 38617,
+     "gzip": 14010,
+     "br": 12224
     },
     "requests": 5,
     "inline_css": {
@@ -547,14 +547,14 @@
    "astro": {
     "present": true,
     "html": {
-     "raw": 9724,
-     "gzip": 3147,
-     "br": 2523
+     "raw": 9779,
+     "gzip": 3160,
+     "br": 2544
     },
     "css": {
-     "raw": 46372,
-     "gzip": 11085,
-     "br": 9531
+     "raw": 16237,
+     "gzip": 5005,
+     "br": 4417
     },
     "js": {
      "raw": 17324,
@@ -567,11 +567,11 @@
      "br": 0
     },
     "total": {
-     "raw": 73420,
-     "gzip": 20120,
-     "br": 17314
+     "raw": 43340,
+     "gzip": 14053,
+     "br": 12221
     },
-    "requests": 3,
+    "requests": 4,
     "inline_css": {
      "raw": 0,
      "gzip": 20,
@@ -584,9 +584,9 @@
     }
    },
    "bs_script": {
-    "raw": 13093,
-    "gzip": 6511,
-    "br": 5767
+    "raw": 13127,
+    "gzip": 6534,
+    "br": 5780
    },
    "astro_script": {
     "raw": 18035,
@@ -594,12 +594,12 @@
     "br": 5560
    },
    "more_script": true,
-   "bs_pct": 69,
-   "astro_pct": 68,
+   "bs_pct": 56,
+   "astro_pct": 56,
    "bs_script_pct": 53,
    "astro_script_pct": 51,
    "bs_req_pct": 71,
-   "astro_req_pct": 43
+   "astro_req_pct": 57
   },
   {
    "route": "/transitions",
@@ -610,17 +610,17 @@
     "html": {
      "raw": 13887,
      "gzip": 3560,
-     "br": 2909
+     "br": 2908
     },
     "css": {
-     "raw": 47424,
-     "gzip": 11234,
-     "br": 9613
+     "raw": 23796,
+     "gzip": 6090,
+     "br": 5441
     },
     "js": {
-     "raw": 9075,
-     "gzip": 4205,
-     "br": 3674
+     "raw": 9109,
+     "gzip": 4228,
+     "br": 3687
     },
     "wasm": {
      "raw": 3620,
@@ -628,9 +628,9 @@
      "br": 1900
     },
     "total": {
-     "raw": 74006,
-     "gzip": 21046,
-     "br": 18096
+     "raw": 50412,
+     "gzip": 15925,
+     "br": 13936
     },
     "requests": 5,
     "inline_css": {
@@ -647,14 +647,14 @@
    "astro": {
     "present": true,
     "html": {
-     "raw": 29622,
-     "gzip": 4158,
-     "br": 3337
+     "raw": 29678,
+     "gzip": 4175,
+     "br": 3322
     },
     "css": {
-     "raw": 47044,
-     "gzip": 11344,
-     "br": 9765
+     "raw": 23782,
+     "gzip": 6923,
+     "br": 6109
     },
     "js": {
      "raw": 17324,
@@ -667,11 +667,11 @@
      "br": 0
     },
     "total": {
-     "raw": 93990,
-     "gzip": 21390,
-     "br": 18362
+     "raw": 70784,
+     "gzip": 16986,
+     "br": 14691
     },
-    "requests": 4,
+    "requests": 5,
     "inline_css": {
      "raw": 19286,
      "gzip": 794,
@@ -684,9 +684,9 @@
     }
    },
    "bs_script": {
-    "raw": 13093,
-    "gzip": 6511,
-    "br": 5767
+    "raw": 13127,
+    "gzip": 6534,
+    "br": 5780
    },
    "astro_script": {
     "raw": 18035,
@@ -694,12 +694,12 @@
     "br": 5560
    },
    "more_script": true,
-   "bs_pct": 72,
-   "astro_pct": 73,
+   "bs_pct": 64,
+   "astro_pct": 68,
    "bs_script_pct": 53,
    "astro_script_pct": 51,
    "bs_req_pct": 71,
-   "astro_req_pct": 57
+   "astro_req_pct": 71
   },
   {
    "route": "/directives",
@@ -709,18 +709,18 @@
     "present": true,
     "html": {
      "raw": 11195,
-     "gzip": 3282,
-     "br": 2679
+     "gzip": 3283,
+     "br": 2676
     },
     "css": {
-     "raw": 46841,
-     "gzip": 11094,
-     "br": 9493
+     "raw": 31478,
+     "gzip": 6070,
+     "br": 5309
     },
     "js": {
-     "raw": 9075,
-     "gzip": 4205,
-     "br": 3674
+     "raw": 9109,
+     "gzip": 4228,
+     "br": 3687
     },
     "wasm": {
      "raw": 8892,
@@ -728,9 +728,9 @@
      "br": 4645
     },
     "total": {
-     "raw": 76003,
-     "gzip": 23624,
-     "br": 20491
+     "raw": 60674,
+     "gzip": 18624,
+     "br": 16317
     },
     "requests": 7,
     "inline_css": {
@@ -747,14 +747,14 @@
    "astro": {
     "present": true,
     "html": {
-     "raw": 12232,
-     "gzip": 3749,
-     "br": 3079
+     "raw": 12288,
+     "gzip": 3768,
+     "br": 3087
     },
     "css": {
-     "raw": 46372,
-     "gzip": 11085,
-     "br": 9531
+     "raw": 23110,
+     "gzip": 6664,
+     "br": 5875
     },
     "js": {
      "raw": 17324,
@@ -767,11 +767,11 @@
      "br": 0
     },
     "total": {
-     "raw": 75928,
-     "gzip": 20722,
-     "br": 17870
+     "raw": 52722,
+     "gzip": 16320,
+     "br": 14222
     },
-    "requests": 3,
+    "requests": 4,
     "inline_css": {
      "raw": 0,
      "gzip": 20,
@@ -784,9 +784,9 @@
     }
    },
    "bs_script": {
-    "raw": 18365,
-    "gzip": 9507,
-    "br": 8512
+    "raw": 18399,
+    "gzip": 9530,
+    "br": 8525
    },
    "astro_script": {
     "raw": 19192,
@@ -794,12 +794,12 @@
     "br": 5952
    },
    "more_script": true,
-   "bs_pct": 81,
-   "astro_pct": 71,
+   "bs_pct": 75,
+   "astro_pct": 65,
    "bs_script_pct": 78,
    "astro_script_pct": 54,
    "bs_req_pct": 100,
-   "astro_req_pct": 43
+   "astro_req_pct": 57
   },
   {
    "route": "/routes",
@@ -813,14 +813,14 @@
      "br": 2417
     },
     "css": {
-     "raw": 46841,
-     "gzip": 11094,
-     "br": 9493
+     "raw": 23213,
+     "gzip": 5955,
+     "br": 5306
     },
     "js": {
-     "raw": 9075,
-     "gzip": 4205,
-     "br": 3674
+     "raw": 9109,
+     "gzip": 4228,
+     "br": 3687
     },
     "wasm": {
      "raw": 3620,
@@ -828,9 +828,9 @@
      "br": 1900
     },
     "total": {
-     "raw": 68830,
-     "gzip": 20304,
-     "br": 17484
+     "raw": 45236,
+     "gzip": 15188,
+     "br": 13310
     },
     "requests": 5,
     "inline_css": {
@@ -847,14 +847,14 @@
    "astro": {
     "present": true,
     "html": {
-     "raw": 9500,
-     "gzip": 3062,
-     "br": 2478
+     "raw": 9556,
+     "gzip": 3080,
+     "br": 2500
     },
     "css": {
-     "raw": 46372,
-     "gzip": 11085,
-     "br": 9531
+     "raw": 23110,
+     "gzip": 6664,
+     "br": 5875
     },
     "js": {
      "raw": 17324,
@@ -867,11 +867,11 @@
      "br": 0
     },
     "total": {
-     "raw": 73196,
-     "gzip": 20035,
-     "br": 17269
+     "raw": 49990,
+     "gzip": 15632,
+     "br": 13635
     },
-    "requests": 3,
+    "requests": 4,
     "inline_css": {
      "raw": 0,
      "gzip": 20,
@@ -884,9 +884,9 @@
     }
    },
    "bs_script": {
-    "raw": 13093,
-    "gzip": 6511,
-    "br": 5767
+    "raw": 13127,
+    "gzip": 6534,
+    "br": 5780
    },
    "astro_script": {
     "raw": 18035,
@@ -894,12 +894,12 @@
     "br": 5560
    },
    "more_script": true,
-   "bs_pct": 69,
-   "astro_pct": 68,
+   "bs_pct": 61,
+   "astro_pct": 63,
    "bs_script_pct": 53,
    "astro_script_pct": 51,
    "bs_req_pct": 71,
-   "astro_req_pct": 43
+   "astro_req_pct": 57
   },
   {
    "route": "/paginate",
@@ -909,18 +909,18 @@
     "present": true,
     "html": {
      "raw": 9194,
-     "gzip": 3045,
-     "br": 2507
+     "gzip": 3044,
+     "br": 2509
     },
     "css": {
-     "raw": 46841,
-     "gzip": 11094,
-     "br": 9493
+     "raw": 23213,
+     "gzip": 5955,
+     "br": 5306
     },
     "js": {
-     "raw": 9075,
-     "gzip": 4205,
-     "br": 3674
+     "raw": 9109,
+     "gzip": 4228,
+     "br": 3687
     },
     "wasm": {
      "raw": 3620,
@@ -928,9 +928,9 @@
      "br": 1900
     },
     "total": {
-     "raw": 68730,
-     "gzip": 20391,
-     "br": 17574
+     "raw": 45136,
+     "gzip": 15274,
+     "br": 13402
     },
     "requests": 5,
     "inline_css": {
@@ -947,14 +947,14 @@
    "astro": {
     "present": true,
     "html": {
-     "raw": 9400,
-     "gzip": 3150,
-     "br": 2567
+     "raw": 9456,
+     "gzip": 3169,
+     "br": 2573
     },
     "css": {
-     "raw": 46372,
-     "gzip": 11085,
-     "br": 9531
+     "raw": 23110,
+     "gzip": 6664,
+     "br": 5875
     },
     "js": {
      "raw": 17324,
@@ -967,11 +967,11 @@
      "br": 0
     },
     "total": {
-     "raw": 73096,
-     "gzip": 20123,
-     "br": 17358
+     "raw": 49890,
+     "gzip": 15721,
+     "br": 13708
     },
-    "requests": 3,
+    "requests": 4,
     "inline_css": {
      "raw": 0,
      "gzip": 20,
@@ -984,9 +984,9 @@
     }
    },
    "bs_script": {
-    "raw": 13093,
-    "gzip": 6511,
-    "br": 5767
+    "raw": 13127,
+    "gzip": 6534,
+    "br": 5780
    },
    "astro_script": {
     "raw": 18035,
@@ -994,12 +994,12 @@
     "br": 5560
    },
    "more_script": true,
-   "bs_pct": 70,
-   "astro_pct": 69,
+   "bs_pct": 62,
+   "astro_pct": 63,
    "bs_script_pct": 53,
    "astro_script_pct": 51,
    "bs_req_pct": 71,
-   "astro_req_pct": 43
+   "astro_req_pct": 57
   },
   {
    "route": "/hello",
@@ -1009,18 +1009,18 @@
     "present": true,
     "html": {
      "raw": 9047,
-     "gzip": 2978,
-     "br": 2426
+     "gzip": 2977,
+     "br": 2428
     },
     "css": {
-     "raw": 46841,
-     "gzip": 11094,
-     "br": 9493
+     "raw": 23213,
+     "gzip": 5955,
+     "br": 5306
     },
     "js": {
-     "raw": 9075,
-     "gzip": 4205,
-     "br": 3674
+     "raw": 9109,
+     "gzip": 4228,
+     "br": 3687
     },
     "wasm": {
      "raw": 3620,
@@ -1028,9 +1028,9 @@
      "br": 1900
     },
     "total": {
-     "raw": 68583,
-     "gzip": 20324,
-     "br": 17493
+     "raw": 44989,
+     "gzip": 15207,
+     "br": 13321
     },
     "requests": 5,
     "inline_css": {
@@ -1047,14 +1047,14 @@
    "astro": {
     "present": true,
     "html": {
-     "raw": 9253,
-     "gzip": 3085,
-     "br": 2485
+     "raw": 9309,
+     "gzip": 3099,
+     "br": 2507
     },
     "css": {
-     "raw": 46372,
-     "gzip": 11085,
-     "br": 9531
+     "raw": 23110,
+     "gzip": 6664,
+     "br": 5875
     },
     "js": {
      "raw": 17324,
@@ -1067,11 +1067,11 @@
      "br": 0
     },
     "total": {
-     "raw": 72949,
-     "gzip": 20058,
-     "br": 17276
+     "raw": 49743,
+     "gzip": 15651,
+     "br": 13642
     },
-    "requests": 3,
+    "requests": 4,
     "inline_css": {
      "raw": 0,
      "gzip": 20,
@@ -1084,9 +1084,9 @@
     }
    },
    "bs_script": {
-    "raw": 13093,
-    "gzip": 6511,
-    "br": 5767
+    "raw": 13127,
+    "gzip": 6534,
+    "br": 5780
    },
    "astro_script": {
     "raw": 18035,
@@ -1094,12 +1094,12 @@
     "br": 5560
    },
    "more_script": true,
-   "bs_pct": 69,
-   "astro_pct": 68,
+   "bs_pct": 61,
+   "astro_pct": 63,
    "bs_script_pct": 53,
    "astro_script_pct": 51,
    "bs_req_pct": 71,
-   "astro_req_pct": 43
+   "astro_req_pct": 57
   },
   {
    "route": "/scripts",
@@ -1109,18 +1109,18 @@
     "present": true,
     "html": {
      "raw": 9301,
-     "gzip": 3080,
+     "gzip": 3079,
      "br": 2522
     },
     "css": {
-     "raw": 46841,
-     "gzip": 11094,
-     "br": 9493
+     "raw": 23213,
+     "gzip": 5955,
+     "br": 5306
     },
     "js": {
-     "raw": 10329,
-     "gzip": 4861,
-     "br": 4232
+     "raw": 10363,
+     "gzip": 4884,
+     "br": 4245
     },
     "wasm": {
      "raw": 3620,
@@ -1128,9 +1128,9 @@
      "br": 1900
     },
     "total": {
-     "raw": 70091,
-     "gzip": 21082,
-     "br": 18147
+     "raw": 46497,
+     "gzip": 15965,
+     "br": 13973
     },
     "requests": 6,
     "inline_css": {
@@ -1147,14 +1147,14 @@
    "astro": {
     "present": true,
     "html": {
-     "raw": 10191,
-     "gzip": 3516,
-     "br": 2863
+     "raw": 10247,
+     "gzip": 3533,
+     "br": 2868
     },
     "css": {
-     "raw": 46372,
-     "gzip": 11085,
-     "br": 9531
+     "raw": 23110,
+     "gzip": 6664,
+     "br": 5875
     },
     "js": {
      "raw": 17324,
@@ -1167,11 +1167,11 @@
      "br": 0
     },
     "total": {
-     "raw": 73887,
-     "gzip": 20489,
-     "br": 17654
+     "raw": 50681,
+     "gzip": 16085,
+     "br": 14003
     },
-    "requests": 3,
+    "requests": 4,
     "inline_css": {
      "raw": 0,
      "gzip": 20,
@@ -1184,9 +1184,9 @@
     }
    },
    "bs_script": {
-    "raw": 14347,
-    "gzip": 7167,
-    "br": 6325
+    "raw": 14381,
+    "gzip": 7190,
+    "br": 6338
    },
    "astro_script": {
     "raw": 18744,
@@ -1194,12 +1194,12 @@
     "br": 5842
    },
    "more_script": true,
-   "bs_pct": 72,
-   "astro_pct": 70,
+   "bs_pct": 64,
+   "astro_pct": 64,
    "bs_script_pct": 58,
    "astro_script_pct": 53,
    "bs_req_pct": 86,
-   "astro_req_pct": 43
+   "astro_req_pct": 57
   },
   {
    "route": "/data",
@@ -1209,18 +1209,18 @@
     "present": true,
     "html": {
      "raw": 10241,
-     "gzip": 3284,
-     "br": 2686
+     "gzip": 3283,
+     "br": 2692
     },
     "css": {
-     "raw": 46841,
-     "gzip": 11094,
-     "br": 9493
+     "raw": 23213,
+     "gzip": 5955,
+     "br": 5306
     },
     "js": {
-     "raw": 9075,
-     "gzip": 4205,
-     "br": 3674
+     "raw": 9109,
+     "gzip": 4228,
+     "br": 3687
     },
     "wasm": {
      "raw": 3620,
@@ -1228,9 +1228,9 @@
      "br": 1900
     },
     "total": {
-     "raw": 69777,
-     "gzip": 20630,
-     "br": 17753
+     "raw": 46183,
+     "gzip": 15513,
+     "br": 13585
     },
     "requests": 5,
     "inline_css": {
@@ -1247,14 +1247,14 @@
    "astro": {
     "present": true,
     "html": {
-     "raw": 10447,
-     "gzip": 3394,
-     "br": 2745
+     "raw": 10503,
+     "gzip": 3409,
+     "br": 2774
     },
     "css": {
-     "raw": 46372,
-     "gzip": 11085,
-     "br": 9531
+     "raw": 23110,
+     "gzip": 6664,
+     "br": 5875
     },
     "js": {
      "raw": 17324,
@@ -1267,11 +1267,11 @@
      "br": 0
     },
     "total": {
-     "raw": 74143,
-     "gzip": 20367,
-     "br": 17536
+     "raw": 50937,
+     "gzip": 15961,
+     "br": 13909
     },
-    "requests": 3,
+    "requests": 4,
     "inline_css": {
      "raw": 0,
      "gzip": 20,
@@ -1284,9 +1284,9 @@
     }
    },
    "bs_script": {
-    "raw": 13093,
-    "gzip": 6511,
-    "br": 5767
+    "raw": 13127,
+    "gzip": 6534,
+    "br": 5780
    },
    "astro_script": {
     "raw": 18035,
@@ -1294,12 +1294,12 @@
     "br": 5560
    },
    "more_script": true,
-   "bs_pct": 70,
-   "astro_pct": 69,
+   "bs_pct": 62,
+   "astro_pct": 64,
    "bs_script_pct": 53,
    "astro_script_pct": 51,
    "bs_req_pct": 71,
-   "astro_req_pct": 43
+   "astro_req_pct": 57
   },
   {
    "route": "/hooks",
@@ -1310,17 +1310,17 @@
     "html": {
      "raw": 9193,
      "gzip": 3106,
-     "br": 2521
+     "br": 2532
     },
     "css": {
-     "raw": 46841,
-     "gzip": 11094,
-     "br": 9493
+     "raw": 26990,
+     "gzip": 6763,
+     "br": 6009
     },
     "js": {
-     "raw": 9075,
-     "gzip": 4205,
-     "br": 3674
+     "raw": 9109,
+     "gzip": 4228,
+     "br": 3687
     },
     "wasm": {
      "raw": 3620,
@@ -1328,9 +1328,9 @@
      "br": 1900
     },
     "total": {
-     "raw": 68729,
-     "gzip": 20452,
-     "br": 17588
+     "raw": 48912,
+     "gzip": 16144,
+     "br": 14128
     },
     "requests": 5,
     "inline_css": {
@@ -1347,14 +1347,14 @@
    "astro": {
     "present": true,
     "html": {
-     "raw": 9424,
-     "gzip": 3222,
-     "br": 2595
+     "raw": 9480,
+     "gzip": 3239,
+     "br": 2616
     },
     "css": {
-     "raw": 46372,
-     "gzip": 11085,
-     "br": 9531
+     "raw": 18613,
+     "gzip": 5768,
+     "br": 5071
     },
     "js": {
      "raw": 17324,
@@ -1367,11 +1367,11 @@
      "br": 0
     },
     "total": {
-     "raw": 73120,
-     "gzip": 20195,
-     "br": 17386
+     "raw": 45417,
+     "gzip": 14895,
+     "br": 12947
     },
-    "requests": 3,
+    "requests": 4,
     "inline_css": {
      "raw": 0,
      "gzip": 20,
@@ -1384,9 +1384,9 @@
     }
    },
    "bs_script": {
-    "raw": 13093,
-    "gzip": 6511,
-    "br": 5767
+    "raw": 13127,
+    "gzip": 6534,
+    "br": 5780
    },
    "astro_script": {
     "raw": 18035,
@@ -1394,12 +1394,12 @@
     "br": 5560
    },
    "more_script": true,
-   "bs_pct": 70,
-   "astro_pct": 69,
+   "bs_pct": 65,
+   "astro_pct": 60,
    "bs_script_pct": 53,
    "astro_script_pct": 51,
    "bs_req_pct": 71,
-   "astro_req_pct": 43
+   "astro_req_pct": 57
   },
   {
    "route": "/fonts",
@@ -1409,18 +1409,18 @@
     "present": true,
     "html": {
      "raw": 9246,
-     "gzip": 3064,
+     "gzip": 3063,
      "br": 2518
     },
     "css": {
-     "raw": 46841,
-     "gzip": 11094,
-     "br": 9493
+     "raw": 23213,
+     "gzip": 5955,
+     "br": 5306
     },
     "js": {
-     "raw": 9075,
-     "gzip": 4205,
-     "br": 3674
+     "raw": 9109,
+     "gzip": 4228,
+     "br": 3687
     },
     "wasm": {
      "raw": 3620,
@@ -1428,9 +1428,9 @@
      "br": 1900
     },
     "total": {
-     "raw": 68782,
-     "gzip": 20410,
-     "br": 17585
+     "raw": 45188,
+     "gzip": 15293,
+     "br": 13411
     },
     "requests": 5,
     "inline_css": {
@@ -1447,14 +1447,14 @@
    "astro": {
     "present": true,
     "html": {
-     "raw": 9474,
-     "gzip": 3173,
-     "br": 2590
+     "raw": 9530,
+     "gzip": 3191,
+     "br": 2605
     },
     "css": {
-     "raw": 46372,
-     "gzip": 11085,
-     "br": 9531
+     "raw": 23110,
+     "gzip": 6664,
+     "br": 5875
     },
     "js": {
      "raw": 17324,
@@ -1467,11 +1467,11 @@
      "br": 0
     },
     "total": {
-     "raw": 73170,
-     "gzip": 20146,
-     "br": 17381
+     "raw": 49964,
+     "gzip": 15743,
+     "br": 13740
     },
-    "requests": 3,
+    "requests": 4,
     "inline_css": {
      "raw": 229,
      "gzip": 181,
@@ -1484,9 +1484,9 @@
     }
    },
    "bs_script": {
-    "raw": 13093,
-    "gzip": 6511,
-    "br": 5767
+    "raw": 13127,
+    "gzip": 6534,
+    "br": 5780
    },
    "astro_script": {
     "raw": 18035,
@@ -1494,12 +1494,12 @@
     "br": 5560
    },
    "more_script": true,
-   "bs_pct": 70,
-   "astro_pct": 69,
+   "bs_pct": 62,
+   "astro_pct": 63,
    "bs_script_pct": 53,
    "astro_script_pct": 51,
    "bs_req_pct": 71,
-   "astro_req_pct": 43
+   "astro_req_pct": 57
   },
   {
    "route": "/slots",
@@ -1510,17 +1510,17 @@
     "html": {
      "raw": 9072,
      "gzip": 2953,
-     "br": 2415
+     "br": 2406
     },
     "css": {
-     "raw": 46841,
-     "gzip": 11094,
-     "br": 9493
+     "raw": 23213,
+     "gzip": 5955,
+     "br": 5306
     },
     "js": {
-     "raw": 9075,
-     "gzip": 4205,
-     "br": 3674
+     "raw": 9109,
+     "gzip": 4228,
+     "br": 3687
     },
     "wasm": {
      "raw": 3620,
@@ -1528,9 +1528,9 @@
      "br": 1900
     },
     "total": {
-     "raw": 68608,
-     "gzip": 20299,
-     "br": 17482
+     "raw": 45014,
+     "gzip": 15183,
+     "br": 13299
     },
     "requests": 5,
     "inline_css": {
@@ -1547,14 +1547,14 @@
    "astro": {
     "present": true,
     "html": {
-     "raw": 9278,
-     "gzip": 3064,
-     "br": 2480
+     "raw": 9334,
+     "gzip": 3082,
+     "br": 2495
     },
     "css": {
-     "raw": 46372,
-     "gzip": 11085,
-     "br": 9531
+     "raw": 23110,
+     "gzip": 6664,
+     "br": 5875
     },
     "js": {
      "raw": 17324,
@@ -1567,109 +1567,9 @@
      "br": 0
     },
     "total": {
-     "raw": 72974,
-     "gzip": 20037,
-     "br": 17271
-    },
-    "requests": 3,
-    "inline_css": {
-     "raw": 0,
-     "gzip": 20,
-     "br": 1
-    },
-    "inline_js": {
-     "raw": 711,
-     "gzip": 391,
-     "br": 300
-    }
-   },
-   "bs_script": {
-    "raw": 13093,
-    "gzip": 6511,
-    "br": 5767
-   },
-   "astro_script": {
-    "raw": 18035,
-    "gzip": 6279,
-    "br": 5560
-   },
-   "more_script": true,
-   "bs_pct": 69,
-   "astro_pct": 68,
-   "bs_script_pct": 53,
-   "astro_script_pct": 51,
-   "bs_req_pct": 71,
-   "astro_req_pct": 43
-  },
-  {
-   "route": "/styles",
-   "slug": "styles",
-   "title": "Styles",
-   "bs": {
-    "present": true,
-    "html": {
-     "raw": 9614,
-     "gzip": 3035,
-     "br": 2465
-    },
-    "css": {
-     "raw": 47111,
-     "gzip": 11148,
-     "br": 9529
-    },
-    "js": {
-     "raw": 9075,
-     "gzip": 4205,
-     "br": 3674
-    },
-    "wasm": {
-     "raw": 3620,
-     "gzip": 2047,
-     "br": 1900
-    },
-    "total": {
-     "raw": 69420,
-     "gzip": 20435,
-     "br": 17568
-    },
-    "requests": 5,
-    "inline_css": {
-     "raw": 0,
-     "gzip": 20,
-     "br": 1
-    },
-    "inline_js": {
-     "raw": 398,
-     "gzip": 259,
-     "br": 193
-    }
-   },
-   "astro": {
-    "present": true,
-    "html": {
-     "raw": 9913,
-     "gzip": 3174,
-     "br": 2561
-    },
-    "css": {
-     "raw": 46652,
-     "gzip": 11275,
-     "br": 9660
-    },
-    "js": {
-     "raw": 17324,
-     "gzip": 5888,
-     "br": 5260
-    },
-    "wasm": {
-     "raw": 0,
-     "gzip": 0,
-     "br": 0
-    },
-    "total": {
-     "raw": 73889,
-     "gzip": 20337,
-     "br": 17481
+     "raw": 49768,
+     "gzip": 15634,
+     "br": 13630
     },
     "requests": 4,
     "inline_css": {
@@ -1684,9 +1584,9 @@
     }
    },
    "bs_script": {
-    "raw": 13093,
-    "gzip": 6511,
-    "br": 5767
+    "raw": 13127,
+    "gzip": 6534,
+    "br": 5780
    },
    "astro_script": {
     "raw": 18035,
@@ -1694,33 +1594,33 @@
     "br": 5560
    },
    "more_script": true,
-   "bs_pct": 69,
-   "astro_pct": 69,
+   "bs_pct": 61,
+   "astro_pct": 63,
    "bs_script_pct": 53,
    "astro_script_pct": 51,
    "bs_req_pct": 71,
    "astro_req_pct": 57
   },
   {
-   "route": "/gallery",
-   "slug": "gallery",
-   "title": "Gallery",
+   "route": "/styles",
+   "slug": "styles",
+   "title": "Styles",
    "bs": {
     "present": true,
     "html": {
-     "raw": 10297,
-     "gzip": 3335,
-     "br": 2766
+     "raw": 9614,
+     "gzip": 3035,
+     "br": 2462
     },
     "css": {
-     "raw": 46841,
-     "gzip": 11094,
-     "br": 9493
+     "raw": 23483,
+     "gzip": 6011,
+     "br": 5353
     },
     "js": {
-     "raw": 9075,
-     "gzip": 4205,
-     "br": 3674
+     "raw": 9109,
+     "gzip": 4228,
+     "br": 3687
     },
     "wasm": {
      "raw": 3620,
@@ -1728,9 +1628,9 @@
      "br": 1900
     },
     "total": {
-     "raw": 69833,
-     "gzip": 20681,
-     "br": 17833
+     "raw": 45826,
+     "gzip": 15321,
+     "br": 13402
     },
     "requests": 5,
     "inline_css": {
@@ -1747,14 +1647,14 @@
    "astro": {
     "present": true,
     "html": {
-     "raw": 10441,
-     "gzip": 3416,
-     "br": 2806
+     "raw": 9969,
+     "gzip": 3189,
+     "br": 2574
     },
     "css": {
-     "raw": 46372,
-     "gzip": 11085,
-     "br": 9531
+     "raw": 23390,
+     "gzip": 6854,
+     "br": 6004
     },
     "js": {
      "raw": 17324,
@@ -1767,11 +1667,11 @@
      "br": 0
     },
     "total": {
-     "raw": 74137,
-     "gzip": 20389,
-     "br": 17597
+     "raw": 50683,
+     "gzip": 15931,
+     "br": 13838
     },
-    "requests": 3,
+    "requests": 5,
     "inline_css": {
      "raw": 0,
      "gzip": 20,
@@ -1784,9 +1684,9 @@
     }
    },
    "bs_script": {
-    "raw": 13093,
-    "gzip": 6511,
-    "br": 5767
+    "raw": 13127,
+    "gzip": 6534,
+    "br": 5780
    },
    "astro_script": {
     "raw": 18035,
@@ -1794,12 +1694,112 @@
     "br": 5560
    },
    "more_script": true,
-   "bs_pct": 71,
-   "astro_pct": 70,
+   "bs_pct": 62,
+   "astro_pct": 64,
    "bs_script_pct": 53,
    "astro_script_pct": 51,
    "bs_req_pct": 71,
-   "astro_req_pct": 43
+   "astro_req_pct": 71
+  },
+  {
+   "route": "/gallery",
+   "slug": "gallery",
+   "title": "Gallery",
+   "bs": {
+    "present": true,
+    "html": {
+     "raw": 10297,
+     "gzip": 3335,
+     "br": 2762
+    },
+    "css": {
+     "raw": 23213,
+     "gzip": 5955,
+     "br": 5306
+    },
+    "js": {
+     "raw": 9109,
+     "gzip": 4228,
+     "br": 3687
+    },
+    "wasm": {
+     "raw": 3620,
+     "gzip": 2047,
+     "br": 1900
+    },
+    "total": {
+     "raw": 46239,
+     "gzip": 15565,
+     "br": 13655
+    },
+    "requests": 5,
+    "inline_css": {
+     "raw": 0,
+     "gzip": 20,
+     "br": 1
+    },
+    "inline_js": {
+     "raw": 398,
+     "gzip": 259,
+     "br": 193
+    }
+   },
+   "astro": {
+    "present": true,
+    "html": {
+     "raw": 10497,
+     "gzip": 3434,
+     "br": 2824
+    },
+    "css": {
+     "raw": 23110,
+     "gzip": 6664,
+     "br": 5875
+    },
+    "js": {
+     "raw": 17324,
+     "gzip": 5888,
+     "br": 5260
+    },
+    "wasm": {
+     "raw": 0,
+     "gzip": 0,
+     "br": 0
+    },
+    "total": {
+     "raw": 50931,
+     "gzip": 15986,
+     "br": 13959
+    },
+    "requests": 4,
+    "inline_css": {
+     "raw": 0,
+     "gzip": 20,
+     "br": 1
+    },
+    "inline_js": {
+     "raw": 711,
+     "gzip": 391,
+     "br": 300
+    }
+   },
+   "bs_script": {
+    "raw": 13127,
+    "gzip": 6534,
+    "br": 5780
+   },
+   "astro_script": {
+    "raw": 18035,
+    "gzip": 6279,
+    "br": 5560
+   },
+   "more_script": true,
+   "bs_pct": 63,
+   "astro_pct": 64,
+   "bs_script_pct": 53,
+   "astro_script_pct": 51,
+   "bs_req_pct": 71,
+   "astro_req_pct": 57
   }
  ],
  "skipped": [
@@ -1858,24 +1858,24 @@
   "bs": {
    "pages": 18,
    "total": {
-    "raw": 1303055,
-    "gzip": 392415,
-    "br": 338820
+    "raw": 884462,
+    "gzip": 298795,
+    "br": 261692
    },
    "median": {
-    "raw": 69805,
-    "gzip": 20655,
-    "br": 17789
+    "raw": 46211,
+    "gzip": 15539,
+    "br": 13620
    },
    "js_total": {
-    "raw": 164604,
-    "gzip": 76346,
-    "br": 66690
+    "raw": 165216,
+    "gzip": 76760,
+    "br": 66924
    },
    "js_median": {
-    "raw": 9075,
-    "gzip": 4205,
-    "br": 3674
+    "raw": 9109,
+    "gzip": 4228,
+    "br": 3687
    },
    "wasm_total": {
     "raw": 100494,
@@ -1888,24 +1888,24 @@
     "br": 1900
    },
    "html_total": {
-    "raw": 193966,
-    "gzip": 59965,
-    "br": 49044
+    "raw": 193948,
+    "gzip": 59956,
+    "br": 49040
    },
    "css_total": {
-    "raw": 843991,
-    "gzip": 199886,
-    "br": 171030
+    "raw": 424804,
+    "gzip": 105861,
+    "br": 93672
    },
    "script_total": {
-    "raw": 272262,
-    "gzip": 137226,
-    "br": 122220
+    "raw": 272874,
+    "gzip": 137640,
+    "br": 122454
    },
    "script_median": {
-    "raw": 13093,
-    "gzip": 6511,
-    "br": 5767
+    "raw": 13127,
+    "gzip": 6534,
+    "br": 5780
    },
    "requests_total": 98,
    "requests_median": 5
@@ -1913,14 +1913,14 @@
   "astro": {
    "pages": 18,
    "total": {
-    "raw": 1364288,
-    "gzip": 369965,
-    "br": 318482
+    "raw": 922937,
+    "gzip": 286832,
+    "br": 249130
    },
    "median": {
-    "raw": 73653,
-    "gzip": 20308,
-    "br": 17466
+    "raw": 49977,
+    "gzip": 15766,
+    "br": 13738
    },
    "js_total": {
     "raw": 311832,
@@ -1943,14 +1943,14 @@
     "br": 0
    },
    "html_total": {
-    "raw": 216808,
-    "gzip": 64002,
-    "br": 51881
+    "raw": 217974,
+    "gzip": 64348,
+    "br": 52211
    },
    "css_total": {
-    "raw": 835648,
-    "gzip": 199979,
-    "br": 171921
+    "raw": 393131,
+    "gzip": 116500,
+    "br": 102239
    },
    "script_total": {
     "raw": 329355,
@@ -1962,8 +1962,8 @@
     "gzip": 6279,
     "br": 5560
    },
-   "requests_total": 56,
-   "requests_median": 3
+   "requests_total": 77,
+   "requests_median": 4
   }
  },
  "more": [

@@ -1,4 +1,5 @@
 ---
+import '../styles/search.css';
 ---
 <site-search role="search">
   <label class="sr-only" for="q">Search posts</label>

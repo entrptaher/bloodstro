@@ -1,4 +1,5 @@
 ---
+import "../styles/demo.css"
 import Base from "../layouts/Base.bstro"
 export prerender = false
 @derive(std.Json)
@@ -9,9 +10,10 @@ pub fn bank_entry(i: u64, t: u64) -> bloodstro.content.LiveRaw {
     let units = (t * (i + 3) + i * 7) % 50
     bloodstro.content.LiveRaw { id: types[i].1.clone(), json: "{\"type\": \"${types[i].0}\", \"units\": $units}", cache_hint: bloodstro.content.CacheHint { tags: ["bank", types[i].0.clone()], last_modified: "" } }
 }
+// the twin's loader throws; `thrown` gets Astro's "Unexpected error loading collection" wrapper (a returned `{ error }` would be `error`)
 pub fn bank_load(t: str) -> bloodstro.content.LiveLoad {
     let load = bloodstro.content.LiveLoad { cache_hint: bloodstro.content.CacheHint { tags: ["bank"], last_modified: "" } }
-    if t == "fail" { load.error = "blood bank offline"; return load }
+    if t == "fail" { load.thrown = "blood bank offline"; return load }
     let n = std.num.parse_u64(t) ?? 1
     for i in 0..4 { load.entries.push(bank_entry(i, n)) }
     load

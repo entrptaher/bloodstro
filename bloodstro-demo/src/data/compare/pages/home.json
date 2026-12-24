@@ -16,25 +16,52 @@
     {
      "path": "src/pages/index.bstro",
      "snap": "bs__src_pages_index.bstro.txt",
-     "lines": 37,
-     "bytes": 3007,
+     "lines": 38,
+     "bytes": 3035,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nimport BenchCard from \"../islands/BenchCard.bstro\"\nimport CopyCode from \"../islands/CopyCode.bstro\"\nimport PostCard from \"../components/PostCard.bstro\"\nlet posts = site.lib.posts.all_posts()?\nlet latest = site.lib.posts.take(posts, 3)\nlet tags = site.lib.posts.tag_counts(posts)\n// build-time import, like Astro's `import par from \"../data/parity.json\"`\nlet par = site.lib.posts.parity_of(import_raw(\"../data/parity.json\"))\nlet rows = site.lib.posts.parity_rows(par.clone(), ctx.prerender)\n---\n<Base title=\"Field Notes\">\n  <section class=\"hero\">\n    <h1>Field Notes</h1>\n    <p>Short essays on building <mark>fast websites</mark> that ship <mark>almost no JavaScript</mark>.</p>\n    <p><a href=\"/blog\">Read the blog</a> \u00b7 <a href=\"/about\">About</a></p>\n    <p>Start a site of your own:</p>\n    <CopyCode client:idle><pre><code>bloodstro new field-notes</code></pre></CopyCode>\n  </section>\n  <h2>Latest posts</h2>\n  {latest.map { p => <PostCard id={p.id.clone()} title={p.data.title.clone()} description={p.data.description.clone()} pub_date={p.data.pubDate.clone()} tags={p.data.tags.clone()} minutes={site.lib.posts.reading_time(p.raw)} /> }}\n  <h2>Parity with Astro</h2>\n  <p class=\"meta\">Each row is a showcase page and its check. Rows marked twin or server build have an Astro 7.5.3 page built from the same content, and the check compares what a visitor gets from both: the page text, and headers or browser behavior where the row says so. Rows marked no twin are checked against documented behavior. Server build rows are rendered on demand and exist only in the server builds. A row is green only when its checks pass and, for pages with a twin, its full-page screenshots at 1280 px and 390 px differ from the twin's by at most {par.bound} of the pixels. {par.green} of {par.pages.len()} rows are green; {par.passed}/{par.total} checks pass; generated {par.generated} from the check runs.</p>\n  <table class=\"parity\">\n    <thead><tr><th>Page</th><th>Shows</th><th>Twin</th><th>Checks</th><th>Pixel diff, 1280 / 390 px</th></tr></thead>\n    <tbody>\n      {rows.map { x => <tr class={if x.0.ok { \"ok\" } else if x.0.passed > 0 { \"part\" } else { \"bad\" }} title={x.0.why}><td>{!x.1.is_empty() && <a href={x.1}>{x.0.title}</a>}{x.1.is_empty() && <span>{x.0.title}</span>}</td><td>{x.0.feature}{!x.0.note.is_empty() && <small class=\"pnote\">{x.0.note}</small>}</td><td>{x.2}</td><td title={x.0.check}><svg class={if x.0.ok { \"st pass\" } else if x.0.passed > 0 { \"st partial\" } else { \"st fail\" }} aria-hidden=\"true\" focusable=\"false\"><use href={if x.0.ok { \"/icons.svg#pass\" } else if x.0.passed > 0 { \"/icons.svg#partial\" } else { \"/icons.svg#fail\" }}/></svg>{x.0.passed}/{x.0.total}</td><td>{x.0.diff} / {x.0.diff_mobile}</td></tr> }}\n    </tbody>\n  </table>\n  <h2>Benchmarks</h2>\n  <BenchCard client:visible />\n  <h2>Tags</h2>\n  <ul class=\"cloud\">\n    {tags.map { t => <li class={\"n${t.1}\"}><a href={\"/tags/${t.0}\"}>{t.0} ({t.1})</a></li> }}\n  </ul>\n</Base>\n"
+     "text": "---\nimport \"../styles/home.css\"\nimport Base from \"../layouts/Base.bstro\"\nimport BenchCard from \"../islands/BenchCard.bstro\"\nimport CopyCode from \"../islands/CopyCode.bstro\"\nimport PostCard from \"../components/PostCard.bstro\"\nlet posts = site.lib.posts.all_posts()?\nlet latest = site.lib.posts.take(posts, 3)\nlet tags = site.lib.posts.tag_counts(posts)\n// build-time import, like Astro's `import par from \"../data/parity.json\"`\nlet par = site.lib.posts.parity_of(import_raw(\"../data/parity.json\"))\nlet rows = site.lib.posts.parity_rows(par.clone(), ctx.prerender)\n---\n<Base title=\"Field Notes\">\n  <section class=\"hero\">\n    <h1>Field Notes</h1>\n    <p>Short essays on building <mark>fast websites</mark> that ship <mark>almost no JavaScript</mark>.</p>\n    <p><a href=\"/blog\">Read the blog</a> \u00b7 <a href=\"/about\">About</a></p>\n    <p>Start a site of your own:</p>\n    <CopyCode client:idle><pre><code>bloodstro new field-notes</code></pre></CopyCode>\n  </section>\n  <h2>Latest posts</h2>\n  {latest.map { p => <PostCard id={p.id.clone()} title={p.data.title.clone()} description={p.data.description.clone()} pub_date={p.data.pubDate.clone()} tags={p.data.tags.clone()} minutes={site.lib.posts.reading_time(p.raw)} /> }}\n  <h2>Parity with Astro</h2>\n  <p class=\"meta\">Each row is a showcase page and its check. Rows marked twin or server build have an Astro 7.5.3 page built from the same content, and the check compares what a visitor gets from both: the page text, and headers or browser behavior where the row says so. Rows marked no twin are checked against documented behavior. Server build rows are rendered on demand and exist only in the server builds. A row is green only when its checks pass and, for pages with a twin, its full-page screenshots at 1280 px and 390 px differ from the twin's by at most {par.bound} of the pixels. {par.green} of {par.pages.len()} rows are green; {par.passed}/{par.total} checks pass; generated {par.generated} from the check runs.</p>\n  <table class=\"parity\">\n    <thead><tr><th>Page</th><th>Shows</th><th>Twin</th><th>Checks</th><th>Pixel diff, 1280 / 390 px</th></tr></thead>\n    <tbody>\n      {rows.map { x => <tr class={if x.0.ok { \"ok\" } else if x.0.passed > 0 { \"part\" } else { \"bad\" }} title={x.0.why}><td>{!x.1.is_empty() && <a href={x.1}>{x.0.title}</a>}{x.1.is_empty() && <span>{x.0.title}</span>}</td><td>{x.0.feature}{!x.0.note.is_empty() && <small class=\"pnote\">{x.0.note}</small>}</td><td>{x.2}</td><td title={x.0.check}><svg class={if x.0.ok { \"st pass\" } else if x.0.passed > 0 { \"st partial\" } else { \"st fail\" }} aria-hidden=\"true\" focusable=\"false\"><use href={if x.0.ok { \"/icons.svg#pass\" } else if x.0.passed > 0 { \"/icons.svg#partial\" } else { \"/icons.svg#fail\" }}/></svg>{x.0.passed}/{x.0.total}</td><td>{x.0.diff} / {x.0.diff_mobile}</td></tr> }}\n    </tbody>\n  </table>\n  <h2>Benchmarks</h2>\n  <BenchCard client:visible />\n  <h2>Tags</h2>\n  <ul class=\"cloud\">\n    {tags.map { t => <li class={\"n${t.1}\"}><a href={\"/tags/${t.0}\"}>{t.0} ({t.1})</a></li> }}\n  </ul>\n</Base>\n"
     }
    ],
    "astro": [
     {
      "path": "src/pages/index.astro",
      "snap": "astro__src_pages_index.astro.txt",
-     "lines": 38,
-     "bytes": 2809,
+     "lines": 39,
+     "bytes": 2838,
      "lang": "astro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from '../layouts/Base.astro';\nimport BenchCard from '../components/BenchCard.astro';\nimport CopyCode from '../components/CopyCode.astro';\nimport PostCard from '../components/PostCard.astro';\nimport { allPosts, tagCounts } from '../lib/posts';\nconst posts = await allPosts();\nconst latest = posts.slice(0, 3);\nconst tags = tagCounts(posts);\nimport par from '../data/parity.json';\n// no link to on-demand pages from a prerendered page, none to pages without a twin on this site\nconst rows = par.pages.map((r) => [r, (r.server_only && Astro.isPrerendered) || !r.twin ? '' : r.link, !r.twin ? 'no twin' : r.server_only ? 'server build' : 'twin']);\n---\n<Base title=\"Field Notes\">\n  <section class=\"hero\">\n    <h1>Field Notes</h1>\n    <p>Short essays on building <mark>fast websites</mark> that ship <mark>almost no JavaScript</mark>.</p>\n    <p><a href=\"/blog\">Read the blog</a> \u00b7 <a href=\"/about\">About</a></p>\n    <p>Start a site of your own:</p>\n    <CopyCode><pre><code>bloodstro new field-notes</code></pre></CopyCode>\n  </section>\n  <h2>Latest posts</h2>\n  {latest.map((post) => <PostCard post={post} />)}\n  <h2>Parity with Astro</h2>\n  <p class=\"meta\">Each row is a showcase page and its check. Rows marked twin or server build have an Astro 7.5.3 page built from the same content, and the check compares what a visitor gets from both: the page text, and headers or browser behavior where the row says so. Rows marked no twin are checked against documented behavior. Server build rows are rendered on demand and exist only in the server builds. A row is green only when its checks pass and, for pages with a twin, its full-page screenshots at 1280 px and 390 px differ from the twin's by at most {par.bound} of the pixels. {par.green} of {par.pages.length} rows are green; {par.passed}/{par.total} checks pass; generated {par.generated} from the check runs.</p>\n  <table class=\"parity\">\n    <thead><tr><th>Page</th><th>Shows</th><th>Twin</th><th>Checks</th><th>Pixel diff, 1280 / 390 px</th></tr></thead>\n    <tbody>\n      {rows.map(([r, link, kind]) => <tr class={r.ok ? 'ok' : r.passed > 0 ? 'part' : 'bad'} title={r.why}><td>{link ? <a href={link}>{r.title}</a> : <span>{r.title}</span>}</td><td>{r.feature}{r.note && <small class=\"pnote\">{r.note}</small>}</td><td>{kind}</td><td title={r.check}><svg class={r.ok ? 'st pass' : r.passed > 0 ? 'st partial' : 'st fail'} aria-hidden=\"true\" focusable=\"false\"><use href={r.ok ? '/icons.svg#pass' : r.passed > 0 ? '/icons.svg#partial' : '/icons.svg#fail'} /></svg>{r.passed}/{r.total}</td><td>{r.diff} / {r.diff_mobile}</td></tr>)}\n    </tbody>\n  </table>\n  <h2>Benchmarks</h2>\n  <BenchCard />\n  <h2>Tags</h2>\n  <ul class=\"cloud\">\n    {tags.map(([tag, n]) => <li class={`n${n}`}><a href={`/tags/${tag}`}>{tag} ({n})</a></li>)}\n  </ul>\n</Base>\n"
+     "text": "---\nimport '../styles/home.css';\nimport Base from '../layouts/Base.astro';\nimport BenchCard from '../components/BenchCard.astro';\nimport CopyCode from '../components/CopyCode.astro';\nimport PostCard from '../components/PostCard.astro';\nimport { allPosts, tagCounts } from '../lib/posts';\nconst posts = await allPosts();\nconst latest = posts.slice(0, 3);\nconst tags = tagCounts(posts);\nimport par from '../data/parity.json';\n// no link to on-demand pages from a prerendered page, none to pages without a twin on this site\nconst rows = par.pages.map((r) => [r, (r.server_only && Astro.isPrerendered) || !r.twin ? '' : r.link, !r.twin ? 'no twin' : r.server_only ? 'server build' : 'twin']);\n---\n<Base title=\"Field Notes\">\n  <section class=\"hero\">\n    <h1>Field Notes</h1>\n    <p>Short essays on building <mark>fast websites</mark> that ship <mark>almost no JavaScript</mark>.</p>\n    <p><a href=\"/blog\">Read the blog</a> \u00b7 <a href=\"/about\">About</a></p>\n    <p>Start a site of your own:</p>\n    <CopyCode><pre><code>bloodstro new field-notes</code></pre></CopyCode>\n  </section>\n  <h2>Latest posts</h2>\n  {latest.map((post) => <PostCard post={post} />)}\n  <h2>Parity with Astro</h2>\n  <p class=\"meta\">Each row is a showcase page and its check. Rows marked twin or server build have an Astro 7.5.3 page built from the same content, and the check compares what a visitor gets from both: the page text, and headers or browser behavior where the row says so. Rows marked no twin are checked against documented behavior. Server build rows are rendered on demand and exist only in the server builds. A row is green only when its checks pass and, for pages with a twin, its full-page screenshots at 1280 px and 390 px differ from the twin's by at most {par.bound} of the pixels. {par.green} of {par.pages.length} rows are green; {par.passed}/{par.total} checks pass; generated {par.generated} from the check runs.</p>\n  <table class=\"parity\">\n    <thead><tr><th>Page</th><th>Shows</th><th>Twin</th><th>Checks</th><th>Pixel diff, 1280 / 390 px</th></tr></thead>\n    <tbody>\n      {rows.map(([r, link, kind]) => <tr class={r.ok ? 'ok' : r.passed > 0 ? 'part' : 'bad'} title={r.why}><td>{link ? <a href={link}>{r.title}</a> : <span>{r.title}</span>}</td><td>{r.feature}{r.note && <small class=\"pnote\">{r.note}</small>}</td><td>{kind}</td><td title={r.check}><svg class={r.ok ? 'st pass' : r.passed > 0 ? 'st partial' : 'st fail'} aria-hidden=\"true\" focusable=\"false\"><use href={r.ok ? '/icons.svg#pass' : r.passed > 0 ? '/icons.svg#partial' : '/icons.svg#fail'} /></svg>{r.passed}/{r.total}</td><td>{r.diff} / {r.diff_mobile}</td></tr>)}\n    </tbody>\n  </table>\n  <h2>Benchmarks</h2>\n  <BenchCard />\n  <h2>Tags</h2>\n  <ul class=\"cloud\">\n    {tags.map(([tag, n]) => <li class={`n${n}`}><a href={`/tags/${tag}`}>{tag} ({n})</a></li>)}\n  </ul>\n</Base>\n"
     }
    ],
-   "note": "Bloodstro 37 lines, Astro 38 lines (-1 for Bloodstro). 55% of the non-blank lines are the same after trimming. Frontmatter: 10 lines of Blood against 11 lines of TypeScript."
+   "note": "Bloodstro 38 lines, Astro 39 lines (-1 for Bloodstro). 54% of the non-blank lines are the same after trimming. Frontmatter: 11 lines of Blood against 12 lines of TypeScript."
+  },
+  {
+   "name": "home",
+   "kind": "style",
+   "bs": [
+    {
+     "path": "src/styles/home.css",
+     "snap": "bs__src_styles_home.css.txt",
+     "lines": 47,
+     "bytes": 2799,
+     "lang": "css",
+     "lang_shiki": "css",
+     "text": "/* generated by design/split_css.py from design/site/global.src.css; edit the source, then run the script */\n.hero a{text-decoration:none;background:linear-gradient(currentColor,currentColor) 0 100%/0 2px no-repeat;transition:background-size .25s}\n.hero a:hover{background-size:100% 2px}\n.hero a::after{content:\" \\2197\"}\n.hero{padding:2.5rem 0 .5rem}\n.hero p{max-width:40rem}\n.hero p:first-of-type{font-size:1.1rem;line-height:2}\n.cloud{list-style:none;padding:0;margin:1rem 0;display:grid;gap:.45rem}\n.cloud li{display:flex;align-items:center;gap:1rem}\n.cloud li a{flex:0 0 11rem;color:var(--ink)}\n.cloud li a:hover{color:var(--link)}\n.cloud li::after{content:\"\";order:2;height:.7rem;width:calc(var(--n)*2.2rem);max-width:calc(100% - 12rem);background:var(--blood);border-radius:.35rem}\n@media (max-width:30rem){.cloud li a{flex-basis:8.5rem}.cloud li::after{max-width:calc(100% - 9.5rem)}}\n.hero pre{max-width:40rem}\n.parity{width:100%;border-collapse:collapse;margin:1rem 0 2rem;font-size:.85rem}\n.parity th,.parity td{padding:.5rem .6rem;text-align:left;border-bottom:1px solid var(--rule);vertical-align:top}\n.parity th{font:600 .72rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--ink2)}\n.parity td:nth-child(3),.parity td:nth-child(4){white-space:nowrap;font-variant-numeric:tabular-nums}\n.parity tr.ok td:nth-child(3)::before{content:\"\\25CF  \";color:var(--red)}\n.parity tr.bad td:nth-child(3){color:var(--red-hi)}\n.parity tr.bad td:nth-child(3)::before{content:\"\\25CB  \"}\n.parity tr.ok td:nth-child(3)::before,.parity tr.bad td:nth-child(3)::before{content:none}\n.parity tr.part td:nth-child(3){color:#d29922}\n:root[data-theme=light] .parity tr.part td:nth-child(3){color:#755000}\n.pnote{display:block;color:var(--ink2);font-size:.75rem;margin-top:.2rem}\n@media (max-width:40rem){.parity,.parity tbody,.parity tr,.parity td{display:block}.parity thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.parity tr{padding:.7rem 0;border-bottom:1px solid var(--rule)}.parity th,.parity td{padding:.1rem 0;border:0}.parity td:nth-child(1){font-weight:600}.parity td:nth-child(2){color:var(--ink2)}.parity td:nth-child(3),.parity td:nth-child(4){display:inline-block;margin:.2rem 1rem 0 0}.parity td:nth-child(4)::before{content:\"diff \";color:var(--ink2)}}\n@media (max-width:22rem){.cloud li a{flex-basis:6.5rem}.cloud li::after{max-width:calc(100% - 7.5rem)}}\n.cloud .n1{--n:1}\n.cloud .n2{--n:2}\n.cloud .n3{--n:3}\n.cloud .n4{--n:4}\n.cloud .n5{--n:5}\n.cloud .n6{--n:6}\n.cloud .n7{--n:7}\n.cloud .n8{--n:8}\n.cloud .n9{--n:9}\n.cloud .n10{--n:10}\n.cloud .n11{--n:11}\n.cloud .n12{--n:12}\n.cloud .n13{--n:13}\n.cloud .n14{--n:14}\n.cloud .n15{--n:15}\n.cloud .n16{--n:16}\n.cloud .n17{--n:17}\n.cloud .n18{--n:18}\n.cloud .n19{--n:19}\n.cloud .n20{--n:20}\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/styles/home.css",
+     "snap": "astro__src_styles_home.css.txt",
+     "lines": 47,
+     "bytes": 2799,
+     "lang": "css",
+     "lang_shiki": "css",
+     "text": "/* generated by design/split_css.py from design/site/global.src.css; edit the source, then run the script */\n.hero a{text-decoration:none;background:linear-gradient(currentColor,currentColor) 0 100%/0 2px no-repeat;transition:background-size .25s}\n.hero a:hover{background-size:100% 2px}\n.hero a::after{content:\" \\2197\"}\n.hero{padding:2.5rem 0 .5rem}\n.hero p{max-width:40rem}\n.hero p:first-of-type{font-size:1.1rem;line-height:2}\n.cloud{list-style:none;padding:0;margin:1rem 0;display:grid;gap:.45rem}\n.cloud li{display:flex;align-items:center;gap:1rem}\n.cloud li a{flex:0 0 11rem;color:var(--ink)}\n.cloud li a:hover{color:var(--link)}\n.cloud li::after{content:\"\";order:2;height:.7rem;width:calc(var(--n)*2.2rem);max-width:calc(100% - 12rem);background:var(--blood);border-radius:.35rem}\n@media (max-width:30rem){.cloud li a{flex-basis:8.5rem}.cloud li::after{max-width:calc(100% - 9.5rem)}}\n.hero pre{max-width:40rem}\n.parity{width:100%;border-collapse:collapse;margin:1rem 0 2rem;font-size:.85rem}\n.parity th,.parity td{padding:.5rem .6rem;text-align:left;border-bottom:1px solid var(--rule);vertical-align:top}\n.parity th{font:600 .72rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--ink2)}\n.parity td:nth-child(3),.parity td:nth-child(4){white-space:nowrap;font-variant-numeric:tabular-nums}\n.parity tr.ok td:nth-child(3)::before{content:\"\\25CF  \";color:var(--red)}\n.parity tr.bad td:nth-child(3){color:var(--red-hi)}\n.parity tr.bad td:nth-child(3)::before{content:\"\\25CB  \"}\n.parity tr.ok td:nth-child(3)::before,.parity tr.bad td:nth-child(3)::before{content:none}\n.parity tr.part td:nth-child(3){color:#d29922}\n:root[data-theme=light] .parity tr.part td:nth-child(3){color:#755000}\n.pnote{display:block;color:var(--ink2);font-size:.75rem;margin-top:.2rem}\n@media (max-width:40rem){.parity,.parity tbody,.parity tr,.parity td{display:block}.parity thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.parity tr{padding:.7rem 0;border-bottom:1px solid var(--rule)}.parity th,.parity td{padding:.1rem 0;border:0}.parity td:nth-child(1){font-weight:600}.parity td:nth-child(2){color:var(--ink2)}.parity td:nth-child(3),.parity td:nth-child(4){display:inline-block;margin:.2rem 1rem 0 0}.parity td:nth-child(4)::before{content:\"diff \";color:var(--ink2)}}\n@media (max-width:22rem){.cloud li a{flex-basis:6.5rem}.cloud li::after{max-width:calc(100% - 7.5rem)}}\n.cloud .n1{--n:1}\n.cloud .n2{--n:2}\n.cloud .n3{--n:3}\n.cloud .n4{--n:4}\n.cloud .n5{--n:5}\n.cloud .n6{--n:6}\n.cloud .n7{--n:7}\n.cloud .n8{--n:8}\n.cloud .n9{--n:9}\n.cloud .n10{--n:10}\n.cloud .n11{--n:11}\n.cloud .n12{--n:12}\n.cloud .n13{--n:13}\n.cloud .n14{--n:14}\n.cloud .n15{--n:15}\n.cloud .n16{--n:16}\n.cloud .n17{--n:17}\n.cloud .n18{--n:18}\n.cloud .n19{--n:19}\n.cloud .n20{--n:20}\n"
+    }
+   ],
+   "note": "Bloodstro 47 lines, Astro 47 lines (0 for Bloodstro). 100% of the non-blank lines are the same after trimming."
   },
   {
    "name": "BenchCard",
@@ -43,11 +70,11 @@
     {
      "path": "src/islands/BenchCard.bstro",
      "snap": "bs__src_islands_BenchCard.bstro.txt",
-     "lines": 9,
-     "bytes": 1075,
+     "lines": 10,
+     "bytes": 1104,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nlet b = site.lib.posts.bench_of(import_raw(\"../data/bench.json\"))\nlet first = if b.tabs.len() > 0 { b.tabs[0].id.clone() } else { \"\" }\n---\n<div class=\"bench\">\n  <p class=\"note\">{b.title}</p>\n  <div class=\"tabs\" role=\"tablist\" aria-label=\"Benchmark\" data-bs=\"tabs\">{b.tabs.map { t => <button type=\"button\" role=\"tab\" data-bs={\"t-${t.id}\"} aria-selected={if t.id == first { \"true\" } else { \"false\" }}>{t.label}</button> }}</div>\n  {b.tabs.map { t => <div class={if t.id == first { \"panel on\" } else { \"panel\" }} role=\"tabpanel\" data-bs={\"p-${t.id}\"}><h3 class=\"ph\">{t.label}</h3>{t.rows.map { r => <div class=\"row\"><span class=\"k\">{r.name}<em class={if r.win { \"vd\" } else { \"vd loss\" }}>{r.verdict}</em></span><span class={if r.blood_pct < 4 { \"bar bs sh\" } else { \"bar bs\" }}><b>Bloodstro</b><span class=\"trk\"><i class={\"w${r.blood_pct}\"}></i></span><span class=\"v\">{r.blood}</span></span><span class=\"bar as\"><b>Astro</b><span class=\"trk\"><i class={\"w${r.astro_pct}\"}></i></span><span class=\"v\">{r.astro}</span></span></div> }}<p class=\"fn\">{t.note}</p></div> }}\n</div>\n"
+     "text": "---\nimport \"../styles/bench.css\"\nlet b = site.lib.posts.bench_of(import_raw(\"../data/bench.json\"))\nlet first = if b.tabs.len() > 0 { b.tabs[0].id.clone() } else { \"\" }\n---\n<div class=\"bench\">\n  <p class=\"note\">{b.title}</p>\n  <div class=\"tabs\" role=\"tablist\" aria-label=\"Benchmark\" data-bs=\"tabs\">{b.tabs.map { t => <button type=\"button\" role=\"tab\" data-bs={\"t-${t.id}\"} aria-selected={if t.id == first { \"true\" } else { \"false\" }}>{t.label}</button> }}</div>\n  {b.tabs.map { t => <div class={if t.id == first { \"panel on\" } else { \"panel\" }} role=\"tabpanel\" data-bs={\"p-${t.id}\"}><h3 class=\"ph\">{t.label}</h3>{t.rows.map { r => <div class=\"row\"><span class=\"k\">{r.name}<em class={if r.win { \"vd\" } else { \"vd loss\" }}>{r.verdict}</em></span><span class={if r.blood_pct < 4 { \"bar bs sh\" } else { \"bar bs\" }}><b>Bloodstro</b><span class=\"trk\"><i class={\"w${r.blood_pct}\"}></i></span><span class=\"v\">{r.blood}</span></span><span class=\"bar as\"><b>Astro</b><span class=\"trk\"><i class={\"w${r.astro_pct}\"}></i></span><span class=\"v\">{r.astro}</span></span></div> }}<p class=\"fn\">{t.note}</p></div> }}\n</div>\n"
     },
     {
      "path": "src/islands/BenchCard.island.blood",
@@ -63,14 +90,14 @@
     {
      "path": "src/components/BenchCard.astro",
      "snap": "astro__src_components_BenchCard.astro.txt",
-     "lines": 29,
-     "bytes": 1762,
+     "lines": 30,
+     "bytes": 1792,
      "lang": "astro",
      "lang_shiki": "astro",
-     "text": "---\nimport bench from '../data/bench.json';\nconst first = bench.tabs[0].id;\n---\n<bench-card class=\"bench\">\n  <p class=\"note\">{bench.title}</p>\n  <div class=\"tabs\" role=\"tablist\" aria-label=\"Benchmark\">{bench.tabs.map((t) => <button type=\"button\" role=\"tab\" data-tab={t.id} aria-selected={t.id === first ? 'true' : 'false'}>{t.label}</button>)}</div>\n  {bench.tabs.map((t) => <div class={t.id === first ? 'panel on' : 'panel'} role=\"tabpanel\" data-panel={t.id}><h3 class=\"ph\">{t.label}</h3>{t.rows.map((r) => <div class=\"row\"><span class=\"k\">{r.name}<em class={r.win ? 'vd' : 'vd loss'}>{r.verdict}</em></span><span class={r.blood_pct < 4 ? 'bar bs sh' : 'bar bs'}><b>Bloodstro</b><span class=\"trk\"><i class={`w${r.blood_pct}`}></i></span><span class=\"v\">{r.blood}</span></span><span class=\"bar as\"><b>Astro</b><span class=\"trk\"><i class={`w${r.astro_pct}`}></i></span><span class=\"v\">{r.astro}</span></span></div>)}<p class=\"fn\">{t.note}</p></div>)}\n</bench-card>\n<script>\n  // Island, hydrate when visible: tab clicks show one panel.\n  class BenchCard extends HTMLElement {\n    connectedCallback() {\n      const wire = () => {\n        const tabs = [...this.querySelectorAll<HTMLElement>('[role=tab]')];\n        const panels = [...this.querySelectorAll<HTMLElement>('[role=tabpanel]')];\n        tabs.forEach((t, i) => t.addEventListener('click', () => {\n          tabs.forEach((x, j) => x.setAttribute('aria-selected', String(i === j)));\n          panels.forEach((p, j) => p.classList.toggle('on', i === j));\n        }));\n      };\n      const io = new IntersectionObserver((es) => {\n        if (es.some((e) => e.isIntersecting)) { io.disconnect(); wire(); }\n      });\n      io.observe(this);\n    }\n  }\n  customElements.define('bench-card', BenchCard);\n</script>\n"
+     "text": "---\nimport '../styles/bench.css';\nimport bench from '../data/bench.json';\nconst first = bench.tabs[0].id;\n---\n<bench-card class=\"bench\">\n  <p class=\"note\">{bench.title}</p>\n  <div class=\"tabs\" role=\"tablist\" aria-label=\"Benchmark\">{bench.tabs.map((t) => <button type=\"button\" role=\"tab\" data-tab={t.id} aria-selected={t.id === first ? 'true' : 'false'}>{t.label}</button>)}</div>\n  {bench.tabs.map((t) => <div class={t.id === first ? 'panel on' : 'panel'} role=\"tabpanel\" data-panel={t.id}><h3 class=\"ph\">{t.label}</h3>{t.rows.map((r) => <div class=\"row\"><span class=\"k\">{r.name}<em class={r.win ? 'vd' : 'vd loss'}>{r.verdict}</em></span><span class={r.blood_pct < 4 ? 'bar bs sh' : 'bar bs'}><b>Bloodstro</b><span class=\"trk\"><i class={`w${r.blood_pct}`}></i></span><span class=\"v\">{r.blood}</span></span><span class=\"bar as\"><b>Astro</b><span class=\"trk\"><i class={`w${r.astro_pct}`}></i></span><span class=\"v\">{r.astro}</span></span></div>)}<p class=\"fn\">{t.note}</p></div>)}\n</bench-card>\n<script>\n  // Island, hydrate when visible: tab clicks show one panel.\n  class BenchCard extends HTMLElement {\n    connectedCallback() {\n      const wire = () => {\n        const tabs = [...this.querySelectorAll<HTMLElement>('[role=tab]')];\n        const panels = [...this.querySelectorAll<HTMLElement>('[role=tabpanel]')];\n        tabs.forEach((t, i) => t.addEventListener('click', () => {\n          tabs.forEach((x, j) => x.setAttribute('aria-selected', String(i === j)));\n          panels.forEach((p, j) => p.classList.toggle('on', i === j));\n        }));\n      };\n      const io = new IntersectionObserver((es) => {\n        if (es.some((e) => e.isIntersecting)) { io.disconnect(); wire(); }\n      });\n      io.observe(this);\n    }\n  }\n  customElements.define('bench-card', BenchCard);\n</script>\n"
     }
    ],
-   "note": "Bloodstro 73 lines, Astro 29 lines (+44 for Bloodstro). 6% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript. Browser script inside the file: Bloodstro 0 lines, Astro 18 lines. The island logic is Blood (63 lines in BenchCard.island.blood) compiled to a wasm module; the twin ships 18 lines of browser script instead."
+   "note": "Bloodstro 74 lines, Astro 30 lines (+44 for Bloodstro). 6% of the non-blank lines are the same after trimming. Frontmatter: 3 lines of Blood against 3 lines of TypeScript. Browser script inside the file: Bloodstro 0 lines, Astro 18 lines. The island logic is Blood (63 lines in BenchCard.island.blood) compiled to a wasm module; the twin ships 18 lines of browser script instead."
   },
   {
    "name": "CopyCode",
@@ -115,25 +142,79 @@
     {
      "path": "src/components/PostCard.bstro",
      "snap": "bs__src_components_PostCard.bstro.txt",
-     "lines": 12,
-     "bytes": 529,
+     "lines": 13,
+     "bytes": 558,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nimport TagList from \"./TagList.bstro\"\nstruct Props { id: str, title: str, description: str, pub_date: str, tags: Vec<str>, minutes: u64 }\nlet { id, title, description, pub_date, tags, minutes } = props\nlet date_text = site.lib.posts.fmt_date(pub_date)\n---\n<article class=\"card\">\n  <h3><a href={\"/blog/$id\"}>{title}</a></h3>\n  <p class={\"meta rt m$minutes\"}><time datetime={site.lib.posts.iso_datetime(pub_date)}>{date_text}</time> \u00b7 {minutes} min read</p>\n  <p>{description}</p>\n  <TagList tags={tags.clone()} />\n</article>\n"
+     "text": "---\nimport \"../styles/cards.css\"\nimport TagList from \"./TagList.bstro\"\nstruct Props { id: str, title: str, description: str, pub_date: str, tags: Vec<str>, minutes: u64 }\nlet { id, title, description, pub_date, tags, minutes } = props\nlet date_text = site.lib.posts.fmt_date(pub_date)\n---\n<article class=\"card\">\n  <h3><a href={\"/blog/$id\"}>{title}</a></h3>\n  <p class={\"meta rt m$minutes\"}><time datetime={site.lib.posts.iso_datetime(pub_date)}>{date_text}</time> \u00b7 {minutes} min read</p>\n  <p>{description}</p>\n  <TagList tags={tags.clone()} />\n</article>\n"
     }
    ],
    "astro": [
     {
      "path": "src/components/PostCard.astro",
      "snap": "astro__src_components_PostCard.astro.txt",
-     "lines": 12,
-     "bytes": 514,
+     "lines": 13,
+     "bytes": 544,
      "lang": "astro",
      "lang_shiki": "astro",
-     "text": "---\nimport TagList from './TagList.astro';\nimport { fmtDate, readingTime, type Post } from '../lib/posts';\ninterface Props { post: Post; }\nconst { post } = Astro.props;\n---\n<article class=\"card\">\n  <h3><a href={`/blog/${post.id}`}>{post.data.title}</a></h3>\n  <p class={`meta rt m${readingTime(post.body)}`}><time datetime={post.data.pubDate.toISOString()}>{fmtDate(post.data.pubDate)}</time> \u00b7 {readingTime(post.body)} min read</p>\n  <p>{post.data.description}</p>\n  <TagList tags={post.data.tags} />\n</article>\n"
+     "text": "---\nimport '../styles/cards.css';\nimport TagList from './TagList.astro';\nimport { fmtDate, readingTime, type Post } from '../lib/posts';\ninterface Props { post: Post; }\nconst { post } = Astro.props;\n---\n<article class=\"card\">\n  <h3><a href={`/blog/${post.id}`}>{post.data.title}</a></h3>\n  <p class={`meta rt m${readingTime(post.body)}`}><time datetime={post.data.pubDate.toISOString()}>{fmtDate(post.data.pubDate)}</time> \u00b7 {readingTime(post.body)} min read</p>\n  <p>{post.data.description}</p>\n  <TagList tags={post.data.tags} />\n</article>\n"
     }
    ],
-   "note": "Bloodstro 12 lines, Astro 12 lines (0 for Bloodstro). 33% of the non-blank lines are the same after trimming. Frontmatter: 4 lines of Blood against 4 lines of TypeScript."
+   "note": "Bloodstro 13 lines, Astro 13 lines (0 for Bloodstro). 31% of the non-blank lines are the same after trimming. Frontmatter: 5 lines of Blood against 5 lines of TypeScript."
+  },
+  {
+   "name": "bench",
+   "kind": "style",
+   "bs": [
+    {
+     "path": "src/styles/bench.css",
+     "snap": "bs__src_styles_bench.css.txt",
+     "lines": 143,
+     "bytes": 7880,
+     "lang": "css",
+     "lang_shiki": "css",
+     "text": "/* generated by design/split_css.py from design/site/global.src.css; edit the source, then run the script */\n.bench{display:block;margin:1rem 0}\n.note{color:var(--ink2);font-size:.85rem;margin:.2rem 0 1rem}\n.tabs{display:flex;flex-wrap:wrap;gap:.25rem 1.25rem}\n.tabs button{cursor:pointer;background:none;border:0;border-bottom:2px solid var(--rule);color:var(--ink2);padding:.35rem 0 .3rem;font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em}\n.tabs button:hover{color:var(--ink);border-bottom-color:var(--ink2)}\n.tabs button[aria-selected=true]{color:var(--ink);border-bottom:3px solid var(--red)}\n.panel{display:none}\n.panel.on{display:grid;gap:1.1rem;margin-top:1.4rem}\n.row{display:grid;gap:.3rem}\n.k{font-size:.72rem;text-transform:uppercase;letter-spacing:.16em;color:var(--ink2)}\n.bar{display:grid;grid-template-columns:5.6rem 1fr 5.2rem;gap:.9rem;align-items:center;font-size:.8rem;color:var(--ink2);line-height:1.55rem}\n.bar b{font-weight:500}\n.bar.bs b,.bar.bs .v{color:var(--ink);font-weight:600}\n.bar .v{text-align:right;white-space:nowrap}\n.trk{position:relative;display:block;height:.9rem;background:var(--track);border-radius:.45rem}\n.trk i{position:absolute;inset:0 auto 0 0;width:var(--w);border-radius:.45rem;background:var(--grey)}\n.bar.bs .trk i{background:var(--blood);box-shadow:0 1px 0 #ffffff30 inset}\n.bar.bs:not(.sh) .trk i::before,.bar.bs:not(.sh) .trk i::after{content:\"\";position:absolute;background:#b3142c;border-radius:50%/30% 30% 70% 70%}\n.bar.bs .trk i::after{right:.4rem;top:100%;margin-top:-.15rem;width:.4rem;height:.6rem;transform-origin:50% 0}\n.bar.bs .trk i::before{right:1.4rem;top:100%;margin-top:-.3rem;width:.28rem;height:.34rem;opacity:.8}\n@media (prefers-reduced-motion:no-preference){@supports (animation-timeline:view()){.row{view-timeline:--row block}.trk i{animation:grey linear both;animation-timeline:--row;animation-range:cover 0% cover 16%}.bar.bs .trk i{animation-name:pour;animation-timing-function:cubic-bezier(.2,.8,.3,1)}.bar.bs .trk i::after{animation:hang linear both;animation-timeline:--row;animation-range:cover 8% cover 20%}.bar.bs .trk i::before{animation:fall linear both;animation-timeline:--row;animation-range:cover 12% cover 26%}@keyframes grey{from{width:0}}@keyframes pour{0%{width:0}72%{width:calc(var(--w)*1.05 + .2rem)}100%{width:var(--w)}}@keyframes hang{from{transform:scaleY(0)}}@keyframes fall{0%{transform:translateY(-.4rem);opacity:0}50%{opacity:.8}100%{transform:translateY(0);opacity:.8}}}}\n.vd{font-style:normal;position:relative;isolation:isolate;display:inline-block;margin-left:1rem;padding:.02em .6ch;color:var(--on-red);font-size:.72rem;font-weight:600;letter-spacing:.08em;transform:rotate(-1.2deg)}\n.vd::before{content:\"\";position:absolute;z-index:-1;inset:.05em -.1em;background:var(--stamp);filter:url(#ink)}\n.vd.loss{color:var(--ink)}\n.vd.loss::before{background:var(--grey)}\n.fn{margin:.2rem 0 0;padding-top:.6rem;border-top:1px dashed var(--rule);color:var(--ink2);font-size:.75rem;line-height:1.6}\n.ph{display:none;margin:1.4rem 0 -.4rem;font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--ink)}\n@media (scripting:none){.tabs{display:none}.panel,.panel.on{display:grid;gap:1.1rem;margin-top:1.4rem}.ph{display:block;border-bottom:3px solid var(--red);padding-bottom:.35rem}}\n.trk i{--w:0%}\n.trk .w0{--w:0%}\n.trk .w1{--w:1%}\n.trk .w2{--w:2%}\n.trk .w3{--w:3%}\n.trk .w4{--w:4%}\n.trk .w5{--w:5%}\n.trk .w6{--w:6%}\n.trk .w7{--w:7%}\n.trk .w8{--w:8%}\n.trk .w9{--w:9%}\n.trk .w10{--w:10%}\n.trk .w11{--w:11%}\n.trk .w12{--w:12%}\n.trk .w13{--w:13%}\n.trk .w14{--w:14%}\n.trk .w15{--w:15%}\n.trk .w16{--w:16%}\n.trk .w17{--w:17%}\n.trk .w18{--w:18%}\n.trk .w19{--w:19%}\n.trk .w20{--w:20%}\n.trk .w21{--w:21%}\n.trk .w22{--w:22%}\n.trk .w23{--w:23%}\n.trk .w24{--w:24%}\n.trk .w25{--w:25%}\n.trk .w26{--w:26%}\n.trk .w27{--w:27%}\n.trk .w28{--w:28%}\n.trk .w29{--w:29%}\n.trk .w30{--w:30%}\n.trk .w31{--w:31%}\n.trk .w32{--w:32%}\n.trk .w33{--w:33%}\n.trk .w34{--w:34%}\n.trk .w35{--w:35%}\n.trk .w36{--w:36%}\n.trk .w37{--w:37%}\n.trk .w38{--w:38%}\n.trk .w39{--w:39%}\n.trk .w40{--w:40%}\n.trk .w41{--w:41%}\n.trk .w42{--w:42%}\n.trk .w43{--w:43%}\n.trk .w44{--w:44%}\n.trk .w45{--w:45%}\n.trk .w46{--w:46%}\n.trk .w47{--w:47%}\n.trk .w48{--w:48%}\n.trk .w49{--w:49%}\n.trk .w50{--w:50%}\n.trk .w51{--w:51%}\n.trk .w52{--w:52%}\n.trk .w53{--w:53%}\n.trk .w54{--w:54%}\n.trk .w55{--w:55%}\n.trk .w56{--w:56%}\n.trk .w57{--w:57%}\n.trk .w58{--w:58%}\n.trk .w59{--w:59%}\n.trk .w60{--w:60%}\n.trk .w61{--w:61%}\n.trk .w62{--w:62%}\n.trk .w63{--w:63%}\n.trk .w64{--w:64%}\n.trk .w65{--w:65%}\n.trk .w66{--w:66%}\n.trk .w67{--w:67%}\n.trk .w68{--w:68%}\n.trk .w69{--w:69%}\n.trk .w70{--w:70%}\n.trk .w71{--w:71%}\n.trk .w72{--w:72%}\n.trk .w73{--w:73%}\n.trk .w74{--w:74%}\n.trk .w75{--w:75%}\n.trk .w76{--w:76%}\n.trk .w77{--w:77%}\n.trk .w78{--w:78%}\n.trk .w79{--w:79%}\n.trk .w80{--w:80%}\n.trk .w81{--w:81%}\n.trk .w82{--w:82%}\n.trk .w83{--w:83%}\n.trk .w84{--w:84%}\n.trk .w85{--w:85%}\n.trk .w86{--w:86%}\n.trk .w87{--w:87%}\n.trk .w88{--w:88%}\n.trk .w89{--w:89%}\n.trk .w90{--w:90%}\n.trk .w91{--w:91%}\n.trk .w92{--w:92%}\n.trk .w93{--w:93%}\n.trk .w94{--w:94%}\n.trk .w95{--w:95%}\n.trk .w96{--w:96%}\n.trk .w97{--w:97%}\n.trk .w98{--w:98%}\n.trk .w99{--w:99%}\n.trk .w100{--w:100%}\n.vd::before{filter:url(#grunge)}\n.bar.bs .trk i{background:linear-gradient(#fff6 0 1px,#0000 1px),linear-gradient(#b3001f,#8a0018 48%,#4a000b)!important;box-shadow:none}\n.bar.bs:not(.sh) .trk i::before,.bar.bs:not(.sh) .trk i::after{background:var(--bulb);border-radius:40% 40% 50% 50%/25% 25% 75% 75%}\n.bar.bs .trk i::after{width:.5rem;height:.8rem;right:.35rem;margin-top:-.2rem;transform-origin:50% 0}\n.bar.bs .trk i::before{width:.6rem;height:.85rem;right:.4rem;margin-top:-.2rem;opacity:.9}\n@media (prefers-reduced-motion:no-preference){@supports (animation-timeline:view()){html:not([data-shot]) .bar.bs .trk i::after{animation:hang linear both,b-ooze 5s ease-in-out 1s infinite;animation-timeline:--row,auto;animation-range:cover 8% cover 20%,normal}@keyframes hang{from{scale:1 0}}@keyframes b-ooze{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.5) translateY(1px)}}@keyframes fall{0%{transform:translateY(-.4rem);opacity:0}40%{opacity:.9}100%{transform:translateY(2.4rem) scale(1,1.3);opacity:0}}}}\n.bar.bs{position:relative;z-index:2}\n.bar.bs:not(.sh) .trk i::after{width:.7rem;height:1.3rem;right:.3rem;top:100%;margin-top:-.3rem;border-radius:0;\n  background:radial-gradient(circle at 40% calc(100% - .42rem),#fff9 0 1px,#0000 1.8px),radial-gradient(circle at 50% calc(100% - .34rem),#a3001b 0 .2rem,#6d0010 .25rem,#3d0008 .33rem,#0000 .35rem),linear-gradient(#8a0018,#6d0010) 50% 0/.26rem calc(100% - .5rem) no-repeat;transform-origin:50% 0;transform:scaleY(.55)}\n.bar.bs:not(.sh) .trk i::before{width:.55rem;height:.75rem;right:.33rem;top:100%;margin-top:.55rem;opacity:0}\n@media (prefers-reduced-motion:no-preference){html:not([data-shot]) .row .bar.bs:not(.sh) .trk i::after{animation:bb-hang 4.2s ease-in 1s infinite both;animation-timeline:auto}html:not([data-shot]) .row .bar.bs:not(.sh) .trk i::before{animation:bb-fall 4.2s linear 1s infinite both;animation-timeline:auto}html:not([data-shot]) .row:nth-child(2) .bar.bs .trk i::before,html:not([data-shot]) .row:nth-child(2) .bar.bs .trk i::after{animation-delay:2.4s}html:not([data-shot]) .row:nth-child(3) .bar.bs .trk i::before,html:not([data-shot]) .row:nth-child(3) .bar.bs .trk i::after{animation-delay:3.6s}@keyframes bb-hang{0%{transform:scaleY(.3)}60%{transform:scaleY(1.25)}66%{transform:scaleY(1.35)}72%{transform:scaleY(.4)}100%{transform:scaleY(.3)}}@keyframes bb-fall{0%,64%{opacity:0;transform:translateY(0)}66%{opacity:1;transform:translateY(0) scale(1,1.2);animation-timing-function:cubic-bezier(.55,0,.9,.55)}\n    90%{opacity:.95;transform:translateY(5rem) scale(1,1.3)}95%,100%{opacity:0;transform:translateY(5.3rem) scale(1.7,.35)}}}\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/styles/bench.css",
+     "snap": "astro__src_styles_bench.css.txt",
+     "lines": 143,
+     "bytes": 7880,
+     "lang": "css",
+     "lang_shiki": "css",
+     "text": "/* generated by design/split_css.py from design/site/global.src.css; edit the source, then run the script */\n.bench{display:block;margin:1rem 0}\n.note{color:var(--ink2);font-size:.85rem;margin:.2rem 0 1rem}\n.tabs{display:flex;flex-wrap:wrap;gap:.25rem 1.25rem}\n.tabs button{cursor:pointer;background:none;border:0;border-bottom:2px solid var(--rule);color:var(--ink2);padding:.35rem 0 .3rem;font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em}\n.tabs button:hover{color:var(--ink);border-bottom-color:var(--ink2)}\n.tabs button[aria-selected=true]{color:var(--ink);border-bottom:3px solid var(--red)}\n.panel{display:none}\n.panel.on{display:grid;gap:1.1rem;margin-top:1.4rem}\n.row{display:grid;gap:.3rem}\n.k{font-size:.72rem;text-transform:uppercase;letter-spacing:.16em;color:var(--ink2)}\n.bar{display:grid;grid-template-columns:5.6rem 1fr 5.2rem;gap:.9rem;align-items:center;font-size:.8rem;color:var(--ink2);line-height:1.55rem}\n.bar b{font-weight:500}\n.bar.bs b,.bar.bs .v{color:var(--ink);font-weight:600}\n.bar .v{text-align:right;white-space:nowrap}\n.trk{position:relative;display:block;height:.9rem;background:var(--track);border-radius:.45rem}\n.trk i{position:absolute;inset:0 auto 0 0;width:var(--w);border-radius:.45rem;background:var(--grey)}\n.bar.bs .trk i{background:var(--blood);box-shadow:0 1px 0 #ffffff30 inset}\n.bar.bs:not(.sh) .trk i::before,.bar.bs:not(.sh) .trk i::after{content:\"\";position:absolute;background:#b3142c;border-radius:50%/30% 30% 70% 70%}\n.bar.bs .trk i::after{right:.4rem;top:100%;margin-top:-.15rem;width:.4rem;height:.6rem;transform-origin:50% 0}\n.bar.bs .trk i::before{right:1.4rem;top:100%;margin-top:-.3rem;width:.28rem;height:.34rem;opacity:.8}\n@media (prefers-reduced-motion:no-preference){@supports (animation-timeline:view()){.row{view-timeline:--row block}.trk i{animation:grey linear both;animation-timeline:--row;animation-range:cover 0% cover 16%}.bar.bs .trk i{animation-name:pour;animation-timing-function:cubic-bezier(.2,.8,.3,1)}.bar.bs .trk i::after{animation:hang linear both;animation-timeline:--row;animation-range:cover 8% cover 20%}.bar.bs .trk i::before{animation:fall linear both;animation-timeline:--row;animation-range:cover 12% cover 26%}@keyframes grey{from{width:0}}@keyframes pour{0%{width:0}72%{width:calc(var(--w)*1.05 + .2rem)}100%{width:var(--w)}}@keyframes hang{from{transform:scaleY(0)}}@keyframes fall{0%{transform:translateY(-.4rem);opacity:0}50%{opacity:.8}100%{transform:translateY(0);opacity:.8}}}}\n.vd{font-style:normal;position:relative;isolation:isolate;display:inline-block;margin-left:1rem;padding:.02em .6ch;color:var(--on-red);font-size:.72rem;font-weight:600;letter-spacing:.08em;transform:rotate(-1.2deg)}\n.vd::before{content:\"\";position:absolute;z-index:-1;inset:.05em -.1em;background:var(--stamp);filter:url(#ink)}\n.vd.loss{color:var(--ink)}\n.vd.loss::before{background:var(--grey)}\n.fn{margin:.2rem 0 0;padding-top:.6rem;border-top:1px dashed var(--rule);color:var(--ink2);font-size:.75rem;line-height:1.6}\n.ph{display:none;margin:1.4rem 0 -.4rem;font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--ink)}\n@media (scripting:none){.tabs{display:none}.panel,.panel.on{display:grid;gap:1.1rem;margin-top:1.4rem}.ph{display:block;border-bottom:3px solid var(--red);padding-bottom:.35rem}}\n.trk i{--w:0%}\n.trk .w0{--w:0%}\n.trk .w1{--w:1%}\n.trk .w2{--w:2%}\n.trk .w3{--w:3%}\n.trk .w4{--w:4%}\n.trk .w5{--w:5%}\n.trk .w6{--w:6%}\n.trk .w7{--w:7%}\n.trk .w8{--w:8%}\n.trk .w9{--w:9%}\n.trk .w10{--w:10%}\n.trk .w11{--w:11%}\n.trk .w12{--w:12%}\n.trk .w13{--w:13%}\n.trk .w14{--w:14%}\n.trk .w15{--w:15%}\n.trk .w16{--w:16%}\n.trk .w17{--w:17%}\n.trk .w18{--w:18%}\n.trk .w19{--w:19%}\n.trk .w20{--w:20%}\n.trk .w21{--w:21%}\n.trk .w22{--w:22%}\n.trk .w23{--w:23%}\n.trk .w24{--w:24%}\n.trk .w25{--w:25%}\n.trk .w26{--w:26%}\n.trk .w27{--w:27%}\n.trk .w28{--w:28%}\n.trk .w29{--w:29%}\n.trk .w30{--w:30%}\n.trk .w31{--w:31%}\n.trk .w32{--w:32%}\n.trk .w33{--w:33%}\n.trk .w34{--w:34%}\n.trk .w35{--w:35%}\n.trk .w36{--w:36%}\n.trk .w37{--w:37%}\n.trk .w38{--w:38%}\n.trk .w39{--w:39%}\n.trk .w40{--w:40%}\n.trk .w41{--w:41%}\n.trk .w42{--w:42%}\n.trk .w43{--w:43%}\n.trk .w44{--w:44%}\n.trk .w45{--w:45%}\n.trk .w46{--w:46%}\n.trk .w47{--w:47%}\n.trk .w48{--w:48%}\n.trk .w49{--w:49%}\n.trk .w50{--w:50%}\n.trk .w51{--w:51%}\n.trk .w52{--w:52%}\n.trk .w53{--w:53%}\n.trk .w54{--w:54%}\n.trk .w55{--w:55%}\n.trk .w56{--w:56%}\n.trk .w57{--w:57%}\n.trk .w58{--w:58%}\n.trk .w59{--w:59%}\n.trk .w60{--w:60%}\n.trk .w61{--w:61%}\n.trk .w62{--w:62%}\n.trk .w63{--w:63%}\n.trk .w64{--w:64%}\n.trk .w65{--w:65%}\n.trk .w66{--w:66%}\n.trk .w67{--w:67%}\n.trk .w68{--w:68%}\n.trk .w69{--w:69%}\n.trk .w70{--w:70%}\n.trk .w71{--w:71%}\n.trk .w72{--w:72%}\n.trk .w73{--w:73%}\n.trk .w74{--w:74%}\n.trk .w75{--w:75%}\n.trk .w76{--w:76%}\n.trk .w77{--w:77%}\n.trk .w78{--w:78%}\n.trk .w79{--w:79%}\n.trk .w80{--w:80%}\n.trk .w81{--w:81%}\n.trk .w82{--w:82%}\n.trk .w83{--w:83%}\n.trk .w84{--w:84%}\n.trk .w85{--w:85%}\n.trk .w86{--w:86%}\n.trk .w87{--w:87%}\n.trk .w88{--w:88%}\n.trk .w89{--w:89%}\n.trk .w90{--w:90%}\n.trk .w91{--w:91%}\n.trk .w92{--w:92%}\n.trk .w93{--w:93%}\n.trk .w94{--w:94%}\n.trk .w95{--w:95%}\n.trk .w96{--w:96%}\n.trk .w97{--w:97%}\n.trk .w98{--w:98%}\n.trk .w99{--w:99%}\n.trk .w100{--w:100%}\n.vd::before{filter:url(#grunge)}\n.bar.bs .trk i{background:linear-gradient(#fff6 0 1px,#0000 1px),linear-gradient(#b3001f,#8a0018 48%,#4a000b)!important;box-shadow:none}\n.bar.bs:not(.sh) .trk i::before,.bar.bs:not(.sh) .trk i::after{background:var(--bulb);border-radius:40% 40% 50% 50%/25% 25% 75% 75%}\n.bar.bs .trk i::after{width:.5rem;height:.8rem;right:.35rem;margin-top:-.2rem;transform-origin:50% 0}\n.bar.bs .trk i::before{width:.6rem;height:.85rem;right:.4rem;margin-top:-.2rem;opacity:.9}\n@media (prefers-reduced-motion:no-preference){@supports (animation-timeline:view()){html:not([data-shot]) .bar.bs .trk i::after{animation:hang linear both,b-ooze 5s ease-in-out 1s infinite;animation-timeline:--row,auto;animation-range:cover 8% cover 20%,normal}@keyframes hang{from{scale:1 0}}@keyframes b-ooze{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.5) translateY(1px)}}@keyframes fall{0%{transform:translateY(-.4rem);opacity:0}40%{opacity:.9}100%{transform:translateY(2.4rem) scale(1,1.3);opacity:0}}}}\n.bar.bs{position:relative;z-index:2}\n.bar.bs:not(.sh) .trk i::after{width:.7rem;height:1.3rem;right:.3rem;top:100%;margin-top:-.3rem;border-radius:0;\n  background:radial-gradient(circle at 40% calc(100% - .42rem),#fff9 0 1px,#0000 1.8px),radial-gradient(circle at 50% calc(100% - .34rem),#a3001b 0 .2rem,#6d0010 .25rem,#3d0008 .33rem,#0000 .35rem),linear-gradient(#8a0018,#6d0010) 50% 0/.26rem calc(100% - .5rem) no-repeat;transform-origin:50% 0;transform:scaleY(.55)}\n.bar.bs:not(.sh) .trk i::before{width:.55rem;height:.75rem;right:.33rem;top:100%;margin-top:.55rem;opacity:0}\n@media (prefers-reduced-motion:no-preference){html:not([data-shot]) .row .bar.bs:not(.sh) .trk i::after{animation:bb-hang 4.2s ease-in 1s infinite both;animation-timeline:auto}html:not([data-shot]) .row .bar.bs:not(.sh) .trk i::before{animation:bb-fall 4.2s linear 1s infinite both;animation-timeline:auto}html:not([data-shot]) .row:nth-child(2) .bar.bs .trk i::before,html:not([data-shot]) .row:nth-child(2) .bar.bs .trk i::after{animation-delay:2.4s}html:not([data-shot]) .row:nth-child(3) .bar.bs .trk i::before,html:not([data-shot]) .row:nth-child(3) .bar.bs .trk i::after{animation-delay:3.6s}@keyframes bb-hang{0%{transform:scaleY(.3)}60%{transform:scaleY(1.25)}66%{transform:scaleY(1.35)}72%{transform:scaleY(.4)}100%{transform:scaleY(.3)}}@keyframes bb-fall{0%,64%{opacity:0;transform:translateY(0)}66%{opacity:1;transform:translateY(0) scale(1,1.2);animation-timing-function:cubic-bezier(.55,0,.9,.55)}\n    90%{opacity:.95;transform:translateY(5rem) scale(1,1.3)}95%,100%{opacity:0;transform:translateY(5.3rem) scale(1.7,.35)}}}\n"
+    }
+   ],
+   "note": "Bloodstro 143 lines, Astro 143 lines (0 for Bloodstro). 100% of the non-blank lines are the same after trimming."
+  },
+  {
+   "name": "cards",
+   "kind": "style",
+   "bs": [
+    {
+     "path": "src/styles/cards.css",
+     "snap": "bs__src_styles_cards.css.txt",
+     "lines": 47,
+     "bytes": 1915,
+     "lang": "css",
+     "lang_shiki": "css",
+     "text": "/* generated by design/split_css.py from design/site/global.src.css; edit the source, then run the script */\n.tags a{position:relative;isolation:isolate;background:none;color:var(--on-red);font-weight:600;text-transform:uppercase;letter-spacing:.06em}\n.tags a::before{content:\"\";position:absolute;z-index:-1;inset:.08em -.12em;background:var(--stamp);filter:url(#ink);transition:background-color .15s}\n.tags a:hover::before{background:var(--red-hi)}\n.tags a{transition:transform .15s}\n.tags a:hover{transform:rotate(-1.2deg) scale(1.03)}\n.card{padding:1.1rem 0 1.2rem;border-bottom:1px solid var(--rule)}\n.card h3{margin:0 0 .25rem}\n.card p{margin:.3rem 0}\n.meta.rt::after{content:\"\";display:inline-block;vertical-align:middle;margin-left:.75rem;height:.6rem;width:calc(var(--m)*.7rem);background:var(--blood);border-radius:.35rem}\n.tags{list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;padding:0;margin:.6rem 0 .2rem}\n.tags a{display:inline-block;font-size:.7rem;line-height:1.5;padding:.1rem .55ch;text-decoration:none}\n.tags a:hover{text-decoration:none}\n.rt.m1{--m:1}\n.rt.m2{--m:2}\n.rt.m3{--m:3}\n.rt.m4{--m:4}\n.rt.m5{--m:5}\n.rt.m6{--m:6}\n.rt.m7{--m:7}\n.rt.m8{--m:8}\n.rt.m9{--m:9}\n.rt.m10{--m:10}\n.rt.m11{--m:11}\n.rt.m12{--m:12}\n.rt.m13{--m:13}\n.rt.m14{--m:14}\n.rt.m15{--m:15}\n.rt.m16{--m:16}\n.rt.m17{--m:17}\n.rt.m18{--m:18}\n.rt.m19{--m:19}\n.rt.m20{--m:20}\n.rt.m21{--m:21}\n.rt.m22{--m:22}\n.rt.m23{--m:23}\n.rt.m24{--m:24}\n.rt.m25{--m:25}\n.rt.m26{--m:26}\n.rt.m27{--m:27}\n.rt.m28{--m:28}\n.rt.m29{--m:29}\n.rt.m30{--m:30}\n.tags a::before{filter:url(#grunge)}\n.card:hover::after{content:\"\";position:absolute;right:1.4rem;bottom:-.2rem;width:.55rem;height:.8rem;border-radius:40% 40% 50% 50%/25% 25% 75% 75%;background:var(--bulb);animation:h-drop 1s cubic-bezier(.55,0,.9,.55) both;pointer-events:none}\n.card{position:relative}\n@media (prefers-reduced-motion:reduce){.card:hover::after{animation:none;opacity:0}}\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/styles/cards.css",
+     "snap": "astro__src_styles_cards.css.txt",
+     "lines": 47,
+     "bytes": 1915,
+     "lang": "css",
+     "lang_shiki": "css",
+     "text": "/* generated by design/split_css.py from design/site/global.src.css; edit the source, then run the script */\n.tags a{position:relative;isolation:isolate;background:none;color:var(--on-red);font-weight:600;text-transform:uppercase;letter-spacing:.06em}\n.tags a::before{content:\"\";position:absolute;z-index:-1;inset:.08em -.12em;background:var(--stamp);filter:url(#ink);transition:background-color .15s}\n.tags a:hover::before{background:var(--red-hi)}\n.tags a{transition:transform .15s}\n.tags a:hover{transform:rotate(-1.2deg) scale(1.03)}\n.card{padding:1.1rem 0 1.2rem;border-bottom:1px solid var(--rule)}\n.card h3{margin:0 0 .25rem}\n.card p{margin:.3rem 0}\n.meta.rt::after{content:\"\";display:inline-block;vertical-align:middle;margin-left:.75rem;height:.6rem;width:calc(var(--m)*.7rem);background:var(--blood);border-radius:.35rem}\n.tags{list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;padding:0;margin:.6rem 0 .2rem}\n.tags a{display:inline-block;font-size:.7rem;line-height:1.5;padding:.1rem .55ch;text-decoration:none}\n.tags a:hover{text-decoration:none}\n.rt.m1{--m:1}\n.rt.m2{--m:2}\n.rt.m3{--m:3}\n.rt.m4{--m:4}\n.rt.m5{--m:5}\n.rt.m6{--m:6}\n.rt.m7{--m:7}\n.rt.m8{--m:8}\n.rt.m9{--m:9}\n.rt.m10{--m:10}\n.rt.m11{--m:11}\n.rt.m12{--m:12}\n.rt.m13{--m:13}\n.rt.m14{--m:14}\n.rt.m15{--m:15}\n.rt.m16{--m:16}\n.rt.m17{--m:17}\n.rt.m18{--m:18}\n.rt.m19{--m:19}\n.rt.m20{--m:20}\n.rt.m21{--m:21}\n.rt.m22{--m:22}\n.rt.m23{--m:23}\n.rt.m24{--m:24}\n.rt.m25{--m:25}\n.rt.m26{--m:26}\n.rt.m27{--m:27}\n.rt.m28{--m:28}\n.rt.m29{--m:29}\n.rt.m30{--m:30}\n.tags a::before{filter:url(#grunge)}\n.card:hover::after{content:\"\";position:absolute;right:1.4rem;bottom:-.2rem;width:.55rem;height:.8rem;border-radius:40% 40% 50% 50%/25% 25% 75% 75%;background:var(--bulb);animation:h-drop 1s cubic-bezier(.55,0,.9,.55) both;pointer-events:none}\n.card{position:relative}\n@media (prefers-reduced-motion:reduce){.card:hover::after{animation:none;opacity:0}}\n"
+    }
+   ],
+   "note": "Bloodstro 47 lines, Astro 47 lines (0 for Bloodstro). 100% of the non-blank lines are the same after trimming."
   },
   {
    "name": "TagList",
@@ -142,25 +223,25 @@
     {
      "path": "src/components/TagList.bstro",
      "snap": "bs__src_components_TagList.bstro.txt",
-     "lines": 5,
-     "bytes": 142,
+     "lines": 6,
+     "bytes": 171,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nstruct Props { tags: Vec<str> }\nlet { tags } = props\n---\n<ul class=\"tags\">{tags.map { t => <li><a href={\"/tags/$t\"}>#{t}</a></li> }}</ul>\n"
+     "text": "---\nimport \"../styles/cards.css\"\nstruct Props { tags: Vec<str> }\nlet { tags } = props\n---\n<ul class=\"tags\">{tags.map { t => <li><a href={\"/tags/$t\"}>#{t}</a></li> }}</ul>\n"
     }
    ],
    "astro": [
     {
      "path": "src/components/TagList.astro",
      "snap": "astro__src_components_TagList.astro.txt",
-     "lines": 5,
-     "bytes": 156,
+     "lines": 6,
+     "bytes": 186,
      "lang": "astro",
      "lang_shiki": "astro",
-     "text": "---\ninterface Props { tags: string[]; }\nconst { tags } = Astro.props;\n---\n<ul class=\"tags\">{tags.map((t) => <li><a href={`/tags/${t}`}>#{t}</a></li>)}</ul>\n"
+     "text": "---\nimport '../styles/cards.css';\ninterface Props { tags: string[]; }\nconst { tags } = Astro.props;\n---\n<ul class=\"tags\">{tags.map((t) => <li><a href={`/tags/${t}`}>#{t}</a></li>)}</ul>\n"
     }
    ],
-   "note": "Bloodstro 5 lines, Astro 5 lines (0 for Bloodstro). 40% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript."
+   "note": "Bloodstro 6 lines, Astro 6 lines (0 for Bloodstro). 33% of the non-blank lines are the same after trimming. Frontmatter: 3 lines of Blood against 3 lines of TypeScript."
   }
  ],
  "uses_shared": [
@@ -176,19 +257,19 @@
   "bs": {
    "present": true,
    "html": {
-    "raw": 25024,
-    "gzip": 6065,
-    "br": 5047
+    "raw": 25006,
+    "gzip": 6059,
+    "br": 5054
    },
    "css": {
-    "raw": 46841,
-    "gzip": 11094,
-    "br": 9493
+    "raw": 28735,
+    "gzip": 7018,
+    "br": 5937
    },
    "js": {
-    "raw": 9075,
-    "gzip": 4205,
-    "br": 3674
+    "raw": 9109,
+    "gzip": 4228,
+    "br": 3687
    },
    "wasm": {
     "raw": 13931,
@@ -196,9 +277,9 @@
     "br": 7067
    },
    "total": {
-    "raw": 94871,
-    "gzip": 29025,
-    "br": 25281
+    "raw": 76781,
+    "gzip": 24966,
+    "br": 21745
    },
    "requests": 7,
    "inline_css": {
@@ -215,14 +296,14 @@
   "astro": {
    "present": true,
    "html": {
-    "raw": 25983,
-    "gzip": 6462,
-    "br": 5355
+    "raw": 26134,
+    "gzip": 6507,
+    "br": 5397
    },
    "css": {
-    "raw": 46372,
-    "gzip": 11085,
-    "br": 9531
+    "raw": 26686,
+    "gzip": 8422,
+    "br": 7131
    },
    "js": {
     "raw": 17324,
@@ -235,11 +316,11 @@
     "br": 0
    },
    "total": {
-    "raw": 89679,
-    "gzip": 23435,
-    "br": 20146
+    "raw": 70144,
+    "gzip": 20817,
+    "br": 17788
    },
-   "requests": 3,
+   "requests": 6,
    "inline_css": {
     "raw": 0,
     "gzip": 20,

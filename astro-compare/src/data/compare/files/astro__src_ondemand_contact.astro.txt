@@ -1,4 +1,5 @@
 ---
+import '../styles/demo.css';
 // On-demand only: injected as /contact when ASTRO_OUTPUT=server.
 import { actions, isInputError } from 'astro:actions';
 import Base from '../layouts/Base.astro';
