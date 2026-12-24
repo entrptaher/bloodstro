@@ -688,3 +688,55 @@ pub fn pages_to_rss_items(pages_dir: str, sub: str) -> Vec<RssFeedItem> needs { 
     }
     out
 }
+
+priv fn walk_html(root: str, rel: str, mut out: Vec<str>) needs { std.sys.Fs } fails { ContentError } {
+    let here = if rel.is_empty() { root.clone() } else { std.path.join(root, rel) }
+    let entries = try { std.sys.Fs.list(here)? } catch {
+        std.sys.IoError { path, .. } => fail ContentError { path: path.clone(), message: "cannot list directory" },
+    }
+    for e in entries {
+        let r = if rel.is_empty() { e.name.clone() } else { "$rel/${e.name}" }
+        if e.kind is std.sys.FileKind.Dir {
+            // `_bs` holds assets, not pages
+            if !e.name.starts_with(".") && !(rel.is_empty() && e.name == "_bs") { walk_html(root, r, mut out)? }
+        } else if e.kind is std.sys.FileKind.File && e.name.ends_with(".html") {
+            out.push(r)
+        }
+    }
+}
+
+/// Page paths (`/`, `/about/`, `/a.html` style kept as built) of the prerendered pages in `dist_dir`, the
+/// equivalent of the route list `@astrojs/sitemap` gets in `astro:build:done`: endpoints (non-HTML files),
+/// assets and the status pages (404, 500) are left out. `exclude` drops paths that start with one of its prefixes
+/// (the integration's `filter`).
+pub fn built_pages(dist_dir: str, exclude: Vec<str>) -> Vec<str> needs { std.sys.Fs } fails { ContentError } {
+    let files: Vec<str> = []
+    walk_html(dist_dir, "", mut files)?
+    let out: Vec<str> = []
+    for f in files {
+        let p = if f == "index.html" { "/" } else if f.ends_with("/index.html") { "/${f[0..f.len() - 10]}" } else { "/${f}" }
+        if p == "/404/" || p == "/500/" || p == "/404.html" || p == "/500.html" { continue }
+        let skip = false
+        for x in exclude { if p.starts_with(x) { skip = true } }
+        if !skip { out.push(p) }
+    }
+    out
+}
+
+/// `astro:build:done` for `@astrojs/sitemap`: write `sitemap-index.xml` and `sitemap-N.xml` into `dist_dir` for its
+/// built pages. Returns the file names written. `site_url` empty fails like Astro (`site` is required).
+pub fn write_sitemap(dist_dir: str, site_url: str, o: SitemapOptions, exclude: Vec<str>) -> Vec<str> needs { std.sys.Fs } fails { ContentError } {
+    if site_url.is_empty() { fail ContentError { path: "sitemap", message: "The Sitemap integration requires the `site` astro.config option. Skipping." } }
+    let base = if site_url.ends_with("/") { site_url[0..site_url.len() - 1].clone() } else { site_url.clone() }
+    let urls: Vec<str> = []
+    for p in built_pages(dist_dir, exclude)? { urls.push("${base}${p}") }
+    let files = sitemap_files(site_url, urls, o)?
+    let names: Vec<str> = []
+    for f in files {
+        try { std.sys.write_text(std.path.join(dist_dir, f.0), f.1)? } catch {
+            std.sys.IoError { path, .. } => fail ContentError { path: path.clone(), message: "cannot write sitemap" },
+        }
+        names.push(f.0.clone())
+    }
+    names
+}
