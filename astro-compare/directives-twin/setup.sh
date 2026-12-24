@@ -4,7 +4,7 @@
 # The layout, components, styles and public files are synced from astro-compare by the check on every run.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
-D=${1:-$HOME/.cache/bs-demo/astro-directives}
+D=${1:-${BS_DEMO_WS:-$HOME/.cache/bs-demo}/astro-directives}
 AV=$(node -p "require('$HERE/../node_modules/astro/package.json').version")
 mkdir -p "$D"
 [ -f "$D/package.json" ] || echo '{ "name": "astro-directives-twin", "type": "module", "private": true }' > "$D/package.json"

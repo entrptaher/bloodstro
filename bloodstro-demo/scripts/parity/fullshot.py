@@ -2,13 +2,13 @@
 """Full-page screenshots of a Bloodstro page and its Astro twin at 1280 px and 390 px wide, and their pixel difference.
 usage: fullshot.py BS_BASE ASTRO_BASE name=path[,astro_path] ...   (run with bloodstro/islands/.venv/bin/python: Playwright;
 the pixel step re-runs this file with the system python3, which has Pillow)
-Writes _work/shots/demo-<name>-{bs,astro}-{full,390}.webp and ~/.cache/bs-demo/results/shot-<name>-{full,390}.json
+Writes _work/shots/demo-<name>-{bs,astro}-{full,390}.webp and $BS_DEMO_WS/results/shot-<name>-{full,390}.json
 ({ae, total}). Differing pixels: per-channel difference above 13 of 255 (5%); where the pages have different heights the
 extra rows of the taller page all count as differing. prefers-reduced-motion is set so animations do not decide the result."""
 import fcntl, io, json, os, subprocess, sys
 
 SHOTS = "/home/ubuntu/dev/_work/shots"
-RES = os.path.expanduser("~/.cache/bs-demo/results")
+RES = os.path.join(os.path.expanduser(os.environ.get("BS_DEMO_WS", "~/.cache/bs-demo")), "results")
 
 
 def diff(a, b):

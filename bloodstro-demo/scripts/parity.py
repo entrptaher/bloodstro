@@ -8,7 +8,7 @@ A row is green (`ok`) only when every check of its area passes AND, for rows wit
 most BOUND_PERMILLE. Rows without a twin are green on their checks alone and say so. usage: parity.py [results_dir]"""
 import json, os, sys, time
 
-RES = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/.cache/bs-demo/results")
+RES = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.expanduser(os.environ.get("BS_DEMO_WS", "~/.cache/bs-demo")), "results")
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUTS = [os.path.join(HERE, "..", "src", "data", "parity.json"), os.path.join(HERE, "..", "..", "astro-compare", "src", "data", "parity.json")]
 # documented bound: at most 0.5% of the pixels of a page may differ (font rasterization and animation frames stay well below)

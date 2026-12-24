@@ -1,12 +1,13 @@
 """Shared helpers for the demo_*.py areas (demo-agent). Builds the REAL demo (bloodstro-demo/) and the REAL Astro twin
-(astro-compare/) into ~/.cache/bs-demo/ (one reused workspace each) and serves both. Not an area (leading underscore).
-Ports 4440-4449 (RESUME.md)."""
+(astro-compare/) into $BS_DEMO_WS (default ~/.cache/bs-demo; one reused workspace each) and serves both. Not an area
+(leading underscore). Ports: $BS_DEMO_PORT .. +3 (default 4440, demo-agent's range in RESUME.md; another agent sets its own)."""
 import http.server, os, re, subprocess, threading, html
 import lib
 
 DEV = "/home/ubuntu/dev"
-WS = os.path.expanduser("~/.cache/bs-demo")
-PORTS = [4440, 4441, 4442, 4443]
+WS = os.path.expanduser(os.environ.get("BS_DEMO_WS", "~/.cache/bs-demo"))
+_P = int(os.environ.get("BS_DEMO_PORT", "4440"))
+PORTS = [_P, _P + 1, _P + 2, _P + 3]
 # typed public env read by both footers (demo_env): the demo checks build both sites with this value
 EDITION = "winter 2026 edition"
 lib.ENV["PUBLIC_EDITION"] = EDITION
@@ -16,7 +17,7 @@ _orig_cleanup = lib._cleanup
 
 
 def _keep_demo_ws(site, area, names):
-    """Demo workspaces under ~/.cache/bs-demo are reused between runs (RESUME.md); other fixtures keep lib's rule."""
+    """Demo workspaces under $BS_DEMO_WS are reused between runs (RESUME.md); other fixtures keep lib's rule."""
     if not site.dir.startswith(WS + os.sep):
         _orig_cleanup(site, area, names)
 
