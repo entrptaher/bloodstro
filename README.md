@@ -128,4 +128,4 @@ Astro is ahead on cold build time and page weight. Each Blood island is a wasm m
 
 ## License
 
-No license has been chosen yet. Blood itself is MIT licensed by its authors.
+MIT, see [LICENSE](LICENSE). Blood itself is separately MIT licensed by its authors.
