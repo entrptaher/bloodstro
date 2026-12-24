@@ -31,7 +31,7 @@ for f in "$DEMO"/*.island.blood; do
   name=$(basename "$f" .island.blood)
   id=$(echo "$name" | sed -E 's/([a-z0-9])([A-Z])/\1_\2/g' | tr A-Z a-z)
   blood build "$id/wasm" --target wasm32-unknown-unknown --emit cdylib --opt z -o "$OUT/wasm/$name.raw.wasm" >/dev/null
-  wasm-opt ${WOPT:--Oz --all-features --strip-debug --strip-producers} "$OUT/wasm/$name.raw.wasm" -o "$OUT/wasm/$name.wasm"
+  if [ -n "${WOPT:-}" ]; then wasm-opt $WOPT "$OUT/wasm/$name.raw.wasm" -o "$OUT/wasm/$name.wasm"; else sh "$HERE/tools/wasm-slim.sh" "$OUT/wasm/$name.raw.wasm" "$OUT/wasm/$name.wasm"; fi
   printf '%-14s %8d %8d %8d %8d\n' "$name" "$(stat -c%s "$OUT/wasm/$name.raw.wasm")" "$(stat -c%s "$OUT/wasm/$name.wasm")" \
     "$(gzip -9c "$OUT/wasm/$name.wasm" | wc -c)" "$(brotli -q 11 -c "$OUT/wasm/$name.wasm" | wc -c)"
 done
