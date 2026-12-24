@@ -5,7 +5,7 @@ const kb = (n: number) => (n < 1000 ? `${n} B` : (() => { const t = Math.floor((
 ---
 <Base title="Compare" description="The source of every showcase page in Bloodstro and in Astro side by side, both project trees and the bytes each page ships.">
   <h1>Compare</h1>
-  <p class="lede">Every showcase page as source code, Bloodstro next to Astro {ix.astro_version}. The files are copied from both projects by <code>scripts/compare/snapshot.py</code> on every demo build, and a conformance check fails when a copy is stale.</p>
+  <p class="lede">Every showcase page as source code, Bloodstro next to Astro {ix.astro_version}. The files are copied from both projects by <code>scripts/compare/snapshot.py</code> on every demo build, and a conformance check rebuilds that commit and fails when a copy or a weight differs. This snapshot is of commit <code>{ix.source_commit}</code> ({ix.source_date}).</p>
   <ul class="cmp-links">
     <li><a href="/compare/project">Project files</a>: config, content schema, middleware, actions, layout, libraries and styles, {ix.project_pairs} pairs, {ix.project_bs_lines} lines against {ix.project_astro_lines}.</li>
     <li><a href="/compare/tree">Folder structure</a>: both project trees, {ix.bs_total.files} files and {ix.bs_total.code_loc} lines of code against {ix.astro_total.files} files and {ix.astro_total.code_loc} lines.</li>

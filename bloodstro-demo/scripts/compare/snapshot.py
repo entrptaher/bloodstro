@@ -528,7 +528,7 @@ def make_views(pages, entries, manifest):
                          weighed=w["bs"]["present"] and w["astro"]["present"], bs_br=w["bs"]["total"]["br"], astro_br=w["astro"]["total"]["br"],
                          bs_script_br=script_of(w["bs"])["br"], astro_script_br=script_of(w["astro"])["br"]))
     pe = entries["project"]
-    index = dict(astro_version=manifest["astro_version"], pages=rows,
+    index = dict(astro_version=manifest["astro_version"], source_commit=manifest["source_commit"], source_date=manifest["source_date"], pages=rows,
                  project_pairs=len(pe["pairs"]), project_bs_lines=sum(f["lines"] for pr in pe["pairs"] for f in pr["bs"]),
                  project_astro_lines=sum(f["lines"] for pr in pe["pairs"] for f in pr["astro"]),
                  bs_total=manifest["trees"]["bs"]["total"], astro_total=manifest["trees"]["astro"]["total"])
@@ -691,6 +691,8 @@ def main():
 
     manifest = dict(
         astro_version=ASTRO_VERSION,
+        # the commit whose files this snapshot holds (demo_compare rebuilds exactly this tree)
+        source_commit=a.commit, source_date=a.date,
         pages=pages, project=proj,
         trees=dict(
             bs=tree_rows(bs, ["src", "ondemand", "public"], ["bloodstro.config.blood"]),

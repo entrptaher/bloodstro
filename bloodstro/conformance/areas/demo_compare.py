@@ -2,7 +2,9 @@
 both project trees and the shipped weight of every page, all read from bloodstro-demo/src/data/compare/** (and its copy in
 astro-compare/src/data/compare/**), which bloodstro-demo/scripts/compare/snapshot.py writes.
 
-This check exports the COMMITTED demo, twin and framework (`git archive HEAD`, so other agents' uncommitted edits do not count), builds
+The snapshot records the commit it was taken from (manifest source_commit). This check exports exactly that commit of the demo,
+twin and framework (`git archive`, so neither uncommitted edits nor later commits of other agents turn it red; the compare pages,
+scripts and data come from HEAD), builds
 both (static) in ~/.cache/bs-compare/ (the workspace of scripts/compare/build.sh), then
   * every showcase page has a compare page in both builds,
   * every file the snapshot lists exists in the repo and the snapshot holds its current text (no stale copy), in both twins,
@@ -53,13 +55,22 @@ class Twins(lib.Site):
         exp = os.path.join(WS, "export.tmp")
         shutil.rmtree(exp, ignore_errors=True)
         os.makedirs(exp)
-        subprocess.run("git -C %s archive HEAD bloodstro-demo astro-compare bloodstro | tar -x -C %s" % (DEV, exp), shell=True, check=True)
-        self.head = subprocess.run(["git", "-C", DEV, "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True).stdout.strip()
+        self.head = git("rev-parse", "--short=7", "HEAD")
+        try:
+            self.source = json.loads(git("show", "HEAD:bloodstro-demo/" + DATA + "/manifest.json")).get("source_commit") or ""
+        except ValueError:
+            self.source = ""
+        if not self.source or subprocess.run(["git", "-C", DEV, "cat-file", "-e", self.source + "^{commit}"], capture_output=True).returncode:
+            self.build_log = "committed manifest names no source commit (%r)" % self.source
+            return False
+        # the files of the commit the snapshot was taken from, with compare-agent's own committed files (pages, scripts, data) from HEAD
+        subprocess.run("git -C %s archive %s bloodstro-demo astro-compare bloodstro | tar -x -C %s" % (DEV, self.source, exp), shell=True, check=True)
+        subprocess.run("git -C %s archive HEAD %s | tar -x -C %s" % (DEV, " ".join(OWNED), exp), shell=True, check=True)
         subprocess.run(["rsync", "-a", "-c", "--delete", "--exclude", "dist", "--exclude", ".bloodstro", "--exclude", ".ssr",
                         exp + "/bloodstro-demo/", self.dir + "/"], check=True)
         subprocess.run(["rsync", "-a", "-c", "--delete", "--exclude", "dist*", "--exclude", "node_modules", "--exclude", ".astro",
                         exp + "/astro-compare/", self.astro + "/"], check=True)
-        # the framework too comes from HEAD (BLOODSTRO_HOME), plus its gitignored built client assets (as demo_clean does)
+        # the framework of the same commit (BLOODSTRO_HOME), plus its gitignored built client assets (as demo_clean does)
         self.fw = os.path.join(WS, "fw")
         os.makedirs(self.fw, exist_ok=True)
         subprocess.run(["rsync", "-a", "-c", "--delete", exp + "/bloodstro/", self.fw + "/"], check=True)
@@ -99,6 +110,15 @@ class Twins(lib.Site):
     @property
     def astro_dist(self):
         return os.path.join(self.astro, "dist-static")
+
+
+# compare-agent's paths: taken from HEAD even when the snapshot's source commit is older
+OWNED = ["bloodstro-demo/src/pages/compare", "bloodstro-demo/scripts/compare", "bloodstro-demo/src/data/compare",
+         "astro-compare/src/pages/compare", "astro-compare/src/data/compare"]
+
+
+def git(*a):
+    return subprocess.run(["git", "-C", DEV] + list(a), capture_output=True, text=True).stdout.strip()
 
 
 def read(p):
@@ -145,6 +165,15 @@ def suites():
     D = lambda: s.dir      # committed demo (exported)
     T = lambda: s.astro    # committed twin (exported)
     su = Suite(s, "demo_compare", "bloodstro-demo/scripts/compare/snapshot.py, src/pages/compare/**, astro-compare/src/pages/compare/**")
+
+    def lineage(site):
+        anc = subprocess.run(["git", "-C", DEV, "merge-base", "--is-ancestor", site.source, "HEAD"]).returncode == 0
+        behind = git("rev-list", "--count", site.source + "..HEAD")
+        changed = git("diff", "--name-only", site.source, "HEAD", "--", "bloodstro-demo", "astro-compare", "bloodstro").splitlines()
+        changed = [c for c in changed if not any(c.startswith(o + "/") for o in OWNED)]
+        return anc, "snapshot of %s, HEAD %s, %s commits later; files changed since (refresh with scripts/compare/build.sh): %d %s" % (
+            site.source, site.head, behind, len(changed), changed[:8])
+    su.t("the snapshot names the commit it was taken from and that commit is in HEAD's history", DOC, "ancestor of HEAD", lineage)
 
     def every_page(site):
         want = [snapshot.slug_of(p["link"]) for p in snapshot.pages_of(snapshot.Path(D()))]

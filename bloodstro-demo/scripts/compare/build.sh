@@ -36,7 +36,7 @@ rm -rf "$WS/export.tmp"
 export BLOODSTRO_HOME="$WS/fw"
 ln -sfn "$DEV/astro-compare/node_modules" "$WS/astro/node_modules"
 OUTS=(--out "$DEMO/src/data/compare" --out "$DEV/astro-compare/src/data/compare" --out "$WS/demo/src/data/compare" --out "$WS/astro/src/data/compare")
-python3 "$HERE/snapshot.py" --bs "$WS/demo" --astro "$WS/astro" --no-weights "${OUTS[@]}"
+python3 "$HERE/snapshot.py" --bs "$WS/demo" --astro "$WS/astro" --no-weights --commit "$COMMIT" --date "$DATE" "${OUTS[@]}"
 (cd "$WS/demo" && "$BS" build >"$WS/demo-build.log" 2>&1) || { tail -30 "$WS/demo-build.log"; exit 1; }
 (cd "$WS/astro" && node_modules/.bin/astro build >"$WS/astro-build.log" 2>&1) || { tail -30 "$WS/astro-build.log"; exit 1; }
 python3 "$HERE/snapshot.py" --bs "$WS/demo" --astro "$WS/astro" --bs-dist "$WS/demo/dist" --astro-dist "$WS/astro/dist-static" \
