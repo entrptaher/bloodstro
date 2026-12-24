@@ -1,0 +1,206 @@
+namespace bloodstro.cli
+
+// `bloodstro check` options from `astro check`: `--watch` (re-check on every change under src/ and the config),
+// `--minimumFailingSeverity error|warning|hint` (exit 1 only for diagnostics at or above it; default error) and
+// `--output json` (diagnostics with file, line, col, severity and message on stdout instead of text).
+
+pub struct Diagnostic {
+    pub file: str
+    pub line: u64
+    pub col: u64
+    /// `error`, `warning` or `hint`
+    pub severity: str
+    pub message: str
+}
+
+fn severity_rank(s: str) -> u64 {
+    if s == "error" { 3 } else if s == "warning" { 2 } else if s == "hint" { 1 } else { 0 }
+}
+
+/// `file:line:col` at the end of `t` (after the last ` at ` or `--> `), else `None`.
+fn location_of(t: str) -> Option<(str, u64, u64)> {
+    let parts = t.trim().split(":")
+    if parts.len() < 3 { return .None }
+    let col = std.num.parse_u64(parts[parts.len() - 1].trim()) ?? 0
+    let line = std.num.parse_u64(parts[parts.len() - 2].trim()) ?? 0
+    if line == 0 { return .None }
+    let fparts: Vec<str> = []
+    for i in 0..parts.len() - 2 { fparts.push(parts[i].clone()) }
+    let file = std.text.join(fparts, ":")
+    .Some((file, line, col))
+}
+
+/// Diagnostics in (remapped) `blood check` output: one per `[stage] rejected kind: message ... at file:line:col` line,
+/// plus `warning:` lines.
+pub fn parse_check_output(out: str) -> Vec<Diagnostic> {
+    let ds: Vec<Diagnostic> = []
+    for l in out.split("\n") {
+        let t = l.trim()
+        let rj = index_from(t, "] rejected ", 0)
+        let is_warning = t.starts_with("warning:") || t.starts_with("[warn")
+        if rj >= t.len() && !is_warning { continue }
+        let at = loop (k: u64 = t.len()) {
+            if k < 4 { break t.len() }
+            if sub(t, k - 4, k) == " at " { break k }
+            continue(k - 1)
+        }
+        let loc_text: str = if at < t.len() { sub(t, at, t.len()) } else { "" }
+        // drop a trailing ` (expr N)`
+        let paren = index_from(loc_text, " (", 0)
+        let loc_clean: str = if paren < loc_text.len() { sub(loc_text, 0, paren) } else { loc_text.clone() }
+        let msg_start: u64 = if rj < t.len() { rj + 11 } else { index_from(t, ":", 0) + 1 }
+        let msg_end: u64 = if at < t.len() { at - 4 } else { t.len() }
+        let message = sub(t, msg_start, if msg_end > msg_start { msg_end } else { t.len() }).trim()
+        let loc = location_of(loc_clean)
+        let d = Diagnostic { file: "", line: 0, col: 0, severity: if is_warning { "warning" } else { "error" }, message: message.clone() }
+        if loc is .Some(x) {
+            d.file = x.0.clone()
+            d.line = x.1
+            d.col = x.2
+        }
+        ds.push(d)
+    }
+    ds
+}
+
+pub fn diagnostic_of(e: CompileError) -> Diagnostic {
+    Diagnostic { file: e.file.clone(), line: e.line, col: e.col, severity: "error", message: e.message.clone() }
+}
+
+/// `{"diagnostics":[...],"errors":n,"warnings":n,"hints":n}`
+pub fn diagnostics_json(ds: Vec<Diagnostic>) -> str {
+    let b = std.bytes.Bytes.new()
+    b.push_str("{\"diagnostics\":[")
+    let e: u64 = 0
+    let w: u64 = 0
+    let h: u64 = 0
+    for i in 0..ds.len() {
+        let d = ds[i]
+        if i > 0 { b.push_str(",") }
+        b.push_str("{\"file\":${js_string(d.file)},\"line\":${d.line},\"col\":${d.col},\"severity\":${js_string(d.severity)},\"message\":${js_string(d.message)}}")
+        if d.severity == "error" { e += 1 } else if d.severity == "warning" { w += 1 } else { h += 1 }
+    }
+    b.push_str("],\"errors\":$e,\"warnings\":$w,\"hints\":$h}")
+    b.to_str() ?? ""
+}
+
+/// Exit status for `--minimumFailingSeverity`.
+pub fn check_status(ds: Vec<Diagnostic>, min_failing: str) -> u8 {
+    let floor = severity_rank(if min_failing.is_empty() { "error" } else { min_failing })
+    for d in ds {
+        if severity_rank(d.severity) >= floor { return 1 }
+    }
+    0
+}
+
+fn arg_value(args: Vec<str>, name: str) -> str {
+    for i in 0..args.len() {
+        if args[i] == name && i + 1 < args.len() { return args[i + 1].clone() }
+        if args[i].starts_with("$name=") { return sub(args[i], name.len() + 1, args[i].len()) }
+    }
+    ""
+}
+
+fn arg_flag(args: Vec<str>, name: str) -> bool {
+    for a in args { if a == name { return true } }
+    false
+}
+
+/// Every diagnostic of one check run (compile errors from generation, then `blood check` of the generated code).
+fn check_once(root: str) -> Vec<Diagnostic> needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let ds: Vec<Diagnostic> = []
+    let res = prepare(root, framework_home(), false, "")?
+    if res.errors.len() > 0 {
+        for e in res.errors { ds.push(diagnostic_of(e)) }
+        let _ = finish_islands(root)?
+        return ds
+    }
+    let gen_dir = cache_path(root, "gen")
+    if !ensure_lock(gen_dir)? {
+        ds.push(Diagnostic { file: "", line: 0, col: 0, severity: "error", message: "blood pkg lock failed" })
+        return ds
+    }
+    let o = run_cmd("blood", ["--db", cache_path(root, "check-store"), "--store-branch", "check", "check", "site"], gen_dir, false)?
+    let text = remap_output(gen_dir, "${o.stdout}\n${o.stderr}")
+    for d in parse_check_output(text) { ds.push(d) }
+    if !exit_ok(o) && ds.len() == 0 { ds.push(Diagnostic { file: "", line: 0, col: 0, severity: "error", message: text.trim().clone() }) }
+    let isl = finish_islands(root)?
+    if !isl.is_empty() { ds.push(Diagnostic { file: "", line: 0, col: 0, severity: "error", message: isl.trim().clone() }) }
+    ds
+}
+
+fn print_diagnostics(ds: Vec<Diagnostic>, json: bool) needs { std.sys.Stdio } {
+    if json {
+        try { std.sys.Stdio.write_out(std.bytes.of_str("${diagnostics_json(ds)}\n"))? } catch { _ => () }
+        return
+    }
+    let e: u64 = 0
+    let w: u64 = 0
+    for d in ds {
+        std.sys.Stdio.eprintln("${d.file}:${d.line}:${d.col}: ${d.severity}: ${d.message}")
+        if d.severity == "error" { e += 1 } else if d.severity == "warning" { w += 1 }
+    }
+    std.sys.Stdio.eprintln("Result: $e errors, $w warnings")
+}
+
+/// Text that changes when a file under src/ or the config changes (size and mtime).
+fn src_signature(root: str) -> str needs { std.sys.Fs } {
+    let h = std.hash.Fnv64.new()
+    let files = list_src_files(root) catch { _ => [] }
+    for f in files {
+        let st = std.sys.Fs.stat(phys(root, "src/$f")) catch { _ => continue }
+        h.update(std.bytes.of_str("$f ${st.len} ${st.modified.ns}"))
+    }
+    let c = std.sys.Fs.stat(config_file(root)) catch { _ => return "${h.finish()}" }
+    h.update(std.bytes.of_str("cfg ${c.len} ${c.modified.ns}"))
+    "${h.finish()}"
+}
+
+/// `bloodstro check [--watch] [--minimumFailingSeverity error|warning|hint] [--output json]`.
+pub fn cmd_check_options(root: str, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let json = arg_value(args, "--output") == "json"
+    let min_failing = arg_value(args, "--minimumFailingSeverity")
+    if !min_failing.is_empty() && severity_rank(min_failing) == 0 {
+        std.sys.Stdio.eprintln("--minimumFailingSeverity takes error, warning or hint, got `$min_failing`")
+        return 2
+    }
+    if !arg_flag(args, "--watch") {
+        let ds = check_once(root)?
+        print_diagnostics(ds, json)
+        return check_status(ds, min_failing)
+    }
+    let last = ""
+    loop {
+        let sig = src_signature(root)
+        if sig != last {
+            last = sig
+            let ds = check_once(root)?
+            print_diagnostics(ds, json)
+            if !json { std.sys.Stdio.eprintln("watching src/ for changes (Ctrl-C to stop)") }
+        }
+        std.time.sleep(std.time.Duration { ns: 300_000_000 })
+    }
+    0
+}
+
+// ---- tests ----
+
+test "blood check output becomes diagnostics with the .bstro location" {
+    let out = "[check] rejected unbound_name: `nope` is not bound (site.c.pages__t.render) at src/pages/t.bstro:4:12 (expr 3)\n --> src/pages/t.bstro:4:12\nwarning: unused import\nerror: 1 definition(s) refused\n"
+    let ds = parse_check_output(out)
+    assert ds.len() == 2
+    assert ds[0].file == "src/pages/t.bstro"
+    assert ds[0].line == 4 && ds[0].col == 12
+    assert ds[0].severity == "error"
+    assert ds[0].message.starts_with("unbound_name: `nope` is not bound")
+    assert ds[1].severity == "warning"
+}
+
+test "json output and failing severity" {
+    let ds: Vec<Diagnostic> = [Diagnostic { file: "src/pages/a.bstro", line: 2, col: 3, severity: "warning", message: "w \"q\"" }]
+    assert diagnostics_json(ds) == "{\"diagnostics\":[{\"file\":\"src/pages/a.bstro\",\"line\":2,\"col\":3,\"severity\":\"warning\",\"message\":\"w \\\"q\\\"\"}],\"errors\":0,\"warnings\":1,\"hints\":0}"
+    assert check_status(ds, "") == 0
+    assert check_status(ds, "error") == 0
+    assert check_status(ds, "warning") == 1
+    assert check_status(ds, "hint") == 1
+}
