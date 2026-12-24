@@ -12,18 +12,14 @@
 - Git identity is set in repo config (Md. Abu Taher). Never pass --author or change git config.
 - CPU: `nice -n 10` for builds, at most ONE blood build at a time per agent. No benchmarks (lead runs them at the end on an idle machine).
 
-## Agents and ownership
-| agent | owns | progress file | ports |
+## Agents and ownership (parity round 2; see PARITY_PLAN.md for the exact file lists)
+| agent | owns | progress | ports |
 |---|---|---|---|
-| core-compiler | bloodstro/cli/src/{parse,codegen,gen,css,front,ast}.blood (+ their unit tests) | BACKLOG.md compiler section | 4400-4409 |
-| core-runtime | bloodstro/rt, bloodstro/cli/src/{main,build,project,scaffold,islands,util}.blood, cli/fixtures, cli/scripts, workspace.blood, package.lock, STATUS.md | BACKLOG.md runtime section | 4410-4419 |
-| content-islands | bloodstro/content, bloodstro/islands, bloodstro-demo/src/islands, demo+twin UI for copy/shortcut (identical in astro-compare/src) | BACKLOG.md content+islands section | 4420-4429 |
-| weight | bloodstro/islands, bloodstro-demo | bloodstro/islands/WEIGHT.md | 4420-4429 |
-| docs | bloodstro/docs, bloodstro/README.md | bloodstro/docs/PROGRESS.md | 4430-4439 |
-| conformance | bloodstro/conformance | bloodstro/conformance/PROGRESS.md | 4440-4459 |
-| bench | bench, astro-compare (build config, NOT astro-compare/src) | bench/PROGRESS.md | 4460-4479 (+ nginx 8081) |
-| design-site | bloodstro-demo/src + public (styling, layouts, components), astro-compare/src + public, design/site | design/site/PROGRESS.md | 4480-4489 |
-| design-brand | design (except design/site), README.md (root), bloodstro/editor/icon* | design/PROGRESS.md | none |
-| editor | bloodstro/editor | bloodstro/editor/PROGRESS.md | none |
+| rt-agent | bloodstro/rt/**, extras wiring into rt, conformance/areas/rt_*.py | PARITY_PLAN.md runtime | 4400-4409 |
+| compiler-agent | bloodstro/cli/src/{parse,codegen,gen,css,front,ast}.blood + tests, conformance/areas/compiler_*.py | PARITY_PLAN.md compiler | 4410-4419 |
+| content-agent | bloodstro/content/**, extras/src/{img,code}*, conformance/areas/content_*.py | PARITY_PLAN.md content | 4420-4429 |
+| build-agent | cli/src/{main,build,project,scaffold,islands,util,post}.blood, cli/scripts, cli/fixtures, workspace.blood, package.lock, STATUS.md, conformance/areas/build_*.py | PARITY_PLAN.md build | 4430-4439 |
 
-Cross-agent requests: append to /home/ubuntu/dev/REQUESTS.md as `- [to:<agent>] [from:<agent>] <request>`; each agent reads it at start and between steps and marks handled lines with `DONE:`.
+Cross-agent requests: append to /home/ubuntu/dev/REQUESTS.md as `- [to:<agent>] [from:<agent>] <request>`; read it at start and between steps; mark handled lines `DONE:`.
+Shared-file rule: if your item needs a file another agent owns, post a request with the exact patch; do not edit it.
+Test runs: `nice -n 10 bash bloodstro/cli/scripts/test.sh` must stay green before every commit (236 unit + 211 e2e at round start); conformance must stay 449/449 for existing checks.
