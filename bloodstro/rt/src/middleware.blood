@@ -1,0 +1,83 @@
+namespace bloodstro.rt
+
+// Astro middleware (`onRequest(context, next)`, `sequence(...)` from `astro:middleware`). A handler gets the context
+// and `next`, a closure that runs the rest of the chain (the next handler, then the route) and returns its response.
+// The handler may change `ctx` before calling `next`, change or replace the response after it, or answer without
+// calling `next` at all. Closures are second class in Blood, so `next` is a parameter, not a value to keep.
+
+/// `sequence(a, b)`: `a` runs first; its `next` runs `b`, whose `next` is the route.
+pub fn sequence2(mut ctx: Ctx, next: (mut Ctx) -> http.Response,
+                 a: fn(mut Ctx, (mut Ctx) -> http.Response) -> http.Response,
+                 b: fn(mut Ctx, (mut Ctx) -> http.Response) -> http.Response) -> http.Response {
+    a(mut ctx, { mut c1 => b(mut c1, next) })
+}
+
+/// `sequence(a, b, c)`.
+pub fn sequence3(mut ctx: Ctx, next: (mut Ctx) -> http.Response,
+                 a: fn(mut Ctx, (mut Ctx) -> http.Response) -> http.Response,
+                 b: fn(mut Ctx, (mut Ctx) -> http.Response) -> http.Response,
+                 c: fn(mut Ctx, (mut Ctx) -> http.Response) -> http.Response) -> http.Response {
+    a(mut ctx, { mut c1 => b(mut c1, { mut c2 => c(mut c2, next) }) })
+}
+
+/// `sequence(a, b, c, d)`.
+pub fn sequence4(mut ctx: Ctx, next: (mut Ctx) -> http.Response,
+                 a: fn(mut Ctx, (mut Ctx) -> http.Response) -> http.Response,
+                 b: fn(mut Ctx, (mut Ctx) -> http.Response) -> http.Response,
+                 c: fn(mut Ctx, (mut Ctx) -> http.Response) -> http.Response,
+                 d: fn(mut Ctx, (mut Ctx) -> http.Response) -> http.Response) -> http.Response {
+    a(mut ctx, { mut c1 => b(mut c1, { mut c2 => c(mut c2, { mut c3 => d(mut c3, next) }) }) })
+}
+
+/// `sequence(a, b, c, d, e)`.
+pub fn sequence5(mut ctx: Ctx, next: (mut Ctx) -> http.Response,
+                 a: fn(mut Ctx, (mut Ctx) -> http.Response) -> http.Response,
+                 b: fn(mut Ctx, (mut Ctx) -> http.Response) -> http.Response,
+                 c: fn(mut Ctx, (mut Ctx) -> http.Response) -> http.Response,
+                 d: fn(mut Ctx, (mut Ctx) -> http.Response) -> http.Response,
+                 e: fn(mut Ctx, (mut Ctx) -> http.Response) -> http.Response) -> http.Response {
+    a(mut ctx, { mut c1 => b(mut c1, { mut c2 => c(mut c2, { mut c3 => d(mut c3, { mut c4 => e(mut c4, next) }) }) }) })
+}
+
+/// The body of a response as text (`await response.text()`); `""` for an empty or non-UTF-8 body.
+pub fn response_text(r: http.Response) -> str {
+    match r.body {
+        .Text(t) => t.clone(),
+        .Bytes(b) => std.text.from_utf8_slice(b.view_of()) ?? "",
+        .Empty => "",
+    }
+}
+
+/// `r` with `text` as its body (status, content type and headers kept).
+pub fn with_body(r: http.Response, text: str) -> http.Response {
+    http.Response { status: r.status, content_type: r.content_type.clone(), headers: r.headers.clone(), body: .Text(text.clone()) }
+}
+
+fn t_a(mut c: Ctx, next: (mut Ctx) -> http.Response) -> http.Response {
+    c.set_local("order", "${c.local("order")}a")
+    let r = next(mut c)
+    r.with_added_header("X-Order", "a")
+}
+
+fn t_b(mut c: Ctx, next: (mut Ctx) -> http.Response) -> http.Response {
+    c.set_local("order", "${c.local("order")}b")
+    if c.path == "/stop" { return http.Response.text(401, "stopped by b") }
+    let r = next(mut c)
+    r.with_added_header("X-Order", "b")
+}
+
+test "sequence runs handlers in order around the route" {
+    let ctx = Ctx.bare("/x", "")
+    let r = sequence2(mut ctx, { mut c => http.Response.text(200, "route saw ${c.local("order")}") }, t_a, t_b)
+    assert r.status == 200
+    assert r.body == http.Body.Text("route saw ab")
+    assert r.headers == "X-Order: b\r\nX-Order: a\r\n"
+    let s = Ctx.bare("/stop", "")
+    let r2 = sequence2(mut s, { mut c => http.Response.text(200, "route") }, t_a, t_b)
+    assert r2.status == 401
+    assert r2.headers == "X-Order: a\r\n"
+    let s3 = Ctx.bare("/x", "")
+    let r3 = sequence3(mut s3, { mut c => with_body(http.Response.text(200, "x"), "route saw ${c.local("order")}") }, t_a, t_b, t_a)
+    assert response_text(r3) == "route saw aba"
+    assert r3.headers == "X-Order: a\r\nX-Order: b\r\nX-Order: a\r\n"
+}
