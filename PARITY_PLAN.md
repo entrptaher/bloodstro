@@ -96,7 +96,7 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [~] On-demand `/_bs/image` with remote allowlist: `content_images.py` fetches a resized image and a disallowed host gives 403 (fbbe612 imgsvc.respond + allowlist unit-tested; not mounted at /_bs/image, no remote fetch, no conformance fetch check yet; GAPS.md)
 - [~] Fonts API (local and downloaded, preload, fallback metrics): `content_fonts.py` checks `@font-face`, preload link and `size-adjust` fallback (99aba57; ONLY=content_fonts 1/1 local provider; downloaded providers open)
 - [x] Live collections: `content_live.py` fetches entries at request time with cache hints (7a9dac5; ONLY=content_live 4/4)
-- [ ] RSS options (`stylesheet`, `customData`, `trailingSlash`, `content`): diff against `@astrojs/rss`
+- [x] RSS options (`stylesheet`, `customData`, `trailingSlash`, `content`): diff against `@astrojs/rss` (868f68d; ONLY=content_rss 2/2 byte-equal to getRssString)
 
 ## round 3: build (cli/src/{main,build,project,scaffold,islands,util,post}.blood, scripts, fixtures, workspace.blood, conformance/areas/build_*.py)
 - [ ] Cold build under 5 s CPU and 450 MB peak RSS on the demo: `scripts/perf.sh cold` prints both numbers and a check fails above budget; keep the seed
