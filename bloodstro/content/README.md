@@ -72,22 +72,33 @@ because highlighter markup and image handling differ by design.
 
 ## Syntax highlighting
 
-Fenced code is lexed at build time with `pkg/syntax` (Blood, Rust, JS/TS/JSX/TSX, Python, Shell,
-JSON, C/C++, SQL, Diff; other languages render as unclassed text). Output mirrors Shiki's shape but
-with CSS classes instead of inline colors:
+Fenced code is lexed at build time. `pkg/syntax` lexes Blood, Rust, JS/TS/JSX/TSX, Python, shell, JSON,
+C/C++, SQL and diff; `lex.blood` adds CSS/SCSS/Less, HTML/XML (with embedded `<script>` and `<style>`),
+YAML, TOML/INI, Markdown, Go, Java, C#, Kotlin and Swift. Names and aliases: `highlight_languages()`.
+Unknown languages render as plain lines. Output mirrors Shiki's shape (`<span class="line">` per line)
+in three styles chosen by `MarkdownOptions.theme` (or `highlight_block_themed(code, lang, theme)`):
 
-```html
-<pre class="bs-code" data-language="rust" tabindex="0"><code><span class="line"><span class="tok-keyword">fn</span> <span class="tok-function">main</span>...</span>
-<span class="line">...</span></code></pre>
-```
+| `theme` | Output |
+|---|---|
+| `THEME_CLASSES` (default) | `<pre class="bs-code" data-language="rust" tabindex="0"><code><span class="line"><span class="tok-keyword">fn</span>...` styled by `highlight_css()` |
+| `THEME_CSS_VARIABLES` (`theme_id("css-variables")`) | exactly Astro's `css-variables` markup: `<pre class="astro-code css-variables" style="background-color:var(--astro-code-background);color:var(--astro-code-foreground); overflow-x: auto;" ...>` and `<span style="color:var(--astro-code-token-keyword)">`. Variable names are Shiki's css-variables theme with Astro's prefix: `foreground background token-constant token-string token-comment token-keyword token-parameter token-function token-string-expression token-punctuation token-link token-inserted token-deleted` |
+| `github-dark`, `github-light`, `dracula`, `nord`, `one-dark-pro`, `vitesse-dark`, `monokai` | inline hex colors from the theme palette, `<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;">` |
 
-Classes: `tok-keyword tok-string tok-comment tok-number tok-type tok-function tok-property
-tok-parameter tok-variable tok-constant tok-operator tok-punctuation tok-addition tok-deletion
-tok-info`. `highlight_css()` returns a ready theme stylesheet: GitHub light by default, dark via
-`prefers-color-scheme` or `[data-theme=dark]`, and every color is a `--bs-*` custom property
-(`--bs-code-bg --bs-code-fg --bs-keyword --bs-string --bs-comment --bs-number --bs-type
---bs-function --bs-variable --bs-parameter --bs-punct --bs-info`) so a site can retheme without
-touching the markup. Write it into the global stylesheet once.
+Themes are swappable: `theme_vars_css("nord", ":root")` returns the variable rule for a palette and
+`css_variables_css()` a ready stylesheet (GitHub light, dark under `prefers-color-scheme` or
+`[data-theme=dark]`). The same markup works with any palette, so a site can switch themes without
+re-rendering. Token to color mapping follows the scope groups of Shiki's css-variables theme (keywords and
+operators, string and tag, comment, constant/number, function/type/attribute, parameter, link).
+
+Accuracy: these are line lexers, not TextMate grammars. Against Astro 7.5.3 (`shikiConfig.theme: "css-variables"`)
+the JSON output is byte-identical (tested), JS/TS/Rust/Python/Bash agree on keywords, strings, comments and
+numbers but not on binding names and type names that a TextMate grammar scopes by context
+(`conformance/areas/content_highlight.py` checks the code text of 18 languages against Astro and that each is tokenized).
+
+Class output: `tok-keyword tok-string tok-comment tok-number tok-type tok-function tok-property tok-parameter
+tok-variable tok-constant tok-operator tok-punctuation tok-addition tok-deletion tok-info tok-tag tok-attr tok-key
+tok-link tok-heading`. `highlight_css()` returns the class stylesheet: GitHub light by default, dark via
+`prefers-color-scheme` or `[data-theme=dark]`, every color a `--bs-*` custom property.
 
 ## Frontmatter
 
@@ -184,5 +195,5 @@ Reproduce: `bench/run.sh` (builds the benchmark in a throwaway workspace and run
 
 ## Known limits
 
-See `../GAPS.md`. Highlighter languages are the 10 in `pkg/syntax`; TOML frontmatter is not wired; MDX
+See `../GAPS.md`. The highlighter is a line lexer, not a TextMate engine; MDX
 expressions are Blood, not JavaScript; `mdx_to_bstro` has no JS `export function` support.

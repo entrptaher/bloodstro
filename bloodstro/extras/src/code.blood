@@ -18,6 +18,10 @@ pub struct Options {
     pub mark: str = ""
     /// Optional caption; wraps the block in `<figure class="bs-code-fig"><figcaption>`.
     pub title: str = ""
+    /// Highlight style: "" (default, `tok-*` classes), "css-variables" (Astro's markup and
+    /// `--astro-code-*` variables) or a named theme ("github-dark", "dracula", ...). Unknown names
+    /// fall back to classes.
+    pub theme: str = ""
 }
 
 /// Parses `"2,4-6"` into inclusive (lo, hi) ranges. Malformed pieces are skipped.
@@ -51,7 +55,8 @@ pub fn render(src: str, o: Options) -> str {
     if code.ends_with("\n") { code = code[0..code.len() - 1].clone() }
     let lang = if o.lang.is_empty() { "plaintext" } else { o.lang.clone() }
     let bytes = std.bytes.Bytes.with_capacity(code.len() * 3 + 64)
-    bloodstro.content.highlight_into(mut bytes, code, lang)
+    let tid: u8 = bloodstro.content.theme_id(o.theme) ?? 0
+    bloodstro.content.highlight_themed_into(mut bytes, code, lang, tid)
     let marked = parse_ranges(o.mark)
     let body: str = bytes.to_str() ?? ""
     if o.inline {
@@ -73,7 +78,13 @@ pub fn render(src: str, o: Options) -> str {
     let cls = "bs-code"
     if o.wrap { cls.push(" bs-wrap") }
     if o.line_numbers { cls.push(" bs-ln") }
-    let pre = "<pre class=\"${cls}\" data-language=\"${esc(lang)}\" tabindex=\"0\"><code>${std.text.join(rows, "\n")}</code></pre>"
+    let open = if tid == 0 {
+        "<pre class=\"${cls}\" data-language=\"${esc(lang)}\" tabindex=\"0\"><code>"
+    } else {
+        let extra = if o.wrap && o.line_numbers { "bs-wrap bs-ln " } else if o.wrap { "bs-wrap " } else if o.line_numbers { "bs-ln " } else { "" }
+        bloodstro.content.code_open(lang, tid).replace("class=\"", "class=\"$extra")
+    }
+    let pre = "${open}${std.text.join(rows, "\n")}</code></pre>"
     if o.title.is_empty() { return pre }
     "<figure class=\"bs-code-fig\"><figcaption>${esc(o.title)}</figcaption>${pre}</figure>"
 }

@@ -1,0 +1,168 @@
+namespace bloodstro.content
+
+priv fn has_span(html: str, cls: str, text: str) -> bool {
+    html.contains("<span class=\"$cls\">$text</span>")
+}
+
+test "every required fence language is known and classes tokens" {
+    let langs = ["js", "ts", "jsx", "tsx", "json", "bash", "sh", "rust", "go", "python", "css", "html", "yaml", "toml", "md", "diff", "sql", "blood"]
+    for l in langs {
+        assert is_known_language(l)
+    }
+    assert highlight_languages().len() >= 40
+    let samples = [
+        ("js", "const a = 1 // c"), ("ts", "let a: number = 1"), ("jsx", "const a = <b>x</b>"), ("tsx", "const a = <b>x</b>"),
+        ("json", "{\"a\": 1}"), ("bash", "echo \"x\" # c"), ("sh", "echo \"x\""), ("rust", "fn main() {}"),
+        ("go", "func main() {}"), ("python", "def f(): return 1"), ("css", "a { color: red }"),
+        ("html", "<p class=\"a\">x</p>"), ("yaml", "a: 1"), ("toml", "a = 1"), ("md", "# T"), ("diff", "+a\n-b"),
+        ("sql", "select 1 from t"), ("blood", "fn main() { let a = 1 }"),
+    ]
+    for s in samples {
+        let h = highlight_block(s.1, s.0)
+        assert h.contains("tok-")
+        assert h.contains("data-language=\"${s.0}\"")
+    }
+}
+
+test "css lexer: selectors, properties, values, at-rules, comments across lines" {
+    let h = highlight_block("/* a\nb */\n@media (min-width: 600px) {\n  .box > p:hover { color: #fff; margin: 0 auto !important; --x: 2px }\n}", "css")
+    assert has_span(h, "tok-comment", "/* a")
+    assert has_span(h, "tok-comment", "b */")
+    assert has_span(h, "tok-keyword", "@media")
+    assert has_span(h, "tok-function", ".box")
+    assert has_span(h, "tok-type", ":hover")
+    assert has_span(h, "tok-property", "color")
+    assert has_span(h, "tok-constant", "#fff")
+    assert has_span(h, "tok-keyword", "!important")
+    assert has_span(h, "tok-variable", "--x")
+    assert has_span(h, "tok-number", "2px")
+}
+
+test "html lexer: tags, attributes, comments, embedded script and style" {
+    let h = highlight_block("<div class=\"a\" hidden>x &amp; y</div>\n<!-- c\nd -->\n<script>\nconst n = 1\n</script>\n<style>\np { color: red }\n</style>", "html")
+    assert has_span(h, "tok-tag", "div")
+    assert has_span(h, "tok-attr", "class")
+    assert has_span(h, "tok-string", "\"a\"")
+    assert has_span(h, "tok-comment", "d --&gt;")
+    assert h.contains("<span class=\"tok-keyword\">const</span>")
+    assert has_span(h, "tok-property", "color")
+}
+
+test "yaml lexer: keys, scalars, comments, sequences, block scalars" {
+    let h = highlight_block("# c\nname: Bloodstro\nok: true\nn: 3\nlist:\n  - a\n  - key: \"q\"\ntext: |\n  keep: this\n  as text\nafter: 1", "yaml")
+    assert has_span(h, "tok-comment", "# c")
+    assert has_span(h, "tok-key", "name")
+    assert has_span(h, "tok-constant", "true")
+    assert has_span(h, "tok-number", "3")
+    assert has_span(h, "tok-string", "\"q\"")
+    assert has_span(h, "tok-string", "  keep: this")
+    assert has_span(h, "tok-key", "after")
+}
+
+test "toml lexer: tables, keys, values, arrays, multi-line strings" {
+    let h = highlight_block("# c\n[package]\nname = \"x\"\nn = 1_000\nok = true\narr = [1, 2]\nlong = \"\"\"\nline: not a key\n\"\"\"\nafter = 2\n[[bin]]", "toml")
+    assert has_span(h, "tok-comment", "# c")
+    assert has_span(h, "tok-type", "package")
+    assert has_span(h, "tok-key", "name")
+    assert has_span(h, "tok-string", "\"x\"")
+    assert has_span(h, "tok-number", "1_000")
+    assert has_span(h, "tok-constant", "true")
+    assert has_span(h, "tok-string", "line: not a key")
+    assert has_span(h, "tok-key", "after")
+    assert has_span(h, "tok-type", "bin")
+}
+
+test "go lexer: keywords, types, calls, raw strings across lines, comments" {
+    let h = highlight_block("package main\n/* a\nb */\nfunc add(a int) string {\n\tx := `raw\nstr`\n\treturn fmt.Sprint(a, 0x1F, nil) // c\n}", "go")
+    assert has_span(h, "tok-keyword", "package")
+    assert has_span(h, "tok-comment", "b */")
+    assert has_span(h, "tok-function", "add")
+    assert has_span(h, "tok-type", "int")
+    assert has_span(h, "tok-string", "str`")
+    assert has_span(h, "tok-keyword", "return")
+    assert has_span(h, "tok-function", "Sprint")
+    assert has_span(h, "tok-number", "0x1F")
+    assert has_span(h, "tok-constant", "nil")
+    assert has_span(h, "tok-comment", "// c")
+}
+
+test "markdown lexer: headings, lists, emphasis, code, links, fences" {
+    let h = highlight_block("# Title\n- item **bold** `code` [l](http://x.y)\n```js\nnot *emphasis*\n```\nplain", "md")
+    assert has_span(h, "tok-keyword", "#")
+    assert has_span(h, "tok-heading", " Title")
+    assert has_span(h, "tok-keyword", "**bold**")
+    assert has_span(h, "tok-string", "`code`")
+    assert has_span(h, "tok-link", "http://x.y")
+    assert has_span(h, "tok-string", "not *emphasis*")
+}
+
+test "java, c#, kotlin and swift share the c-family lexer" {
+    assert has_span(highlight_block("public class A { int x = 1; }", "java"), "tok-keyword", "class")
+    assert has_span(highlight_block("namespace A { var s = \"x\"; }", "csharp"), "tok-keyword", "namespace")
+    assert has_span(highlight_block("fun main() { val x = 1 }", "kotlin"), "tok-keyword", "fun")
+    assert has_span(highlight_block("let x: Int = 1", "swift"), "tok-type", "Int")
+}
+
+test "json keys and separators" {
+    let h = highlight_block_themed("{\"a\": [1, true]}", "json", THEME_CSS_VARIABLES)
+    assert h.contains("<span style=\"color:var(--astro-code-token-keyword)\">\"a\"</span>")
+    assert h.contains("<span style=\"color:var(--astro-code-token-punctuation)\">:</span>")
+}
+
+test "css-variables output has Astro's markup and variable names" {
+    let h = highlight_block_themed("const a = \"x\" // hi", "js", THEME_CSS_VARIABLES)
+    assert h.starts_with("<pre class=\"astro-code css-variables\" style=\"background-color:var(--astro-code-background);color:var(--astro-code-foreground); overflow-x: auto;\" tabindex=\"0\" data-language=\"js\"><code><span class=\"line\">")
+    assert h.contains("<span style=\"color:var(--astro-code-token-keyword)\">const</span>")
+    assert h.contains("<span style=\"color:var(--astro-code-token-string-expression)\"> \"x\"</span>")
+    assert h.contains("<span style=\"color:var(--astro-code-token-comment)\"> // hi</span>")
+    assert !h.contains("tok-")
+}
+
+test "named themes emit inline hex colors from their palette" {
+    let h = highlight_block_themed("const a = 1", "js", theme_id("github-dark") ?? 0)
+    assert h.contains("<pre class=\"astro-code github-dark\" style=\"background-color:#24292e;color:#e1e4e8; overflow-x: auto;\"")
+    assert h.contains("<span style=\"color:#f97583\">const</span>")
+    let d = highlight_block_themed("const a = 1", "js", theme_id("dracula") ?? 0)
+    assert d.contains("<span style=\"color:#ff79c6\">const</span>")
+    assert theme_id("nope") is .None
+    assert theme_id("") == .Some(THEME_CLASSES)
+}
+
+test "theme_vars_css swaps palettes through the same variable names" {
+    let a = theme_vars_css("github-light", ":root")
+    let b = theme_vars_css("nord", ":root")
+    assert a.contains("--astro-code-token-keyword:#d73a49")
+    assert b.contains("--astro-code-token-keyword:#81a1c1")
+    assert b.contains("--astro-code-background:#2e3440")
+    let css = css_variables_css()
+    assert css.contains("[data-theme=dark]")
+    assert css.contains("--astro-code-token-string-expression")
+}
+
+test "markdown fences use the theme option" {
+    let o = MarkdownOptions { theme: THEME_CSS_VARIABLES }
+    let r = render_markdown("```rust\nfn main() {}\n```\n", o)
+    assert r.html.contains("class=\"astro-code css-variables\"")
+    assert r.html.contains("var(--astro-code-token-keyword)")
+    let d = render_markdown("```rust\nfn main() {}\n```\n", MarkdownOptions.default())
+    assert d.html.contains("class=\"bs-code\"")
+    assert d.html.contains("tok-keyword")
+}
+
+test "unknown language renders plain lines in every style" {
+    let h = highlight_block_themed("a < b\nc", "klingon", THEME_CSS_VARIABLES)
+    assert h.contains("<span class=\"line\"><span style=\"color:var(--astro-code-foreground)\">a &lt; b</span></span>\n<span class=\"line\"><span style=\"color:var(--astro-code-foreground)\">c</span></span>")
+}
+
+test "json css-variables output is byte-identical to Astro 7.5.3 (Shiki css-variables theme)" {
+    // Reference: createSatteriMarkdownProcessor({ shikiConfig: { theme: "css-variables" } }) on the same fence.
+    let want = "<pre class=\"astro-code css-variables\" style=\"background-color:var(--astro-code-background);color:var(--astro-code-foreground); overflow-x: auto;\" tabindex=\"0\" data-language=\"json\"><code><span class=\"line\"><span style=\"color:var(--astro-code-foreground)\">{</span><span style=\"color:var(--astro-code-token-keyword)\">\"a\"</span><span style=\"color:var(--astro-code-token-punctuation)\">:</span><span style=\"color:var(--astro-code-token-constant)\"> 1</span><span style=\"color:var(--astro-code-token-punctuation)\">,</span><span style=\"color:var(--astro-code-token-keyword)\"> \"b\"</span><span style=\"color:var(--astro-code-token-punctuation)\">:</span><span style=\"color:var(--astro-code-foreground)\"> [</span><span style=\"color:var(--astro-code-token-constant)\">true</span><span style=\"color:var(--astro-code-token-punctuation)\">,</span><span style=\"color:var(--astro-code-token-constant)\"> null</span><span style=\"color:var(--astro-code-foreground)\">]</span><span style=\"color:var(--astro-code-token-punctuation)\">,</span><span style=\"color:var(--astro-code-token-keyword)\"> \"c\"</span><span style=\"color:var(--astro-code-token-punctuation)\">:</span><span style=\"color:var(--astro-code-token-string-expression)\"> \"s\"</span><span style=\"color:var(--astro-code-foreground)\">}</span></span></code></pre>"
+    assert highlight_block_themed("{\"a\": 1, \"b\": [true, null], \"c\": \"s\"}", "json", THEME_CSS_VARIABLES) == want
+}
+
+test "js css-variables output matches Astro on keyword, string and comment spans (binding names differ)" {
+    let h = highlight_block_themed("const a = \"x\"; // hi", "js", THEME_CSS_VARIABLES)
+    assert h.contains("<span style=\"color:var(--astro-code-token-keyword)\">const</span>")
+    assert h.contains("<span style=\"color:var(--astro-code-token-string-expression)\"> \"x\"</span>")
+    assert h.contains("<span style=\"color:var(--astro-code-foreground)\">; </span><span style=\"color:var(--astro-code-token-comment)\">// hi</span>")
+}

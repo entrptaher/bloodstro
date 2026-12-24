@@ -44,3 +44,15 @@ test "css rules present" {
     let c = extra_css()
     assert c.contains("counter-increment:ln") && c.contains(".line.highlighted") && c.contains("bs-wrap")
 }
+
+test "code component themes: css-variables and named" {
+    let a = render("let a = 1", Options { lang: "js", theme: "css-variables" })
+    assert a.contains("class=\"astro-code css-variables\"")
+    assert a.contains("var(--astro-code-token-keyword)")
+    let b = render("let a = 1\nlet b = 2", Options { lang: "js", theme: "dracula", mark: "2", wrap: true })
+    assert b.contains("class=\"bs-wrap astro-code dracula\"")
+    assert b.contains("<span class=\"line highlighted\">")
+    assert b.contains("color:#ff79c6")
+    let c = render("let a = 1", Options { lang: "js" })
+    assert c.contains("class=\"bs-code\"")
+}

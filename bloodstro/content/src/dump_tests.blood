@@ -17,7 +17,7 @@ test "dump rendered files for parity checks" {
                 continue
             }
             let sp = split_frontmatter(rel, src)?
-            let opts = MarkdownOptions { highlight: std.sys.Env.var("BS_DUMP_HL") is .Some(_), allow_html: true }
+            let opts = MarkdownOptions { highlight: std.sys.Env.var("BS_DUMP_HL") is .Some(_), allow_html: true, theme: theme_id(std.sys.Env.var("BS_DUMP_THEME") ?? "") ?? 0 }
             let r = render_markdown(sp.body, opts)
             let name = rel.replace("/", "__")
             std.sys.write_text(std.path.join(dout, "$name.html"), r.html)?

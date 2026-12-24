@@ -1,0 +1,1149 @@
+/// Line lexers for the languages `pkg/syntax` does not cover: CSS (and SCSS/Less), HTML/XML (with
+/// embedded `<script>` and `<style>`), YAML, TOML/INI, Markdown, and a configurable C-family lexer
+/// (Go, Java, C#, Kotlin, Swift, PHP-less). Every lexer works one line at a time and keeps its
+/// cross-line state (open comments, raw strings, block scalars) in `XLex`.
+namespace bloodstro.content
+
+// Token kinds. The first 17 equal the ordinals of `syntax.Tone`.
+pub const K_PLAIN: u8 = 0
+pub const K_KEYWORD: u8 = 2
+pub const K_STRING: u8 = 3
+pub const K_COMMENT: u8 = 4
+pub const K_NUMBER: u8 = 5
+pub const K_TYPE: u8 = 6
+pub const K_FUNCTION: u8 = 7
+pub const K_PROPERTY: u8 = 8
+pub const K_PARAMETER: u8 = 9
+pub const K_VARIABLE: u8 = 10
+pub const K_CONSTANT: u8 = 11
+pub const K_OPERATOR: u8 = 12
+pub const K_PUNCT: u8 = 13
+pub const K_ADDITION: u8 = 14
+pub const K_DELETION: u8 = 15
+pub const K_INFO: u8 = 16
+/// HTML/XML tag name.
+pub const K_TAG: u8 = 17
+/// HTML attribute name.
+pub const K_ATTR: u8 = 18
+/// Key of a key/value document (JSON, YAML, TOML).
+pub const K_KEY: u8 = 19
+pub const K_LINK: u8 = 20
+pub const K_HEADING: u8 = 21
+/// `,` and `:` between JSON members.
+pub const K_SEP: u8 = 22
+
+/// A token on one line: byte range `[start, end)` and a kind.
+@derive(Copy)
+pub struct Tk {
+    pub start: u64
+    pub end: u64
+    pub kind: u8
+}
+
+pub const L_NONE: u8 = 0
+pub const L_CSS: u8 = 1
+pub const L_SCSS: u8 = 2
+pub const L_HTML: u8 = 3
+pub const L_YAML: u8 = 4
+pub const L_TOML: u8 = 5
+pub const L_MD: u8 = 6
+pub const L_GO: u8 = 7
+pub const L_JAVA: u8 = 8
+pub const L_CSHARP: u8 = 9
+pub const L_KOTLIN: u8 = 10
+pub const L_SWIFT: u8 = 11
+
+/// Cross-line state of an extra lexer.
+pub struct XLex {
+    pub lang: u8
+    /// Language specific state bits.
+    pub st: u64
+    /// State of the embedded CSS lexer inside `<style>`.
+    pub st2: u64
+    /// Embedded JavaScript lexer inside `<script>`.
+    pub inner: syntax.Lexer
+}
+
+/// The extra lexer for a fence language name (case-insensitive), or `L_NONE`.
+pub fn xlang(name: str) -> u8 {
+    let n = ascii_lower(name.trim())
+    match n {
+        "css" => L_CSS,
+        "scss" => L_SCSS,
+        "less" => L_SCSS,
+        "sass" => L_SCSS,
+        "html" => L_HTML,
+        "htm" => L_HTML,
+        "xml" => L_HTML,
+        "svg" => L_HTML,
+        "xhtml" => L_HTML,
+        "vue" => L_HTML,
+        "svelte" => L_HTML,
+        "astro" => L_HTML,
+        "bstro" => L_HTML,
+        "rss" => L_HTML,
+        "yaml" => L_YAML,
+        "yml" => L_YAML,
+        "toml" => L_TOML,
+        "ini" => L_TOML,
+        "conf" => L_TOML,
+        "properties" => L_TOML,
+        "dotenv" => L_TOML,
+        "env" => L_TOML,
+        "md" => L_MD,
+        "markdown" => L_MD,
+        "mdx" => L_MD,
+        "go" => L_GO,
+        "golang" => L_GO,
+        "java" => L_JAVA,
+        "cs" => L_CSHARP,
+        "csharp" => L_CSHARP,
+        "c#" => L_CSHARP,
+        "kotlin" => L_KOTLIN,
+        "kt" => L_KOTLIN,
+        "swift" => L_SWIFT,
+        _ => L_NONE,
+    }
+}
+
+pub fn XLex.start(lang: u8) -> XLex {
+    XLex { lang, st: 0, st2: 0, inner: syntax.start("js") }
+}
+
+priv fn lx_put(mut out: Vec<Tk>, s: u64, e: u64, k: u8) {
+    if e <= s { return }
+    let n = out.len()
+    if n > 0 {
+        let last = out[n - 1]
+        if last.kind == k && last.end == s {
+            out[n - 1] = Tk { start: last.start, end: e, kind: k }
+            return
+        }
+    }
+    out.push(Tk { start: s, end: e, kind: k })
+}
+
+priv fn lx_at(b: [u8], i: u64) -> u8 {
+    if i < b.len() { b[i] } else { 0 }
+}
+
+priv fn lx_ident_start(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c >= 128u8
+}
+
+priv fn lx_ident_byte(c: u8) -> bool {
+    lx_ident_start(c) || (c >= '0' && c <= '9')
+}
+
+/// Space separated word list lookup without allocating.
+priv fn lx_word_in(list: str, w: [u8]) -> bool {
+    let l: [u8] = list
+    let n = l.len()
+    let m = w.len()
+    if m == 0 { return false }
+    let i: u64 = 0
+    while i < n {
+        while i < n && l[i] == ' ' { i += 1 }
+        let j = i
+        while j < n && l[j] != ' ' { j += 1 }
+        if j - i == m {
+            let ok = true
+            let k: u64 = 0
+            while k < m {
+                if l[i + k] != w[k] { ok = false; break }
+                k += 1
+            }
+            if ok { return true }
+        }
+        i = j
+    }
+    false
+}
+
+/// End of a quoted string starting at `i` (b[i] is the quote). Returns index after the closing
+/// quote, or `n` when unterminated.
+priv fn lx_string_end(b: [u8], i: u64, q: u8) -> u64 {
+    let n = b.len()
+    let j = i + 1
+    while j < n {
+        if b[j] == '\\' && q != '`' { j += 2; continue }
+        if b[j] == '\\' { j += 2; continue }
+        if b[j] == q { return j + 1 }
+        j += 1
+    }
+    n
+}
+
+/// Number literal end (decimal, hex, binary, float, exponent, underscores, suffix letters).
+priv fn lx_number_end(b: [u8], i: u64) -> u64 {
+    let n = b.len()
+    let j = i
+    while j < n {
+        let c = b[j]
+        if lx_ident_byte(c) || c == '.' && is_digit(lx_at(b, j + 1)) { j += 1 }
+        else if (c == '+' || c == '-') && (b[j - 1] == 'e' || b[j - 1] == 'E') && j > i + 1 && !(b[i] == '0' && (lx_at(b, i + 1) == 'x' || lx_at(b, i + 1) == 'X')) { j += 1 }
+        else { break }
+    }
+    j
+}
+
+// ---------------------------------------------------------------------------
+// CSS / SCSS / Less
+// ---------------------------------------------------------------------------
+
+// st bits: 1 = inside /* */, 2 = inside a declaration value, depth = st >> 8, 4 = inside parens in a prelude
+priv fn lex_css(mut lx: XLex, line: str, mut out: Vec<Tk>, scss: bool, st_in: u64) -> u64 {
+    let b: [u8] = line
+    let n = b.len()
+    let st = st_in
+    let i: u64 = 0
+    while i < n {
+        let c = b[i]
+        if st & 1 != 0 {
+            let e = find_bytes(b, i, "*/") ?? n
+            let e2 = if e < n { e + 2 } else { n }
+            lx_put(mut out, i, e2, K_COMMENT)
+            i = e2
+            if e < n { st = st & ~1u64 }
+            continue
+        }
+        if c == '/' && lx_at(b, i + 1) == '*' {
+            st = st | 1
+            let e = find_bytes(b, i + 2, "*/") ?? n
+            let e2 = if e < n { e + 2 } else { n }
+            lx_put(mut out, i, e2, K_COMMENT)
+            i = e2
+            if e < n { st = st & ~1u64 }
+            continue
+        }
+        if scss && c == '/' && lx_at(b, i + 1) == '/' {
+            lx_put(mut out, i, n, K_COMMENT)
+            i = n
+            continue
+        }
+        if c == '"' || c == '\'' {
+            let e = lx_string_end(b, i, c)
+            lx_put(mut out, i, e, K_STRING)
+            i = e
+            continue
+        }
+        if c == '{' {
+            st = ((st >> 8) + 1) << 8
+            lx_put(mut out, i, i + 1, K_PUNCT)
+            i += 1
+            continue
+        }
+        if c == '}' {
+            let d = st >> 8
+            st = (if d > 0 { d - 1 } else { 0 }) << 8
+            lx_put(mut out, i, i + 1, K_PUNCT)
+            i += 1
+            continue
+        }
+        if c == ';' {
+            st = st & ~2u64
+            lx_put(mut out, i, i + 1, K_PUNCT)
+            i += 1
+            continue
+        }
+        let depth = st >> 8
+        let in_value = st & 2 != 0
+        if c == '@' {
+            let j = i + 1
+            while j < n && (lx_ident_byte(b[j]) || b[j] == '-') { j += 1 }
+            lx_put(mut out, i, j, K_KEYWORD)
+            i = j
+            continue
+        }
+        if c == '$' && scss {
+            let j = i + 1
+            while j < n && (lx_ident_byte(b[j]) || b[j] == '-') { j += 1 }
+            lx_put(mut out, i, j, K_VARIABLE)
+            i = j
+            continue
+        }
+        if is_space(c) {
+            lx_put(mut out, i, i + 1, K_PLAIN)
+            i += 1
+            continue
+        }
+        let in_paren = st & 4 != 0
+        if in_value || in_paren {
+            if c == '(' { st = st | 4 }
+            if c == ')' { st = st & ~4u64 }
+            if c == '#' {
+                let j = i + 1
+                while j < n && lx_ident_byte(b[j]) { j += 1 }
+                lx_put(mut out, i, j, K_CONSTANT)
+                i = j
+            } else if is_digit(c) || (c == '.' && is_digit(lx_at(b, i + 1))) || (c == '-' && (is_digit(lx_at(b, i + 1)) || lx_at(b, i + 1) == '.')) {
+                let j = i + 1
+                while j < n && (is_alnum(b[j]) || b[j] == '.' || b[j] == '%') { j += 1 }
+                lx_put(mut out, i, j, K_NUMBER)
+                i = j
+            } else if c == '!' {
+                let j = i + 1
+                while j < n && is_alnum(b[j]) { j += 1 }
+                lx_put(mut out, i, j, K_KEYWORD)
+                i = j
+            } else if c == '-' && lx_at(b, i + 1) == '-' {
+                let j = i + 2
+                while j < n && (lx_ident_byte(b[j]) || b[j] == '-') { j += 1 }
+                lx_put(mut out, i, j, K_VARIABLE)
+                i = j
+            } else if lx_ident_start(c) || c == '-' {
+                let j = i + 1
+                while j < n && (lx_ident_byte(b[j]) || b[j] == '-') { j += 1 }
+                let is_fn = lx_at(b, j) == '('
+                lx_put(mut out, i, j, if is_fn { K_FUNCTION } else { K_CONSTANT })
+                i = j
+            } else {
+                lx_put(mut out, i, i + 1, K_PUNCT)
+                i += 1
+            }
+            continue
+        }
+        // selector or property position
+        let is_prop = false
+        if depth > 0 && (lx_ident_start(c) || c == '-') {
+            // property when the next of ':' ';' '{' '}' is ':' and no '{' follows on the line
+            let j = i
+            while j < n && b[j] != ':' && b[j] != ';' && b[j] != '{' && b[j] != '}' { j += 1 }
+            if j < n && b[j] == ':' && lx_at(b, j + 1) != ':' {
+                let brace = find_byte(b, j, '{')
+                let semi = find_byte(b, j, ';')
+                let sel = match brace {
+                    .Some(bp) => match semi { .Some(sp) => bp < sp, .None => true },
+                    .None => false,
+                }
+                if !sel { is_prop = true }
+            } else if j >= n && !scss {
+                is_prop = false
+            }
+        }
+        if is_prop {
+            let j = i
+            while j < n && (lx_ident_byte(b[j]) || b[j] == '-') { j += 1 }
+            let custom = c == '-' && lx_at(b, i + 1) == '-'
+            lx_put(mut out, i, j, if custom { K_VARIABLE } else { K_PROPERTY })
+            i = j
+            // consume spaces and the colon
+            while i < n && is_space(b[i]) { lx_put(mut out, i, i + 1, K_PLAIN); i += 1 }
+            if i < n && b[i] == ':' {
+                lx_put(mut out, i, i + 1, K_PUNCT)
+                i += 1
+                st = st | 2
+            }
+            continue
+        }
+        if c == '.' || c == '#' {
+            let j = i + 1
+            while j < n && (lx_ident_byte(b[j]) || b[j] == '-') { j += 1 }
+            lx_put(mut out, i, j, K_FUNCTION)
+            i = if j > i + 1 { j } else { i + 1 }
+            continue
+        }
+        if c == ':' {
+            let j = i + 1
+            if lx_at(b, j) == ':' { j += 1 }
+            while j < n && (lx_ident_byte(b[j]) || b[j] == '-') { j += 1 }
+            lx_put(mut out, i, j, K_TYPE)
+            i = j
+            continue
+        }
+        if lx_ident_start(c) {
+            let j = i + 1
+            while j < n && (lx_ident_byte(b[j]) || b[j] == '-') { j += 1 }
+            lx_put(mut out, i, j, K_TAG)
+            i = j
+            continue
+        }
+        if c == '(' { st = st | 4 }
+        if c == '*' || c == '>' || c == '+' || c == '~' {
+            lx_put(mut out, i, i + 1, K_OPERATOR)
+        } else {
+            lx_put(mut out, i, i + 1, K_PUNCT)
+        }
+        i += 1
+    }
+    // a declaration value does not continue past the line unless it has no `;` yet (kept)
+    st
+}
+
+// ---------------------------------------------------------------------------
+// HTML / XML
+// ---------------------------------------------------------------------------
+
+// st: 0 text, 1 comment, 2 inside a tag, 3 <script> body, 4 <style> body, 5 inside <! ... >
+// bits 8..15: tag kind when opened (1 script, 2 style); bits 16..23: open attribute quote byte
+priv fn lex_html(mut lx: XLex, line: str, mut out: Vec<Tk>) {
+    let b: [u8] = line
+    let n = b.len()
+    let i: u64 = 0
+    while i < n {
+        let mode = lx.st & 255
+        if mode == 1 {
+            let e = find_bytes(b, i, "-->") ?? n
+            let e2 = if e < n { e + 3 } else { n }
+            lx_put(mut out, i, e2, K_COMMENT)
+            i = e2
+            if e < n { lx.st = 0 }
+            continue
+        }
+        if mode == 5 {
+            let e = find_byte(b, i, '>') ?? n
+            let e2 = if e < n { e + 1 } else { n }
+            lx_put(mut out, i, e2, K_KEYWORD)
+            i = e2
+            if e < n { lx.st = 0 }
+            continue
+        }
+        if mode == 3 || mode == 4 {
+            let close = if mode == 3 { "</script" } else { "</style" }
+            let e = find_bytes(b, i, close) ?? n
+            if e > i {
+                let seg = line[i..e]
+                if mode == 3 {
+                    let spans: Vec<syntax.Span> = []
+                    syntax.lex_line(mut lx.inner, seg, mut spans)
+                    for sp in spans { lx_put(mut out, i + sp.start, i + sp.end, tone_kind(sp.tone)) }
+                } else {
+                    let sub: Vec<Tk> = []
+                    lx.st2 = lex_css(mut lx, seg, mut sub, false, lx.st2)
+                    for t in sub { lx_put(mut out, i + t.start, i + t.end, t.kind) }
+                }
+            }
+            i = e
+            if e < n { lx.st = 0 }
+            continue
+        }
+        if mode == 2 {
+            let q = (lx.st >> 16) & 255
+            if q != 0 {
+                let e = find_byte(b, i, q.to_u8()) ?? n
+                let e2 = if e < n { e + 1 } else { n }
+                lx_put(mut out, i, e2, K_STRING)
+                i = e2
+                if e < n { lx.st = lx.st & ~(255u64 << 16) }
+                continue
+            }
+            let c = b[i]
+            if is_space(c) {
+                lx_put(mut out, i, i + 1, K_PLAIN)
+                i += 1
+            } else if c == '>' || (c == '/' && lx_at(b, i + 1) == '>') || (c == '?' && lx_at(b, i + 1) == '>') {
+                let w = if c == '>' { 1 } else { 2 }
+                lx_put(mut out, i, i + w, K_PUNCT)
+                i += w
+                let kind = (lx.st >> 8) & 255
+                if kind == 1 && c == '>' { lx.st = 3; lx.inner = syntax.start("js") }
+                else if kind == 2 && c == '>' { lx.st = 4; lx.st2 = 0 }
+                else { lx.st = 0 }
+            } else if c == '"' || c == '\'' {
+                let e = find_byte(b, i + 1, c) ?? n
+                let e2 = if e < n { e + 1 } else { n }
+                lx_put(mut out, i, e2, K_STRING)
+                i = e2
+                if e >= n { lx.st = lx.st | (c.to_u64() << 16) }
+            } else if c == '=' {
+                lx_put(mut out, i, i + 1, K_OPERATOR)
+                i += 1
+            } else if c == '{' {
+                // expression attribute ({x}) in Astro/Svelte/Vue-style templates
+                let e = find_byte(b, i, '}') ?? n
+                let e2 = if e < n { e + 1 } else { n }
+                lx_put(mut out, i, e2, K_PLAIN)
+                i = e2
+            } else {
+                let j = i
+                while j < n && !is_space(b[j]) && b[j] != '=' && b[j] != '>' && b[j] != '/' && b[j] != '"' && b[j] != '\'' { j += 1 }
+                if j == i { j = i + 1 }
+                // unquoted value after '='
+                let prev_eq = i > 0 && b[i - 1] == '='
+                lx_put(mut out, i, j, if prev_eq { K_STRING } else { K_ATTR })
+                i = j
+            }
+            continue
+        }
+        // text
+        let c = b[i]
+        if c == '<' {
+            if starts_at(b, i, "<!--") {
+                lx.st = 1
+                lx_put(mut out, i, i + 4, K_COMMENT)
+                i += 4
+            } else if lx_at(b, i + 1) == '!' || lx_at(b, i + 1) == '?' {
+                lx.st = 5
+                lx_put(mut out, i, i + 2, K_KEYWORD)
+                i += 2
+            } else if lx_ident_start(lx_at(b, i + 1)) || (lx_at(b, i + 1) == '/' && lx_ident_start(lx_at(b, i + 2))) {
+                let closing = lx_at(b, i + 1) == '/'
+                let ns = if closing { i + 2 } else { i + 1 }
+                let ne = ns
+                while ne < n && (lx_ident_byte(b[ne]) || b[ne] == '-' || b[ne] == ':' || b[ne] == '.') { ne += 1 }
+                lx_put(mut out, i, ns, K_PUNCT)
+                lx_put(mut out, ns, ne, K_TAG)
+                let name = ascii_lower(line[ns..ne])
+                let kind: u64 = 0
+                if !closing && name == "script" { kind = 1 }
+                if !closing && name == "style" { kind = 2 }
+                lx.st = 2 | (kind << 8)
+                i = ne
+            } else {
+                lx_put(mut out, i, i + 1, K_PLAIN)
+                i += 1
+            }
+        } else if c == '&' {
+            let e = find_byte(b, i, ';')
+            let ok = match e { .Some(x) => x - i < 10 && x > i + 1, .None => false }
+            if ok {
+                let x = e ?? i
+                lx_put(mut out, i, x + 1, K_CONSTANT)
+                i = x + 1
+            } else {
+                lx_put(mut out, i, i + 1, K_PLAIN)
+                i += 1
+            }
+        } else {
+            lx_put(mut out, i, i + 1, K_PLAIN)
+            i += 1
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// YAML
+// ---------------------------------------------------------------------------
+
+// st bits: 1 = inside a block scalar (| or >), indent of the key line in bits 8..
+priv fn lex_yaml_value(b: [u8], from: u64, to: u64, mut out: Vec<Tk>, flow_depth: u64) {
+    let i = from
+    while i < to {
+        let c = b[i]
+        if c == '#' && (i == from || is_space(b[i - 1])) {
+            lx_put(mut out, i, to, K_COMMENT)
+            return
+        }
+        if c == '"' || c == '\'' {
+            let e = if c == '"' { lx_string_end(b, i, c) } else { find_byte(b, i + 1, '\'') ?? (to - 1) + 1 }
+            let e2 = if e > to { to } else { e }
+            lx_put(mut out, i, e2, K_STRING)
+            i = e2
+            continue
+        }
+        if c == '&' || c == '*' {
+            let j = i + 1
+            while j < to && !is_space(b[j]) && b[j] != ',' && b[j] != ']' && b[j] != '}' { j += 1 }
+            lx_put(mut out, i, j, K_VARIABLE)
+            i = j
+            continue
+        }
+        if c == '!' {
+            let j = i + 1
+            while j < to && !is_space(b[j]) { j += 1 }
+            lx_put(mut out, i, j, K_TYPE)
+            i = j
+            continue
+        }
+        if c == '[' || c == ']' || c == '{' || c == '}' || c == ',' {
+            lx_put(mut out, i, i + 1, K_PUNCT)
+            i += 1
+            continue
+        }
+        if is_space(c) {
+            lx_put(mut out, i, i + 1, K_PLAIN)
+            i += 1
+            continue
+        }
+        // a plain scalar: up to ' #' or, inside flow collections, up to , ] }
+        let j = i
+        while j < to {
+            if b[j] == '#' && j > i && is_space(b[j - 1]) { break }
+            if flow_depth > 0 && (b[j] == ',' || b[j] == ']' || b[j] == '}') { break }
+            if b[j] == ':' && (j + 1 >= to || is_space(b[j + 1])) && flow_depth > 0 { break }
+            j += 1
+        }
+        let k = j
+        while k > i && is_space(b[k - 1]) { k -= 1 }
+        let word = b[i..k]
+        let kind = if lx_is_number(word) { K_NUMBER } else if lx_is_yaml_const(word) { K_CONSTANT } else { K_STRING }
+        lx_put(mut out, i, k, kind)
+        i = k
+        if k < j { lx_put(mut out, k, j, K_PLAIN); i = j }
+        if flow_depth > 0 && i < to && b[i] == ':' {
+            lx_put(mut out, i, i + 1, K_PUNCT)
+            i += 1
+        }
+    }
+}
+
+priv fn lx_is_number(w: [u8]) -> bool {
+    let n = w.len()
+    if n == 0 { return false }
+    let i: u64 = 0
+    if w[0] == '-' || w[0] == '+' { i = 1 }
+    if i >= n { return false }
+    let digits = false
+    while i < n {
+        let c = w[i]
+        if is_digit(c) { digits = true }
+        else if c == '.' || c == '_' || c == 'e' || c == 'E' || c == 'x' || c == 'o' || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F') || ((c == '-' || c == '+') && i > 0) { }
+        else { return false }
+        i += 1
+    }
+    digits && (is_digit(w[0]) || ((w[0] == '-' || w[0] == '+' || w[0] == '.') && n > 1))
+}
+
+priv fn lx_is_yaml_const(w: [u8]) -> bool {
+    lx_word_in("true false null yes no on off True False Null TRUE FALSE NULL Yes No ~ .inf .nan", w)
+}
+
+priv fn lex_yaml(mut lx: XLex, line: str, mut out: Vec<Tk>) {
+    let b: [u8] = line
+    let n = b.len()
+    let ind: u64 = 0
+    while ind < n && b[ind] == ' ' { ind += 1 }
+    if lx.st & 1 != 0 {
+        let key_indent = lx.st >> 8
+        if ind > key_indent || ind == n {
+            lx_put(mut out, 0, n, K_STRING)
+            return
+        }
+        lx.st = 0
+    }
+    if ind == n { lx_put(mut out, 0, n, K_PLAIN); return }
+    lx_put(mut out, 0, ind, K_PLAIN)
+    let i = ind
+    if starts_at(b, i, "---") || starts_at(b, i, "...") {
+        if i + 3 == n || is_space(b[i + 3]) {
+            lx_put(mut out, i, i + 3, K_KEYWORD)
+            i += 3
+            lex_yaml_value(b, i, n, mut out, 0)
+            return
+        }
+    }
+    if b[i] == '#' { lx_put(mut out, i, n, K_COMMENT); return }
+    let key_col = i
+    // sequence markers
+    while i < n && b[i] == '-' && (i + 1 == n || b[i + 1] == ' ') {
+        lx_put(mut out, i, i + 1, K_PUNCT)
+        i += 1
+        while i < n && b[i] == ' ' { lx_put(mut out, i, i + 1, K_PLAIN); i += 1 }
+        key_col = i
+    }
+    // key: value ?
+    let j = i
+    let key_end: u64 = n + 1
+    if j < n && (b[j] == '"' || b[j] == '\'') {
+        let e = if b[j] == '"' { lx_string_end(b, j, b[j]) } else { (find_byte(b, j + 1, '\'') ?? n) + 1 }
+        if e <= n {
+            let k = e
+            if k < n && b[k] == ':' && (k + 1 == n || is_space(b[k + 1])) { key_end = e }
+        }
+    } else {
+        while j < n {
+            if b[j] == ':' && (j + 1 == n || is_space(b[j + 1])) { key_end = j; break }
+            if b[j] == '#' && j > i && is_space(b[j - 1]) { break }
+            if b[j] == '[' || b[j] == '{' { if j == i { break } }
+            j += 1
+        }
+    }
+    if key_end <= n && key_end > i {
+        lx_put(mut out, i, key_end, K_KEY)
+        let k = key_end
+        if k < n && b[k] == ':' { lx_put(mut out, k, k + 1, K_PUNCT); k += 1 }
+        while k < n && b[k] == ' ' { lx_put(mut out, k, k + 1, K_PLAIN); k += 1 }
+        if k < n && (b[k] == '|' || b[k] == '>') {
+            let e = k + 1
+            while e < n && (b[e] == '-' || b[e] == '+' || is_digit(b[e])) { e += 1 }
+            lx_put(mut out, k, e, K_OPERATOR)
+            lex_yaml_value(b, e, n, mut out, 0)
+            lx.st = 1 | (key_col << 8)
+            return
+        }
+        lex_yaml_value(b, k, n, mut out, 0)
+        return
+    }
+    if i < n && (b[i] == '|' || b[i] == '>') {
+        lx_put(mut out, i, i + 1, K_OPERATOR)
+        lx.st = 1 | (key_col << 8)
+        lex_yaml_value(b, i + 1, n, mut out, 0)
+        return
+    }
+    let flow: u64 = if i < n && (b[i] == '[' || b[i] == '{') { 1 } else { 0 }
+    lex_yaml_value(b, i, n, mut out, flow)
+}
+
+// ---------------------------------------------------------------------------
+// TOML / INI
+// ---------------------------------------------------------------------------
+
+// st: 1 = inside """ string, 2 = inside ''' string, 3 = inside a multi-line array
+priv fn lex_toml_value(lx: XLex, b: [u8], from: u64, to: u64, mut out: Vec<Tk>) -> u64 {
+    let st: u64 = 0
+    let i = from
+    while i < to {
+        let c = b[i]
+        if c == '#' { lx_put(mut out, i, to, K_COMMENT); return st }
+        if starts_at(b, i, "\"\"\"") || starts_at(b, i, "'''") {
+            let q = if c == '"' { "\"\"\"" } else { "'''" }
+            let e = find_bytes(b, i + 3, q)
+            match e {
+                .Some(x) => { lx_put(mut out, i, x + 3, K_STRING); i = x + 3 },
+                .None => { lx_put(mut out, i, to, K_STRING); st = if c == '"' { 1 } else { 2 }; i = to },
+            }
+            continue
+        }
+        if c == '"' || c == '\'' {
+            let e = if c == '"' { lx_string_end(b, i, c) } else { (find_byte(b, i + 1, '\'') ?? (to - 1)) + 1 }
+            let e2 = if e > to { to } else { e }
+            lx_put(mut out, i, e2, K_STRING)
+            i = e2
+            continue
+        }
+        if is_digit(c) || ((c == '-' || c == '+') && is_digit(lx_at(b, i + 1))) {
+            let j = i + 1
+            while j < to && (is_alnum(b[j]) || b[j] == '.' || b[j] == '_' || b[j] == ':' || b[j] == '-' || b[j] == '+') { j += 1 }
+            lx_put(mut out, i, j, K_NUMBER)
+            i = j
+            continue
+        }
+        if lx_ident_start(c) {
+            let j = i + 1
+            while j < to && lx_ident_byte(b[j]) { j += 1 }
+            let w = b[i..j]
+            lx_put(mut out, i, j, if lx_word_in("true false inf nan", w) { K_CONSTANT } else { K_PLAIN })
+            i = j
+            continue
+        }
+        if c == '[' { st = 3 }
+        if c == '[' || c == ']' || c == '{' || c == '}' || c == ',' || c == '=' {
+            lx_put(mut out, i, i + 1, K_PUNCT)
+        } else {
+            lx_put(mut out, i, i + 1, K_PLAIN)
+        }
+        i += 1
+    }
+    st
+}
+
+priv fn lex_toml(mut lx: XLex, line: str, mut out: Vec<Tk>) {
+    let b: [u8] = line
+    let n = b.len()
+    if lx.st == 1 || lx.st == 2 {
+        let q = if lx.st == 1 { "\"\"\"" } else { "'''" }
+        let e = find_bytes(b, 0, q)
+        match e {
+            .Some(x) => {
+                lx_put(mut out, 0, x + 3, K_STRING)
+                lx.st = 0
+                lx.st = lex_toml_value(lx, b, x + 3, n, mut out)
+            },
+            .None => lx_put(mut out, 0, n, K_STRING),
+        }
+        return
+    }
+    if lx.st == 3 {
+        let nst = lex_toml_value(lx, b, 0, n, mut out)
+        // stay in the array until a line holds its closing bracket
+        let open = false
+        let k: u64 = 0
+        let depth: i64 = 1
+        while k < n {
+            if b[k] == '[' { depth += 1 }
+            if b[k] == ']' { depth -= 1 }
+            if b[k] == '#' { break }
+            k += 1
+        }
+        if depth <= 0 || lx_at(b, 0) == ']' { lx.st = 0 } else { lx.st = 3 }
+        if nst == 1 || nst == 2 { lx.st = nst }
+        return
+    }
+    let i: u64 = 0
+    while i < n && is_space(b[i]) { i += 1 }
+    lx_put(mut out, 0, i, K_PLAIN)
+    if i >= n { return }
+    if b[i] == '#' || b[i] == ';' { lx_put(mut out, i, n, K_COMMENT); return }
+    if b[i] == '[' {
+        let open: u64 = if lx_at(b, i + 1) == '[' { 2 } else { 1 }
+        let e = find_byte(b, i + open, ']') ?? n
+        let ce = if e + open < n { e + open } else { n }
+        lx_put(mut out, i, i + open, K_PUNCT)
+        lx_put(mut out, i + open, e, K_TYPE)
+        lx_put(mut out, e, ce, K_PUNCT)
+        lx_put(mut out, ce, n, K_PLAIN)
+        return
+    }
+    // key = value
+    let j = i
+    while j < n && b[j] != '=' && b[j] != '#' { j += 1 }
+    if j < n && b[j] == '=' {
+        let ke = j
+        while ke > i && is_space(b[ke - 1]) { ke -= 1 }
+        lx_put(mut out, i, ke, K_KEY)
+        lx_put(mut out, ke, j, K_PLAIN)
+        lx_put(mut out, j, j + 1, K_PUNCT)
+        let v = j + 1
+        lx.st = lex_toml_value(lx, b, v, n, mut out)
+        if lx.st == 3 {
+            // closed on the same line?
+            let depth: i64 = 0
+            let k = v
+            while k < n {
+                if b[k] == '[' { depth += 1 }
+                if b[k] == ']' { depth -= 1 }
+                if b[k] == '#' { break }
+                k += 1
+            }
+            if depth <= 0 { lx.st = 0 }
+        }
+        return
+    }
+    lx_put(mut out, i, n, K_PLAIN)
+}
+
+// ---------------------------------------------------------------------------
+// Markdown
+// ---------------------------------------------------------------------------
+
+// st: 1 = inside a ``` fence, 2 = inside a ~~~ fence, 4 = inside front matter
+priv fn lex_md_inline(b: [u8], from: u64, to: u64, mut out: Vec<Tk>) {
+    let i = from
+    while i < to {
+        let c = b[i]
+        if c == '`' {
+            let ticks: u64 = 1
+            while i + ticks < to && b[i + ticks] == '`' { ticks += 1 }
+            let close = "`"
+            if ticks == 2 { close = "``" }
+            if ticks == 3 { close = "```" }
+            let e = find_bytes(b, i + ticks, close)
+            match e {
+                .Some(x) => { lx_put(mut out, i, x + ticks, K_STRING); i = x + ticks },
+                .None => { lx_put(mut out, i, i + ticks, K_PLAIN); i += ticks },
+            }
+            continue
+        }
+        if c == '*' || c == '_' {
+            let run: u64 = 1
+            while i + run < to && b[i + run] == c { run += 1 }
+            let close = if run >= 2 { if c == '*' { "**" } else { "__" } } else { if c == '*' { "*" } else { "_" } }
+            let e = find_bytes(b, i + run, close)
+            let word_edge = c == '_' && i > from && is_alnum(b[i - 1])
+            match e {
+                .Some(x) => {
+                    if x > i + run && !is_space(b[i + run]) && !word_edge {
+                        lx_put(mut out, i, x + close.len(), K_KEYWORD)
+                        i = x + close.len()
+                    } else {
+                        lx_put(mut out, i, i + run, K_PLAIN)
+                        i += run
+                    }
+                },
+                .None => { lx_put(mut out, i, i + run, K_PLAIN); i += run },
+            }
+            continue
+        }
+        if c == '[' || (c == '!' && lx_at(b, i + 1) == '[') {
+            let s = if c == '!' { i + 1 } else { i }
+            let cb = find_byte(b, s + 1, ']')
+            let ok = match cb { .Some(x) => lx_at(b, x + 1) == '(' || lx_at(b, x + 1) == '[', .None => false }
+            if ok {
+                let x = cb ?? s
+                let close_ch = if lx_at(b, x + 1) == '(' { ')' } else { ']' }
+                let pe = find_byte(b, x + 2, close_ch) ?? (to - 1)
+                lx_put(mut out, i, s + 1, K_PUNCT)
+                lx_put(mut out, s + 1, x, K_STRING)
+                lx_put(mut out, x, x + 2, K_PUNCT)
+                lx_put(mut out, x + 2, pe, K_LINK)
+                lx_put(mut out, pe, pe + 1, K_PUNCT)
+                i = pe + 1
+                continue
+            }
+        }
+        if c == '<' || (c == 'h' && (starts_at(b, i, "http://") || starts_at(b, i, "https://"))) {
+            if c == '<' {
+                let e = find_byte(b, i, '>') ?? to
+                let inner = find_bytes(b, i, "://")
+                let is_auto = match inner { .Some(x) => x < e && e < to, .None => false }
+                if is_auto {
+                    lx_put(mut out, i, e + 1, K_LINK)
+                    i = e + 1
+                    continue
+                }
+            } else {
+                let j = i
+                while j < to && !is_space(b[j]) && b[j] != ')' && b[j] != '>' { j += 1 }
+                lx_put(mut out, i, j, K_LINK)
+                i = j
+                continue
+            }
+        }
+        lx_put(mut out, i, i + 1, K_PLAIN)
+        i += 1
+    }
+}
+
+priv fn lex_md(mut lx: XLex, line: str, mut out: Vec<Tk>) {
+    let b: [u8] = line
+    let n = b.len()
+    let ind: u64 = 0
+    while ind < n && b[ind] == ' ' { ind += 1 }
+    if lx.st & 1 != 0 || lx.st & 2 != 0 {
+        let m: u8 = if lx.st & 1 != 0 { '`' } else { '~' }
+        if ind + 3 <= n && b[ind] == m && b[ind + 1] == m && b[ind + 2] == m {
+            lx_put(mut out, 0, n, K_PUNCT)
+            lx.st = lx.st & 4
+        } else {
+            lx_put(mut out, 0, n, K_STRING)
+        }
+        return
+    }
+    if lx.st & 4 != 0 {
+        if line.trim() == "---" { lx.st = 0; lx_put(mut out, 0, n, K_PUNCT) } else { lx_put(mut out, 0, n, K_STRING) }
+        return
+    }
+    if ind + 3 <= n && ((b[ind] == '`' && b[ind + 1] == '`' && b[ind + 2] == '`') || (b[ind] == '~' && b[ind + 1] == '~' && b[ind + 2] == '~')) {
+        lx.st = if b[ind] == '`' { 1 } else { 2 }
+        let e = ind
+        while e < n && b[e] == b[ind] { e += 1 }
+        lx_put(mut out, 0, e, K_PUNCT)
+        lx_put(mut out, e, n, K_INFO)
+        return
+    }
+    lx_put(mut out, 0, ind, K_PLAIN)
+    let i = ind
+    if i < n && b[i] == '#' {
+        let e = i
+        while e < n && b[e] == '#' { e += 1 }
+        if e - i <= 6 && (e == n || b[e] == ' ') {
+            lx_put(mut out, i, e, K_KEYWORD)
+            lx_put(mut out, e, n, K_HEADING)
+            return
+        }
+    }
+    if i < n && b[i] == '>' {
+        lx_put(mut out, i, i + 1, K_PUNCT)
+        i += 1
+    }
+    if i < n && (b[i] == '-' || b[i] == '*' || b[i] == '+') && lx_at(b, i + 1) == ' ' {
+        let hr = line.trim() == "---" || line.trim() == "***"
+        if !hr {
+            lx_put(mut out, i, i + 1, K_STRING)
+            i += 1
+        }
+    } else if i < n && is_digit(b[i]) {
+        let e = i
+        while e < n && is_digit(b[e]) { e += 1 }
+        if e < n && (b[e] == '.' || b[e] == ')') && lx_at(b, e + 1) == ' ' {
+            lx_put(mut out, i, e + 1, K_STRING)
+            i = e + 1
+        }
+    }
+    if i + 3 <= n && (starts_at(b, i, "---") || starts_at(b, i, "***") || starts_at(b, i, "___")) && line.trim().len() == 3 {
+        lx_put(mut out, i, n, K_PUNCT)
+        return
+    }
+    lex_md_inline(b, i, n, mut out)
+}
+
+// ---------------------------------------------------------------------------
+// C-family (Go, Java, C#, Kotlin, Swift)
+// ---------------------------------------------------------------------------
+
+// st: 1 = inside /* */, 2 = inside a raw/backtick string, 3 = inside """ text block
+priv fn lx_kw_for(lang: u8) -> str {
+    match lang {
+        L_GO => "break default func interface select case defer go map struct chan else goto package switch const fallthrough if range type continue for import return var",
+        L_JAVA => "abstract assert break case catch class const continue default do else enum extends final finally for goto if implements import instanceof interface native new package private protected public return static strictfp super switch synchronized this throw throws transient try volatile while var record sealed permits yield",
+        L_CSHARP => "abstract as base break case catch checked class const continue default delegate do else enum event explicit extern finally fixed for foreach goto if implicit in interface internal is lock namespace new operator out override params private protected public readonly ref return sealed sizeof stackalloc static struct switch this throw try typeof unchecked unsafe using virtual volatile while var async await record get set init yield partial where",
+        L_KOTLIN => "as break class continue do else for fun if in interface is object package return super this throw try typealias typeof val var when while by catch constructor delegate dynamic field file finally get import init param property receiver set setparam value where abstract actual annotation companion const crossinline data enum expect external final infix inline inner internal lateinit noinline open operator out override private protected public reified sealed suspend tailrec vararg",
+        L_SWIFT => "associatedtype class deinit enum extension fileprivate func import init inout internal let open operator private precedencegroup protocol public rethrows static struct subscript typealias var break case catch continue default defer do else fallthrough for guard if in repeat return throw switch where while as await is super self try async actor some any mutating nonmutating lazy final override convenience required weak unowned",
+        _ => "",
+    }
+}
+
+priv fn lx_types_for(lang: u8) -> str {
+    match lang {
+        L_GO => "bool byte complex64 complex128 error float32 float64 int int8 int16 int32 int64 rune string uint uint8 uint16 uint32 uint64 uintptr any comparable",
+        L_JAVA => "boolean byte char double float int long short void String Object Integer Long Double Boolean List Map Set",
+        L_CSHARP => "bool byte char decimal double float int long object sbyte short string uint ulong ushort void dynamic List Dictionary Task",
+        L_KOTLIN => "Boolean Byte Char Double Float Int Long Short String Any Unit Nothing List Map Set Array",
+        L_SWIFT => "Int Int8 Int16 Int32 Int64 UInt Double Float Bool String Character Array Dictionary Set Optional Any AnyObject Void",
+        _ => "",
+    }
+}
+
+priv fn lx_consts_for(lang: u8) -> str {
+    match lang {
+        L_GO => "true false nil iota",
+        L_JAVA => "true false null",
+        L_CSHARP => "true false null",
+        L_KOTLIN => "true false null",
+        L_SWIFT => "true false nil",
+        _ => "",
+    }
+}
+
+priv fn lex_clike(mut lx: XLex, line: str, mut out: Vec<Tk>) {
+    let b: [u8] = line
+    let n = b.len()
+    let lang = lx.lang
+    let kws = lx_kw_for(lang)
+    let tys = lx_types_for(lang)
+    let cs = lx_consts_for(lang)
+    let i: u64 = 0
+    let prev_kw_fn = false
+    while i < n {
+        let c = b[i]
+        if lx.st == 1 {
+            let e = find_bytes(b, i, "*/") ?? n
+            let e2 = if e < n { e + 2 } else { n }
+            lx_put(mut out, i, e2, K_COMMENT)
+            i = e2
+            if e < n { lx.st = 0 }
+            continue
+        }
+        if lx.st == 2 {
+            let e = find_byte(b, i, '`') ?? n
+            let e2 = if e < n { e + 1 } else { n }
+            lx_put(mut out, i, e2, K_STRING)
+            i = e2
+            if e < n { lx.st = 0 }
+            continue
+        }
+        if lx.st == 3 {
+            let e = find_bytes(b, i, "\"\"\"") ?? n
+            let e2 = if e < n { e + 3 } else { n }
+            lx_put(mut out, i, e2, K_STRING)
+            i = e2
+            if e < n { lx.st = 0 }
+            continue
+        }
+        if c == '/' && lx_at(b, i + 1) == '/' { lx_put(mut out, i, n, K_COMMENT); i = n; continue }
+        if c == '/' && lx_at(b, i + 1) == '*' {
+            lx.st = 1
+            let e = find_bytes(b, i + 2, "*/") ?? n
+            let e2 = if e < n { e + 2 } else { n }
+            lx_put(mut out, i, e2, K_COMMENT)
+            i = e2
+            if e < n { lx.st = 0 }
+            continue
+        }
+        if lang == L_GO && c == '`' {
+            lx.st = 2
+            let e = find_byte(b, i + 1, '`') ?? n
+            let e2 = if e < n { e + 1 } else { n }
+            lx_put(mut out, i, e2, K_STRING)
+            i = e2
+            if e < n { lx.st = 0 }
+            continue
+        }
+        if (lang == L_JAVA || lang == L_KOTLIN || lang == L_SWIFT) && starts_at(b, i, "\"\"\"") {
+            lx.st = 3
+            let e = find_bytes(b, i + 3, "\"\"\"") ?? n
+            let e2 = if e < n { e + 3 } else { n }
+            lx_put(mut out, i, e2, K_STRING)
+            i = e2
+            if e < n { lx.st = 0 }
+            continue
+        }
+        if c == '"' || c == '\'' {
+            let e = lx_string_end(b, i, c)
+            lx_put(mut out, i, e, K_STRING)
+            i = e
+            continue
+        }
+        if lang == L_CSHARP && c == '@' && lx_at(b, i + 1) == '"' {
+            let e = find_byte(b, i + 2, '"') ?? n
+            let e2 = if e < n { e + 1 } else { n }
+            lx_put(mut out, i, e2, K_STRING)
+            i = e2
+            continue
+        }
+        if (lang == L_JAVA || lang == L_KOTLIN || lang == L_CSHARP || lang == L_SWIFT) && c == '@' && lx_ident_start(lx_at(b, i + 1)) {
+            let j = i + 1
+            while j < n && (lx_ident_byte(b[j]) || b[j] == '.') { j += 1 }
+            lx_put(mut out, i, j, K_TYPE)
+            i = j
+            continue
+        }
+        if lang == L_CSHARP && c == '#' && (i == 0 || is_space(b[i - 1])) {
+            lx_put(mut out, i, n, K_KEYWORD)
+            i = n
+            continue
+        }
+        if is_digit(c) || (c == '.' && is_digit(lx_at(b, i + 1))) {
+            let e = lx_number_end(b, i)
+            lx_put(mut out, i, e, K_NUMBER)
+            i = e
+            continue
+        }
+        if lx_ident_start(c) {
+            let j = i + 1
+            while j < n && lx_ident_byte(b[j]) { j += 1 }
+            let w = b[i..j]
+            let k: u8 = K_PLAIN
+            if lx_word_in(kws, w) { k = K_KEYWORD }
+            else if lx_word_in(cs, w) { k = K_CONSTANT }
+            else if lx_word_in(tys, w) { k = K_TYPE }
+            else {
+                let p = j
+                while p < n && b[p] == ' ' { p += 1 }
+                if lx_at(b, p) == '(' { k = K_FUNCTION }
+                else if prev_kw_fn { k = K_FUNCTION }
+                else if c >= 'A' && c <= 'Z' && lang != L_GO { k = K_TYPE }
+                else if c >= 'A' && c <= 'Z' && lang == L_GO { k = K_TYPE }
+            }
+            prev_kw_fn = (lang == L_GO || lang == L_KOTLIN || lang == L_SWIFT) && (w.len() == 4 && starts_at(w, 0, "func") || w.len() == 3 && starts_at(w, 0, "fun"))
+            lx_put(mut out, i, j, k)
+            i = j
+            continue
+        }
+        if c == '+' || c == '-' || c == '*' || c == '/' || c == '%' || c == '=' || c == '<' || c == '>' || c == '!' || c == '&' || c == '|' || c == '^' || c == '~' || c == '?' || c == ':' {
+            lx_put(mut out, i, i + 1, K_OPERATOR)
+        } else if c == '(' || c == ')' || c == '[' || c == ']' || c == '{' || c == '}' || c == ',' || c == ';' || c == '.' {
+            lx_put(mut out, i, i + 1, K_PUNCT)
+        } else {
+            lx_put(mut out, i, i + 1, K_PLAIN)
+        }
+        i += 1
+    }
+}
+
+/// Map a `syntax.Tone` to a token kind.
+pub fn tone_kind(t: syntax.Tone) -> u8 {
+    match t {
+        .Plain => K_PLAIN,
+        .Space => K_PLAIN,
+        .Keyword => K_KEYWORD,
+        .StringLit => K_STRING,
+        .Comment => K_COMMENT,
+        .Number => K_NUMBER,
+        .Type => K_TYPE,
+        .Function => K_FUNCTION,
+        .Property => K_PROPERTY,
+        .Parameter => K_PARAMETER,
+        .Variable => K_VARIABLE,
+        .Constant => K_CONSTANT,
+        .Operator => K_OPERATOR,
+        .Punctuation => K_PUNCT,
+        .Addition => K_ADDITION,
+        .Deletion => K_DELETION,
+        .Info => K_INFO,
+    }
+}
+
+/// Lex one line, clearing `out` first. The tokens cover the line without gaps.
+pub fn XLex.lex_line(mut lx: XLex, line: str, mut out: Vec<Tk>) {
+    out.clear()
+    match lx.lang {
+        L_CSS => { lx.st = lex_css(mut lx, line, mut out, false, lx.st) },
+        L_SCSS => { lx.st = lex_css(mut lx, line, mut out, true, lx.st) },
+        L_HTML => lex_html(mut lx, line, mut out),
+        L_YAML => lex_yaml(mut lx, line, mut out),
+        L_TOML => lex_toml(mut lx, line, mut out),
+        L_MD => lex_md(mut lx, line, mut out),
+        _ => lex_clike(mut lx, line, mut out),
+    }
+}

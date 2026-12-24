@@ -1,6 +1,13 @@
-/// Build-time syntax highlighting. Lexes with `pkg/syntax` and emits CSS-class spans
-/// (`<span class="tok-keyword">`) inside Shiki-shaped markup: one `<span class="line">` per line.
-/// `highlight_css()` returns a theme stylesheet that styles those classes.
+/// Build-time syntax highlighting. Lexes with `pkg/syntax` (Blood, Rust, JS/TS/JSX/TSX, Python, shell,
+/// JSON, C/C++, SQL, diff) and the extra lexers in `lex.blood` (CSS/SCSS, HTML/XML, YAML, TOML/INI,
+/// Markdown, Go, Java, C#, Kotlin, Swift), and emits Shiki-shaped markup: one `<span class="line">` per
+/// line. Three output styles:
+///   - classes (default): `<span class="tok-keyword">`, styled by `highlight_css()`;
+///   - `css-variables`: inline `style="color:var(--astro-code-token-keyword)"`, the same markup and
+///     variable names Astro's `shikiConfig.theme: "css-variables"` produces, so a theme is a set of
+///     custom properties (`theme_vars_css`);
+///   - a named theme (`github-dark`, `github-light`, `dracula`, `nord`, `one-dark-pro`, `vitesse-dark`,
+///     `monokai`): inline hex colors, like Shiki with that theme.
 namespace bloodstro.content
 
 /// CSS class suffix for a token tone, or "" for tones rendered as plain text.
@@ -26,20 +33,332 @@ pub fn tone_class(t: syntax.Tone) -> str {
     }
 }
 
-/// Languages the highlighter knows (as accepted by `syntax.lang_from_name`).
+/// CSS class for a token kind ("" for plain text).
+pub fn kind_class(k: u8) -> str {
+    match k {
+        K_PLAIN => "",
+        K_KEYWORD => "tok-keyword",
+        K_STRING => "tok-string",
+        K_COMMENT => "tok-comment",
+        K_NUMBER => "tok-number",
+        K_TYPE => "tok-type",
+        K_FUNCTION => "tok-function",
+        K_PROPERTY => "tok-property",
+        K_PARAMETER => "tok-parameter",
+        K_VARIABLE => "tok-variable",
+        K_CONSTANT => "tok-constant",
+        K_OPERATOR => "tok-operator",
+        K_PUNCT => "tok-punctuation",
+        K_ADDITION => "tok-addition",
+        K_DELETION => "tok-deletion",
+        K_INFO => "tok-info",
+        K_TAG => "tok-tag",
+        K_ATTR => "tok-attr",
+        K_KEY => "tok-key",
+        K_LINK => "tok-link",
+        K_HEADING => "tok-heading",
+        K_SEP => "tok-punctuation",
+        _ => "",
+    }
+}
+
+/// Languages the highlighter knows.
 pub fn is_known_language(name: str) -> bool {
+    if xlang(name) != L_NONE { return true }
     let l = syntax.lang_from_name(name)
     !(l is .Plain)
 }
 
-/// Append the highlighted lines of `code` (no trailing newline expected) to `out`.
-/// Unknown languages still get `line` wrappers, with every token left unclassed.
-pub fn highlight_into(mut out: std.bytes.Bytes, code: str, lang: str) {
+/// Every fence language name the highlighter lexes (aliases included).
+pub fn highlight_languages() -> Vec<str> {
+    let names = [
+        "blood", "rust", "rs", "js", "javascript", "mjs", "cjs", "jsx", "ts", "typescript", "mts", "cts", "tsx",
+        "json", "jsonc", "json5", "bash", "sh", "shell", "zsh", "console", "python", "py", "c", "h", "cpp", "c++",
+        "sql", "diff", "patch", "css", "scss", "less", "html", "htm", "xml", "svg", "astro", "bstro", "vue", "svelte",
+        "yaml", "yml", "toml", "ini", "env", "md", "markdown", "mdx", "go", "golang", "java", "cs", "csharp", "kotlin",
+        "kt", "swift",
+    ]
+    let out: Vec<str> = []
+    for n in names { out.push(n.clone()) }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Themes
+// ---------------------------------------------------------------------------
+
+/// Highlight style ids stored in `MarkdownOptions.theme`.
+pub const THEME_CLASSES: u8 = 0
+pub const THEME_CSS_VARIABLES: u8 = 1
+pub const THEME_GITHUB_DARK: u8 = 2
+pub const THEME_GITHUB_LIGHT: u8 = 3
+pub const THEME_DRACULA: u8 = 4
+pub const THEME_NORD: u8 = 5
+pub const THEME_ONE_DARK_PRO: u8 = 6
+pub const THEME_VITESSE_DARK: u8 = 7
+pub const THEME_MONOKAI: u8 = 8
+
+/// Theme id for a Shiki-style theme name; `""` and `"classes"` mean class output.
+pub fn theme_id(name: str) -> Option<u8> {
+    match name.trim() {
+        "" => .Some(THEME_CLASSES),
+        "classes" => .Some(THEME_CLASSES),
+        "css-variables" => .Some(THEME_CSS_VARIABLES),
+        "github-dark" => .Some(THEME_GITHUB_DARK),
+        "github-light" => .Some(THEME_GITHUB_LIGHT),
+        "dracula" => .Some(THEME_DRACULA),
+        "nord" => .Some(THEME_NORD),
+        "one-dark-pro" => .Some(THEME_ONE_DARK_PRO),
+        "vitesse-dark" => .Some(THEME_VITESSE_DARK),
+        "monokai" => .Some(THEME_MONOKAI),
+        _ => .None,
+    }
+}
+
+/// Theme name for an id (`""` for classes).
+pub fn theme_name(id: u8) -> str {
+    match id {
+        THEME_CSS_VARIABLES => "css-variables",
+        THEME_GITHUB_DARK => "github-dark",
+        THEME_GITHUB_LIGHT => "github-light",
+        THEME_DRACULA => "dracula",
+        THEME_NORD => "nord",
+        THEME_ONE_DARK_PRO => "one-dark-pro",
+        THEME_VITESSE_DARK => "vitesse-dark",
+        THEME_MONOKAI => "monokai",
+        _ => "",
+    }
+}
+
+/// Colors of a named theme, by role. Names follow Shiki's css-variables theme:
+/// foreground, background, token-{constant,string,comment,keyword,parameter,function,string-expression,
+/// punctuation,link,inserted,deleted}.
+pub struct Palette {
+    pub bg: str
+    pub fg: str
+    pub constant: str
+    pub string: str
+    pub comment: str
+    pub keyword: str
+    pub parameter: str
+    pub function: str
+    pub string_expression: str
+    pub punctuation: str
+    pub link: str
+    pub inserted: str
+    pub deleted: str
+}
+
+fn make_palette(bg: str, fg: str, constant: str, string: str, comment: str, keyword: str, parameter: str, function: str, string_expression: str, link: str) -> Palette {
+    Palette {
+        bg: bg.clone(), fg: fg.clone(), constant: constant.clone(), string: string.clone(), comment: comment.clone(),
+        keyword: keyword.clone(), parameter: parameter.clone(), function: function.clone(),
+        string_expression: string_expression.clone(), punctuation: fg.clone(), link: link.clone(), inserted: "#85e89d", deleted: "#f97583",
+    }
+}
+
+/// Palette for a named theme id (the GitHub light palette for classes and css-variables defaults).
+pub fn palette(id: u8) -> Palette {
+    match id {
+        THEME_GITHUB_DARK => make_palette("#24292e", "#e1e4e8", "#79b8ff", "#9ecbff", "#6a737d", "#f97583", "#ffab70", "#b392f0", "#85e89d", "#79b8ff"),
+        THEME_DRACULA => make_palette("#282a36", "#f8f8f2", "#bd93f9", "#f1fa8c", "#6272a4", "#ff79c6", "#ffb86c", "#50fa7b", "#ff79c6", "#8be9fd"),
+        THEME_NORD => make_palette("#2e3440", "#d8dee9", "#b48ead", "#a3be8c", "#616e88", "#81a1c1", "#d8dee9", "#88c0d0", "#81a1c1", "#88c0d0"),
+        THEME_ONE_DARK_PRO => make_palette("#282c34", "#abb2bf", "#d19a66", "#98c379", "#7f848e", "#c678dd", "#abb2bf", "#61afef", "#e06c75", "#56b6c2"),
+        THEME_VITESSE_DARK => make_palette("#121212", "#dbd7ca", "#4c9a91", "#c98a7d", "#758575", "#4d9375", "#bd976a", "#80a665", "#4d9375", "#4c9a91"),
+        THEME_MONOKAI => make_palette("#272822", "#f8f8f2", "#ae81ff", "#e6db74", "#88846f", "#f92672", "#fd971f", "#a6e22e", "#f92672", "#66d9ef"),
+        _ => make_palette("#ffffff", "#24292e", "#005cc5", "#032f62", "#6a737d", "#d73a49", "#e36209", "#6f42c1", "#22863a", "#005cc5"),
+    }
+}
+
+/// Color slots shared by the css-variables and named-theme outputs.
+priv const S_FG: u8 = 0
+priv const S_KEYWORD: u8 = 1
+priv const S_STRING_EXPR: u8 = 2
+priv const S_COMMENT: u8 = 3
+priv const S_CONSTANT: u8 = 4
+priv const S_FUNCTION: u8 = 5
+priv const S_PARAMETER: u8 = 6
+priv const S_LINK: u8 = 7
+priv const S_INSERTED: u8 = 8
+priv const S_DELETED: u8 = 9
+priv const S_PUNCT: u8 = 10
+
+/// The color slot of a token kind, matching the scope groups of Shiki's css-variables theme.
+fn kind_slot(k: u8) -> u8 {
+    match k {
+        K_KEYWORD => S_KEYWORD,
+        K_OPERATOR => S_KEYWORD,
+        K_KEY => S_KEYWORD,
+        K_HEADING => S_KEYWORD,
+        K_STRING => S_STRING_EXPR,
+        K_TAG => S_STRING_EXPR,
+        K_COMMENT => S_COMMENT,
+        K_NUMBER => S_CONSTANT,
+        K_CONSTANT => S_CONSTANT,
+        K_PROPERTY => S_CONSTANT,
+        K_INFO => S_CONSTANT,
+        K_TYPE => S_FUNCTION,
+        K_FUNCTION => S_FUNCTION,
+        K_ATTR => S_FUNCTION,
+        K_PARAMETER => S_PARAMETER,
+        K_LINK => S_LINK,
+        K_SEP => S_PUNCT,
+        K_ADDITION => S_INSERTED,
+        K_DELETION => S_DELETED,
+        _ => S_FG,
+    }
+}
+
+priv fn slot_var(s: u8) -> str {
+    match s {
+        S_KEYWORD => "var(--astro-code-token-keyword)",
+        S_STRING_EXPR => "var(--astro-code-token-string-expression)",
+        S_COMMENT => "var(--astro-code-token-comment)",
+        S_CONSTANT => "var(--astro-code-token-constant)",
+        S_FUNCTION => "var(--astro-code-token-function)",
+        S_PARAMETER => "var(--astro-code-token-parameter)",
+        S_LINK => "var(--astro-code-token-link)",
+        S_INSERTED => "var(--astro-code-token-inserted)",
+        S_DELETED => "var(--astro-code-token-deleted)",
+        S_PUNCT => "var(--astro-code-token-punctuation)",
+        _ => "var(--astro-code-foreground)",
+    }
+}
+
+priv fn slot_color(p: Palette, s: u8) -> str {
+    match s {
+        S_KEYWORD => p.keyword.clone(),
+        S_STRING_EXPR => p.string_expression.clone(),
+        S_COMMENT => p.comment.clone(),
+        S_CONSTANT => p.constant.clone(),
+        S_FUNCTION => p.function.clone(),
+        S_PARAMETER => p.parameter.clone(),
+        S_LINK => p.link.clone(),
+        S_INSERTED => p.inserted.clone(),
+        S_DELETED => p.deleted.clone(),
+        S_PUNCT => p.punctuation.clone(),
+        _ => p.fg.clone(),
+    }
+}
+
+/// The custom properties of a named theme as a rule for `selector`, so themes can be swapped by
+/// emitting a different rule (e.g. inside `[data-theme=dark]`). Names are the ones Astro's
+/// css-variables theme reads (`--astro-code-*`).
+pub fn theme_vars_css(theme: str, selector: str) -> str {
+    let id = theme_id(theme) ?? THEME_GITHUB_LIGHT
+    let id2 = if id == THEME_CLASSES || id == THEME_CSS_VARIABLES { THEME_GITHUB_LIGHT } else { id }
+    let p = palette(id2)
+    "$selector{--astro-code-foreground:${p.fg};--astro-code-background:${p.bg};--astro-code-token-constant:${p.constant};--astro-code-token-string:${p.string};--astro-code-token-comment:${p.comment};--astro-code-token-keyword:${p.keyword};--astro-code-token-parameter:${p.parameter};--astro-code-token-function:${p.function};--astro-code-token-string-expression:${p.string_expression};--astro-code-token-punctuation:${p.punctuation};--astro-code-token-link:${p.link};--astro-code-token-inserted:${p.inserted};--astro-code-token-deleted:${p.deleted}}\n"
+}
+
+/// Stylesheet for `css-variables` output: GitHub light by default, GitHub dark under
+/// `prefers-color-scheme: dark` or `[data-theme=dark]`. Replace the two rules to retheme.
+pub fn css_variables_css() -> str {
+    let light = theme_vars_css("github-light", ":root")
+    let dark = theme_vars_css("github-dark", ":root:not([data-theme=light])")
+    let dark2 = theme_vars_css("github-dark", "[data-theme=dark]")
+    "${light}@media (prefers-color-scheme:dark){${dark}}\n${dark2}pre.astro-code{padding:1rem;overflow:auto;border-radius:6px;line-height:1.5;tab-size:2}\npre.astro-code code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875em;background:none;padding:0}\npre.astro-code .line{display:inline-block;min-width:100%}\n"
+}
+
+// ---------------------------------------------------------------------------
+// Highlighting
+// ---------------------------------------------------------------------------
+
+priv fn push_text(mut out: std.bytes.Bytes, line: str, s: u64, e: u64) {
+    let lb: [u8] = line
+    push_escaped_text(mut out, lb[s..e])
+}
+
+priv fn is_ws_only(lb: [u8], s: u64, e: u64) -> bool {
+    let i = s
+    while i < e {
+        if lb[i] != ' ' && lb[i] != '\t' { return false }
+        i += 1
+    }
+    e > s
+}
+
+/// Emit one lexed line as spans in the given style.
+priv fn emit_line(mut out: std.bytes.Bytes, line: str, toks: Vec<Tk>, theme: u8) {
+    let lb: [u8] = line
+    if theme == THEME_CLASSES {
+        let n0 = toks.len()
+        let q: u64 = 0
+        while q < n0 {
+            let t = toks[q]
+            let e = t.end
+            while q + 1 < n0 && toks[q + 1].kind == t.kind && toks[q + 1].start == e {
+                q += 1
+                e = toks[q].end
+            }
+            let cls = kind_class(t.kind)
+            if cls.len() > 0 {
+                out.push_str("<span class=\"")
+                out.push_str(cls)
+                out.push_str("\">")
+                push_escaped_text(mut out, lb[t.start..e])
+                out.push_str("</span>")
+            } else {
+                push_escaped_text(mut out, lb[t.start..e])
+            }
+            q += 1
+        }
+        return
+    }
+    // themed: one color per token, leading blanks join the next colored token, equal colors merge
+    let n = toks.len()
+    let cur_s: u64 = 0
+    let cur_e: u64 = 0
+    let cur_slot: u8 = 255
+    let pal_ = palette(theme)
+    let k: u64 = 0
+    while k < n {
+        let t = toks[k]
+        let slot = kind_slot(t.kind)
+        let start = t.start
+        // Shiki's token boundaries: a blank run stays with the previous plain text, otherwise it
+        // leads the next token (`const` + ` a`), so colored runs carry their leading blank.
+        if slot == S_FG && is_ws_only(lb, t.start, t.end) && k + 1 < n && cur_slot != S_FG {
+            let nx = toks[k + 1]
+            if nx.start == t.end {
+                slot = kind_slot(nx.kind)
+                t = Tk { start: t.start, end: nx.end, kind: nx.kind }
+                k += 1
+            }
+        }
+        if cur_slot == slot && cur_e == start {
+            cur_e = t.end
+        } else {
+            if cur_slot != 255 { emit_colored(mut out, line, cur_s, cur_e, cur_slot, theme, pal_) }
+            cur_s = start
+            cur_e = t.end
+            cur_slot = slot
+        }
+        k += 1
+    }
+    if cur_slot != 255 { emit_colored(mut out, line, cur_s, cur_e, cur_slot, theme, pal_) }
+}
+
+priv fn emit_colored(mut out: std.bytes.Bytes, line: str, s: u64, e: u64, slot: u8, theme: u8, p: Palette) {
+    out.push_str("<span style=\"color:")
+    if theme == THEME_CSS_VARIABLES { out.push_str(slot_var(slot)) } else { out.push_str(slot_color(p, slot)) }
+    out.push_str("\">")
+    push_text(mut out, line, s, e)
+    out.push_str("</span>")
+}
+
+/// Append the highlighted lines of `code` (no trailing newline expected) to `out`, in the style
+/// `theme` (`THEME_*`). Unknown languages still get `line` wrappers.
+pub fn highlight_themed_into(mut out: std.bytes.Bytes, code: str, lang: str, theme: u8) {
+    let xl = xlang(lang)
+    let xlx = XLex.start(xl)
     let lx = syntax.start(lang)
+    let is_json = lx.language is .Json
     let spans: Vec<syntax.Span> = Vec.with_capacity(64)
+    let toks: Vec<Tk> = Vec.with_capacity(64)
     let cb: [u8] = code
     let n = cb.len()
-    let ls = 0
+    let ls: u64 = 0
     let first = true
     while ls <= n {
         let le = match find_byte(cb, ls, '\n') {
@@ -51,40 +370,68 @@ pub fn highlight_into(mut out: std.bytes.Bytes, code: str, lang: str) {
         out.push_str("<span class=\"line\">")
         if le > ls {
             let line = code[ls..le]
-            syntax.lex_line(mut lx, line, mut spans)
-            let lb: [u8] = line
-            let k = 0
-            while k < spans.len() {
-                let sp = spans[k]
-                let cls = tone_class(sp.tone)
-                if sp.end > sp.start {
-                    if cls.len() > 0 {
-                        out.push_str("<span class=\"")
-                        out.push_str(cls)
-                        out.push_str("\">")
-                        push_escaped_text(mut out, lb[sp.start..sp.end])
-                        out.push_str("</span>")
-                    } else {
-                        push_escaped_text(mut out, lb[sp.start..sp.end])
+            let ll = line.len()
+            let lb_line: [u8] = line
+            if xl != L_NONE {
+                xlx.lex_line(line, mut toks)
+            } else {
+                toks.clear()
+                syntax.lex_line(mut lx, line, mut spans)
+                for sp in spans {
+                    let kd = tone_kind(sp.tone)
+                    if is_json && kd == K_PROPERTY { kd = K_KEY }
+                    if is_json && kd == K_PUNCT && sp.end > sp.start {
+                        let q = sp.start
+                        while q < sp.end {
+                            let ch = lb_line[q]
+                            toks.push(Tk { start: q, end: q + 1, kind: if ch == ',' || ch == ':' { K_SEP } else { K_PUNCT } })
+                            q += 1
+                        }
+                        continue
                     }
+                    if sp.end > sp.start { toks.push(Tk { start: sp.start, end: sp.end, kind: kd }) }
                 }
-                k += 1
             }
+            if toks.len() == 0 && ll > 0 { toks.push(Tk { start: 0, end: ll, kind: K_PLAIN }) }
+            emit_line(mut out, line, toks, theme)
         }
         out.push_str("</span>")
         ls = le + 1
     }
 }
 
-/// Highlight `code` and return the full `<pre>` block.
-pub fn highlight_block(code: str, lang: str) -> str {
+/// Append the highlighted lines of `code` as class spans.
+pub fn highlight_into(mut out: std.bytes.Bytes, code: str, lang: str) {
+    highlight_themed_into(mut out, code, lang, THEME_CLASSES)
+}
+
+/// Open tag of a highlighted block in a style (`<pre ...><code>`).
+pub fn code_open(lang: str, theme: u8) -> str {
+    let l = escape_html(lang)
+    let dl = if lang.len() > 0 { " data-language=\"$l\"" } else { "" }
+    if theme == THEME_CLASSES {
+        return "<pre class=\"bs-code\"$dl tabindex=\"0\"><code>"
+    }
+    if theme == THEME_CSS_VARIABLES {
+        return "<pre class=\"astro-code css-variables\" style=\"background-color:var(--astro-code-background);color:var(--astro-code-foreground); overflow-x: auto;\" tabindex=\"0\"$dl><code>"
+    }
+    let p = palette(theme)
+    let nm = theme_name(theme)
+    "<pre class=\"astro-code $nm\" style=\"background-color:${p.bg};color:${p.fg}; overflow-x: auto;\" tabindex=\"0\"$dl><code>"
+}
+
+/// Highlight `code` and return the full `<pre>` block in a style.
+pub fn highlight_block_themed(code: str, lang: str, theme: u8) -> str {
     let out = std.bytes.Bytes.with_capacity(code.len() * 3 + 128)
-    out.push_str("<pre class=\"bs-code\" data-language=\"")
-    out.push_str(escape_html(lang))
-    out.push_str("\" tabindex=\"0\"><code>")
-    highlight_into(mut out, code, lang)
+    out.push_str(code_open(lang, theme))
+    highlight_themed_into(mut out, code, lang, theme)
     out.push_str("</code></pre>")
     bytes_to_str(move out)
+}
+
+/// Highlight `code` and return the full `<pre>` block (class output).
+pub fn highlight_block(code: str, lang: str) -> str {
+    highlight_block_themed(code, lang, THEME_CLASSES)
 }
 
 /// A theme stylesheet for the `tok-*` classes. Light by default, dark via
@@ -94,19 +441,21 @@ pub fn highlight_css() -> str {
     r"pre.bs-code{background:var(--bs-code-bg,#f6f8fa);color:var(--bs-code-fg,#24292f);padding:1rem;overflow:auto;border-radius:6px;line-height:1.5;tab-size:2}
 pre.bs-code code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875em;background:none;padding:0}
 pre.bs-code .line{display:inline-block;min-width:100%}
-.tok-keyword{color:var(--bs-keyword,#cf222e)}
+.tok-keyword,.tok-heading{color:var(--bs-keyword,#cf222e)}
 .tok-string{color:var(--bs-string,#0a3069)}
 .tok-comment{color:var(--bs-comment,#6e7781);font-style:italic}
 .tok-number,.tok-constant{color:var(--bs-number,#0550ae)}
 .tok-type{color:var(--bs-type,#953800)}
-.tok-function{color:var(--bs-function,#8250df)}
-.tok-property,.tok-variable{color:var(--bs-variable,#0550ae)}
+.tok-function,.tok-attr{color:var(--bs-function,#8250df)}
+.tok-property,.tok-variable,.tok-key{color:var(--bs-variable,#0550ae)}
 .tok-parameter{color:var(--bs-parameter,#24292f)}
 .tok-operator,.tok-punctuation{color:var(--bs-punct,#57606a)}
+.tok-tag{color:var(--bs-tag,#116329)}
+.tok-link{color:var(--bs-link,#0969da);text-decoration:underline}
 .tok-addition{color:#116329;background:#dafbe1}
 .tok-deletion{color:#82071e;background:#ffebe9}
 .tok-info{color:var(--bs-info,#0550ae)}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]) pre.bs-code{--bs-code-bg:#0d1117;--bs-code-fg:#e6edf3;--bs-keyword:#ff7b72;--bs-string:#a5d6ff;--bs-comment:#8b949e;--bs-number:#79c0ff;--bs-type:#ffa657;--bs-function:#d2a8ff;--bs-variable:#79c0ff;--bs-parameter:#e6edf3;--bs-punct:#8b949e;--bs-info:#79c0ff}}
-[data-theme=dark] pre.bs-code{--bs-code-bg:#0d1117;--bs-code-fg:#e6edf3;--bs-keyword:#ff7b72;--bs-string:#a5d6ff;--bs-comment:#8b949e;--bs-number:#79c0ff;--bs-type:#ffa657;--bs-function:#d2a8ff;--bs-variable:#79c0ff;--bs-parameter:#e6edf3;--bs-punct:#8b949e;--bs-info:#79c0ff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) pre.bs-code{--bs-code-bg:#0d1117;--bs-code-fg:#e6edf3;--bs-keyword:#ff7b72;--bs-string:#a5d6ff;--bs-comment:#8b949e;--bs-number:#79c0ff;--bs-type:#ffa657;--bs-function:#d2a8ff;--bs-variable:#79c0ff;--bs-parameter:#e6edf3;--bs-punct:#8b949e;--bs-info:#79c0ff;--bs-tag:#7ee787;--bs-link:#58a6ff}}
+[data-theme=dark] pre.bs-code{--bs-code-bg:#0d1117;--bs-code-fg:#e6edf3;--bs-keyword:#ff7b72;--bs-string:#a5d6ff;--bs-comment:#8b949e;--bs-number:#79c0ff;--bs-type:#ffa657;--bs-function:#d2a8ff;--bs-variable:#79c0ff;--bs-parameter:#e6edf3;--bs-punct:#8b949e;--bs-info:#79c0ff;--bs-tag:#7ee787;--bs-link:#58a6ff}
 "
 }
