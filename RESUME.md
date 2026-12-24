@@ -5,6 +5,8 @@
   On start, READ it first and continue from it. Do not redo finished items.
 - Before starting servers, pick a port unique to your agent (given in your prompt) and kill only your own processes by PID.
   Never `pkill -f` a pattern that could match other agents' processes or your own shell.
+- GIT: the index is SHARED by all agents. Commit only your paths with `git commit -m "<msg>" -- <path> <path>` (pathspec form) and never rely on `git add` then a bare `git commit` (it sweeps up other agents' staged files). Do not leave files staged.
+- BROWSERS: at most one headless Chromium per agent, closed after each check; wrap browser runs in bsrun too.
 - NEVER run `blood cache prune`/`blood cache clean` (it ignores --db and wipes the shared ~/.cache/blood for every agent; incident 06:20). Store GC is build-agent's bloodstro code only.
 - DISK I/O (the host hit 75% I/O pressure; /tmp is a RAM tmpfs that was 79% full of old agent workspaces):
   * Never put workspaces, stores, snapshots or e2e dirs in /tmp. Use ONE persistent dir per agent: ~/.cache/bs-<agent>/ (set E2E_TMP, XDG_CACHE_HOME, BS_WS etc. under it).
@@ -16,7 +18,7 @@
 - Nothing faked; every claim has a proving command.
 
 - Git identity is set in repo config (Md. Abu Taher). Never pass --author or change git config.
-- CPU/RAM (6 cores, 11 GB + 8 GB swap): run EVERY blood build/test/e2e/conformance command through `/home/ubuntu/dev/_work/bin/bsrun <cmd>` (3 machine-wide slots, waits if RAM < 1.8 GB, nice 10, BLOOD_JOBS=2, 20 min timeout via BS_TIMEOUT). Do NOT use `flock /tmp/bloodstro-build.lock` directly any more. One bsrun at a time per agent. Never leave background servers/builds running after a step. No benchmarks (lead runs them at the end on an idle machine).
+- CPU/RAM (6 cores, 11 GB + 8 GB swap): run EVERY blood build/test/e2e/conformance command through `/home/ubuntu/dev/_work/bin/bsrun <cmd>` (2 machine-wide slots, waits if RAM < 1.8 GB, nice 15, BLOOD_JOBS=1 forced, 20 min timeout via BS_TIMEOUT). Do NOT use `flock /tmp/bloodstro-build.lock` directly any more. One bsrun at a time per agent. Never leave background servers/builds running after a step. No benchmarks (lead runs them at the end on an idle machine).
 
 ## Agents and ownership (parity round 2; see PARITY_PLAN.md for the exact file lists)
 | agent | owns | progress | ports |
