@@ -41,3 +41,4 @@ Shared-file rule: if your item needs a file another agent owns, post a request w
 Test runs: `nice -n 10 bash bloodstro/cli/scripts/test.sh` must stay green before every commit (236 unit + 211 e2e at round start); conformance must stay 449/449 for existing checks.
 
 - Never delete or prune `~/.cache/blood` (blood's global package cache, shared by every agent): no `blood cache prune`, no `rm` under it. On 2026-12-24 8 of its 19 packages vanished and fresh workspace builds failed for everyone.
+- Disk budget: each agent keeps its ~/.cache/bs-<agent> folder under 2 GB. Delete your own e2e, ws and perf copies once a check is done, keep one private store and prune it (`bloodstro cache prune --max-size 1G` with your BLOODSTRO_STORE). Never touch other agents' folders, ~/.cache/blood or the shared ~/.cache/bloodstro/store (the lead prunes that).
