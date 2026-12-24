@@ -520,17 +520,6 @@
    },
    {
     "depth": 2,
-    "name": "cache/",
-    "kind": "dir",
-    "code_files": 0,
-    "code_loc": 0,
-    "content_files": 0,
-    "content_loc": 0,
-    "asset_files": 0,
-    "files": 0
-   },
-   {
-    "depth": 2,
     "name": "docs/",
     "kind": "dir",
     "code_files": 2,

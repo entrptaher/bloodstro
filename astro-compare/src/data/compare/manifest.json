@@ -1,7 +1,9 @@
 {
  "astro_version": "7.5.3",
- "source_commit": "",
- "source_date": "",
+ "source_commit": "9bec3b8",
+ "source_date": "2026-12-24T09:57:11Z",
+ "weights_commit": "9bec3b8",
+ "weights_date": "2026-12-24T09:57:11Z",
  "pages": [
   {
    "route": "/",
@@ -2724,17 +2726,6 @@
     },
     {
      "depth": 2,
-     "name": "cache/",
-     "kind": "dir",
-     "code_files": 0,
-     "code_loc": 0,
-     "content_files": 0,
-     "content_loc": 0,
-     "asset_files": 0,
-     "files": 0
-    },
-    {
-     "depth": 2,
      "name": "docs/",
      "kind": "dir",
      "code_files": 2,
@@ -4693,9 +4684,9 @@
     "bs": {
      "present": true,
      "html": {
-      "raw": 23894,
-      "gzip": 5964,
-      "br": 4949
+      "raw": 24377,
+      "gzip": 5952,
+      "br": 4942
      },
      "css": {
       "raw": 46642,
@@ -4703,9 +4694,9 @@
       "br": 9437
      },
      "js": {
-      "raw": 9025,
-      "gzip": 4186,
-      "br": 3648
+      "raw": 8922,
+      "gzip": 4132,
+      "br": 3603
      },
      "wasm": {
       "raw": 13931,
@@ -4713,9 +4704,9 @@
       "br": 7067
      },
      "total": {
-      "raw": 93492,
-      "gzip": 28876,
-      "br": 25101
+      "raw": 93872,
+      "gzip": 28810,
+      "br": 25049
      },
      "requests": 7,
      "inline_css": {
@@ -4745,10 +4736,10 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.4bee3aa5aa.js",
-        "raw": 4266,
-        "gzip": 2002,
-        "br": 1755
+        "url": "/_bs/bloodstro-islands.c4cb09b975.js",
+        "raw": 4163,
+        "gzip": 1948,
+        "br": 1710
        }
       ],
       "wasm": [
@@ -4776,9 +4767,9 @@
     "astro": {
      "present": true,
      "html": {
-      "raw": 24877,
-      "gzip": 6362,
-      "br": 5265
+      "raw": 25345,
+      "gzip": 6347,
+      "br": 5256
      },
      "css": {
       "raw": 46173,
@@ -4796,9 +4787,9 @@
       "br": 0
      },
      "total": {
-      "raw": 88374,
-      "gzip": 23310,
-      "br": 20030
+      "raw": 88842,
+      "gzip": 23295,
+      "br": 20021
      },
      "requests": 3,
      "inline_css": {
@@ -4841,9 +4832,9 @@
     "bs": {
      "present": true,
      "html": {
-      "raw": 8893,
-      "gzip": 2980,
-      "br": 2433
+      "raw": 9017,
+      "gzip": 2998,
+      "br": 2427
      },
      "css": {
       "raw": 46642,
@@ -4851,9 +4842,9 @@
       "br": 9437
      },
      "js": {
-      "raw": 9025,
-      "gzip": 4186,
-      "br": 3648
+      "raw": 8922,
+      "gzip": 4132,
+      "br": 3603
      },
      "wasm": {
       "raw": 8625,
@@ -4861,9 +4852,9 @@
       "br": 4479
      },
      "total": {
-      "raw": 73185,
-      "gzip": 23062,
-      "br": 19997
+      "raw": 73206,
+      "gzip": 23026,
+      "br": 19946
      },
      "requests": 6,
      "inline_css": {
@@ -4893,10 +4884,10 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.4bee3aa5aa.js",
-        "raw": 4266,
-        "gzip": 2002,
-        "br": 1755
+        "url": "/_bs/bloodstro-islands.c4cb09b975.js",
+        "raw": 4163,
+        "gzip": 1948,
+        "br": 1710
        }
       ],
       "wasm": [
@@ -4918,9 +4909,9 @@
     "astro": {
      "present": true,
      "html": {
-      "raw": 9444,
-      "gzip": 3200,
-      "br": 2577
+      "raw": 9568,
+      "gzip": 3220,
+      "br": 2591
      },
      "css": {
       "raw": 46173,
@@ -4938,9 +4929,9 @@
       "br": 0
      },
      "total": {
-      "raw": 72941,
-      "gzip": 20148,
-      "br": 17342
+      "raw": 73065,
+      "gzip": 20168,
+      "br": 17356
      },
      "requests": 3,
      "inline_css": {
@@ -4983,9 +4974,9 @@
     "bs": {
      "present": true,
      "html": {
-      "raw": 10393,
-      "gzip": 3369,
-      "br": 2718
+      "raw": 10517,
+      "gzip": 3385,
+      "br": 2739
      },
      "css": {
       "raw": 46642,
@@ -4993,9 +4984,9 @@
       "br": 9437
      },
      "js": {
-      "raw": 9025,
-      "gzip": 4186,
-      "br": 3648
+      "raw": 8922,
+      "gzip": 4132,
+      "br": 3603
      },
      "wasm": {
       "raw": 3620,
@@ -5003,9 +4994,9 @@
       "br": 1900
      },
      "total": {
-      "raw": 69680,
-      "gzip": 20667,
-      "br": 17703
+      "raw": 69701,
+      "gzip": 20629,
+      "br": 17679
      },
      "requests": 5,
      "inline_css": {
@@ -5035,10 +5026,10 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.4bee3aa5aa.js",
-        "raw": 4266,
-        "gzip": 2002,
-        "br": 1755
+        "url": "/_bs/bloodstro-islands.c4cb09b975.js",
+        "raw": 4163,
+        "gzip": 1948,
+        "br": 1710
        }
       ],
       "wasm": [
@@ -5054,9 +5045,9 @@
     "astro": {
      "present": true,
      "html": {
-      "raw": 10599,
-      "gzip": 3478,
-      "br": 2783
+      "raw": 10723,
+      "gzip": 3495,
+      "br": 2792
      },
      "css": {
       "raw": 46173,
@@ -5074,9 +5065,9 @@
       "br": 0
      },
      "total": {
-      "raw": 74096,
-      "gzip": 20426,
-      "br": 17548
+      "raw": 74220,
+      "gzip": 20443,
+      "br": 17557
      },
      "requests": 3,
      "inline_css": {
@@ -5119,9 +5110,9 @@
     "bs": {
      "present": true,
      "html": {
-      "raw": 11472,
-      "gzip": 3928,
-      "br": 3181
+      "raw": 11596,
+      "gzip": 3948,
+      "br": 3205
      },
      "css": {
       "raw": 46642,
@@ -5129,9 +5120,9 @@
       "br": 9437
      },
      "js": {
-      "raw": 9025,
-      "gzip": 4186,
-      "br": 3648
+      "raw": 8922,
+      "gzip": 4132,
+      "br": 3603
      },
      "wasm": {
       "raw": 9904,
@@ -5139,9 +5130,9 @@
       "br": 5037
      },
      "total": {
-      "raw": 77043,
-      "gzip": 24625,
-      "br": 21303
+      "raw": 77064,
+      "gzip": 24591,
+      "br": 21282
      },
      "requests": 6,
      "inline_css": {
@@ -5171,10 +5162,10 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.4bee3aa5aa.js",
-        "raw": 4266,
-        "gzip": 2002,
-        "br": 1755
+        "url": "/_bs/bloodstro-islands.c4cb09b975.js",
+        "raw": 4163,
+        "gzip": 1948,
+        "br": 1710
        }
       ],
       "wasm": [
@@ -5196,9 +5187,9 @@
     "astro": {
      "present": true,
      "html": {
-      "raw": 11867,
-      "gzip": 4169,
-      "br": 3366
+      "raw": 11991,
+      "gzip": 4190,
+      "br": 3370
      },
      "css": {
       "raw": 46173,
@@ -5216,9 +5207,9 @@
       "br": 0
      },
      "total": {
-      "raw": 75364,
-      "gzip": 21117,
-      "br": 18131
+      "raw": 75488,
+      "gzip": 21138,
+      "br": 18135
      },
      "requests": 3,
      "inline_css": {
@@ -5261,9 +5252,9 @@
     "bs": {
      "present": true,
      "html": {
-      "raw": 8559,
-      "gzip": 2818,
-      "br": 2313
+      "raw": 8683,
+      "gzip": 2838,
+      "br": 2307
      },
      "css": {
       "raw": 46642,
@@ -5271,9 +5262,9 @@
       "br": 9437
      },
      "js": {
-      "raw": 9025,
-      "gzip": 4186,
-      "br": 3648
+      "raw": 8922,
+      "gzip": 4132,
+      "br": 3603
      },
      "wasm": {
       "raw": 12082,
@@ -5281,9 +5272,9 @@
       "br": 6128
      },
      "total": {
-      "raw": 76308,
-      "gzip": 24695,
-      "br": 21526
+      "raw": 76329,
+      "gzip": 24661,
+      "br": 21475
      },
      "requests": 6,
      "inline_css": {
@@ -5313,10 +5304,10 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.4bee3aa5aa.js",
-        "raw": 4266,
-        "gzip": 2002,
-        "br": 1755
+        "url": "/_bs/bloodstro-islands.c4cb09b975.js",
+        "raw": 4163,
+        "gzip": 1948,
+        "br": 1710
        }
       ],
       "wasm": [
@@ -5338,9 +5329,9 @@
     "astro": {
      "present": true,
      "html": {
-      "raw": 9490,
-      "gzip": 3289,
-      "br": 2647
+      "raw": 9614,
+      "gzip": 3308,
+      "br": 2659
      },
      "css": {
       "raw": 46173,
@@ -5358,9 +5349,9 @@
       "br": 0
      },
      "total": {
-      "raw": 72987,
-      "gzip": 20237,
-      "br": 17412
+      "raw": 73111,
+      "gzip": 20256,
+      "br": 17424
      },
      "requests": 3,
      "inline_css": {
@@ -5403,9 +5394,9 @@
     "bs": {
      "present": true,
      "html": {
-      "raw": 9394,
-      "gzip": 3014,
-      "br": 2455
+      "raw": 9518,
+      "gzip": 3035,
+      "br": 2469
      },
      "css": {
       "raw": 46642,
@@ -5413,9 +5404,9 @@
       "br": 9437
      },
      "js": {
-      "raw": 9025,
-      "gzip": 4186,
-      "br": 3648
+      "raw": 8922,
+      "gzip": 4132,
+      "br": 3603
      },
      "wasm": {
       "raw": 3620,
@@ -5423,9 +5414,9 @@
       "br": 1900
      },
      "total": {
-      "raw": 68681,
-      "gzip": 20312,
-      "br": 17440
+      "raw": 68702,
+      "gzip": 20279,
+      "br": 17409
      },
      "requests": 5,
      "inline_css": {
@@ -5455,10 +5446,10 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.4bee3aa5aa.js",
-        "raw": 4266,
-        "gzip": 2002,
-        "br": 1755
+        "url": "/_bs/bloodstro-islands.c4cb09b975.js",
+        "raw": 4163,
+        "gzip": 1948,
+        "br": 1710
        }
       ],
       "wasm": [
@@ -5474,9 +5465,9 @@
     "astro": {
      "present": true,
      "html": {
-      "raw": 9600,
-      "gzip": 3128,
-      "br": 2507
+      "raw": 9724,
+      "gzip": 3147,
+      "br": 2529
      },
      "css": {
       "raw": 46173,
@@ -5494,9 +5485,9 @@
       "br": 0
      },
      "total": {
-      "raw": 73097,
-      "gzip": 20076,
-      "br": 17272
+      "raw": 73221,
+      "gzip": 20095,
+      "br": 17294
      },
      "requests": 3,
      "inline_css": {
@@ -5539,9 +5530,9 @@
     "bs": {
      "present": true,
      "html": {
-      "raw": 13763,
-      "gzip": 3541,
-      "br": 2892
+      "raw": 13887,
+      "gzip": 3562,
+      "br": 2907
      },
      "css": {
       "raw": 47225,
@@ -5549,9 +5540,9 @@
       "br": 9586
      },
      "js": {
-      "raw": 9025,
-      "gzip": 4186,
-      "br": 3648
+      "raw": 8922,
+      "gzip": 4132,
+      "br": 3603
      },
      "wasm": {
       "raw": 3620,
@@ -5559,9 +5550,9 @@
       "br": 1900
      },
      "total": {
-      "raw": 73633,
-      "gzip": 20978,
-      "br": 18026
+      "raw": 73654,
+      "gzip": 20945,
+      "br": 17996
      },
      "requests": 5,
      "inline_css": {
@@ -5591,10 +5582,10 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.4bee3aa5aa.js",
-        "raw": 4266,
-        "gzip": 2002,
-        "br": 1755
+        "url": "/_bs/bloodstro-islands.c4cb09b975.js",
+        "raw": 4163,
+        "gzip": 1948,
+        "br": 1710
        }
       ],
       "wasm": [
@@ -5610,9 +5601,9 @@
     "astro": {
      "present": true,
      "html": {
-      "raw": 29498,
-      "gzip": 4142,
-      "br": 3325
+      "raw": 29622,
+      "gzip": 4160,
+      "br": 3341
      },
      "css": {
       "raw": 46845,
@@ -5630,9 +5621,9 @@
       "br": 0
      },
      "total": {
-      "raw": 93667,
-      "gzip": 21349,
-      "br": 18324
+      "raw": 93791,
+      "gzip": 21367,
+      "br": 18340
      },
      "requests": 4,
      "inline_css": {
@@ -5681,9 +5672,9 @@
     "bs": {
      "present": true,
      "html": {
-      "raw": 11071,
-      "gzip": 3263,
-      "br": 2664
+      "raw": 11195,
+      "gzip": 3282,
+      "br": 2680
      },
      "css": {
       "raw": 46642,
@@ -5691,9 +5682,9 @@
       "br": 9437
      },
      "js": {
-      "raw": 9025,
-      "gzip": 4186,
-      "br": 3648
+      "raw": 8922,
+      "gzip": 4132,
+      "br": 3603
      },
      "wasm": {
       "raw": 8892,
@@ -5701,9 +5692,9 @@
       "br": 4645
      },
      "total": {
-      "raw": 75630,
-      "gzip": 23557,
-      "br": 20394
+      "raw": 75651,
+      "gzip": 23522,
+      "br": 20365
      },
      "requests": 7,
      "inline_css": {
@@ -5733,10 +5724,10 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.4bee3aa5aa.js",
-        "raw": 4266,
-        "gzip": 2002,
-        "br": 1755
+        "url": "/_bs/bloodstro-islands.c4cb09b975.js",
+        "raw": 4163,
+        "gzip": 1948,
+        "br": 1710
        }
       ],
       "wasm": [
@@ -5764,9 +5755,9 @@
     "astro": {
      "present": true,
      "html": {
-      "raw": 12108,
-      "gzip": 3728,
-      "br": 3085
+      "raw": 12232,
+      "gzip": 3748,
+      "br": 3082
      },
      "css": {
       "raw": 46173,
@@ -5784,9 +5775,9 @@
       "br": 0
      },
      "total": {
-      "raw": 75605,
-      "gzip": 20676,
-      "br": 17850
+      "raw": 75729,
+      "gzip": 20696,
+      "br": 17847
      },
      "requests": 3,
      "inline_css": {
@@ -5829,9 +5820,9 @@
     "bs": {
      "present": true,
      "html": {
-      "raw": 9170,
-      "gzip": 2939,
-      "br": 2402
+      "raw": 9294,
+      "gzip": 2958,
+      "br": 2416
      },
      "css": {
       "raw": 46642,
@@ -5839,9 +5830,9 @@
       "br": 9437
      },
      "js": {
-      "raw": 9025,
-      "gzip": 4186,
-      "br": 3648
+      "raw": 8922,
+      "gzip": 4132,
+      "br": 3603
      },
      "wasm": {
       "raw": 3620,
@@ -5849,9 +5840,9 @@
       "br": 1900
      },
      "total": {
-      "raw": 68457,
-      "gzip": 20237,
-      "br": 17387
+      "raw": 68478,
+      "gzip": 20202,
+      "br": 17356
      },
      "requests": 5,
      "inline_css": {
@@ -5881,10 +5872,10 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.4bee3aa5aa.js",
-        "raw": 4266,
-        "gzip": 2002,
-        "br": 1755
+        "url": "/_bs/bloodstro-islands.c4cb09b975.js",
+        "raw": 4163,
+        "gzip": 1948,
+        "br": 1710
        }
       ],
       "wasm": [
@@ -5900,9 +5891,9 @@
     "astro": {
      "present": true,
      "html": {
-      "raw": 9376,
-      "gzip": 3040,
-      "br": 2461
+      "raw": 9500,
+      "gzip": 3061,
+      "br": 2480
      },
      "css": {
       "raw": 46173,
@@ -5920,9 +5911,9 @@
       "br": 0
      },
      "total": {
-      "raw": 72873,
-      "gzip": 19988,
-      "br": 17226
+      "raw": 72997,
+      "gzip": 20009,
+      "br": 17245
      },
      "requests": 3,
      "inline_css": {
@@ -5965,9 +5956,9 @@
     "bs": {
      "present": true,
      "html": {
-      "raw": 9070,
-      "gzip": 3026,
-      "br": 2485
+      "raw": 9194,
+      "gzip": 3045,
+      "br": 2506
      },
      "css": {
       "raw": 46642,
@@ -5975,9 +5966,9 @@
       "br": 9437
      },
      "js": {
-      "raw": 9025,
-      "gzip": 4186,
-      "br": 3648
+      "raw": 8922,
+      "gzip": 4132,
+      "br": 3603
      },
      "wasm": {
       "raw": 3620,
@@ -5985,9 +5976,9 @@
       "br": 1900
      },
      "total": {
-      "raw": 68357,
-      "gzip": 20324,
-      "br": 17470
+      "raw": 68378,
+      "gzip": 20289,
+      "br": 17446
      },
      "requests": 5,
      "inline_css": {
@@ -6017,10 +6008,10 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.4bee3aa5aa.js",
-        "raw": 4266,
-        "gzip": 2002,
-        "br": 1755
+        "url": "/_bs/bloodstro-islands.c4cb09b975.js",
+        "raw": 4163,
+        "gzip": 1948,
+        "br": 1710
        }
       ],
       "wasm": [
@@ -6036,9 +6027,9 @@
     "astro": {
      "present": true,
      "html": {
-      "raw": 9276,
-      "gzip": 3132,
-      "br": 2553
+      "raw": 9400,
+      "gzip": 3152,
+      "br": 2573
      },
      "css": {
       "raw": 46173,
@@ -6056,9 +6047,9 @@
       "br": 0
      },
      "total": {
-      "raw": 72773,
-      "gzip": 20080,
-      "br": 17318
+      "raw": 72897,
+      "gzip": 20100,
+      "br": 17338
      },
      "requests": 3,
      "inline_css": {
@@ -6101,9 +6092,9 @@
     "bs": {
      "present": true,
      "html": {
-      "raw": 8923,
-      "gzip": 2957,
-      "br": 2409
+      "raw": 9047,
+      "gzip": 2977,
+      "br": 2429
      },
      "css": {
       "raw": 46642,
@@ -6111,9 +6102,9 @@
       "br": 9437
      },
      "js": {
-      "raw": 9025,
-      "gzip": 4186,
-      "br": 3648
+      "raw": 8922,
+      "gzip": 4132,
+      "br": 3603
      },
      "wasm": {
       "raw": 3620,
@@ -6121,9 +6112,9 @@
       "br": 1900
      },
      "total": {
-      "raw": 68210,
-      "gzip": 20255,
-      "br": 17394
+      "raw": 68231,
+      "gzip": 20221,
+      "br": 17369
      },
      "requests": 5,
      "inline_css": {
@@ -6153,10 +6144,10 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.4bee3aa5aa.js",
-        "raw": 4266,
-        "gzip": 2002,
-        "br": 1755
+        "url": "/_bs/bloodstro-islands.c4cb09b975.js",
+        "raw": 4163,
+        "gzip": 1948,
+        "br": 1710
        }
       ],
       "wasm": [
@@ -6172,9 +6163,9 @@
     "astro": {
      "present": true,
      "html": {
-      "raw": 9129,
-      "gzip": 3065,
-      "br": 2476
+      "raw": 9253,
+      "gzip": 3085,
+      "br": 2487
      },
      "css": {
       "raw": 46173,
@@ -6192,9 +6183,9 @@
       "br": 0
      },
      "total": {
-      "raw": 72626,
-      "gzip": 20013,
-      "br": 17241
+      "raw": 72750,
+      "gzip": 20033,
+      "br": 17252
      },
      "requests": 3,
      "inline_css": {
@@ -6237,9 +6228,9 @@
     "bs": {
      "present": true,
      "html": {
-      "raw": 9177,
-      "gzip": 3060,
-      "br": 2506
+      "raw": 9301,
+      "gzip": 3080,
+      "br": 2523
      },
      "css": {
       "raw": 46642,
@@ -6247,9 +6238,9 @@
       "br": 9437
      },
      "js": {
-      "raw": 10279,
-      "gzip": 4842,
-      "br": 4206
+      "raw": 10176,
+      "gzip": 4788,
+      "br": 4161
      },
      "wasm": {
       "raw": 3620,
@@ -6257,9 +6248,9 @@
       "br": 1900
      },
      "total": {
-      "raw": 69718,
-      "gzip": 21014,
-      "br": 18049
+      "raw": 69739,
+      "gzip": 20980,
+      "br": 18021
      },
      "requests": 6,
      "inline_css": {
@@ -6295,10 +6286,10 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.4bee3aa5aa.js",
-        "raw": 4266,
-        "gzip": 2002,
-        "br": 1755
+        "url": "/_bs/bloodstro-islands.c4cb09b975.js",
+        "raw": 4163,
+        "gzip": 1948,
+        "br": 1710
        }
       ],
       "wasm": [
@@ -6314,9 +6305,9 @@
     "astro": {
      "present": true,
      "html": {
-      "raw": 10067,
-      "gzip": 3495,
-      "br": 2840
+      "raw": 10191,
+      "gzip": 3515,
+      "br": 2856
      },
      "css": {
       "raw": 46173,
@@ -6334,9 +6325,9 @@
       "br": 0
      },
      "total": {
-      "raw": 73564,
-      "gzip": 20443,
-      "br": 17605
+      "raw": 73688,
+      "gzip": 20463,
+      "br": 17621
      },
      "requests": 3,
      "inline_css": {
@@ -6379,9 +6370,9 @@
     "bs": {
      "present": true,
      "html": {
-      "raw": 10117,
-      "gzip": 3265,
-      "br": 2669
+      "raw": 10241,
+      "gzip": 3284,
+      "br": 2693
      },
      "css": {
       "raw": 46642,
@@ -6389,9 +6380,9 @@
       "br": 9437
      },
      "js": {
-      "raw": 9025,
-      "gzip": 4186,
-      "br": 3648
+      "raw": 8922,
+      "gzip": 4132,
+      "br": 3603
      },
      "wasm": {
       "raw": 3620,
@@ -6399,9 +6390,9 @@
       "br": 1900
      },
      "total": {
-      "raw": 69404,
-      "gzip": 20563,
-      "br": 17654
+      "raw": 69425,
+      "gzip": 20528,
+      "br": 17633
      },
      "requests": 5,
      "inline_css": {
@@ -6431,10 +6422,10 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.4bee3aa5aa.js",
-        "raw": 4266,
-        "gzip": 2002,
-        "br": 1755
+        "url": "/_bs/bloodstro-islands.c4cb09b975.js",
+        "raw": 4163,
+        "gzip": 1948,
+        "br": 1710
        }
       ],
       "wasm": [
@@ -6450,9 +6441,9 @@
     "astro": {
      "present": true,
      "html": {
-      "raw": 10323,
-      "gzip": 3374,
-      "br": 2735
+      "raw": 10447,
+      "gzip": 3394,
+      "br": 2744
      },
      "css": {
       "raw": 46173,
@@ -6470,9 +6461,9 @@
       "br": 0
      },
      "total": {
-      "raw": 73820,
-      "gzip": 20322,
-      "br": 17500
+      "raw": 73944,
+      "gzip": 20342,
+      "br": 17509
      },
      "requests": 3,
      "inline_css": {
@@ -6515,9 +6506,9 @@
     "bs": {
      "present": true,
      "html": {
-      "raw": 9069,
-      "gzip": 3090,
-      "br": 2524
+      "raw": 9193,
+      "gzip": 3106,
+      "br": 2521
      },
      "css": {
       "raw": 46642,
@@ -6525,9 +6516,9 @@
       "br": 9437
      },
      "js": {
-      "raw": 9025,
-      "gzip": 4186,
-      "br": 3648
+      "raw": 8922,
+      "gzip": 4132,
+      "br": 3603
      },
      "wasm": {
       "raw": 3620,
@@ -6535,9 +6526,9 @@
       "br": 1900
      },
      "total": {
-      "raw": 68356,
-      "gzip": 20388,
-      "br": 17509
+      "raw": 68377,
+      "gzip": 20350,
+      "br": 17461
      },
      "requests": 5,
      "inline_css": {
@@ -6567,10 +6558,10 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.4bee3aa5aa.js",
-        "raw": 4266,
-        "gzip": 2002,
-        "br": 1755
+        "url": "/_bs/bloodstro-islands.c4cb09b975.js",
+        "raw": 4163,
+        "gzip": 1948,
+        "br": 1710
        }
       ],
       "wasm": [
@@ -6586,9 +6577,9 @@
     "astro": {
      "present": true,
      "html": {
-      "raw": 9300,
-      "gzip": 3205,
-      "br": 2583
+      "raw": 9424,
+      "gzip": 3221,
+      "br": 2593
      },
      "css": {
       "raw": 46173,
@@ -6606,9 +6597,9 @@
       "br": 0
      },
      "total": {
-      "raw": 72797,
-      "gzip": 20153,
-      "br": 17348
+      "raw": 72921,
+      "gzip": 20169,
+      "br": 17358
      },
      "requests": 3,
      "inline_css": {
@@ -6651,9 +6642,9 @@
     "bs": {
      "present": true,
      "html": {
-      "raw": 9122,
-      "gzip": 3045,
-      "br": 2514
+      "raw": 9246,
+      "gzip": 3064,
+      "br": 2521
      },
      "css": {
       "raw": 46642,
@@ -6661,9 +6652,9 @@
       "br": 9437
      },
      "js": {
-      "raw": 9025,
-      "gzip": 4186,
-      "br": 3648
+      "raw": 8922,
+      "gzip": 4132,
+      "br": 3603
      },
      "wasm": {
       "raw": 3620,
@@ -6671,9 +6662,9 @@
       "br": 1900
      },
      "total": {
-      "raw": 68409,
-      "gzip": 20343,
-      "br": 17499
+      "raw": 68430,
+      "gzip": 20308,
+      "br": 17461
      },
      "requests": 5,
      "inline_css": {
@@ -6703,10 +6694,10 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.4bee3aa5aa.js",
-        "raw": 4266,
-        "gzip": 2002,
-        "br": 1755
+        "url": "/_bs/bloodstro-islands.c4cb09b975.js",
+        "raw": 4163,
+        "gzip": 1948,
+        "br": 1710
        }
       ],
       "wasm": [
@@ -6722,9 +6713,9 @@
     "astro": {
      "present": true,
      "html": {
-      "raw": 9350,
-      "gzip": 3154,
-      "br": 2579
+      "raw": 9474,
+      "gzip": 3172,
+      "br": 2592
      },
      "css": {
       "raw": 46173,
@@ -6742,9 +6733,9 @@
       "br": 0
      },
      "total": {
-      "raw": 72847,
-      "gzip": 20102,
-      "br": 17344
+      "raw": 72971,
+      "gzip": 20120,
+      "br": 17357
      },
      "requests": 3,
      "inline_css": {
@@ -6787,9 +6778,9 @@
     "bs": {
      "present": true,
      "html": {
-      "raw": 8948,
-      "gzip": 2934,
-      "br": 2396
+      "raw": 9072,
+      "gzip": 2953,
+      "br": 2414
      },
      "css": {
       "raw": 46642,
@@ -6797,9 +6788,9 @@
       "br": 9437
      },
      "js": {
-      "raw": 9025,
-      "gzip": 4186,
-      "br": 3648
+      "raw": 8922,
+      "gzip": 4132,
+      "br": 3603
      },
      "wasm": {
       "raw": 3620,
@@ -6807,9 +6798,9 @@
       "br": 1900
      },
      "total": {
-      "raw": 68235,
-      "gzip": 20232,
-      "br": 17381
+      "raw": 68256,
+      "gzip": 20197,
+      "br": 17354
      },
      "requests": 5,
      "inline_css": {
@@ -6839,10 +6830,10 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.4bee3aa5aa.js",
-        "raw": 4266,
-        "gzip": 2002,
-        "br": 1755
+        "url": "/_bs/bloodstro-islands.c4cb09b975.js",
+        "raw": 4163,
+        "gzip": 1948,
+        "br": 1710
        }
       ],
       "wasm": [
@@ -6858,9 +6849,9 @@
     "astro": {
      "present": true,
      "html": {
-      "raw": 9154,
-      "gzip": 3045,
-      "br": 2463
+      "raw": 9278,
+      "gzip": 3064,
+      "br": 2476
      },
      "css": {
       "raw": 46173,
@@ -6878,9 +6869,9 @@
       "br": 0
      },
      "total": {
-      "raw": 72651,
-      "gzip": 19993,
-      "br": 17228
+      "raw": 72775,
+      "gzip": 20012,
+      "br": 17241
      },
      "requests": 3,
      "inline_css": {
@@ -6923,9 +6914,9 @@
     "bs": {
      "present": true,
      "html": {
-      "raw": 9490,
-      "gzip": 3015,
-      "br": 2454
+      "raw": 9614,
+      "gzip": 3035,
+      "br": 2477
      },
      "css": {
       "raw": 46912,
@@ -6933,9 +6924,9 @@
       "br": 9526
      },
      "js": {
-      "raw": 9025,
-      "gzip": 4186,
-      "br": 3648
+      "raw": 8922,
+      "gzip": 4132,
+      "br": 3603
      },
      "wasm": {
       "raw": 3620,
@@ -6943,9 +6934,9 @@
       "br": 1900
      },
      "total": {
-      "raw": 69047,
-      "gzip": 20366,
-      "br": 17528
+      "raw": 69068,
+      "gzip": 20332,
+      "br": 17506
      },
      "requests": 5,
      "inline_css": {
@@ -6975,10 +6966,10 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.4bee3aa5aa.js",
-        "raw": 4266,
-        "gzip": 2002,
-        "br": 1755
+        "url": "/_bs/bloodstro-islands.c4cb09b975.js",
+        "raw": 4163,
+        "gzip": 1948,
+        "br": 1710
        }
       ],
       "wasm": [
@@ -6994,9 +6985,9 @@
     "astro": {
      "present": true,
      "html": {
-      "raw": 9789,
-      "gzip": 3154,
-      "br": 2545
+      "raw": 9913,
+      "gzip": 3174,
+      "br": 2552
      },
      "css": {
       "raw": 46453,
@@ -7014,9 +7005,9 @@
       "br": 0
      },
      "total": {
-      "raw": 73566,
-      "gzip": 20292,
-      "br": 17439
+      "raw": 73690,
+      "gzip": 20312,
+      "br": 17446
      },
      "requests": 4,
      "inline_css": {
@@ -7065,9 +7056,9 @@
     "bs": {
      "present": true,
      "html": {
-      "raw": 10173,
-      "gzip": 3315,
-      "br": 2745
+      "raw": 10297,
+      "gzip": 3335,
+      "br": 2760
      },
      "css": {
       "raw": 46642,
@@ -7075,9 +7066,9 @@
       "br": 9437
      },
      "js": {
-      "raw": 9025,
-      "gzip": 4186,
-      "br": 3648
+      "raw": 8922,
+      "gzip": 4132,
+      "br": 3603
      },
      "wasm": {
       "raw": 3620,
@@ -7085,9 +7076,9 @@
       "br": 1900
      },
      "total": {
-      "raw": 69460,
-      "gzip": 20613,
-      "br": 17730
+      "raw": 69481,
+      "gzip": 20579,
+      "br": 17700
      },
      "requests": 5,
      "inline_css": {
@@ -7117,10 +7108,10 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.4bee3aa5aa.js",
-        "raw": 4266,
-        "gzip": 2002,
-        "br": 1755
+        "url": "/_bs/bloodstro-islands.c4cb09b975.js",
+        "raw": 4163,
+        "gzip": 1948,
+        "br": 1710
        }
       ],
       "wasm": [
@@ -7136,9 +7127,9 @@
     "astro": {
      "present": true,
      "html": {
-      "raw": 10317,
-      "gzip": 3395,
-      "br": 2792
+      "raw": 10441,
+      "gzip": 3415,
+      "br": 2808
      },
      "css": {
       "raw": 46173,
@@ -7156,9 +7147,9 @@
       "br": 0
      },
      "total": {
-      "raw": 73814,
-      "gzip": 20343,
-      "br": 17557
+      "raw": 73938,
+      "gzip": 20363,
+      "br": 17573
      },
      "requests": 3,
      "inline_css": {
@@ -7296,9 +7287,9 @@
     "bs": {
      "present": true,
      "html": {
-      "raw": 10235,
-      "gzip": 3366,
-      "br": 2716
+      "raw": 10359,
+      "gzip": 3386,
+      "br": 2729
      },
      "css": {
       "raw": 46642,
@@ -7306,9 +7297,9 @@
       "br": 9437
      },
      "js": {
-      "raw": 10664,
-      "gzip": 4965,
-      "br": 4297
+      "raw": 10561,
+      "gzip": 4911,
+      "br": 4252
      },
      "wasm": {
       "raw": 3620,
@@ -7316,9 +7307,9 @@
       "br": 1900
      },
      "total": {
-      "raw": 71161,
-      "gzip": 21443,
-      "br": 18350
+      "raw": 71182,
+      "gzip": 21409,
+      "br": 18318
      },
      "requests": 6,
      "inline_css": {
@@ -7354,10 +7345,10 @@
         "br": 1893
        },
        {
-        "url": "/_bs/bloodstro-islands.4bee3aa5aa.js",
-        "raw": 4266,
-        "gzip": 2002,
-        "br": 1755
+        "url": "/_bs/bloodstro-islands.c4cb09b975.js",
+        "raw": 4163,
+        "gzip": 1948,
+        "br": 1710
        }
       ],
       "wasm": [
@@ -7796,6 +7787,196 @@
     }
    },
    {
+    "route": "/middleware",
+    "slug": "middleware",
+    "title": "Middleware",
+    "server_only": true,
+    "twin": true,
+    "bs": {
+     "present": false,
+     "html": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "requests": 0,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "inline_js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "files": {
+      "css": [],
+      "js": [],
+      "wasm": []
+     }
+    },
+    "astro": {
+     "present": false,
+     "html": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "requests": 0,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "inline_js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "files": {
+      "css": [],
+      "js": [],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/contact",
+    "slug": "contact",
+    "title": "Actions",
+    "server_only": true,
+    "twin": true,
+    "bs": {
+     "present": false,
+     "html": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "requests": 0,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "inline_js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "files": {
+      "css": [],
+      "js": [],
+      "wasm": []
+     }
+    },
+    "astro": {
+     "present": false,
+     "html": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "requests": 0,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "inline_js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "files": {
+      "css": [],
+      "js": [],
+      "wasm": []
+     }
+    }
+   },
+   {
     "route": "/cache",
     "slug": "cache",
     "title": "Route cache",
@@ -7895,24 +8076,24 @@
    "bs": {
     "pages": 18,
     "total": {
-     "raw": 1295305,
-     "gzip": 391107,
-     "br": 337091
+     "raw": 1296042,
+     "gzip": 390449,
+     "br": 336508
     },
     "median": {
-     "raw": 69432,
-     "gzip": 20588,
-     "br": 17678
+     "raw": 69453,
+     "gzip": 20553,
+     "br": 17656
     },
     "js_total": {
-     "raw": 163704,
-     "gzip": 76004,
-     "br": 66222
+     "raw": 161850,
+     "gzip": 75032,
+     "br": 65412
     },
     "js_median": {
-     "raw": 9025,
-     "gzip": 4186,
-     "br": 3648
+     "raw": 8922,
+     "gzip": 4132,
+     "br": 3603
     },
     "wasm_total": {
      "raw": 100494,
@@ -7925,9 +8106,9 @@
      "br": 1900
     },
     "html_total": {
-     "raw": 190698,
-     "gzip": 59523,
-     "br": 48709
+     "raw": 193289,
+     "gzip": 59837,
+     "br": 48936
     },
     "css_total": {
      "raw": 840409,
@@ -7935,14 +8116,14 @@
      "br": 170104
     },
     "script_total": {
-     "raw": 271362,
-     "gzip": 136884,
-     "br": 121752
+     "raw": 269508,
+     "gzip": 135912,
+     "br": 120942
     },
     "script_median": {
-     "raw": 13043,
-     "gzip": 6492,
-     "br": 5741
+     "raw": 12940,
+     "gzip": 6438,
+     "br": 5696
     },
     "requests_total": 98,
     "requests_median": 5
@@ -7950,14 +8131,14 @@
    "astro": {
     "pages": 18,
     "total": {
-     "raw": 1357462,
-     "gzip": 369068,
-     "br": 317715
+     "raw": 1360038,
+     "gzip": 369381,
+     "br": 317914
     },
     "median": {
-     "raw": 73330,
-     "gzip": 20264,
-     "br": 17425
+     "raw": 73454,
+     "gzip": 20284,
+     "br": 17435
     },
     "js_total": {
      "raw": 311832,
@@ -7980,9 +8161,9 @@
      "br": 0
     },
     "html_total": {
-     "raw": 213564,
-     "gzip": 63555,
-     "br": 51582
+     "raw": 216140,
+     "gzip": 63868,
+     "br": 51781
     },
     "css_total": {
      "raw": 832066,
