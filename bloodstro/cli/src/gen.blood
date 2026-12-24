@@ -861,6 +861,10 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         if !dev && !cfg.server && !pre && output.is_empty() {
             errors.push(CompileError { file: pg.file.clone(), line: 1, col: 1, message: "this page is rendered on demand (`export prerender = false`) but the site is static: set `output: .Server` in bloodstro.config.blood, or remove the export (Astro: NoAdapterInstalled)" })
         }
+        if !dev && !cfg.server && !pre && !output.is_empty() {
+            // `--output static` / BLOODSTRO_OUTPUT=static over a site with on-demand routes: they are left out of dist/
+            route_warnings.push("${pg.pattern} (${pg.file}) is rendered on demand and is not written in a static build (--output static); it is left out")
+        }
         let has_paths = if pg.kind != PK_ENDPOINT { units[find_unit(units, pg.file).unwrap_or(0)].compiled.has_static_paths } else { false }
         let kind: u8 = if pg.kind == PK_ENDPOINT { 1 } else { 0 }
         if act_server && kind == 0 && !pre { methods = methods | 2 }
