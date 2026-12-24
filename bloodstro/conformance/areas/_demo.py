@@ -24,6 +24,26 @@ def _keep_demo_ws(site, area, names):
 lib._cleanup = _keep_demo_ws
 
 
+def sync_tracked(repo_dir, dst, keep=("dist", ".bloodstro", ".ssr", "node_modules"), delete=True):
+    """Copies the files git tracks (committed or staged) under DEV/<repo_dir> into dst and removes everything else there
+    except build output: another agent's untracked work in the same directory does not leak into the checks."""
+    out = subprocess.run(["git", "-C", DEV, "ls-files", "-z", repo_dir], capture_output=True, check=True).stdout.decode()
+    files = [f[len(repo_dir) + 1:] for f in out.split("\0") if f and os.path.exists(os.path.join(DEV, f))]
+    os.makedirs(dst, exist_ok=True)
+    subprocess.run(["rsync", "-a", "--files-from=-", os.path.join(DEV, repo_dir) + "/", dst + "/"], input="\n".join(files).encode(), check=True)
+    if not delete:
+        return
+    want = set(files)
+    for root, dirs, names in os.walk(dst):
+        rel_root = os.path.relpath(root, dst)
+        if rel_root == ".":
+            dirs[:] = [d for d in dirs if d not in keep]
+        for n in names:
+            rel = os.path.normpath(os.path.join(rel_root, n))
+            if rel not in want:
+                os.remove(os.path.join(root, n))
+
+
 class DemoSite(lib.Site):
     """The real demo project, synced (rsync, changed files only) into a reused workspace and built there.
     The workspace is kept after a passing run (lib._cleanup would delete it) so the next build is incremental."""
@@ -33,9 +53,10 @@ class DemoSite(lib.Site):
         self.port = PORTS[0]
 
     def generate(self):
-        os.makedirs(self.dir, exist_ok=True)
-        subprocess.run(["rsync", "-a", "--delete", "--exclude", "dist", "--exclude", ".bloodstro", "--exclude", ".ssr",
-                        "--exclude", "ondemand", DEV + "/bloodstro-demo/", self.dir + "/"], check=True)
+        sync_tracked("bloodstro-demo", self.dir)
+        # on-demand pages are copied in only by the server variant (demo_cookies.SsrDemo)
+        import shutil
+        shutil.rmtree(os.path.join(self.dir, "ondemand"), ignore_errors=True)
 
 
 class AstroTwin:
@@ -48,9 +69,7 @@ class AstroTwin:
     def build(self):
         if self.built is not None:
             return self.built
-        os.makedirs(self.dir, exist_ok=True)
-        subprocess.run(["rsync", "-a", "--delete", "--exclude", "dist*", "--exclude", "node_modules",
-                        DEV + "/astro-compare/", self.dir + "/"], check=True)
+        sync_tracked("astro-compare", self.dir, keep=("dist-static", "dist-ssr", "node_modules", ".astro"))
         nm = os.path.join(self.dir, "node_modules")
         if not os.path.exists(nm):
             os.symlink(DEV + "/astro-compare/node_modules", nm)

@@ -80,7 +80,7 @@ def suites():
         def fn(site):
             rows = both(site, client_flag)
             bad = [(r[0], r[1], r[2], r[4][:60], r[5], r[6]) for r in rows if r[1] != r[2] or not r[3]]
-            return len(rows) > 30 and not bad, "%d paths, %d differ: %r" % (len(rows), len(bad), bad[:5])
+            return len(rows) > 30 and not bad, "%d paths, %d differ: %r; details %r" % (len(rows), len(bad), [b[0] for b in bad], bad[:3])
         return fn
     su.t("from another cwd with --client <abs dist/client>: every page the same (the demo reads no files at request time)",
          "Astro server output carries its data (build-time imports)",

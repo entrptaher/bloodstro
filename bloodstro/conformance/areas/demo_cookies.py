@@ -23,7 +23,7 @@ class SsrDemo(_demo.DemoSite):
         super().generate()
         p = os.path.join(self.dir, "bloodstro.config.blood")
         # on-demand pages only in the server build (bloodstro-demo/ondemand/README.md)
-        subprocess.run(["rsync", "-a", _demo.DEV + "/bloodstro-demo/ondemand/pages/", os.path.join(self.dir, "src", "pages") + "/"], check=True)
+        _demo.sync_tracked("bloodstro-demo/ondemand/pages", os.path.join(self.dir, "src", "pages"), delete=False)
         text = open(p).read()
         assert "output: .Static" in text, "demo config has no `output: .Static` line"
         with open(p, "w") as f:
@@ -42,7 +42,7 @@ class SsrTwin:
             return self.ok
         t = self.t
         os.makedirs(t.dir, exist_ok=True)
-        subprocess.run(["rsync", "-a", "--delete", "--exclude", "dist*", "--exclude", "node_modules", _demo.DEV + "/astro-compare/", t.dir + "/"], check=True)
+        _demo.sync_tracked("astro-compare", t.dir, keep=("dist-static", "dist-ssr", "node_modules", ".astro"))
         if not os.path.exists(os.path.join(t.dir, "node_modules")):
             os.symlink(_demo.DEV + "/astro-compare/node_modules", os.path.join(t.dir, "node_modules"))
         r = subprocess.run(["node_modules/.bin/astro", "build"], cwd=t.dir, env=dict(ENV, ASTRO_OUTPUT="server"), capture_output=True, text=True, timeout=600)
@@ -172,7 +172,8 @@ def suites():
             out[name] = json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 else {"fail": (r.stderr or r.stdout)[-300:]}
         ok = all(v.get("first") == "1" and v.get("second") == "2" and v.get("after_reset") == "0" and v.get("js_cookie_visible") is False for v in out.values()) \
             and all(v.get("violations") == [] for v in out.values())
-        return ok, json.dumps(out)
+        return ok, json.dumps({k: [v.get("first"), v.get("second"), v.get("after_reset"), v.get("js_cookie_visible"), len(v.get("violations", [])),
+                                   sorted(set(x[:60] for x in v.get("violations", [])))[:3], v.get("fail")] for k, v in out.items()})
     su.t("Chromium: counter counts, HttpOnly hides the cookie from JS, no CSP violation", DOC, "1, 2, 0 and no CSP violation on both", both(browser))
 
     orig_run = su.run
