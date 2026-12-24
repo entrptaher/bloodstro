@@ -1,0 +1,62 @@
+namespace bloodstro.islands
+
+// Partytown (Astro `@astrojs/partytown` 2.1.9 with `@qwik.dev/partytown` 1.0.6). Use from an integration module:
+//
+//   pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+//       bloodstro.islands.partytown_setup(mut api, ["dataLayer.push"])?
+//   }
+//
+// It injects the Partytown snippet into every page head (`head-inline`), keeps the iframe across client-router swaps,
+// and writes the worker files to `<assets>/~partytown/` (served in dev, copied into the output by the build). Scripts
+// that should run in the worker are written `<script type="text/partytown">`.
+
+/// The `partytownSnippet({ lib, debug, forward })` text: config prelude, then the vendored static part.
+pub fn partytown_snippet(lib: str, debug: bool, forward: Vec<str>, body: str) -> str {
+    let b = std.bytes.Bytes.new()
+    b.push_str("!(function(w,p,f,c){if(!window.crossOriginIsolated && !navigator.serviceWorker) return;c=w[p]=Object.assign(w[p]||{},{\"lib\":\"")
+    b.push_str(lib)
+    b.push_str("\",\"debug\":")
+    b.push_str(if debug { "true" } else { "false" })
+    b.push_str("});c[f]=(c[f]||[])")
+    if !forward.is_empty() {
+        b.push_str(".concat([")
+        for i in 0..forward.len() {
+            if i > 0 { b.push_byte(',') }
+            b.push_byte('"')
+            b.push_str(forward[i].replace("\\", "\\\\").replace("\"", "\\\""))
+            b.push_byte('"')
+        }
+        b.push_str("])")
+    }
+    b.push_str("})(window,'partytown','forward');")
+    b.push_str(body)
+    b.to_str() ?? ""
+}
+
+/// Astro's `recreateIFrameScript`: the Partytown iframe moves into the new page on a client-router swap.
+pub fn partytown_keep_iframe(lib: str) -> str {
+    ";(e=>{e.addEventListener(\"bs:before-swap\",e=>{let r=document.body.querySelector(\"iframe[src*='${lib}']\");if(r)e.detail.newDocument.body.append(r)})})(document);"
+}
+
+/// `config:setup` for the Partytown integration: `forward` is the list of global functions to forward to the worker.
+pub fn partytown_setup(mut api: IntegrationApi, forward: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let base = api.base.clone()
+    let lib = "$base/~partytown/"
+    let dev = api.mode == "development"
+    let body = api.vendor_text("partytown-snippet.js")?
+    api.inject_script(.HeadInline, "${partytown_snippet(lib.clone(), dev, forward.clone(), body)}${partytown_keep_iframe(lib.clone())}")
+    let dest = std.path.join(std.path.join(api.assets_dir.clone(), "~partytown"), "")
+    api.copy_vendor("partytown", dest.clone())?
+    if !dev {
+        // debug files are only for `debug: true`
+        let dbg = std.path.join(dest, "debug")
+        if std.sys.Fs.exists(dbg.clone())? { std.sys.Fs.remove_tree(dbg)? }
+    }
+}
+
+test "snippet prelude with and without forward" {
+    let a = partytown_snippet("/~partytown/", false, ["a.b", "dataLayer.push"], "/* body */")
+    assert a == "!(function(w,p,f,c){if(!window.crossOriginIsolated && !navigator.serviceWorker) return;c=w[p]=Object.assign(w[p]||{},{\"lib\":\"/~partytown/\",\"debug\":false});c[f]=(c[f]||[]).concat([\"a.b\",\"dataLayer.push\"])})(window,'partytown','forward');/* body */"
+    let b = partytown_snippet("/docs/~partytown/", true, [], "")
+    assert b.contains("{\"lib\":\"/docs/~partytown/\",\"debug\":true});c[f]=(c[f]||[])})(window")
+}

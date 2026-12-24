@@ -193,10 +193,23 @@ pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response {
 }
 """
 
+const RECIPE_PARTYTOWN: str = """
+namespace site.integrations.partytown
+
+// Partytown (Astro @astrojs/partytown): third-party scripts written `<script type="text/partytown">` run in a web worker.
+// `forward` lists the global functions the page calls and the worker must receive, e.g. ["dataLayer.push"].
+pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    bloodstro.islands.partytown_setup(mut api, [])?
+}
+"""
+
 /// Integration recipes shipped with the CLI: (name, [(file, text)]).
 fn recipe_files(name: str) -> Vec<(str, str)> {
     if name == "robots" {
         return [("integrations/robots.blood", RECIPE_ROBOTS), ("integrations/robots_route.blood", RECIPE_ROBOTS_ROUTE)]
+    }
+    if name == "partytown" {
+        return [("integrations/partytown.blood", RECIPE_PARTYTOWN)]
     }
     []
 }

@@ -294,7 +294,7 @@ pub fn run_integration_hook(root: str, fw: str, hook: str, routes: Vec<str>, out
     let built = try { ensure_runner(root, fw, found.0.clone())? } catch { std.sys.IoError { path, .. } => Runner { bin: "", error: "could not prepare the integrations runner: I/O failure at $path" } }
     if !built.error.is_empty() { r.errors.push(built.error.clone()); return r }
     let bin = built.bin.clone()
-    let args: Vec<str> = [hook.clone(), "--root", root.clone(), "--site", cfg.site.clone(), "--base", cfg.base.clone(), "--output", if cfg.server { "server" } else { "static" }, "--mode", if dev { "development" } else { "production" }]
+    let args: Vec<str> = [hook.clone(), "--root", root.clone(), "--site", cfg.site.clone(), "--base", cfg.base.clone(), "--output", if cfg.server { "server" } else { "static" }, "--mode", if dev { "development" } else { "production" }, "--fw", fw.clone(), "--assets", cache_path(root, "assets")]
     if !out_dir.is_empty() { args.push("--out-dir"); args.push(out_dir.clone()) }
     for k in 0..routes.len() { args.push("--route"); args.push(routes[k].clone()) }
     let o = try { run_cmd(bin, args, root, false)? } catch { _ => { r.errors.push("could not run the integrations runner"); return r } }
