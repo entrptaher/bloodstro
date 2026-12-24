@@ -585,7 +585,14 @@ fn interpolated(v: str) -> str {
 /// The attributes of an element (and its `class`), after the tag name and before `>`.
 fn gen_attrs(mut g: Gen, n: Node) fails { CompileError } {
     let tag = n.tag.clone()
+    // `class` (with `class:list` and the scope class merged in) goes where the first of them is written, like Astro
+    let class_done = false
     for a in n.attrs {
+        if (a.name == "class" || a.name == "class:list") && !class_done {
+            gen_class_attr(mut g, n)?
+            class_done = true
+            continue
+        }
         if is_special_attr(a.name) { continue }
         if a.name.starts_with("client:") { fail gerr(g, a.pos, "`${a.name}` only applies to components, not `<$tag>`") }
         if a.name == "..." {
@@ -628,7 +635,7 @@ fn gen_attrs(mut g: Gen, n: Node) fails { CompileError } {
             }
         }
     }
-    gen_class_attr(mut g, n)?
+    if !class_done { gen_class_attr(mut g, n)? }
     if g.dvars.len() > 0 && takes_vars(tag) { gen_style_with_vars(mut g, n)? }
 }
 
