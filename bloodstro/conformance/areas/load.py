@@ -98,7 +98,8 @@ def suites():
             for _ in range(N):
                 socks.append(socket.create_connection(("127.0.0.1", s.port), timeout=10))
             for i, so in enumerate(socks):
-                so.sendall(("GET /h%d HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n" % i).encode())
+                # Host is the server's own address: the host check (allowedHosts, as Astro preview) answers 403 to "Host: x"
+                so.sendall(("GET /h%d HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nConnection: close\r\n\r\n" % (i, s.port)).encode())
             ok = 0
             for i, so in enumerate(socks):
                 so.settimeout(15)
