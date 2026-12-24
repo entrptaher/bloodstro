@@ -83,6 +83,26 @@ let fd = d()
 """.replace("@HTML@", CONTENT_HTML.replace('"', '\\"'))
 
 
+ASTRO_E = """import rss from '@astrojs/rss';
+export async function GET(context) {
+  return rss({ title: 'Field Notes', description: 'Short essays.', site: context.site,
+    items: [{ title: 'One & two', description: 'First <post>', pubDate: new Date('2024-03-05'), link: '/blog/one' },
+            { title: 'Two', description: 'Second', pubDate: new Date('2024-02-01T10:30:00Z'), link: '/blog/two' }] });
+}
+"""
+PAGE_E = """namespace site.rssdemo
+
+pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response {
+    let items: Vec<bloodstro.content.RssItem> = [
+        bloodstro.content.RssItem { title: "One & two", link: "/blog/one", description: "First <post>", pub_date: "2024-03-05" },
+        bloodstro.content.RssItem { title: "Two", link: "/blog/two", description: "Second", pub_date: "2024-02-01T10:30:00Z" }]
+    let site = bloodstro.content.Site { title: "Field Notes", description: "Short essays.", url: ctx.site.clone() }
+    let xml = try { bloodstro.content.rss(site, items)? } catch { _ => return http.Response.text(500, "feed error") }
+    http.Response.text(200, xml).with_content_type("application/xml")
+}
+"""
+
+
 def suites():
     tw = Twin("crss")
     tw.build({}, {})
@@ -90,9 +110,9 @@ def suites():
         p = os.path.join(tw.dir, "src", "pages", rel)
         os.makedirs(os.path.dirname(p), exist_ok=True)
         open(p, "w").write(txt)
-    for n, src in (("a", ASTRO_A), ("b", ASTRO_B), ("c", ASTRO_C), ("d", ASTRO_D)):
+    for n, src in (("a", ASTRO_A), ("b", ASTRO_B), ("c", ASTRO_C), ("d", ASTRO_D), ("e", ASTRO_E)):
         open(os.path.join(tw.dir, "src", "pages", "rss-%s.xml.js" % n), "w").write(src)
-    open(os.path.join(tw.dir, "astro.config.mjs"), "w").write("export default { devToolbar: { enabled: false } }\n")
+    open(os.path.join(tw.dir, "astro.config.mjs"), "w").write("export default { site: 'https://fixture.test', devToolbar: { enabled: false } }\n")
     r = subprocess.run(["node_modules/.bin/astro", "build"], cwd=tw.dir, env=ENV, capture_output=True, text=True, timeout=300)
 
     def rd(n):
@@ -127,4 +147,12 @@ def suites():
     su_c.t("rss: pagesGlobToRssItems items and XSL stylesheet equal @astrojs/rss", "@astrojs/rss pagesGlobToRssItems", "identical bytes", part2("c"))
     su_c.t("rss: content sanitised like sanitize-html (script removed) equals @astrojs/rss + sanitize-html", "docs.astro.build/en/recipes/rss/#including-full-post-content", "identical bytes; no <script>", part2("d"))
     su.t("rss: trailingSlash false, index.html links, css stylesheet, description-only item equal @astrojs/rss", "@astrojs/rss getRssString", "identical bytes", part("b"))
-    return [su, su_c]
+    su_e = Suite(Site("content-rss-e", {"src/pages/rss-e.xml.blood": PAGE_E}, output="static"), "content_rss", SUSPECT)
+
+    def demo_shape(s):
+        r2 = s.get("/rss-e.xml")
+        theirs = rd("e")
+        return r2.body.decode() == theirs, "ours=%s\nastro=%s" % (r2.body.decode(), theirs)
+    su_e.t("rss: bloodstro.content.rss(Site, items) from an endpoint (the demo's shape, site from ctx.site) equals @astrojs/rss byte for byte",
+           "@astrojs/rss with site: context.site", "identical bytes", demo_shape)
+    return [su, su_c, su_e]

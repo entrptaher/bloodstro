@@ -237,9 +237,16 @@ pub fn rss_with_path(site: Site, items: Vec<RssItem>, feed_path: str) -> str fai
     bytes_to_str(move out)
 }
 
-/// RSS 2.0 feed served at `/rss.xml`.
+/// RSS 2.0 feed exactly as `@astrojs/rss` writes it for `rss({ title, description, site, items })`: compact, no
+/// `atom:link` and no `<language>`, links canonicalized with a trailing slash, `content:encoded` only when an item has
+/// content. (`rss_with_path` is the older indented form with `atom:link rel=self` and `<language>`.)
 pub fn rss(site: Site, items: Vec<RssItem>) -> str fails { ContentError } {
-    rss_with_path(site, items, "/rss.xml")?
+    let o = RssOptions { title: site.title.clone(), description: site.description.clone(), site: site.url.clone() }
+    let fi: Vec<RssFeedItem> = []
+    for it in items {
+        fi.push(RssFeedItem { title: it.title.clone(), link: it.link.clone(), description: it.description.clone(), pub_date: it.pub_date.clone(), author: it.author.clone(), categories: it.categories.clone(), content: it.content_html.clone() })
+    }
+    astro_rss(o, fi)?
 }
 
 /// Build a sitemap.xml (`urlset` 0.9). Relative `loc` values are resolved against `site.url`.

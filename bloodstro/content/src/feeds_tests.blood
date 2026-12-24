@@ -57,7 +57,7 @@ test "rss produces escaped well formed xml" {
         RssItem { title: "First & <best>", link: "/blog/first", description: "d1", pub_date: "2024-03-05", categories: ["a", "b&c"], content_html: "<p>Hi ]]> there</p>" },
         RssItem { title: "Second", link: "https://other.org/x?a=1&b=2", pub_date: "2024-01-01T12:00:00Z", author: "me@example.com (Me)" },
     ]
-    let x = rss(demo_site(), items)?
+    let x = rss_with_path(demo_site(), items, "/rss.xml")?
     assert well_formed(x)
     assert x.contains("<title>Field Notes &amp; &lt;more&gt;</title>")
     assert x.contains("<description>A &quot;blog&quot;</description>")
