@@ -11,6 +11,8 @@ pub struct GenResult {
     /// Files for `dist/client/_bs`: (relative name under `_bs`, bytes path on disk).
     pub assets: Vec<str>
     pub changed: bool
+    /// `.html` pages as `<route pattern>\t<source file>`: their output files must not be minified (see `verbatim_outputs`).
+    pub verbatim: Vec<str> = []
 }
 
 struct Unit {
@@ -303,6 +305,59 @@ fn resolve_fw_markers(root: str, abase_dir: str, unit: str, text: str, mut error
     out.to_str() ?? text.clone()
 }
 
+/// Output files (relative to the output directory) of `.html` pages, for the minify pass to skip, by `build_format`
+/// (0 directory: `x/index.html`, 1 file: `x.html`, 2 preserve: the source path under src/pages).
+pub fn verbatim_outputs(res: GenResult, format: u8) -> Vec<str> {
+    let out: Vec<str> = []
+    for v in res.verbatim {
+        let tab = index_from(v, "\t", 0)
+        let p = sub(v, 0, tab)
+        let file = sub(v, tab + 1, v.len())
+        let b0 = sub(p, 1, p.len())
+        let base: str = if b0.ends_with("/") { sub(b0, 0, b0.len() - 1) } else { b0.clone() }
+        if format == 2 {
+            out.push(sub(file, 10, file.len()))
+        } else if base.is_empty() {
+            out.push("index.html")
+        } else if format == 1 {
+            out.push("$base.html")
+        } else {
+            out.push("$base/index.html")
+        }
+    }
+    out
+}
+
+/// `skip` plus the outputs of `.html` pages (for `minify_html_dir`).
+pub fn with_verbatim(skip: Vec<str>, res: GenResult) -> Vec<str> {
+    let out = skip.clone()
+    for v in verbatim_outputs(res, res.cfg.build_format) { if !out.contains(v) { out.push(v.clone()) } }
+    out
+}
+
+/// Adds `bloodstro.extras.img.Error` to the fails rows of generated code and an arm for it to its catches.
+pub fn extend_fails(text: str) -> str {
+    if !text.contains("std.json.Bad") { return text.clone() }
+    let t = text.replace("std.json.Bad }", "std.json.Bad, bloodstro.extras.img.Error }")
+    let out = std.bytes.Bytes.with_capacity(t.len() + 256)
+    for l in t.split("\n") {
+        out.push_str(l)
+        out.push_str("\n")
+        let tl = l.trim()
+        if tl.starts_with("std.json.Bad { .. } => st.server_error(ctx,") || tl.starts_with("std.json.Bad { .. } => return st.server_error(ctx,") {
+            let ind = sub(l, 0, l.len() - tl.len())
+            let ret: str = if tl.contains("=> return ") { "return " } else { "" }
+            out.push_str("${ind}e => ${ret}st.server_error(ctx, \"image error: $${bloodstro.extras.img.Error.show(e)}\"),\n")
+        } else if tl.starts_with("std.json.Bad { .. } => { std.sys.Stdio.eprintln(\"bad JSON\"); 1 },") {
+            let ind = sub(l, 0, l.len() - tl.len())
+            for v in ["Decode", "Encode", "Io"] { out.push_str("${ind}bloodstro.extras.img.Error.$v => { std.sys.Stdio.eprintln(\"image error: $${bloodstro.extras.img.Error.show(bloodstro.extras.img.Error.$v)}\"); 1 },\n") }
+            out.push_str("${ind}bloodstro.extras.img.Error.BadOptions { why } => { std.sys.Stdio.eprintln(\"bad image options: $${why}\"); 1 },\n")
+        }
+    }
+    let r = out.to_str() ?? t
+    if text.ends_with("\n") { r } else { sub(r, 0, r.len() - 1) }
+}
+
 /// A strings file: every chunk as `<byte length>:<bytes>`.
 pub fn strings_file(chunks: Vec<str>) -> str {
     let b = std.bytes.Bytes.new()
@@ -467,6 +522,8 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     // the db package (and sql, sql.sqlite) join the site build only when a file mentions it
     let uses_db = false
     let imported_assets: Vec<str> = []
+    // `src/pages/x.html`: (file, text), answered byte for byte (no head injection, no minify)
+    let html_pages: Vec<(str, str)> = []
     let asset_names_early: Vec<str> = []
     for rel in files {
         let file = "src/$rel"
@@ -481,6 +538,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
                 },
             }
             if uses_builtin(text) { uses_builtins = true }
+            if text.contains("bloodstro.extras") { uses_extras = true }
             if text.contains("bloodstro.db") { uses_db = true }
             units.push(Unit { file: file.clone(), compiled: c })
             if rel.starts_with("pages/") && !is_private_path(sub(rel, 6, rel.len())) {
@@ -489,7 +547,8 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         } else if rel.ends_with(".html") && rel.starts_with("pages/") && !is_private_path(sub(rel, 6, rel.len())) {
             // `src/pages/x.html`: served verbatim, like Astro (no template processing, no doctype or head injection)
             let htext = try { std.sys.Fs.read_text(full)? } catch { std.Malformed { .. } => "", _ => ? }
-            let c = try { compile_component_dev(file, "---\n---\n<Fragment set:html={${blood_str(htext)}} />", "where", dev)? } catch {
+            html_pages.push((file.clone(), htext))
+            let c = try { compile_component_dev(file, "---\n---\n", "where", dev)? } catch {
                 e => {
                     errors.push(e)
                     continue
@@ -1170,6 +1229,20 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             out_line(mut r, "")
             continue
         }
+        let html_text = loop (k: u64 = 0) {
+            if k >= html_pages.len() { break "\u{0}" }
+            if html_pages[k].0 == pg.file { break html_pages[k].1.clone() }
+            continue(k + 1)
+        }
+        if html_text != "\u{0}" {
+            // an `.html` page is served exactly as written, like Astro: no head tags, no minify
+            out_line(mut r, "fn r_$pi(st: bloodstro.rt.State, mut ctx: bloodstro.rt.Ctx) -> http.Response $NEEDS {")
+            out_line(mut r, "    if ctx.method != \"GET\" && ctx.method != \"HEAD\" { return http.Response.status(405) }")
+            out_line(mut r, "    http.Response { status: 200, content_type: \"text/html\", headers: ctx.headers.clone(), body: .Text(${blood_str(html_text)}) }")
+            out_line(mut r, "}")
+            out_line(mut r, "")
+            continue
+        }
         let ui = find_unit(units, pg.file).unwrap_or(0)
         let ns = units[ui].compiled.ns.clone()
         out_line(mut r, "fn r_$pi(st: bloodstro.rt.State, mut ctx: bloodstro.rt.Ctx) -> http.Response $NEEDS {")
@@ -1339,6 +1412,15 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         let rel = "site/$f"
         if f.ends_with(".blood") && f != "package.blood" && !want.contains(rel) { std.sys.Fs.remove(std.path.join(gen_dir, rel))? }
     }
+    // pages may propagate `bloodstro.extras.img.Error` (get_image) with `?` when the site uses extras: it joins every
+    // generated fails row and the generated catches answer it (route: 500, prerender: build failure)
+    if uses_extras {
+        let ext: Vec<(str, str)> = []
+        for g in gen_files {
+            if g.0.starts_with("site/") && !g.0.starts_with("site/u/") { ext.push((g.0.clone(), extend_fails(g.1))) } else { ext.push((g.0.clone(), g.1.clone())) }
+        }
+        gen_files = ext
+    }
     for g in gen_files { write_if_changed(std.path.join(gen_dir, g.0), g.1)? }
     // line maps for error messages
     let mapdir = std.path.join(gen_dir, "maps")
@@ -1348,7 +1430,9 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         for l in mp.2 { out_line(mut t, "$l") }
         write_if_changed(std.path.join(mapdir, "${mp.0.replace("/", "__")}.map"), t.to_str() ?? "")?
     }
-    GenResult { errors, cfg, routes: pages.len(), pages, assets: asset_names, changed: true }
+    let verbatim: Vec<str> = []
+    for pg in pages { for hp in html_pages { if hp.0 == pg.file { verbatim.push("${pg.pattern}\t${pg.file}") } } }
+    GenResult { errors, cfg, routes: pages.len(), pages, assets: asset_names, changed: true, verbatim }
 }
 
 /// MDX always passes lowercase HTML through (JSX elements), like Astro.
@@ -1395,4 +1479,19 @@ test "framework detection from imports" {
     assert detect_framework("import { createSignal } from \"solid-js\"") == "solid"
     assert detect_framework("import { h } from 'vue'") == "vue"
     assert detect_framework("export default function C() { return <b/> }") == "react"
+}
+
+test "verbatim outputs of .html pages follow build_format" {
+    let r = GenResult { errors: [], cfg: Cfg {}, routes: 0, pages: [], assets: [], changed: false, verbatim: ["/styles/plain\tsrc/pages/styles/plain.html", "/\tsrc/pages/index.html"] }
+    assert verbatim_outputs(r, 0) == ["styles/plain/index.html", "index.html"]
+    assert verbatim_outputs(r, 1) == ["styles/plain.html", "index.html"]
+    assert verbatim_outputs(r, 2) == ["styles/plain.html", "index.html"]
+    assert with_verbatim(["raw.html"], r) == ["raw.html", "styles/plain/index.html", "index.html"]
+}
+
+test "extras image errors join fails rows and catches" {
+    let t = extend_fails("fn f() fails { std.NotFound, std.json.Bad } {\n    try { x()? } catch {\n        std.json.Bad { .. } => st.server_error(ctx, \"bad JSON while rendering p\"),\n    }\n}")
+    assert t.contains("fails { std.NotFound, std.json.Bad, bloodstro.extras.img.Error }")
+    assert t.contains("        e => st.server_error(ctx, \"image error: $${bloodstro.extras.img.Error.show(e)}\"),")
+    assert !t.ends_with("\n")
 }

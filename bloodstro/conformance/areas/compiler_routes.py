@@ -133,6 +133,8 @@ def suites():
     for seed in (1, 2, 3, 4, 5, 6):
         out.append(table_suite("cr_random_%d" % seed, random_table(seed), paths))
     out.append(html_suite())
+    out.append(HtmlByteForByte("static"))
+    out.append(HtmlByteForByte("server"))
     out.append(StaticOnDemand())
     out.append(StaticFlagDropsOnDemand())
     out.append(StaticParams())
@@ -274,3 +276,30 @@ class StaticFlagDropsOnDemand:
         record("compiler_routes", "--output static warns for each on-demand route it leaves out",
                "no Astro equivalent (Astro has no output flag); Astro fails such a static build from config (NoAdapterInstalled)",
                "build succeeds, one warning per dropped route naming its path and file", ok, "built=%s log=%s" % (built, tail(log, 400)), "", "cli/src/gen.blood")
+
+
+HTML_RAW = "<!doctype html>\n<html lang=\"en\">\n  <head><title>plain</title></head>\n  <body>\n    <p>  two  spaces  </p>\n    <!-- kept -->\n  </body>\n</html>\n"
+
+
+class HtmlByteForByte:
+    """`.html` pages are written and served byte for byte (Astro 7.5.3 copies them unchanged): no router/head tags, no
+    minify, in the static files and in on-demand serving, with view transitions on."""
+    def __init__(self, output):
+        self.output = output
+        self.site = Site("chtmlraw-" + output, {"src/pages/styles/plain.html": HTML_RAW, "src/pages/index.bstro": "<html><head><title>i</title></head><body><p>i</p></body></html>\n"},
+                         output=output, config_extra="        view_transitions: true")
+
+    def run(self):
+        built = self.site.build()
+        f = os.path.join(self.site.dir, "dist", "client" if self.output == "server" else "", "styles/plain/index.html")
+        disk = open(f).read() if built and os.path.exists(f) else None
+        served = None
+        if built and self.site.start():
+            try:
+                served = self.site.get("/styles/plain").text
+            finally:
+                self.site.stop()
+        ok = served == HTML_RAW and (disk == HTML_RAW or self.output == "server")
+        record("compiler_routes", ".html page byte for byte with view transitions (%s output)" % self.output,
+               "docs.astro.build/en/basics/astro-pages/#html-pages: written as is (Astro 7.5.3 dist file equals the source)",
+               "dist file and response equal the source", ok, "disk=%r served=%r" % ((disk or "")[:120], (served or "")[:120]), "", "cli/src/gen.blood (.html pages)")
