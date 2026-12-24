@@ -8,3 +8,5 @@ db thread:delegated-task:command%3Amcp%3A200d7900-4551-4372-8551-faef19b8cfa8%3A
 design thread:delegated-task:command%3Amcp%3A200d7900-4551-4372-8551-faef19b8cfa8%3Adelegate-task%3Abloodstro-design-agent
 compare thread:delegated-task:command%3Amcp%3A200d7900-4551-4372-8551-faef19b8cfa8%3Adelegate-task%3Abloodstro-compare-agent
 perf thread:delegated-task:command%3Amcp%3A200d7900-4551-4372-8551-faef19b8cfa8%3Adelegate-task%3Abloodstro-perf-agent
+parity-auditor thread:delegated-task:command%3Amcp%3Ae9ff95f6-0d24-4b57-9245-b377b3d23441%3Adelegate-task%3Abloodstro-r2-parity-auditor
+lead thread: 5600f767-d96c-4644-bc21-2a727b0123b3 (Bloodstro lead: Astro parity in Blood, round 2)

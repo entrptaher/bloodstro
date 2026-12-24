@@ -12,6 +12,7 @@ State as of 2026-12-24 ~10:05 UTC. Repo: git@github.com:entrptaher/bloodstro.git
 - Uncommitted work-in-progress of all agents at the time of the snapshot: branch `wip/snapshot-*` (see below). It may not compile; each agent's own files are listed in RESUME.md's ownership table.
 
 ## Agents (T3 Code delegated threads, provider kiro, model default)
+Snapshot of uncommitted WIP at 10:05 UTC: branch `wip/snapshot-20261224-1005` (f550973), pushed to origin.
 rt, compiler, content, build, platform, demo, db, design, compare, perf. Thread ids: `ops/briefs/bs-threads.txt` (plus db/design/compare/perf ids in the lead thread). To restart one: send it "Read /tmp/bs-<agent>.txt ..." after copying `ops/briefs/bs-<agent>.txt` to /tmp, or start a new delegate with that brief.
 
 ## Next steps when resuming
