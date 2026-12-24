@@ -1,6 +1,6 @@
 """Images referenced from Markdown: optimized files with width/height/lazy/async, remote and absolute sources untouched.
-The Bloodstro page calls `bloodstro.extras.imgmd` on the markdown HTML (the CLI hook that does this for every .md page
-is requested in REQUESTS.md); the Astro twin is a real .md page with the same image."""
+Both sides are real .md pages (content emits a page_img call per relative image; the uses.blood file only makes the CLI add
+the extras package until gen.blood does it for .md, see REQUESTS.md); the Astro twin is a real .md page with the same image."""
 from lib import *
 import struct, zlib
 
@@ -37,7 +37,7 @@ def suites():
     subprocess.run(["node_modules/.bin/astro", "build"], cwd=tw.dir, env=ENV, capture_output=True, text=True, timeout=300)
     dist = os.path.join(tw.dir, "dist", "m", "index.html")
     atext = open(dist).read() if os.path.exists(dist) else ""
-    su = Suite(Site("content-images", {"src/assets/x.png": png, "src/pages/m.bstro": PAGE, "src/lib/uses.blood": "// pulls in bloodstro.extras (the CLI adds the package when a .blood file names it)\n"}, output="static"), "content_images",
+    su = Suite(Site("content-images", {"src/assets/x.png": png, "src/pages/m.md": MD, "src/lib/uses.blood": "// pulls in bloodstro.extras (the CLI adds the package when a .blood file names it)\n"}, output="static"), "content_images",
                "extras/src/imgmd.blood")
 
     def img_tags(t):

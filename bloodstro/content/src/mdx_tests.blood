@@ -119,3 +119,11 @@ test "plain .md raw script is marked is:inline so it is not bundled" {
     assert r.bstro.contains("{\"{\"}x{\"}\"}")
     assert r.bstro.contains("<code>&lt;script&gt;</code>")
 }
+
+test "plain .md: relative images go through page_img, remote and absolute ones stay" {
+    let r = mdx_compile("src/pages/blog/p.md", "![a $ b](./x.png \"T\")\n\n![r](https://e.com/a.png)\n\n![abs](/p.png)\n", MarkdownOptions { allow_html: true })?
+    assert r.bstro.contains("bloodstro.extras.imgmd.page_img(ctx.out_dir, ctx.base, \"src/pages/blog\", \"<img src=\\\"./x.png\\\" alt=\\\"a &#36; b\\\" title=\\\"T\\\">\")")
+    assert r.bstro.contains("<img src=\"https://e.com/a.png\"")
+    assert r.bstro.contains("<img src=\"/p.png\"")
+    assert !(r.bstro.contains("page_img(ctx.out_dir, ctx.base, \"src/pages/blog\", \"<img src=\\\"https"))
+}

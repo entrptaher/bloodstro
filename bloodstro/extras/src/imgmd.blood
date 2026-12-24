@@ -290,3 +290,11 @@ pub fn optimize_html_images(html: str, base_dir: str, op: bloodstro.extras.img.O
     out.push_bytes(b[copied..n])
     (out.to_str() ?? html.clone(), rep)
 }
+
+/// Called by pages compiled from `.md`: rewrite one `<img>` tag whose `src` is relative to `dir` (the page's directory
+/// from the project root). Files go to `<out_dir>/_bs/img/` and are served under `<base>/_bs/img/`. A missing or
+/// unsupported image leaves the tag unchanged.
+pub fn page_img(out_dir: str, base: str, dir: str, tag: str) -> str needs { std.sys.Fs } {
+    let op = bloodstro.extras.img.Optimizer { out_dir: "${out_dir}/_bs/img", url_prefix: "${base}/_bs/img/", cache_dir: ".bloodstro/cache/img" }
+    optimize_html_images(tag, dir, op, Options {}).0
+}

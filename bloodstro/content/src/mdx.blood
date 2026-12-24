@@ -231,6 +231,49 @@ priv fn escape_braces_outside_raw(html: str, mut out: std.bytes.Bytes) {
     }
 }
 
+/// Value of attribute `name` inside one tag's text (double-quoted only, which is what the renderer writes).
+priv fn tag_attr(tag: str, name: str) -> str {
+    let b: [u8] = tag
+    let at = find_bytes(b, 0, " $name=\"")
+    let .Some(a) = at else { return "" }
+    let from = a + name.len() + 3
+    let e = find_bytes(b, from, "\"")
+    let .Some(z) = e else { return "" }
+    tag[from..z].clone()
+}
+
+/// A Blood string literal for `t` (`$` becomes `&#36;` so no interpolation happens).
+priv fn blood_lit(t: str) -> str {
+    let q = t.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "&#36;").replace("\n", " ")
+    "\"${q}\""
+}
+
+/// Like `escape_braces_outside_raw`, but every `<img>` with a relative `src` (a file next to the page) becomes a
+/// `<Fragment set:html={...}>` that optimizes it at render time through `bloodstro.extras.imgmd.page_img`
+/// (Astro optimizes local images in Markdown the same way). `dir` is the page's directory from the project root.
+priv fn escape_md_html(html: str, dir: str, mut out: std.bytes.Bytes) {
+    let b: [u8] = html
+    let n = b.len()
+    let at: u64 = 0
+    let copied: u64 = 0
+    while at < n {
+        let f = find_bytes(b, at, "<img ")
+        let .Some(a) = f else { break }
+        let e = find_bytes(b, a, ">")
+        let .Some(z) = e else { break }
+        let tag = html[a..z + 1]
+        let src = tag_attr(tag, "src")
+        let local = !(src.is_empty() || src.starts_with("/") || src.starts_with("http:") || src.starts_with("https:") || src.starts_with("data:") || src.starts_with("#") || src.starts_with("mailto:"))
+        if local {
+            escape_braces_outside_raw(html[copied..a], mut out)
+            out.push_str("<Fragment set:html={bloodstro.extras.imgmd.page_img(ctx.out_dir, ctx.base, ${blood_lit(dir)}, ${blood_lit(tag)})} />")
+            copied = z + 1
+        }
+        at = z + 1
+    }
+    escape_braces_outside_raw(html[copied..n], mut out)
+}
+
 /// Replace sentinels in `html` by the protected originals and append to `out`.
 priv fn restore_sentinels(html: str, pieces: Vec<str>, mut out: std.bytes.Bytes) {
     let b: [u8] = html
@@ -415,7 +458,7 @@ pub fn mdx_compile(path: str, src: str, opts: MarkdownOptions) -> MdxResult fail
         words += r.words
         // raw <script>/<style> in markdown stay exactly as written (Astro does not bundle them)
         let rh = r.html.trim().replace("<script", "<script is:inline").replace("<style", "<style is:inline")
-        escape_braces_outside_raw(rh, mut body)
+        escape_md_html(rh, dir_of(path), mut body)
         body.push_byte('\n')
     }
     while li < n {
