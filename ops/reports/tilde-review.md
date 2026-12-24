@@ -116,13 +116,13 @@ All 40 `- [~]` lines and line 146 are covered: L10→1, L25→2, L36→3, L39→
 - [ ] HTTP loaders usable from a site: a site build uses each loader shape against a local fixture server.
 
 ### platform-agent
-- [ ] Re-run `build_config.py`, `build_integrations.py`, `build_deploy.py` on HEAD, tick L112/L113/L114/L116/L117 with the new counts.
-- [ ] Evaluate configs by running a runner binary when a non-literal value appears: `build_config.py` case with `let base = "x"; Config { site: base }` and an env read gives the evaluated value.
-- [ ] Per-page `before-hydration` (only on pages with islands) and chaining several `addMiddleware`: `build_integrations.py` two middleware, one page without an island.
-- [ ] `page-ssr` scripts emitted on every page: `build_ecosystem` hooks case shows the script, no refusal message.
-- [ ] `add tailwind` (writes sample CSS, checks `tailwindcss` binary) and `add markdoc` (built-in message): `build_deploy.py` new project builds with Tailwind CSS when the binary exists, skips cleanly otherwise.
-- [ ] `_routes.json` for cloudflare static; Vercel `trailingSlash` mapping: `build_deploy.py` parses both.
-- [ ] Make `build_deploy.py` skip the docker image build explicitly when no daemon: reports SKIP, not pass.
+- [x] (06cbe02) Re-run `build_config.py`, `build_integrations.py`, `build_deploy.py` on HEAD, tick L112/L113/L114/L116/L117 with the new counts.
+- [x] (f01073e) Evaluate configs by running a runner binary when a non-literal value appears: `build_config.py` case with `let base = "x"; Config { site: base }` and an env read gives the evaluated value.
+- [x] (2ff594b, 8c171f7) Per-page `before-hydration` (only on pages with islands) and chaining several `addMiddleware`: `build_integrations.py` two middleware, one page without an island.
+- [x] (6543140) `page-ssr` scripts emitted on every page: `build_ecosystem` hooks case shows the script, no refusal message.
+- [x] (0124c36) `add tailwind` (writes sample CSS, checks `tailwindcss` binary) and `add markdoc` (built-in message): `build_deploy.py` new project builds with Tailwind CSS when the binary exists, skips cleanly otherwise.
+- [x] (c38bab3; Astro writes no _routes.json for static, checked) `_routes.json` for cloudflare static; Vercel `trailingSlash` mapping: `build_deploy.py` parses both.
+- [x] (c38bab3) Make `build_deploy.py` skip the docker image build explicitly when no daemon: reports SKIP, not pass.
 - [ ] Island runtime: `<astro-slot>` element and tagged props decoder: `_islands_browser.py` round-trips a Date, a Map, a Set, a BigInt, a URL.
 
 ### build-agent
@@ -132,8 +132,8 @@ All 40 `- [~]` lines and line 146 are covered: L10→1, L25→2, L36→3, L39→
 - [ ] Dev loader watcher wiring with content-agent: `bloodstro dev` rebuilds the changed entry only.
 
 ### db-agent
-- [ ] Re-run `db_local` and `db_build` on HEAD, tick L185 if 7/7 and 5/5.
-- [ ] Re-run `db_query` and `query_tests.blood` on HEAD, tick L186 or file the exact failing check.
+- [x] Re-run `db_local` and `db_build` on HEAD, tick L185 if 7/7 and 5/5. (clean HEAD 892ef64, unpatched CLI: db_local 5/5 (the area has 5 checks), db_build 5/5)
+- [x] Re-run `db_query` and `query_tests.blood` on HEAD, tick L186 or file the exact failing check. (clean HEAD 892ef64: db_query 2/2, unit 23/23)
 
 ### demo-agent
 - [x] Re-run `demo_actions.py` after rt's field-error fix: 11/11. (f17a264: 10/10 + browser check gated)
