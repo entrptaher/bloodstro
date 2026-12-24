@@ -158,7 +158,7 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
 - Demo: the timer wraps `sequence2(request_id, auth_gate)` inside `on_request` (which may use the clock); the twin uses
   `sequence(timing, requestId, authGate)` so the order is the same. Requested from rt-agent.
 
-## 26. Markdown images come out as PNG where Astro writes WebP
+## 26. FIXED (c902ef7; demo_gallery 5/5): Markdown images come out as PNG where Astro writes WebP
 - `/gallery/notes` (`![..](../../assets/gallery/arterial.png)`): Bloodstro writes `/_bs/img/arterial-<h>-960x640.png` (14225 B), Astro 7.5.3
   writes `/_astro/arterial.<h>.webp`. `imgmd.Options.format` defaults to `.Auto`, which picks the smallest of JPEG, lossless WebP and PNG
   (lossless WebP is 44862 B here), so a flat drawing stays PNG. Astro's default output format for local images, Markdown ones included, is

@@ -42,7 +42,7 @@ def suites():
         bad = []
         for p in PAGES:
             h = site.get(p).text
-            m = re.search(r'<aside aria-label="On this page"[^>]*>(.*?)</aside>', h, re.S)
+            m = re.search(r'<aside\b[^>]*\baria-label="On this page"[^>]*>(.*?)</aside>', h, re.S)
             targets = re.findall(r'href="#([^"]+)"', m.group(1)) if m else []
             missing = [t for t in targets if ('id="%s"' % t) not in h]
             if not targets or targets[0] != "_top" or missing:
