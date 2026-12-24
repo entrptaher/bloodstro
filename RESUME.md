@@ -5,6 +5,7 @@
   On start, READ it first and continue from it. Do not redo finished items.
 - Before starting servers, pick a port unique to your agent (given in your prompt) and kill only your own processes by PID.
   Never `pkill -f` a pattern that could match other agents' processes or your own shell.
+- NEVER run `blood cache prune`/`blood cache clean` (it ignores --db and wipes the shared ~/.cache/blood for every agent; incident 06:20). Store GC is build-agent's bloodstro code only.
 - DISK I/O (the host hit 75% I/O pressure; /tmp is a RAM tmpfs that was 79% full of old agent workspaces):
   * Never put workspaces, stores, snapshots or e2e dirs in /tmp. Use ONE persistent dir per agent: ~/.cache/bs-<agent>/ (set E2E_TMP, XDG_CACHE_HOME, BS_WS etc. under it).
   * Reuse that workspace and its Blood store between runs. Do not `cp -a`/`rm -rf` a whole repo snapshot or store per test run; sync only changed files (`rsync -a --delete <src> <dst>` of your owned dirs).
