@@ -21,10 +21,28 @@ pub fn exit_ok(o: std.sys.Output) -> bool {
     }
 }
 
-/// Prints `  [phase] name  N ms` to stderr when `BLOODSTRO_TIMING` is set (per-phase profile, see cli/BUILD_PERF.md).
-pub fn phase_time(name: str, ms: u64) needs { std.sys.Env, std.sys.Stdio } {
-    if std.sys.Env.var("BLOODSTRO_TIMING") is .Some(_) {
+/// Prints `  [phase] name  N ms` to stderr when `BLOODSTRO_TIMING` is set or this run has `--timings`/`--verbose`
+/// (`.bloodstro/timings`, see `set_run_flag`); per-phase profile, see cli/BUILD_PERF.md.
+pub fn phase_time(root: str, name: str, ms: u64) needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
+    if std.sys.Env.var("BLOODSTRO_TIMING") is .Some(_) || run_flag(root, "timings") {
         std.sys.Stdio.eprintln("  [phase] $name  $ms ms")
+    }
+}
+
+/// A per-run switch recorded as `.bloodstro/<name>` by `set_run_flag` (std has no setenv, and the steps that read
+/// it run in this process and in child processes).
+pub fn run_flag(root: str, name: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(std.path.join(root, ".bloodstro/$name"))? } catch { _ => false }
+}
+
+/// Sets (`on`) or clears the per-run switch `name` for the project at `root`.
+pub fn set_run_flag(root: str, name: str, on: bool) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let p = std.path.join(root, ".bloodstro/$name")
+    if on {
+        ensure_parent(p.clone())?
+        write_if_changed(p, "1")?
+    } else if std.sys.Fs.exists(p.clone())? {
+        std.sys.Fs.remove(p)?
     }
 }
 
@@ -286,7 +304,7 @@ pub fn build_binary_report(root: str, release: bool) -> BinaryBuild needs { std.
     let gen_dir = std.path.join(root, ".bloodstro/gen")
     let t0 = std.sys.Clock.now()
     if !ensure_lock(gen_dir)? { return BinaryBuild { bin: .None, errors: "blood pkg lock failed" } }
-    phase_time("pkg lock", (std.sys.Clock.now() - t0) / 1_000_000)
+    phase_time(root, "pkg lock", (std.sys.Clock.now() - t0) / 1_000_000)
     let t1 = std.sys.Clock.now()
     let bin_dir = std.path.join(root, ".bloodstro/bin")
     std.sys.Fs.make_dir_all(bin_dir)?
@@ -294,7 +312,7 @@ pub fn build_binary_report(root: str, release: bool) -> BinaryBuild needs { std.
     let args: Vec<str> = ["build", "site.main", "-o", bin.clone()]
     if !release { args.push("--dev") }
     let o = run_blood_retry(gen_dir, args)?
-    phase_time("blood build site", (std.sys.Clock.now() - t1) / 1_000_000)
+    phase_time(root, "blood build site", (std.sys.Clock.now() - t1) / 1_000_000)
     if !exit_ok(o) { return BinaryBuild { bin: .None, errors: remap_output(gen_dir, o.stdout) } }
     BinaryBuild { bin: .Some(bin), errors: "" }
 }

@@ -16,6 +16,7 @@ commands:
   check [dir]     compile and type-check without building
   sync [dir]      generate the sources and content types in .bloodstro/gen without compiling
   info [dir]      print the toolchain, system and project setup
+  create-key      print a random BLOODSTRO_KEY (session signing, server island props)
 
 flags:
   --root <dir>    project root (same as [dir]; default: the current directory)
@@ -23,6 +24,10 @@ flags:
   --port <n>      dev/preview port (default 4321)
   --host [addr]   dev/preview: listen on all addresses (0.0.0.0), or on <addr> (an IPv4 address or localhost)
   --open [path]   dev/preview: open the site in the browser ($$BROWSER, else xdg-open) once it is ready
+  --force         build: clear .bloodstro caches and this project's compile databases first
+  --timings       build: print where the time went (phases)
+  --verbose       print the phase timings and more detail
+  --silent        build: print errors only
   --version       print the version
 """
 
@@ -89,6 +94,11 @@ pub fn ipv4_bits(s: str) -> Option<u32> {
         v = v * 256 + n
     }
     .Some(v.to_u32())
+}
+
+fn has_flag(args: Vec<str>, name: str) -> bool {
+    for a in args { if a == name { return true } }
+    false
 }
 
 /// `--host`: "" when absent (loopback), "0.0.0.0" when given without a value, else the value.
@@ -188,8 +198,9 @@ fn run_stdout(program: str, args: Vec<str>) -> str needs { std.sys.Process } {
 }
 
 /// `bloodstro build`.
-fn cmd_build(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+fn cmd_build(root: str, output: str, force: bool) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
     let t0 = std.sys.Clock.now()
+    if force { clear_project_caches(root)? }
     let fw = framework_home()
     let res = prepare(root, fw, false, output)?
     if res.errors.len() > 0 {
@@ -202,7 +213,7 @@ fn cmd_build(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, 
     let bin = build_binary(root, res.cfg.server)?
     // islands compile in the background while the site compiles (see build_islands)
     let isl_err = finish_islands(root)?
-    phase_time("islands done after site", ms_since(t1))
+    phase_time(root, "islands done after site", ms_since(t1))
     if !isl_err.is_empty() {
         std.sys.Stdio.eprintln(isl_err)
         return 1
@@ -217,8 +228,10 @@ fn cmd_build(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, 
     let n_public = copy_tree(std.path.join(root, "public"), out_dir)?
     let n_assets = copy_tree(std.path.join(root, ".bloodstro/assets"), out_dir)?
     let args: Vec<str> = ["--prerender", "--out", out_dir.clone(), "--client", out_dir.clone()]
-    let o = run_cmd(binary.clone(), args, root, true)?
+    let silent = run_flag(root, "silent")
+    let o = run_cmd(binary.clone(), args, root, !silent)?
     if !exit_ok(o) {
+        if silent { std.sys.Stdio.eprintln(o.stdout) }
         std.sys.Stdio.eprintln("prerender failed")
         return 1
     }
@@ -236,6 +249,7 @@ fn cmd_build(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, 
     // files written by the toolchain are mode 0600; web servers running as another user need to read them
     run_cmd("chmod", ["-R", "u+rwX,go+rX", dist.clone()], "", false)?
     let total = ms_since(t0)
+    if silent { return 0 }
     std.sys.Stdio.eprintln("")
     std.sys.Stdio.eprintln("build complete in $total ms")
     std.sys.Stdio.eprintln("  generate+compile .bstro  $t_gen ms  (${res.routes} routes)")
@@ -247,14 +261,45 @@ fn cmd_build(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, 
     0
 }
 
+/// `build --force` (Astro: clears the content layer cache, forcing a full rebuild): removes the generated sources,
+/// island build state, image cache and compiled outputs under `.bloodstro`, and this project's databases under the
+/// store, so everything is regenerated and recompiled (from the seed when there is one).
+pub fn clear_project_caches(root: str) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    for d in ["gen", "isl", "assets", "bin", "cache", "ts", "check-store"] {
+        let p = std.path.join(root, ".bloodstro/$d")
+        if std.sys.Fs.exists(p.clone())? { std.sys.Fs.remove_tree(p)? }
+    }
+    // database names as in `project_db`: p<hash of the gen dir> and p<hash of the island workspace>-isl
+    for kd in [(".bloodstro/gen", ""), (".bloodstro/isl", "-isl")] {
+        let b = std.bytes.Bytes.new()
+        b.push_hex(std.hash.xxh64(std.path.join(root, kd.0), 0), 16, std.enc.Case.Lower)
+        let db = std.path.join(std.path.join(store_dir(), "db"), "p${b.to_str() ?? "x"}${kd.1}")
+        if std.sys.Fs.exists(db.clone())? { std.sys.Fs.remove_tree(db)? }
+    }
+    if !run_flag(root, "silent") { std.sys.Stdio.eprintln("--force: cleared .bloodstro caches and this project's compile databases") }
+}
+
+/// `bloodstro create-key` (Astro `create-key`): a random 256-bit key for `BLOODSTRO_KEY`, which signs sessions and
+/// seals server island props; set the same value on every build and server so tokens stay valid.
+fn cmd_create_key() -> u8 needs { std.sys.Random, std.sys.Stdio } fails { std.sys.IoError } {
+    let k: Vec<u8> = try { std.sys.Random.bytes(32)? } catch { _ => [] }
+    if k.len() != 32 {
+        std.sys.Stdio.eprintln("error: no system randomness available")
+        return 1
+    }
+    std.sys.Stdio.eprintln("Generated a key to sign sessions and encrypt props passed to server islands. To reuse the same key across builds, set this value as BLOODSTRO_KEY in an environment variable on your build server.")
+    std.sys.Stdio.write_out(std.bytes.of_str("\nBLOODSTRO_KEY=${std.enc.base64_str(k.view_of(), .Standard)}\n"))?
+    0
+}
+
 /// Generates the gen project including island assets.
 pub fn prepare(root: str, fw: str, dev: bool, output: str) -> GenResult needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env, std.sys.Clock } fails { std.sys.IoError, std.Malformed } {
     let t0 = std.sys.Clock.now()
     let isl = build_islands(root, fw)?
     let t1 = std.sys.Clock.now()
     let r = generate(root, fw, dev, isl, output)?
-    phase_time("islands planned (builds run in the background)", ms_since(t0) - ms_since(t1))
-    phase_time("generate sources", ms_since(t1))
+    phase_time(root, "islands planned (builds run in the background)", ms_since(t0) - ms_since(t1))
+    phase_time(root, "generate sources", ms_since(t1))
     r
 }
 
@@ -438,6 +483,7 @@ pub fn main() -> u8 {
         }
         try {
             if cmd == "new" { return cmd_new(dir)? }
+            if cmd == "create-key" { return cmd_create_key()? }
             let root = abs_dir(dir)?
             let cfg_arg = opt_value(args, "--config")
             if !cfg_arg.is_empty() {
@@ -448,8 +494,10 @@ pub fn main() -> u8 {
                 }
             }
             set_config_file(root.clone(), cfg_arg)?
+            set_run_flag(root.clone(), "timings", has_flag(args, "--timings") || has_flag(args, "--verbose"))?
+            set_run_flag(root.clone(), "silent", has_flag(args, "--silent"))?
             match cmd {
-                "build" => cmd_build(root, output)?,
+                "build" => cmd_build(root, output, has_flag(args, "--force"))?,
                 "dev" => cmd_dev(root, opt_value(args, "--port"), output, host_arg(args), open_arg(args))?,
                 "preview" => cmd_preview(root, opt_value(args, "--port"), host_arg(args), open_arg(args))?,
                 "sync" => cmd_sync(root, output)?,
@@ -509,4 +557,10 @@ test "cli: --open with an optional path" {
 
 test "cli: info rows align like astro info" {
     assert info_row("Output", "static") == "Output           static"
+}
+
+test "cli: boolean flags" {
+    assert has_flag(["build", "--force"], "--force")
+    assert !has_flag(["build", "--forced"], "--force")
+    assert dir_arg(["build", "--force", "s"]) == "s"
 }

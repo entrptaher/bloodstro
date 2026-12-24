@@ -1,5 +1,6 @@
 """Build/CLI: Astro 7.5.3 CLI flags and commands (`astro --help`, docs.astro.build/en/reference/cli-reference/):
-`--root <path>`, `--config <path>`, `--host [address]`, `--open`, `astro info`, `astro sync`. Each check runs the real CLI."""
+`--root <path>`, `--config <path>`, `--host [address]`, `--open`, `astro info`, `astro sync`, `astro create-key`,
+`build --force`, `build --timings`, `--verbose`, `--silent`. Each check runs the real CLI."""
 import stat
 from lib import *
 import lib
@@ -148,6 +149,52 @@ class CliSuite:
             return r.returncode != 0 and "bad.bstro" in r.stderr, "rc=%d %s" % (r.returncode, r.stderr[-200:])
         t("sync fails on a syntax error with the file name", "`astro sync` exits non-zero on invalid files",
           "non-zero exit, error names bad.bstro", sync_error)
+
+        # create-key
+        def create_key():
+            import base64
+            r1 = subprocess.run([BIN, "create-key"], cwd=other, env=ENV, capture_output=True, text=True, timeout=30)
+            r2 = subprocess.run([BIN, "create-key"], cwd=other, env=ENV, capture_output=True, text=True, timeout=30)
+            k = [l.split("=", 1)[1] for l in r1.stdout.splitlines() if l.startswith("BLOODSTRO_KEY=")]
+            k2 = [l.split("=", 1)[1] for l in r2.stdout.splitlines() if l.startswith("BLOODSTRO_KEY=")]
+            ok = r1.returncode == 0 and len(k) == 1 and len(base64.b64decode(k[0])) == 32 and k2 and k2[0] != k[0] and "BLOODSTRO_KEY" in r1.stderr
+            return ok, "rc=%d stdout=%r" % (r1.returncode, r1.stdout[-120:])
+        t("create-key prints a fresh 256-bit key", "`astro create-key`: Generates a key to encrypt props passed to server islands (ASTRO_KEY=<base64 32 bytes>)",
+          "stdout BLOODSTRO_KEY=<base64 of 32 bytes>, different each run, stderr says how to use it", create_key)
+
+        # --timings / --verbose / --silent / --force
+        def timings():
+            r = subprocess.run([BIN, "build", "--timings"], cwd=d, env=ENV, capture_output=True, text=True, timeout=900)
+            r2 = subprocess.run([BIN, "build", "--verbose"], cwd=d, env=ENV, capture_output=True, text=True, timeout=900)
+            r3 = subprocess.run([BIN, "build"], cwd=d, env=ENV, capture_output=True, text=True, timeout=900)
+            ok = (r.returncode == 0 and "[phase] blood build site" in r.stderr and "[phase] generate sources" in r.stderr
+                  and "[phase] blood build site" in r2.stderr and "[phase]" not in r3.stderr)
+            return ok, tail(r.stderr, 300)
+        t("build --timings and --verbose print phase times", "`astro build --timings`: Print a summary of where the build spent its time",
+          "[phase] lines with --timings and --verbose, none without", timings)
+
+        def silent():
+            r = subprocess.run([BIN, "build", "--silent"], cwd=d, env=ENV, capture_output=True, text=True, timeout=900)
+            idx = os.path.exists(os.path.join(d, "dist", "index.html"))
+            with open(os.path.join(d, "src/pages/bad.bstro"), "w") as f:
+                f.write("<p>{</p>\n")
+            r2 = subprocess.run([BIN, "build", "--silent"], cwd=d, env=ENV, capture_output=True, text=True, timeout=300)
+            os.remove(os.path.join(d, "src/pages/bad.bstro"))
+            ok = r.returncode == 0 and (r.stdout + r.stderr).strip() == "" and idx and r2.returncode != 0 and "bad.bstro" in r2.stderr
+            return ok, "out=%r err=%r; failing build rc=%d %r" % (r.stdout[-100:], r.stderr[-200:], r2.returncode, r2.stderr[-150:])
+        t("--silent prints nothing but errors", "`--silent`: Disable all logging (errors still reported)",
+          "a good build prints nothing and writes dist/, a bad one fails and names the file", silent)
+
+        def force():
+            stale = os.path.join(d, ".bloodstro", "gen", "site", "c", "stale_leftover.blood")
+            os.makedirs(os.path.dirname(stale), exist_ok=True)
+            open(stale, "w").write("this is not blood\n")
+            r = subprocess.run([BIN, "build", "--force"], cwd=d, env=ENV, capture_output=True, text=True, timeout=900)
+            idx = os.path.join(d, "dist", "index.html")
+            ok = r.returncode == 0 and not os.path.exists(stale) and os.path.exists(idx) and "HOME 2" in open(idx).read() and "--force" in r.stderr
+            return ok, "rc=%d stale gone=%s %s" % (r.returncode, not os.path.exists(stale), tail(r.stderr, 200))
+        t("build --force rebuilds from clean caches", "`astro build --force`: Clear the content layer and content collection cache, forcing a full rebuild",
+          "a planted broken file in .bloodstro/gen is gone, build succeeds, says what it cleared", force)
 
         # --config: another config file for this run only
         def config_alt():
