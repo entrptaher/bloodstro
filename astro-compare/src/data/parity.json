@@ -1,10 +1,10 @@
 {
- "generated": "2026-12-24 11:17 UTC",
- "framework": "7078d79,af022b3+cli@7482e1a",
+ "generated": "2026-12-24 13:01 UTC",
+ "framework": "38b3125",
  "bound": "0.5%",
- "passed": 105,
+ "passed": 108,
  "total": 109,
- "green": 24,
+ "green": 26,
  "pages": [
   {
    "title": "View transitions",
@@ -191,11 +191,9 @@
    "link": "/styles",
    "feature": "attribute-scoped styles, define:vars, a .html page",
    "check": "demo_styles",
-   "passed": 2,
+   "passed": 3,
    "total": 3,
-   "failing": [
-    ".html page served as written"
-   ],
+   "failing": [],
    "diff_full_permille": -1,
    "diff_mobile_permille": -1,
    "diff": "deferred",
@@ -203,8 +201,8 @@
    "twin": true,
    "server_only": false,
    "note": "",
-   "ok": false,
-   "why": "checks fail"
+   "ok": true,
+   "why": ""
   },
   {
    "title": "Gallery",
@@ -483,12 +481,9 @@
    "link": "/",
    "feature": "server output serves the same pages from another directory",
    "check": "demo_cwd",
-   "passed": 1,
+   "passed": 3,
    "total": 3,
-   "failing": [
-    "from another cwd with --client <abs dist/client>: every page the same (the demo reads no files at request time)",
-    "from another cwd with no flags: every page the same (the server finds dist/client next to itself)"
-   ],
+   "failing": [],
    "diff_full_permille": -1,
    "diff_mobile_permille": -1,
    "diff": "deferred",
@@ -496,8 +491,8 @@
    "twin": false,
    "server_only": false,
    "note": "compares the server build with itself",
-   "ok": false,
-   "why": "checks fail"
+   "ok": true,
+   "why": ""
   }
  ]
 }
