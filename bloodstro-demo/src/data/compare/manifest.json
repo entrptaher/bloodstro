@@ -1767,6 +1767,45 @@
    "uses_shared": []
   },
   {
+   "route": "/contact",
+   "slug": "contact",
+   "title": "Actions",
+   "check": "demo_actions",
+   "feature": "form action: validation, progressive enhancement",
+   "twin": true,
+   "server_only": true,
+   "bs_page": "ondemand/pages/contact.bstro",
+   "astro_page": "src/ondemand/contact.astro",
+   "pairs": [
+    {
+     "name": "contact",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "ondemand/pages/contact.bstro",
+       "snap": "bs__ondemand_pages_contact.bstro.txt",
+       "lines": 46,
+       "bytes": 2697,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/ondemand/contact.astro",
+       "snap": "astro__src_ondemand_contact.astro.txt",
+       "lines": 45,
+       "bytes": 2503,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 46 lines, Astro 45 lines (+1 for Bloodstro). 72% of the non-blank lines are the same after trimming. Frontmatter: 8 lines of Blood against 7 lines of TypeScript. Browser script inside the file: Bloodstro 23 lines, Astro 23 lines."
+    }
+   ],
+   "uses_shared": []
+  },
+  {
    "route": "/cache",
    "slug": "cache",
    "title": "Route cache",
@@ -1874,13 +1913,13 @@
     {
      "path": "astro.config.mjs",
      "snap": "astro__astro.config.mjs.txt",
-     "lines": 75,
-     "bytes": 5228,
+     "lines": 77,
+     "bytes": 5442,
      "lang": "js",
      "lang_shiki": "js"
     }
    ],
-   "note": "Bloodstro 27 lines, Astro 75 lines (-48 for Bloodstro). 1% of the non-blank lines are the same after trimming."
+   "note": "Bloodstro 27 lines, Astro 77 lines (-50 for Bloodstro). 1% of the non-blank lines are the same after trimming."
   },
   {
    "name": "content schema",
@@ -1922,8 +1961,8 @@
     {
      "path": "src/middleware.blood",
      "snap": "bs__src_middleware.blood.txt",
-     "lines": 11,
-     "bytes": 372,
+     "lines": 32,
+     "bytes": 1699,
      "lang": "blood",
      "lang_shiki": "rust"
     }
@@ -1932,13 +1971,13 @@
     {
      "path": "src/middleware.ts",
      "snap": "astro__src_middleware.ts.txt",
-     "lines": 8,
-     "bytes": 306,
+     "lines": 35,
+     "bytes": 1415,
      "lang": "ts",
      "lang_shiki": "ts"
     }
    ],
-   "note": "Bloodstro 11 lines, Astro 8 lines (+3 for Bloodstro). 0% of the non-blank lines are the same after trimming."
+   "note": "Bloodstro 32 lines, Astro 35 lines (-3 for Bloodstro). 6% of the non-blank lines are the same after trimming."
   },
   {
    "name": "actions",
@@ -2141,9 +2180,9 @@
      "name": "src/",
      "kind": "dir",
      "code_files": 65,
-     "code_loc": 2193,
+     "code_loc": 2214,
      "content_files": 35,
-     "content_loc": 1323,
+     "content_loc": 1447,
      "asset_files": 4,
      "files": 104
     },
@@ -2297,7 +2336,7 @@
      "code_files": 0,
      "code_loc": 0,
      "content_files": 10,
-     "content_loc": 630,
+     "content_loc": 754,
      "asset_files": 0,
      "files": 10
     },
@@ -3164,7 +3203,7 @@
      "name": "middleware.blood",
      "kind": "file",
      "code_files": 1,
-     "code_loc": 11,
+     "code_loc": 32,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
@@ -3174,23 +3213,23 @@
      "depth": 0,
      "name": "ondemand/",
      "kind": "dir",
-     "code_files": 9,
-     "code_loc": 221,
+     "code_files": 11,
+     "code_loc": 244,
      "content_files": 1,
      "content_loc": 3,
      "asset_files": 0,
-     "files": 10
+     "files": 12
     },
     {
      "depth": 1,
      "name": "pages/",
      "kind": "dir",
-     "code_files": 8,
-     "code_loc": 183,
+     "code_files": 10,
+     "code_loc": 206,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
-     "files": 8
+     "files": 10
     },
     {
      "depth": 2,
@@ -3249,6 +3288,17 @@
     },
     {
      "depth": 2,
+     "name": "admin.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 9,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
      "name": "contact.bstro",
      "kind": "file",
      "code_files": 1,
@@ -3286,6 +3336,17 @@
      "kind": "file",
      "code_files": 1,
      "code_loc": 41,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "middleware.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 14,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
@@ -3436,12 +3497,12 @@
     }
    ],
    "total": {
-    "code_files": 75,
-    "code_loc": 2441,
+    "code_files": 77,
+    "code_loc": 2485,
     "content_files": 36,
-    "content_loc": 1326,
+    "content_loc": 1450,
     "asset_files": 14,
-    "files": 125
+    "files": 127
    }
   },
   "astro": {
@@ -3451,7 +3512,7 @@
      "name": "astro.config.mjs",
      "kind": "file",
      "code_files": 1,
-     "code_loc": 75,
+     "code_loc": 77,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
@@ -3483,12 +3544,12 @@
      "depth": 0,
      "name": "src/",
      "kind": "dir",
-     "code_files": 62,
-     "code_loc": 1596,
+     "code_files": 64,
+     "code_loc": 1648,
      "content_files": 27,
-     "content_loc": 1135,
+     "content_loc": 1259,
      "asset_files": 4,
-     "files": 93
+     "files": 95
     },
     {
      "depth": 1,
@@ -3695,7 +3756,7 @@
      "code_files": 0,
      "code_loc": 0,
      "content_files": 9,
-     "content_loc": 612,
+     "content_loc": 736,
      "asset_files": 0,
      "files": 9
     },
@@ -3758,12 +3819,12 @@
      "depth": 1,
      "name": "ondemand/",
      "kind": "dir",
-     "code_files": 9,
-     "code_loc": 173,
+     "code_files": 11,
+     "code_loc": 198,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
-     "files": 9
+     "files": 11
     },
     {
      "depth": 2,
@@ -3782,6 +3843,17 @@
      "kind": "file",
      "code_files": 1,
      "code_loc": 17,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "admin.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 10,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
@@ -3837,6 +3909,17 @@
      "kind": "file",
      "code_files": 1,
      "code_loc": 24,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "middleware.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 15,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
@@ -4441,7 +4524,7 @@
      "name": "middleware.ts",
      "kind": "file",
      "code_files": 1,
-     "code_loc": 8,
+     "code_loc": 35,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
@@ -4548,12 +4631,12 @@
     }
    ],
    "total": {
-    "code_files": 63,
-    "code_loc": 1671,
+    "code_files": 65,
+    "code_loc": 1725,
     "content_files": 29,
-    "content_loc": 1161,
+    "content_loc": 1285,
     "asset_files": 14,
-    "files": 106
+    "files": 108
    }
   }
  },
@@ -4569,9 +4652,9 @@
     "bs": {
      "present": true,
      "html": {
-      "raw": 23281,
-      "gzip": 5884,
-      "br": 4863
+      "raw": 23641,
+      "gzip": 5845,
+      "br": 4843
      },
      "css": {
       "raw": 45370,
@@ -4589,9 +4672,9 @@
       "br": 13997
      },
      "total": {
-      "raw": 106837,
-      "gzip": 36078,
-      "br": 31659
+      "raw": 107197,
+      "gzip": 36039,
+      "br": 31639
      },
      "requests": 7,
      "inline_css": {
@@ -4652,9 +4735,9 @@
     "astro": {
      "present": true,
      "html": {
-      "raw": 24264,
-      "gzip": 6276,
-      "br": 5188
+      "raw": 24669,
+      "gzip": 6239,
+      "br": 5150
      },
      "css": {
       "raw": 44891,
@@ -4672,9 +4755,9 @@
       "br": 0
      },
      "total": {
-      "raw": 86479,
-      "gzip": 23008,
-      "br": 19773
+      "raw": 86884,
+      "gzip": 22971,
+      "br": 19735
      },
      "requests": 3,
      "inline_css": {
@@ -7672,6 +7755,101 @@
     }
    },
    {
+    "route": "/contact",
+    "slug": "contact",
+    "title": "Actions",
+    "server_only": true,
+    "twin": true,
+    "bs": {
+     "present": false,
+     "html": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "requests": 0,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "inline_js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "files": {
+      "css": [],
+      "js": [],
+      "wasm": []
+     }
+    },
+    "astro": {
+     "present": false,
+     "html": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "requests": 0,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "inline_js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "files": {
+      "css": [],
+      "js": [],
+      "wasm": []
+     }
+    }
+   },
+   {
     "route": "/cache",
     "slug": "cache",
     "title": "Route cache",
@@ -7771,9 +7949,9 @@
    "bs": {
     "pages": 18,
     "total": {
-     "raw": 1378022,
-     "gzip": 443742,
-     "br": 385835
+     "raw": 1378382,
+     "gzip": 443703,
+     "br": 385815
     },
     "median": {
      "raw": 72145,
@@ -7801,9 +7979,9 @@
      "br": 4210
     },
     "html_total": {
-     "raw": 178725,
-     "gzip": 57860,
-     "br": 47272
+     "raw": 179085,
+     "gzip": 57821,
+     "br": 47252
     },
     "css_total": {
      "raw": 817513,
@@ -7826,9 +8004,9 @@
    "astro": {
     "pages": 18,
     "total": {
-     "raw": 1322421,
-     "gzip": 363438,
-     "br": 313063
+     "raw": 1322826,
+     "gzip": 363401,
+     "br": 313025
     },
     "median": {
      "raw": 71296,
@@ -7856,9 +8034,9 @@
      "br": 0
     },
     "html_total": {
-     "raw": 201599,
-     "gzip": 61813,
-     "br": 50170
+     "raw": 202004,
+     "gzip": 61776,
+     "br": 50132
     },
     "css_total": {
      "raw": 808990,

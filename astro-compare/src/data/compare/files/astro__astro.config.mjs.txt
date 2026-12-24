@@ -53,6 +53,8 @@ export default defineConfig({
       injectRoute({ pattern: '/island', entrypoint: './src/ondemand/island.astro', prerender: false });
       injectRoute({ pattern: '/session', entrypoint: './src/ondemand/session.astro', prerender: false });
       injectRoute({ pattern: '/cache', entrypoint: './src/ondemand/cache.astro', prerender: false });
+      injectRoute({ pattern: '/middleware', entrypoint: './src/ondemand/middleware.astro', prerender: false });
+      injectRoute({ pattern: '/admin', entrypoint: './src/ondemand/admin.astro', prerender: false });
       injectRoute({ pattern: '/contact', entrypoint: './src/ondemand/contact.astro', prerender: false });
       injectRoute({ pattern: '/live', entrypoint: './src/ondemand/live.astro', prerender: false });
       injectRoute({ pattern: '/cache/now', entrypoint: './src/ondemand/now.astro', prerender: false });

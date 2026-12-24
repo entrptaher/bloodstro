@@ -1,11 +1,32 @@
 namespace site.middleware
 
-pub fn before(mut ctx: bloodstro.rt.Ctx) -> Option<http.Response> {
-    .None
+// Three middleware steps (Astro: `sequence(timing, requestId, authGate)` in the twin's middleware.ts).
+// Each step records itself in locals.chain; the /middleware and /admin pages (server build) show the result.
+
+fn request_id(mut ctx: bloodstro.rt.Ctx, next: (mut bloodstro.rt.Ctx) -> http.Response) -> http.Response {
+    let id = "r${ctx.request_id}"
+    ctx.set_local("requestId", id)
+    ctx.set_local("chain", "${ctx.local("chain")} > request-id")
+    let r = next(mut ctx)
+    r.with_added_header("X-Request-Id", id).with_added_header("X-Powered-By", "bloodstro")
 }
 
-/// Adds `X-Powered-By: bloodstro` and an `X-Request-Id` to every response (server output).
-pub fn after(mut ctx: bloodstro.rt.Ctx, mut res: http.Response) {
-    ctx.add_header("X-Powered-By", "bloodstro")
-    ctx.add_header("X-Request-Id", "${ctx.request_id}")
+fn auth_gate(mut ctx: bloodstro.rt.Ctx, next: (mut bloodstro.rt.Ctx) -> http.Response) -> http.Response {
+    ctx.set_local("chain", "${ctx.local("chain")} > auth")
+    let user = ctx.cookie("bs_user") ?? ""
+    if ctx.path.starts_with("/admin") && user.is_empty() {
+        return http.Response.text(401, "Sign in first: this page needs the bs_user cookie.")
+    }
+    ctx.set_local("user", if user.is_empty() { "guest" } else { user.clone() })
+    next(mut ctx)
+}
+
+/// The timer is the first (outermost) step: steps passed to `sequenceN` cannot use the clock (FRAMEWORK_BUGS #25), so it
+/// wraps the sequence of the other two here; the twin runs `sequence(timing, requestId, authGate)`, the same order.
+pub fn on_request(mut ctx: bloodstro.rt.Ctx, next: (mut bloodstro.rt.Ctx) -> http.Response) -> http.Response needs { std.sys.Clock } {
+    ctx.set_local("chain", "timing")
+    let t0 = std.sys.Clock.now()
+    let r = bloodstro.rt.sequence2(mut ctx, next, request_id, auth_gate)
+    let ms = (std.sys.Clock.now() - t0) / 1_000_000
+    r.with_added_header("Server-Timing", "total;dur=$ms")
 }

@@ -8,9 +8,9 @@
    "bs": {
     "present": true,
     "html": {
-     "raw": 23281,
-     "gzip": 5884,
-     "br": 4863
+     "raw": 23641,
+     "gzip": 5845,
+     "br": 4843
     },
     "css": {
      "raw": 45370,
@@ -28,9 +28,9 @@
      "br": 13997
     },
     "total": {
-     "raw": 106837,
-     "gzip": 36078,
-     "br": 31659
+     "raw": 107197,
+     "gzip": 36039,
+     "br": 31639
     },
     "requests": 7,
     "inline_css": {
@@ -47,9 +47,9 @@
    "astro": {
     "present": true,
     "html": {
-     "raw": 24264,
-     "gzip": 6276,
-     "br": 5188
+     "raw": 24669,
+     "gzip": 6239,
+     "br": 5150
     },
     "css": {
      "raw": 44891,
@@ -67,9 +67,9 @@
      "br": 0
     },
     "total": {
-     "raw": 86479,
-     "gzip": 23008,
-     "br": 19773
+     "raw": 86884,
+     "gzip": 22971,
+     "br": 19735
     },
     "requests": 3,
     "inline_css": {
@@ -1762,6 +1762,11 @@
    "why": "server build only"
   },
   {
+   "route": "/contact",
+   "title": "Actions",
+   "why": "server build only"
+  },
+  {
    "route": "/cache",
    "title": "Route cache",
    "why": "server build only"
@@ -1771,9 +1776,9 @@
   "bs": {
    "pages": 18,
    "total": {
-    "raw": 1378022,
-    "gzip": 443742,
-    "br": 385835
+    "raw": 1378382,
+    "gzip": 443703,
+    "br": 385815
    },
    "median": {
     "raw": 72145,
@@ -1801,9 +1806,9 @@
     "br": 4210
    },
    "html_total": {
-    "raw": 178725,
-    "gzip": 57860,
-    "br": 47272
+    "raw": 179085,
+    "gzip": 57821,
+    "br": 47252
    },
    "css_total": {
     "raw": 817513,
@@ -1826,9 +1831,9 @@
   "astro": {
    "pages": 18,
    "total": {
-    "raw": 1322421,
-    "gzip": 363438,
-    "br": 313063
+    "raw": 1322826,
+    "gzip": 363401,
+    "br": 313025
    },
    "median": {
     "raw": 71296,
@@ -1856,9 +1861,9 @@
     "br": 0
    },
    "html_total": {
-    "raw": 201599,
-    "gzip": 61813,
-    "br": 50170
+    "raw": 202004,
+    "gzip": 61776,
+    "br": 50132
    },
    "css_total": {
     "raw": 808990,

@@ -1,0 +1,45 @@
+---
+// On-demand only: injected as /contact when ASTRO_OUTPUT=server.
+import { actions, isInputError } from 'astro:actions';
+import Base from '../layouts/Base.astro';
+export const prerender = false;
+const r = Astro.getActionResult(actions.contact);
+const okName = r && !r.error ? r.data.name : '';
+const fe = (f: string) => (r?.error && isInputError(r.error) ? (r.error.fields[f] ?? []).join(' ') : '');
+---
+<Base title="Contact" description="A form backed by a server action, with validation and progressive enhancement.">
+  <h1>Contact</h1>
+  <p class="lede">The form posts to a server action that checks every field. Without JavaScript the browser posts the form and the page comes back with the result; with JavaScript the same action answers in place.</p>
+  <p class="contact-done" role="status" hidden={!okName}>{okName ? `Thanks, ${okName}. Your message is in.` : ''}</p>
+  <form class="contact" method="POST" action={actions.contact} novalidate>
+    <label>Name<input name="name" autocomplete="name" /></label>{fe('name') && <p class="ferr" data-for="name">{fe('name')}</p>}
+    <label>Email<input name="email" type="email" autocomplete="email" /></label>{fe('email') && <p class="ferr" data-for="email">{fe('email')}</p>}
+    <label>Message<textarea name="message" rows="5"></textarea></label>{fe('message') && <p class="ferr" data-for="message">{fe('message')}</p>}
+    <p><button type="submit" class="btn-red">Send</button></p>
+  </form>
+</Base>
+<script>
+  // progressive enhancement: with JavaScript the form posts to the action endpoint and the page updates in place
+  const form = document.querySelector("form.contact")
+  if (form) form.addEventListener("submit", async (e) => {
+    e.preventDefault()
+    const res = await fetch("/_actions/contact", { method: "POST", body: new FormData(form), headers: { Accept: "application/json" } })
+    for (const p of form.querySelectorAll(".ferr")) p.remove()
+    const done = document.querySelector(".contact-done")
+    if (res.ok) {
+      done.textContent = "Thanks, " + String(new FormData(form).get("name")).trim() + ". Your message is in."
+      done.hidden = false
+      form.reset()
+      return
+    }
+    done.hidden = true
+    const err = await res.json()
+    for (const [field, msgs] of Object.entries(err.fields || {})) {
+      const p = document.createElement("p")
+      p.className = "ferr"
+      p.dataset.for = field
+      p.textContent = msgs.join(" ")
+      form.querySelector("[name=" + field + "]").after(p)
+    }
+  })
+</script>

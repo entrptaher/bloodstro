@@ -17,9 +17,9 @@
     "name": "src/",
     "kind": "dir",
     "code_files": 65,
-    "code_loc": 2193,
+    "code_loc": 2214,
     "content_files": 35,
-    "content_loc": 1323,
+    "content_loc": 1447,
     "asset_files": 4,
     "files": 104
    },
@@ -173,7 +173,7 @@
     "code_files": 0,
     "code_loc": 0,
     "content_files": 10,
-    "content_loc": 630,
+    "content_loc": 754,
     "asset_files": 0,
     "files": 10
    },
@@ -1040,7 +1040,7 @@
     "name": "middleware.blood",
     "kind": "file",
     "code_files": 1,
-    "code_loc": 11,
+    "code_loc": 32,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -1050,23 +1050,23 @@
     "depth": 0,
     "name": "ondemand/",
     "kind": "dir",
-    "code_files": 9,
-    "code_loc": 221,
+    "code_files": 11,
+    "code_loc": 244,
     "content_files": 1,
     "content_loc": 3,
     "asset_files": 0,
-    "files": 10
+    "files": 12
    },
    {
     "depth": 1,
     "name": "pages/",
     "kind": "dir",
-    "code_files": 8,
-    "code_loc": 183,
+    "code_files": 10,
+    "code_loc": 206,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
-    "files": 8
+    "files": 10
    },
    {
     "depth": 2,
@@ -1125,6 +1125,17 @@
    },
    {
     "depth": 2,
+    "name": "admin.bstro",
+    "kind": "file",
+    "code_files": 1,
+    "code_loc": 9,
+    "content_files": 0,
+    "content_loc": 0,
+    "asset_files": 0,
+    "files": 1
+   },
+   {
+    "depth": 2,
     "name": "contact.bstro",
     "kind": "file",
     "code_files": 1,
@@ -1162,6 +1173,17 @@
     "kind": "file",
     "code_files": 1,
     "code_loc": 41,
+    "content_files": 0,
+    "content_loc": 0,
+    "asset_files": 0,
+    "files": 1
+   },
+   {
+    "depth": 2,
+    "name": "middleware.bstro",
+    "kind": "file",
+    "code_files": 1,
+    "code_loc": 14,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -1312,12 +1334,12 @@
    }
   ],
   "total": {
-   "code_files": 75,
-   "code_loc": 2441,
+   "code_files": 77,
+   "code_loc": 2485,
    "content_files": 36,
-   "content_loc": 1326,
+   "content_loc": 1450,
    "asset_files": 14,
-   "files": 125
+   "files": 127
   }
  },
  "astro": {
@@ -1327,7 +1349,7 @@
     "name": "astro.config.mjs",
     "kind": "file",
     "code_files": 1,
-    "code_loc": 75,
+    "code_loc": 77,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -1359,12 +1381,12 @@
     "depth": 0,
     "name": "src/",
     "kind": "dir",
-    "code_files": 62,
-    "code_loc": 1596,
+    "code_files": 64,
+    "code_loc": 1648,
     "content_files": 27,
-    "content_loc": 1135,
+    "content_loc": 1259,
     "asset_files": 4,
-    "files": 93
+    "files": 95
    },
    {
     "depth": 1,
@@ -1571,7 +1593,7 @@
     "code_files": 0,
     "code_loc": 0,
     "content_files": 9,
-    "content_loc": 612,
+    "content_loc": 736,
     "asset_files": 0,
     "files": 9
    },
@@ -1634,12 +1656,12 @@
     "depth": 1,
     "name": "ondemand/",
     "kind": "dir",
-    "code_files": 9,
-    "code_loc": 173,
+    "code_files": 11,
+    "code_loc": 198,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
-    "files": 9
+    "files": 11
    },
    {
     "depth": 2,
@@ -1658,6 +1680,17 @@
     "kind": "file",
     "code_files": 1,
     "code_loc": 17,
+    "content_files": 0,
+    "content_loc": 0,
+    "asset_files": 0,
+    "files": 1
+   },
+   {
+    "depth": 2,
+    "name": "admin.astro",
+    "kind": "file",
+    "code_files": 1,
+    "code_loc": 10,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -1713,6 +1746,17 @@
     "kind": "file",
     "code_files": 1,
     "code_loc": 24,
+    "content_files": 0,
+    "content_loc": 0,
+    "asset_files": 0,
+    "files": 1
+   },
+   {
+    "depth": 2,
+    "name": "middleware.astro",
+    "kind": "file",
+    "code_files": 1,
+    "code_loc": 15,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -2317,7 +2361,7 @@
     "name": "middleware.ts",
     "kind": "file",
     "code_files": 1,
-    "code_loc": 8,
+    "code_loc": 35,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -2424,12 +2468,12 @@
    }
   ],
   "total": {
-   "code_files": 63,
-   "code_loc": 1671,
+   "code_files": 65,
+   "code_loc": 1725,
    "content_files": 29,
-   "content_loc": 1161,
+   "content_loc": 1285,
    "asset_files": 14,
-   "files": 106
+   "files": 108
   }
  }
 }
