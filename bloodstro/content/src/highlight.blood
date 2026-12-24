@@ -157,10 +157,21 @@ fn make_palette(bg: str, fg: str, constant: str, string: str, comment: str, keyw
     }
 }
 
+fn upper_tokens(p: Palette) -> Palette {
+    Palette {
+        bg: p.bg.clone(), fg: p.fg.clone(), constant: up(p.constant), string: up(p.string), comment: up(p.comment), keyword: up(p.keyword),
+        parameter: up(p.parameter), function: up(p.function), string_expression: up(p.string_expression), punctuation: up(p.fg),
+        link: up(p.link), inserted: up(p.inserted), deleted: up(p.deleted),
+    }
+}
+
+fn up(s: str) -> str { std.text.ascii_upper_str(s.clone()) }
+
 /// Palette for a named theme id (the GitHub light palette for classes and css-variables defaults).
 pub fn palette(id: u8) -> Palette {
     match id {
-        THEME_GITHUB_DARK => make_palette("#24292e", "#e1e4e8", "#79b8ff", "#9ecbff", "#6a737d", "#f97583", "#ffab70", "#b392f0", "#85e89d", "#79b8ff"),
+        // Shiki's github-dark theme writes token colors in upper case and the page colors in lower case
+        THEME_GITHUB_DARK => upper_tokens(make_palette("#24292e", "#e1e4e8", "#79b8ff", "#9ecbff", "#6a737d", "#f97583", "#ffab70", "#b392f0", "#85e89d", "#79b8ff")),
         THEME_DRACULA => make_palette("#282a36", "#f8f8f2", "#bd93f9", "#f1fa8c", "#6272a4", "#ff79c6", "#ffb86c", "#50fa7b", "#ff79c6", "#8be9fd"),
         THEME_NORD => make_palette("#2e3440", "#d8dee9", "#b48ead", "#a3be8c", "#616e88", "#81a1c1", "#d8dee9", "#88c0d0", "#81a1c1", "#88c0d0"),
         THEME_ONE_DARK_PRO => make_palette("#282c34", "#abb2bf", "#d19a66", "#98c379", "#7f848e", "#c678dd", "#abb2bf", "#61afef", "#e06c75", "#56b6c2"),

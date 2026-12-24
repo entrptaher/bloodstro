@@ -63,7 +63,7 @@ test "mdx components, children and expressions" {
 }
 
 test "mdx literal braces are escaped for bstro and code stays literal" {
-    let out = mdx_to_bstro(MDX_POST)?
+    let out = mdx_compile("p.mdx", MDX_POST, MarkdownOptions { theme: THEME_CLASSES })?.bstro
     assert out.contains("<code>{\"{\"}code{\"}\"}</code>")
     assert out.contains("<span class=\"tok-punctuation\">{\"{\"}</span>")
     assert out.contains("<span class=\"tok-punctuation\">{\"}\"}</span>")

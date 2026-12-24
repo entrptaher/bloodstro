@@ -1,7 +1,7 @@
 namespace bloodstro.extras.code
 
 test "block output uses content highlighter markup" {
-    let h = render("fn main() {\n    let x = 1\n}\n", Options { lang: "rust" })
+    let h = render("fn main() {\n    let x = 1\n}\n", Options { lang: "rust", theme: "classes" })
     assert h.starts_with("<pre class=\"bs-code\" data-language=\"rust\" tabindex=\"0\"><code><span class=\"line\">")
     assert h.contains("<span class=\"tok-keyword\">fn</span>")
     assert h.contains("<span class=\"tok-number\">1</span>")
@@ -22,7 +22,7 @@ test "escaping and unknown language" {
 }
 
 test "options: wrap, line numbers, mark, title" {
-    let h = render("a\nb\nc\nd", Options { lang: "js", wrap: true, line_numbers: true, mark: "2, 4-9", title: "x<y.js" })
+    let h = render("a\nb\nc\nd", Options { lang: "js", wrap: true, line_numbers: true, mark: "2, 4-9", title: "x<y.js", theme: "classes" })
     assert h.starts_with("<figure class=\"bs-code-fig\"><figcaption>x&lt;y.js</figcaption><pre class=\"bs-code bs-wrap bs-ln\"")
     assert h.split("class=\"line highlighted\"").len() == 3
     assert h.split("<span class=\"line\">").len() == 3
@@ -53,6 +53,8 @@ test "code component themes: css-variables and named" {
     assert b.contains("class=\"bs-wrap astro-code dracula\"")
     assert b.contains("<span class=\"line highlighted\">")
     assert b.contains("color:#ff79c6")
-    let c = render("let a = 1", Options { lang: "js" })
+    let c = render("let a = 1", Options { lang: "js", theme: "classes" })
     assert c.contains("class=\"bs-code\"")
+    let d = render("let a = 1", Options { lang: "js" })
+    assert d.contains("class=\"astro-code github-dark\"")
 }

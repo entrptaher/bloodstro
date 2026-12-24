@@ -60,14 +60,37 @@ def suites():
     def mkcls(k):
         def fn(s):
             t = s.get("/" + k).text
-            n = len(re.findall(r'class="tok-[a-z]+"', t))
-            return n >= 2 and 'data-language="%s"' % k in t, "%d token spans; %s" % (n, t[:300])
+            n = len(re.findall(r'<span style="color:#[0-9A-Fa-f]{6}"', t))
+            return n >= 2 and 'class="astro-code github-dark"' in t and 'data-language="%s"' % k in t, "%d colored token spans; %s" % (n, t[:300])
+        return fn
+
+    def pre_tag(html):
+        m = re.search(r"<pre[^>]*>", html)
+        if not m:
+            return None
+        # attribute order of compiled .md output is a compiler matter (REQUESTS: attribute order); compare as a set
+        return "<pre " + " ".join(sorted(re.findall(r'[\w-]+="[^"]*"', m.group(0)))) + ">"
+
+    def mkshape(k):
+        def fn(s):
+            ours = s.get("/" + k).text
+            theirs = tw.pages.get(k) or ""
+            a, b = pre_tag(ours), pre_tag(theirs)
+            if a is None or b is None:
+                return False, "no <pre>: ours=%r astro=%r" % (ours[:200], theirs[:200])
+            # same <pre>, same number of line spans, same code text
+            la, lb = len(re.findall(r'<span class="line">', ours)), len(re.findall(r'<span class="line">', theirs))
+            if k == "blood":
+                b = b.replace('data-language="plaintext"', 'data-language="blood"')
+            return a == b and la == lb, "ours=%s (%d lines) astro=%s (%d lines)" % (a, la, b, lb)
         return fn
 
     for k in SAMPLES:
+        su.t("highlight: %s default output has Astro's <pre> and line structure" % k, "Shiki default theme github-dark: <pre class=\"astro-code github-dark\" style=...>",
+             "same <pre> tag and line count as Astro", mkshape(k))
         su.t("highlight: %s code text equals Astro's" % k, "Shiki wraps lines in span.line; text content is the source",
              "same text content as Astro", mk(k))
-        su.t("highlight: %s is tokenized" % k, "Shiki colors tokens of the %s grammar" % k, "at least 2 tok-* spans, data-language=%s" % k, mkcls(k))
+        su.t("highlight: %s is tokenized" % k, "Shiki colors tokens of the %s grammar" % k, "at least 2 colored spans (github-dark default), data-language=%s" % k, mkcls(k))
 
     # shikiConfig.wrap: the <pre> style of themed blocks (rendered from a page with explicit options)
     tw2 = Twin("hlwrap")

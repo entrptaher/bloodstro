@@ -121,7 +121,7 @@ test "css-variables output has Astro's markup and variable names" {
 test "named themes emit inline hex colors from their palette" {
     let h = highlight_block_themed("const a = 1", "js", theme_id("github-dark") ?? 0)
     assert h.contains("<pre class=\"astro-code github-dark\" style=\"background-color:#24292e;color:#e1e4e8; overflow-x: auto;\"")
-    assert h.contains("<span style=\"color:#f97583\">const</span>")
+    assert h.contains("<span style=\"color:#F97583\">const</span>")
     let d = highlight_block_themed("const a = 1", "js", theme_id("dracula") ?? 0)
     assert d.contains("<span style=\"color:#ff79c6\">const</span>")
     assert theme_id("nope") is .None
@@ -144,7 +144,7 @@ test "markdown fences use the theme option" {
     let r = render_markdown("```rust\nfn main() {}\n```\n", o)
     assert r.html.contains("class=\"astro-code css-variables\"")
     assert r.html.contains("var(--astro-code-token-keyword)")
-    let d = render_markdown("```rust\nfn main() {}\n```\n", MarkdownOptions.default())
+    let d = render_markdown("```rust\nfn main() {}\n```\n", MarkdownOptions { theme: THEME_CLASSES })
     assert d.html.contains("class=\"bs-code\"")
     assert d.html.contains("tok-keyword")
 }

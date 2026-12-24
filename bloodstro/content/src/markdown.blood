@@ -15,9 +15,10 @@ pub struct MarkdownOptions {
     pub external_links: bool = false
     /// Pass raw HTML in the markdown through unescaped. Only for trusted content.
     pub allow_html: bool = false
-    /// Highlight style: `THEME_CLASSES` (default, `tok-*` classes), `THEME_CSS_VARIABLES`
+    /// Highlight style: `THEME_GITHUB_DARK` (default, like Astro: inline token colors, `astro-code github-dark`),
+    /// `THEME_CLASSES` (`tok-*` classes, no colors), `THEME_CSS_VARIABLES`
     /// (Astro's `css-variables` markup) or a named theme (`theme_id("github-dark")`).
-    pub theme: u8 = 0
+    pub theme: u8 = 2
     /// Astro's `shikiConfig.wrap` (adds `white-space: pre-wrap; word-wrap: break-word;` to `astro-code` blocks).
     pub wrap: bool = false
 }

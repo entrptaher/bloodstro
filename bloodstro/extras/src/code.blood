@@ -18,10 +18,10 @@ pub struct Options {
     pub mark: str = ""
     /// Optional caption; wraps the block in `<figure class="bs-code-fig"><figcaption>`.
     pub title: str = ""
-    /// Highlight style: "" (default, `tok-*` classes), "css-variables" (Astro's markup and
+    /// Highlight style: "github-dark" (default, like Astro), "classes" (`tok-*` classes, no colors), "css-variables" (Astro's markup and
     /// `--astro-code-*` variables) or a named theme ("github-dark", "dracula", ...). Unknown names
     /// fall back to classes.
-    pub theme: str = ""
+    pub theme: str = "github-dark"
 }
 
 /// Parses `"2,4-6"` into inclusive (lo, hi) ranges. Malformed pieces are skipped.

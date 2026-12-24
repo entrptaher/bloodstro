@@ -90,8 +90,13 @@ test "footnote syntax inside code is untouched" {
     assert !r.html.contains("footnotes")
 }
 
-test "code fences are highlighted with class spans" {
-    let r = render_markdown("```rust\nfn main() { let x = \"a\"; } // hi\n```\n", MarkdownOptions.default())
+test "code fences are highlighted like Astro by default: github-dark inline colors" {
+    let r = render_markdown("```rust\nfn main() {}\n```\n", MarkdownOptions.default())
+    assert r.html.contains("<pre class=\"astro-code github-dark\" style=\"background-color:#24292e;color:#e1e4e8; overflow-x: auto;\" tabindex=\"0\" data-language=\"rust\"><code><span class=\"line\"><span style=\"color:#F97583\">fn</span>")
+}
+
+test "code fences are highlighted with class spans when asked" {
+    let r = render_markdown("```rust\nfn main() { let x = \"a\"; } // hi\n```\n", MarkdownOptions { theme: THEME_CLASSES })
     assert r.html.contains("<pre class=\"bs-code\" data-language=\"rust\" tabindex=\"0\"><code>")
     assert r.html.contains("<span class=\"line\">")
     assert r.html.contains("<span class=\"tok-keyword\">fn</span>")
