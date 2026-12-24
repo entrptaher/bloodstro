@@ -89,7 +89,7 @@ fn resolve_file(root: str, dir: str, path: str) -> str needs { std.sys.Fs } fail
         let full = std.path.join(root, c)
         if std.sys.Fs.exists(full)? {
             let st = std.sys.Fs.stat(full)?
-            if !(st.kind is std.sys.FileKind.Dir) { return c }
+            if !(st.kind is std.sys.FileKind.Dir) { return c.clone() }
         }
     }
     ""
@@ -217,7 +217,7 @@ pub struct Emitted {
     pub css: Vec<Vec<str>>
 }
 
-const RUNTIME: str = "const $$m={},$$c={},$$d=(i,f)=>{$$m[i]=f},$$r=i=>$$c[i]||($$c[i]={},$$m[i]($$c[i],$$r),$$c[i]),$$x=(e,g)=>{for(const k in g)Object.defineProperty(e,k,{enumerable:true,get:g[k]})},$$s=(e,o)=>{for(const k in o)k!==\"default\"&&!(k in e)&&Object.defineProperty(e,k,{enumerable:true,get:()=>o[k]})};"
+const RUNTIME: str = "const $$m={},$$c={},$$d=(i,f)=>{$$m[i]=f},$$r=i=>$$c[i]||($$c[i]={},$$m[i]&&$$m[i]($$c[i],$$r),$$c[i]),$$x=(e,g)=>{for(const k in g)Object.defineProperty(e,k,{enumerable:true,get:g[k]})},$$s=(e,o)=>{for(const k in o)k!==\"default\"&&!(k in e)&&Object.defineProperty(e,k,{enumerable:true,get:()=>o[k]})};"
 
 /// Module text with import markers replaced by ids.
 fn linked_code(m: Module) -> str {
@@ -362,6 +362,28 @@ pub fn bundle_emit(b: Bundle, page_entries: Vec<Vec<u64>>, base: str) -> Emitted
             heads.push("")
             continue
         }
+        // the common case: scripts without imports are emitted as they are (no module registry)
+        let plain = uses_chunks.len() == 0
+        for m in orders[p] {
+            if !page_entries[p].contains(m) || b.mods[m].deps.len() > 0 { plain = false }
+        }
+        if plain {
+            let solo = std.bytes.Bytes.new()
+            let n_js: u64 = 0
+            for m in orders[p] { if b.mods[m].code.len() > 0 { n_js += 1 } }
+            for m in orders[p] {
+                if b.mods[m].code.len() == 0 { continue }
+                let body = js_minify(linked_code(b.mods[m]))
+                if n_js > 1 { solo.push_str("{$body}") } else { solo.push_str(body) }
+            }
+            let st = solo.to_str() ?? ""
+            let sn = "${hash_text(st)}.js"
+            let have_s = false
+            for f in files { if f.0 == sn { have_s = true } }
+            if !have_s { files.push((sn.clone(), st)) }
+            heads.push("<script type=\"module\" src=\"$base/_bs/$sn\"></script>")
+            continue
+        }
         let text = std.bytes.Bytes.new()
         if has_chunks && uses_chunks.len() > 0 {
             text.push_str("import{$$d,$$r,$$x,$$s}from\"./$rt_name\";")
@@ -432,7 +454,7 @@ test "a module used by two pages moves into a shared chunk" {
     assert e.heads[0].contains("<link rel=\"modulepreload\" href=\"/base/_bs/c-")
     assert e.heads[0].contains("<script type=\"module\" src=\"/base/_bs/")
     assert !e.heads[2].contains("modulepreload")
-    assert e.files[4].1.starts_with("const $$m={},")
+    assert e.files[4].1 == "console.log(3)"
 }
 
 test "pages with the same scripts share one entry file" {
@@ -464,4 +486,15 @@ test "css imported from a script goes to the page stylesheet, not the script" {
 
 test "js_string escapes quotes, backslashes and control characters" {
     assert js_string("a\"b\\c\nd") == "\"a\\\"b\\\\c\\nd\""
+}
+
+test "scripts without imports are emitted plain, several in blocks" {
+    let b = Bundle.new()
+    b.mods.push(synth_mod("a#0", "let x = 1;\nconsole.log(x)", []))
+    b.mods.push(synth_mod("a#1", "let x = 2", []))
+    let e = bundle_emit(b, [[0], [0, 1]], "")
+    assert e.files.len() == 2
+    assert e.files[0].1 == "let x=1;console.log(x)"
+    assert e.files[1].1 == "{let x=1;console.log(x)}{let x=2}"
+    assert !e.files[1].1.contains("$$m")
 }

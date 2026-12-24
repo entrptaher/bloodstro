@@ -21,6 +21,8 @@ pub struct Compiled {
     pub global_css: str
     /// Hoisted browser scripts.
     pub scripts: Vec<str>
+    /// `lang="ts"` per hoisted script.
+    pub script_ts: Vec<bool>
     /// Imports as `(alias, file as written)` in frontmatter order.
     pub imports: Vec<ImportDecl>
     /// Aliases of components the template uses.
@@ -54,6 +56,7 @@ struct Gen {
     css_scoped: Vec<str>
     css_global: Vec<str>
     scripts: Vec<str>
+    script_ts: Vec<bool>
     used: Vec<str>
     islands: Vec<str>
     pre: u64
@@ -819,6 +822,8 @@ fn gen_raw_text_element(mut g: Gen, n: Node) fails { CompileError } {
         raw(mut g, "<script>$body</script>", n.pos)
     } else if !n.has_attr("define:vars") {
         g.scripts.push(body)
+        let lang: str = if n.attr("lang") is .Some(a) { a.value.clone() } else { "" }
+        g.script_ts.push(lang == "ts" || lang == "typescript")
     }
 }
 
@@ -1431,7 +1436,7 @@ pub fn compile_component(file: str, src: str) -> Compiled fails { CompileError }
     let g = Gen {
         file: file.clone(), src: src.clone(), starts: line_starts(src), scope: "", imports: front.imports.clone(),
         raw: std.bytes.Bytes.new(), raw_pos: 0, cur: "out", lines: [], map: [], tmp: 0, depth: 0,
-        css_scoped: [], css_global: [], scripts: [], used: [], islands: [], pre: 0, locals: frontmatter_names(front), tcount: 0, tstyle: false, tid: "", tname: "", tdyn: "", tvar: "", tanim: "", custom: [],
+        css_scoped: [], css_global: [], scripts: [], script_ts: [], used: [], islands: [], pre: 0, locals: frontmatter_names(front), tcount: 0, tstyle: false, tid: "", tname: "", tdyn: "", tvar: "", tanim: "", custom: [],
     }
     let marks: Vec<u8> = []
     for n in nodes { collect_styles(n, mut marks) }
@@ -1485,7 +1490,7 @@ pub fn compile_component(file: str, src: str) -> Compiled fails { CompileError }
     for c in g.css_global { gcss.push_str(minify_css(c)) }
     Compiled {
         file: file.clone(), ns, blood: std.text.join(g.lines, "\n"), map: g.map.clone(),
-        css: css.to_str() ?? "", global_css: gcss.to_str() ?? "", scripts: g.scripts.clone(),
+        css: css.to_str() ?? "", global_css: gcss.to_str() ?? "", scripts: g.scripts.clone(), script_ts: g.script_ts.clone(),
         imports: front.imports.clone(), used: g.used.clone(), islands: g.islands.clone(),
         is_document: doc, prerender: front.prerender, has_static_paths: has_paths, paths_fail, custom_directives: g.custom.clone(), transitions: g.tstyle,
     }
