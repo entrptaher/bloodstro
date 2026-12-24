@@ -1,0 +1,24 @@
+namespace clonebench
+
+struct Holder { pub s: str, pub v: Vec<u8> }
+
+fn sink_s(x: str) -> u64 { x.len() }
+fn sink_v(x: Vec<u8>) -> u64 { x.len() }
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let b = std.bytes.Bytes.with_capacity(45000)
+        for i in 0..45000 { b.push_byte(if i % 2 == 0 { 'a' } else { 'b' }) }
+        let v = b.clone().into_vec()
+        let s = b.to_str() ?? ""
+        let h = Holder { s, v }
+        let n: u64 = 0
+        let t0 = std.sys.Clock.now()
+        for _ in 0..100000 { n += sink_s(h.s.clone()) }
+        let t1 = std.sys.Clock.now()
+        for _ in 0..100000 { n += sink_v(h.v.clone()) }
+        let t2 = std.sys.Clock.now()
+        std.sys.Stdio.eprintln("str clone ${(t1 - t0) / 100000} ns, Vec<u8> clone ${(t2 - t1) / 100000} ns ($n)")
+        0
+    }
+}
