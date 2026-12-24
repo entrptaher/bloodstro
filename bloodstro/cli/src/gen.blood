@@ -531,6 +531,8 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     let mw_before = false
     let mw_after = false
     let mw_on_request = false
+    let act_server = false
+    let act_ns = ""
     let cfg_ns = ""
     let ep: Vec<(u64, str, u32)> = []
     for rel in blood_files {
@@ -543,6 +545,10 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         let lines = text.split("\n").len()
         for k in 0..lines + 1 { m.push(if k + 1 > ub.2 { k + 1 - ub.2 } else { 1 }) }
         maps.push((name, "src/$rel", m))
+        if rel == "actions.blood" && has_fn(text, "server") {
+            act_server = true
+            act_ns = ub.1.clone()
+        }
         if rel == "middleware.blood" {
             mw_ns = ub.1.clone()
             mw_before = has_fn(text, "before")
@@ -739,12 +745,14 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         }
         let has_paths = if pg.kind != PK_ENDPOINT { units[find_unit(units, pg.file).unwrap_or(0)].compiled.has_static_paths } else { false }
         let kind: u8 = if pg.kind == PK_ENDPOINT { 1 } else { 0 }
+        if act_server && kind == 0 && !pre { methods = methods | 2 }
         out_line(mut r, "    d.push(bloodstro.rt.RouteDef { pattern: ${blood_str(page_pattern_with_base(base, router_pattern(pg.pattern)))}, kind: $kind, methods: $methods, prerender: ${bool_text(pre)}, has_paths: ${bool_text(has_paths)} })")
     }
     if ordered {
         out_line(mut r, "    d.push(bloodstro.rt.RouteDef { pattern: ${blood_str(page_pattern_with_base(base, "/[...__d]"))}, kind: 0, methods: 128, prerender: false, has_paths: false })")
         if !has_root_page { out_line(mut r, "    d.push(bloodstro.rt.RouteDef { pattern: ${blood_str(page_pattern_with_base(base, "/"))}, kind: 0, methods: 128, prerender: false, has_paths: false })") }
     }
+    if act_server { out_line(mut r, "    d.push(bloodstro.rt.RouteDef { pattern: ${blood_str(page_pattern_with_base(base, "/_actions/[...__a]"))}, kind: 1, methods: 128, prerender: false, has_paths: false })") }
     out_line(mut r, "    d")
     out_line(mut r, "}")
     out_line(mut r, "")
@@ -870,6 +878,16 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "}")
     out_line(mut r, "")
     // handle + dispatch
+    out_line(mut r, "/// Every page URL this build writes (what `@astrojs/sitemap` is given): the stable way to list pages, for sitemap and feed endpoints.")
+    out_line(mut r, "/// Its signature does not change with the prerender internals; a path clash under `prerender_conflict_behavior: \"error\"` fails the build itself.")
+    out_line(mut r, "pub fn build_pages(cfg: bloodstro.rt.Config) -> Vec<str> $NEEDS ${FAILS} {")
+    out_line(mut r, "    try {")
+    out_line(mut r, "        prerender_paths(cfg)?")
+    out_line(mut r, "    } catch {")
+    out_line(mut r, "        bloodstro.rt.PrerenderError { .. } => [],")
+    out_line(mut r, "    }")
+    out_line(mut r, "}")
+    out_line(mut r, "")
     out_line(mut r, "pub fn handle(st: bloodstro.rt.State, mut req: http.Request) -> http.Response $NEEDS {")
     if has_deferred {
         out_line(mut r, "    if st.server_island_path(req) {")
@@ -942,6 +960,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "}")
     out_line(mut r, "")
     out_line(mut r, "fn run_route(st: bloodstro.rt.State, req: http.Request, idx: u64, mut ctx: bloodstro.rt.Ctx) -> http.Response $NEEDS {")
+    if act_server { out_line(mut r, "    if st.handle_action(mut ctx, { mut c, n => $act_ns.server(mut c, n) }) is .Some(answer) { return answer }") }
     out_line(mut r, "    let ridx = if ctx.rewrite_to.is_empty() { idx } else { st.apply_rewrite(mut ctx) }")
     out_line(mut r, "    let res = route(st, req, ridx, mut ctx)")
     out_line(mut r, "    let hops: u64 = 0")
