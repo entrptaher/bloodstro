@@ -70,6 +70,8 @@ fn flag_arity(args: Vec<str>, i: u64) -> u64 {
     let a = args[i].clone()
     if a.contains("=") { return 0 }
     if a == "--port" || a == "--output" || a == "--root" || a == "--config" || a == "--mode" || a == "--outDir" || a == "--allowed-hosts" { return 1 }
+    // `astro check` value flags
+    if a == "--minimumFailingSeverity" || a == "--minimumSeverity" || a == "--tsconfig" { return 1 }
     if i + 1 < args.len() {
         if a == "--host" && is_host_value(args[i + 1].clone()) { return 1 }
         if a == "--open" && is_open_value(args[i + 1].clone()) { return 1 }
@@ -428,26 +430,6 @@ fn cmd_info(root: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio,
     0
 }
 
-/// `bloodstro check`.
-fn cmd_check(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
-    let t0 = std.sys.Clock.now()
-    let res = prepare(root, framework_home(), false, output)?
-    if res.errors.len() > 0 {
-        show_errors(res.errors)
-        let _ = finish_islands(root)?
-        return 1
-    }
-    let ok = check_generated(root)?
-    let isl_err = finish_islands(root)?
-    if !isl_err.is_empty() {
-        std.sys.Stdio.eprintln(isl_err)
-        return 1
-    }
-    if !ok { return 1 }
-    std.sys.Stdio.eprintln("check passed: ${res.routes} routes, ${ms_since(t0)} ms")
-    0
-}
-
 /// `bloodstro preview`.
 fn cmd_preview(root: str, port: str, host: str, open: Option<str>, all: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
     if has_flag(all, "--background") && !has_flag(all, "--ignore-lock") { return cmd_background(root, "preview", all)? }
@@ -599,7 +581,8 @@ pub fn main() -> u8 {
             return code
         }
         let dir = if cmd == "add" { add_dir_arg(args) } else { dir_arg(args) }
-        let output = output_arg(args)
+        // `check --output json` is the diagnostics format, not an output mode
+        let output = if cmd == "check" { "" } else { output_arg(args) }
         if !valid_output(output) {
             std.sys.Stdio.eprintln("error: --output must be `server` or `static`, got `$output`")
             return 2
@@ -641,7 +624,7 @@ pub fn main() -> u8 {
                 "sync" => cmd_sync(root, output)?,
                 "info" => cmd_info(root)?,
                 "add" => cmd_add(root, add_name_arg(args))?,
-                "check" => cmd_check(root, output)?,
+                "check" => cmd_check_options(root, args)?,
                 _ => {
                     std.sys.Stdio.eprintln("unknown command `$cmd`\n$USAGE")
                     2

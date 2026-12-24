@@ -124,6 +124,8 @@ pub fn build_islands(root: str, fw: str) -> Vec<(str, str)> needs { std.sys.Fs, 
         if !f.ends_with(".blood") || f.ends_with("_tests.blood") { continue }
         rt_digest.push_str(hash_hex_of(std.sys.Fs.read(std.path.join(client_src, f))?.view_of()))
     }
+    let slim = try { std.sys.Fs.read(std.path.join(fw, "islands/tools/wasm-slim.sh"))? } catch { _ => [] }
+    rt_digest.push_str(hash_hex_of(slim.view_of()))
     let keep: Vec<str> = [lname.clone()]
     // shared across projects: final wasm bytes by digest of (toolchain + client runtime + island source)
     let shared = std.path.join(store_dir(), "islands-cache")
@@ -142,6 +144,9 @@ pub fn build_islands(root: str, fw: str) -> Vec<(str, str)> needs { std.sys.Fs, 
         out.push((name.clone(), "/${std.path.file_name(assets) ?? "_bs"}/$fname"))
         keep.push(fname.clone())
         let dst = std.path.join(assets, fname.clone())
+        // a job file of an earlier run must not be picked up by build_page_modules when nothing needs building
+        let old_job = std.path.join(ws_dir, "job.$name.sh")
+        if std.sys.Fs.exists(old_job.clone())? { std.sys.Fs.remove(old_job)? }
         if std.sys.Fs.exists(dst.clone())? { continue }
         let sh_file = std.path.join(shared.clone(), "$dig.wasm")
         if std.sys.Fs.exists(sh_file.clone())? {
@@ -156,13 +161,23 @@ pub fn build_islands(root: str, fw: str) -> Vec<(str, str)> needs { std.sys.Fs, 
         let opt = std.path.join(assets, "$name.opt.wasm")
         let log = std.path.join(ws_dir, "$name.log")
         let bargs = blood_args_in(ws_dir.clone(), "isl", ["build", "entry", "--target", "wasm32-unknown-unknown", "--emit", "cdylib", "--opt", "z", "-o", tmp.clone()])?
+        let job_start = script.len()
         script.push_str("cp '$exports' entry/exports.blood\nif blood")
         for x in bargs { script.push_str(" '$x'") }
         script.push_str(" > '$log' 2>&1; then\n")
-        script.push_str("  wasm-opt -Oz --all-features --strip-debug --strip-producers '$tmp' -o '$opt' >/dev/null 2>&1 || cp '$tmp' '$opt'\n")
+        script.push_str("  sh '${std.path.join(fw, "islands/tools/wasm-slim.sh")}' '$tmp' '$opt' >/dev/null 2>&1 || cp '$tmp' '$opt'\n")
         script.push_str("  cp '$opt' '$sh_file.tmp' && mv -f '$sh_file.tmp' '$sh_file'; mv -f '$opt' '$dst'; rm -f '$tmp' '$log'\nelse rc=1; fi\n")
         jobs.push((name.clone(), log.clone()))
+        // the job of this island alone, for build_page_modules (which drops islands no page uses alone)
+        let jtext = try { script.to_str()? } catch { _ => "" }
+        write_if_changed(std.path.join(ws_dir, "job.$name.sh"), sub(jtext, job_start, jtext.len()))?
+        write_if_changed(std.path.join(ws_dir, "job.$name.log"), log.clone())?
     }
+    // name, type and source file of every island, in workspace order (read by build_page_modules)
+    let reg = std.bytes.Bytes.new()
+    for k in 0..isl.len() { reg.push_str("${isl[k].0}\t${isl[k].2}\ti$k.blood\n") }
+    write_if_changed(std.path.join(ws_dir, "islands.txt"), reg.to_str() ?? "")?
+    write_if_changed(std.path.join(ws_dir, "digest.txt"), "$tool\n${rt_digest.to_str() ?? ""}")?
     let done = std.path.join(ws_dir, "build.done")
     if std.sys.Fs.exists(done.clone())? { std.sys.Fs.remove(done.clone())? }
     let job_file = std.path.join(ws_dir, "build.jobs")
@@ -183,6 +198,104 @@ pub fn build_islands(root: str, fw: str) -> Vec<(str, str)> needs { std.sys.Fs, 
         }
     }
     out
+}
+
+/// One wasm module per distinct island set of the pages (`sets`, each with two or more names): returns (names in export
+/// order, url). The pending job script is rewritten to build the modules of `singles` (islands some page uses alone)
+/// plus one module per set, so an island that only appears together with others is not built on its own.
+pub fn build_page_modules(root: str, fw: str, sets: Vec<Vec<str>>, singles: Vec<str>) -> Vec<(Vec<str>, str)> needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
+    let out: Vec<(Vec<str>, str)> = []
+    let ws_dir = cache_path(root, "isl")
+    let reg_text = try { std.sys.Fs.read_text(std.path.join(ws_dir, "islands.txt"))? } catch { _ => "" }
+    if reg_text.is_empty() { return out }
+    let base_digest = try { std.sys.Fs.read_text(std.path.join(ws_dir, "digest.txt"))? } catch { _ => "" }
+    let reg: Vec<(str, str, str)> = []
+    for l in reg_text.split("\n") {
+        let f = l.split("\t")
+        if f.len() == 3 { reg.push((f[0].clone(), f[1].clone(), f[2].clone())) }
+    }
+    let assets = asset_dir(root)
+    let seg = std.path.file_name(assets) ?? "_bs"
+    let shared = std.path.join(store_dir(), "islands-cache")
+    std.sys.Fs.make_dir_all(shared.clone())?
+    let script = std.bytes.Bytes.new()
+    let jobs = std.bytes.Bytes.new()
+    // single modules some page still needs, as build_islands planned them (absent when already built or cached)
+    for n in singles {
+        let jf = std.path.join(ws_dir, "job.$n.sh")
+        if std.sys.Fs.exists(jf.clone())? {
+            script.push_str(try { std.sys.Fs.read_text(jf)? } catch { _ => "" })
+            let lf = try { std.sys.Fs.read_text(std.path.join(ws_dir, "job.$n.log"))? } catch { _ => "" }
+            jobs.push_str("$n\t$lf\n")
+        }
+    }
+    for j in 0..sets.len() {
+        let names = sets[j].clone()
+        let tys: Vec<str> = []
+        let dg = std.bytes.Bytes.new()
+        dg.push_str(base_digest.clone())
+        let ok = true
+        for n in names {
+            let hit = false
+            for r in reg {
+                if r.0 == n {
+                    tys.push(r.1.clone())
+                    dg.push_str(r.1.clone())
+                    dg.push_str(try { std.sys.Fs.read_text(std.path.join(ws_dir, "isl/${r.2}"))? } catch { _ => "" })
+                    hit = true
+                }
+            }
+            if !hit { ok = false }
+        }
+        if !ok { continue }
+        let dig = hash_hex_of(dg.view_of())
+        let fname = "islands.${sub(dig, 0, 10)}.wasm"
+        out.push((names.clone(), "/$seg/$fname"))
+        let dst = std.path.join(assets, fname.clone())
+        if std.sys.Fs.exists(dst.clone())? { continue }
+        let sh_file = std.path.join(shared.clone(), "$dig.wasm")
+        if std.sys.Fs.exists(sh_file.clone())? {
+            std.sys.Fs.write(dst, std.sys.Fs.read(sh_file)?)?
+            continue
+        }
+        let exports = std.path.join(ws_dir, "entry/exports.set$j.txt")
+        write_if_changed(exports.clone(), entry_exports_many_text("isl_entry", tys))?
+        let tmp = std.path.join(assets, "islands$j.tmp.wasm")
+        let opt = std.path.join(assets, "islands$j.opt.wasm")
+        let log = std.path.join(ws_dir, "set$j.log")
+        let bargs = blood_args_in(ws_dir.clone(), "isl", ["build", "entry", "--target", "wasm32-unknown-unknown", "--emit", "cdylib", "--opt", "z", "-o", tmp.clone()])?
+        script.push_str("cp '$exports' entry/exports.blood\nif blood")
+        for x in bargs { script.push_str(" '$x'") }
+        script.push_str(" > '$log' 2>&1; then\n")
+        script.push_str("  sh '${std.path.join(fw, "islands/tools/wasm-slim.sh")}' '$tmp' '$opt' >/dev/null 2>&1 || cp '$tmp' '$opt'\n")
+        script.push_str("  cp '$opt' '$sh_file.tmp' && mv -f '$sh_file.tmp' '$sh_file'; mv -f '$opt' '$dst'; rm -f '$tmp' '$log'\nelse rc=1; fi\n")
+        let label = std.text.join(names, "+")
+        jobs.push_str("$label\t$log\n")
+    }
+    let sh = std.path.join(ws_dir, "build.sh")
+    let job_file = std.path.join(ws_dir, "build.jobs")
+    let jt = jobs.to_str() ?? ""
+    if jt.is_empty() {
+        if std.sys.Fs.exists(job_file.clone())? { std.sys.Fs.remove(job_file)? }
+    } else {
+        std.sys.Fs.write(sh, std.bytes.of_str("rc=0\n${script.to_str() ?? ""}exit $$rc\n"))?
+        std.sys.Fs.write(job_file, std.bytes.of_str(jt))?
+    }
+    out
+}
+
+/// Text of the entry package's `exports.blood` for one module with several islands (same as `bloodstro.islands.entry_exports_many`).
+pub fn entry_exports_many_text(entry_ns: str, tys: Vec<str>) -> str {
+    let b = std.bytes.Bytes.new()
+    b.push_str("namespace ${entry_ns}\n")
+    for k in 0..tys.len() {
+        let ty = tys[k].clone()
+        b.push_str("\n@export(\"bs_mount${k}\")\npub fn mount${k}(props: [u8], mode: u32) -> u64 {\n")
+        b.push_str("    provide { bsclient.Sys } { bsclient.mount<${ty}>(props, mode) }\n}\n\n")
+        b.push_str("@export(\"bs_event${k}\")\npub fn event${k}(h: u64, token: u32, payload: [u8]) {\n")
+        b.push_str("    provide { bsclient.Sys } { bsclient.dispatch<${ty}>(h, token, payload) }\n}\n")
+    }
+    b.to_str() ?? ""
 }
 
 /// Shell command that runs the pending island builds and records their exit status in `build.done`, or `None`

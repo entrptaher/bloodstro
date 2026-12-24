@@ -271,7 +271,7 @@ class CliSuite:
             bad = run(["cache", "prune", "--max-size", "lots"], g)
             ok = (n0 >= 2 and "Store            " in info and "database(s)" in info and n_dry == n0
                   and "b/.bloodstro" in dry.stderr and n1 == n0 // 2 and "project gone" in pr.stderr
-                  and "store: removed unused database" in auto.stderr and n2 == n1 and n3 == 0
+                  and "store: removed database" in auto.stderr and "(project gone: " in auto.stderr and n2 == n1 and n3 == 0
                   and "least recently used" in lru.stderr and bad.returncode == 2)
             if ok:
                 shutil.rmtree(g, ignore_errors=True)
