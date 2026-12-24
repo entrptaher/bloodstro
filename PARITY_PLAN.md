@@ -117,7 +117,7 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [ ] Integration API round-2 row: `bloodstro add <integration>` installs one (moved from round 2 build)
 
 ## round 3: demo (bloodstro-demo/, shown next to astro-compare)
-- [ ] Server-island page (user-specific greeting with `server:defer` and a fallback) beside the Astro twin; both pages return equal static shell HTML
+- [x] Server-island page (user-specific greeting with `server:defer` and a fallback) beside the Astro twin; both pages return equal static shell HTML (62250b4, `/island`, `demo_island.py` 4/4 on server builds)
 - [ ] Actions page: contact form with validation and progressive enhancement; same inputs produce the same error text
 - [x] i18n section `/en`, `/fr` with fallback and a language switcher using `locale_url` (04a75a2, `demo_i18n.py` 4/4 with a CLI built from HEAD; default locale unprefixed: `/hello`, `/fr/hello`, fallback fr->en)
 - [ ] Sessions page (visit counter) and route-cache page (`/api/time.json` with `swr`), with `X-Cache` visible
