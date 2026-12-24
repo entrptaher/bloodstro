@@ -496,3 +496,4 @@ html[data-shot] *,html[data-shot] *::before,html[data-shot] *::after{animation:n
   html:not([data-shot]) .scene svg .run{animation:run 5s ease-in-out .3s infinite alternate both}
 }
 /* BLOOD:END */
+.book{list-style:none;margin:2rem 0;padding:0}.book li{padding:.7rem 1.1rem;margin:0 0 .5rem;background:var(--panel);border-left:3px solid var(--red)}.book strong{margin-right:.6rem;color:var(--red)}

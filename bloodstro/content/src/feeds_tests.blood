@@ -201,3 +201,31 @@ test "pages_to_rss_items reads page frontmatter and urls" {
         assert e.contains("At least title or description must be provided.")
     }
 }
+
+test "write_sitemap: 3 pages, a draft not built, /admin filtered, endpoints and assets skipped -> 2 urls" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bssmw")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let d = t.path()
+        try {
+            std.sys.Fs.make_dir_all(std.path.join(d, "about"))?
+            std.sys.Fs.make_dir_all(std.path.join(d, "admin"))?
+            std.sys.Fs.make_dir_all(std.path.join(d, "_bs"))?
+            std.sys.write_text(std.path.join(d, "index.html"), "x")?
+            std.sys.write_text(std.path.join(d, "about/index.html"), "x")?
+            std.sys.write_text(std.path.join(d, "admin/index.html"), "x")?
+            std.sys.write_text(std.path.join(d, "404.html"), "x")?
+            std.sys.write_text(std.path.join(d, "rss.xml"), "x")?
+            std.sys.write_text(std.path.join(d, "_bs/a.html"), "x")?
+        } catch { _ => assert false }
+        let names = write_sitemap(d, "https://example.com", SitemapOptions {}, ["/admin"])?
+        assert names == ["sitemap-index.xml", "sitemap-0.xml"]
+        let x = try { std.sys.Fs.read_text(std.path.join(d, "sitemap-0.xml"))? } catch { _ => "" }
+        assert x.split("<url>").len() == 3
+        assert x.contains("<loc>https://example.com/</loc>")
+        assert x.contains("<loc>https://example.com/about/</loc>")
+        assert !x.contains("admin")
+        let e = try { write_sitemap(d, "", SitemapOptions {}, [])?; "ok" } catch { e => e.format() }
+        assert e.contains("requires the `site`")
+    }
+}
