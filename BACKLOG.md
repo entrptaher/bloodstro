@@ -25,10 +25,10 @@ Mark `[x]` with the commit hash when done. Owners per RESUME.md table (updated b
 - [x] static param values with spaces / non-ASCII (`hello world`, `café`) prerender and serve, params decoded (501ce0e)
 - [x] 500 error page (`src/pages/500.bstro`) for failed renders; trap in primary shard must not end the server (supervisor process that never runs user code) (501ce0e) (limit: the request that traps gets a reset connection, not a 500; Blood cannot catch traps)
 - [x] OPTIONS on static pages -> 204 with Allow; Accept-Encoding q-values honoured (501ce0e)
-- [ ] dev: compile error shown in the browser as an overlay (Blood look) with file:line, server stays up; dev does not refuse connections during rebuild (keep old server until new is ready, then swap)
-- [ ] HTML minify also for SSR responses (config `compress_html`)
-- [ ] `bloodstro preview` after rebuild: no stale worker processes
-- [ ] `bloodstro new` starter template and dev error overlay styled with design/tokens.css + design/components.css + design/fonts
+- [x] dev: compile error shown in the browser as an overlay (Blood look) with file:line, server stays up; dev does not refuse connections during rebuild (keep old server until new is ready, then swap) (6c3da81)
+- [x] HTML minify also for SSR responses (config `compress_html`) (6c3da81)
+- [x] `bloodstro preview` after rebuild: no stale worker processes (6c3da81)
+- [x] `bloodstro new` starter template and dev error overlay styled with design/tokens.css + design/components.css + design/fonts (6c3da81)
 
 ## content + islands (owner: content-islands; files: bloodstro/content/*, bloodstro/islands/*, bloodstro-demo/src/islands/*)
 - [x] markdown raw `<script>`/HTML passthrough matches Astro (respecting `allow_html`; demo/Astro parity) (f7840eb, 54f5be2)
