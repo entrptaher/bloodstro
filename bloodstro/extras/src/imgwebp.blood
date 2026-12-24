@@ -167,6 +167,69 @@ const DQ_AC: [u16; 128] = [
     213, 217, 221, 225, 229, 234, 239, 245, 249, 254, 259, 264, 269, 274, 279, 284,
 ]
 
+const BMODE_PROB: [u8; 900] = [
+    231, 120, 48, 89, 115, 113, 120, 152, 112, 152, 179, 64, 126, 170, 118,
+    46, 70, 95, 175, 69, 143, 80, 85, 82, 72, 155, 103, 56, 58, 10,
+    171, 218, 189, 17, 13, 152, 114, 26, 17, 163, 44, 195, 21, 10, 173,
+    121, 24, 80, 195, 26, 62, 44, 64, 85, 144, 71, 10, 38, 171, 213,
+    144, 34, 26, 170, 46, 55, 19, 136, 160, 33, 206, 71, 63, 20, 8,
+    114, 114, 208, 12, 9, 226, 81, 40, 11, 96, 182, 84, 29, 16, 36,
+    134, 183, 89, 137, 98, 101, 106, 165, 148, 72, 187, 100, 130, 157, 111,
+    32, 75, 80, 66, 102, 167, 99, 74, 62, 40, 234, 128, 41, 53, 9,
+    178, 241, 141, 26, 8, 107, 74, 43, 26, 146, 73, 166, 49, 23, 157,
+    65, 38, 105, 160, 51, 52, 31, 115, 128, 104, 79, 12, 27, 217, 255,
+    87, 17, 7, 87, 68, 71, 44, 114, 51, 15, 186, 23, 47, 41, 14,
+    110, 182, 183, 21, 17, 194, 66, 45, 25, 102, 197, 189, 23, 18, 22,
+    88, 88, 147, 150, 42, 46, 45, 196, 205, 43, 97, 183, 117, 85, 38,
+    35, 179, 61, 39, 53, 200, 87, 26, 21, 43, 232, 171, 56, 34, 51,
+    104, 114, 102, 29, 93, 77, 39, 28, 85, 171, 58, 165, 90, 98, 64,
+    34, 22, 116, 206, 23, 34, 43, 166, 73, 107, 54, 32, 26, 51, 1,
+    81, 43, 31, 68, 25, 106, 22, 64, 171, 36, 225, 114, 34, 19, 21,
+    102, 132, 188, 16, 76, 124, 62, 18, 78, 95, 85, 57, 50, 48, 51,
+    193, 101, 35, 159, 215, 111, 89, 46, 111, 60, 148, 31, 172, 219, 228,
+    21, 18, 111, 112, 113, 77, 85, 179, 255, 38, 120, 114, 40, 42, 1,
+    196, 245, 209, 10, 25, 109, 88, 43, 29, 140, 166, 213, 37, 43, 154,
+    61, 63, 30, 155, 67, 45, 68, 1, 209, 100, 80, 8, 43, 154, 1,
+    51, 26, 71, 142, 78, 78, 16, 255, 128, 34, 197, 171, 41, 40, 5,
+    102, 211, 183, 4, 1, 221, 51, 50, 17, 168, 209, 192, 23, 25, 82,
+    138, 31, 36, 171, 27, 166, 38, 44, 229, 67, 87, 58, 169, 82, 115,
+    26, 59, 179, 63, 59, 90, 180, 59, 166, 93, 73, 154, 40, 40, 21,
+    116, 143, 209, 34, 39, 175, 47, 15, 16, 183, 34, 223, 49, 45, 183,
+    46, 17, 33, 183, 6, 98, 15, 32, 183, 57, 46, 22, 24, 128, 1,
+    54, 17, 37, 65, 32, 73, 115, 28, 128, 23, 128, 205, 40, 3, 9,
+    115, 51, 192, 18, 6, 223, 87, 37, 9, 115, 59, 77, 64, 21, 47,
+    104, 55, 44, 218, 9, 54, 53, 130, 226, 64, 90, 70, 205, 40, 41,
+    23, 26, 57, 54, 57, 112, 184, 5, 41, 38, 166, 213, 30, 34, 26,
+    133, 152, 116, 10, 32, 134, 39, 19, 53, 221, 26, 114, 32, 73, 255,
+    31, 9, 65, 234, 2, 15, 1, 118, 73, 75, 32, 12, 51, 192, 255,
+    160, 43, 51, 88, 31, 35, 67, 102, 85, 55, 186, 85, 56, 21, 23,
+    111, 59, 205, 45, 37, 192, 55, 38, 70, 124, 73, 102, 1, 34, 98,
+    125, 98, 42, 88, 104, 85, 117, 175, 82, 95, 84, 53, 89, 128, 100,
+    113, 101, 45, 75, 79, 123, 47, 51, 128, 81, 171, 1, 57, 17, 5,
+    71, 102, 57, 53, 41, 49, 38, 33, 13, 121, 57, 73, 26, 1, 85,
+    41, 10, 67, 138, 77, 110, 90, 47, 114, 115, 21, 2, 10, 102, 255,
+    166, 23, 6, 101, 29, 16, 10, 85, 128, 101, 196, 26, 57, 18, 10,
+    102, 102, 213, 34, 20, 43, 117, 20, 15, 36, 163, 128, 68, 1, 26,
+    102, 61, 71, 37, 34, 53, 31, 243, 192, 69, 60, 71, 38, 73, 119,
+    28, 222, 37, 68, 45, 128, 34, 1, 47, 11, 245, 171, 62, 17, 19,
+    70, 146, 85, 55, 62, 70, 37, 43, 37, 154, 100, 163, 85, 160, 1,
+    63, 9, 92, 136, 28, 64, 32, 201, 85, 75, 15, 9, 9, 64, 255,
+    184, 119, 16, 86, 6, 28, 5, 64, 255, 25, 248, 1, 56, 8, 17,
+    132, 137, 255, 55, 116, 128, 58, 15, 20, 82, 135, 57, 26, 121, 40,
+    164, 50, 31, 137, 154, 133, 25, 35, 218, 51, 103, 44, 131, 131, 123,
+    31, 6, 158, 86, 40, 64, 135, 148, 224, 45, 183, 128, 22, 26, 17,
+    131, 240, 154, 14, 1, 209, 45, 16, 21, 91, 64, 222, 7, 1, 197,
+    56, 21, 39, 155, 60, 138, 23, 102, 213, 83, 12, 13, 54, 192, 255,
+    68, 47, 28, 85, 26, 85, 85, 128, 128, 32, 146, 171, 18, 11, 7,
+    63, 144, 171, 4, 4, 246, 35, 27, 10, 146, 174, 171, 12, 26, 128,
+    190, 80, 35, 99, 180, 80, 126, 54, 45, 85, 126, 47, 87, 176, 51,
+    41, 20, 32, 101, 75, 128, 139, 118, 146, 116, 128, 85, 56, 41, 15,
+    176, 236, 85, 37, 9, 62, 71, 30, 17, 119, 118, 255, 17, 18, 138,
+    101, 38, 60, 138, 55, 70, 43, 26, 142, 146, 36, 19, 30, 171, 255,
+    97, 27, 20, 138, 45, 61, 62, 219, 1, 81, 188, 64, 32, 41, 20,
+    117, 151, 142, 20, 21, 163, 112, 19, 12, 61, 195, 128, 48, 4, 24,
+]
+
 const BANDS: [u8; 17] = [0, 1, 2, 3, 6, 4, 5, 6, 6, 6, 6, 6, 6, 6, 6, 7, 0]
 const ZIGZAG: [u8; 16] = [0, 1, 4, 8, 5, 2, 3, 6, 9, 12, 13, 10, 7, 11, 14, 15]
 
@@ -177,9 +240,30 @@ struct BoolEnc {
     low: u64
     range: u64
     count: i64
+    /// Rate estimation only: add the bit cost (1/256 bit units) to `cost`, write nothing.
+    count_only: bool
+    cost: u64
+    /// Token probabilities in use (empty = the defaults) and, when `collect`, (zeros, ones) per token probability.
+    probs: Vec<u8>
+    collect: bool
+    stats: Vec<u64>
 }
 
-fn BoolEnc.new() -> BoolEnc { BoolEnc { buf: [], low: 0, range: 255, count: -24 } }
+fn BoolEnc.new() -> BoolEnc { BoolEnc { buf: [], low: 0, range: 255, count: -24, count_only: false, cost: 0, probs: [], collect: false, stats: [] } }
+
+fn BoolEnc.counter() -> BoolEnc { BoolEnc { buf: [], low: 0, range: 255, count: -24, count_only: true, cost: 0, probs: [], collect: false, stats: [] } }
+
+/// A counter that records token statistics (for probability updates).
+fn BoolEnc.collector() -> BoolEnc {
+    let st: Vec<u64> = []
+    for _ in 0..2112u64 { st.push(0) }
+    BoolEnc { buf: [], low: 0, range: 255, count: -24, count_only: true, cost: 0, probs: [], collect: true, stats: st }
+}
+
+/// -log2(p / 256) in 1/256 bit units.
+const COST: [u64; 256] = [0, 2048, 1792, 1642, 1536, 1454, 1386, 1329, 1280, 1236, 1198, 1162, 1130, 1101, 1073, 1048, 1024, 1002, 980, 961, 942, 924, 906, 890, 874, 859, 845, 831, 817, 804, 792, 780, 768, 757, 746, 735, 724, 714, 705, 695, 686, 676, 668, 659, 650, 642, 634, 626, 618, 611, 603, 596, 589, 582, 575, 568, 561, 555, 548, 542, 536, 530, 524, 518, 512, 506, 501, 495, 490, 484, 479, 474, 468, 463, 458, 453, 449, 444, 439, 434, 430, 425, 420, 416, 412, 407, 403, 399, 394, 390, 386, 382, 378, 374, 370, 366, 362, 358, 355, 351, 347, 343, 340, 336, 333, 329, 326, 322, 319, 315, 312, 309, 305, 302, 299, 296, 292, 289, 286, 283, 280, 277, 274, 271, 268, 265, 262, 259, 256, 253, 250, 247, 245, 242, 239, 236, 234, 231, 228, 226, 223, 220, 218, 215, 212, 210, 207, 205, 202, 200, 197, 195, 193, 190, 188, 185, 183, 181, 178, 176, 174, 171, 169, 167, 164, 162, 160, 158, 156, 153, 151, 149, 147, 145, 143, 140, 138, 136, 134, 132, 130, 128, 126, 124, 122, 120, 118, 116, 114, 112, 110, 108, 106, 104, 102, 101, 99, 97, 95, 93, 91, 89, 87, 86, 84, 82, 80, 78, 77, 75, 73, 71, 70, 68, 66, 64, 63, 61, 59, 58, 56, 54, 53, 51, 49, 48, 46, 44, 43, 41, 40, 38, 36, 35, 33, 32, 30, 28, 27, 25, 24, 22, 21, 19, 18, 16, 15, 13, 12, 10, 9, 7, 6, 4, 3, 1]
+
+fn bit_cost(bit: bool, prob: u64) -> u64 { if bit { COST[256 - prob] } else { COST[prob] } }
 
 fn norm_shift(r: u64) -> i64 {
     let s: i64 = 0
@@ -189,6 +273,10 @@ fn norm_shift(r: u64) -> i64 {
 }
 
 fn BoolEnc.put(mut e: BoolEnc, bit: bool, prob: u64) {
+    if e.count_only {
+        e.cost += bit_cost(bit, prob)
+        return
+    }
     let split = 1 + (((e.range - 1) * prob) >> 8)
     let range = split
     let low = e.low
@@ -360,17 +448,29 @@ fn iwht(c: [i64; 16]) -> [i64; 16] {
     out
 }
 
-fn quant(v: i64, q: i64) -> i64 {
+fn quant(v: i64, q: i64) -> i64 { quant_b(v, q, 128) }
+
+/// Dead-zone quantizer: rounding bias `bias`/256 (libwebp's kBiasMatrices: 96..115 instead of 128).
+fn quant_b(v: i64, q: i64, bias: i64) -> i64 {
     let a = if v < 0 { 0 - v } else { v }
-    let l = (a + q / 2) / q
+    let l = (a * 256 + q * bias) / (q * 256)
     let lc = if l > 2047 { 2047 } else { l }
     if v < 0 { 0 - lc } else { lc }
 }
 
 // ---- token writer --------------------------------------------------------------------------------
 
-fn prob(t: u64, band: u64, ctx: u64, node: u64) -> u64 {
-    TOKEN_PROB[((t * 8 + band) * 3 + ctx) * 11 + node].to_u64()
+fn tidx(t: u64, band: u64, ctx: u64, node: u64) -> u64 { ((t * 8 + band) * 3 + ctx) * 11 + node }
+
+/// A token bit with the encoder's current probability for `idx`; counted in `stats` when collecting.
+fn BoolEnc.tok(mut e: BoolEnc, bit: bool, idx: u64) {
+    if e.collect {
+        let k = idx * 2 + (if bit { 1 } else { 0 })
+        let v = e.stats[k]
+        try { e.stats.set(k, v + 1)? } catch { _ => () }
+    }
+    let p = if e.probs.is_empty() { TOKEN_PROB[idx].to_u64() } else { e.probs[idx].to_u64() }
+    e.put(bit, p)
 }
 
 fn put_extra(mut e: BoolEnc, v: u64, bits: u64, probs: [u64]) {
@@ -390,63 +490,63 @@ fn put_block(mut e: BoolEnc, lv: [i64; 16], t: u64, first: u64, ctx0: u64) -> bo
     let ctx = ctx0
     let i = first
     if last < first.to_i64() {
-        e.put(false, prob(t, BANDS[i].to_u64(), ctx, 0))
+        e.tok(false, tidx(t, BANDS[i].to_u64(), ctx, 0))
         return false
     }
     let prev_zero = false
     while i.to_i64() <= last {
         let band = BANDS[i].to_u64()
         let v = if lv[i] < 0 { (0 - lv[i]).to_u64() } else { lv[i].to_u64() }
-        if !prev_zero { e.put(true, prob(t, band, ctx, 0)) }
+        if !prev_zero { e.tok(true, tidx(t, band, ctx, 0)) }
         if v == 0 {
-            e.put(false, prob(t, band, ctx, 1))
+            e.tok(false, tidx(t, band, ctx, 1))
             ctx = 0
             prev_zero = true
             i += 1
             continue
         }
-        e.put(true, prob(t, band, ctx, 1))
+        e.tok(true, tidx(t, band, ctx, 1))
         if v == 1 {
-            e.put(false, prob(t, band, ctx, 2))
+            e.tok(false, tidx(t, band, ctx, 2))
         } else {
-            e.put(true, prob(t, band, ctx, 2))
+            e.tok(true, tidx(t, band, ctx, 2))
             if v <= 4 {
-                e.put(false, prob(t, band, ctx, 3))
+                e.tok(false, tidx(t, band, ctx, 3))
                 if v == 2 {
-                    e.put(false, prob(t, band, ctx, 4))
+                    e.tok(false, tidx(t, band, ctx, 4))
                 } else {
-                    e.put(true, prob(t, band, ctx, 4))
-                    e.put(v == 4, prob(t, band, ctx, 5))
+                    e.tok(true, tidx(t, band, ctx, 4))
+                    e.tok(v == 4, tidx(t, band, ctx, 5))
                 }
             } else {
-                e.put(true, prob(t, band, ctx, 3))
+                e.tok(true, tidx(t, band, ctx, 3))
                 if v <= 10 {
-                    e.put(false, prob(t, band, ctx, 6))
+                    e.tok(false, tidx(t, band, ctx, 6))
                     if v <= 6 {
-                        e.put(false, prob(t, band, ctx, 7))
+                        e.tok(false, tidx(t, band, ctx, 7))
                         put_extra(mut e, v - 5, 1, [159])
                     } else {
-                        e.put(true, prob(t, band, ctx, 7))
+                        e.tok(true, tidx(t, band, ctx, 7))
                         put_extra(mut e, v - 7, 2, [165, 145])
                     }
                 } else {
-                    e.put(true, prob(t, band, ctx, 6))
+                    e.tok(true, tidx(t, band, ctx, 6))
                     if v <= 34 {
-                        e.put(false, prob(t, band, ctx, 8))
+                        e.tok(false, tidx(t, band, ctx, 8))
                         if v <= 18 {
-                            e.put(false, prob(t, band, ctx, 9))
+                            e.tok(false, tidx(t, band, ctx, 9))
                             put_extra(mut e, v - 11, 3, [173, 148, 140])
                         } else {
-                            e.put(true, prob(t, band, ctx, 9))
+                            e.tok(true, tidx(t, band, ctx, 9))
                             put_extra(mut e, v - 19, 4, [176, 155, 140, 135])
                         }
                     } else {
-                        e.put(true, prob(t, band, ctx, 8))
+                        e.tok(true, tidx(t, band, ctx, 8))
                         if v <= 66 {
-                            e.put(false, prob(t, band, ctx, 10))
+                            e.tok(false, tidx(t, band, ctx, 10))
                             put_extra(mut e, v - 35, 5, [180, 157, 141, 134, 130])
                         } else {
-                            e.put(true, prob(t, band, ctx, 10))
+                            e.tok(true, tidx(t, band, ctx, 10))
                             put_extra(mut e, v - 67, 11, [254, 254, 243, 230, 196, 177, 153, 140, 133, 130, 129])
                         }
                     }
@@ -458,7 +558,7 @@ fn put_block(mut e: BoolEnc, lv: [i64; 16], t: u64, first: u64, ctx0: u64) -> bo
         prev_zero = false
         i += 1
     }
-    if i < 16 { e.put(false, prob(t, BANDS[i].to_u64(), ctx, 0)) }
+    if i < 16 { e.tok(false, tidx(t, BANDS[i].to_u64(), ctx, 0)) }
     true
 }
 
@@ -557,6 +657,13 @@ fn quant_for(q: u64) -> Quant {
     }
 }
 
+/// Loop filter level for a quantizer index: stronger for coarser quantization (libwebp's default strength 60 maps to
+/// roughly this curve).
+fn filter_level(q: u64) -> u64 {
+    let l = (q * 3) / 8 + 2
+    if l > 63 { 63 } else { l }
+}
+
 /// Quantizer index for a 1..100 quality (lower index = finer quantization).
 pub fn quality_to_q(quality: u32) -> u64 {
     let ql: u64 = if quality < 1 { 1 } else if quality > 100 { 100 } else { quality.to_u64() }
@@ -595,6 +702,16 @@ fn reconstruct(mut rec: Vec<i64>, pw: u64, bx: u64, by: u64, pred: i64, lv: [i64
 
 /// The VP8 bitstream (frame tag, key frame header, both partitions) for `img` at quality 1..100.
 pub fn encode_vp8(img: image.Image, quality: u32) -> Vec<u8> {
+    encode_vp8_lf(img, quality, 999)
+}
+
+/// `encode_vp8` with an explicit loop-filter level (999 = automatic from the quantizer).
+pub fn encode_vp8_lf(img: image.Image, quality: u32, lf: u64) -> Vec<u8> {
+    encode_vp8_tuned(img, quality, lf, -13)
+}
+
+/// Tuning entry point: `lam8` is the rate-distortion weight in eighths of the squared AC step.
+pub fn encode_vp8_tuned(img: image.Image, quality: u32, lf: u64, lam8: i64) -> Vec<u8> {
     let p = to_yuv(img)
     let q = quality_to_q(quality)
     let qt = quant_for(q)
@@ -607,22 +724,12 @@ pub fn encode_vp8(img: image.Image, quality: u32) -> Vec<u8> {
     for _ in 0..p.u.len() { ru.push(0) }
     let rv: Vec<i64> = Vec.with_capacity(p.v.len())
     for _ in 0..p.v.len() { rv.push(0) }
-    let hdr = BoolEnc.new()
-    hdr.lit(0, 1)          // color space
-    hdr.lit(0, 1)          // clamping type
-    hdr.lit(0, 1)          // segmentation
-    hdr.lit(0, 1)          // filter type
-    hdr.lit(0, 6)          // loop filter level
-    hdr.lit(0, 3)          // sharpness
-    hdr.lit(0, 1)          // lf delta
-    hdr.lit(0, 2)          // one token partition
-    hdr.lit(q, 7)          // y ac qi
-    for _ in 0..5 { hdr.lit(0, 1) }   // no deltas
-    hdr.lit(0, 1)          // refresh entropy probs
-    for k in 0..1056u64 { hdr.put(false, TOKEN_UPDATE[k].to_u64()) }
-    hdr.lit(0, 1)          // mb_no_coeff_skip = 0
-    let tok = BoolEnc.new()
-    // nonzero contexts: above per 4x4 column, left per macroblock row
+    // rate-distortion weight: distortion is SSE, rate is in 1/256 bits
+    let trim = lam8 > 0
+    let lam_abs = if lam8 < 0 { 0 - lam8 } else { lam8 }
+    let lambda: i64 = (qt.y1ac * qt.y1ac * lam_abs) / 8 + 4
+    let blocks: Vec<TokBlock> = []
+    let infos: Vec<MbInfo> = []
     let above_y: Vec<u64> = []
     for _ in 0..mbw * 4 { above_y.push(0) }
     let above_u: Vec<u64> = []
@@ -630,79 +737,204 @@ pub fn encode_vp8(img: image.Image, quality: u32) -> Vec<u8> {
     for _ in 0..mbw * 2 { above_u.push(0); above_v.push(0) }
     let above_y2: Vec<u64> = []
     for _ in 0..mbw { above_y2.push(0) }
+    let above_b: Vec<u64> = []
+    for _ in 0..mbw * 4 { above_b.push(0) }
     for mby in 0..mbh {
         let left_y = [0u64; 4]
         let left_u = [0u64; 2]
         let left_v = [0u64; 2]
         let left_y2: u64 = 0
+        let left_b = [0u64; 4]
         for mbx in 0..mbw {
-            // modes: DC_PRED luma (1, 0, 0 on probs 145, 156, 163), DC_PRED chroma (0 on 142)
-            hdr.put(true, 145)
-            hdr.put(false, 156)
-            hdr.put(false, 163)
-            hdr.put(false, 142)
             let x0 = mbx * 16
             let y0 = mby * 16
-            let pred = dc_pred(ry, p.yw, x0, y0, 16)
-            // luma: 16 blocks, DCs through the Y2 block
-            let lvs: Vec<[i64; 16]> = []
-            let dcs = [0i64; 16]
-            for b in 0..16u64 {
-                let bx = x0 + (b % 4) * 4
-                let by = y0 + (b / 4) * 4
-                let r = code_chroma_or_luma_ac(p.y, mut ry, p.yw, bx, by, pred, qt.y1dc, qt.y1ac, true)
-                lvs.push(r.0)
-                dcs[b] = r.1
+            let src = block_of(p.y, p.yw, x0, y0, 16)
+            let (top, left) = edges(ry, p.yw, x0, y0, 16, mbx, mby, mbw, true)
+            let ctx_a: [u64; 4] = [above_y[mbx * 4], above_y[mbx * 4 + 1], above_y[mbx * 4 + 2], above_y[mbx * 4 + 3]]
+            // best 16x16 mode by SSE of the prediction, then full trial
+            let best_m: u64 = 0
+            let best_s: i64 = -1
+            for m in 0..4u64 {
+                let pr = pred16(m, top, left, mbx, mby, 16)
+                let sc = sse(src, pr)
+                if best_s < 0 || sc < best_s { best_s = sc; best_m = m }
             }
-            let w = fwht(dcs)
-            let y2 = [0i64; 16]
-            for k in 0..16u64 {
-                let pos = ZIGZAG[k].to_u64()
-                y2[k] = quant(w[pos], if pos == 0 { qt.y2dc } else { qt.y2ac })
-            }
-            let nz2 = put_block(mut tok, y2, 1, 0, above_y2[mbx] + left_y2)
-            try { above_y2.set(mbx, if nz2 { 1 } else { 0 })? } catch { _ => () }
-            left_y2 = if nz2 { 1 } else { 0 }
-            // reconstructed luma DCs
-            let y2d = [0i64; 16]
-            for k in 0..16u64 {
-                let pos = ZIGZAG[k].to_u64()
-                y2d[pos] = y2[k] * (if pos == 0 { qt.y2dc } else { qt.y2ac })
-            }
-            let rdc = iwht(y2d)
-            for b in 0..16u64 {
-                let col = b % 4
-                let row = b / 4
-                let ctx = above_y[mbx * 4 + col] + left_y[row]
-                let nz = put_block(mut tok, lvs[b], 0, 1, ctx)
-                try { above_y.set(mbx * 4 + col, if nz { 1 } else { 0 })? } catch { _ => () }
-                left_y[row] = if nz { 1 } else { 0 }
-                reconstruct(mut ry, p.yw, x0 + col * 4, y0 + row * 4, pred, lvs[b], qt.y1dc, qt.y1ac, .Some(rdc[b]))
-            }
-            // chroma
+            let t16 = trial16(src, pred16(best_m, top, left, mbx, mby, 16), qt, ctx_a, left_y, above_y2[mbx] + left_y2, if trim { lambda } else { 0 })
+            let j16 = t16.dist * 256 + lambda * (t16.rate + mode16_cost(best_m)).to_i64()
+            let ab: [u64; 4] = [above_b[mbx * 4], above_b[mbx * 4 + 1], above_b[mbx * 4 + 2], above_b[mbx * 4 + 3]]
+            let t4 = trial4(src, top, left, qt, ctx_a, left_y, ab, left_b, lambda, trim)
+            let j4 = t4.dist * 256 + lambda * (t4.rate + bit_cost(false, 145)).to_i64()
+            let use4 = j4 < j16
+            let ylv: Vec<[i64; 16]> = if use4 { t4.lvs.clone() } else { t16.lvs.clone() }
+            let recon = if use4 { t4.recon.clone() } else { t16.recon.clone() }
+            for j in 0..16u64 { for i in 0..16u64 { try { ry.set((y0 + j) * p.yw + x0 + i, recon[j * 16 + i])? } catch { _ => () } } }
+            // chroma: best of the four modes for U and V together
             let cx0 = mbx * 8
             let cy0 = mby * 8
-            let pu = dc_pred(ru, cw, cx0, cy0, 8)
-            let pv = dc_pred(rv, cw, cx0, cy0, 8)
-            for b in 0..4u64 {
-                let col = b % 2
-                let row = b / 2
-                let r = code_chroma_or_luma_ac(p.u, mut ru, cw, cx0 + col * 4, cy0 + row * 4, pu, qt.uvdc, qt.uvac, false)
-                let nz = put_block(mut tok, r.0, 2, 0, above_u[mbx * 2 + col] + left_u[row])
-                try { above_u.set(mbx * 2 + col, if nz { 1 } else { 0 })? } catch { _ => () }
-                left_u[row] = if nz { 1 } else { 0 }
-                reconstruct(mut ru, cw, cx0 + col * 4, cy0 + row * 4, pu, r.0, qt.uvdc, qt.uvac, .None)
+            let su = block_of(p.u, cw, cx0, cy0, 8)
+            let sv = block_of(p.v, cw, cx0, cy0, 8)
+            let (tu, lu) = edges(ru, cw, cx0, cy0, 8, mbx, mby, mbw, false)
+            let (tv, lv) = edges(rv, cw, cx0, cy0, 8, mbx, mby, mbw, false)
+            let best_c: u64 = 0
+            let best_cs: i64 = -1
+            for m in 0..4u64 {
+                let sc = sse(su, pred16(m, tu, lu, mbx, mby, 8)) + sse(sv, pred16(m, tv, lv, mbx, mby, 8))
+                if best_cs < 0 || sc < best_cs { best_cs = sc; best_c = m }
             }
-            for b in 0..4u64 {
-                let col = b % 2
-                let row = b / 2
-                let r = code_chroma_or_luma_ac(p.v, mut rv, cw, cx0 + col * 4, cy0 + row * 4, pv, qt.uvdc, qt.uvac, false)
-                let nz = put_block(mut tok, r.0, 2, 0, above_v[mbx * 2 + col] + left_v[row])
-                try { above_v.set(mbx * 2 + col, if nz { 1 } else { 0 })? } catch { _ => () }
-                left_v[row] = if nz { 1 } else { 0 }
-                reconstruct(mut rv, cw, cx0 + col * 4, cy0 + row * 4, pv, r.0, qt.uvdc, qt.uvac, .None)
+            let cu = code_plane8(su, pred16(best_c, tu, lu, mbx, mby, 8), qt)
+            let cv = code_plane8(sv, pred16(best_c, tv, lv, mbx, mby, 8), qt)
+            for j in 0..8u64 { for i in 0..8u64 {
+                try { ru.set((cy0 + j) * cw + cx0 + i, cu.1[j * 8 + i])? } catch { _ => () }
+                try { rv.set((cy0 + j) * cw + cx0 + i, cv.1[j * 8 + i])? } catch { _ => () }
+            } }
+            // skip when nothing is coded
+            let any = false
+            for l in ylv { for k in 0..16u64 { if l[k] != 0 { any = true } } }
+            if !use4 { for k in 0..16u64 { if t16.y2[k] != 0 { any = true } } }
+            for l in cu.0 { for k in 0..16u64 { if l[k] != 0 { any = true } } }
+            for l in cv.0 { for k in 0..16u64 { if l[k] != 0 { any = true } } }
+            if !any {
+                for i in 0..4u64 { try { above_y.set(mbx * 4 + i, 0)? } catch { _ => () }; left_y[i] = 0 }
+                for i in 0..2u64 { try { above_u.set(mbx * 2 + i, 0)? } catch { _ => () }; try { above_v.set(mbx * 2 + i, 0)? } catch { _ => () }; left_u[i] = 0; left_v[i] = 0 }
+                if !use4 { try { above_y2.set(mbx, 0)? } catch { _ => () }; left_y2 = 0 }
+            } else {
+                if !use4 {
+                    let ctx2 = above_y2[mbx] + left_y2
+                    let nz2 = has_nz(t16.y2, 0)
+                    blocks.push(TokBlock { lv: t16.y2, t: 1, first: 0, ctx: ctx2 })
+                    try { above_y2.set(mbx, if nz2 { 1 } else { 0 })? } catch { _ => () }
+                    left_y2 = if nz2 { 1 } else { 0 }
+                }
+                for b in 0..16u64 {
+                    let col = b % 4
+                    let row = b / 4
+                    let fy: u64 = if use4 { 0 } else { 1 }
+                    let nz = has_nz(ylv[b], fy)
+                    blocks.push(TokBlock { lv: ylv[b], t: if use4 { 3 } else { 0 }, first: fy, ctx: above_y[mbx * 4 + col] + left_y[row] })
+                    try { above_y.set(mbx * 4 + col, if nz { 1 } else { 0 })? } catch { _ => () }
+                    left_y[row] = if nz { 1 } else { 0 }
+                }
+                for b in 0..4u64 {
+                    let col = b % 2
+                    let row = b / 2
+                    let nz = has_nz(cu.0[b], 0)
+                    blocks.push(TokBlock { lv: cu.0[b], t: 2, first: 0, ctx: above_u[mbx * 2 + col] + left_u[row] })
+                    try { above_u.set(mbx * 2 + col, if nz { 1 } else { 0 })? } catch { _ => () }
+                    left_u[row] = if nz { 1 } else { 0 }
+                }
+                for b in 0..4u64 {
+                    let col = b % 2
+                    let row = b / 2
+                    let nz = has_nz(cv.0[b], 0)
+                    blocks.push(TokBlock { lv: cv.0[b], t: 2, first: 0, ctx: above_v[mbx * 2 + col] + left_v[row] })
+                    try { above_v.set(mbx * 2 + col, if nz { 1 } else { 0 })? } catch { _ => () }
+                    left_v[row] = if nz { 1 } else { 0 }
+                }
             }
+            // sub-block mode contexts for the next blocks (16x16 modes imply their own)
+            let bm: [u64; 16] = if use4 { t4.modes } else { [best_m; 16] }
+            for i in 0..4u64 { try { above_b.set(mbx * 4 + i, bm[12 + i])? } catch { _ => () }; left_b[i] = bm[i * 4 + 3] }
+            infos.push(MbInfo { use4, ymode: best_m, bmodes: bm, uvmode: best_c, skip: !any, ctx_top: ab, ctx_left_in: left_b_snapshot(t4.left_in) })
         }
+    }
+    if lf != 999 { return frame_bytes(p.w, p.h, q, lf, blocks, infos) }
+    // pick the loop-filter level that decodes closest to the source (only the header changes)
+    let auto = filter_level(q)
+    let cands: Vec<u64> = [0, auto / 2, auto, if auto * 3 / 2 > 63 { 63 } else { auto * 3 / 2 }]
+    let best: Vec<u8> = []
+    let best_e: i64 = -1
+    for lv in cands {
+        let f = frame_bytes(p.w, p.h, q, lv, blocks, infos)
+        let e = decode_error(f.clone(), img)
+        if best_e < 0 || e < best_e { best_e = e; best = f }
+    }
+    best
+}
+
+/// Squared RGB error of a VP8 frame decoded by pkg/image against `img` (huge when it does not decode).
+fn decode_error(vp8: Vec<u8>, img: image.Image) -> i64 {
+    let file = riff_vp8(vp8)
+    let d = image.decode(file.view_of(), image.Caps.default()) catch { _ => return std.i64.MAX }
+    if d.w != img.w || d.h != img.h { return std.i64.MAX }
+    let e: i64 = 0
+    let n = img.w.to_u64() * img.h.to_u64()
+    for i in 0..n {
+        for c in 0..3u64 {
+            let x = d.pixels[i * 4 + c].to_i64() - img.pixels[i * 4 + c].to_i64()
+            e += x * x
+        }
+    }
+    e
+}
+
+fn riff_vp8(vp8: Vec<u8>) -> Vec<u8> {
+    let body: Vec<u8> = ['W', 'E', 'B', 'P']
+    push_chunk(mut body, "VP8 ", vp8)
+    let out: Vec<u8> = ['R', 'I', 'F', 'F']
+    push_u32le(mut out, body.len())
+    for b in body { out.push(b) }
+    out
+}
+
+/// Header, first partition (skip flags and modes) and token partition for the coded macroblocks.
+fn frame_bytes(w: u64, h: u64, q: u64, level: u64, blocks: Vec<TokBlock>, infos: Vec<MbInfo>) -> Vec<u8> {
+    // first partition: header, then per macroblock skip flag and modes
+    let hdr = BoolEnc.new()
+    hdr.lit(0, 1)          // color space
+    hdr.lit(0, 1)          // clamping type
+    hdr.lit(0, 1)          // segmentation
+    hdr.lit(0, 1)          // filter type: normal
+    hdr.lit(level, 6)      // loop filter level (the decoder filters; intra prediction uses unfiltered pixels)
+    hdr.lit(0, 3)          // sharpness
+    hdr.lit(0, 1)          // lf delta
+    hdr.lit(0, 2)          // one token partition
+    hdr.lit(q, 7)          // y ac qi
+    for _ in 0..5 { hdr.lit(0, 1) }   // no deltas
+    hdr.lit(0, 1)          // refresh entropy probs
+    // token probabilities fitted to this image where that saves more than the update costs
+    let col = BoolEnc.collector()
+    for tb in blocks { put_block(mut col, tb.lv, tb.t, tb.first, tb.ctx) }
+    let probs: Vec<u8> = []
+    for k in 0..1056u64 {
+        let n0 = col.stats[k * 2]
+        let n1 = col.stats[k * 2 + 1]
+        let old = TOKEN_PROB[k].to_u64()
+        let upd = TOKEN_UPDATE[k].to_u64()
+        let newp: u64 = if n0 + n1 == 0 { old } else { let v = (n0 * 256 + (n0 + n1) / 2) / (n0 + n1); if v < 1 { 1 } else if v > 255 { 255 } else { v } }
+        let old_cost = n0 * COST[old] + n1 * COST[256 - old] + bit_cost(false, upd)
+        let new_cost = n0 * COST[newp] + n1 * COST[256 - newp] + bit_cost(true, upd) + 8 * 256
+        if newp != old && new_cost < old_cost {
+            hdr.put(true, upd)
+            hdr.lit(newp, 8)
+            probs.push(newp.to_u8())
+        } else {
+            hdr.put(false, upd)
+            probs.push(old.to_u8())
+        }
+    }
+    let tok = BoolEnc.new()
+    tok.probs = probs
+    for tb in blocks { put_block(mut tok, tb.lv, tb.t, tb.first, tb.ctx) }
+    let skips: u64 = 0
+    for m in infos { if m.skip { skips += 1 } }
+    let pz = 255 - (skips * 255 / (if infos.len() == 0 { 1 } else { infos.len() }))
+    let prob_skip: u64 = if pz < 1 { 1 } else if pz > 254 { 254 } else { pz }
+    hdr.lit(1, 1)          // mb_no_coeff_skip
+    hdr.lit(prob_skip, 8)
+    for m in infos {
+        hdr.put(m.skip, prob_skip)
+        if m.use4 {
+            hdr.put(false, 145)
+            for b in 0..16u64 {
+                let top_m = if b < 4 { m.ctx_top[b] } else { m.bmodes[b - 4] }
+                let left_m = if b % 4 == 0 { m.ctx_left_in[b / 4] } else { m.bmodes[b - 1] }
+                put_bmode(mut hdr, m.bmodes[b], top_m, left_m)
+            }
+        } else {
+            hdr.put(true, 145)
+            put_mode16(mut hdr, m.ymode)
+        }
+        put_uvmode(mut hdr, m.uvmode)
     }
     let first = hdr.finish()
     let toks = tok.finish()
@@ -714,13 +946,434 @@ pub fn encode_vp8(img: image.Image, quality: u32) -> Vec<u8> {
     out.push(0x9d)
     out.push(0x01)
     out.push(0x2a)
-    out.push((p.w & 0xff).to_u8())
-    out.push(((p.w >> 8) & 0x3f).to_u8())
-    out.push((p.h & 0xff).to_u8())
-    out.push(((p.h >> 8) & 0x3f).to_u8())
+    out.push((w & 0xff).to_u8())
+    out.push(((w >> 8) & 0x3f).to_u8())
+    out.push((h & 0xff).to_u8())
+    out.push(((h >> 8) & 0x3f).to_u8())
     for b in first { out.push(b) }
     for b in toks { out.push(b) }
     out
+}
+
+fn left_b_snapshot(l: [u64; 4]) -> [u64; 4] { l }
+
+/// One coded block, kept so the tokens can be written after the probabilities are chosen.
+struct TokBlock {
+    lv: [i64; 16]
+    t: u64
+    first: u64
+    ctx: u64
+}
+
+fn has_nz(lv: [i64; 16], first: u64) -> bool {
+    for k in first..16u64 { if lv[k] != 0 { return true } }
+    false
+}
+
+struct MbInfo {
+    use4: bool
+    ymode: u64
+    bmodes: [u64; 16]
+    uvmode: u64
+    skip: bool
+    /// sub-block modes above (from the MB row above) and to the left (from the previous MB) when this MB was coded
+    ctx_top: [u64; 4]
+    ctx_left_in: [u64; 4]
+}
+
+// 16x16 / 8x8 modes: 0 DC, 1 TM, 2 V, 3 H (pkg/image / libwebp numbering)
+fn mode16_cost(m: u64) -> u64 {
+    let c = bit_cost(true, 145)
+    if m == 0 { return c + bit_cost(false, 156) + bit_cost(false, 163) }
+    if m == 2 { return c + bit_cost(false, 156) + bit_cost(true, 163) }
+    if m == 3 { return c + bit_cost(true, 156) + bit_cost(false, 128) }
+    c + bit_cost(true, 156) + bit_cost(true, 128)
+}
+
+fn put_mode16(mut e: BoolEnc, m: u64) {
+    if m == 0 { e.put(false, 156); e.put(false, 163) }
+    else if m == 2 { e.put(false, 156); e.put(true, 163) }
+    else if m == 3 { e.put(true, 156); e.put(false, 128) }
+    else { e.put(true, 156); e.put(true, 128) }
+}
+
+fn put_uvmode(mut e: BoolEnc, m: u64) {
+    if m == 0 { e.put(false, 142); return }
+    e.put(true, 142)
+    if m == 2 { e.put(false, 114); return }
+    e.put(true, 114)
+    e.put(m == 1, 183)
+}
+
+/// Sub-block mode (0 DC, 1 TM, 2 VE, 3 HE, 4 RD, 5 VR, 6 LD, 7 VL, 8 HD, 9 HU) with the key-frame probabilities for
+/// the modes above and to the left.
+fn put_bmode(mut e: BoolEnc, m: u64, top_m: u64, left_m: u64) {
+    let base = (top_m * 10 + left_m) * 9
+    let pr = BMODE_PROB
+    e.put(m != 0, pr[base].to_u64())
+    if m == 0 { return }
+    e.put(m != 1, pr[base + 1].to_u64())
+    if m == 1 { return }
+    e.put(m != 2, pr[base + 2].to_u64())
+    if m == 2 { return }
+    if m == 3 || m == 4 || m == 5 {
+        e.put(false, pr[base + 3].to_u64())
+        e.put(m != 3, pr[base + 4].to_u64())
+        if m != 3 { e.put(m == 5, pr[base + 5].to_u64()) }
+        return
+    }
+    e.put(true, pr[base + 3].to_u64())
+    e.put(m != 6, pr[base + 6].to_u64())
+    if m == 6 { return }
+    e.put(m != 7, pr[base + 7].to_u64())
+    if m == 7 { return }
+    e.put(m == 9, pr[base + 8].to_u64())
+}
+
+fn bmode_cost(m: u64, top_m: u64, left_m: u64) -> u64 {
+    let c = BoolEnc.counter()
+    put_bmode(mut c, m, top_m, left_m)
+    c.cost
+}
+
+fn block_of(plane: Vec<i64>, pw: u64, x0: u64, y0: u64, n: u64) -> Vec<i64> {
+    let out: Vec<i64> = Vec.with_capacity(n * n)
+    for j in 0..n { for i in 0..n { out.push(plane[(y0 + j) * pw + x0 + i]) } }
+    out
+}
+
+fn sse(a: Vec<i64>, b: Vec<i64>) -> i64 {
+    let s: i64 = 0
+    for i in 0..a.len() { let d = a[i] - b[i]; s += d * d }
+    s
+}
+
+/// Top row (index 0 = top-left, 1..n = above, n+1..n+4 = above-right for luma) and left column, with VP8's frame
+/// borders (127 above the first row, 129 left of the first column).
+fn edges(rec: Vec<i64>, pw: u64, x0: u64, y0: u64, n: u64, mbx: u64, mby: u64, mbw: u64, luma: bool) -> (Vec<i64>, Vec<i64>) {
+    let top: Vec<i64> = []
+    let left: Vec<i64> = []
+    if mby == 0 {
+        for _ in 0..(n + 5) { top.push(127) }
+    } else {
+        top.push(if mbx == 0 { 129 } else { rec[(y0 - 1) * pw + x0 - 1] })
+        for i in 0..n { top.push(rec[(y0 - 1) * pw + x0 + i]) }
+        for i in 0..4u64 {
+            if luma && mbx + 1 < mbw { top.push(rec[(y0 - 1) * pw + x0 + n + i]) } else { top.push(rec[(y0 - 1) * pw + x0 + n - 1]) }
+        }
+    }
+    for j in 0..n { left.push(if mbx == 0 { 129 } else { rec[(y0 + j) * pw + x0 - 1] }) }
+    (top, left)
+}
+
+fn clamp8(v: i64) -> i64 { if v < 0 { 0 } else if v > 255 { 255 } else { v } }
+
+/// n x n prediction (n = 16 luma, 8 chroma) for mode 0 DC, 1 TM, 2 V, 3 H.
+fn pred16(m: u64, top: Vec<i64>, left: Vec<i64>, mbx: u64, mby: u64, n: u64) -> Vec<i64> {
+    let out: Vec<i64> = Vec.with_capacity(n * n)
+    if m == 0 {
+        let st: i64 = 0
+        let sl: i64 = 0
+        for i in 0..n { st += top[1 + i]; sl += left[i] }
+        let sh: i64 = if n == 16 { 4 } else { 3 }
+        let v: i64 = if mbx > 0 && mby > 0 { (st + sl + n.to_i64()) >> (sh + 1) } else if mbx > 0 { (sl + (n / 2).to_i64()) >> sh } else if mby > 0 { (st + (n / 2).to_i64()) >> sh } else { 128 }
+        for _ in 0..(n * n) { out.push(v) }
+        return out
+    }
+    for j in 0..n {
+        for i in 0..n {
+            out.push(if m == 2 { top[1 + i] } else if m == 3 { left[j] } else { clamp8(left[j] + top[1 + i] - top[0]) })
+        }
+    }
+    out
+}
+
+fn avg3(a: i64, b: i64, c: i64) -> i64 { (a + 2 * b + c + 2) >> 2 }
+fn avg2(a: i64, b: i64) -> i64 { (a + b + 1) >> 1 }
+
+/// 4x4 prediction from the 17x21 work buffer `wb` (row 0 = above the MB with top-left at column 0 and above-right at
+/// 17..20; column 0 = left of the MB), libwebp's predictors.
+fn pred4(m: u64, wb: Vec<i64>, bx: u64, by: u64) -> [i64; 16] {
+    let r0 = by * 4
+    let c0 = bx * 4
+    let t: [i64; 8] = [0i64; 8]
+    for i in 0..8u64 {
+        t[i] = if i >= 4 && bx == 3 && by > 0 { wb[17 + i - 4] } else { wb[r0 * 21 + c0 + 1 + i] }
+    }
+    let l: [i64; 4] = [wb[(r0 + 1) * 21 + c0], wb[(r0 + 2) * 21 + c0], wb[(r0 + 3) * 21 + c0], wb[(r0 + 4) * 21 + c0]]
+    let x = wb[r0 * 21 + c0]
+    let o = [0i64; 16]
+    if m == 0 {
+        let s: i64 = 4
+        for i in 0..4u64 { s += t[i] + l[i] }
+        for k in 0..16u64 { o[k] = s >> 3 }
+    } else if m == 1 {
+        for j in 0..4u64 { for i in 0..4u64 { o[j * 4 + i] = clamp8(l[j] + t[i] - x) } }
+    } else if m == 2 {
+        let v = [avg3(x, t[0], t[1]), avg3(t[0], t[1], t[2]), avg3(t[1], t[2], t[3]), avg3(t[2], t[3], t[4])]
+        for j in 0..4u64 { for i in 0..4u64 { o[j * 4 + i] = v[i] } }
+    } else if m == 3 {
+        let v = [avg3(x, l[0], l[1]), avg3(l[0], l[1], l[2]), avg3(l[1], l[2], l[3]), avg3(l[2], l[3], l[3])]
+        for j in 0..4u64 { for i in 0..4u64 { o[j * 4 + i] = v[j] } }
+    } else if m == 4 {
+        // RD
+        let pab = avg3(l[0], x, t[0])
+        let abc = avg3(x, t[0], t[1])
+        let bcd = avg3(t[0], t[1], t[2])
+        let cde = avg3(t[1], t[2], t[3])
+        let qpa = avg3(l[1], l[0], x)
+        let rqp = avg3(l[2], l[1], l[0])
+        let srq = avg3(l[3], l[2], l[1])
+        o = [pab, abc, bcd, cde, qpa, pab, abc, bcd, rqp, qpa, pab, abc, srq, rqp, qpa, pab]
+    } else if m == 5 {
+        // VR
+        let pab = avg3(l[0], x, t[0])
+        let abc = avg3(x, t[0], t[1])
+        let bcd = avg3(t[0], t[1], t[2])
+        let cde = avg3(t[1], t[2], t[3])
+        let qpa = avg3(l[1], l[0], x)
+        let rqp = avg3(l[2], l[1], l[0])
+        o = [avg2(x, t[0]), avg2(t[0], t[1]), avg2(t[1], t[2]), avg2(t[2], t[3]), pab, abc, bcd, cde, qpa, avg2(x, t[0]), avg2(t[0], t[1]), avg2(t[1], t[2]), rqp, pab, abc, bcd]
+    } else if m == 6 {
+        // LD
+        let v = [avg3(t[0], t[1], t[2]), avg3(t[1], t[2], t[3]), avg3(t[2], t[3], t[4]), avg3(t[3], t[4], t[5]), avg3(t[4], t[5], t[6]), avg3(t[5], t[6], t[7]), avg3(t[6], t[7], t[7])]
+        o = [v[0], v[1], v[2], v[3], v[1], v[2], v[3], v[4], v[2], v[3], v[4], v[5], v[3], v[4], v[5], v[6]]
+    } else if m == 7 {
+        // VL
+        let ab = avg2(t[0], t[1])
+        let bc = avg2(t[1], t[2])
+        let cd = avg2(t[2], t[3])
+        let de = avg2(t[3], t[4])
+        let abc = avg3(t[0], t[1], t[2])
+        let bcd = avg3(t[1], t[2], t[3])
+        let cde = avg3(t[2], t[3], t[4])
+        let def = avg3(t[3], t[4], t[5])
+        let efg = avg3(t[4], t[5], t[6])
+        let fgh = avg3(t[5], t[6], t[7])
+        o = [ab, bc, cd, de, abc, bcd, cde, def, bc, cd, de, efg, bcd, cde, def, fgh]
+    } else if m == 8 {
+        // HD
+        let pab = avg3(l[0], x, t[0])
+        let abc = avg3(x, t[0], t[1])
+        let bcd = avg3(t[0], t[1], t[2])
+        let qpa = avg3(l[1], l[0], x)
+        let rqp = avg3(l[2], l[1], l[0])
+        let srq = avg3(l[3], l[2], l[1])
+        let pa = avg2(l[0], x)
+        let qp = avg2(l[1], l[0])
+        let rq = avg2(l[2], l[1])
+        let sr = avg2(l[3], l[2])
+        o = [pa, pab, abc, bcd, qp, qpa, pa, pab, rq, rqp, qp, qpa, sr, srq, rq, rqp]
+    } else {
+        // HU
+        let pq = avg2(l[0], l[1])
+        let qr = avg2(l[1], l[2])
+        let rs = avg2(l[2], l[3])
+        let pqr = avg3(l[0], l[1], l[2])
+        let qrs = avg3(l[1], l[2], l[3])
+        let rss = avg3(l[2], l[3], l[3])
+        let ss = l[3]
+        o = [pq, pqr, qr, qrs, qr, qrs, rs, rss, rs, rss, ss, ss, ss, ss, ss, ss]
+    }
+    o
+}
+
+/// Quantized levels (zigzag) of one 4x4 residual and its raw DC coefficient.
+fn levels_of(res: [i64; 16], qdc: i64, qac: i64, skip_dc: bool, bdc: i64, bac: i64) -> ([i64; 16], i64) {
+    let c = fdct(res)
+    let lv = [0i64; 16]
+    for k in 0..16u64 {
+        let pos = ZIGZAG[k].to_u64()
+        lv[k] = if pos == 0 && skip_dc { 0 } else { quant_b(c[pos], if pos == 0 { qdc } else { qac }, if pos == 0 { bdc } else { bac }) }
+    }
+    (lv, c[0])
+}
+
+/// Reconstructed 4x4 pixels from a prediction and levels.
+fn recon4(pr: [i64; 16], lv: [i64; 16], qdc: i64, qac: i64, dc_override: Option<i64>) -> [i64; 16] {
+    let c = [0i64; 16]
+    for k in 0..16u64 {
+        let pos = ZIGZAG[k].to_u64()
+        c[pos] = lv[k] * (if pos == 0 { qdc } else { qac })
+    }
+    if dc_override is .Some(d) { c[0] = d }
+    let r = idct(c)
+    let o = [0i64; 16]
+    for k in 0..16u64 { o[k] = clamp8(pr[k] + r[k]) }
+    o
+}
+
+/// Rate-distortion trimming of trailing +-1 levels (a cheap stand-in for libwebp's trellis): drop the last nonzero
+/// level while that lowers distortion * 256 + lambda * rate.
+fn rd_trim(lv0: [i64; 16], pr: [i64; 16], src4: [i64; 16], qdc: i64, qac: i64, dc: Option<i64>, t: u64, first: u64, ctx: u64, lambda: i64) -> [i64; 16] {
+    let lv = lv0
+    let cur_j: i64 = block_j(lv, pr, src4, qdc, qac, dc, t, first, ctx, lambda)
+    for _ in 0..4 {
+        let last: i64 = -1
+        for k in first..16u64 { if lv[k] != 0 { last = k.to_i64() } }
+        if last < 0 { break }
+        let k = last.to_u64()
+        if lv[k] > 1 || lv[k] < -1 { break }
+        let trial = lv
+        trial[k] = 0
+        let j = block_j(trial, pr, src4, qdc, qac, dc, t, first, ctx, lambda)
+        if j >= cur_j { break }
+        lv = trial
+        cur_j = j
+    }
+    lv
+}
+
+fn block_j(lv: [i64; 16], pr: [i64; 16], src4: [i64; 16], qdc: i64, qac: i64, dc: Option<i64>, t: u64, first: u64, ctx: u64, lambda: i64) -> i64 {
+    let rc = recon4(pr, lv, qdc, qac, dc)
+    let d: i64 = 0
+    for k in 0..16u64 { let e = src4[k] - rc[k]; d += e * e }
+    let cnt = BoolEnc.counter()
+    put_block(mut cnt, lv, t, first, ctx)
+    d * 256 + lambda * cnt.cost.to_i64()
+}
+
+struct T16 {
+    y2: [i64; 16]
+    lvs: Vec<[i64; 16]>
+    recon: Vec<i64>
+    dist: i64
+    rate: u64
+}
+
+fn trial16(src: Vec<i64>, pr: Vec<i64>, qt: Quant, ctx_a: [u64; 4], ctx_l: [u64; 4], ctx2: u64, lambda: i64) -> T16 {
+    let lvs: Vec<[i64; 16]> = []
+    let dcs = [0i64; 16]
+    for b in 0..16u64 {
+        let bx = (b % 4) * 4
+        let by = (b / 4) * 4
+        let res = [0i64; 16]
+        for j in 0..4u64 { for i in 0..4u64 { res[j * 4 + i] = src[(by + j) * 16 + bx + i] - pr[(by + j) * 16 + bx + i] } }
+        let r = levels_of(res, qt.y1dc, qt.y1ac, true, 96, 110)
+        lvs.push(r.0)
+        dcs[b] = r.1
+    }
+    let w = fwht(dcs)
+    let y2 = [0i64; 16]
+    for k in 0..16u64 {
+        let pos = ZIGZAG[k].to_u64()
+        y2[k] = quant_b(w[pos], if pos == 0 { qt.y2dc } else { qt.y2ac }, if pos == 0 { 96 } else { 108 })
+    }
+    let y2d = [0i64; 16]
+    for k in 0..16u64 {
+        let pos = ZIGZAG[k].to_u64()
+        y2d[pos] = y2[k] * (if pos == 0 { qt.y2dc } else { qt.y2ac })
+    }
+    let rdc = iwht(y2d)
+    let recon: Vec<i64> = []
+    for _ in 0..256u64 { recon.push(0) }
+    let cnt = BoolEnc.counter()
+    put_block(mut cnt, y2, 1, 0, ctx2)
+    let a = ctx_a
+    let l = ctx_l
+    for b in 0..16u64 {
+        let bx = (b % 4) * 4
+        let by = (b / 4) * 4
+        let p4 = [0i64; 16]
+        let s4 = [0i64; 16]
+        for j in 0..4u64 { for i in 0..4u64 { p4[j * 4 + i] = pr[(by + j) * 16 + bx + i]; s4[j * 4 + i] = src[(by + j) * 16 + bx + i] } }
+        let tl = if lambda > 0 { rd_trim(lvs[b], p4, s4, qt.y1dc, qt.y1ac, .Some(rdc[b]), 0, 1, a[b % 4] + l[b / 4], lambda) } else { lvs[b] }
+        try { lvs.set(b, tl)? } catch { _ => () }
+        let rc = recon4(p4, lvs[b], qt.y1dc, qt.y1ac, .Some(rdc[b]))
+        for j in 0..4u64 { for i in 0..4u64 { try { recon.set((by + j) * 16 + bx + i, rc[j * 4 + i])? } catch { _ => () } } }
+        let nz = put_block(mut cnt, lvs[b], 0, 1, a[b % 4] + l[b / 4])
+        a[b % 4] = if nz { 1 } else { 0 }
+        l[b / 4] = if nz { 1 } else { 0 }
+    }
+    T16 { y2, lvs, recon: recon.clone(), dist: sse(src, recon), rate: cnt.cost }
+}
+
+struct T4 {
+    modes: [u64; 16]
+    lvs: Vec<[i64; 16]>
+    recon: Vec<i64>
+    dist: i64
+    rate: u64
+    left_in: [u64; 4]
+}
+
+fn trial4(src: Vec<i64>, top: Vec<i64>, left: Vec<i64>, qt: Quant, ctx_a: [u64; 4], ctx_l: [u64; 4], bm_above: [u64; 4], bm_left: [u64; 4], lambda: i64, trim: bool) -> T4 {
+    let wb: Vec<i64> = []
+    for _ in 0..(17u64 * 21) { wb.push(0) }
+    for i in 0..21u64 { try { wb.set(i, top[i])? } catch { _ => () } }
+    for j in 0..16u64 { try { wb.set((j + 1) * 21, left[j])? } catch { _ => () } }
+    let modes = [0u64; 16]
+    let lvs: Vec<[i64; 16]> = []
+    let a = ctx_a
+    let l = ctx_l
+    let rate: u64 = 0
+    let dist: i64 = 0
+    for b in 0..16u64 {
+        let bx = b % 4
+        let by = b / 4
+        let s4 = [0i64; 16]
+        for j in 0..4u64 { for i in 0..4u64 { s4[j * 4 + i] = src[(by * 4 + j) * 16 + bx * 4 + i] } }
+        let tm = if by == 0 { bm_above[bx] } else { modes[b - 4] }
+        let lm = if bx == 0 { bm_left[by] } else { modes[b - 1] }
+        let best_j: i64 = -1
+        let best_m: u64 = 0
+        let best_lv = [0i64; 16]
+        let best_rc = [0i64; 16]
+        let best_r: u64 = 0
+        let best_nz = false
+        for m in 0..10u64 {
+            let pr = pred4(m, wb, bx, by)
+            let res = [0i64; 16]
+            for k in 0..16u64 { res[k] = s4[k] - pr[k] }
+            let lv = levels_of(res, qt.y1dc, qt.y1ac, false, 96, 110).0
+            let rc = recon4(pr, lv, qt.y1dc, qt.y1ac, .None)
+            let d: i64 = 0
+            for k in 0..16u64 { let e = s4[k] - rc[k]; d += e * e }
+            let cnt = BoolEnc.counter()
+            let nz = put_block(mut cnt, lv, 3, 0, a[bx] + l[by])
+            let r = cnt.cost + bmode_cost(m, tm, lm)
+            let jj = d * 256 + lambda * r.to_i64()
+            if best_j < 0 || jj < best_j { best_j = jj; best_m = m; best_lv = lv; best_rc = rc; best_r = r; best_nz = nz }
+        }
+        let tl = if trim { rd_trim(best_lv, pred4(best_m, wb, bx, by), s4, qt.y1dc, qt.y1ac, .None, 3, 0, a[bx] + l[by], lambda) } else { best_lv }
+        if tl != best_lv {
+            best_lv = tl
+            best_rc = recon4(pred4(best_m, wb, bx, by), tl, qt.y1dc, qt.y1ac, .None)
+            best_nz = has_nz(tl, 0)
+            let cnt = BoolEnc.counter()
+            put_block(mut cnt, tl, 3, 0, a[bx] + l[by])
+            best_r = cnt.cost + bmode_cost(best_m, tm, lm)
+        }
+        modes[b] = best_m
+        lvs.push(best_lv)
+        rate += best_r
+        for k in 0..16u64 { let e = s4[k] - best_rc[k]; dist += e * e }
+        for j in 0..4u64 { for i in 0..4u64 { try { wb.set((by * 4 + j + 1) * 21 + bx * 4 + i + 1, best_rc[j * 4 + i])? } catch { _ => () } } }
+        a[bx] = if best_nz { 1 } else { 0 }
+        l[by] = if best_nz { 1 } else { 0 }
+    }
+    let recon: Vec<i64> = []
+    for j in 0..16u64 { for i in 0..16u64 { recon.push(wb[(j + 1) * 21 + i + 1]) } }
+    T4 { modes, lvs, recon, dist, rate, left_in: bm_left }
+}
+
+/// One 8x8 chroma plane: levels of its four blocks and the reconstruction.
+fn code_plane8(src: Vec<i64>, pr: Vec<i64>, qt: Quant) -> (Vec<[i64; 16]>, Vec<i64>) {
+    let lvs: Vec<[i64; 16]> = []
+    let recon: Vec<i64> = []
+    for _ in 0..64u64 { recon.push(0) }
+    for b in 0..4u64 {
+        let bx = (b % 2) * 4
+        let by = (b / 2) * 4
+        let res = [0i64; 16]
+        let p4 = [0i64; 16]
+        for j in 0..4u64 { for i in 0..4u64 { p4[j * 4 + i] = pr[(by + j) * 8 + bx + i]; res[j * 4 + i] = src[(by + j) * 8 + bx + i] - p4[j * 4 + i] } }
+        let lv = levels_of(res, qt.uvdc, qt.uvac, false, 110, 115).0
+        let rc = recon4(p4, lv, qt.uvdc, qt.uvac, .None)
+        for j in 0..4u64 { for i in 0..4u64 { try { recon.set((by + j) * 8 + bx + i, rc[j * 4 + i])? } catch { _ => () } } }
+        lvs.push(lv)
+    }
+    (lvs, recon)
 }
 
 fn push_u32le(mut out: Vec<u8>, v: u64) {
@@ -741,7 +1394,12 @@ fn push_chunk(mut out: Vec<u8>, tag: str, data: Vec<u8>) {
 /// A lossy WebP file (`RIFF`/`WEBP`). Opaque images use the simple `VP8 ` form; images with transparency use
 /// `VP8X` + an uncompressed `ALPH` chunk + `VP8 `.
 pub fn encode_lossy(img: image.Image, quality: u32) -> Vec<u8> {
-    let vp8 = encode_vp8(img, quality)
+    encode_lossy_with(img, quality, 999, -13)
+}
+
+/// `encode_lossy` with explicit tuning (see `encode_vp8_tuned`).
+pub fn encode_lossy_with(img: image.Image, quality: u32, lf: u64, lam8: i64) -> Vec<u8> {
+    let vp8 = encode_vp8_tuned(img, quality, lf, lam8)
     let w = img.w.to_u64()
     let h = img.h.to_u64()
     let has_alpha = false
