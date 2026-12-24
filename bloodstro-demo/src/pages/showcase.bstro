@@ -1,8 +1,10 @@
 ---
+// reads src/data/parity.json while rendering (not compiled into the page): prerendered in every output
+export prerender = true
 import "../styles/showcase.css"
 import Base from "../layouts/Base.bstro"
-let par = site.lib.posts.parity_of(import_raw("../data/parity.json"))
-let rows = site.lib.posts.parity_rows(par.clone(), ctx.prerender)
+let par = site.lib.posts.parity_of(std.sys.Fs.read_text("src/data/parity.json")?)
+let rows = site.lib.posts.parity_rows(par.clone(), site.config.config().output is .Static)
 ---
 <Base title="Showcase" description="Every parity page of the demo with its icon, what it shows and its Astro check status.">
   <h1>Showcase</h1>

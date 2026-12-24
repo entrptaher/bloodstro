@@ -160,7 +160,8 @@ class Twins(lib.Site):
 
 
 # compare-agent's paths: taken from HEAD even when the snapshot's source commit is older
-OWNED = ["bloodstro-demo/src/pages/compare", "bloodstro-demo/scripts/compare", "bloodstro-demo/src/data/compare",
+# src/lib/compare.blood: the JSON shapes the compare pages share (a5d9494), so it travels with them
+OWNED = ["bloodstro-demo/src/pages/compare", "bloodstro-demo/src/lib/compare.blood", "bloodstro-demo/scripts/compare", "bloodstro-demo/src/data/compare",
          "astro-compare/src/pages/compare", "astro-compare/src/data/compare"]
 
 
@@ -217,7 +218,7 @@ def suites():
         anc = all(subprocess.run(["git", "-C", DEV, "merge-base", "--is-ancestor", c, "HEAD"]).returncode == 0 for c in (site.source, site.wcommit))
         behind = git("rev-list", "--count", site.source + "..HEAD")
         changed = git("diff", "--name-only", site.source, "HEAD", "--", "bloodstro-demo", "astro-compare", "bloodstro").splitlines()
-        changed = [c for c in changed if not any(c.startswith(o + "/") for o in OWNED)]
+        changed = [c for c in changed if not any(c == o or c.startswith(o + "/") for o in OWNED)]
         return anc, "CLI %s; files of %s, weights of %s, HEAD %s (%s commits after the files); files changed since (refresh: scripts/build.sh or scripts/compare/build.sh): %d %s" % (
             site.cli, site.source, site.wcommit, site.head, behind, len(changed), changed[:8])
     su.t("the snapshot names the commits its files and its weights come from, both in HEAD's history", DOC, "ancestors of HEAD", lineage)

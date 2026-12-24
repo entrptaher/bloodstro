@@ -1,6 +1,7 @@
 ---
 import "../styles/bench.css"
-let b = site.lib.posts.bench_of(import_raw("../data/bench.json"))
+// reads src/data/bench.json while rendering (not compiled in); the home page that uses it is prerendered
+let b = site.lib.posts.bench_of(std.sys.Fs.read_text("src/data/bench.json")?)
 let first = if b.tabs.len() > 0 { b.tabs[0].id.clone() } else { "" }
 ---
 <div class="bench">

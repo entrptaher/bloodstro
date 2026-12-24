@@ -1,4 +1,6 @@
 ---
+// reads src/data/parity.json while rendering (not compiled into the page): prerendered in every output
+export prerender = true
 import "../styles/home.css"
 import Base from "../layouts/Base.bstro"
 import BenchCard from "../islands/BenchCard.bstro"
@@ -7,9 +9,8 @@ import PostCard from "../components/PostCard.bstro"
 let posts = site.lib.posts.all_posts()?
 let latest = site.lib.posts.take(posts, 3)
 let tags = site.lib.posts.tag_counts(posts)
-// build-time import, like Astro's `import par from "../data/parity.json"`
-let par = site.lib.posts.parity_of(import_raw("../data/parity.json"))
-let rows = site.lib.posts.parity_rows(par.clone(), ctx.prerender)
+let par = site.lib.posts.parity_of(std.sys.Fs.read_text("src/data/parity.json")?)
+let rows = site.lib.posts.parity_rows(par.clone(), site.config.config().output is .Static)
 ---
 <Base title="Field Notes">
   <section class="hero">
