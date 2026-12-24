@@ -67,7 +67,7 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [ ] `render_to_string(component, props)` (Container API): unit test output equals the built page's HTML for the same component
 - [ ] Public env for templates (`astro:env/client` equivalent): `PUBLIC_*` fields readable in `.bstro`, secret fields rejected at compile time (with compiler), validated at start with a clear error
 - [ ] `src/fetch.blood` advanced-routing hook with `pages`, `middleware`, `actions` handlers: `rt_fetch.py` shows a user handler wrapping the page handler adds a header
-- [ ] Dev `server.headers`, `allowedHosts`: `rt_server.py` checks the header on static and on-demand responses and a 403 for a foreign Host
+- [x] (5552577 with build-agent 5ce2561; rt_server 28/28) Dev `server.headers`, `allowedHosts`: `rt_server.py` checks the header on static and on-demand responses and a 403 for a foreign Host
 - [ ] Client router `navigate()`, `bs:*` event docs, programmatic `prefetch(url, {eagerness})`: browser test navigates and prefetches once per hover
 - [ ] Remove the duplicate `rt/src/x_*.blood` copies of `extras/src/*` (or generate one from the other): `bloodstro/cli/scripts/perf.sh cold` shows lower CPU/RSS and a diff check proves a single source
 
