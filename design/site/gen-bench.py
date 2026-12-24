@@ -12,9 +12,18 @@ def num(v, unit):
     elif v >= 10: s = f"{v:.1f}"
     else: s = f"{v:.2f}".rstrip("0").rstrip(".") if v >= 1 else f"{v:.2f}"
     return f"{s} {unit}"
+def verdict(a, b, unit):
+    """a = Astro, b = Bloodstro, lower is better. Returns (text, bloodstro_wins)."""
+    lo, hi = min(a, b) or 1e-9, max(a, b)
+    r = hi / lo
+    n = f"{r:.0f}" if r >= 10 else f"{r:.1f}".rstrip("0").rstrip(".")
+    word = "faster" if unit in ("s", "ms") else ("fewer" if unit == "files" else "smaller")
+    if r < 1.05: return "about equal", True
+    return (f"{n}\u00d7 {word}", True) if b < a else (f"Astro {n}\u00d7 {word}", False)
 def row(name, a, b, unit):
     m = max(a, b) or 1
-    return {"name": name, "blood": num(b, unit), "astro": num(a, unit),
+    v, win = verdict(a, b, unit)
+    return {"name": name, "verdict": v, "win": win, "blood": num(b, unit), "astro": num(a, unit),
             "blood_pct": max(2, round(100 * b / m)), "astro_pct": max(2, round(100 * a / m))}
 def g(site, path):
     x = L[site]
@@ -42,6 +51,16 @@ tabs = [
    ("server deploy folder", ["size","deploy_bytes"], "MB", 1/1048576, V),
    ("files to ship, static", ["size","deploy_files"], "files", 1, S))},
 ]
+import datetime
+day = datetime.date.fromtimestamp(max((R / f"{n}.json").stat().st_mtime for n in L)).isoformat()
+runs = g("bloodstro-static", ["build", "cold", "runs"])
+NOTES = {
+ "build": f"static build, median of {runs} runs per row, both sites built on this machine same disk cache state. Measured {day}.",
+ "ssr": f"node-free server start and one-route requests, median of repeated requests, then a fixed-concurrency load run. Measured {day}.",
+ "memory": f"resident set size read from the OS: idle after start, peak during the load run, peak during a cold build. Measured {day}.",
+ "deploy": f"bytes and file count of the folder you upload, static and server builds. Measured {day}.",
+}
+for t in tabs: t["note"] = NOTES[t["id"]]
 out = json.dumps({"title": "Bloodstro against Astro 7.5.3 on this same site, lower is better.", "tabs": tabs}, indent=1) + "\n"
 for site in ("bloodstro-demo", "astro-compare"):
     p = root / site / "src/data/bench.json"; p.parent.mkdir(exist_ok=True); p.write_text(out)

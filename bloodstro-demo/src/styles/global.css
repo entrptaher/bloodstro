@@ -328,3 +328,50 @@ pre.bs-code .line{display:inline-block;min-width:100%}
   @keyframes hang{from{transform:scaleY(0)}}
   @keyframes fall{0%{transform:translateY(-.4rem);opacity:0}50%{opacity:.8}100%{transform:translateY(0);opacity:.8}}
 }}
+
+/* ---- design step 2: icons, status drops, living drips, ink-bleed panels, verdict stamps, showcase, 404 drop ---- */
+.i{width:1.1em;height:1.1em;fill:currentColor;vertical-align:-.2em;margin-right:.45em;flex:none}
+.st{width:1.15em;height:1.15em;vertical-align:-.22em;margin-right:.5ch;fill:currentColor}
+.st.pass{color:var(--red)}.st.partial{color:#d29922}.st.fail{color:var(--ink2)}
+:root[data-theme=light] .st.partial{color:#8a5d00}
+.parity tr.ok td:nth-child(3)::before,.parity tr.bad td:nth-child(3)::before{content:none}
+.parity tr.part td:nth-child(3){color:#d29922}
+:root[data-theme=light] .parity tr.part td:nth-child(3){color:#8a5d00}
+header nav a .i{margin-right:.4em;vertical-align:-.18em}
+/* ink-bleed panels: the box sits on a pseudo-element with the ink filter, text stays crisp on top */
+.callout.warning,.callout.tip{border-left-color:transparent}
+.callout,.ledger li,.toc,.show li{position:relative;isolation:isolate;background:none;border-left:3px solid transparent;--edge:var(--red)}
+.callout.warning{--edge:#e8a33a}.callout.tip{--edge:#4cc38a}
+.callout::before,.ledger li::before,.toc::before,.show li::before{content:"";position:absolute;z-index:-1;inset:0 0 0 -3px;background:var(--panel);box-shadow:inset 3px 0 0 var(--edge);filter:url(#ink)}
+/* verdict stamps and footnotes in the benchmark card */
+.vd{position:relative;isolation:isolate;display:inline-block;margin-left:1rem;padding:.02em .6ch;color:var(--on-red);font-size:.72rem;font-weight:600;letter-spacing:.08em;transform:rotate(-1.2deg)}
+.vd::before{content:"";position:absolute;z-index:-1;inset:.05em -.1em;background:var(--stamp);filter:url(#ink)}
+.vd.loss{color:var(--ink)}.vd.loss::before{background:var(--grey)}
+.fn{margin:.2rem 0 0;padding-top:.6rem;border-top:1px dashed var(--rule);color:var(--ink2);font-size:.75rem;line-height:1.6}
+.ph{display:none;margin:1.4rem 0 -.4rem;font:600 .8rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--ink)}
+@media (scripting:none){.tabs{display:none}.panel,.panel.on{display:grid;gap:1.1rem;margin-top:1.4rem}.ph{display:block;border-bottom:3px solid var(--red);padding-bottom:.35rem}}
+/* showcase index */
+.show{list-style:none;padding:0;margin:1.5rem 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(15.5rem,1fr));gap:1rem}
+.show li{padding:1rem 1.1rem;display:grid;grid-template-columns:2.4rem 1fr;gap:.2rem .9rem;align-items:start}
+.show .ic{width:2.4rem;height:2.4rem;fill:var(--red);grid-row:span 3}
+.show h3{margin:0;font-size:1rem}.show h3 a{color:var(--ink)}.show h3 a:hover{color:var(--link)}
+.show p{margin:0;color:var(--ink2);font-size:.82rem;line-height:1.55}
+.show .stat{font-size:.78rem;color:var(--ink2);font-variant-numeric:tabular-nums}
+.show li.part .stat{color:#d29922}
+.show li.bad .stat,.show li.fail .stat{color:var(--ink2)}
+.show-sum{color:var(--ink2);font-size:.85rem}
+/* living drips: droplets form at the drip tips, fall once per loop and fade (transform and opacity only, no layout) */
+h2{position:relative}
+h2::after,header::before{content:"";position:absolute;display:none;pointer-events:none;background:var(--red);border-radius:50% 50% 50% 50%/35% 35% 65% 65%}
+.docs-toc h2::after{display:none!important}
+@media (prefers-reduced-motion:no-preference){
+  h2::after{display:block;left:280px;top:27px;width:6px;height:8px;opacity:0;box-shadow:-184px 0 0 var(--red),176px 0 0 var(--red),360px 0 0 var(--red),536px 0 0 var(--red);transform-origin:50% 0;animation:hdrop 8s ease-in 1.8s infinite both}
+  h2:nth-of-type(2n)::after{animation-delay:-2.6s}h2:nth-of-type(3n)::after{animation-delay:-5.1s}
+  @keyframes hdrop{0%{opacity:0;transform:scale(.2)}30%{opacity:1;transform:scale(1)}46%{opacity:1;transform:translateY(0)}60%{opacity:0;transform:translateY(20px)}100%{opacity:0;transform:translateY(20px)}}
+  header::before{display:block;z-index:2;left:calc(1.1rem + 96px);top:calc(100% + 12px);width:7px;height:9px;opacity:0;box-shadow:74px -8px 0 var(--red);transform-origin:50% 0;animation:hdrop2 7s ease-in 3s infinite both}
+  @keyframes hdrop2{0%{opacity:0;transform:scale(.2)}28%{opacity:1;transform:scale(1)}44%{opacity:1;transform:translateY(0)}64%{opacity:0;transform:translateY(64px)}100%{opacity:0;transform:translateY(64px)}}
+  /* 404 drop */
+  .scene::after{content:"";position:absolute;left:calc(50% - 6px);top:calc(50% + 5.7rem);width:12px;height:17px;border-radius:50% 50% 50% 50%/35% 35% 65% 65%;background:var(--red);opacity:0;animation:sdrop 3.2s ease-in 1.2s infinite both}
+  @keyframes sdrop{0%{opacity:0;transform:scale(.2)}25%{opacity:1;transform:scale(1)}40%{opacity:1;transform:translateY(0)}85%{opacity:0;transform:translateY(3.2rem)}100%{opacity:0;transform:translateY(3.2rem)}}
+}
+@media (max-width:40rem){header::before{display:none!important}}
