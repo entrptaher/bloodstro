@@ -26,8 +26,9 @@ VISUAL = os.environ.get("BS_VISUAL") == "1"
 
 # page registry: (title, link, feature, check area, screenshot names, twin, server_only, note). Numbers come from result files.
 P = []
-def page(title, link, feature, area, shots, twin=True, server_only=False, note="", parity=True):
-    P.append(dict(title=title, link=link, feature=feature, check=area, shots=shots, twin=twin, server_only=server_only, note=note, parity=parity))
+def page(title, link, feature, area, shots, twin=True, server_only=False, note="", parity=True, visual_only=False):
+    P.append(dict(title=title, link=link, feature=feature, check=area, shots=shots, twin=twin, server_only=server_only, note=note, parity=parity,
+                  visual_only=visual_only))
 
 page("View transitions", "/transitions", "transition:name, animate, persist, client router", "demo_transitions", ["transitions", "transitions-detail"])
 page("Client directives", "/directives", "load, idle, visible with options, custom directive, client:only", "demo_directives", ["directives"],
@@ -44,10 +45,10 @@ page("Styles", "/styles", "attribute-scoped styles, define:vars, a .html page", 
 page("Gallery", "/gallery", "<Picture>, Markdown images, get_image()", "demo_gallery", ["gallery", "gallery-notes"])
 page("Sitemap index", "/sitemap-index.xml", "sitemap-index.xml and sitemap-0.xml with i18n alternates", "demo_sitemap", [])
 page("Env footer", "/", "typed PUBLIC_EDITION field in every footer", "demo_env", [])
-page("Back/Forward", "/about", "islands and the router after history navigation", "demo_history", [])
+page("Back/Forward", "/about", "islands and the router after history navigation", "demo_history", [], visual_only=True)
 page("Theme after navigation", "/about", "data-theme kept across client-router swaps", "demo_theme", [])
 page("HTML audits", "/", "Lighthouse's HTML-only audits on every page (no browser)", "demo_audit", [])
-page("Lighthouse", "/", "100 in all four categories, mobile and desktop, every page", "demo_lighthouse", [])
+page("Lighthouse", "/", "100 in all four categories, mobile and desktop, every page", "demo_lighthouse", [], visual_only=True)
 page("Docs theme", "/docs", "Starlight-like: sidebar, TOC, asides, tabs, search", "demo_docs", [], twin=False,
      note="no Astro twin; checked against Starlight's documented behavior")
 page("Cookies and CSP", "/cookies", "cookies, hashed Content-Security-Policy", "demo_cookies", ["cookies"], server_only=True)
@@ -80,7 +81,7 @@ def pct(v):
 rows, heads = [], set()
 for p in P:
     r = load(p["check"])
-    if r is not None and not r["results"] and not VISUAL:
+    if not VISUAL and (p["visual_only"] or (r is not None and not r["results"])):
         continue   # every check of this row needs a browser: the row appears in the visual phase
     passed = sum(1 for x in r["results"] if x["ok"]) if r else 0
     total = len(r["results"]) if r else 0

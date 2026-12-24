@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-24 10:28 UTC",
+ "generated": "2026-12-24 10:29 UTC",
  "framework": "1baf66d,7482e1a",
  "bound": "0.5%",
  "passed": 99,
@@ -295,24 +295,6 @@
    "note": "",
    "ok": true,
    "why": ""
-  },
-  {
-   "title": "Lighthouse",
-   "link": "/",
-   "feature": "100 in all four categories, mobile and desktop, every page",
-   "check": "demo_lighthouse",
-   "passed": 0,
-   "total": 0,
-   "failing": [],
-   "diff_full_permille": -1,
-   "diff_mobile_permille": -1,
-   "diff": "deferred",
-   "diff_mobile": "deferred",
-   "twin": true,
-   "server_only": false,
-   "note": "",
-   "ok": false,
-   "why": "checks fail"
   },
   {
    "title": "Docs theme",
