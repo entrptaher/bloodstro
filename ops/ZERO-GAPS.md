@@ -5,7 +5,7 @@ A gap is closed only by a test that passes. No skipping, no "known gap" notes. U
 | # | Gap | Owner | Proof when closed |
 |---|---|---|---|
 | 1 | e2e `ssr html minified` (compress_text must match Astro compressHTML byte for byte) | build | e2e 217/217 |
-| 2 | rt_stream `/inlayout` (layout slot streaming) | rt | rt_stream 5/5 |
+| 2 | ~~rt_stream `/inlayout` (layout slot streaming)~~ CLOSED: deferred slots (Slots.start_lazy) | rt | rt_stream 5/5 (ONLY=rt_stream conformance/run.sh) |
 | 3 | rt_redirect_pages 1/5 (apply rt/patches/06-gen-redirect-pages.py) | compiler | 5/5 |
 | 4 | rt_headers fingerprinted stylesheet 404 | compiler | rt_headers all pass |
 | 5 | HEAD demo build breaks (sql.Db in sitemap needs rows) | demo | build.sh + demo areas green |

@@ -15,8 +15,8 @@ namespace bloodstro.rt
 // A page streams when it is a GET without CSP, route cache, middleware, a redirect or a session written before the
 // head, and `Config.stream` is on; otherwise it is answered whole, as before. Set after the head, cookies and a status
 // change cannot reach the client (Astro has the same limit: "ResponseSentError"); a status change aborts the stream.
-// Slot bodies are rendered before their component, so a slow component inside a layout's slot delays the head
-// (GAPS.md "streaming SSR").
+// Slot bodies of a component call are rendered after the component while the page may still stream (`Slots.start_lazy`),
+// so a slow component inside a layout's slot does not delay the layout's head.
 
 /// The site as the streaming server sees it (generated as `site.SiteSvc`).
 pub service Site {
@@ -291,6 +291,11 @@ fn response_text_of(r: http.Response) -> str {
 pub fn stream_flush(mut ctx: Ctx, mut out: http.HtmlBuf) needs { Stream } {
     if !Stream.live() || !may_stream(ctx) { return }
     let part: str = std.mem.replace<http.HtmlBuf>(mut out, http.HtmlBuf.with_capacity(16384)).finish().into_str()
+    if part.contains("\u{3}") {
+        // a deferred slot's marker is still in the part: it cannot leave before its body is spliced in
+        out.raw(part)
+        return
+    }
     let doc: str = if ctx.minify { bloodstro.rt.fastpath.minify_fast(part, false) } else { part }
     ctx.streamed = true
     Stream.send_head(ctx.status, stream_headers(ctx), doc)

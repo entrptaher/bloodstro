@@ -146,6 +146,25 @@ test "if with && in the condition is not read as cond && markup" {
     assert b.contains("if a && b {")
 }
 
+test "a slot body holding a component is rendered after the component call (deferred slots)" {
+    let src = "---\nimport L from \"../layouts/L.bstro\"\nimport Slow from \"../components/Slow.bstro\"\n---\n<L><h1>x</h1><Slow /></L>"
+    let c = try { compile_component("src/pages/t.bstro", src)? } catch { _ => return assert false }
+    assert c.blood.contains(".start_lazy(mut ctx, [\"default\"])")
+    assert c.blood.contains(".splice(mut out)")
+    assert c.blood.contains(".set_eager()")
+    let plain = "---\nimport L from \"../layouts/L.bstro\"\n---\n<L><h1>x</h1></L>"
+    let p = try { compile_component("src/pages/t.bstro", plain)? } catch { _ => return assert false }
+    assert !p.blood.contains("start_lazy")
+}
+
+test "a component that reads slot content refuses deferred slots" {
+    let src = "---\nlet t = slots.has(\"default\")\n---\n<slot />"
+    let c = try { compile_component("src/layouts/L.bstro", src)? } catch { _ => return assert false }
+    assert c.blood.contains("if slots.lazy { ctx.slot_refused = true; return }")
+    let ok = try { compile_component("src/layouts/M.bstro", "<slot />")? } catch { _ => return assert false }
+    assert !ok.blood.contains("slot_refused")
+}
+
 test "server:defer writes a server island with flat JSON props and the fallback slot" {
     let src = "---\nimport Card from \"../components/Card.bstro\"\nlet n: u64 = 3\n---\n<Card server:defer title=\"x\" n={n} on><p slot=\"fallback\">wait</p></Card>"
     let c = try { compile_component("src/pages/t.bstro", src)? } catch { _ => return assert false }

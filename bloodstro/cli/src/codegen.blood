@@ -1160,8 +1160,21 @@ fn gen_component(mut g: Gen, n: Node) fails { CompileError } {
     for c in default_nodes {
         if c.kind != N_TEXT || !c.text.trim().is_empty() { default_has_content = true }
     }
-    if default_has_content { gen_slot_body(mut g, slots, "default", default_nodes)? }
-    for k in 0..named.len() { gen_slot_body(mut g, slots, named[k], named_nodes[k])? }
+    // Slot bodies that hold components are rendered after the component (`Slots.start_lazy`) so a slow one does not
+    // delay what the component writes first (a layout's `<head>`); function slots and islands stay eager.
+    let lazy = !builtin && directive.is_empty() && (default_has_content || named.len() > 0) && slot_function(default_nodes) is .None
+    if lazy {
+        let any_comp = has_comp(default_nodes)
+        for k in 0..named.len() {
+            if slot_function(named_nodes[k]) is .Some(_) { lazy = false }
+            if has_comp(named_nodes[k]) { any_comp = true }
+        }
+        if !any_comp { lazy = false }
+    }
+    if !lazy {
+        if default_has_content { gen_slot_body(mut g, slots, "default", default_nodes)? }
+        for k in 0..named.len() { gen_slot_body(mut g, slots, named[k], named_nodes[k])? }
+    }
     // props
     let fields = std.bytes.Bytes.new()
     let first = true
@@ -1227,6 +1240,26 @@ fn gen_component(mut g: Gen, n: Node) fails { CompileError } {
         }
     }
     let props = if !spread.is_empty() { spread.clone() } else if first { "$ns.Props {}" } else { "$ns.Props { ${fields.to_str() ?? ""} }" }
+    if directive.is_empty() && lazy {
+        let go = fresh(mut g, "__go")
+        let pv = fresh(mut g, "__pv")
+        let ls = std.bytes.Bytes.new()
+        if default_has_content { ls.push_str("\"default\"") }
+        for k in 0..named.len() {
+            if ls.len() > 0 { ls.push_str(", ") }
+            ls.push_str(blood_str(named[k]))
+        }
+        emit_line(mut g, "let $pv = $props", n.pos)
+        emit_line(mut g, "let $go = $slots.start_lazy(mut ctx, [${ls.to_str() ?? ""}])", n.pos)
+        emit_line(mut g, "if $go {", n.pos)
+        emit_line(mut g, "    $ns.render(mut ${g.cur}, mut ctx, $pv, $slots)?", n.pos)
+        emit_line(mut g, "    if ctx.slot_refused { ctx.slot_refused = false; $go = false }", n.pos)
+        emit_line(mut g, "}", n.pos)
+        if default_has_content { gen_slot_body(mut g, slots, "default", default_nodes)? }
+        for k in 0..named.len() { gen_slot_body(mut g, slots, named[k], named_nodes[k])? }
+        emit_line(mut g, "if $go { $slots.splice(mut ${g.cur}) } else { $slots.set_eager(); $ns.render(mut ${g.cur}, mut ctx, $pv, $slots)? }", n.pos)
+        return
+    }
     if directive.is_empty() {
         emit_line(mut g, "$ns.render(mut ${g.cur}, mut ctx, $props, $slots)?", n.pos)
         return
@@ -1383,6 +1416,14 @@ fn gen_server_defer(mut g: Gen, n: Node, alias: str) fails { CompileError } {
         fb = "${fbuf}_s"
     }
     emit_line(mut g, "bloodstro.rt.server_island(mut ${g.cur}, mut ctx, ${blood_str(alias)}, $json.finish(), $fb)", n.pos)
+}
+
+/// Whether `nodes` hold a component anywhere.
+fn has_comp(nodes: Vec<Node>) -> bool {
+    for c in nodes {
+        if c.kind == N_COMP || has_comp(c.children.clone()) { return true }
+    }
+    false
 }
 
 /// A slot written as a function, `{(a, b) => <p>{a}{b}</p>}`: the parameter names and the markup body.
@@ -1816,6 +1857,8 @@ pub fn compile_component_dev(file: str, src: str, strategy: str, dev: bool) -> C
     }
     emit_nl(mut g, "pub fn render(mut out: http.HtmlBuf, mut ctx: bloodstro.rt.Ctx, props: Props, slots: bloodstro.rt.Slots) $NEEDS $FAILS {", 0)
     g.depth = 1
+    // a component that reads slot content itself cannot take deferred slots: it tells the caller and returns at once
+    if src.contains("slots") { emit_nl(mut g, "if slots.lazy { ctx.slot_refused = true; return }", 0) }
     let strs_line = g.lines.len()
     if dev { emit_nl(mut g, "", 0) }
     for st in front.stmts {

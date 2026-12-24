@@ -177,6 +177,10 @@ pub fn style_attr(mut out: http.HtmlBuf, css: str) {
 pub struct Slots {
     pub names: Vec<str>
     pub bodies: Vec<str>
+    /// Deferred slots (`start_lazy`): `<slot />` writes a marker `\u{3}<seq>:<name>\u{4}` and the caller renders the
+    /// bodies after the component returned (`splice`), so what the component writes before them can stream first.
+    pub lazy: bool = false
+    pub seq: u64 = 0
 }
 
 pub fn Slots.new() -> Slots {
@@ -198,7 +202,7 @@ pub fn Slots.put(mut s: Slots, name: str, move html: str) {
 /// Whether slot `name` has content.
 pub fn Slots.has(s: Slots, name: str) -> bool {
     for i in 0..s.names.len() {
-        if s.names[i] == name { return !s.bodies[i].is_empty() }
+        if s.names[i] == name { return s.lazy || !s.bodies[i].is_empty() }
     }
     false
 }
@@ -215,10 +219,39 @@ pub fn Slots.get(s: Slots, name: str) -> view str from { s } {
 pub fn Slots.write(s: Slots, name: str, mut out: http.HtmlBuf) {
     for i in 0..s.names.len() {
         if s.names[i] == name {
-            out.raw(s.bodies[i])
+            if s.lazy { out.raw(Slots.marker(s, name)) } else { out.raw(s.bodies[i]) }
             return
         }
     }
+}
+
+fn Slots.marker(s: Slots, name: str) -> str { "\u{3}${s.seq}:$name\u{4}" }
+
+/// Defers the slots `names` of a component call when the page may stream its head before them (nothing sent yet, a
+/// live stream, no CSP or cache). The caller then renders the component, the bodies, and calls `splice`. `false`: render
+/// the bodies first, as always.
+pub fn Slots.start_lazy(mut s: Slots, mut ctx: Ctx, names: Vec<str>) -> bool needs { Stream } {
+    if ctx.head_done || !Stream.live() || !may_stream(ctx) { return false }
+    ctx.slot_seq += 1
+    s.seq = ctx.slot_seq
+    s.lazy = true
+    for n in names {
+        s.names.push(n.clone())
+        s.bodies.push("")
+    }
+    true
+}
+
+/// A component that reads slot content itself (`slots.get`, `slots.render`) refuses deferral; the caller renders again.
+pub fn Slots.set_eager(mut s: Slots) { s.lazy = false }
+
+/// Puts the rendered slot bodies where the component wrote their markers (in `out`, which may have sent its head).
+pub fn Slots.splice(s: Slots, mut out: http.HtmlBuf) {
+    let text: str = std.mem.replace<http.HtmlBuf>(mut out, http.HtmlBuf.with_capacity(16384)).finish().into_str()
+    for i in 0..s.names.len() {
+        text = text.replace(Slots.marker(s, s.names[i]), s.bodies[i])
+    }
+    out.raw(text)
 }
 
 /// JSON text of a prop value for island hydration.
@@ -264,6 +297,22 @@ test "class list joins and conditions" {
     let b = http.HtmlBuf.new()
     c.write(mut b)
     assert b.finish().as_str() == " class=\"a c d\""
+}
+
+test "deferred slots leave markers that splice fills" {
+    let s = Slots.new()
+    s.lazy = true
+    s.seq = 3
+    s.names.push("default")
+    s.bodies.push("")
+    s.put("default", "<p>x</p>")
+    assert s.has("default")
+    let b = http.HtmlBuf.new()
+    b.raw("<main>")
+    s.write("default", mut b)
+    b.raw("</main>")
+    s.splice(mut b)
+    assert b.finish().as_str() == "<main><p>x</p></main>"
 }
 
 test "slots default and named" {
