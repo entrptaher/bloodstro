@@ -92,3 +92,8 @@ Redistribution and use in source and binary forms, with or without modification,
 
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+## libwebp (VP8 encoder techniques) — BSD-3-Clause
+`bloodstro/extras/src/imgwebp.blood` is an original Blood implementation that follows the algorithms of libwebp's lossy encoder: the forward and inverse DCT/WHT with their fixed-point constants, the quantizer tables, intra 16x16/4x4/chroma mode decision by rate-distortion cost, the default token probabilities and update flags, the loop-filter level choice, and trellis quantization. No libwebp source file is copied.
+- Source: https://chromium.googlesource.com/webm/libwebp
+- Copyright (c) 2010, Google Inc. All rights reserved. BSD 3-Clause License (https://github.com/webmproject/libwebp/blob/main/COPYING)

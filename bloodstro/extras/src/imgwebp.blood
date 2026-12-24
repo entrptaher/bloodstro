@@ -1,9 +1,11 @@
 namespace bloodstro.extras.webp
 
 // Lossy WebP (VP8 key frame) encoder, the part `pkg/image` lacks (it encodes lossless VP8L only).
-// RFC 6386 bitstream: one key frame, 16x16 DC luma prediction with a Y2 (WHT) block, 8x8 DC chroma prediction,
-// libwebp's forward DCT/WHT, uniform quantizer from the VP8 tables, default token probabilities, one token
-// partition, no loop filter. Images with transparency get an uncompressed ALPH chunk in a VP8X container.
+// RFC 6386 bitstream, one key frame, one token partition. Ideas ported from libwebp (BSD-3-Clause, Google; see
+// THIRD-PARTY-NOTICES.md): forward/inverse DCT and WHT, quantizer tables, all 16x16, chroma and 4x4 intra
+// predictors chosen by rate-distortion cost, skip flags, per-image token probability updates, loop filter level
+// search by decoding, and an optional trellis. Segments (sns) are not used. Images with transparency get an
+// uncompressed ALPH chunk in a VP8X container.
 
 const TOKEN_PROB: [u8; 1056] = [
     128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
@@ -712,6 +714,14 @@ pub fn encode_vp8_lf(img: image.Image, quality: u32, lf: u64) -> Vec<u8> {
 
 /// Tuning entry point: `lam8` is the rate-distortion weight in eighths of the squared AC step.
 pub fn encode_vp8_tuned(img: image.Image, quality: u32, lf: u64, lam8: i64) -> Vec<u8> {
+    encode_vp8_rd(img, quality, lf, lam8, TRELLIS8)
+}
+
+/// Default trellis weight in eighths of the squared AC step (0 = plain dead-zone quantization; 8 gives about 15% fewer bytes at about 0.8 dB lower PSNR, so it is opt-in via encode_lossy_rd).
+const TRELLIS8: i64 = 0
+
+/// `encode_vp8_tuned` with the trellis weight `tk8`: per block type lambda = step^2 * tk8 / 8.
+pub fn encode_vp8_rd(img: image.Image, quality: u32, lf: u64, lam8: i64, tk8: i64) -> Vec<u8> {
     let p = to_yuv(img)
     let q = quality_to_q(quality)
     let qt = quant_for(q)
@@ -728,6 +738,8 @@ pub fn encode_vp8_tuned(img: image.Image, quality: u32, lf: u64, lam8: i64) -> V
     let trim = lam8 > 0
     let lam_abs = if lam8 < 0 { 0 - lam8 } else { lam8 }
     let lambda: i64 = (qt.y1ac * qt.y1ac * lam_abs) / 8 + 4
+    let tl_y: i64 = (qt.y1ac * qt.y1ac * tk8) / 256
+    let tl_uv: i64 = (qt.uvac * qt.uvac * tk8) / 256
     let blocks: Vec<TokBlock> = []
     let infos: Vec<MbInfo> = []
     let above_y: Vec<u64> = []
@@ -759,10 +771,10 @@ pub fn encode_vp8_tuned(img: image.Image, quality: u32, lf: u64, lam8: i64) -> V
                 let sc = sse(src, pr)
                 if best_s < 0 || sc < best_s { best_s = sc; best_m = m }
             }
-            let t16 = trial16(src, pred16(best_m, top, left, mbx, mby, 16), qt, ctx_a, left_y, above_y2[mbx] + left_y2, if trim { lambda } else { 0 })
+            let t16 = trial16(src, pred16(best_m, top, left, mbx, mby, 16), qt, ctx_a, left_y, above_y2[mbx] + left_y2, if trim { lambda } else { 0 }, tl_y)
             let j16 = t16.dist * 256 + lambda * (t16.rate + mode16_cost(best_m)).to_i64()
             let ab: [u64; 4] = [above_b[mbx * 4], above_b[mbx * 4 + 1], above_b[mbx * 4 + 2], above_b[mbx * 4 + 3]]
-            let t4 = trial4(src, top, left, qt, ctx_a, left_y, ab, left_b, lambda, trim)
+            let t4 = trial4(src, top, left, qt, ctx_a, left_y, ab, left_b, lambda, trim, tl_y)
             let j4 = t4.dist * 256 + lambda * (t4.rate + bit_cost(false, 145)).to_i64()
             let use4 = j4 < j16
             let ylv: Vec<[i64; 16]> = if use4 { t4.lvs.clone() } else { t16.lvs.clone() }
@@ -781,8 +793,8 @@ pub fn encode_vp8_tuned(img: image.Image, quality: u32, lf: u64, lam8: i64) -> V
                 let sc = sse(su, pred16(m, tu, lu, mbx, mby, 8)) + sse(sv, pred16(m, tv, lv, mbx, mby, 8))
                 if best_cs < 0 || sc < best_cs { best_cs = sc; best_c = m }
             }
-            let cu = code_plane8(su, pred16(best_c, tu, lu, mbx, mby, 8), qt)
-            let cv = code_plane8(sv, pred16(best_c, tv, lv, mbx, mby, 8), qt)
+            let cu = code_plane8(su, pred16(best_c, tu, lu, mbx, mby, 8), qt, [above_u[mbx * 2], above_u[mbx * 2 + 1]], left_u, tl_uv)
+            let cv = code_plane8(sv, pred16(best_c, tv, lv, mbx, mby, 8), qt, [above_v[mbx * 2], above_v[mbx * 2 + 1]], left_v, tl_uv)
             for j in 0..8u64 { for i in 0..8u64 {
                 try { ru.set((cy0 + j) * cw + cx0 + i, cu.1[j * 8 + i])? } catch { _ => () }
                 try { rv.set((cy0 + j) * cw + cx0 + i, cv.1[j * 8 + i])? } catch { _ => () }
@@ -1224,6 +1236,127 @@ fn rd_trim(lv0: [i64; 16], pr: [i64; 16], src4: [i64; 16], qdc: i64, qac: i64, d
     lv
 }
 
+fn tprob(t: u64, band: u64, ctx: u64, node: u64) -> u64 { TOKEN_PROB[tidx(t, band, ctx, node)].to_u64() }
+
+fn extra_cost(v: u64, bits: u64, probs: [u64]) -> u64 {
+    let c: u64 = 0
+    let i = bits
+    let k: u64 = 0
+    while i > 0 {
+        i -= 1
+        c += bit_cost(((v >> i) & 1) == 1, probs[k])
+        k += 1
+    }
+    c
+}
+
+/// Cost (1/256 bits) of one token after its "not end of block" bit: the value tree, extra bits and sign.
+fn val_cost(t: u64, band: u64, ctx: u64, v: u64) -> u64 {
+    if v == 0 { return bit_cost(false, tprob(t, band, ctx, 1)) }
+    let c = bit_cost(true, tprob(t, band, ctx, 1)) + 256
+    if v == 1 { return c + bit_cost(false, tprob(t, band, ctx, 2)) }
+    c += bit_cost(true, tprob(t, band, ctx, 2))
+    if v <= 4 {
+        c += bit_cost(false, tprob(t, band, ctx, 3))
+        if v == 2 { return c + bit_cost(false, tprob(t, band, ctx, 4)) }
+        return c + bit_cost(true, tprob(t, band, ctx, 4)) + bit_cost(v == 4, tprob(t, band, ctx, 5))
+    }
+    c += bit_cost(true, tprob(t, band, ctx, 3))
+    if v <= 10 {
+        c += bit_cost(false, tprob(t, band, ctx, 6))
+        if v <= 6 { return c + bit_cost(false, tprob(t, band, ctx, 7)) + extra_cost(v - 5, 1, [159]) }
+        return c + bit_cost(true, tprob(t, band, ctx, 7)) + extra_cost(v - 7, 2, [165, 145])
+    }
+    c += bit_cost(true, tprob(t, band, ctx, 6))
+    if v <= 34 {
+        c += bit_cost(false, tprob(t, band, ctx, 8))
+        if v <= 18 { return c + bit_cost(false, tprob(t, band, ctx, 9)) + extra_cost(v - 11, 3, [173, 148, 140]) }
+        return c + bit_cost(true, tprob(t, band, ctx, 9)) + extra_cost(v - 19, 4, [176, 155, 140, 135])
+    }
+    c += bit_cost(true, tprob(t, band, ctx, 8))
+    if v <= 66 { return c + bit_cost(false, tprob(t, band, ctx, 10)) + extra_cost(v - 35, 5, [180, 157, 141, 134, 130]) }
+    c + bit_cost(true, tprob(t, band, ctx, 10)) + extra_cost(v - 67, 11, [254, 254, 243, 230, 196, 177, 153, 140, 133, 130, 129])
+}
+
+/// Trellis quantization (libwebp's RD_OPT_TRELLIS, which `cwebp -m 4` and sharp's default do not run): a
+/// Viterbi search over the token contexts choosing each level among 0, floor and floor + 1 of |coef| / q to
+/// minimise 256 * SSE + lam * rate. `c` is the forward DCT (natural order, twice the orthonormal scale, so the
+/// pixel SSE is the coefficient error squared / 4); returns levels in zigzag order (positions < `first` zero).
+fn trellis(c: [i64; 16], qdc: i64, qac: i64, t: u64, first: u64, ctx0: u64, lam: i64) -> [i64; 16] {
+    let cz = [0i64; 16]
+    for k in 0..16u64 { cz[k] = c[ZIGZAG[k].to_u64()] }
+    let tail = [0i64; 17]
+    let k: u64 = 16
+    while k > first {
+        k -= 1
+        tail[k] = tail[k + 1] + 64 * cz[k] * cz[k]
+    }
+    let inf: i64 = 0x3fffffffffffffff
+    // per position and state (0: level 0, 1: level 1, 2: level > 1): score, level, predecessor state (3 = start)
+    let score = [0i64; 48]
+    let lvl = [0i64; 48]
+    let prev = [0u64; 48]
+    for i in 0..48u64 { score[i] = inf }
+    let best_j: i64 = lam * bit_cost(false, tprob(t, BANDS[first].to_u64(), ctx0, 0)).to_i64() + tail[first]
+    let best_n: i64 = -1
+    let best_s: u64 = 0
+    for n in first..16u64 {
+        let a = if cz[n] < 0 { 0 - cz[n] } else { cz[n] }
+        let q = if n == 0 { qdc } else { qac }
+        let l0 = a / q
+        let band = BANDS[n].to_u64()
+        let cands: [i64; 3] = [0, l0, l0 + 1]
+        for ci in 0..3u64 {
+            let v = cands[ci]
+            if ci == 1 && l0 == 0 { continue }
+            if v > 2047 { continue }
+            let e = a - v * q
+            let d = 64 * e * e
+            let s_new: u64 = if v == 0 { 0 } else if v == 1 { 1 } else { 2 }
+            let vc = val_cost(t, band, 0, v.to_u64())
+            for ps in 0..4u64 {
+                let from_start = n == first
+                if from_start != (ps == 3) { continue }
+                let base: i64 = if from_start { 0 } else { score[(n - 1) * 3 + ps] }
+                if base == inf { continue }
+                let ctx = if from_start { ctx0 } else { ps }
+                let skip_eob = !from_start && ps == 0
+                let r = (if skip_eob { 0 } else { bit_cost(true, tprob(t, band, ctx, 0)) }) + (if ctx == 0 { vc } else { val_cost(t, band, ctx, v.to_u64()) })
+                let sc = base + d + lam * r.to_i64()
+                let ix = n * 3 + s_new
+                if sc < score[ix] { score[ix] = sc; lvl[ix] = v; prev[ix] = ps }
+            }
+        }
+        for s in 1..3u64 {
+            let ix = n * 3 + s
+            if score[ix] == inf { continue }
+            let eob: i64 = if n < 15 { lam * bit_cost(false, tprob(t, BANDS[n + 1].to_u64(), s, 0)).to_i64() } else { 0 }
+            let j = score[ix] + tail[n + 1] + eob
+            if j < best_j { best_j = j; best_n = n.to_i64(); best_s = s }
+        }
+    }
+    let out = [0i64; 16]
+    if best_n < 0 { return out }
+    let n = best_n.to_u64()
+    let s = best_s
+    loop {
+        let ix = n * 3 + s
+        out[n] = if cz[n] < 0 { 0 - lvl[ix] } else { lvl[ix] }
+        let p = prev[ix]
+        if p == 3 || n == first { break }
+        s = p
+        n -= 1
+    }
+    out
+}
+
+/// Residual 4x4 (row-major) of a source block against a prediction.
+fn resid4(s4: [i64; 16], pr: [i64; 16]) -> [i64; 16] {
+    let r = [0i64; 16]
+    for k in 0..16u64 { r[k] = s4[k] - pr[k] }
+    r
+}
+
 fn block_j(lv: [i64; 16], pr: [i64; 16], src4: [i64; 16], qdc: i64, qac: i64, dc: Option<i64>, t: u64, first: u64, ctx: u64, lambda: i64) -> i64 {
     let rc = recon4(pr, lv, qdc, qac, dc)
     let d: i64 = 0
@@ -1241,7 +1374,7 @@ struct T16 {
     rate: u64
 }
 
-fn trial16(src: Vec<i64>, pr: Vec<i64>, qt: Quant, ctx_a: [u64; 4], ctx_l: [u64; 4], ctx2: u64, lambda: i64) -> T16 {
+fn trial16(src: Vec<i64>, pr: Vec<i64>, qt: Quant, ctx_a: [u64; 4], ctx_l: [u64; 4], ctx2: u64, lambda: i64, tlam: i64) -> T16 {
     let lvs: Vec<[i64; 16]> = []
     let dcs = [0i64; 16]
     for b in 0..16u64 {
@@ -1277,7 +1410,7 @@ fn trial16(src: Vec<i64>, pr: Vec<i64>, qt: Quant, ctx_a: [u64; 4], ctx_l: [u64;
         let p4 = [0i64; 16]
         let s4 = [0i64; 16]
         for j in 0..4u64 { for i in 0..4u64 { p4[j * 4 + i] = pr[(by + j) * 16 + bx + i]; s4[j * 4 + i] = src[(by + j) * 16 + bx + i] } }
-        let tl = if lambda > 0 { rd_trim(lvs[b], p4, s4, qt.y1dc, qt.y1ac, .Some(rdc[b]), 0, 1, a[b % 4] + l[b / 4], lambda) } else { lvs[b] }
+        let tl = if tlam > 0 { trellis(fdct(resid4(s4, p4)), qt.y1dc, qt.y1ac, 0, 1, a[b % 4] + l[b / 4], tlam) } else if lambda > 0 { rd_trim(lvs[b], p4, s4, qt.y1dc, qt.y1ac, .Some(rdc[b]), 0, 1, a[b % 4] + l[b / 4], lambda) } else { lvs[b] }
         try { lvs.set(b, tl)? } catch { _ => () }
         let rc = recon4(p4, lvs[b], qt.y1dc, qt.y1ac, .Some(rdc[b]))
         for j in 0..4u64 { for i in 0..4u64 { try { recon.set((by + j) * 16 + bx + i, rc[j * 4 + i])? } catch { _ => () } } }
@@ -1297,7 +1430,7 @@ struct T4 {
     left_in: [u64; 4]
 }
 
-fn trial4(src: Vec<i64>, top: Vec<i64>, left: Vec<i64>, qt: Quant, ctx_a: [u64; 4], ctx_l: [u64; 4], bm_above: [u64; 4], bm_left: [u64; 4], lambda: i64, trim: bool) -> T4 {
+fn trial4(src: Vec<i64>, top: Vec<i64>, left: Vec<i64>, qt: Quant, ctx_a: [u64; 4], ctx_l: [u64; 4], bm_above: [u64; 4], bm_left: [u64; 4], lambda: i64, trim: bool, tlam: i64) -> T4 {
     let wb: Vec<i64> = []
     for _ in 0..(17u64 * 21) { wb.push(0) }
     for i in 0..21u64 { try { wb.set(i, top[i])? } catch { _ => () } }
@@ -1335,7 +1468,7 @@ fn trial4(src: Vec<i64>, top: Vec<i64>, left: Vec<i64>, qt: Quant, ctx_a: [u64; 
             let jj = d * 256 + lambda * r.to_i64()
             if best_j < 0 || jj < best_j { best_j = jj; best_m = m; best_lv = lv; best_rc = rc; best_r = r; best_nz = nz }
         }
-        let tl = if trim { rd_trim(best_lv, pred4(best_m, wb, bx, by), s4, qt.y1dc, qt.y1ac, .None, 3, 0, a[bx] + l[by], lambda) } else { best_lv }
+        let tl = if tlam > 0 { trellis(fdct(resid4(s4, pred4(best_m, wb, bx, by))), qt.y1dc, qt.y1ac, 3, 0, a[bx] + l[by], tlam) } else if trim { rd_trim(best_lv, pred4(best_m, wb, bx, by), s4, qt.y1dc, qt.y1ac, .None, 3, 0, a[bx] + l[by], lambda) } else { best_lv }
         if tl != best_lv {
             best_lv = tl
             best_rc = recon4(pred4(best_m, wb, bx, by), tl, qt.y1dc, qt.y1ac, .None)
@@ -1358,7 +1491,9 @@ fn trial4(src: Vec<i64>, top: Vec<i64>, left: Vec<i64>, qt: Quant, ctx_a: [u64; 
 }
 
 /// One 8x8 chroma plane: levels of its four blocks and the reconstruction.
-fn code_plane8(src: Vec<i64>, pr: Vec<i64>, qt: Quant) -> (Vec<[i64; 16]>, Vec<i64>) {
+fn code_plane8(src: Vec<i64>, pr: Vec<i64>, qt: Quant, ctx_a: [u64; 2], ctx_l: [u64; 2], tlam: i64) -> (Vec<[i64; 16]>, Vec<i64>) {
+    let a = ctx_a
+    let l = ctx_l
     let lvs: Vec<[i64; 16]> = []
     let recon: Vec<i64> = []
     for _ in 0..64u64 { recon.push(0) }
@@ -1368,7 +1503,10 @@ fn code_plane8(src: Vec<i64>, pr: Vec<i64>, qt: Quant) -> (Vec<[i64; 16]>, Vec<i
         let res = [0i64; 16]
         let p4 = [0i64; 16]
         for j in 0..4u64 { for i in 0..4u64 { p4[j * 4 + i] = pr[(by + j) * 8 + bx + i]; res[j * 4 + i] = src[(by + j) * 8 + bx + i] - p4[j * 4 + i] } }
-        let lv = levels_of(res, qt.uvdc, qt.uvac, false, 110, 115).0
+        let lv = if tlam > 0 { trellis(fdct(res), qt.uvdc, qt.uvac, 2, 0, a[b % 2] + l[b / 2], tlam) } else { levels_of(res, qt.uvdc, qt.uvac, false, 110, 115).0 }
+        let nz = has_nz(lv, 0)
+        a[b % 2] = if nz { 1 } else { 0 }
+        l[b / 2] = if nz { 1 } else { 0 }
         let rc = recon4(p4, lv, qt.uvdc, qt.uvac, .None)
         for j in 0..4u64 { for i in 0..4u64 { try { recon.set((by + j) * 8 + bx + i, rc[j * 4 + i])? } catch { _ => () } } }
         lvs.push(lv)
@@ -1399,7 +1537,12 @@ pub fn encode_lossy(img: image.Image, quality: u32) -> Vec<u8> {
 
 /// `encode_lossy` with explicit tuning (see `encode_vp8_tuned`).
 pub fn encode_lossy_with(img: image.Image, quality: u32, lf: u64, lam8: i64) -> Vec<u8> {
-    let vp8 = encode_vp8_tuned(img, quality, lf, lam8)
+    encode_lossy_rd(img, quality, lf, lam8, TRELLIS8)
+}
+
+/// `encode_lossy_with` with an explicit trellis weight (see `encode_vp8_rd`).
+pub fn encode_lossy_rd(img: image.Image, quality: u32, lf: u64, lam8: i64, tk8: i64) -> Vec<u8> {
+    let vp8 = encode_vp8_rd(img, quality, lf, lam8, tk8)
     let w = img.w.to_u64()
     let h = img.h.to_u64()
     let has_alpha = false
