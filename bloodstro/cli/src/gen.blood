@@ -358,6 +358,23 @@ pub fn extend_fails(text: str) -> str {
     if text.ends_with("\n") { r } else { sub(r, 0, r.len() - 1) }
 }
 
+/// `prerender: true|false` in a Markdown/MDX file's frontmatter, or an `export const prerender = true|false` line (MDX).
+pub fn md_prerender(text: str) -> Option<bool> {
+    let lines = text.split("\n")
+    let in_front = lines.len() > 0 && lines[0].trim() == "---"
+    for i in 0..lines.len() {
+        let t = lines[i].trim()
+        if i > 0 && in_front && t == "---" { in_front = false; continue }
+        let v: str = if in_front && i > 0 && t.starts_with("prerender:") { sub(t, 10, t.len()).trim() }
+            else if !in_front && (t.starts_with("export const prerender =") || t.starts_with("export const prerender=")) { sub(t, index_from(t, "=", 0) + 1, t.len()).trim() }
+            else { continue }
+        let w: str = if v.ends_with(";") { sub(v, 0, v.len() - 1).trim() } else { v.clone() }
+        if w == "true" { return .Some(true) }
+        if w == "false" { return .Some(false) }
+    }
+    .None
+}
+
 /// A strings file: every chunk as `<byte length>:<bytes>`.
 pub fn strings_file(chunks: Vec<str>) -> str {
     let b = std.bytes.Bytes.new()
@@ -576,6 +593,8 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
                     continue
                 },
             }
+            // `prerender: true|false` in the frontmatter (or `export const prerender = ...` in MDX), as Astro allows
+            if md_prerender(text) is .Some(pr) { c.prerender = .Some(pr) }
             if uses_builtin(r.bstro) { uses_builtins = true }
             if r.bstro.contains("bloodstro.extras") { uses_extras = true }
             if r.bstro.contains("bloodstro.db") { uses_db = true }
@@ -1500,4 +1519,12 @@ test "extras image errors join fails rows and catches" {
     assert t.contains("fails { std.NotFound, std.json.Bad, bloodstro.extras.img.Error }")
     assert t.contains("        e => st.server_error(ctx, \"image error: $${bloodstro.extras.img.Error.show(e)}\"),")
     assert !t.ends_with("\n")
+}
+
+test "prerender in markdown frontmatter and MDX exports" {
+    assert md_prerender("---\ntitle: x\nprerender: true\n---\n# a\n") == .Some(true)
+    assert md_prerender("---\nprerender: false\n---\n") == .Some(false)
+    assert md_prerender("---\ntitle: x\n---\nexport const prerender = true;\n# a\n") == .Some(true)
+    assert md_prerender("---\ntitle: x\n---\nprerender: true\n") == .None
+    assert md_prerender("# no frontmatter\n") == .None
 }

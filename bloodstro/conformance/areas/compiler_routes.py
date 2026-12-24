@@ -133,6 +133,7 @@ def suites():
     for seed in (1, 2, 3, 4, 5, 6):
         out.append(table_suite("cr_random_%d" % seed, random_table(seed), paths))
     out.append(html_suite())
+    out.append(MdPrerender())
     out.append(HtmlByteForByte("static"))
     out.append(HtmlByteForByte("server"))
     out.append(StaticOnDemand())
@@ -303,3 +304,30 @@ class HtmlByteForByte:
         record("compiler_routes", ".html page byte for byte with view transitions (%s output)" % self.output,
                "docs.astro.build/en/basics/astro-pages/#html-pages: written as is (Astro 7.5.3 dist file equals the source)",
                "dist file and response equal the source", ok, "disk=%r served=%r" % ((disk or "")[:120], (served or "")[:120]), "", "cli/src/gen.blood (.html pages)")
+
+
+class MdPrerender:
+    """Markdown pages choose prerendering in the frontmatter (`prerender: true`) like `export const prerender` in pages:
+    in server output the page is written to dist/client at build time and served from there."""
+    def __init__(self):
+        self.site = Site("cmdpre", {"src/pages/index.bstro": "<p>i</p>\n",
+                                    "src/pages/built.md": "---\ntitle: Built\nprerender: true\n---\n# Built once\n",
+                                    "src/pages/live.md": "---\ntitle: Live\n---\n# On demand\n",
+                                    "src/pages/mdxbuilt.mdx": "---\ntitle: M\n---\nexport const prerender = true\n\n# MDX built\n"}, output="server")
+
+    def run(self):
+        built = self.site.build()
+        c = os.path.join(self.site.dir, "dist", "client")
+        have = lambda p: os.path.exists(os.path.join(c, p, "index.html"))
+        served = ""
+        if built and self.site.start():
+            try:
+                served = self.site.get("/built").text + "|" + self.site.get("/live").text
+            finally:
+                self.site.stop()
+        ok = built and have("built") and have("mdxbuilt") and not have("live") and "Built once" in served and "On demand" in served
+        record("compiler_routes", "prerender: true in .md frontmatter (and export const prerender in .mdx) prerenders in server output",
+               "docs.astro.build/en/guides/on-demand-rendering/ (per-page prerender opt-in)",
+               "dist/client/built/index.html and mdxbuilt written, live.md stays on demand, both served",
+               ok, "built=%s files built=%s mdx=%s live=%s served=%r %s" % (built, have("built"), have("mdxbuilt"), have("live"), served[:120], "" if built else tail(self.site.build_log, 300)),
+               "", "cli/src/gen.blood md_prerender")
