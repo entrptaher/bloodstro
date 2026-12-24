@@ -1,0 +1,73 @@
+namespace bloodstro.cli
+
+// @astrojs/sitemap (Astro 7.5.3): with `sitemap: .Some(bloodstro.rt.SitemapConfig { .. })` in the config and `site`
+// set, `bloodstro build` writes sitemap-index.xml and sitemap-0.xml for the built pages at the end of the build
+// (the integration's astro:build:done), with bloodstro.content.write_sitemap (content-agent). Without `site` it warns
+// and skips, like the integration. The config field is rt's SitemapConfig (cli/scripts/patches/rt-sitemap.py).
+
+/// The sitemap settings of the config: the integration's options and the excluded path prefixes (its `filter`).
+pub struct SitemapCfg {
+    pub opts: bloodstro.content.SitemapOptions = bloodstro.content.SitemapOptions {}
+    pub exclude: Vec<str> = []
+}
+
+/// Parses the value of the `sitemap` field: `.None`/absent is off, `.Some(<SitemapConfig literal>)` is on.
+pub fn sitemap_cfg(v: str, consts: Vec<CfgField>) -> Option<SitemapCfg> {
+    let t = v.trim()
+    if !t.starts_with(".Some(") && !t.starts_with("Option.Some(") { return .None }
+    let open = t.find("{") ?? t.len()
+    if open == t.len() { return .Some(SitemapCfg {}) }
+    // the literal's fields, read by the config parser (it looks for a `Config {` literal)
+    let f = cfg_fields("Config ${sub(t, open, t.len())}")
+    let c = SitemapCfg {}
+    c.exclude = cfg_string_list(cfg_value(f.clone(), consts.clone(), "exclude"))
+    if cfg_string(cfg_value(f.clone(), consts.clone(), "changefreq")) is .Some(s) { c.opts.changefreq = s }
+    if cfg_string(cfg_value(f.clone(), consts.clone(), "lastmod")) is .Some(s) { c.opts.lastmod = s }
+    let pr = cfg_value(f.clone(), consts.clone(), "priority")
+    if !pr.is_empty() {
+        let num = if pr.ends_with("f64") { sub(pr, 0, pr.len() - 3) } else { pr.clone() }
+        let p = try { std.num.parse_f64(num)? } catch { _ => -1.0 }
+        c.opts.priority = p
+    }
+    if cfg_u64(cfg_value(f.clone(), consts.clone(), "entry_limit")) is .Some(n) { if n > 0 { c.opts.entry_limit = n } }
+    if cfg_string(cfg_value(f.clone(), consts.clone(), "filename_base")) is .Some(s) { if !s.is_empty() { c.opts.filename_base = s } }
+    c.opts.custom_sitemaps = cfg_string_list(cfg_value(f.clone(), consts.clone(), "custom_sitemaps"))
+    if cfg_string(cfg_value(f.clone(), consts.clone(), "default_locale")) is .Some(s) { c.opts.default_locale = s }
+    // `[("en", "en-US"), ("fr", "fr-FR")]`: the string literals in pairs
+    let ls = cfg_string_list(cfg_value(f.clone(), consts.clone(), "locales"))
+    let i: u64 = 0
+    while i + 1 < ls.len() {
+        c.opts.locales.push((ls[i].clone(), ls[i + 1].clone()))
+        i += 2
+    }
+    .Some(c)
+}
+
+/// The integration's astro:build:done: writes the sitemap files into `dir` (the static output, or `dist/client`).
+/// Returns the line to print, like the integration's logger ("" when the config has no sitemap); `shown` is the
+/// directory as the user knows it (`dist`).
+pub fn write_build_sitemap(cfg: Cfg, dir: str, shown: str) -> str needs { std.sys.Fs } {
+    let .Some(sm) = cfg.sitemap.clone() else { return "" }
+    if cfg.site.is_empty() { return "[@astrojs/sitemap] The Sitemap integration requires the `site` astro.config option. Skipping." }
+    // page URLs are under `base`
+    let site = if cfg.site.ends_with("/") { sub(cfg.site, 0, cfg.site.len() - 1) } else { cfg.site.clone() }
+    let names = try { bloodstro.content.write_sitemap(dir, "$site${cfg.base}", sm.opts.clone(), sm.exclude.clone())? } catch {
+        bloodstro.content.ContentError { message, .. } => return "[@astrojs/sitemap] $message",
+    }
+    if names.is_empty() { return "" }
+    "[@astrojs/sitemap] `${sm.opts.filename_base}-index.xml` created at `$shown`"
+}
+
+test "sitemap config: off, on, options" {
+    assert sitemap_cfg("", []) is .None
+    assert sitemap_cfg(".None", []) is .None
+    assert sitemap_cfg(".Some(bloodstro.rt.SitemapConfig {})", []) is .Some(_)
+    let c = sitemap_cfg(".Some(bloodstro.rt.SitemapConfig { exclude: [\"/secret/\"], changefreq: \"weekly\", priority: 0.7, lastmod: \"2024-05-01T00:00:00Z\", locales: [(\"en\", \"en-US\"), (\"fr\", \"fr-FR\")], default_locale: \"en\" })", []) ?? SitemapCfg {}
+    assert c.exclude.len() == 1 && c.exclude[0] == "/secret/"
+    assert c.opts.changefreq == "weekly" && c.opts.lastmod == "2024-05-01T00:00:00Z"
+    assert c.opts.priority > 0.69 && c.opts.priority < 0.71
+    assert c.opts.locales.len() == 2 && c.opts.locales[1].1 == "fr-FR" && c.opts.default_locale == "en"
+    let p = parse_cfg("Config {\n    site: \"https://e.x\"\n    sitemap: .Some(bloodstro.rt.SitemapConfig {\n        exclude: [\"/a/\"]\n    })\n}")
+    assert p.sitemap is .Some(_)
+    assert parse_cfg("Config {\n    site: \"https://e.x\"\n}").sitemap is .None
+}

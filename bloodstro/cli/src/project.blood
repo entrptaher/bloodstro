@@ -37,6 +37,8 @@ pub struct Cfg {
     pub site: str = ""
     /// Namespaces of the integration modules in `integrations/` (config field `integrations`).
     pub integrations: Vec<str> = []
+    /// `sitemap: .Some(bloodstro.rt.SitemapConfig { .. })` (@astrojs/sitemap, cli/src/sitemap.blood).
+    pub sitemap: Option<SitemapCfg> = .None
     /// Problems found while reading the config (a bad directory name), one per line.
     pub problems: Vec<str> = []
 }
@@ -425,6 +427,7 @@ pub fn parse_cfg(text: str) -> Cfg {
     if is_variant(tsl, "Never") { c.trailing_slash = 2 }
     c.site = cfg_str_field(f.clone(), k.clone(), "site")
     c.integrations = cfg_string_list(cfg_value(f.clone(), k.clone(), "integrations"))
+    c.sitemap = sitemap_cfg(cfg_value(f.clone(), k.clone(), "sitemap"), k.clone())
     c
 }
 

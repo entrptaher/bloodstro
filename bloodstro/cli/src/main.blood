@@ -273,6 +273,9 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool) -
     let _ = copy_tree(cache_path(root, "assets"), out_dir.clone())?
     let ms = if res.cfg.compress_html { minify_html_dir(out_dir.clone(), with_verbatim(copied, res))? } else { MinifyStats { files: 0, before: 0, after: 0 } }
     let t_min = ms_since(t3)
+    // @astrojs/sitemap's astro:build:done (cli/src/sitemap.blood), before the .br/.gz copies
+    let sm_line = write_build_sitemap(res.cfg.clone(), out_dir.clone(), if res.cfg.server { "${res.cfg.out_dir}/client" } else { res.cfg.out_dir.clone() })
+    if !sm_line.is_empty() { std.sys.Stdio.eprintln(sm_line) }
     let t3b = std.sys.Clock.now()
     // .br/.gz copies: the bloodstro server serves them (it does not compress static files per request), so server
     // output always gets them; a static build matches Astro (none; static hosts and nginx compress themselves) unless
