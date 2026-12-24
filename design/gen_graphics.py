@@ -4,7 +4,7 @@ import os
 from svgkit import *
 OUT = os.path.join(HERE, "img"); os.makedirs(OUT, exist_ok=True)
 def write(n, s): open(f"{OUT}/{n}", "w").write(s)
-DEFS = INK_FILTER("ink", "0.012 0.02", 2.6) + STAMP_FILTER + HATCH_DEFS + grain_defs()
+DEFS = INK_FILTER("ink", "0.012 0.02", 2.6) + STAMP_FILTER + HATCH_DEFS + grain_defs() + DRIP_CSS
 
 def card(w, h, body, title):
     bg = (f'<rect width="{w}" height="{h}" fill="{GROUND}"/>'
@@ -25,6 +25,9 @@ W, H = 1000, 500
 b = []
 lk, lw, lh = lockup_body(48, 44, 72)
 b.append(lk)
+base, cs = lockup_letters(48, 44, 72)
+for i, (ci, ln, du, de) in enumerate([(1, 22, 6.5, 0), (3, 12, 5.2, 1.7), (5, 30, 7.1, 3.1), (7, 16, 5.8, 0.9), (8, 9, 6.0, 4.2)]):
+    b.append(drip(cs[ci] + (i % 2) * 3, base - 4, ln, 5, RED, du, de))
 size = 19; y = 190; lead = 40
 lines = [
   [("an ", None), ("ASTRO-STYLE", "stamp"), (" framework for ", None), ("BLOOD", "stamp"), (".", None)],
@@ -39,6 +42,7 @@ b.append(fr2)
 tb, _ = tabs(48, 398, ["TERMINAL", "FROM SOURCE"], "TERMINAL"); b.append(tb)
 b.append(f'<rect x="48" y="420" width="640" height="52" fill="{PANEL}"/>')
 fr, w = label(70, 452, "$ bloodstro new mysite && cd mysite && bloodstro dev", 16, BODY); b.append(fr)
+b.append(f'<rect class="cur" x="{f2(70 + w + 4)}" y="438" width="9" height="19" fill="{RED}"/>')
 fr, _ = label(668, 452, "copy", 15, INK3, anchor="end"); b.append(fr)
 # decorative big drop, bottom right, very dim
 b.append(f'<g opacity=".10" transform="translate(690 150)" filter="url(#ink)">{drop(0, 0, 300)}</g>')
@@ -75,4 +79,33 @@ for i, (k, items) in enumerate(feats):
     for it in items:
         fr, w = stamp(cx, y - 19, it, 13); b.append(fr); cx += w + 10
 write("features.svg", card(W, H, "".join(b), "Bloodstro features"))
+
+# ---- drip divider
+def divider():
+    w, h = 1000, 84
+    b = [f'<rect width="{w}" height="{h}" fill="{GROUND}"/>', f'<rect x="0" y="10" width="{w}" height="5" fill="{RED}" filter="url(#rough)"/>']
+    import random
+    rnd = random.Random(5)
+    x = 20
+    i = 0
+    while x < w - 20:
+        ln = rnd.choice([10, 16, 24, 34, 48])
+        wd = rnd.choice([4, 5, 6, 8])
+        b.append(f'<path d="M{f2(x-wd/2-3)} 13Q{f2(x-wd/2)} 13 {f2(x-wd/2)} {15+ln*0.5}L{f2(x-wd/2)} {15+ln}A{f2(wd*0.95)} {f2(wd*0.95)} 0 1 0 {f2(x+wd/2)} {15+ln}L{f2(x+wd/2)} {15+ln*0.5}Q{f2(x+wd/2)} 13 {f2(x+wd/2+3)} 13Z" fill="{RED}"/>')
+        if ln >= 34:
+            b.append(drip(x, 15 + ln + wd, 0.1, wd * 0.7, RED, 5 + (i % 3), (i * 0.7) % 4))
+        x += rnd.randint(34, 90); i += 1
+    write("drip.svg", svg(w, h, "".join(b), DEFS, ""))
+divider()
+
+# ---- nav buttons
+def nav(name, text):
+    size = 13
+    d, w = text_path("bsmono-500", text, size, 0, 0, 0.14)
+    W2 = int(w + 28)
+    b = [f'<rect width="{W2}" height="34" fill="{GROUND}"/>', f'<rect x="0.5" y="0.5" width="{W2-1}" height="33" fill="none" stroke="#2a2a2a"/>']
+    fr, _ = label(14, 21, text, size, INK, "bsmono-500", 0.14); b.append(fr)
+    b.append(f'<rect x="14" y="27" width="{f2(w)}" height="3" fill="{RED}" filter="url(#rough)"/>')
+    write(f"nav-{name}.svg", svg(W2, 34, "".join(b), STAMP_FILTER, text.lower()))
+for n, t in [("features","FEATURES"),("start","GET STARTED"),("fast","REALLY FAST"),("layout","LAYOUT"),("license","LICENSE")]: nav(n, t)
 print("ok")

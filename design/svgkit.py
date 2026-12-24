@@ -25,7 +25,7 @@ def text_path(name, text, size, x, y, spacing=0.0):
     """Outline `text` with baseline at y. Returns (path d, advance width). spacing in em."""
     f, gs, cmap, upm, hmtx = font(name)
     sc = size / upm
-    pen = SVGPathPen(gs, ntos=lambda v: f2(v))
+    pen = SVGPathPen(gs, ntos=lambda v: ("%.1f" % v).rstrip("0").rstrip(".") if v != int(v) else str(int(v)))
     cx = x
     for ch in text:
         g = cmap.get(ord(ch))
@@ -35,6 +35,24 @@ def text_path(name, text, size, x, y, spacing=0.0):
             gs[g].draw(TransformPen(pen, (sc, 0, 0, -sc, cx, y)))
         cx += hmtx[g][0] * sc + spacing * size
     return pen.getCommands(), cx - x
+
+_used = {}
+def text_uses(name, text, size, x, y, spacing=0.0):
+    """Like text_path but emits <use> references to shared glyph outlines (registered for svg())."""
+    f, gs, cmap, upm, hmtx = font(name)
+    sc = size / upm
+    out, cx = [], x
+    for ch in text:
+        g = cmap.get(ord(ch)) or cmap.get(ord("?"))
+        if ch != " ":
+            gid = f"{name[:2]}{name[-3:]}{g}".replace("-", "")
+            if gid not in _used:
+                pen = SVGPathPen(gs, ntos=lambda v: str(int(round(v))))
+                gs[g].draw(TransformPen(pen, (1, 0, 0, -1, 0, 0)))
+                _used[gid] = pen.getCommands()
+            out.append(f'<use href="#{gid}" x="{f2(cx/sc)}" y="{f2(y/sc)}"/>')
+        cx += hmtx[g][0] * sc + spacing * size
+    return f'<g transform="scale({f2(sc) if False else repr(round(sc,5))})">' + "".join(out) + '</g>', cx - x
 
 def mono_w(size, spacing=0.0):
     return 0.6 * size + spacing * size   # IBM Plex Mono advance is 600/1000
@@ -71,8 +89,8 @@ def lockup_body(x, y, h, fill=RED, fid="ink"):
     size = h * 0.98 / cap * 0.80    # cap height ~ 0.78 of drop
     capmm = cap * size
     base = y + h * 0.90
-    d, w = text_path("anton-400", "BLOODSTRO", size, x + h * 1.12, base, 0.015)
-    frag = (f'<g filter="url(#{fid})" fill="{fill}">{drop(x, y, h, fill)}<path d="{d}"/></g>')
+    d, w = text_uses("anton-400", "BLOODSTRO", size, x + h * 1.12, base, 0.015)
+    frag = (f'<g filter="url(#{fid})" fill="{fill}">{drop(x, y, h, fill)}{d}</g>')
     return frag, h * 1.12 + w, h
 
 def stamp(x, y, label, size=15, pad=0.55, fid="rough", bg=RED, fg=GROUND, spacing=0.06):
@@ -80,16 +98,16 @@ def stamp(x, y, label, size=15, pad=0.55, fid="rough", bg=RED, fg=GROUND, spacin
     cw = mono_w(size, spacing)
     w = len(label) * cw + pad * size * 2 - spacing * size
     hgt = size * 1.45
-    d, _ = text_path("bsmono-500", label, size, x + pad * size, y + hgt * 0.5 + size * 0.35, spacing)
+    d, _ = text_uses("bsmono-500", label, size, x + pad * size, y + hgt * 0.5 + size * 0.35, spacing)
     return (f'<rect x="{f2(x)}" y="{f2(y)}" width="{f2(w)}" height="{f2(hgt)}" fill="{bg}" filter="url(#{fid})"/>'
-            f'<path d="{d}" fill="{fg}"/>'), w
+            f'<g fill="{fg}">{d}</g>'), w
 
 def label(x, y, text, size=15, fill=BODY, font_name="bsmono-400", spacing=0.0, anchor="start"):
-    d, w = text_path(font_name, text, size, 0, 0, spacing)
+    w = sum(font(font_name)[4][font(font_name)[2].get(ord(c)) or font(font_name)[2][63]][0] for c in text) * size / font(font_name)[3] + spacing * size * len(text)
     if anchor == "end": x -= w
     elif anchor == "middle": x -= w / 2
-    d, w = text_path(font_name, text, size, x, y, spacing)
-    return f'<path d="{d}" fill="{fill}"/>', w
+    d, w = text_uses(font_name, text, size, x, y, spacing)
+    return f'<g fill="{fill}">{d}</g>', w
 
 def runs(x, y, parts, size=16, spacing=0.0):
     """Lay out a line of mixed parts: ("text", color) or ("STAMP", "stamp"). Returns (frag, end x)."""
@@ -115,9 +133,35 @@ HATCH_DEFS = (
 
 def svg(w, h, body, defs="", title="", desc=""):
     t = f"<title>{title}</title>" if title else ""
+    gl = "".join(f'<path id="{k}" d="{v}"/>' for k, v in _used.items()); _used.clear()
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img">{t}'
-            f'<defs>{defs}</defs>{body}</svg>\n')
+            f'<defs>{defs}{gl}</defs>{body}</svg>\n')
 
 def grain_defs():
     return ('<filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.8" '
             'numOctaves="2" seed="11"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .05 0"/></filter>')
+
+def lockup_letters(x, y, h):
+    """Baseline y and the centre x of each letter of BLOODSTRO in lockup_body(x, y, h)."""
+    cap = cap_height("anton-400")
+    size = h * 0.98 / cap * 0.80
+    base = y + h * 0.90
+    f, gs, cmap, upm, hmtx = font("anton-400")
+    cx, centres = x + h * 1.12, []
+    for ch in "BLOODSTRO":
+        adv = hmtx[cmap[ord(ch)]][0] * size / upm
+        centres.append(cx + adv / 2); cx += adv + 0.015 * size
+    return base, centres
+
+DRIP_CSS = ("<style>.dp{transform-box:fill-box;transform-origin:50% 0;animation:dp var(--t,6s) ease-in var(--d,0s) infinite}"
+            "@keyframes dp{0%{transform:scaleY(.15);opacity:1}55%{transform:scaleY(1) translateY(0);opacity:1}"
+            "88%{transform:scaleY(1) translateY(46px);opacity:0}100%{transform:scaleY(.15);opacity:0}}"
+            "@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}.cur{animation:blink 1.1s steps(1) infinite}"
+            "@media (prefers-reduced-motion:reduce){.dp,.cur{animation:none}.dp{transform:none}}</style>")
+
+def drip(x, y, length, w=5, color=RED, dur=6.0, delay=0.0):
+    """A hanging drip: stem + round bulb. Animated via .dp (CSS in DRIP_CSS)."""
+    r = w * 0.95
+    d = (f"M{f2(x-w/2)} {f2(y-1)}L{f2(x-w/2)} {f2(y+length)}A{f2(r)} {f2(r)} 0 1 0 {f2(x+w/2)} {f2(y+length)}"
+         f"L{f2(x+w/2)} {f2(y-1)}Z")
+    return f'<path class="dp" style="--t:{dur}s;--d:{delay}s" d="{d}" fill="{color}"/>'
