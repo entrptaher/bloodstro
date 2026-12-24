@@ -6,7 +6,7 @@
 - Before starting servers, pick a port unique to your agent (given in your prompt) and kill only your own processes by PID.
   Never `pkill -f` a pattern that could match other agents' processes or your own shell.
 - GIT: the index is SHARED by all agents. Commit only your paths with `git commit -m "<msg>" -- <path> <path>` (pathspec form) and never rely on `git add` then a bare `git commit` (it sweeps up other agents' staged files). Do not leave files staged.
-- BROWSERS: at most one headless Chromium per agent, closed after each check; wrap browser runs in bsrun too.
+- NO HEADLESS CHROMIUM in routine work (user decision). Behavior checks (islands, hydration, router, transitions, forms, theme, search) use the lightweight DOM harness `bloodstro/conformance/dom/` (happy-dom in Node, built by build-agent) or plain HTTP + HTML parsing. Screenshots, pixel diffs and Lighthouse run ONLY in the lead's final visual pass (`BS_VISUAL=1`); every area that needs a real browser must skip cleanly when BS_VISUAL is unset. Do not start Chromium/Playwright yourself.
 - NEVER run `blood cache prune`/`blood cache clean` (it ignores --db and wipes the shared ~/.cache/blood for every agent; incident 06:20). Store GC is build-agent's bloodstro code only.
 - DISK I/O (the host hit 75% I/O pressure; /tmp is a RAM tmpfs that was 79% full of old agent workspaces):
   * Never put workspaces, stores, snapshots or e2e dirs in /tmp. Use ONE persistent dir per agent: ~/.cache/bs-<agent>/ (set E2E_TMP, XDG_CACHE_HOME, BS_WS etc. under it).
