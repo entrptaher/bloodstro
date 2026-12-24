@@ -62,6 +62,74 @@ pub struct Config {
     pub security_headers: bool = false
     /// `Strict-Transport-Security` max-age in seconds for the preset; 0 leaves it out (plain http).
     pub hsts_max_age: u64 = 0
+    /// `security.checkOrigin`: unsafe-method requests that a cross-site HTML form could send (urlencoded, multipart,
+    /// text/plain, or no content type) are refused with 403 when `Sec-Fetch-Site` is cross-site or `Origin` differs
+    /// from the request origin. Only on-demand routes (prerendered pages never see a POST). Default on, like Astro.
+    pub check_origin: bool = true
+    /// Largest request body in bytes (413 above). 0 keeps the server default (1 MiB). Applies to every route.
+    pub max_body_bytes: u64 = 0
+    /// Trust `X-Forwarded-For` / `X-Real-IP` for `ctx.client_address()` and `X-Forwarded-Proto` for the origin check.
+    /// Leave off unless a proxy you control sets them.
+    pub trust_proxy: bool = false
+    /// Content-Security-Policy for HTML pages. `Csp.strict()` plus the hashes of every inline script and style of
+    /// the final page (header for on-demand pages, `<meta http-equiv>` in prerendered files).
+    pub csp: Option<bloodstro.rt.security.Csp> = .None
+    /// `astro:i18n` routing. Empty `default_locale` leaves i18n off.
+    pub i18n: bloodstro.rt.i18n.I18n = bloodstro.rt.i18n.I18n { default_locale: "", locales: [] }
+    /// `astro:env` schema. Validated when the server binary starts (and when it prerenders, so `bloodstro build` fails on a bad env).
+    pub env_schema: Vec<bloodstro.rt.env.Field> = []
+    /// Directory with `.env`, `.env.local`, `.env.<mode>` files.
+    pub env_dir: str = "."
+    pub session: SessionConfig = SessionConfig {}
+    pub cache: CacheConfig = CacheConfig {}
+    /// Dev server: one log line per request, errors always. `.Silent` prints nothing but crashes.
+    pub log_level: LogLevel = .Info
+    /// Secret for session cookies, action payloads and server islands. `BLOODSTRO_KEY` in the environment wins;
+    /// when both are empty a random key is created in `<client dir>/../.bs-key` at first start.
+    pub secret_key: str = ""
+}
+
+/// Where sessions live. The cookie carries a signed random id; values stay on the server.
+pub struct SessionConfig {
+    /// Off by default: `ctx.session` then ignores writes and never sets a cookie.
+    pub enabled: bool = false
+    /// `"memory"` (per server process; with several shard processes use `"file"`) or `"file"`.
+    pub driver: str = "memory"
+    /// Directory of the file driver (one file per session).
+    pub dir: str = ".bloodstro/sessions"
+    pub cookie_name: str = "bs-session"
+    /// Idle lifetime in seconds (renewed on every write and read).
+    pub ttl_seconds: u64 = 604800
+    /// `Secure` attribute of the session cookie (set it behind https).
+    pub secure_cookie: bool = false
+}
+
+/// One `routeRules` entry of Astro 7 route caching. `pattern` uses route syntax (`/blog/[slug]`, `/api/[...rest]`).
+pub struct CacheRule {
+    pub pattern: str
+    pub max_age: u64 = 0
+    /// Seconds a stale entry may still be served (it is replaced by the next request after that).
+    pub swr: u64 = 0
+    pub tags: Vec<str> = []
+}
+
+/// Route caching for on-demand routes (Astro 7 `cache` / `routeRules`).
+pub struct CacheConfig {
+    /// Keeps rendered GET responses in memory for `max_age` seconds. Pages can also opt in with `ctx.cache_set(...)`.
+    pub enabled: bool = false
+    pub rules: Vec<CacheRule> = []
+    /// Most entries kept (least recently used leaves first).
+    pub max_entries: u64 = 500
+}
+
+/// `logger` of Astro: levels and whether the dev server prints one line per request.
+@derive(Copy, Eq)
+pub enum LogLevel {
+    Debug
+    Info
+    Warn
+    Error
+    Silent
 }
 
 /// Command line of a built site binary.
@@ -91,6 +159,11 @@ pub struct RunOpts {
     pub dev_error: str = ""
     /// `--retire-file FILE`: a worker stops (after its current requests) once this file exists. `bloodstro dev` retires the old build this way.
     pub retire_file: str = ""
+    /// `--verbose` (log level debug) and `--silent` (nothing but crashes).
+    pub verbose: bool = false
+    pub silent: bool = false
+    /// Run exactly one worker process (the memory session driver needs it).
+    pub single: bool = false
 }
 
 /// Parses `--prerender --dev --static --port N --host H --client DIR --out DIR --build-id ID`.
@@ -104,6 +177,8 @@ pub fn RunOpts.parse(args: Vec<str>) -> RunOpts {
             "--prerender" => o.prerender = true,
             "--dev" => o.dev = true,
             "--static" => o.static_only = true,
+            "--verbose" => o.verbose = true,
+            "--silent" => o.silent = true,
             "--port" => {
                 o.port = (std.num.parse_u64(next) ?? 0).to_u16()
                 i += 1

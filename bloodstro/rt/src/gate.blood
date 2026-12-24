@@ -1,0 +1,502 @@
+namespace bloodstro.rt
+
+// What the server does around a page or endpoint: origin check, i18n routing, route cache, sessions, cookies,
+// request log. The generated `dispatch` calls `State.gate` before the middleware and `State.seal` on the way out.
+
+/// One session of the memory driver.
+pub struct MemSession {
+    pub id: str
+    pub data: Vec<Param>
+    /// Wall clock seconds after which the session is gone.
+    pub exp: u64
+}
+
+/// One cached response of the route cache.
+pub struct CacheEntry {
+    pub key: str
+    pub path: str
+    pub status: u16
+    pub content_type: str
+    pub headers: str
+    pub body: str
+    pub stored: u64
+    pub max_age: u64
+    pub swr: u64
+    pub tags: Vec<str>
+    pub used: u64
+}
+
+// ---------------------------------------------------------------- key, log level
+
+/// The site secret: `BLOODSTRO_KEY`, else `Config.secret_key`, else `<client dir>/../.bs-key` (created on first start
+/// of a server; never created while prerendering or serving with `--static`, so it cannot end up in a public directory).
+pub fn load_key(cfg: Config, opts: RunOpts) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Random } {
+    if std.sys.Env.var("BLOODSTRO_KEY") is .Some(k) { if !k.is_empty() { return k.clone() } }
+    if !cfg.secret_key.is_empty() { return cfg.secret_key.clone() }
+    if opts.prerender || opts.static_only { return "ephemeral-${random_hex(16)}" }
+    let dir = path_join(opts.client.clone(), "..")
+    let file = path_join(dir.clone(), ".bs-key")
+    let have: Option<str> = try { .Some(std.sys.Fs.read_text(file.clone())?) } catch { _ => .None }
+    if have is .Some(t) { if t.trim().len() >= 32 { return t.trim().clone() } }
+    let fresh = random_hex(32)
+    let wrote = try { std.sys.Fs.write_atomic(file.clone(), fresh.clone())?; true } catch { _ => false }
+    if wrote {
+        let again: Option<str> = try { .Some(std.sys.Fs.read_text(file)?) } catch { _ => .None }
+        if again is .Some(t) { if t.trim().len() >= 32 { return t.trim().clone() } }
+    }
+    fresh
+}
+
+/// `--verbose` / `--silent` win over `BLOODSTRO_LOG` (`debug|info|warn|error|silent`), which wins over `Config.log_level`.
+pub fn effective_log_level(cfg: Config, opts: RunOpts) -> LogLevel needs { std.sys.Env } {
+    if opts.silent { return .Silent }
+    if opts.verbose { return .Debug }
+    if std.sys.Env.var("BLOODSTRO_LOG") is .Some(v) {
+        match lower(v.trim()) {
+            "debug" => return .Debug,
+            "info" => return .Info,
+            "warn" => return .Warn,
+            "error" => return .Error,
+            "silent" => return .Silent,
+            _ => {},
+        }
+    }
+    cfg.log_level
+}
+
+fn level_rank(l: LogLevel) -> u64 {
+    match l { .Debug => 0, .Info => 1, .Warn => 2, .Error => 3, .Silent => 4 }
+}
+
+/// True when a message of level `msg` is printed at level `at`.
+pub fn log_enabled(at: LogLevel, msg: LogLevel) -> bool {
+    at != .Silent && level_rank(msg) >= level_rank(at)
+}
+
+fn two(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+/// `HH:MM:SS` (UTC) of the wall clock.
+pub fn clock_stamp() -> str needs { std.sys.Clock } {
+    let secs = std.sys.Clock.wall().ns.to_u64() / 1_000_000_000
+    let day = secs % 86400
+    "${two(day / 3600)}:${two(day % 3600 / 60)}:${two(day % 60)}"
+}
+
+/// One log line in Astro's format: `10:23:45 [warn] message`.
+pub fn log_line(level: str, msg: str) -> str needs { std.sys.Clock } {
+    "${clock_stamp()} [$level] $msg"
+}
+
+/// Prints `msg` at `level` when the context's log level lets it through.
+pub fn Ctx.log(c: Ctx, level: LogLevel, msg: str) needs { std.sys.Stdio, std.sys.Clock } {
+    if !log_enabled(c.log_level, level) { return }
+    let name: str = match level { .Debug => "debug", .Info => "info", .Warn => "warn", .Error => "error", .Silent => "info" }
+    std.sys.Stdio.eprintln(log_line(name, msg))
+}
+
+pub fn Ctx.log_debug(c: Ctx, msg: str) needs { std.sys.Stdio, std.sys.Clock } { c.log(.Debug, msg) }
+pub fn Ctx.log_info(c: Ctx, msg: str) needs { std.sys.Stdio, std.sys.Clock } { c.log(.Info, msg) }
+pub fn Ctx.log_warn(c: Ctx, msg: str) needs { std.sys.Stdio, std.sys.Clock } { c.log(.Warn, msg) }
+pub fn Ctx.log_error(c: Ctx, msg: str) needs { std.sys.Stdio, std.sys.Clock } { c.log(.Error, msg) }
+
+/// One process only: the memory session driver keeps sessions in the worker, so a second worker would not know them.
+pub fn needs_single_worker(cfg: Config) -> bool {
+    cfg.session.enabled && cfg.session.driver != "file"
+}
+
+// ---------------------------------------------------------------- origin check (security.checkOrigin)
+
+fn is_form_content_type(ct: str) -> bool {
+    let l = lower(ct)
+    l.contains("application/x-www-form-urlencoded") || l.contains("multipart/form-data") || l.contains("text/plain")
+}
+
+/// Astro's `isForbiddenCrossOriginRequest`: an unsafe request that a cross-site HTML form could have sent
+/// (form-like or missing content type) is refused when `Sec-Fetch-Site` says cross-site, or, without that header,
+/// when `Origin` is not the origin the request was addressed to (`http://` or `https://` plus the `Host` header).
+pub fn forbidden_cross_origin(c: Ctx) -> bool {
+    cross_origin_forbidden(c.method.clone(), c.header("content-type") ?? "", c.header("sec-fetch-site") ?? "", c.header("origin") ?? "", c.host.clone(), c.site.clone())
+}
+
+/// `forbidden_cross_origin` on plain values (`""` for an absent header).
+pub fn cross_origin_forbidden(method: str, content_type: str, sec_fetch_site: str, origin: str, host: str, site: str) -> bool {
+    if method == "GET" || method == "HEAD" || method == "OPTIONS" { return false }
+    if !content_type.is_empty() && !is_form_content_type(content_type) { return false }
+    let v = lower(sec_fetch_site.trim())
+    if v == "same-origin" || v == "none" { return false }
+    if !v.is_empty() { return true }
+    if origin.is_empty() { return false }
+    if origin == "http://$host" || origin == "https://$host" { return false }
+    // a site behind a proxy may be addressed by its configured origin
+    if !site.is_empty() && origin == strip_trailing_slash(site) { return false }
+    true
+}
+
+// ---------------------------------------------------------------- session drivers
+
+@derive(std.Json)
+pub struct SessFile {
+    pub exp: u64
+    pub keys: Vec<str>
+    pub vals: Vec<str>
+}
+
+fn is_session_id(id: str) -> bool {
+    if id.len() < 16 || id.len() > 128 { return false }
+    for i in 0..id.len() {
+        let c = id.byte(i)
+        let hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')
+        if !hex { return false }
+    }
+    true
+}
+
+fn now_secs() -> u64 needs { std.sys.Clock } {
+    std.sys.Clock.wall().ns.to_u64() / 1_000_000_000
+}
+
+fn session_file(st: State, id: str) -> str {
+    path_join(st.cfg.session.dir.clone(), "$id.json")
+}
+
+/// Session data for `id`, or `None` when unknown or expired.
+pub fn State.session_read(st: State, id: str) -> Option<Vec<Param>> needs { std.sys.Fs, std.sys.Clock } {
+    if !is_session_id(id) { return .None }
+    let now = now_secs()
+    if st.cfg.session.driver == "file" {
+        let f = session_file(st, id)
+        let txt: Option<str> = try { .Some(std.sys.Fs.read_text(f.clone())?) } catch { _ => .None }
+        let .Some(t) = txt else { return .None }
+        let sf: Option<SessFile> = try { .Some(std.json.decode<SessFile>(t)?) } catch { _ => .None }
+        let .Some(rec) = sf else { return .None }
+        if rec.exp < now {
+            let _ = try { std.sys.Fs.remove(f)? } catch { _ => () }
+            return .None
+        }
+        let out: Vec<Param> = []
+        for i in 0..rec.keys.len() {
+            if i < rec.vals.len() { out.push(Param { name: rec.keys[i].clone(), value: rec.vals[i].clone() }) }
+        }
+        return .Some(out)
+    }
+    std.hot.with_box_mut<Vec<MemSession>, Option<Vec<Param>>>(st.sessions, { mut all =>
+        let found: Option<Vec<Param>> = .None
+        for i in 0..all.len() {
+            if all[i].id == id && all[i].exp >= now { found = .Some(all[i].data.clone()) }
+        }
+        found
+    })
+}
+
+/// Stores `data` under `id` for `ttl` seconds.
+pub fn State.session_write(st: State, id: str, data: Vec<Param>) needs { std.sys.Fs, std.sys.Clock } {
+    let now = now_secs()
+    let exp = now + st.cfg.session.ttl_seconds
+    if st.cfg.session.driver == "file" {
+        let keys: Vec<str> = []
+        let vals: Vec<str> = []
+        for p in data { keys.push(p.name.clone()); vals.push(p.value.clone()) }
+        let txt = std.json.encode(SessFile { exp, keys, vals })
+        let dir = st.cfg.session.dir.clone()
+        let _ = try { std.sys.Fs.make_dir_all(dir)?; std.sys.Fs.write_atomic(session_file(st, id), txt.clone())? } catch { _ => () }
+        return
+    }
+    std.hot.with_box_mut<Vec<MemSession>, ()>(st.sessions, { mut all =>
+        let kept: Vec<MemSession> = []
+        for s in all { if s.exp >= now && s.id != id { kept.push(MemSession { id: s.id.clone(), data: s.data.clone(), exp: s.exp }) } }
+        kept.push(MemSession { id: id.clone(), data: data.clone(), exp })
+        all = kept
+    })
+}
+
+/// Removes session `id`.
+pub fn State.session_remove(st: State, id: str) needs { std.sys.Fs, std.sys.Clock } {
+    if !is_session_id(id) { return }
+    if st.cfg.session.driver == "file" {
+        let _ = try { std.sys.Fs.remove(session_file(st, id))? } catch { _ => () }
+        return
+    }
+    std.hot.with_box_mut<Vec<MemSession>, ()>(st.sessions, { mut all =>
+        let kept: Vec<MemSession> = []
+        for s in all { if s.id != id { kept.push(MemSession { id: s.id.clone(), data: s.data.clone(), exp: s.exp }) } }
+        all = kept
+    })
+}
+
+/// Loads the session named by the signed cookie into `ctx.session`.
+pub fn State.load_session(st: State, mut ctx: Ctx) needs { std.sys.Fs, std.sys.Clock } {
+    ctx.session.enabled = st.cfg.session.enabled
+    if !st.cfg.session.enabled { return }
+    let .Some(raw) = ctx.cookies.get(st.cfg.session.cookie_name) else { return }
+    let .Some(id) = verify_value(st.key, "session", raw) else { return }
+    if st.session_read(id) is .Some(d) {
+        ctx.session.id = id.clone()
+        ctx.session.data = d
+    }
+}
+
+fn session_cookie_options(st: State, max_age: i64) -> bloodstro.rt.cookies.CookieOptions {
+    bloodstro.rt.cookies.CookieOptions {
+        http_only: true,
+        secure: st.cfg.session.secure_cookie,
+        same_site: .Some("lax"),
+        max_age: .Some(max_age),
+    }
+}
+
+/// Persists session changes made during the request and queues the session cookie.
+pub fn State.save_session(st: State, mut ctx: Ctx) needs { std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    if !st.cfg.session.enabled { return }
+    let s = ctx.session
+    if !s.dirty { return }
+    let name = st.cfg.session.cookie_name.clone()
+    if s.destroyed {
+        if !s.id.is_empty() { st.session_remove(s.id.clone()) }
+        let _ = ctx.cookies.delete(name, "/", .None)
+        return
+    }
+    let id = s.id.clone()
+    if id.is_empty() || s.regenerate_id {
+        if !id.is_empty() { st.session_remove(id.clone()) }
+        id = random_hex(16)
+    }
+    st.session_write(id.clone(), s.data.clone())
+    ctx.session.id = id.clone()
+    // the cookie is (re)issued whenever the id is new or the session was written, which renews its lifetime
+    let _ = ctx.cookies.set(name, sign_value(st.key, "session", id), session_cookie_options(st, st.cfg.session.ttl_seconds.to_i64()))
+}
+
+// ---------------------------------------------------------------- route cache
+
+fn is_tracking_param(k: str) -> bool {
+    let l = lower(k)
+    l.starts_with("utm_") || l == "fbclid" || l == "gclid" || l == "gbraid" || l == "wbraid" || l == "dclid" || l == "msclkid"
+        || l == "twclid" || l == "mc_cid" || l == "mc_eid" || l == "_ga" || l == "_gl" || l == "yclid" || l == "ref"
+}
+
+/// Cache key of a request: the path plus the query without tracking parameters, sorted by name (Astro's default).
+pub fn cache_key(path: str, query: str) -> str {
+    if query.is_empty() { return path.clone() }
+    let pairs: Vec<(str, str)> = try { http.parse_query_pairs(query)? } catch { _ => [] }
+    let names: Vec<str> = []
+    for p in pairs { if !is_tracking_param(p.0.clone()) { names.push("${p.0}=${p.1}") } }
+    names.sort()
+    if names.len() == 0 { return path.clone() }
+    "$path?${std.text.join(names, "&")}"
+}
+
+fn tags_header(tags: Vec<str>) -> str {
+    std.text.join(tags, ",")
+}
+
+fn header_pairs_have(headers: str, name: str) -> bool {
+    for l in headers.split("\r\n") {
+        if l.len() > name.len() && lower(l[0..name.len()].clone()) == lower(name) && l.byte(name.len()) == ':' { return true }
+    }
+    false
+}
+
+/// Cache rule index for `path` (rule patterns use route syntax).
+fn rule_for(st: State, path: str) -> Option<u64> {
+    if st.cfg.cache.rules.len() == 0 { return .None }
+    if st.rule_router.match_path(path) is .Some(m) { return .Some(m.0) }
+    .None
+}
+
+fn cache_hit_response(e: CacheEntry, state: str, age: u64) -> http.Response {
+    let h = "${e.headers}X-Astro-Cache: $state\r\nAge: $age\r\n"
+    http.Response { status: e.status, content_type: e.content_type.clone(), headers: h, body: .Text(e.body.clone()) }
+}
+
+/// Fresh or stale cached response for this GET, or `None`. A stale entry is served once and then dropped, so the
+/// next request renders again (Blood handlers are synchronous, there is no background revalidation).
+pub fn State.cache_lookup(st: State, c: Ctx) -> Option<http.Response> needs { std.sys.Clock } {
+    if !st.cfg.cache.enabled || st.opts.dev || st.opts.prerender { return .None }
+    if c.method != "GET" { return .None }
+    let key = cache_key(c.path.clone(), c.query.clone())
+    let now = now_secs()
+    std.hot.with_box_mut<Vec<CacheEntry>, Option<http.Response>>(st.cache, { mut all =>
+        let found: Option<http.Response> = .None
+        let drop_idx: Option<u64> = .None
+        for i in 0..all.len() {
+            if all[i].key != key { continue }
+            let age = now - all[i].stored
+            if age <= all[i].max_age {
+                all[i].used = now
+                found = .Some(cache_hit_response(all[i].clone(), "HIT", age))
+            } else if age <= all[i].max_age + all[i].swr {
+                found = .Some(cache_hit_response(all[i].clone(), "STALE", age))
+                drop_idx = .Some(i)
+            } else {
+                drop_idx = .Some(i)
+            }
+        }
+        if drop_idx is .Some(d) {
+            let kept: Vec<CacheEntry> = []
+            for i in 0..all.len() { if i != d { kept.push(all[i].clone()) } }
+            all = kept
+        }
+        found
+    })
+}
+
+fn tags_overlap(a: Vec<str>, b: Vec<str>) -> bool {
+    for x in a { for y in b { if x == y { return true } } }
+    false
+}
+
+/// Stores the finished response when the page or a rule asked for caching.
+fn State.cache_store(st: State, c: Ctx, r: http.Response) needs { std.sys.Clock } {
+    if !st.cfg.cache.enabled || st.opts.dev || st.opts.prerender || c.cache_off { return }
+    if c.method != "GET" || r.status != 200 || c.cookies.outgoing.len() > 0 { return }
+    if header_pairs_have(r.headers.clone(), "Set-Cookie") { return }
+    let vary = r.header("Vary") ?? ""
+    if lower(vary).contains("cookie") || vary.trim() == "*" { return }
+    let max_age: u64 = 0
+    let swr: u64 = c.cache_swr
+    let tags: Vec<str> = c.cache_tags.clone()
+    if c.cache_max_age is .Some(m) {
+        max_age = m
+    } else if rule_for(st, c.path.clone()) is .Some(i) {
+        let rule = st.cfg.cache.rules[i]
+        max_age = rule.max_age
+        swr = rule.swr
+        for t in rule.tags { tags.push(t.clone()) }
+    }
+    if max_age == 0 { return }
+    let body: str = match r.body { .Text(t) => t.clone(), _ => return }
+    let now = now_secs()
+    let key = cache_key(c.path.clone(), c.query.clone())
+    let cap = st.cfg.cache.max_entries
+    let entry = CacheEntry { key: key.clone(), path: c.path.clone(), status: r.status, content_type: r.content_type.clone(), headers: r.headers.clone(), body, stored: now, max_age, swr, tags, used: now }
+    std.hot.with_box_mut<Vec<CacheEntry>, ()>(st.cache, { mut all =>
+        let kept: Vec<CacheEntry> = []
+        for e in all { if e.key != key { kept.push(e.clone()) } }
+        kept.push(entry.clone())
+        // least recently used leaves first
+        while cap > 0 && kept.len() > cap {
+            let oldest: u64 = 0
+            for i in 0..kept.len() { if kept[i].used < kept[oldest].used { oldest = i } }
+            let rest: Vec<CacheEntry> = []
+            for i in 0..kept.len() { if i != oldest { rest.push(kept[i].clone()) } }
+            kept = rest
+        }
+        all = kept
+    })
+}
+
+/// Drops entries carrying one of `tags` or stored for one of `paths` (`ctx.cache_invalidate_*`).
+fn State.cache_drop(st: State, tags: Vec<str>, paths: Vec<str>) {
+    if tags.len() == 0 && paths.len() == 0 { return }
+    std.hot.with_box_mut<Vec<CacheEntry>, ()>(st.cache, { mut all =>
+        let kept: Vec<CacheEntry> = []
+        for e in all {
+            let gone = tags_overlap(e.tags.clone(), tags.clone())
+            for p in paths { if e.path == p { gone = true } }
+            if !gone { kept.push(e.clone()) }
+        }
+        all = kept
+    })
+}
+
+/// `ctx.cache_invalidate_tag("products")`: drops cached responses tagged `products` when this response is sent.
+pub fn Ctx.cache_invalidate_tag(mut c: Ctx, tag: str) { c.cache_drop_tags.push(tag.clone()) }
+pub fn Ctx.cache_invalidate_path(mut c: Ctx, path: str) { c.cache_drop_paths.push(path.clone()) }
+
+// ---------------------------------------------------------------- gate and seal
+
+fn is_asset_path(path: str) -> bool {
+    path.starts_with("/_bs/") || path.starts_with("/_actions") || path.starts_with("/_server-islands") || ext_of(path) != ""
+}
+
+/// What happens before the middleware: origin check, i18n routing (locale of the request, default-locale redirect,
+/// 404 for unprefixed paths, fallback by redirect or rewrite) and the route cache. `Some` answers the request.
+/// `idx` is the route index (`NO_ROUTE_IDX` for a miss).
+pub fn State.gate(st: State, mut ctx: Ctx, idx: u64) -> Option<http.Response> needs { std.sys.Fs, std.sys.Clock } {
+    st.load_session(mut ctx)
+    if st.cfg.check_origin && forbidden_cross_origin(ctx) {
+        return .Some(http.Response.text(403, "Cross-site ${ctx.method} form submissions are forbidden"))
+    }
+    if !st.cfg.i18n.default_locale.is_empty() {
+        let i = st.cfg.i18n.clone()
+        i.base = st.cfg.base.clone()
+        let path = ctx.path.clone()
+        ctx.locale = i.current_locale(path.clone())
+        if !is_asset_path(strip_base_path(path.clone(), st.cfg.base.clone())) {
+            match i.route_check(path.clone(), false) {
+                .Redirect { to, status } => return .Some(redirect_response(status, to)),
+                .NotFound => if idx == NO_ROUTE_IDX || !ctx.rewritten { return .Some(st.not_found_ctx(ctx)) },
+                .Pass => {},
+            }
+            if idx == NO_ROUTE_IDX {
+                match i.fallback_for(path) {
+                    .Redirect { to } => return .Some(redirect_response(302, to)),
+                    .Rewrite { to } => ctx.rewrite_to = to.clone(),
+                    .None => {},
+                }
+            }
+        }
+    }
+    st.cache_lookup(ctx)
+}
+
+fn strip_base_path(path: str, base: str) -> str {
+    if base.is_empty() || base == "/" { return path.clone() }
+    if path.starts_with(base) { return path[base.len()..path.len()].clone() }
+    path.clone()
+}
+
+/// The last step of every dispatched request: saves the session, queues cookies, stores the response in the route
+/// cache, sends `Set-Cookie` headers and writes the request log line.
+pub fn State.seal(st: State, mut ctx: Ctx, move res: http.Response) -> http.Response needs { std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Stdio } {
+    st.save_session(mut ctx)
+    st.cache_drop(ctx.cache_drop_tags.clone(), ctx.cache_drop_paths.clone())
+    let extra = std.bytes.Bytes.new()
+    for h in ctx.cookies.headers() {
+        extra.push_str("Set-Cookie: ")
+        extra.push_str(h)
+        extra.push_str("\r\n")
+    }
+    let out = if extra.len() > 0 { add_headers(res, extra.to_str() ?? "") } else { res }
+    if ctx.cache_max_age is .Some(_) || st.cfg.cache.enabled {
+        st.cache_store(ctx, out.clone())
+        if ctx.cache_max_age is .Some(_) && !ctx.cache_off && out.status == 200 {
+            out = add_headers(out, "X-Astro-Cache: MISS\r\n")
+        }
+    }
+    // dev prints one line per request at the info level; a production server only does under `--verbose`
+    if log_enabled(st.log, .Info) && (st.opts.dev || log_enabled(st.log, .Debug)) {
+        let ms = std.sys.Clock.now() / 1_000_000 - ctx.t0_ms
+        let q: str = if ctx.query.is_empty() { "" } else { "?${ctx.query}" }
+        std.sys.Stdio.eprintln("${clock_stamp()} [${out.status}] ${ctx.path}$q ${ms}ms")
+    }
+    out
+}
+
+test "cache key drops tracking params and sorts" {
+    assert cache_key("/a", "") == "/a"
+    assert cache_key("/a", "b=2&a=1&utm_source=x") == "/a?a=1&b=2"
+    assert cache_key("/a", "utm_x=1&fbclid=2") == "/a"
+}
+
+test "origin check follows astro" {
+    let form = "application/x-www-form-urlencoded"
+    assert !cross_origin_forbidden("GET", form, "cross-site", "https://evil.test", "ex.com", "")
+    assert cross_origin_forbidden("POST", form, "", "https://evil.test", "ex.com", "")
+    assert !cross_origin_forbidden("POST", form, "", "http://ex.com", "ex.com", "")
+    assert !cross_origin_forbidden("POST", form, "", "https://ex.com", "ex.com", "")
+    assert !cross_origin_forbidden("POST", form, "", "", "ex.com", "")
+    assert cross_origin_forbidden("POST", form, "cross-site", "http://ex.com", "ex.com", "")
+    assert cross_origin_forbidden("POST", "", "same-site", "", "ex.com", "")
+    assert !cross_origin_forbidden("POST", form, "same-origin", "https://evil.test", "ex.com", "")
+    assert !cross_origin_forbidden("POST", "application/json", "cross-site", "https://evil.test", "ex.com", "")
+    assert cross_origin_forbidden("DELETE", "text/plain", "", "https://evil.test", "ex.com", "")
+    assert !cross_origin_forbidden("POST", form, "", "https://www.ex.com", "internal:4321", "https://www.ex.com/")
+    assert cross_origin_forbidden("POST", "multipart/form-data; boundary=x", "", "null", "ex.com", "")
+}
+
+test "log levels" {
+    assert log_enabled(.Info, .Info) && log_enabled(.Info, .Error) && !log_enabled(.Info, .Debug)
+    assert !log_enabled(.Silent, .Error)
+    assert log_enabled(.Debug, .Debug)
+}

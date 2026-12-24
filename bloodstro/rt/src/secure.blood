@@ -1,0 +1,87 @@
+namespace bloodstro.rt
+
+// Keys, signed values and authenticated encryption used by sessions, actions and server islands.
+
+/// 32-byte key for `purpose` derived from the site secret with HMAC-SHA256.
+pub fn derive_key(secret: str, purpose: str) -> [u8; 32] {
+    std.crypto.hmac_sha256(secret, purpose)
+}
+
+/// Hex of `bytes` (lower case).
+pub fn to_hex(bytes: [u8]) -> str { bloodstro.rt.xutil.hex(bytes) }
+
+/// `value` + `.` + hex HMAC tag: a value the client can hold but not change.
+pub fn sign_value(secret: str, purpose: str, value: str) -> str {
+    let mac = std.crypto.hmac_sha256(derive_key(secret, purpose), value)
+    "$value.${to_hex(mac)}"
+}
+
+/// The value inside `signed` when its tag is right (constant-time compare), else `None`.
+pub fn verify_value(secret: str, purpose: str, signed: str) -> Option<str> {
+    let at = last_index_of(signed, '.') ?? signed.len()
+    if at == 0 || at >= signed.len() { return .None }
+    let value: str = signed[0..at].clone()
+    let tag: str = signed[at + 1..signed.len()].clone()
+    let want = to_hex(std.crypto.hmac_sha256(derive_key(secret, purpose), value))
+    if want.len() != tag.len() { return .None }
+    if std.crypto.ct_eq(want, tag) { .Some(value) } else { .None }
+}
+
+/// URL-safe base64 without padding.
+pub fn b64url(bytes: [u8]) -> str { std.enc.base64_str(bytes, .UrlNoPad) }
+
+/// Inverse of `b64url`.
+pub fn b64url_decode(text: str) -> Option<Vec<u8>> {
+    let r: Option<Vec<u8>> = try { .Some(std.enc.base64_decode_vec(text, .UrlNoPad)?) } catch { _ => .None }
+    r
+}
+
+/// Encrypts `plain` (ChaCha20-Poly1305, random 12-byte nonce) for `purpose`; the result is URL-safe text.
+pub fn seal_text(secret: str, purpose: str, plain: str) -> str needs { std.sys.Random } {
+    let nonce_v: Vec<u8> = try { std.sys.Random.bytes(12)? } catch { _ => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1] }
+    let nonce: [u8; 12] = [0; 12]
+    for i in 0..12 { nonce[i] = nonce_v[i] }
+    let out = std.bytes.Bytes.new()
+    out.push_bytes(nonce)
+    let ct = std.bytes.Bytes.new()
+    let ok = try { std.crypto.chacha20_poly1305_seal(derive_key(secret, purpose), nonce, purpose, plain, mut ct)?; true } catch { _ => false }
+    if !ok { return "" }
+    out.push_bytes(ct.view_of())
+    b64url(out.view_of())
+}
+
+/// Decrypts text made by `seal_text`; `None` when it was altered or made for another purpose or key.
+pub fn open_text(secret: str, purpose: str, sealed: str) -> Option<str> {
+    let .Some(raw) = b64url_decode(sealed) else { return .None }
+    if raw.len() < 12 + 16 { return .None }
+    let nonce: [u8; 12] = [0; 12]
+    for i in 0..12 { nonce[i] = raw[i] }
+    let out = std.bytes.Bytes.new()
+    let ok = try { std.crypto.chacha20_poly1305_open(derive_key(secret, purpose), nonce, purpose, raw.view_of()[12..raw.len()], mut out)?; true } catch { _ => false }
+    if !ok { return .None }
+    std.text.from_utf8_slice(out.view_of())
+}
+
+/// Random lower-case hex id of `n` bytes.
+pub fn random_hex(n: u64) -> str needs { std.sys.Random } {
+    let v: Vec<u8> = try { std.sys.Random.bytes(n)? } catch { _ => [] }
+    to_hex(v.view_of())
+}
+
+test "signed values detect tampering" {
+    let s = sign_value("k", "p", "abc123")
+    assert verify_value("k", "p", s) is .Some("abc123")
+    assert verify_value("k2", "p", s) is .None
+    assert verify_value("k", "other", s) is .None
+    assert verify_value("k", "p", "x${s}") is .None
+    assert verify_value("k", "p", "abc123") is .None
+}
+
+test "b64url round trip" {
+    let b: Vec<u8> = [0, 1, 2, 250, 251, 252, 253, 254, 255, 65]
+    let t = b64url(b.view_of())
+    assert !t.contains("+") && !t.contains("/") && !t.contains("=")
+    let back = b64url_decode(t)
+    assert back is .Some(_)
+    if back is .Some(x) { assert x.len() == 10 && x[9] == 65 }
+}

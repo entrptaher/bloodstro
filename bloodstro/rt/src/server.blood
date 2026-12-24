@@ -12,15 +12,42 @@ pub struct State {
     pub heads: Vec<str>
     /// Header lines (`Name: value\r\n`) added to every response; set by the generated main when `security_headers` is on.
     pub sec_headers: str
+    /// Site secret (sessions, actions, server islands): `BLOODSTRO_KEY`, else `Config.secret_key`, else a key file.
+    pub key: str
+    /// Validated `astro:env` values.
+    pub env: bloodstro.rt.env.Env
+    /// Effective log level (`--verbose`/`--silent`, `BLOODSTRO_LOG`, `Config.log_level`).
+    pub log: LogLevel
+    /// `std.hot` handles of the in-process stores of the memory session driver (`Vec<MemSession>`) and the route
+    /// cache (`Vec<CacheEntry>`); they live as long as the process. Each worker process has its own; the memory
+    /// session driver therefore runs one worker (`needs_single_worker`).
+    pub sessions: u64
+    pub cache: u64
+    /// One route per `Config.cache.rules` entry, in order, to match request paths against the rule patterns.
+    pub rule_router: Router
 }
 
 /// Builds the state: routes from the compiler, assets from `opts.client` (empty while prerendering
 /// or when the directory does not exist).
-pub fn State.init(cfg: Config, opts: RunOpts, defs: Vec<RouteDef>, heads: Vec<str>) -> State needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+pub fn State.init(cfg: Config, opts: RunOpts, defs: Vec<RouteDef>, heads: Vec<str>) -> State needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Random, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
     let store = if opts.prerender { Store.empty() } else { Store.load(opts.client)? }
     let router = Router.build(defs, cfg.redirects.clone(), cfg.trailing_slash)
     let started = std.sys.Clock.wall().ns.to_u64()
-    State { cfg: cfg.clone(), opts: opts.clone(), router, store, counter: std.sync.Atomic.new(0u64), started, heads: heads.clone(), sec_headers: "" }
+    // astro:env is validated before anything is served or prerendered, so a bad environment fails the build
+    let mode: str = if opts.dev { "development" } else { "production" }
+    let loaded = bloodstro.rt.env.load(cfg.env_schema.clone(), cfg.env_dir.clone(), mode)
+    if loaded.1.len() > 0 {
+        std.sys.Stdio.eprintln("environment variables do not match the env schema:\n${bloodstro.rt.env.format_errors(loaded.1.clone())}")
+        std.sys.Process.exit(1)
+    }
+    let rules: Vec<RouteDef> = []
+    for r in cfg.cache.rules { rules.push(RouteDef { pattern: join_base(cfg.base.clone(), r.pattern.clone()) }) }
+    State {
+        cfg: cfg.clone(), opts: opts.clone(), router, store, counter: std.sync.Atomic.new(0u64), started, heads: heads.clone(), sec_headers: ""
+        key: load_key(cfg, opts), env: loaded.0.clone(), log: effective_log_level(cfg, opts)
+        sessions: std.hot.box_new_shared<Vec<MemSession>>([]), cache: std.hot.box_new_shared<Vec<CacheEntry>>([])
+        rule_router: Router.build(rules, [], .Ignore)
+    }
 }
 
 fn header_or(req: http.Request, name: str) -> str {
@@ -102,7 +129,7 @@ pub fn strip_base(path: str, base: str) -> str {
 }
 
 /// Builds the request context for route `idx` (use `idx == NO_ROUTE_IDX` for a miss).
-pub fn State.make_ctx(st: State, req: http.Request, idx: u64) -> Ctx {
+pub fn State.make_ctx(st: State, req: http.Request, idx: u64) -> Ctx needs { std.sys.Clock, std.sys.Fs } {
     let method: str = match req.method() {
         .Get => "GET",
         .Head => "HEAD",
@@ -131,6 +158,14 @@ pub fn State.make_ctx(st: State, req: http.Request, idx: u64) -> Ctx {
         out_dir: if st.opts.prerender { st.opts.out.clone() } else { st.opts.client.clone() },
         head: if st.opts.dev { dev_head(st.opts.build_id) } else { "" },
         minify: st.cfg.compress_html && !st.opts.dev && !st.opts.prerender,
+        cookies: bloodstro.rt.cookies.Cookies.from_header(header_or(req, "cookie")),
+        i18n: st.cfg.i18n.clone(),
+        env: st.env.clone(),
+        trust_proxy: st.cfg.trust_proxy,
+        host: header_or(req, "host"),
+        log_level: st.log,
+        csp: st.cfg.csp.clone(),
+        t0_ms: std.sys.Clock.now() / 1_000_000,
     }
 }
 
@@ -225,6 +260,19 @@ pub fn finish_html(mut ctx: Ctx, move html: str) -> http.Response {
     }
     let doc: str = if !ctx.head_done && !ctx.head.is_empty() { "${ctx.head}$html" } else { html }
     let out: str = if ctx.minify { bloodstro.rt.minify.minify_with(doc, bloodstro.rt.minify.Options { remove_comments: false }) } else { doc }
+    if ctx.csp is .Some(c) {
+        // hashes cover the exact bytes of every inline script and style of the final page
+        let pol = c.clone()
+        let _ = pol.hash_inline(out)
+        if ctx.prerender {
+            let meta = pol.meta_tag()
+            let at: u64 = if find_opt(out, "<head>") is .Some(i) { i + 6 } else { 0 }
+            let withmeta: str = "${out[0..at]}$meta${out[at..out.len()]}"
+            return http.Response { status: ctx.status, content_type: "text/html; charset=utf-8", headers: ctx.headers.clone(), body: .Text(withmeta) }
+        }
+        let h = "${ctx.headers}Content-Security-Policy: ${pol.header_value()}\r\n"
+        return http.Response { status: ctx.status, content_type: "text/html; charset=utf-8", headers: h, body: .Text(out) }
+    }
     http.Response { status: ctx.status, content_type: "text/html; charset=utf-8", headers: ctx.headers.clone(), body: .Text(out) }
 }
 

@@ -48,6 +48,112 @@ pub struct Ctx {
     pub head_done: bool = false
     /// Minify the HTML of on-demand pages (`compress_html`, off under `--dev` and `--prerender`: the build minifies files itself).
     pub minify: bool = false
+    /// `Astro.cookies`: request cookies plus the `Set-Cookie` headers queued for the response.
+    pub cookies: bloodstro.rt.cookies.Cookies = bloodstro.rt.cookies.Cookies {}
+    /// `Astro.session` (see `Session`).
+    pub session: Session = Session {}
+    /// `astro:i18n` configuration (empty `default_locale` = off) and the locale of this request.
+    pub i18n: bloodstro.rt.i18n.I18n = bloodstro.rt.i18n.I18n { default_locale: "", locales: [] }
+    pub locale: str = ""
+    /// Validated `astro:env` values.
+    pub env: bloodstro.rt.env.Env = bloodstro.rt.env.Env { fields: [], values: [] }
+    pub trust_proxy: bool = false
+    /// Cache hints set by the page (`ctx.cache_set`), applied by the server to the response.
+    pub cache_max_age: Option<u64> = .None
+    pub cache_swr: u64 = 0
+    pub cache_tags: Vec<str> = []
+    pub cache_off: bool = false
+    /// Result of an action posted to this page (`?_action=name`), see `actions.blood`.
+    pub action_name: str = ""
+    pub action_json: str = ""
+    pub action_ok: bool = false
+    /// Monotonic start of the request in ms (request log).
+    pub t0_ms: u64 = 0
+    /// `Host` header of the request, for the origin check.
+    pub host: str = ""
+    pub log_level: LogLevel = .Info
+    /// Content-Security-Policy to attach to HTML (`Config.csp`).
+    pub csp: Option<bloodstro.rt.security.Csp> = .None
+    /// Cache entries to drop when the response is sealed (`ctx.cache_invalidate_tag` / `_path`).
+    pub cache_drop_tags: Vec<str> = []
+    pub cache_drop_paths: Vec<str> = []
+}
+
+/// Per-request session state (`Astro.session`). The server loads it before the page runs when the request carries
+/// a valid session cookie and saves it afterwards; `set`/`delete`/`regenerate`/`destroy` only touch this struct.
+pub struct Session {
+    /// Session id from the signed cookie (`""` until the first write creates one).
+    pub id: str = ""
+    pub data: Vec<Param> = []
+    pub enabled: bool = false
+    pub dirty: bool = false
+    pub destroyed: bool = false
+    pub regenerate_id: bool = false
+}
+
+/// Value stored under `key`.
+pub fn Session.get(s: Session, key: str) -> Option<str> {
+    for i in 0..s.data.len() {
+        if s.data[i].name == key { return .Some(s.data[i].value.clone()) }
+    }
+    .None
+}
+
+pub fn Session.has(s: Session, key: str) -> bool { s.get(key) is .Some(_) }
+
+/// Stores `value` under `key`. Ignored when sessions are not enabled in the config.
+pub fn Session.set(mut s: Session, key: str, value: str) {
+    if !s.enabled { return }
+    s.dirty = true
+    s.destroyed = false
+    for i in 0..s.data.len() {
+        if s.data[i].name == key {
+            s.data[i].value = value.clone()
+            return
+        }
+    }
+    s.data.push(Param { name: key.clone(), value: value.clone() })
+}
+
+/// Removes `key`.
+pub fn Session.delete(mut s: Session, key: str) {
+    let keep: Vec<Param> = []
+    for p in s.data { if p.name != key { keep.push(p.clone()) } }
+    if keep.len() != s.data.len() { s.dirty = true }
+    s.data = keep
+}
+
+/// Keys in insertion order.
+pub fn Session.keys(s: Session) -> Vec<str> {
+    let out: Vec<str> = []
+    for p in s.data { out.push(p.name.clone()) }
+    out
+}
+
+/// Moves the data to a new random id (call after login to prevent session fixation).
+pub fn Session.regenerate(mut s: Session) {
+    if !s.enabled { return }
+    s.regenerate_id = true
+    s.dirty = true
+}
+
+/// Deletes the stored data and the cookie.
+pub fn Session.destroy(mut s: Session) {
+    s.data = []
+    s.destroyed = true
+    s.dirty = true
+}
+
+/// JSON-encoded typed value (`session.set` of a struct).
+pub fn Session.set_json<T: std.Json>(mut s: Session, key: str, v: T) {
+    s.set(key, std.json.encode(v))
+}
+
+/// Decodes the value under `key` as `T`; `None` when missing or of another shape.
+pub fn Session.get_json<T: std.Json>(s: Session, key: str) -> Option<T> {
+    let .Some(t) = s.get(key) else { return .None }
+    let r: Option<T> = try { .Some(std.json.decode<T>(t)?) } catch { _ => .None }
+    r
 }
 
 /// A context for tests and prerendering without a live request.
@@ -97,8 +203,119 @@ pub fn Ctx.query_param(c: Ctx, key: str) -> Option<str> {
 
 /// Value of cookie `name` from the `Cookie` request header.
 pub fn Ctx.cookie(c: Ctx, name: str) -> Option<str> {
+    if c.cookies.incoming.len() > 0 || c.cookies.outgoing.len() > 0 { return c.cookies.get(name) }
     let .Some(h) = c.header("cookie") else { return .None }
     http.Cookie.get(h, name)
+}
+
+/// `Astro.cookies.set`: queues a `Set-Cookie` header for the response (sent by the server when the response is
+/// finished) and makes `ctx.cookie(name)` return the new value. Returns false and queues nothing when the name or an
+/// attribute is invalid.
+pub fn Ctx.set_cookie(mut c: Ctx, name: str, value: str, o: bloodstro.rt.cookies.CookieOptions) -> bool {
+    let ok = c.cookies.set(name, value, o)
+    if ok {
+        let kept: Vec<(str, str)> = []
+        for kv in c.cookies.incoming { if kv.0 != name { kept.push((kv.0.clone(), kv.1.clone())) } }
+        kept.push((name.clone(), value.clone()))
+        c.cookies.incoming = kept
+    }
+    ok
+}
+
+/// `Astro.cookies.delete`: expires the cookie (`path` and `domain` must match how it was set).
+pub fn Ctx.delete_cookie(mut c: Ctx, name: str, path: str) -> bool {
+    let ok = c.cookies.delete(name, path, .None)
+    if ok {
+        let kept: Vec<(str, str)> = []
+        for kv in c.cookies.incoming { if kv.0 != name { kept.push((kv.0.clone(), kv.1.clone())) } }
+        c.cookies.incoming = kept
+    }
+    ok
+}
+
+/// `Astro.clientAddress`. Blood's HTTP server does not expose the peer socket address, so the value comes from
+/// `X-Forwarded-For` (first entry) or `X-Real-IP`, and only when `trust_proxy` is on in the config. `None` otherwise.
+pub fn Ctx.client_address(c: Ctx) -> Option<str> {
+    if !c.trust_proxy { return .None }
+    if c.header("x-forwarded-for") is .Some(v) {
+        let first = v.split(",")[0].trim()
+        if !first.is_empty() { return .Some(first.clone()) }
+    }
+    if c.header("x-real-ip") is .Some(v) {
+        let t = v.trim()
+        if !t.is_empty() { return .Some(t.clone()) }
+    }
+    .None
+}
+
+/// `Astro.currentLocale`: the locale of the request path (`""` when i18n is off).
+pub fn Ctx.current_locale(c: Ctx) -> str { c.locale.clone() }
+
+/// `Astro.preferredLocale`: best configured locale for the `Accept-Language` header.
+pub fn Ctx.preferred_locale(c: Ctx) -> Option<str> {
+    c.i18n.preferred_locale(c.header("accept-language") ?? "")
+}
+
+/// `Astro.preferredLocaleList`.
+pub fn Ctx.preferred_locales(c: Ctx) -> Vec<str> {
+    c.i18n.preferred_locales(c.header("accept-language") ?? "")
+}
+
+/// `getRelativeLocaleUrl(locale, path)` (base included). `""` when the locale is not configured.
+pub fn Ctx.locale_url(c: Ctx, locale: str, path: str) -> str {
+    let i = c.i18n.clone()
+    i.base = c.base.clone()
+    i.relative_url(locale, path, bloodstro.rt.i18n.UrlOptions {}) ?? ""
+}
+
+/// `getAbsoluteLocaleUrl(locale, path)`.
+pub fn Ctx.locale_absolute_url(c: Ctx, locale: str, path: str) -> str {
+    let i = c.i18n.clone()
+    i.base = c.base.clone()
+    i.absolute_url(locale, path, c.site) ?? ""
+}
+
+/// `getRelativeLocaleUrlList(path)`: the URL of `path` in every locale.
+pub fn Ctx.locale_urls(c: Ctx, path: str) -> Vec<str> {
+    let i = c.i18n.clone()
+    i.base = c.base.clone()
+    i.relative_url_list(path)
+}
+
+/// Value of `astro:env` string/enum variable `name` (server context; secrets included).
+pub fn Ctx.env_str(c: Ctx, name: str) -> Option<str> { c.env.get_str(name) }
+pub fn Ctx.env_int(c: Ctx, name: str) -> Option<i64> { c.env.get_int(name) }
+pub fn Ctx.env_num(c: Ctx, name: str) -> Option<f64> { c.env.get_num(name) }
+pub fn Ctx.env_bool(c: Ctx, name: str) -> Option<bool> { c.env.get_bool(name) }
+
+/// `Astro.cache.set`: caches the response of this on-demand route (`max_age` seconds fresh, `swr` seconds
+/// stale-while-revalidate) in the server's route cache and tells browsers/CDNs through `Cache-Control`.
+pub fn Ctx.cache_set(mut c: Ctx, max_age: u64, swr: u64) {
+    c.cache_max_age = .Some(max_age)
+    c.cache_swr = swr
+    c.cache_off = false
+}
+
+/// Adds invalidation tags (`ctx.cache_tag("products")`).
+pub fn Ctx.cache_tag(mut c: Ctx, tag: str) { c.cache_tags.push(tag.clone()) }
+
+/// `Astro.cache.set(false)`: this response is never cached.
+pub fn Ctx.cache_disable(mut c: Ctx) {
+    c.cache_off = true
+    c.cache_max_age = .None
+}
+
+/// Stores a JSON-encoded value in `locals` (`Astro.locals` with a type): read back with `local_json<T>`.
+pub fn Ctx.set_local_json<T: std.Json>(mut c: Ctx, name: str, v: T) {
+    c.set_local(name, std.json.encode(v))
+}
+
+/// The typed value `set_local_json` stored under `name`; `None` when missing or not a `T`.
+pub fn Ctx.local_json<T: std.Json>(c: Ctx, name: str) -> Option<T> {
+    let t = c.local(name)
+    if t.is_empty() { return .None }
+    let r: Option<T> = try { .Some(std.json.decode<T>(t)?) } catch { _ => .None }
+    r
 }
 
 /// Request body as text (endpoints). Empty when there is no body.

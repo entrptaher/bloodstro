@@ -14,7 +14,7 @@ pub fn is_supervisor(opts: RunOpts) -> bool {
 
 /// Number of worker processes: `--shards N`, else one under `--dev`, else the CPU count (at most 8).
 pub fn worker_count(opts: RunOpts) -> u64 needs { std.sys.Fs } {
-    if opts.dev { return 1 }
+    if opts.dev || opts.single { return 1 }
     if opts.shards > 0 { return opts.shards }
     cpu_count()
 }
@@ -65,4 +65,50 @@ pub fn parent_gone(parent: u64) -> bool needs { std.sys.Fs } {
 pub fn should_stop(opts: RunOpts) -> bool needs { std.sys.Fs } {
     if parent_gone(opts.worker_of) { return true }
     !opts.retire_file.is_empty() && (std.sys.Fs.exists(opts.retire_file) ?? false)
+}
+
+/// IPv4 `a.b.c.d` as a host-order u32, `None` for anything else.
+pub fn parse_ipv4(s: str) -> Option<u32> {
+    let parts = s.split(".")
+    if parts.len() != 4 { return .None }
+    let v: u64 = 0
+    for p in parts {
+        let n = std.num.parse_u64(p) ?? 1000
+        if n > 255 || p.is_empty() { return .None }
+        v = v * 256 + n
+    }
+    .Some(v.to_u32())
+}
+
+/// Where to listen: `--host`/`--port` flags, then the `HOST` and `PORT` environment variables (like `@astrojs/node`),
+/// then `Config.host`/`Config.port`. `opts.single` is set when the config needs one worker process.
+/// Returns the host name for messages, the port and the bind address.
+pub fn listen_target(mut opts: RunOpts, cfg: Config) -> (str, u16, u32) needs { std.sys.Env } {
+    if needs_single_worker(cfg) { opts.single = true }
+    let port: u16 = cfg.port
+    if std.sys.Env.var("PORT") is .Some(p) {
+        let n = std.num.parse_u64(p.trim()) ?? 0
+        if n > 0 && n < 65536 { port = n.to_u16() }
+    }
+    if opts.port != 0 { port = opts.port }
+    let host: str = cfg.host.clone()
+    if std.sys.Env.var("HOST") is .Some(h) { if !h.trim().is_empty() { host = h.trim().clone() } }
+    if !opts.host.is_empty() { host = opts.host.clone() }
+    let addr: u32 = if host == "0.0.0.0" { http.ANY_ADDR } else if parse_ipv4(host.clone()) is .Some(a) { a } else { http.LOOPBACK }
+    (host, port, addr)
+}
+
+/// Server settings from the config: bind address, body size limit (`max_body_bytes`, default 1 MiB).
+pub fn serve_options(cfg: Config, addr: u32) -> http.ServeOptions {
+    let hc = http.Config {}
+    if cfg.max_body_bytes > 0 { hc.max_body = cfg.max_body_bytes }
+    http.ServeOptions { addr, tick_ms: .Some(250), config: hc }
+}
+
+test "ipv4 parse" {
+    assert parse_ipv4("10.1.2.3") is .Some(167838211)
+    assert parse_ipv4("0.0.0.0") is .Some(0)
+    assert parse_ipv4("localhost") is .None
+    assert parse_ipv4("1.2.3") is .None
+    assert parse_ipv4("1.2.3.256") is .None
 }
