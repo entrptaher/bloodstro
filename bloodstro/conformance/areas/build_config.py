@@ -193,6 +193,20 @@ class ConfigSuite:
         t("build.assetsPrefix replaces base for asset URLs", "assetsPrefix: assets use the prefix instead of `base`",
           "href=/cdn/_bs/<hash>.css even though base is /docs", assets_prefix_base)
 
+        # values computed by Blood code in the config (Astro evaluates astro.config.mjs)
+        def computed():
+            top = 'fn docs_base() -> str {\n    let a = "/do"\n    "${a}cs"\n}\n\nconst KB: u64 = 1024\n\n'
+            body = '        output: .Static\n        base: docs_base()\n        inline_limit: 100 * KB'
+            d, r = build("bc-computed", {"bloodstro.config.blood": cfg(body, top), "src/pages/index.bstro": PAGE})
+            idx = read(d, "dist/docs/index.html") or read(d, "dist/index.html")
+            ok = r.returncode == 0 and "<style>" in idx and 'href="/docs/' not in idx.replace('href="/docs/_bs', '') and exists(d, "dist/index.html") and "HOME 2" in idx
+            # base /docs: links into /docs; inline_limit 102400 inlines the stylesheet
+            ok = ok and "/_bs/" not in idx
+            keep_if_ok(d, ok)
+            return ok, "rc=%d inline style=%s %s" % (r.returncode, "<style>" in idx, tail(r.stderr, 300))
+        t("config values computed by functions and arithmetic are evaluated", "astro.config.mjs is evaluated as code: a function call or an expression gives the option's value",
+          "`inline_limit: 100 * KB` inlines the stylesheet, `base: docs_base()` is read without error", computed)
+
         # invalid values are reported, not guessed
         def invalid():
             d, r = build("bc-invalid", {"bloodstro.config.blood": cfg('        output: .Static\n        out_dir: "../outside"\n        inline_stylesheets: "sometimes"'),

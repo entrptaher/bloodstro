@@ -506,6 +506,47 @@ pub fn list_src_files(root: str) -> Vec<str> needs { std.sys.Fs } fails { std.sy
     files
 }
 
+/// Config keys the CLI reads, with their kind: "str", "u64", "bool", "strs" (list of strings) or an enum type name.
+pub fn cli_cfg_keys() -> Vec<(str, str)> {
+    [("output", "OutputMode"), ("base", "str"), ("inline_limit", "u64"), ("compress_html", "bool"), ("view_transitions", "bool"),
+     ("prefetch", "str"), ("security_headers", "bool"), ("hsts_max_age", "u64"), ("build_format", "BuildFormat"),
+     ("src_dir", "str"), ("public_dir", "str"), ("out_dir", "str"), ("cache_dir", "str"), ("build_assets", "str"),
+     ("assets_prefix", "str"), ("server_entry", "str"), ("inline_stylesheets", "str"), ("integrations", "strs"),
+     ("adapter", "str"), ("trailing_slash", "TrailingSlash"), ("site", "str"), ("dev_toolbar", "bool")]
+}
+
+/// True when `v` is a value the text reader understands for `kind` (a literal, a variant, a list of string literals).
+fn literal_of(v: str, kind: str) -> bool {
+    if kind == "str" { return cfg_string(v) is .Some(_) }
+    if kind == "u64" { return cfg_u64(v) is .Some(_) }
+    if kind == "bool" { return v == "true" || v == "false" }
+    if kind == "strs" {
+        let t = v.trim()
+        if !t.starts_with("[") || !t.ends_with("]") { return false }
+        // every element a string literal
+        let inner = sub(t, 1, t.len() - 1).trim().clone()
+        if inner.is_empty() { return true }
+        let n = cfg_string_list(t.clone()).len()
+        return n > 0 && n == inner.split(",").len()
+    }
+    // enum: `.Name` or a dotted path ending in a variant name
+    if v.starts_with(".") { return v.len() > 1 }
+    v.contains(".$kind.")
+}
+
+/// The CLI-read keys of the config literal whose values are expressions (a call, arithmetic, a `let`): the CLI asks the
+/// compiled config for those (cli/src/integrations.blood `ensure_config_eval`).
+pub fn cfg_eval_keys(text: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let f = cfg_fields(text)
+    let k = cfg_consts(text)
+    for ck in cli_cfg_keys() {
+        let v = cfg_value(f.clone(), k.clone(), ck.0.clone())
+        if !v.is_empty() && !literal_of(v, ck.1.clone()) { out.push(ck.clone()) }
+    }
+    out
+}
+
 /// A string-literal field's content, "" when unset or not a string.
 fn cfg_str_field(f: Vec<CfgField>, k: Vec<CfgField>, key: str) -> str {
     cfg_string(cfg_value(f, k, key)) ?? ""
@@ -607,6 +648,13 @@ test "integrations list and in-place edits" {
     assert n == "pub fn config() -> bloodstro.rt.Config {\n    bloodstro.rt.Config {\n        site: \"s\"\n        output: .Static\n        integrations: [\"x\"]\n    }\n}\n"
     assert (cfg_add_to_list("Config { site: \"s\" }", "integrations", "x") ?? "") == "Config { site: \"s\", integrations: [\"x\"] }"
     assert cfg_add_to_list("fn f() {}", "integrations", "x") is .None
+}
+
+test "expression values are listed for evaluation" {
+    let t = "pub fn config() -> bloodstro.rt.Config {\n    bloodstro.rt.Config {\n        site: \"https://a.test\"\n        base: docs_base()\n        inline_limit: 1024 * 4\n        output: .Server\n        integrations: [\"site.integrations.a\"]\n        build_format: bloodstro.rt.BuildFormat.File\n    }\n}\nfn docs_base() -> str { \"/docs\" }\n"
+    let e = cfg_eval_keys(t)
+    assert e.len() == 2 && e[0].0 == "base" && e[1].0 == "inline_limit"
+    assert cfg_eval_keys("Config { base: \"/x\", inline_limit: 5, prefetch: \"hover\" }").is_empty()
 }
 
 test "enum values with a path prefix" {

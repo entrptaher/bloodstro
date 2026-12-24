@@ -265,8 +265,8 @@ fn ensure_runner(root: str, fw: str, mods: Vec<(str, str)>) -> Runner needs { st
 fn ensure_runner_lock(dir: str) -> bool needs { std.sys.Process, std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
     let lock = std.path.join(dir.clone(), "package.lock")
     let key = std.bytes.Bytes.new()
-    for f in [std.path.join(dir.clone(), "workspace.blood"), std.path.join(dir.clone(), "site/package.blood"), std.path.join(dir.clone(), "_fw/islands/package.blood")] {
-        key.push_bytes(std.sys.Fs.read(f)?.view_of())
+    for f in [std.path.join(dir.clone(), "workspace.blood"), std.path.join(dir.clone(), "site/package.blood"), std.path.join(dir.clone(), "_fw/islands/package.blood"), std.path.join(dir.clone(), "_fw/rt/package.blood")] {
+        if std.sys.Fs.exists(f.clone())? { key.push_bytes(std.sys.Fs.read(f)?.view_of()) }
     }
     let h = std.bytes.Bytes.new()
     h.push_hex(std.hash.xxh64(key.view_of(), 0), 16, std.enc.Case.Lower)
@@ -558,18 +558,99 @@ fn asset_dir_root(root: str) -> str needs { std.sys.Fs } {
     cache_path(root, "assets")
 }
 
+/// Source of the config evaluator's main: prints `key: <literal>` lines for `keys` of the compiled `config()`.
+pub fn config_eval_main(keys: Vec<(str, str)>) -> str {
+    let b = std.bytes.Bytes.new()
+    b.push_str(r#"namespace site
+
+fn q(s: str) -> str {
+    let e = s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+    "\"$e\""
+}
+
+"#)
+    b.push_str("pub fn main() -> u8 {\n    provide { std.sys.Host, std.os.Libc } {\n        let c = site.config.config()\n        let o = std.bytes.Bytes.new()\n")
+    for k in keys {
+        let n = k.0.clone()
+        let kind = k.1.clone()
+        let expr: str = if kind == "str" { "q(c.$n)" }
+            else if kind == "u64" { "\"$${c.$n}\"" }
+            else if kind == "bool" { "if c.$n { \"true\" } else { \"false\" }" }
+            else if kind == "strs" { "{ let l = std.bytes.Bytes.new(); l.push_str(\"[\"); for i in 0..c.$n.len() { if i > 0 { l.push_str(\", \") }; l.push_str(q(c.$n[i])) }; l.push_str(\"]\"); l.to_str() ?? \"[]\" }" }
+            else if kind == "OutputMode" { "if c.$n is .Server { \".Server\" } else { \".Static\" }" }
+            else if kind == "BuildFormat" { "if c.$n is .File { \".File\" } else if c.$n is .Preserve { \".Preserve\" } else { \".Directory\" }" }
+            else { "if c.$n is .Always { \".Always\" } else if c.$n is .Never { \".Never\" } else { \".Ignore\" }" }
+        b.push_str("        o.push_str(\"$n\\t\")\n        o.push_str($expr)\n        o.push_str(\"\\n\")\n")
+    }
+    b.push_str("        try { std.sys.Stdio.write_out(o.view_of())? } catch { _ => { return 1 } }\n        0\n    }\n}\n")
+    b.to_str() ?? ""
+}
+
+/// Config values the text reader cannot read (expressions) are taken from the compiled config: a small program with
+/// the config and the runtime prints them, and the build then reads a copy of the config with those values as literals
+/// (`<cacheDir>/injected/config.blood`, also what the site compiles). Cached by the config text. Returns errors.
+pub fn ensure_config_eval(root: str, fw: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let path = config_file(root)
+    let text = try { std.sys.Fs.read_text(path.clone())? } catch { std.Malformed { .. } => "", _ => "" }
+    if text.is_empty() { return [] }
+    let keys = cfg_eval_keys(text.clone())
+    if keys.is_empty() { return [] }
+    let dir = cache_path(root, "cfgeval")
+    let h = std.bytes.Bytes.new()
+    h.push_hex(std.hash.xxh64(text.clone(), 0), 16, std.enc.Case.Lower)
+    let cached = std.path.join(dir.clone(), "${h.to_str() ?? "x"}.txt")
+    let values = try { std.sys.Fs.read_text(cached.clone())? } catch { _ => "" }
+    if values.is_empty() {
+        // workspace: the runtime (for the Config type) and the config module
+        let rt = std.path.join(fw, "rt")
+        write_bytes_if_changed(std.path.join(dir.clone(), "_fw/rt/package.blood"), std.sys.Fs.read(std.path.join(rt.clone(), "package.blood"))?)?
+        for f in list_files(std.path.join(rt.clone(), "src"))? {
+            if f.ends_with("_tests.blood") || !f.ends_with(".blood") { continue }
+            write_bytes_if_changed(std.path.join(dir.clone(), "_fw/rt/src/$f"), std.sys.Fs.read(std.path.join(std.path.join(rt.clone(), "src"), f))?)?
+        }
+        write_if_changed(std.path.join(dir.clone(), "workspace.blood"), "Workspace {\n    members: [\"_fw/rt\", \"site\"]\n    grants: [\n        Grant { via: [\"http\", \"schedule\"], caps: [.Clock] }\n        Grant { via: [\"http\", \"tls\"], caps: [.Fs] }\n        Grant { via: [\"http\", \"tls.io\"], caps: [.Fs, .Net] }\n    ]\n}\n")?
+        write_if_changed(std.path.join(dir.clone(), "site/package.blood"), "Package {\n    name: \"site\"\n    version: \"0.1.0\"\n    entry: \"site.main\"\n    ffi: Ffi {}\n    deps: [\n        Dep { name: \"bloodstro.rt\", source: .Path { path: \"../_fw/rt\" }, caps: $CAPS, allow_ffi: true }\n        Dep { name: \"http\", source: .Blood, caps: $CAPS }\n    ]\n}\n")?
+        write_if_changed(std.path.join(dir.clone(), "site/config.blood"), text.clone())?
+        write_if_changed(std.path.join(dir.clone(), "site/main.blood"), config_eval_main(keys.clone()))?
+        if !ensure_runner_lock(dir.clone())? { return ["config: blood pkg lock failed for the config evaluator"] }
+        let bin = std.path.join(dir.clone(), "bin/eval")
+        std.sys.Fs.make_dir_all(std.path.join(dir.clone(), "bin"))?
+        let o = run_blood_retry_in(root, dir.clone(), ["build", "site.main", "-o", bin.clone(), "--dev"])?
+        if !exit_ok(o) { return ["config: the config does not compile:\n${o.stdout.trim()}"] }
+        let r = run_cmd(bin, [], root, false)?
+        if !exit_ok(r) { return ["config: config() failed:\n${r.stdout.trim()}"] }
+        values = r.stdout.clone()
+        write_if_changed(cached, values.clone())?
+    }
+    let patched = text.clone()
+    for l in values.split("\n") {
+        let tab = index_from(l, "\t", 0)
+        if tab >= l.len() { continue }
+        if cfg_set_field(patched.clone(), sub(l, 0, tab), sub(l, tab + 1, l.len())) is .Some(t) { patched = t }
+    }
+    let mine = std.path.join(injected_dir(root), "config.blood")
+    write_if_changed(mine.clone(), patched)?
+    write_if_changed(std.path.join(injected_dir(root), "config.orig"), path)?
+    set_config_file(root, mine)?
+    std.sys.Stdio.eprintln("  [config] evaluated ${keys.len()} expression value(s) of the config")
+    []
+}
+
 /// `config:setup` and `config:done` (before the sources are generated). Writes the injected files. Returns errors.
 /// In dev (`dev`) the toolbar script is added unless the config says `dev_toolbar: false`.
 pub fn integrations_setup(root: str, fw: str, dev: bool) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
     reset_config_override(root)?
-    let cfg = load_cfg(root)
-    let toolbar = dev && cfg.dev_toolbar
-    if cfg.integrations.is_empty() && !toolbar {
+    let cfg0 = load_cfg(root)
+    if cfg0.integrations.is_empty() && !(dev && cfg0.dev_toolbar) {
         let d = injected_dir(root)
         if std.sys.Fs.exists(d.clone())? { std.sys.Fs.remove_tree(d)? }
         let _ = toolbar_scripts(root, fw, empty_result(), false)?
-        return []
+        return ensure_config_eval(root, fw)?
     }
+    let ce = ensure_config_eval(root, fw)?
+    if !ce.is_empty() { return ce }
+    let cfg = load_cfg(root)
+    let toolbar = dev && cfg.dev_toolbar
     let r = if cfg.integrations.is_empty() { empty_result() } else { run_integration_hook(root, fw, "config:setup", [], "", dev) }
     let errs = stage_errors(root, r.clone(), "config:setup")
     if !errs.is_empty() { return errs }
@@ -669,6 +750,14 @@ test "middleware chain: before/after and on_request modules in order" {
     assert ch[3].contains("    site.mw.m1.on_request(mut ctx, next)\n")
     assert ch[3].contains("    site.mw.m2.after(mut ctx, mut res)\n")
     assert ch[3].contains("bloodstro.rt.sequence3(mut ctx, next, h0, h1, h2)")
+}
+
+test "config evaluator main prints each key as a literal" {
+    let m = config_eval_main([("base", "str"), ("inline_limit", "u64"), ("output", "OutputMode"), ("integrations", "strs")])
+    assert m.contains("let c = site.config.config()")
+    assert m.contains("o.push_str(\"base\\t\")\n        o.push_str(q(c.base))")
+    assert m.contains("o.push_str(\"$${c.inline_limit}\")")
+    assert m.contains("if c.output is .Server { \".Server\" } else { \".Static\" }")
 }
 
 test "with_prerender replaces the constant in an endpoint" {
