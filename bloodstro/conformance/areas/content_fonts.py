@@ -76,7 +76,6 @@ def suites():
     files = {"src/fonts/" + k: open(v, "rb").read() for k, v in FILES.items()}
     files["src/fonts/FreeSans.woff2"] = woff2
     files["src/pages/f.bstro"] = BLOOD_PAGE
-    files["src/lib/uses.blood"] = "// bloodstro.extras\n"
     su = Suite(Site("content-fonts", files, output="static"), "content_fonts", SUSPECT)
 
     def split_faces(h):

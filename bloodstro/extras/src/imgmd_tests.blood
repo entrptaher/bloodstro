@@ -82,7 +82,7 @@ test "widths give srcset and sizes; query strings are ignored" {
     }
 }
 
-test "svg and gif are copied unchanged with their size; a bigger re-encode keeps the original" {
+test "svg and gif are copied unchanged with their size; raster images become webp like Astro" {
     provide { std.sys.Host } {
         let t = std.r#test.TempDir.with_prefix("bsimgmd4")?
         defer std.r#test.TempDir.close_quiet(move t)
@@ -92,13 +92,12 @@ test "svg and gif are copied unchanged with their size; a bigger re-encode keeps
         assert o.rep.rewritten == 1
         assert o.html.contains("-40x20.svg\"")
         assert o.html.contains("width=\"40\" height=\"20\"")
-        // a tiny png: any re-encode is not smaller, so the original bytes are kept
+        // a tiny png still becomes webp (Astro does not keep the original when it is smaller)
         let tiny = photo_png(2, 2)
         put_bytes(std.path.join(root, "tiny.png"), tiny.clone())
-        let o2 = run("<img src=\"tiny.png\" alt=\"t\">", root, root, Options { format: .Webp })
+        let o2 = run("<img src=\"tiny.png\" alt=\"t\">", root, root, Options {})
         let name = o2.rep.files[o2.rep.files.len() - 1]
-        let kept = std.sys.Fs.read(std.path.join(root, "dist/_bs/img/$name"))?
-        assert kept.len() <= tiny.len()
+        assert name.ends_with(".webp")
         assert o2.html.contains("width=\"2\" height=\"2\"")
     }
 }

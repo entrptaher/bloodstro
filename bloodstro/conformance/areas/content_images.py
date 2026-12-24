@@ -1,6 +1,5 @@
 """Images referenced from Markdown: optimized files with width/height/lazy/async, remote and absolute sources untouched.
-Both sides are real .md pages (content emits a page_img call per relative image; the uses.blood file only makes the CLI add
-the extras package until gen.blood does it for .md, see REQUESTS.md); the Astro twin is a real .md page with the same image."""
+Both sides are real .md pages (images are resolved at build time by gen.blood through extras imgmd.resolve_page_images); the Astro twin is a real .md page with the same image."""
 from lib import *
 import struct, zlib
 
@@ -37,7 +36,7 @@ def suites():
     subprocess.run(["node_modules/.bin/astro", "build"], cwd=tw.dir, env=ENV, capture_output=True, text=True, timeout=300)
     dist = os.path.join(tw.dir, "dist", "m", "index.html")
     atext = open(dist).read() if os.path.exists(dist) else ""
-    su = Suite(Site("content-images", {"src/assets/x.png": png, "src/pages/m.md": MD, "src/lib/uses.blood": "// pulls in bloodstro.extras (the CLI adds the package when a .blood file names it)\n"}, output="static"), "content_images",
+    su = Suite(Site("content-images", {"src/assets/x.png": png, "src/pages/m.md": MD}, output="static"), "content_images",
                "extras/src/imgmd.blood")
 
     def img_tags(t):
@@ -104,6 +103,9 @@ def suites():
             if b[12:16] == b"VP8L":
                 bits = struct.unpack("<I", b[21:25])[0]
                 w, h = (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+            elif b[12:16] == b"VP8 ":
+                w, h = struct.unpack("<HH", b[26:30])
+                w, h = w & 0x3FFF, h & 0x3FFF
             else:
                 w, h = 0, 0
         else:
@@ -111,6 +113,15 @@ def suites():
         a = attrs(tags[0])
         return (w, h) == (400, 300) and a.get("width") == "400" and a.get("height") == "300", "file %dx%d attrs %sx%s" % (w, h, a.get("width"), a.get("height"))
     su.t("md image: file dimensions equal the width/height attributes", "Astro: width/height of the emitted file", "400x300", dims)
+
+    def fmt(s):
+        r, tags = first(s)
+        src = attrs(tags[0]).get("src", "") if tags else ""
+        a = re.findall(r"<img\b[^>]*>", atext)
+        asrc = attrs(a[0]).get("src", "") if a else ""
+        f = s.get(src)
+        return src.rsplit(".", 1)[-1] == asrc.rsplit(".", 1)[-1] == "webp" and f.body[8:12] == b"WEBP", "ours=%s astro=%s" % (src, asrc)
+    su.t("md image: local images become WebP like Astro's default", "Astro: default output format webp", ".webp file", fmt)
 
     # <Picture> / <Image> with widths and no layout: no `sizes` attribute (Astro writes it only for a layout)
     tw2 = Twin("cpic")
@@ -144,7 +155,7 @@ let i = one(ctx.out_dir.clone(), ctx.base.clone())
 ---
 <div id="pic" set:html={p}></div><div id="img" set:html={i}></div>
 """
-    su2 = Suite(Site("content-pic", {"src/assets/x.png": png, "src/pages/p.bstro": page2, "src/lib/uses.blood": "// bloodstro.extras\n"}, output="static"), "content_images",
+    su2 = Suite(Site("content-pic", {"src/assets/x.png": png, "src/pages/p.bstro": page2}, output="static"), "content_images",
                 "extras/src/img.blood (sizes_of)")
 
     def widths(t):
@@ -209,7 +220,7 @@ let l = one(ctx.out_dir.clone(), ctx.base.clone(), "src/assets/n.png", .Webp, 10
 ---
 <div id="e" set:html={e}></div><div id="w" set:html={w}></div><div id="l" set:html={l}></div>
 """
-    su3 = Suite(Site("content-exif", {"src/assets/r.jpg": rot, "src/assets/n.png": noisy, "src/pages/e.bstro": page3, "src/lib/uses.blood": "// bloodstro.extras\n"}, output="static"),
+    su3 = Suite(Site("content-exif", {"src/assets/r.jpg": rot, "src/assets/n.png": noisy, "src/pages/e.bstro": page3}, output="static"),
                 "content_images", "extras/src/imgexif.blood, extras/src/imgwebp.blood")
 
     def tag(t, div):

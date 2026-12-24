@@ -6,15 +6,15 @@ namespace bloodstro.extras.imgmd
 // raster image is re-encoded through `bloodstro.extras.img` and rewritten; remote (`http:`, `//`), absolute (`/x.png`),
 // `data:` and dynamic (`{expr}`) sources are left alone.
 //
-// Formats: PNG, JPEG, WebP, BMP, QOI are decoded and re-encoded (`format` = Auto picks the smallest of JPEG, lossless
-// WebP and PNG; there is no AVIF and no lossy WebP encoder in pkg/image). GIF and SVG are copied unchanged under a
-// content-hashed name (GIF may be animated, SVG is vector) with width/height from the header. When re-encoding would
-// not make a single-size image smaller, the original bytes are kept (hashed name, same format).
+// Formats: PNG, JPEG, WebP, BMP, QOI are decoded and re-encoded as lossy WebP q80 by default (Astro's default for
+// local images; `format` overrides it). GIF and SVG are copied unchanged under a content-hashed name (GIF may be
+// animated, SVG is vector) with width/height from the header.
 
 pub struct Options {
     /// Extra srcset widths (never upscaled); empty = one file at the source size.
     pub widths: Vec<u32> = []
-    pub format: bloodstro.extras.img.Fmt = .Auto
+    /// Astro's default output for local images: lossy WebP at quality 80.
+    pub format: bloodstro.extras.img.Fmt = .Webp
     pub quality: u32 = 80
     pub loading: str = "lazy"
     pub decoding: str = "async"
@@ -131,16 +131,6 @@ fn stem_of(path: str) -> str {
     name[0..dot].clone()
 }
 
-fn ext_of(path: str) -> str {
-    let b: [u8] = path
-    let k = b.len()
-    while k > 0 {
-        if b[k - 1] == '.' { return bloodstro.extras.util.lower(path[k..path.len()].clone()) }
-        if b[k - 1] == '/' { return "" }
-        k -= 1
-    }
-    ""
-}
 
 fn read_file(path: str) -> Option<Vec<u8>> needs { std.sys.Fs } {
     let ex = try { std.sys.Fs.exists(path)? } catch { _ => false }
@@ -208,12 +198,6 @@ fn rewrite_one(attrs: Vec<Attr>, src: str, full: str, op: bloodstro.extras.img.O
         w = last.width.to_u64()
         h = last.height.to_u64()
         for v in vs { rep.files.push(v.file_name.clone()) }
-        // never make a plain re-encode bigger than the original
-        if vs.len() == 1 && last.bytes >= bytes.len() && last.width.to_u64() == inf.width && last.height.to_u64() == inf.height {
-            let r = try { copy_original(op, bytes, stem, w, h, ext_of(full))? } catch { _ => return .None }
-            url = r.0
-            rep.files.push(r.1.clone())
-        }
         if vs.len() > 1 {
             let parts: Vec<str> = []
             for v in vs { parts.push("${v.url} ${v.width}w") }
