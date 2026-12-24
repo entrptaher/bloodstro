@@ -6,6 +6,11 @@ pub fn config() -> bloodstro.rt.Config {
         output: .Static
         trailing_slash: .Never
         view_transitions: true
+        i18n: bloodstro.rt.i18n.I18n {
+            default_locale: "en"
+            locales: [bloodstro.rt.i18n.Locale { path: "en", codes: ["en"] }, bloodstro.rt.i18n.Locale { path: "fr", codes: ["fr"] }]
+            fallback: [bloodstro.rt.i18n.Fallback { locale: "fr", to: "en" }]
+        }
         redirects: [bloodstro.rt.Redirect { from: "/posts/[slug]", to: "/blog/[slug]" }]
     }
 }

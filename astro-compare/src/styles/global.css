@@ -223,3 +223,6 @@ pre.bs-code .line{display:inline-block;min-width:100%}
 .ck-n{font:400 4rem/1 var(--display);color:var(--red)}
 .ck-l{color:var(--ink2);text-transform:uppercase;letter-spacing:.14em;font-size:.8rem}
 .defs{position:absolute}
+.lang{display:flex;gap:.25rem;margin:.5rem 0 0}
+.lang a{padding:.3rem .7rem;font:600 .75rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em;color:var(--ink2);text-decoration:none;border:1px solid var(--rule)}
+.lang a[aria-current=page]{color:var(--on-red);background:var(--red);border-color:var(--red)}

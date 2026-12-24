@@ -1,0 +1,16 @@
+---
+import { getRelativeLocaleUrl, getAbsoluteLocaleUrl } from 'astro:i18n';
+import Base from '../../layouts/Base.astro';
+import LangSwitch from '../../components/LangSwitch.astro';
+---
+<Base title="Bonjour" description="La section i18n : une page en deux langues, un sélecteur de langue et un repli.">
+  <LangSwitch page="hello" />
+  <h1>Bonjour</h1>
+  <p class="lede">Cette page existe en anglais et en français. Le sélecteur construit ses liens avec l'assistant d'URL de langue : la langue par défaut n'a pas de préfixe, le français vit sous <code>/fr</code>.</p>
+  <dl class="pg-facts">
+    <dt>langue courante</dt><dd><code>{Astro.currentLocale}</code></dd>
+    <dt>URL anglaise</dt><dd><code>{getRelativeLocaleUrl('en', 'hello')}</code></dd>
+    <dt>absolue</dt><dd><code>{getAbsoluteLocaleUrl('en', 'hello')}</code></dd>
+  </dl>
+  <p>La section française n'a pas de page À propos. Sur le serveur, <a href="/fr/about">/fr/about</a> se replie sur la page anglaise.</p>
+</Base>

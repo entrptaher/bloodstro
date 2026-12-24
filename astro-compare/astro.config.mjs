@@ -22,5 +22,7 @@ export default defineConfig({
   // CSP for the server build only (Bloodstro's /cookies sets its policy per page): same base directives as Csp.strict()
   security: ssr ? { csp: { directives: ["default-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "img-src 'self' data:"],
     scriptDirective: { resources: ["'self'", "'wasm-unsafe-eval'"] }, styleDirective: { resources: ["'self'"] } } } : {},
+  // fallback only in the server build: a static build would write a /fr/* redirect copy of every English page
+  i18n: { defaultLocale: 'en', locales: ['en', 'fr'], routing: { prefixDefaultLocale: false }, ...(ssr ? { fallback: { fr: 'en' } } : {}) },
   redirects: { '/posts/[slug]': '/blog/[slug]' },
 });

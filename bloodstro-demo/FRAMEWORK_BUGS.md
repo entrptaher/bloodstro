@@ -81,3 +81,9 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
 ## 15. Not a bug, a difference: CSP hashes `is:inline` scripts
 - Bloodstro hashes every inline script of the final page, so the layout's `<script is:inline>` theme snippet runs under the policy.
   Astro 7.5.3 `security.csp` leaves `is:inline` scripts out of `script-src` and Chromium blocks the snippet (`demo_cookies.py` checks both).
+
+## 16. i18n on prerendered pages in server output: fallback redirect drops the query, default-prefix 404 has no Location
+- Demo in `output: .Server` (pages prerendered), i18n `en` (no prefix) + `fr`, fallback `fr -> en`:
+  `/fr/about?x=1` -> `302 Location: /about` (Astro: `/about?x=1`); `/en/hello` -> `404` without `Location` (Astro 7.5.3: `404` with `Location: /hello`).
+  `/fr/about` -> `302 /about`, `/fr/nope`, `/fr`, `/hello`, `/fr/hello` are equal. rt's `rt_i18n.py` uses on-demand pages only, where both work.
+- Proof: `demo_i18n.py` "server routing details" (fails; the other 3 pass). Requested from rt-agent.
