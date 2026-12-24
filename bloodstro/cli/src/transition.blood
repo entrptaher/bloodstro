@@ -66,23 +66,33 @@ pub fn transition_css(scope: str, name: str, animate: str) -> str fails { Compil
     let out = std.bytes.Bytes.new()
     out.push_str(rule("[data-bs-ts=\"$scope\"]", "view-transition-name:$name"))
     let a: str = if animate.is_empty() { "fade" } else { animate.clone() }
+    // `fade:0.3s` / `slide:300ms`: the animation with its `duration` option (`fade({ duration: "0.3s" })`)
+    let dur = ""
+    let colon = index_from(a, ":", 0)
+    if colon < a.len() {
+        dur = sub(a, colon + 1, a.len())
+        a = sub(a, 0, colon)
+    }
     let old_s = "::view-transition-old($name)"
     let new_s = "::view-transition-new($name)"
     let back_old = "[data-bs-direction=back]::view-transition-old($name)"
     let back_new = "[data-bs-direction=back]::view-transition-new($name)"
     if a == "fade" {
-        out.push_str(rule(old_s, anim("bsFadeOut", "180ms", "")))
-        out.push_str(rule(new_s, anim("bsFadeIn", "180ms", "")))
+        let fd: str = if dur.is_empty() { "180ms" } else { dur.clone() }
+        out.push_str(rule(old_s, anim("bsFadeOut", fd, "")))
+        out.push_str(rule(new_s, anim("bsFadeIn", fd, "")))
     } else if a == "slide" {
-        out.push_str(rule(old_s, anim("bsFadeOut, bsSlideToLeft", "90ms, 220ms", "")))
-        out.push_str(rule(new_s, anim("bsFadeIn, bsSlideFromRight", "210ms, 220ms", "30ms")))
+        let od: str = if dur.is_empty() { "90ms, 220ms" } else { "$dur, $dur" }
+        let nd: str = if dur.is_empty() { "210ms, 220ms" } else { "$dur, $dur" }
+        out.push_str(rule(old_s, anim("bsFadeOut, bsSlideToLeft", od, "")))
+        out.push_str(rule(new_s, anim("bsFadeIn, bsSlideFromRight", nd, if dur.is_empty() { "30ms" } else { "" })))
         out.push_str(rule(back_old, "animation-name:bsFadeOut, bsSlideToRight"))
         out.push_str(rule(back_new, "animation-name:bsFadeIn, bsSlideFromLeft"))
     } else if a == "none" {
         out.push_str(rule(old_s, "animation:none;opacity:0;mix-blend-mode:normal"))
         out.push_str(rule(new_s, "animation:none;mix-blend-mode:normal"))
         out.push_str(rule("::view-transition-group($name)", "animation:none"))
-    } else if a != "initial" {
+    } else if a != "initial" || !dur.is_empty() {
         fail CompileError { file: "", line: 0, col: 0, message: "unknown transition:animate `$a` (use fade, slide, none or initial)" }
     }
     out.to_str() ?? ""
@@ -117,4 +127,14 @@ test "none and initial and unknown animations" {
     assert i == "[data-bs-ts=\"s\"]{view-transition-name:x}"
     let e = try { transition_css("s", "x", "bounce")? } catch { err => err.message }
     assert e.contains("unknown transition:animate")
+}
+
+test "fade and slide take a duration like Astro's fade({ duration })" {
+    let f = try { transition_css("s", "x", "fade:0.3s")? } catch { _ => "ERR" }
+    assert f.contains("::view-transition-old(x){animation-duration:0.3s;")
+    assert f.contains("::view-transition-new(x){animation-duration:0.3s;")
+    let s = try { transition_css("s", "x", "slide:300ms")? } catch { _ => "ERR" }
+    assert s.contains("::view-transition-old(x){animation-duration:300ms, 300ms;")
+    assert s.contains("::view-transition-new(x){animation-duration:300ms, 300ms;")
+    assert !s.contains("animation-delay")
 }

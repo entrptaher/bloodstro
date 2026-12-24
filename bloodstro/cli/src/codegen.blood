@@ -700,6 +700,27 @@ fn gen_element_as(mut g: Gen, n: Node, dynamic: bool) fails { CompileError } {
     }
 }
 
+/// `fade({ duration: "0.3s" })` or `slide({ duration: 300 })` as `fade:0.3s` / `slide:300ms` (a number is milliseconds).
+fn animate_call(v: str) -> Option<str> {
+    let t = v.trim()
+    let open = index_from(t, "(", 0)
+    if open >= t.len() || !t.ends_with(")") { return .None }
+    let f = sub(t, 0, open).trim()
+    if f != "fade" && f != "slide" { return .None }
+    let inner = sub(t, open + 1, t.len() - 1).trim()
+    if inner.is_empty() { return .Some(f.clone()) }
+    if !inner.starts_with("{") || !inner.ends_with("}") { return .None }
+    let body = sub(inner, 1, inner.len() - 1).trim()
+    if body.is_empty() { return .Some(f.clone()) }
+    if !body.starts_with("duration") { return .None }
+    let rest = sub(body, 8, body.len()).trim()
+    if !rest.starts_with(":") { return .None }
+    let val = sub(rest, 1, rest.len()).trim()
+    if is_simple_string(val) { return .Some("$f:${sub(val, 1, val.len() - 1)}") }
+    if is_int_literal(val) { return .Some("$f:${val}ms") }
+    .None
+}
+
 /// Names an element's view transition: `transition:name="x"` (or `{expr}`), `transition:animate="slide"`, and
 /// `transition:persist` (or `="id"`). Writes `data-bs-ts` / `data-bs-persist`; the CSS is hoisted into the page
 /// stylesheet (a name known at build time) or written as a `<style>` before the element (a name computed at render time).
@@ -732,8 +753,10 @@ fn gen_transition_pre(mut g: Gen, n: Node) fails { CompileError } {
             animate = av.clone()
         } else if a.kind == A_EXPR && is_simple_string(av) {
             animate = sub(av, 1, av.len() - 1)
+        } else if a.kind == A_EXPR && animate_call(av) is .Some(ac) {
+            animate = ac
         } else {
-            fail gerr(g, a.pos, "transition:animate takes a string: \"fade\", \"slide\", \"none\" or \"initial\"")
+            fail gerr(g, a.pos, "transition:animate takes \"fade\", \"slide\", \"none\", \"initial\", or `fade({ duration: \"0.3s\" })` / `slide({ duration: 300 })`")
         }
     }
     g.tanim = animate.clone()
