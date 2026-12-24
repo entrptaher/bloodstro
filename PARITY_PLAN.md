@@ -124,7 +124,7 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [ ] Middleware chain with `sequence` (request id, auth gate, timing header)
 - [x] Data collections page (JSON authors + YAML tags with `reference()`), and a TOML-config page (7d264d0, `/data`, `demo_data.py` 3/3; TOML palette on the same page)
 - [x] Image gallery page using `<Picture>` with markdown images and `get_image()` (f65f8ef, `/gallery`, `/gallery/notes`, `demo_gallery.py` 5/5)
-- [ ] Fonts page with a local font via the Fonts API and preload
+- [x] Fonts page with a local font via the Fonts API and preload (394eb16, `/fonts`, `demo_fonts.py` 3/3)
 - [x] View-transition showcase (`transition:name`, `persist`, `animate`) between list and detail (54c89e7, `demo_transitions.py` 6/6)
 - [x] Script page with a bundled TypeScript-style module and `import.meta.glob` (ea46251, `demo_scripts.py` 3/3)
 - [x] Sitemap index and env-driven (`PUBLIC_*`) footer (footer: f5a93ba, `demo_env.py` 1/1; sitemap: f65f8ef, `demo_sitemap.py` 3/3 byte-equal to @astrojs/sitemap)
