@@ -133,6 +133,7 @@ def suites():
     for seed in (1, 2, 3, 4, 5, 6):
         out.append(table_suite("cr_random_%d" % seed, random_table(seed), paths))
     out.append(html_suite())
+    out.append(ImageEndpoint())
     out.append(MdPrerender())
     out.append(HtmlByteForByte("static"))
     out.append(HtmlByteForByte("server"))
@@ -331,3 +332,46 @@ class MdPrerender:
                "dist/client/built/index.html and mdxbuilt written, live.md stays on demand, both served",
                ok, "built=%s files built=%s mdx=%s live=%s served=%r %s" % (built, have("built"), have("mdxbuilt"), have("live"), served[:120], "" if built else tail(self.site.build_log, 300)),
                "", "cli/src/gen.blood md_prerender")
+
+
+def _png(w, h):
+    import struct, zlib
+    raw = b"".join(b"\x00" + b"\xc0\x10\x20" * w for _ in range(h))
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+
+
+class ImageEndpoint:
+    """Astro's on-demand image endpoint (`/_image?href=...&w=...&f=...`) as `<base>/_bs/image` in server output: a local
+    image is resized, missing sources 404, remote hosts outside the config's `image()` allowlist 403."""
+    def __init__(self):
+        cfg = ("namespace site.config\n\npub fn config() -> bloodstro.rt.Config {\n    bloodstro.rt.Config {\n        site: \"https://fixture.test\"\n        output: .Server\n    }\n}\n\n"
+               "pub fn image() -> bloodstro.extras.imgsvc.ImageConfig {\n    bloodstro.extras.imgsvc.ImageConfig { domains: [\"images.example.com\"] }\n}\n")
+        self.site = Site("cimgep", {"src/pages/index.bstro": "<p>i</p>\n", "bloodstro.config.blood": cfg}, output="server")
+
+    def run(self):
+        import struct
+        s = self.site
+        s.generate()
+        os.makedirs(os.path.join(s.dir, "public"), exist_ok=True)
+        open(os.path.join(s.dir, "public", "x.png"), "wb").write(_png(40, 20))
+        r = subprocess.run([BIN, "build"], cwd=s.dir, env=ENV, capture_output=True, text=True, timeout=900)
+        s.build_ok = r.returncode == 0
+        s.build_log = r.stdout + r.stderr
+        res = {}
+        if s.build_ok and s.start():
+            try:
+                a = s.get("/_bs/image?href=/x.png&w=10&f=png")
+                res["resized"] = (a.status, a.headers.get("content-type", a.headers.get("Content-Type", "")), struct.unpack(">II", a.body[16:24]) if a.body[:4] == b"\x89PNG" else None)
+                res["missing"] = s.get("/_bs/image?href=/nope.png&w=10").status
+                res["remote_denied"] = s.get("/_bs/image?href=https://evil.example.org/a.png&w=10").status
+                res["remote_listed"] = s.get("/_bs/image?href=https://images.example.com/a.png&w=10").status
+            finally:
+                s.stop()
+        ok = (res.get("resized", (0,))[0] == 200 and res["resized"][2] == (10, 5) and "image/png" in res["resized"][1]
+              and res.get("missing") == 404 and res.get("remote_denied") == 403 and res.get("remote_listed") in (200, 501))
+        record("compiler_routes", "server output mounts the on-demand image endpoint (<base>/_bs/image) with the config allowlist",
+               "docs.astro.build/en/reference/image-service-reference/ (/_image endpoint; image.domains)",
+               "resized local PNG 10x5, 404 missing, 403 unlisted remote, listed remote not 403", ok,
+               "built=%s %s %s" % (s.build_ok, res, "" if s.build_ok else tail(s.build_log, 300)), "", "cli/src/gen.blood image_endpoint_source")

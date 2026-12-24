@@ -375,6 +375,23 @@ pub fn md_prerender(text: str) -> Option<bool> {
     .None
 }
 
+/// `site/bs_image.blood`: the on-demand image endpoint (extras `imgsvc.respond`). `cfg_code` gives the
+/// `ImageConfig` (the config's `pub fn image()`, Astro's `image: { domains, remotePatterns }`); local sources are files
+/// of the client directory (public files and built assets).
+pub fn image_endpoint_source(cfg_code: str) -> str {
+    let s = std.bytes.Bytes.new()
+    s.push_str("namespace site.bs_image\n\n")
+    s.push_str("pub fn answer(st: bloodstro.rt.State, req: http.Request) -> http.Response needs { std.sys.Fs } {\n")
+    s.push_str("    if req.method() != .Get && req.method() != .Head { return http.Response.status(405) }\n")
+    s.push_str("    let cfg: bloodstro.extras.imgsvc.ImageConfig = $cfg_code\n")
+    s.push_str("    cfg.public_dir = st.opts.client.clone()\n")
+    s.push_str("    let r = bloodstro.extras.imgsvc.respond(bloodstro.rt.raw_query(req), cfg)\n")
+    s.push_str("    if r.status != 200 { return http.Response.text(r.status.to_u16(), r.message) }\n")
+    s.push_str("    http.Response { status: 200, content_type: r.mime.clone(), headers: \"Cache-Control: public, max-age=31536000\\r\\nETag: \\\"$${r.etag}\\\"\\r\\n\", body: .Bytes(r.body.clone()) }\n")
+    s.push_str("}\n")
+    s.to_str() ?? ""
+}
+
 /// A strings file: every chunk as `<byte length>:<bytes>`.
 pub fn strings_file(chunks: Vec<str>) -> str {
     let b = std.bytes.Bytes.new()
@@ -1095,7 +1112,17 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "    }")
     out_line(mut r, "}")
     out_line(mut r, "")
+    // Astro's `/_image` endpoint: `<base>/<build.assets>/image?href=..&w=..` resizes images on demand in server output
+    let cfg_has_image = cfg_text.contains("fn image(")
+    if cfg_has_image { uses_extras = true }
+    let mount_image = cfg.server && uses_extras
+    if mount_image {
+        gen_files.push(("site/bs_image.blood", image_endpoint_source(if cfg_has_image { "$cfg_ns.image()" } else { "bloodstro.extras.imgsvc.ImageConfig {}" })))
+    }
     out_line(mut r, "pub fn handle(st: bloodstro.rt.State, mut req: http.Request) -> http.Response $NEEDS {")
+    if mount_image {
+        out_line(mut r, "    if bloodstro.rt.raw_path(req) == ${blood_str(page_pattern_with_base(base, "/$aseg/image"))} { return site.bs_image.answer(st, req) }")
+    }
     if has_deferred {
         out_line(mut r, "    if st.server_island_path(req) {")
         out_line(mut r, "        match st.open_server_island(req) {")
