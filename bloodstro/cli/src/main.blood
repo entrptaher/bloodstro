@@ -271,6 +271,9 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool) -
     }
     // bundles written by the SSR pass go to the output too
     let _ = copy_tree(cache_path(root, "assets"), out_dir.clone())?
+    // CSS output pass (cli/src/cssout.blood): union prune of the shared module files, inline under the limit
+    let cst = css_output(root, out_dir.clone(), with_verbatim(copied.clone(), res))?
+    if !silent && cst.modules > 0 { std.sys.Stdio.eprintln("  css modules  ${cst.modules} (${cst.before} -> ${cst.after} bytes, ${cst.inlined} inlined)") }
     let ms = if res.cfg.compress_html { minify_html_dir(out_dir.clone(), with_verbatim(copied, res))? } else { MinifyStats { files: 0, before: 0, after: 0 } }
     let t_min = ms_since(t3)
     // @astrojs/sitemap's astro:build:done (cli/src/sitemap.blood), before the .br/.gz copies
@@ -315,6 +318,15 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool) -
 /// gen's bundle names: 10 hex digits and `.css` or `.js` (other files in the asset dir, such as the island loader
 /// `bloodstro-islands.<hash>.js` and island wasm, are written by other steps and never pruned here).
 pub fn is_gen_fingerprint(n: str) -> bool {
+    // gen's shared CSS files: `c.<hash>.css` (core), `b.<hash>.css` (bundles) and the `<stem>.<hash>.css` of earlier gens
+    if n.ends_with(".css") && n.len() > 15 && n.byte(n.len() - 15) == '.' {
+        let h = sub(n, n.len() - 14, n.len() - 4)
+        for i in 0..10 {
+            let c = h.byte(i)
+            if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) { return false }
+        }
+        return true
+    }
     let dot = index_from(n, ".", 0)
     if dot != 10 { return false }
     let ext = sub(n, dot, n.len())

@@ -123,7 +123,7 @@ fn closure_css_modules(units: Vec<Unit>, idx: u64, mut seen: Set<u64>, mut out: 
         }
     }
     let t = "${u.compiled.global_css}${u.compiled.css}"
-    if !t.is_empty() { out.push((stem_of(u.file), t)) }
+    if !t.is_empty() { out.push((u.file.clone(), t)) }
 }
 
 /// Stylesheets the units import (`import "../styles/x.css"`), as `(project path, minified css)`, each once.
@@ -168,42 +168,6 @@ fn extras_asset(fw: str, name: str, assets_dir: str, mut names: Vec<str>) -> str
     write_bytes_if_changed(std.path.join(assets_dir, fname.clone()), bytes)?
     if !names.contains(fname) { names.push(fname.clone()) }
     "/${std.path.file_name(assets_dir) ?? "_bs"}/$fname"
-}
-
-const ROUTER_GUARD_OPEN: str = "if(!globalThis.__bsRouter){globalThis.__bsRouter=1;"
-
-/// The client router, guarded so that a second copy (another page's file) never starts it twice.
-fn router_bytes(fw: str) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
-    let src = std.sys.Fs.read(std.path.join(fw, "extras/assets/dist/bs-router.min.js"))?
-    let b = std.bytes.Bytes.new()
-    b.push_str(ROUTER_GUARD_OPEN)
-    b.push_bytes(src.view_of())
-    b.push_str("\n}\n")
-    b.view_of().to_vec()
-}
-
-fn router_asset(fw: str, assets_dir: str, mut names: Vec<str>) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
-    let bytes = router_bytes(fw)?
-    let fname = "bs-router.${sub(hash_hex(bytes.view_of()), 0, 10)}.js"
-    write_bytes_if_changed(std.path.join(assets_dir, fname.clone()), bytes)?
-    if !names.contains(fname) { names.push(fname.clone()) }
-    "/${std.path.file_name(assets_dir) ?? "_bs"}/$fname"
-}
-
-/// The island set key of a page's marks ("A,B,client:x," -> "A,B"), as write_loader_variants computes it.
-fn island_set_key_of(marks: str) -> str {
-    let v: Vec<str> = []
-    for n in marks.split(",") {
-        if n.is_empty() || n.starts_with("client:") { continue }
-        if !v.contains(n) { v.push(n.clone()) }
-    }
-    v.sort()
-    std.text.join(v.clone(), ",")
-}
-
-fn merged_url(merged: Vec<(str, str)>, key: str) -> str {
-    for m in merged { if m.0 == key { return m.1.clone() } }
-    ""
 }
 
 fn hash_str(t: str) -> str {
@@ -973,11 +937,10 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     let base = cfg.base.clone()
     // client router and prefetch scripts from extras, fingerprinted like every other asset
     let nav_head = std.bytes.Bytes.new()
-    let router_tag = ""
+    nav_head.push_str(injected_before(root))
     if cfg.view_transitions {
-        let u = router_asset(fw, assets_dir, mut asset_names)?
-        router_tag = "<script type=\"module\" src=\"$abase$u\"></script>"
-        nav_head.push_str("<meta name=\"view-transition\" content=\"same-origin\">$router_tag")
+        let u = extras_asset(fw, "bs-router", assets_dir, mut asset_names)?
+        nav_head.push_str("<meta name=\"view-transition\" content=\"same-origin\"><script type=\"module\" src=\"$abase$u\"></script>")
     }
     if !cfg.prefetch.is_empty() {
         let u = extras_asset(fw, "bs-prefetch", assets_dir, mut asset_names)?
@@ -1044,6 +1007,96 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         write_if_changed(std.path.join(assets_dir, f.0), f.1)?
         if !asset_names.contains(f.0) { asset_names.push(f.0.clone()) }
     }
+    // CSS modules of every page: imported stylesheets (each once), transition keyframes, stylesheets imported from
+    // scripts, then one module per component (dependencies first); `(key, css)`
+    let pmods: Vec<Vec<(str, str)>> = []
+    for pi in 0..pages.len() {
+        let pg = pages[pi]
+        let mods: Vec<(str, str)> = []
+        if pg.kind != PK_ENDPOINT {
+            let idx = find_unit(units, pg.file).unwrap_or(0)
+            let seen: Set<u64> = Set.new()
+            let css0: Vec<str> = []
+            let js0: Vec<(str, str, bool)> = []
+            let isl0: Vec<str> = []
+            closure(units, idx, mut seen, mut css0, mut js0, mut isl0)
+            let kf = false
+            for sidx in seen.items_view() { if units[sidx].compiled.transitions { kf = true } }
+            for sidx in seen.items_view() { css_import_modules(root, units[sidx], mut mods, mut css_cache, mut errors) }
+            if kf { mods.push(("transitions", TRANSITION_KEYFRAMES.clone())) }
+            for c in emitted.css[page_slot[pi]] { mods.push(("scripts:${hash_hex(std.bytes.of_str(c).view_of())}", c.clone())) }
+            let cseen: Set<u64> = Set.new()
+            closure_css_modules(units, idx, mut cseen, mut mods)
+        }
+        pmods.push(mods)
+    }
+    // Core file: the modules at least half of the pages use (and two or more pages), in first-use order, linked by every page that uses one of them. A module counts
+    // once per page; a dynamic route (`[param]`) counts twice because it renders many pages. The rest of a page's CSS is
+    // its own bundle: pages with the same remaining CSS share one file, one that a single small page uses is inlined.
+    // So a page links at most the core and one bundle, and no module's bytes are repeated across HTML files.
+    let css_keys: Vec<str> = []
+    let css_count: Vec<u64> = []
+    let total_w: u64 = 0
+    for pi in 0..pages.len() {
+        if pages[pi].kind == PK_ENDPOINT { continue }
+        let w: u64 = if pages[pi].pattern.contains("[") { 2 } else { 1 }
+        total_w += w
+        for m in pmods[pi] {
+            if m.1.is_empty() { continue }
+            let k = loop (j: u64 = 0) {
+                if j >= css_keys.len() { break j }
+                if css_keys[j] == m.0 { break j }
+                continue(j + 1)
+            }
+            if k >= css_keys.len() { css_keys.push(m.0.clone()); css_count.push(w) } else { css_count[k] += w }
+        }
+    }
+    let css_core_keys: Vec<str> = []
+    let core_text = std.bytes.Bytes.new()
+    for ms in pmods {
+        for m in ms {
+            if m.1.is_empty() || css_core_keys.contains(m.0) { continue }
+            let k = loop (j: u64 = 0) {
+                if j >= css_keys.len() { break j }
+                if css_keys[j] == m.0 { break j }
+                continue(j + 1)
+            }
+            if k < css_keys.len() && css_count[k] >= 2 && css_count[k] * 2 >= total_w {
+                css_core_keys.push(m.0.clone())
+                core_text.push_str(m.1)
+            }
+        }
+    }
+    let css_core_name = ""
+    if core_text.len() > 0 {
+        let ct = core_text.to_str() ?? ""
+        css_core_name = "c.${hash_hex(std.bytes.of_str(ct).view_of())}.css"
+        write_if_changed(std.path.join(assets_dir, css_core_name), ct)?
+        if !asset_names.contains(css_core_name) { asset_names.push(css_core_name.clone()) }
+    }
+    // each page's own (non-core) CSS and how many pages share that exact text
+    let own_texts: Vec<str> = []
+    let own_w: Vec<u64> = []
+    let own_idx: Vec<u64> = []
+    for pi in 0..pages.len() {
+        let ob = std.bytes.Bytes.new()
+        if pages[pi].kind != PK_ENDPOINT {
+            for m in pmods[pi] {
+                if m.1.is_empty() { continue }
+                if css_core_keys.contains(m.0) && cfg.inline_stylesheets != "always" { continue }
+                ob.push_str(m.1)
+            }
+        }
+        let ot = ob.to_str() ?? ""
+        let w: u64 = if pages[pi].pattern.contains("[") { 2 } else { 1 }
+        let k = loop (j: u64 = 0) {
+            if j >= own_texts.len() { break j }
+            if own_texts[j] == ot { break j }
+            continue(j + 1)
+        }
+        if k >= own_texts.len() { own_texts.push(ot); own_w.push(w) } else { own_w[k] += w }
+        own_idx.push(k)
+    }
     for pi in 0..pages.len() {
         let pg = pages[pi]
         if pg.kind == PK_ENDPOINT { heads.push(""); heads.push(""); continue }
@@ -1053,35 +1106,38 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         let js: Vec<(str, str, bool)> = []
         let isl: Vec<str> = []
         closure(units, idx, mut seen, mut css, mut js, mut isl)
-        // side-effect imports (global stylesheets) of every unit in the closure, before component CSS
-        let kf = false
-        for sidx in seen.items_view() { if units[sidx].compiled.transitions { kf = true } }
-        // CSS modules (Astro's output form, REQUESTS 4f36e14): each imported stylesheet once, transition keyframes,
-        // stylesheets imported from scripts, then one module per component (dependencies first). A module is one shared
-        // file, inlined as <style> under the inline limit (Astro `inlineStylesheets: 'auto'`); `bloodstro build` then
-        // prunes prerendered pages' modules against the pages that use them (cli/src/cssout.blood)
-        let mods: Vec<(str, str)> = []
-        for sidx in seen.items_view() { css_import_modules(root, units[sidx], mut mods, mut css_cache, mut errors) }
-        if kf { mods.push(("transitions", TRANSITION_KEYFRAMES.clone())) }
-        for c in emitted.css[page_slot[pi]] { mods.push(("scripts", c.clone())) }
-        let cseen: Set<u64> = Set.new()
-        closure_css_modules(units, idx, mut cseen, mut mods)
         let page_pre = units[idx].compiled.prerender ?? !cfg.server
         let head = std.bytes.Bytes.new()
-        for m in mods {
+        // CSS (REQUESTS 4f36e14 + lead's fix): the shared core file, then the page's own bundle or inline block (see above)
+        let uses_core = false
+        for m in pmods[pi] {
             if m.1.is_empty() { continue }
-            if css_inline(cfg, m.1.len()) {
+            if css_core_keys.contains(m.0) && cfg.inline_stylesheets != "always" { uses_core = true }
+        }
+        let core_link = std.bytes.Bytes.new()
+        if uses_core && !css_core_name.is_empty() {
+            core_link.push_str("<link rel=\"stylesheet\" href=\"$abase/$aseg/$css_core_name\">")
+            if !page_pre && !ondemand_css.contains(css_core_name) { ondemand_css.push(css_core_name.clone()) }
+        }
+        let otext = own_texts[own_idx[pi]].clone()
+        if !otext.is_empty() {
+            if (own_w[own_idx[pi]] == 1 || cfg.inline_stylesheets == "always") && css_inline(cfg, otext.len()) {
                 head.push_str(if page_pre { "<style data-bs-css>" } else { "<style>" })
-                head.push_str(m.1)
+                head.push_str(otext)
                 head.push_str("</style>")
             } else {
-                let fname = "${stem_of(m.0)}.${hash_hex(std.bytes.of_str(m.1).view_of())}.css"
-                write_if_changed(std.path.join(assets_dir, fname), m.1)?
+                let fname = "b.${hash_hex(std.bytes.of_str(otext).view_of())}.css"
+                write_if_changed(std.path.join(assets_dir, fname), otext)?
                 if !asset_names.contains(fname) { asset_names.push(fname.clone()) }
                 if !page_pre && !ondemand_css.contains(fname) { ondemand_css.push(fname.clone()) }
-                head.push_str("<link rel=\"stylesheet\" href=\"$abase/$aseg/$fname\">")
+                core_link.push_str("<link rel=\"stylesheet\" href=\"$abase/$aseg/$fname\">")
             }
         }
+        // the shared core first, then the page's own CSS (bundle, then inline blocks)
+        let hs = head.to_str() ?? ""
+        head = std.bytes.Bytes.new()
+        head.push_bytes(core_link.view_of())
+        head.push_str(hs)
         if bundle_reaches_env(bundle, page_entries[page_slot[pi]]) { head.push_str("<script src=\"$abase_dir/env-client.js\"></script>") }
         head.push_str(emitted.heads[page_slot[pi]])
         head.push_str(nav_text)
@@ -1150,37 +1206,6 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "    d")
     out_line(mut r, "}")
     out_line(mut r, "")
-    // loader files with only the ops the islands can emit, one per page island set (with the client router a later
-    // page's loader adds its ops to the first one's element: the page manifest's `__loader` is imported first)
-    let lv_sets: Vec<Vec<str>> = []
-    let lvi: u64 = 0
-    while lvi + 1 < heads.len() {
-        let lst: Vec<str> = []
-        for n in heads[lvi + 1].split(",") {
-            if n.is_empty() { continue }
-            lst.push(n.clone())
-        }
-        if !lst.is_empty() { lv_sets.push(lst) }
-        lvi += 2
-    }
-    let lv_files = write_loader_variants(root, fw, lv_sets, assets_dir)?
-    // router_merged: with the client router each loader file is merged with the router (one request less per page)
-    let merged: Vec<(str, str)> = []
-    if !router_tag.is_empty() {
-        let rb = router_bytes(fw)?
-        for lv in lv_files {
-            let lb = std.sys.Fs.read(std.path.join(assets_dir, lv.1.clone()))?
-            // the merged file replaces the loader file, which would only ship unreferenced
-            std.sys.Fs.remove(std.path.join(assets_dir, lv.1.clone()))?
-            let cb = std.bytes.Bytes.new()
-            cb.push_bytes(rb.view_of())
-            cb.push_bytes(lb.view_of())
-            let cname = "bs-page.${hash_hex(cb.view_of())}.js"
-            write_bytes_if_changed(std.path.join(assets_dir, cname.clone()), cb.view_of().to_vec())?
-            if !asset_names.contains(cname) { asset_names.push(cname.clone()) }
-            merged.push((lv.0.clone(), "/${std.path.file_name(assets_dir) ?? "_bs"}/$cname"))
-        }
-    }
     // heads: one per page
     out_line(mut r, "pub fn heads() -> Vec<str> {")
     out_line(mut r, "    let h: Vec<str> = []")
@@ -1193,11 +1218,9 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             hi += 2
             continue
         }
-        let head_text = heads[hi].clone()
+        let head_text = heads[hi]
         let marks = heads[hi + 1]
         hi += 2
-        let mkey = island_set_key_of(marks)
-        if !mkey.is_empty() && !merged_url(merged, mkey).is_empty() { head_text = head_text.replace(router_tag, "") }
         if marks.is_empty() {
             out_line(mut r, "    h.push(${blood_str(head_text)})")
         } else {
@@ -1222,38 +1245,8 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     let loader_url = "/$aseg/bloodstro-islands.js"
     for iu in island_urls { if iu.0 == "__loader" { loader_url = iu.1.clone() } }
     out_line(mut r, "    let m = bloodstro.islands.Manifest.new(${blood_str("$abase$loader_url")})")
-    // loader files per page island set: see `lv_files` above
-    for lv in lv_files {
-        let murl = merged_url(merged, lv.0)
-        if murl.is_empty() && !asset_names.contains(lv.1) { asset_names.push(lv.1.clone()) }
-        out_line(mut r, "    m.add_loader_variant(${blood_str(lv.0)}, ${blood_str(if murl.is_empty() { "$abase/$aseg/${lv.1}" } else { "$abase$murl" })})")
-    }
-    let bh = before_hydration_asset(root, assets_dir)?
-    if !bh.is_empty() {
-        if !asset_names.contains(bh) { asset_names.push(bh.clone()) }
-        out_line(mut r, "    m.with_before_hydration(${blood_str("$abase/$aseg/$bh")})")
-    }
     for iu in island_urls { if iu.0 != "__loader" { out_line(mut r, "    m.add(${blood_str(iu.0)}, ${blood_str("$abase${iu.1}")})") } }
     for cu in custom_urls { out_line(mut r, "    m.add(${blood_str("client:${cu.0}")}, ${blood_str("$abase${cu.1}")})") }
-    // per-page modules: the island sets of the pages (two or more islands) each become one wasm module
-    let page_sets: Vec<Vec<str>> = []
-    let page_singles: Vec<str> = []
-    let hj: u64 = 0
-    while hj + 1 < heads.len() {
-        let pset: Vec<str> = []
-        for n in heads[hj + 1].split(",") { if !n.is_empty() && !n.starts_with("client:") && !pset.contains(n) { pset.push(n.clone()) } }
-        pset.sort()
-        if pset.len() == 1 { if !page_singles.contains(pset[0]) { page_singles.push(pset[0].clone()) } }
-        if pset.len() >= 2 && !page_sets.contains(pset) { page_sets.push(pset.clone()) }
-        hj += 2
-    }
-    if page_sets.len() > 0 {
-        for st in build_page_modules(root, fw, page_sets, page_singles)? {
-            let lst = std.bytes.Bytes.new()
-            for k in 0..st.0.len() { if k > 0 { lst.push_str(", ") }; lst.push_str(blood_str(st.0[k])) }
-            out_line(mut r, "    m.add_set([${lst.to_str() ?? ""}], ${blood_str("$abase${st.1}")})")
-        }
-    }
     out_line(mut r, "    m")
     out_line(mut r, "}")
     out_line(mut r, "")
@@ -1656,7 +1649,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut m, "      }")
     out_line(mut m, "    } else {")
     // pages run on a render task: a worker may not reach libc getenv, so the server reads the environment snapshot
-    out_line(mut m, "      provide { std.sys.Env = std.sys.Env.Snapshot, bloodstro.rt.fastpath.ContentFs(bloodstro.rt.fastpath.content_box(opts)) } {")
+    out_line(mut m, "      provide { std.sys.Env = std.sys.Env.Snapshot } {")
     out_line(mut m, "      provide { SiteSvc(st), bloodstro.rt.Stream.Live } {")
     out_line(mut m, "            let l = bloodstro.rt.inherited_listener(opts)")
     out_line(mut m, "            if opts.dev { std.sys.Stdio.eprintln(\"bloodstro dev worker ready $${opts.build_id}\") }")

@@ -24,6 +24,7 @@ FILES = {
     "src/pages/setmix.bstro": page('<div id="h" set:html={raw}></div><div id="t" set:text={raw}></div><div id="e">{raw}</div>',
                                    'let raw = "<b>x</b> &amp; \\"q\\""'),
     "src/pages/inlinestyle.bstro": page('<p>x</p><style is:inline>p{color:red}</style>'),
+    "src/pages/bigstyle.bstro": page('<p class="b0">x</p><style>' + "".join(".b%d{margin:%dpx}" % (i, i) for i in range(400)) + '</style>'),
     "src/pages/two_styles.bstro": page('<p>x</p><style>p{color:red}</style><style>p{margin:1px}</style>'),
 }
 
@@ -33,6 +34,9 @@ def css_of(s, path):
     out = ""
     for m in re.finditer(r'href="(/_bs/[^"]+\.css)"', html):
         out += s.get(m.group(1)).text + "\n"
+    # CSS modules under 4 KB are inlined (Astro inlineStylesheets 'auto', compiler 3293d3e)
+    for m in re.finditer(r"<style[^>]*>(.*?)</style>", html, re.S):
+        out += m.group(1) + "\n"
     return html, out
 
 
@@ -79,10 +83,11 @@ def suites():
         sp = scope_classes(html, "span")
         return len(sp) == 1 and len(sp[0]) == 1 and "span:where(." in css, "span %r css %s" % (sp, css[:300])
     su.t("scoped: element without class gets scope class", SC, "span has bs- class", scoped_span)
-    su.t("scoped: no <style> left inline in the page", SC, "no <style> in html",
-         lambda s: ("<style" not in s.get("/scoped").text, s.get("/scoped").text[:300]))
-    su.t("scoped: stylesheet is external, fingerprinted and immutable", "docs.astro.build/en/guides/styles (bundled CSS assets)", "/_bs/<hash>.css with immutable",
-         lambda s: ((lambda r: (r[0] and "immutable" in r[1], r))(_css_hdr(s, "/scoped"))))
+    # Astro build.inlineStylesheets 'auto' (the default): CSS under 4 KB is inlined in <head>, larger CSS is a bundled file
+    su.t("scoped: small CSS is hoisted into <head> (inlined under 4 KB like Astro's 'auto'), not left in the body", SC, "every <style> before </head>",
+         lambda s: (lambda h: ("<style" in h and "<style" not in h[h.find("</head>"):], h[:300]))(s.get("/scoped").text))
+    su.t("scoped: stylesheet is external, fingerprinted and immutable when it is 4 KB or more", "docs.astro.build/en/guides/styles (bundled CSS assets), inlineStylesheets 'auto'", "/_bs/<name>.<hash>.css with immutable",
+         lambda s: ((lambda r: (r[0] and "immutable" in r[1], r))(_css_hdr(s, "/bigstyle"))))
 
     G = "docs.astro.build/en/guides/styles/#global-styles (:global())"
 

@@ -53,7 +53,7 @@ def suites():
             return r.status == 200 and a == b, "ours=%s | astro=%s" % (a, b)
         su.t(it["id"], it.get("cite", "Astro 7.5.3 output of the same template (stylesheet delivery and scope marker removed)"),
              "same markup and style attributes as Astro", fn)
-    return _cmp.pin_ports([su] + strategy_suites())
+    return _cmp.pin_ports([su] + strategy_suites()) + [CssForm()]
 
 
 # ---- scopedStyleStrategy ----
@@ -113,3 +113,45 @@ def strategy_suites():
              "same scoped selectors and element markers as Astro", fn)
         out.append(su)
     return out
+
+
+# ---- CSS output form (REQUESTS 4f36e14 + lead's fix): modules two or more pages use merge into one core file ----
+BIG = "".join(".rule-%d{margin:%dpx}" % (i, i) for i in range(400)) + ".used-big{color:red}" + "".join(".unused-%d{padding:%dpx}" % (i, i) for i in range(200))
+A_CLASSES = " ".join("rule-%d" % i for i in range(0, 300))
+B_CLASSES = " ".join("rule-%d" % i for i in range(300, 400))
+SMALL = ".card{padding:1px}.card:hover{opacity:.5}.never{x:y}"
+ONLY_A = ".only-a{color:blue}.gone-a{color:green}"
+LAYOUT_B = '---\nimport "../styles/big.css"\nimport "../styles/small.css"\n---\n<html><head><title>t</title></head><body><slot /></body></html>\n'
+LAYOUT_A = '---\nimport "../styles/big.css";\nimport "../styles/small.css";\n---\n<html><head><title>t</title></head><body><slot /></body></html>\n'
+
+
+class CssForm:
+    def __init__(self):
+        self.files = {"src/styles/big.css": BIG, "src/styles/small.css": SMALL, "src/styles/only-a.css": ONLY_A, "src/layouts/L.bstro": LAYOUT_B,
+                      "src/pages/a.bstro": '---\nimport L from "../layouts/L.bstro"\nimport "../styles/only-a.css"\n---\n<L><p class="used-big card only-a %s">a</p></L>\n' % A_CLASSES,
+                      "src/pages/c.bstro": '<html><head><title>c</title></head><body><p>c</p></body></html>\n',
+                      "src/pages/b.bstro": '---\nimport L from "../layouts/L.bstro"\n---\n<L><p class="%s">b</p></L>\n' % B_CLASSES}
+        self.site = Site("ccssform", self.files, output="static")
+
+    def run(self):
+        built = self.site.build()
+        d = os.path.join(self.site.dir, "dist")
+        ours = {p: open(os.path.join(d, p, "index.html")).read() for p in ("a", "b")} if built else {}
+
+        def links(h):
+            return re.findall(r'<link[^>]*rel="stylesheet"[^>]*href="([^"]+\.css)"', h)
+        la, lb = links(ours.get("a", "")), links(ours.get("b", ""))
+        ok1 = built and len(la) == 1 and la == lb and len(re.findall(r"<style", ours["a"])) == 1 and "<style" not in ours["b"]
+        record("compiler_styles", "CSS output form: a page links at most the shared core file; its single-page module is inlined",
+               "docs.astro.build/en/reference/configuration-reference/#buildinlinestylesheets ('auto'); lead decision: modules of 2+ pages merge into the core, single-page modules inline",
+               "a and b link the same one core file; page a has one inline block (only-a.css), page b none",
+               ok1, "links a=%s b=%s style a=%d b=%d" % (la, lb, len(re.findall(r"<style", ours.get("a", ""))), len(re.findall(r"<style", ours.get("b", "")))), "", "cli/src/gen.blood, cssout.blood")
+        big = open(os.path.join(d, la[0].lstrip("/"))).read() if ok1 else ""
+        ok2 = ok1 and ".used-big" in big and ".rule-1{" in big and ".rule-350{" in big and ".unused-3{" not in big and ".card:hover" in big and ".never" not in big
+        record("compiler_styles", "the core file is pruned against the union of its pages' tokens",
+               "REQUESTS 4f36e14 (lead): union prune; design/tools/CSS_PRUNE.md (hover rules survive)", "rules either page matches are kept (.rule-1 .rule-350 .card:hover), unmatched ones gone (.unused-3 .never)",
+               ok2, "rule-1=%s rule-350=%s unused-3=%s never=%s" % (".rule-1{" in big, ".rule-350{" in big, ".unused-3{" in big, ".never" in big), "", "cli/src/cssout.blood")
+        a_inline = "".join(re.findall(r"<style>(.*?)</style>", ours.get("a", ""), re.S))
+        ok3 = built and ".only-a{" in a_inline and ".gone-a" not in a_inline and ".only-a" not in big
+        record("compiler_styles", "an inlined single-page module keeps only what its page can match", "design/tools/CSS_PRUNE.md (token presence)",
+               "page a inlines .only-a and drops .gone-a; the core file does not carry it", ok3, "a=%r" % a_inline[:120], "", "cli/src/cssout.blood")
