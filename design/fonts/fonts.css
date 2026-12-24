@@ -1,0 +1,10 @@
+/* Bloodstro fonts. Latin subsets, SIL OFL 1.1 (see OFL-*.txt). */
+@font-face{font-family:"Bloodstro Mono";font-weight:400;font-style:normal;font-display:swap;src:url(./bsmono-400.woff2) format("woff2")}
+@font-face{font-family:"Bloodstro Mono";font-weight:500;font-style:normal;font-display:swap;src:url(./bsmono-500.woff2) format("woff2")}
+@font-face{font-family:"Bloodstro Mono";font-weight:600 700;font-style:normal;font-display:swap;src:url(./bsmono-600.woff2) format("woff2")}
+@font-face{font-family:"Bloodstro Display";font-weight:400;font-style:normal;font-display:swap;src:url(./anton-400.woff2) format("woff2")}
+:root{
+  --bs-text: "Bloodstro Mono","IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+  --bs-head: "Bloodstro Mono","IBM Plex Mono",ui-monospace,monospace;
+  --bs-display: "Bloodstro Display","Anton",Impact,"Arial Narrow",sans-serif;
+}
