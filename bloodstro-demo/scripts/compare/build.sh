@@ -49,3 +49,4 @@ python3 "$HERE/snapshot.py" --bs "$WS/demo" --astro "$WS/astro" --no-weights --c
 python3 "$HERE/snapshot.py" --bs "$WS/demo" --astro "$WS/astro" --bs-dist "$WS/demo/dist" --astro-dist "$WS/astro/dist-static" \
   --commit "$COMMIT" --date "$DATE" --cli "$COMMIT" "${OUTS[@]}"
 echo "measured HEAD $COMMIT ($DATE), framework from HEAD"
+echo "commit with: git add -A bloodstro-demo/src/data/compare astro-compare/src/data/compare && git commit -m '...' -- bloodstro-demo/src/data/compare astro-compare/src/data/compare  (new pages add new files)"
