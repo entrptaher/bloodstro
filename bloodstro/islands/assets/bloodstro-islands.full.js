@@ -154,8 +154,9 @@ class Island extends HTMLElement {
     if (this._i) return this._i;
     const name = this.getAttribute("component"), [url, k = ""] = (this.getAttribute("component-url") || manifest()[name] || "").split("#"), only = this.getAttribute("client") == "only";
     const p = this._i = (async () => {
-      if (this.hasAttribute("framework")) { // React/Preact/Vue/Solid bundle (cli fwbundle): default(el, props) mounts and returns the unmount function
-        const m = await import(this.getAttribute("component-url")), run = t => (this.u?.(), this.u = m.default(this, JSON.parse(t || "{}")));
+      if (this.hasAttribute("framework")) { // React/Preact/Vue/Solid bundle (cli fwbundle): default(el, props, slots) mounts and returns the unmount function
+        const sl = fwSlots(this);
+        const m = await import(this.getAttribute("component-url")), run = t => (t = JSON.parse(t || "{}"), this.u?.(), this.u = m.default(this, this.hasAttribute("tagged") ? reviveObject(t) : t, sl));
         run(this.getAttribute("props"));
         this.setAttribute("hydrated", "");
         emit(this, "hydrated");
@@ -179,4 +180,23 @@ class Island extends HTMLElement {
     p.then(i => i && (i.stop(), emit(this, "unmount"))).catch(() => { });
   }
 }
+// Astro's prop encoding for `tagged` framework islands (@astrojs/runtime serialize.js / astro-island.js): each value is
+// [type, value]; plain JSON props (no `tagged`) are passed as they are.
+const propTypes = [v => reviveObject(v), v => v.map(reviveTuple), v => new RegExp(v), v => new Date(v), v => new Map(v.map(reviveTuple)),
+  v => new Set(v.map(reviveTuple)), v => BigInt(v), v => new URL(v), v => new Uint8Array(v), v => new Uint16Array(v), v => new Uint32Array(v),
+  v => Number.POSITIVE_INFINITY * v];
+const reviveTuple = ([t, v]) => propTypes[t]?.(v);
+const reviveObject = o => typeof o != "object" || o === null ? o : Object.fromEntries(Object.entries(o).map(([k, v]) => [k, reviveTuple(v)]));
+// slots like astro-island: <template data-astro-template="name"> children (removed), then rendered <astro-slot name>, of this island only
+const fwSlots = el => {
+  const slots = {}, mine = q => [...el.querySelectorAll(q)].filter(t => t.closest("bloodstro-island") == el);
+  for (const t of mine("template[data-astro-template]")) { slots[t.getAttribute("data-astro-template") || "default"] = t.innerHTML; t.remove() }
+  for (const t of mine("astro-slot")) slots[t.getAttribute("name") || "default"] = t.innerHTML;
+  // Astro's island styles for the <astro-slot> wrappers the bundle renders (once per document)
+  if (Object.keys(slots).length && !globalThis.__bsS) {
+    globalThis.__bsS = 1;
+    document.head.append(Object.assign(document.createElement("style"), { textContent: "astro-slot{display:contents}" }));
+  }
+  return slots;
+};
 customElements.get("bloodstro-island") || customElements.define("bloodstro-island", Island);
