@@ -260,3 +260,7 @@ pre.bs-code .line{display:inline-block;min-width:100%}
 .parity tr.bad td:nth-child(3){color:var(--red-hi)}
 .parity tr.bad td:nth-child(3)::before{content:"\25CB  "}
 .sw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.8rem;margin:1.5rem 0}
+.ledger{margin:1.5rem 0;padding:0;list-style:none;counter-reset:l}
+.ledger li{padding:.7rem 1.1rem;margin:0 0 .5rem;background:var(--panel);border-left:3px solid var(--red)}
+.ledger-row b{color:var(--red);margin-right:.6rem}
+.ledger-note{color:var(--ink2);font-size:.85rem}

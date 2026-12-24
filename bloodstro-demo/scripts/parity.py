@@ -19,6 +19,7 @@ PAGES = [
     ("Scripts", "/scripts", "bundled TypeScript module, raw glob", "demo_scripts", ["scripts"]),
     ("Data collections", "/data", "JSON, YAML with reference(), TOML", "demo_data", ["data"]),
     ("Styles", "/styles", "attribute-scoped styles, define:vars, a .html page", "demo_styles", ["styles", "styles-plain"]),
+    ("Slots", "/slots", "function slots with arguments, slots.render", "demo_slots", ["slots"]),
     ("Gallery", "/gallery", "<Picture>, Markdown images", "demo_gallery", ["gallery", "gallery-notes"]),
     ("Cookies and CSP", "/cookies", "on demand: cookies, hashed Content-Security-Policy", "demo_cookies", ["cookies"]),
     ("Server island", "/island", "on demand: server:defer with a fallback", "demo_island", ["island"]),

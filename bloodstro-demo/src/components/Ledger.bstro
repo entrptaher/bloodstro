@@ -1,0 +1,13 @@
+---
+struct Props { items: Vec<str> }
+let { items } = props
+let rows: Vec<str> = []
+let n: u64 = 0
+for it in items {
+    n += 1
+    rows.push(slots.render("default", [it.clone(), "$n"]))
+}
+let note = slots.render("note")
+---
+<ol class="ledger">{rows.map { r => <li set:html={r}></li> }}</ol>
+<aside class="ledger-note" set:html={note}></aside>
