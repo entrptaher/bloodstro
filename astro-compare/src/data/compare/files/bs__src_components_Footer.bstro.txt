@@ -1,0 +1,8 @@
+---
+let year: u64 = 2025
+// PUBLIC_EDITION: typed public env field (bloodstro.config.blood env_schema); set it in the build environment
+let edition = ctx.env_str("PUBLIC_EDITION") ?? ""
+---
+<footer>
+  <p>&copy; {year} Field Notes, {edition}. <a href="/rss.xml">RSS</a> · <a href="/sitemap.xml">Sitemap</a></p>
+</footer>

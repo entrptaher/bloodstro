@@ -1,0 +1,38 @@
+---
+// reads src/data/compare/pages/*.json (written by bloodstro-demo/scripts/compare/snapshot.py), highlighted with Shiki
+import { Code } from 'astro:components';
+import Base from '../../layouts/Base.astro';
+const all = import.meta.glob('../../data/compare/pages/*.json', { eager: true, import: 'default' }) as Record<string, any>;
+export function getStaticPaths() {
+  const all = import.meta.glob('../../data/compare/pages/*.json', { eager: true, import: 'default' }) as Record<string, any>;
+  return Object.values(all).map((p) => ({ params: { slug: p.slug } }));
+}
+const page = Object.values(all).find((p) => p.slug === Astro.params.slug);
+const kb = (n: number) => (n < 1000 ? `${n} B` : (() => { const t = Math.floor((n * 10 + 500) / 1000); return `${Math.floor(t / 10)}.${t % 10} KB`; })());
+const w = page.weight;
+const hasW = w.bs.present && w.astro.present;
+const rows: [string, string][] = [['HTML', 'html'], ['CSS', 'css'], ['JS', 'js'], ['wasm', 'wasm'], ['total', 'total'], ['inline script (in HTML)', 'inline_js']];
+---
+<Base title={`Compare: ${page.title}`} description="The source of one showcase page in Bloodstro and in Astro, side by side, with line counts and shipped weight.">
+  <p class="cmp-crumb"><a href="/compare">Compare</a> / {page.title}</p>
+  <h1>{page.title}</h1>
+  {!page.project && <p class="lede">Route <code>{page.route}</code>{page.feature && <span>. {page.feature}</span>}. {page.pairs.length} file pairs below. Files every page shares (the layout, header, footer, libraries, config, styles) are on <a href="/compare/project">Project files</a>.</p>}
+  {page.project && <p class="lede">The files every page shares, side by side: config, content schema, middleware, actions, layout, header and footer, libraries and global styles.</p>}
+  {hasW && <div class="cmp-wide"><h2>Shipped weight</h2><table class="cmp-w"><thead><tr><th></th><th colspan="3">Bloodstro</th><th colspan="3">Astro</th></tr><tr><th></th><th>raw</th><th>gzip</th><th>brotli</th><th>raw</th><th>gzip</th><th>brotli</th></tr></thead><tbody>{rows.map(([l, k]) => <tr><th scope="row">{l}</th><td>{kb(w.bs[k].raw)}</td><td>{kb(w.bs[k].gzip)}</td><td>{kb(w.bs[k].br)}</td><td>{kb(w.astro[k].raw)}</td><td>{kb(w.astro[k].gzip)}</td><td>{kb(w.astro[k].br)}</td></tr>)}<tr><th scope="row">requests</th><td colspan="3">{w.bs.requests}</td><td colspan="3">{w.astro.requests}</td></tr></tbody></table><p class="cmp-note">Built output, as delivered. <a href="/compare/weight">All pages and the method</a>.</p></div>}
+  {!page.project && !hasW && <p class="cmp-note">No static weight for this page: it is rendered by a server build or has no twin. <a href="/compare/weight">Weights of the other pages</a>.</p>}
+  {page.pairs.map((pr: any) => <section class="cmp-pair cmp-wide"><h2>{pr.name} <small>{pr.kind}</small></h2><p class="cmp-note">{pr.note}</p><div class="cmp-cols">{[['Bloodstro', pr.bs], ['Astro', pr.astro]].map(([label, fs]: any) => <div class="cmp-col"><h3>{label}</h3>{fs.map((f: any) => <figure class="cmp-file"><figcaption><code>{f.path}</code> <span>{f.lines} lines, {kb(f.bytes)}</span></figcaption><Code code={f.text.endsWith('\n') ? f.text.slice(0, -1) : f.text} lang={f.lang_shiki} theme="css-variables" /></figure>)}{fs.length === 0 && <p class="cmp-none">No file.</p>}</div>)}</div></section>)}
+</Base>
+<style>
+  .cmp-crumb{font-size:.8rem;color:var(--ink2);margin:0}
+  .cmp-wide{width:min(96vw,92rem);position:relative;left:50%;transform:translateX(-50%)}
+  .cmp-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem}
+  .cmp-col{min-width:0}
+  .cmp-file{margin:0 0 1rem}
+  .cmp-file figcaption{font-size:.78rem;color:var(--ink2);display:flex;flex-wrap:wrap;gap:.2rem 1rem;justify-content:space-between}
+  .cmp-pair h2 small{font-size:.7rem;color:var(--ink2);letter-spacing:.12em;margin-left:.6rem}
+  .cmp-note{color:var(--ink2);font-size:.85rem}
+  .cmp-none{color:var(--ink2);font-style:italic}
+  .cmp-w{width:100%}
+  .cmp-w td{font-variant-numeric:tabular-nums;white-space:nowrap}
+  @media (max-width:52rem){.cmp-cols{grid-template-columns:minmax(0,1fr)}}
+</style>

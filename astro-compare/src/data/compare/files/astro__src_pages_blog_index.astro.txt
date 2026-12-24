@@ -1,0 +1,12 @@
+---
+import Base from '../../layouts/Base.astro';
+import PostCard from '../../components/PostCard.astro';
+import { allPosts, PER_PAGE } from '../../lib/posts';
+const posts = await allPosts();
+const pages = Math.ceil(posts.length / PER_PAGE);
+---
+<Base title="Blog" description="All Field Notes posts, newest first.">
+  <h1>Blog</h1>
+  {posts.slice(0, PER_PAGE).map((p) => <PostCard post={p} />)}
+  <nav aria-label="Pagination"><span>Page 1 of {pages}</span> <a rel="next" href="/blog/page/2">Next &rarr;</a></nav>
+</Base>

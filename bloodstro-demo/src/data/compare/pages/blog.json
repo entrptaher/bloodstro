@@ -44,10 +44,10 @@
      "path": "src/components/PostCard.bstro",
      "snap": "bs__src_components_PostCard.bstro.txt",
      "lines": 12,
-     "bytes": 537,
+     "bytes": 529,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nimport TagList from \"./TagList.bstro\"\nstruct Props { id: str, title: str, description: str, pub_date: str, tags: Vec<str>, minutes: u64 }\nlet { id, title, description, pub_date, tags, minutes } = props\nlet date_text = site.lib.posts.fmt_date(pub_date)\n---\n<article class=\"card\">\n  <h3><a href={\"/blog/$id\"}>{title}</a></h3>\n  <p class=\"meta\" style={\"--m:$minutes\"}><time datetime={site.lib.posts.iso_datetime(pub_date)}>{date_text}</time> \u00b7 {minutes} min read</p>\n  <p>{description}</p>\n  <TagList tags={tags.clone()} />\n</article>\n"
+     "text": "---\nimport TagList from \"./TagList.bstro\"\nstruct Props { id: str, title: str, description: str, pub_date: str, tags: Vec<str>, minutes: u64 }\nlet { id, title, description, pub_date, tags, minutes } = props\nlet date_text = site.lib.posts.fmt_date(pub_date)\n---\n<article class=\"card\">\n  <h3><a href={\"/blog/$id\"}>{title}</a></h3>\n  <p class={\"meta rt m$minutes\"}><time datetime={site.lib.posts.iso_datetime(pub_date)}>{date_text}</time> \u00b7 {minutes} min read</p>\n  <p>{description}</p>\n  <TagList tags={tags.clone()} />\n</article>\n"
     }
    ],
    "astro": [
@@ -55,10 +55,10 @@
      "path": "src/components/PostCard.astro",
      "snap": "astro__src_components_PostCard.astro.txt",
      "lines": 12,
-     "bytes": 522,
+     "bytes": 514,
      "lang": "astro",
      "lang_shiki": "astro",
-     "text": "---\nimport TagList from './TagList.astro';\nimport { fmtDate, readingTime, type Post } from '../lib/posts';\ninterface Props { post: Post; }\nconst { post } = Astro.props;\n---\n<article class=\"card\">\n  <h3><a href={`/blog/${post.id}`}>{post.data.title}</a></h3>\n  <p class=\"meta\" style={`--m:${readingTime(post.body)}`}><time datetime={post.data.pubDate.toISOString()}>{fmtDate(post.data.pubDate)}</time> \u00b7 {readingTime(post.body)} min read</p>\n  <p>{post.data.description}</p>\n  <TagList tags={post.data.tags} />\n</article>\n"
+     "text": "---\nimport TagList from './TagList.astro';\nimport { fmtDate, readingTime, type Post } from '../lib/posts';\ninterface Props { post: Post; }\nconst { post } = Astro.props;\n---\n<article class=\"card\">\n  <h3><a href={`/blog/${post.id}`}>{post.data.title}</a></h3>\n  <p class={`meta rt m${readingTime(post.body)}`}><time datetime={post.data.pubDate.toISOString()}>{fmtDate(post.data.pubDate)}</time> \u00b7 {readingTime(post.body)} min read</p>\n  <p>{post.data.description}</p>\n  <TagList tags={post.data.tags} />\n</article>\n"
     }
    ],
    "note": "Bloodstro 12 lines, Astro 12 lines (0 for Bloodstro). 33% of the non-blank lines are the same after trimming. Frontmatter: 4 lines of Blood against 4 lines of TypeScript."
@@ -104,19 +104,19 @@
   "bs": {
    "present": true,
    "html": {
-    "raw": 10353,
-    "gzip": 3401,
-    "br": 2740
+    "raw": 9753,
+    "gzip": 3276,
+    "br": 2653
    },
    "css": {
-    "raw": 41771,
-    "gzip": 9795,
-    "br": 8718
+    "raw": 44804,
+    "gzip": 10743,
+    "br": 9204
    },
    "js": {
-    "raw": 8111,
-    "gzip": 3890,
-    "br": 3376
+    "raw": 8624,
+    "gzip": 4049,
+    "br": 3525
    },
    "wasm": {
     "raw": 8825,
@@ -124,9 +124,9 @@
     "br": 4210
    },
    "total": {
-    "raw": 69060,
-    "gzip": 21671,
-    "br": 19044
+    "raw": 72006,
+    "gzip": 22653,
+    "br": 19592
    },
    "requests": 5,
    "inline_css": {
@@ -143,14 +143,14 @@
   "astro": {
    "present": true,
    "html": {
-    "raw": 10559,
-    "gzip": 3512,
-    "br": 2810
+    "raw": 9959,
+    "gzip": 3380,
+    "br": 2709
    },
    "css": {
-    "raw": 41310,
-    "gzip": 9804,
-    "br": 8761
+    "raw": 44328,
+    "gzip": 10751,
+    "br": 9213
    },
    "js": {
     "raw": 17324,
@@ -163,9 +163,9 @@
     "br": 0
    },
    "total": {
-    "raw": 69193,
-    "gzip": 19204,
-    "br": 16831
+    "raw": 71611,
+    "gzip": 20019,
+    "br": 17182
    },
    "requests": 3,
    "inline_css": {

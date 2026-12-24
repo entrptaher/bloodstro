@@ -1,0 +1,157 @@
+{
+ "route": "/slots",
+ "slug": "slots",
+ "title": "Slots",
+ "check": "demo_slots",
+ "feature": "function slots with arguments, slots.render",
+ "twin": true,
+ "server_only": false,
+ "bs_page": "src/pages/slots.bstro",
+ "astro_page": "src/pages/slots.astro",
+ "pairs": [
+  {
+   "name": "slots",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/slots.bstro",
+     "snap": "bs__src_pages_slots.bstro.txt",
+     "lines": 13,
+     "bytes": 793,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nimport Ledger from \"../components/Ledger.bstro\"\nlet items: Vec<str> = [\"Arterial\", \"Venous\", \"Capillary\", \"Clot\"]\n---\n<Base title=\"Slots\" description=\"A component that renders a function slot once per item, with arguments.\">\n  <h1>Slots</h1>\n  <p class=\"lede\">The ledger component calls its default slot once per item with <code>slots.render(\"default\", [item, number])</code>. The slot is a function of those two values, written where the component is used. The note is a named slot rendered to a string.</p>\n  <Ledger items={items}>\n    {(name, n) => <span class=\"ledger-row\"><b>#{n}</b> <em title={name}>{name}</em></span>}\n    <p slot=\"note\">Rendered by <code>slots.render(\"note\")</code>: a named slot as an HTML string.</p>\n  </Ledger>\n</Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/pages/slots.astro",
+     "snap": "astro__src_pages_slots.astro.txt",
+     "lines": 13,
+     "bytes": 788,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from '../layouts/Base.astro';\nimport Ledger from '../components/Ledger.astro';\nconst items = ['Arterial', 'Venous', 'Capillary', 'Clot'];\n---\n<Base title=\"Slots\" description=\"A component that renders a function slot once per item, with arguments.\">\n  <h1>Slots</h1>\n  <p class=\"lede\">The ledger component calls its default slot once per item with <code>slots.render(\"default\", [item, number])</code>. The slot is a function of those two values, written where the component is used. The note is a named slot rendered to a string.</p>\n  <Ledger items={items}>\n    {(name, n) => <span class=\"ledger-row\"><b>#{n}</b> <em title={name}>{name}</em></span>}\n    <p slot=\"note\">Rendered by <code>slots.render(\"note\")</code>: a named slot as an HTML string.</p>\n  </Ledger>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 13 lines, Astro 13 lines (0 for Bloodstro). 77% of the non-blank lines are the same after trimming. Frontmatter: 3 lines of Blood against 3 lines of TypeScript."
+  },
+  {
+   "name": "Ledger",
+   "kind": "component",
+   "bs": [
+    {
+     "path": "src/components/Ledger.bstro",
+     "snap": "bs__src_components_Ledger.bstro.txt",
+     "lines": 13,
+     "bytes": 343,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nstruct Props { items: Vec<str> }\nlet { items } = props\nlet rows: Vec<str> = []\nlet n: u64 = 0\nfor it in items {\n    n += 1\n    rows.push(slots.render(\"default\", [it.clone(), \"$n\"]))\n}\nlet note = slots.render(\"note\")\n---\n<ol class=\"ledger\">{rows.map { r => <li set:html={r}></li> }}</ol>\n<aside class=\"ledger-note\" set:html={note}></aside>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/components/Ledger.astro",
+     "snap": "astro__src_components_Ledger.astro.txt",
+     "lines": 13,
+     "bytes": 384,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\ninterface Props { items: string[]; }\nconst { items } = Astro.props;\nconst rows: string[] = [];\nlet n = 0;\nfor (const it of items) {\n  n += 1;\n  rows.push(await Astro.slots.render('default', [it, String(n)]));\n}\nconst note = await Astro.slots.render('note');\n---\n<ol class=\"ledger\">{rows.map((r) => <li set:html={r}></li>)}</ol>\n<aside class=\"ledger-note\" set:html={note}></aside>\n"
+    }
+   ],
+   "note": "Bloodstro 13 lines, Astro 13 lines (0 for Bloodstro). 31% of the non-blank lines are the same after trimming. Frontmatter: 9 lines of Blood against 9 lines of TypeScript."
+  }
+ ],
+ "uses_shared": [
+  "src/components/Footer.bstro",
+  "src/components/Header.bstro",
+  "src/islands/ThemeToggle.bstro",
+  "src/islands/ThemeToggle.island.blood",
+  "src/layouts/Base.bstro",
+  "src/lib/posts.blood",
+  "src/styles/global.css"
+ ],
+ "weight": {
+  "bs": {
+   "present": true,
+   "html": {
+    "raw": 8308,
+    "gzip": 2847,
+    "br": 2329
+   },
+   "css": {
+    "raw": 44804,
+    "gzip": 10743,
+    "br": 9204
+   },
+   "js": {
+    "raw": 8624,
+    "gzip": 4049,
+    "br": 3525
+   },
+   "wasm": {
+    "raw": 8825,
+    "gzip": 4585,
+    "br": 4210
+   },
+   "total": {
+    "raw": 70561,
+    "gzip": 22224,
+    "br": 19268
+   },
+   "requests": 5,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 398,
+    "gzip": 259,
+    "br": 193
+   }
+  },
+  "astro": {
+   "present": true,
+   "html": {
+    "raw": 8514,
+    "gzip": 2951,
+    "br": 2389
+   },
+   "css": {
+    "raw": 44328,
+    "gzip": 10751,
+    "br": 9213
+   },
+   "js": {
+    "raw": 17324,
+    "gzip": 5888,
+    "br": 5260
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 70166,
+    "gzip": 19590,
+    "br": 16862
+   },
+   "requests": 3,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 711,
+    "gzip": 391,
+    "br": 300
+   }
+  }
+ },
+ "project": false
+}

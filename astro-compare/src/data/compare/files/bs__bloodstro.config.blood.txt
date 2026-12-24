@@ -1,0 +1,27 @@
+namespace site.config
+
+pub fn config() -> bloodstro.rt.Config {
+    bloodstro.rt.Config {
+        site: "https://fieldnotes.example"
+        output: .Static
+        trailing_slash: .Never
+        view_transitions: true
+        // Astro's default strategy: scoped styles select [data-...-cid-hash] attributes
+        scoped_style_strategy: .Attribute
+        i18n: bloodstro.rt.i18n.I18n {
+            default_locale: "en"
+            locales: [bloodstro.rt.i18n.Locale { path: "en", codes: ["en"] }, bloodstro.rt.i18n.Locale { path: "fr", codes: ["fr"] }]
+            fallback: [bloodstro.rt.i18n.Fallback { locale: "fr", to: "en" }]
+        }
+        // sessions for /session; "file" because the server runs one process per core
+        session: bloodstro.rt.SessionConfig { enabled: true, driver: "file" }
+        // route cache for /cache/now and /api/time.json (server output; ignored when prerendering)
+        cache: bloodstro.rt.CacheConfig { enabled: true, rules: [bloodstro.rt.CacheRule { pattern: "/cache/now", max_age: 5, swr: 30 }, bloodstro.rt.CacheRule { pattern: "/api/time.json", max_age: 5, swr: 30 }] }
+        // typed env (astro:env): the footer reads PUBLIC_EDITION, validated at build
+        env_schema: [bloodstro.rt.env.Field { name: "PUBLIC_EDITION", context: "client", default: .Some("first edition"), max_length: .Some(40) }]
+        // the pattern redirect takes its paths from blog/[slug] (Markdown posts); the two MDX posts are their own pages
+        redirects: [bloodstro.rt.Redirect { from: "/posts/[slug]", to: "/blog/[slug]" },
+            bloodstro.rt.Redirect { from: "/posts/callouts-in-mdx", to: "/blog/callouts-in-mdx" },
+            bloodstro.rt.Redirect { from: "/posts/mixing-components-and-data", to: "/blog/mixing-components-and-data" }]
+    }
+}

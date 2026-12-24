@@ -1,0 +1,7871 @@
+{
+ "astro_version": "7.5.3",
+ "pages": [
+  {
+   "route": "/",
+   "slug": "home",
+   "title": "Home",
+   "check": "",
+   "feature": "",
+   "twin": true,
+   "server_only": false,
+   "bs_page": "src/pages/index.bstro",
+   "astro_page": "src/pages/index.astro",
+   "pairs": [
+    {
+     "name": "index",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/index.bstro",
+       "snap": "bs__src_pages_index.bstro.txt",
+       "lines": 37,
+       "bytes": 3010,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/index.astro",
+       "snap": "astro__src_pages_index.astro.txt",
+       "lines": 38,
+       "bytes": 2812,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 37 lines, Astro 38 lines (-1 for Bloodstro). 55% of the non-blank lines are the same after trimming. Frontmatter: 10 lines of Blood against 11 lines of TypeScript."
+    },
+    {
+     "name": "BenchCard",
+     "kind": "island",
+     "bs": [
+      {
+       "path": "src/islands/BenchCard.bstro",
+       "snap": "bs__src_islands_BenchCard.bstro.txt",
+       "lines": 9,
+       "bytes": 1075,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      },
+      {
+       "path": "src/islands/BenchCard.island.blood",
+       "snap": "bs__src_islands_BenchCard.island.blood.txt",
+       "lines": 63,
+       "bytes": 2361,
+       "lang": "blood",
+       "lang_shiki": "rust"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/components/BenchCard.astro",
+       "snap": "astro__src_components_BenchCard.astro.txt",
+       "lines": 29,
+       "bytes": 1762,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 73 lines, Astro 29 lines (+44 for Bloodstro). 6% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript. Browser script inside the file: Bloodstro 0 lines, Astro 18 lines. The island logic is Blood (63 lines in BenchCard.island.blood) compiled to a wasm module; the twin ships 18 lines of browser script instead."
+    },
+    {
+     "name": "CopyCode",
+     "kind": "island",
+     "bs": [
+      {
+       "path": "src/islands/CopyCode.bstro",
+       "snap": "bs__src_islands_CopyCode.bstro.txt",
+       "lines": 3,
+       "bytes": 17,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      },
+      {
+       "path": "src/islands/CopyCode.island.blood",
+       "snap": "bs__src_islands_CopyCode.island.blood.txt",
+       "lines": 66,
+       "bytes": 2137,
+       "lang": "blood",
+       "lang_shiki": "rust"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/components/CopyCode.astro",
+       "snap": "astro__src_components_CopyCode.astro.txt",
+       "lines": 28,
+       "bytes": 990,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 70 lines, Astro 28 lines (+42 for Bloodstro). 6% of the non-blank lines are the same after trimming. Browser script inside the file: Bloodstro 0 lines, Astro 23 lines. The island logic is Blood (66 lines in CopyCode.island.blood) compiled to a wasm module; the twin ships 23 lines of browser script instead."
+    },
+    {
+     "name": "PostCard",
+     "kind": "component",
+     "bs": [
+      {
+       "path": "src/components/PostCard.bstro",
+       "snap": "bs__src_components_PostCard.bstro.txt",
+       "lines": 12,
+       "bytes": 529,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/components/PostCard.astro",
+       "snap": "astro__src_components_PostCard.astro.txt",
+       "lines": 12,
+       "bytes": 514,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 12 lines, Astro 12 lines (0 for Bloodstro). 33% of the non-blank lines are the same after trimming. Frontmatter: 4 lines of Blood against 4 lines of TypeScript."
+    },
+    {
+     "name": "TagList",
+     "kind": "component",
+     "bs": [
+      {
+       "path": "src/components/TagList.bstro",
+       "snap": "bs__src_components_TagList.bstro.txt",
+       "lines": 5,
+       "bytes": 142,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/components/TagList.astro",
+       "snap": "astro__src_components_TagList.astro.txt",
+       "lines": 5,
+       "bytes": 156,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 5 lines, Astro 5 lines (0 for Bloodstro). 40% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript."
+    }
+   ],
+   "uses_shared": [
+    "src/components/Footer.bstro",
+    "src/components/Header.bstro",
+    "src/islands/ThemeToggle.bstro",
+    "src/islands/ThemeToggle.island.blood",
+    "src/layouts/Base.bstro",
+    "src/lib/posts.blood",
+    "src/styles/global.css"
+   ]
+  },
+  {
+   "route": "/about",
+   "slug": "about",
+   "title": "About",
+   "check": "",
+   "feature": "",
+   "twin": true,
+   "server_only": false,
+   "bs_page": "src/pages/about.bstro",
+   "astro_page": "src/pages/about.astro",
+   "pairs": [
+    {
+     "name": "about",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/about.bstro",
+       "snap": "bs__src_pages_about.bstro.txt",
+       "lines": 11,
+       "bytes": 643,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/about.astro",
+       "snap": "astro__src_pages_about.astro.txt",
+       "lines": 11,
+       "bytes": 633,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 11 lines, Astro 11 lines (0 for Bloodstro). 73% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript."
+    },
+    {
+     "name": "Counter",
+     "kind": "island",
+     "bs": [
+      {
+       "path": "src/islands/Counter.bstro",
+       "snap": "bs__src_islands_Counter.bstro.txt",
+       "lines": 5,
+       "bytes": 243,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      },
+      {
+       "path": "src/islands/Counter.island.blood",
+       "snap": "bs__src_islands_Counter.island.blood.txt",
+       "lines": 43,
+       "bytes": 1303,
+       "lang": "blood",
+       "lang_shiki": "rust"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/components/Counter.astro",
+       "snap": "astro__src_components_Counter.astro.txt",
+       "lines": 28,
+       "bytes": 1075,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 49 lines, Astro 28 lines (+21 for Bloodstro). 10% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript. Browser script inside the file: Bloodstro 0 lines, Astro 17 lines. The island logic is Blood (43 lines in Counter.island.blood) compiled to a wasm module; the twin ships 17 lines of browser script instead."
+    }
+   ],
+   "uses_shared": [
+    "src/components/Footer.bstro",
+    "src/components/Header.bstro",
+    "src/islands/ThemeToggle.bstro",
+    "src/islands/ThemeToggle.island.blood",
+    "src/layouts/Base.bstro",
+    "src/lib/posts.blood",
+    "src/styles/global.css"
+   ]
+  },
+  {
+   "route": "/blog",
+   "slug": "blog",
+   "title": "Blog index",
+   "check": "",
+   "feature": "",
+   "twin": true,
+   "server_only": false,
+   "bs_page": "src/pages/blog/index.bstro",
+   "astro_page": "src/pages/blog/index.astro",
+   "pairs": [
+    {
+     "name": "blog",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/blog/index.bstro",
+       "snap": "bs__src_pages_blog_index.bstro.txt",
+       "lines": 12,
+       "bytes": 705,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/blog/index.astro",
+       "snap": "astro__src_pages_blog_index.astro.txt",
+       "lines": 12,
+       "bytes": 521,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 12 lines, Astro 12 lines (0 for Bloodstro). 50% of the non-blank lines are the same after trimming. Frontmatter: 5 lines of Blood against 5 lines of TypeScript."
+    },
+    {
+     "name": "PostCard",
+     "kind": "component",
+     "bs": [
+      {
+       "path": "src/components/PostCard.bstro",
+       "snap": "bs__src_components_PostCard.bstro.txt",
+       "lines": 12,
+       "bytes": 529,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/components/PostCard.astro",
+       "snap": "astro__src_components_PostCard.astro.txt",
+       "lines": 12,
+       "bytes": 514,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 12 lines, Astro 12 lines (0 for Bloodstro). 33% of the non-blank lines are the same after trimming. Frontmatter: 4 lines of Blood against 4 lines of TypeScript."
+    },
+    {
+     "name": "TagList",
+     "kind": "component",
+     "bs": [
+      {
+       "path": "src/components/TagList.bstro",
+       "snap": "bs__src_components_TagList.bstro.txt",
+       "lines": 5,
+       "bytes": 142,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/components/TagList.astro",
+       "snap": "astro__src_components_TagList.astro.txt",
+       "lines": 5,
+       "bytes": 156,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 5 lines, Astro 5 lines (0 for Bloodstro). 40% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript."
+    }
+   ],
+   "uses_shared": [
+    "src/components/Footer.bstro",
+    "src/components/Header.bstro",
+    "src/islands/ThemeToggle.bstro",
+    "src/islands/ThemeToggle.island.blood",
+    "src/layouts/Base.bstro",
+    "src/lib/posts.blood",
+    "src/styles/global.css"
+   ]
+  },
+  {
+   "route": "/blog/why-static-first",
+   "slug": "blog-post",
+   "title": "Blog post",
+   "check": "",
+   "feature": "",
+   "twin": true,
+   "server_only": false,
+   "bs_page": "src/pages/blog/[slug].bstro",
+   "astro_page": "src/pages/blog/[slug].astro",
+   "pairs": [
+    {
+     "name": "blog/[slug]",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/blog/[slug].bstro",
+       "snap": "bs__src_pages_blog_slug_.bstro.txt",
+       "lines": 16,
+       "bytes": 925,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/blog/[slug].astro",
+       "snap": "astro__src_pages_blog_slug_.astro.txt",
+       "lines": 26,
+       "bytes": 1242,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 16 lines, Astro 26 lines (-10 for Bloodstro). 12% of the non-blank lines are the same after trimming. Frontmatter: 12 lines of Blood against 12 lines of TypeScript."
+    },
+    {
+     "name": "Article",
+     "kind": "component",
+     "bs": [
+      {
+       "path": "src/components/Article.bstro",
+       "snap": "bs__src_components_Article.bstro.txt",
+       "lines": 22,
+       "bytes": 1093,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [],
+     "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+    },
+    {
+     "name": "404",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/404.bstro",
+       "snap": "bs__src_pages_404.bstro.txt",
+       "lines": 9,
+       "bytes": 1285,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [],
+     "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+    },
+    {
+     "name": "TagList",
+     "kind": "component",
+     "bs": [
+      {
+       "path": "src/components/TagList.bstro",
+       "snap": "bs__src_components_TagList.bstro.txt",
+       "lines": 5,
+       "bytes": 142,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/components/TagList.astro",
+       "snap": "astro__src_components_TagList.astro.txt",
+       "lines": 5,
+       "bytes": 156,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 5 lines, Astro 5 lines (0 for Bloodstro). 40% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript."
+    },
+    {
+     "name": "CopyCode",
+     "kind": "island",
+     "bs": [
+      {
+       "path": "src/islands/CopyCode.bstro",
+       "snap": "bs__src_islands_CopyCode.bstro.txt",
+       "lines": 3,
+       "bytes": 17,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      },
+      {
+       "path": "src/islands/CopyCode.island.blood",
+       "snap": "bs__src_islands_CopyCode.island.blood.txt",
+       "lines": 66,
+       "bytes": 2137,
+       "lang": "blood",
+       "lang_shiki": "rust"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/components/CopyCode.astro",
+       "snap": "astro__src_components_CopyCode.astro.txt",
+       "lines": 28,
+       "bytes": 990,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 70 lines, Astro 28 lines (+42 for Bloodstro). 6% of the non-blank lines are the same after trimming. Browser script inside the file: Bloodstro 0 lines, Astro 23 lines. The island logic is Blood (66 lines in CopyCode.island.blood) compiled to a wasm module; the twin ships 23 lines of browser script instead."
+    }
+   ],
+   "uses_shared": [
+    "src/components/Footer.bstro",
+    "src/components/Header.bstro",
+    "src/islands/ThemeToggle.bstro",
+    "src/islands/ThemeToggle.island.blood",
+    "src/layouts/Base.bstro",
+    "src/lib/posts.blood",
+    "src/styles/global.css"
+   ]
+  },
+  {
+   "route": "/search",
+   "slug": "search",
+   "title": "Search",
+   "check": "",
+   "feature": "",
+   "twin": true,
+   "server_only": false,
+   "bs_page": "src/pages/search.bstro",
+   "astro_page": "src/pages/search.astro",
+   "pairs": [
+    {
+     "name": "search",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/search.bstro",
+       "snap": "bs__src_pages_search.bstro.txt",
+       "lines": 9,
+       "bytes": 272,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/search.astro",
+       "snap": "astro__src_pages_search.astro.txt",
+       "lines": 9,
+       "bytes": 265,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 9 lines, Astro 9 lines (0 for Bloodstro). 67% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript."
+    },
+    {
+     "name": "Search",
+     "kind": "island",
+     "bs": [
+      {
+       "path": "src/islands/Search.bstro",
+       "snap": "bs__src_islands_Search.bstro.txt",
+       "lines": 5,
+       "bytes": 239,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      },
+      {
+       "path": "src/islands/Search.island.blood",
+       "snap": "bs__src_islands_Search.island.blood.txt",
+       "lines": 112,
+       "bytes": 3521,
+       "lang": "blood",
+       "lang_shiki": "rust"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/components/Search.astro",
+       "snap": "astro__src_components_Search.astro.txt",
+       "lines": 42,
+       "bytes": 1765,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 118 lines, Astro 42 lines (+76 for Bloodstro). 4% of the non-blank lines are the same after trimming. Browser script inside the file: Bloodstro 0 lines, Astro 33 lines. The island logic is Blood (112 lines in Search.island.blood) compiled to a wasm module; the twin ships 33 lines of browser script instead."
+    }
+   ],
+   "uses_shared": [
+    "src/components/Footer.bstro",
+    "src/components/Header.bstro",
+    "src/islands/ThemeToggle.bstro",
+    "src/islands/ThemeToggle.island.blood",
+    "src/layouts/Base.bstro",
+    "src/lib/posts.blood",
+    "src/styles/global.css"
+   ]
+  },
+  {
+   "route": "/404",
+   "slug": "404",
+   "title": "404 page",
+   "check": "",
+   "feature": "",
+   "twin": true,
+   "server_only": false,
+   "bs_page": "src/pages/404.bstro",
+   "astro_page": "src/pages/404.astro",
+   "pairs": [
+    {
+     "name": "404",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/404.bstro",
+       "snap": "bs__src_pages_404.bstro.txt",
+       "lines": 9,
+       "bytes": 1285,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/404.astro",
+       "snap": "astro__src_pages_404.astro.txt",
+       "lines": 9,
+       "bytes": 1295,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 9 lines, Astro 9 lines (0 for Bloodstro). 78% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript."
+    }
+   ],
+   "uses_shared": [
+    "src/components/Footer.bstro",
+    "src/components/Header.bstro",
+    "src/islands/ThemeToggle.bstro",
+    "src/islands/ThemeToggle.island.blood",
+    "src/layouts/Base.bstro",
+    "src/lib/posts.blood",
+    "src/styles/global.css"
+   ]
+  },
+  {
+   "route": "/transitions",
+   "slug": "transitions",
+   "title": "View transitions",
+   "check": "demo_transitions",
+   "feature": "transition:name, animate, persist, client router",
+   "twin": true,
+   "server_only": false,
+   "bs_page": "src/pages/transitions/index.bstro",
+   "astro_page": "src/pages/transitions/index.astro",
+   "pairs": [
+    {
+     "name": "transitions",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/transitions/index.bstro",
+       "snap": "bs__src_pages_transitions_index.bstro.txt",
+       "lines": 12,
+       "bytes": 848,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/transitions/index.astro",
+       "snap": "astro__src_pages_transitions_index.astro.txt",
+       "lines": 13,
+       "bytes": 874,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 12 lines, Astro 13 lines (-1 for Bloodstro). 69% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 3 lines of TypeScript."
+    },
+    {
+     "name": "transitions/[slug]",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/transitions/[slug].bstro",
+       "snap": "bs__src_pages_transitions_slug_.bstro.txt",
+       "lines": 24,
+       "bytes": 1287,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/transitions/[slug].astro",
+       "snap": "astro__src_pages_transitions_slug_.astro.txt",
+       "lines": 17,
+       "bytes": 912,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 24 lines, Astro 17 lines (+7 for Bloodstro). 29% of the non-blank lines are the same after trimming. Frontmatter: 12 lines of Blood against 6 lines of TypeScript."
+    },
+    {
+     "name": "404",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/404.bstro",
+       "snap": "bs__src_pages_404.bstro.txt",
+       "lines": 9,
+       "bytes": 1285,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [],
+     "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+    }
+   ],
+   "uses_shared": [
+    "src/components/Footer.bstro",
+    "src/components/Header.bstro",
+    "src/islands/ThemeToggle.bstro",
+    "src/islands/ThemeToggle.island.blood",
+    "src/layouts/Base.bstro",
+    "src/lib/posts.blood",
+    "src/styles/global.css"
+   ]
+  },
+  {
+   "route": "/directives",
+   "slug": "directives",
+   "title": "Client directives",
+   "check": "demo_directives",
+   "feature": "load, idle, visible with options, custom directive, client:only",
+   "twin": true,
+   "server_only": false,
+   "bs_page": "src/pages/directives.bstro",
+   "astro_page": "src/pages/directives.astro",
+   "pairs": [
+    {
+     "name": "directives",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/directives.bstro",
+       "snap": "bs__src_pages_directives.bstro.txt",
+       "lines": 16,
+       "bytes": 1691,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/directives.astro",
+       "snap": "astro__src_pages_directives.astro.txt",
+       "lines": 16,
+       "bytes": 1750,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 16 lines, Astro 16 lines (0 for Bloodstro). 50% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript."
+    },
+    {
+     "name": "hover",
+     "kind": "directive",
+     "bs": [
+      {
+       "path": "src/directives/hover.js",
+       "snap": "bs__src_directives_hover.js.txt",
+       "lines": 4,
+       "bytes": 267,
+       "lang": "js",
+       "lang_shiki": "js"
+      }
+     ],
+     "astro": [],
+     "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+    },
+    {
+     "name": "Counter",
+     "kind": "island",
+     "bs": [
+      {
+       "path": "src/islands/Counter.bstro",
+       "snap": "bs__src_islands_Counter.bstro.txt",
+       "lines": 5,
+       "bytes": 243,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      },
+      {
+       "path": "src/islands/Counter.island.blood",
+       "snap": "bs__src_islands_Counter.island.blood.txt",
+       "lines": 43,
+       "bytes": 1303,
+       "lang": "blood",
+       "lang_shiki": "rust"
+      }
+     ],
+     "astro": [],
+     "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+    },
+    {
+     "name": "DirCounter",
+     "kind": "component",
+     "bs": [],
+     "astro": [
+      {
+       "path": "src/components/DirCounter.astro",
+       "snap": "astro__src_components_DirCounter.astro.txt",
+       "lines": 46,
+       "bytes": 2443,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro demo: no counterpart file; Astro needs this file and Bloodstro does not."
+    }
+   ],
+   "uses_shared": [
+    "src/components/Footer.bstro",
+    "src/components/Header.bstro",
+    "src/islands/ThemeToggle.bstro",
+    "src/islands/ThemeToggle.island.blood",
+    "src/layouts/Base.bstro",
+    "src/lib/posts.blood",
+    "src/styles/global.css"
+   ]
+  },
+  {
+   "route": "/routes",
+   "slug": "routes",
+   "title": "Route priority",
+   "check": "demo_routes",
+   "feature": "static before [slug] before [...rest]",
+   "twin": true,
+   "server_only": false,
+   "bs_page": "src/pages/routes/index.bstro",
+   "astro_page": "src/pages/routes/index.astro",
+   "pairs": [
+    {
+     "name": "routes",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/routes/index.bstro",
+       "snap": "bs__src_pages_routes_index.bstro.txt",
+       "lines": 18,
+       "bytes": 1220,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/routes/index.astro",
+       "snap": "astro__src_pages_routes_index.astro.txt",
+       "lines": 18,
+       "bytes": 1221,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 18 lines, Astro 18 lines (0 for Bloodstro). 94% of the non-blank lines are the same after trimming. Frontmatter: 1 lines of Blood against 1 lines of TypeScript."
+    },
+    {
+     "name": "routes/[...rest]",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/routes/[...rest].bstro",
+       "snap": "bs__src_pages_routes_...rest_.bstro.txt",
+       "lines": 12,
+       "bytes": 502,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/routes/[...rest].astro",
+       "snap": "astro__src_pages_routes_...rest_.astro.txt",
+       "lines": 10,
+       "bytes": 458,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 12 lines, Astro 10 lines (+2 for Bloodstro). 50% of the non-blank lines are the same after trimming. Frontmatter: 5 lines of Blood against 3 lines of TypeScript."
+    },
+    {
+     "name": "routes/[slug]",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/routes/[slug].bstro",
+       "snap": "bs__src_pages_routes_slug_.bstro.txt",
+       "lines": 12,
+       "bytes": 482,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/routes/[slug].astro",
+       "snap": "astro__src_pages_routes_slug_.astro.txt",
+       "lines": 10,
+       "bytes": 438,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 12 lines, Astro 10 lines (+2 for Bloodstro). 50% of the non-blank lines are the same after trimming. Frontmatter: 5 lines of Blood against 3 lines of TypeScript."
+    },
+    {
+     "name": "routes/about",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/routes/about.bstro",
+       "snap": "bs__src_pages_routes_about.bstro.txt",
+       "lines": 8,
+       "bytes": 287,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/routes/about.astro",
+       "snap": "astro__src_pages_routes_about.astro.txt",
+       "lines": 8,
+       "bytes": 288,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 8 lines, Astro 8 lines (0 for Bloodstro). 88% of the non-blank lines are the same after trimming. Frontmatter: 1 lines of Blood against 1 lines of TypeScript."
+    },
+    {
+     "name": "routes/docs/[...rest]",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/routes/docs/[...rest].bstro",
+       "snap": "bs__src_pages_routes_docs_...rest_.bstro.txt",
+       "lines": 12,
+       "bytes": 513,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/routes/docs/[...rest].astro",
+       "snap": "astro__src_pages_routes_docs_...rest_.astro.txt",
+       "lines": 10,
+       "bytes": 469,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 12 lines, Astro 10 lines (+2 for Bloodstro). 50% of the non-blank lines are the same after trimming. Frontmatter: 5 lines of Blood against 3 lines of TypeScript."
+    },
+    {
+     "name": "routes/docs/intro",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/routes/docs/intro.bstro",
+       "snap": "bs__src_pages_routes_docs_intro.bstro.txt",
+       "lines": 8,
+       "bytes": 305,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/routes/docs/intro.astro",
+       "snap": "astro__src_pages_routes_docs_intro.astro.txt",
+       "lines": 8,
+       "bytes": 306,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 8 lines, Astro 8 lines (0 for Bloodstro). 88% of the non-blank lines are the same after trimming. Frontmatter: 1 lines of Blood against 1 lines of TypeScript."
+    }
+   ],
+   "uses_shared": [
+    "src/components/Footer.bstro",
+    "src/components/Header.bstro",
+    "src/islands/ThemeToggle.bstro",
+    "src/islands/ThemeToggle.island.blood",
+    "src/layouts/Base.bstro",
+    "src/lib/posts.blood",
+    "src/styles/global.css"
+   ]
+  },
+  {
+   "route": "/paginate",
+   "slug": "paginate",
+   "title": "Pagination",
+   "check": "demo_paginate",
+   "feature": "Astro-shaped paginate()",
+   "twin": true,
+   "server_only": false,
+   "bs_page": "src/pages/paginate/[...page].bstro",
+   "astro_page": "src/pages/paginate/[...page].astro",
+   "pairs": [
+    {
+     "name": "paginate/[...page]",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/paginate/[...page].bstro",
+       "snap": "bs__src_pages_paginate_...page_.bstro.txt",
+       "lines": 31,
+       "bytes": 1661,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/paginate/[...page].astro",
+       "snap": "astro__src_pages_paginate_...page_.astro.txt",
+       "lines": 29,
+       "bytes": 1308,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 31 lines, Astro 29 lines (+2 for Bloodstro). 48% of the non-blank lines are the same after trimming. Frontmatter: 10 lines of Blood against 8 lines of TypeScript."
+    }
+   ],
+   "uses_shared": [
+    "src/components/Footer.bstro",
+    "src/components/Header.bstro",
+    "src/islands/ThemeToggle.bstro",
+    "src/islands/ThemeToggle.island.blood",
+    "src/layouts/Base.bstro",
+    "src/lib/posts.blood",
+    "src/styles/global.css"
+   ]
+  },
+  {
+   "route": "/hello",
+   "slug": "hello",
+   "title": "i18n",
+   "check": "demo_i18n",
+   "feature": "locale URLs, switcher, fallback",
+   "twin": true,
+   "server_only": false,
+   "bs_page": "src/pages/hello.bstro",
+   "astro_page": "src/pages/hello.astro",
+   "pairs": [
+    {
+     "name": "hello",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/hello.bstro",
+       "snap": "bs__src_pages_hello.bstro.txt",
+       "lines": 15,
+       "bytes": 872,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/hello.astro",
+       "snap": "astro__src_pages_hello.astro.txt",
+       "lines": 16,
+       "bytes": 949,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 15 lines, Astro 16 lines (-1 for Bloodstro). 62% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 3 lines of TypeScript."
+    },
+    {
+     "name": "LangSwitch",
+     "kind": "component",
+     "bs": [
+      {
+       "path": "src/components/LangSwitch.bstro",
+       "snap": "bs__src_components_LangSwitch.bstro.txt",
+       "lines": 9,
+       "bytes": 350,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/components/LangSwitch.astro",
+       "snap": "astro__src_components_LangSwitch.astro.txt",
+       "lines": 10,
+       "bytes": 435,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 9 lines, Astro 10 lines (-1 for Bloodstro). 40% of the non-blank lines are the same after trimming. Frontmatter: 4 lines of Blood against 5 lines of TypeScript."
+    }
+   ],
+   "uses_shared": [
+    "src/components/Footer.bstro",
+    "src/components/Header.bstro",
+    "src/islands/ThemeToggle.bstro",
+    "src/islands/ThemeToggle.island.blood",
+    "src/layouts/Base.bstro",
+    "src/lib/posts.blood",
+    "src/styles/global.css"
+   ]
+  },
+  {
+   "route": "/scripts",
+   "slug": "scripts",
+   "title": "Scripts",
+   "check": "demo_scripts",
+   "feature": "bundled TypeScript module, raw glob",
+   "twin": true,
+   "server_only": false,
+   "bs_page": "src/pages/scripts.bstro",
+   "astro_page": "src/pages/scripts.astro",
+   "pairs": [
+    {
+     "name": "scripts",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/scripts.bstro",
+       "snap": "bs__src_pages_scripts.bstro.txt",
+       "lines": 32,
+       "bytes": 1475,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/scripts.astro",
+       "snap": "astro__src_pages_scripts.astro.txt",
+       "lines": 30,
+       "bytes": 1459,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 32 lines, Astro 30 lines (+2 for Bloodstro). 78% of the non-blank lines are the same after trimming. Frontmatter: 5 lines of Blood against 3 lines of TypeScript. Browser script inside the file: Bloodstro 12 lines, Astro 12 lines."
+    },
+    {
+     "name": "ink",
+     "kind": "script",
+     "bs": [
+      {
+       "path": "src/scripts/ink.ts",
+       "snap": "bs__src_scripts_ink.ts.txt",
+       "lines": 23,
+       "bytes": 995,
+       "lang": "ts",
+       "lang_shiki": "ts"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/scripts/ink.ts",
+       "snap": "astro__src_scripts_ink.ts.txt",
+       "lines": 23,
+       "bytes": 995,
+       "lang": "ts",
+       "lang_shiki": "ts"
+      }
+     ],
+     "note": "Bloodstro 23 lines, Astro 23 lines (0 for Bloodstro). 100% of the non-blank lines are the same after trimming."
+    }
+   ],
+   "uses_shared": [
+    "src/components/Footer.bstro",
+    "src/components/Header.bstro",
+    "src/islands/ThemeToggle.bstro",
+    "src/islands/ThemeToggle.island.blood",
+    "src/layouts/Base.bstro",
+    "src/lib/posts.blood",
+    "src/styles/global.css"
+   ]
+  },
+  {
+   "route": "/data",
+   "slug": "data",
+   "title": "Data collections",
+   "check": "demo_data",
+   "feature": "JSON, YAML with reference(), TOML",
+   "twin": true,
+   "server_only": false,
+   "bs_page": "src/pages/data.bstro",
+   "astro_page": "src/pages/data.astro",
+   "pairs": [
+    {
+     "name": "data",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/data.bstro",
+       "snap": "bs__src_pages_data.bstro.txt",
+       "lines": 40,
+       "bytes": 2247,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/data.astro",
+       "snap": "astro__src_pages_data.astro.txt",
+       "lines": 24,
+       "bytes": 1367,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 40 lines, Astro 24 lines (+16 for Bloodstro). 38% of the non-blank lines are the same after trimming. Frontmatter: 22 lines of Blood against 6 lines of TypeScript."
+    }
+   ],
+   "uses_shared": [
+    "src/components/Footer.bstro",
+    "src/components/Header.bstro",
+    "src/islands/ThemeToggle.bstro",
+    "src/islands/ThemeToggle.island.blood",
+    "src/layouts/Base.bstro",
+    "src/lib/posts.blood",
+    "src/styles/global.css"
+   ]
+  },
+  {
+   "route": "/hooks",
+   "slug": "hooks",
+   "title": "Markdown hooks",
+   "check": "demo_hooks",
+   "feature": "source, HTML and heading-id hooks",
+   "twin": true,
+   "server_only": false,
+   "bs_page": "src/pages/hooks.bstro",
+   "astro_page": "src/pages/hooks.md",
+   "pairs": [
+    {
+     "name": "hooks",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/hooks.bstro",
+       "snap": "bs__src_pages_hooks.bstro.txt",
+       "lines": 36,
+       "bytes": 1876,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/hooks.md",
+       "snap": "astro__src_pages_hooks.md.txt",
+       "lines": 24,
+       "bytes": 711,
+       "lang": "md",
+       "lang_shiki": "md"
+      }
+     ],
+     "note": "Bloodstro 36 lines, Astro 24 lines (+12 for Bloodstro). 6% of the non-blank lines are the same after trimming. Frontmatter: 33 lines of Blood against 3 lines of TypeScript."
+    }
+   ],
+   "uses_shared": [
+    "src/components/Footer.bstro",
+    "src/components/Header.bstro",
+    "src/islands/ThemeToggle.bstro",
+    "src/islands/ThemeToggle.island.blood",
+    "src/layouts/Base.bstro",
+    "src/lib/posts.blood",
+    "src/styles/global.css"
+   ]
+  },
+  {
+   "route": "/fonts",
+   "slug": "fonts",
+   "title": "Fonts",
+   "check": "demo_fonts",
+   "feature": "local font through the Fonts API, preload",
+   "twin": true,
+   "server_only": false,
+   "bs_page": "src/pages/fonts.bstro",
+   "astro_page": "src/pages/fonts.astro",
+   "pairs": [
+    {
+     "name": "fonts",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/fonts.bstro",
+       "snap": "bs__src_pages_fonts.bstro.txt",
+       "lines": 17,
+       "bytes": 1503,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/fonts.astro",
+       "snap": "astro__src_pages_fonts.astro.txt",
+       "lines": 11,
+       "bytes": 859,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 17 lines, Astro 11 lines (+6 for Bloodstro). 47% of the non-blank lines are the same after trimming. Frontmatter: 8 lines of Blood against 2 lines of TypeScript."
+    }
+   ],
+   "uses_shared": [
+    "src/components/Footer.bstro",
+    "src/components/Header.bstro",
+    "src/islands/ThemeToggle.bstro",
+    "src/islands/ThemeToggle.island.blood",
+    "src/layouts/Base.bstro",
+    "src/lib/posts.blood",
+    "src/styles/global.css"
+   ]
+  },
+  {
+   "route": "/slots",
+   "slug": "slots",
+   "title": "Slots",
+   "check": "demo_slots",
+   "feature": "function slots with arguments, slots.render",
+   "twin": true,
+   "server_only": false,
+   "bs_page": "src/pages/slots.bstro",
+   "astro_page": "src/pages/slots.astro",
+   "pairs": [
+    {
+     "name": "slots",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/slots.bstro",
+       "snap": "bs__src_pages_slots.bstro.txt",
+       "lines": 13,
+       "bytes": 793,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/slots.astro",
+       "snap": "astro__src_pages_slots.astro.txt",
+       "lines": 13,
+       "bytes": 788,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 13 lines, Astro 13 lines (0 for Bloodstro). 77% of the non-blank lines are the same after trimming. Frontmatter: 3 lines of Blood against 3 lines of TypeScript."
+    },
+    {
+     "name": "Ledger",
+     "kind": "component",
+     "bs": [
+      {
+       "path": "src/components/Ledger.bstro",
+       "snap": "bs__src_components_Ledger.bstro.txt",
+       "lines": 13,
+       "bytes": 343,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/components/Ledger.astro",
+       "snap": "astro__src_components_Ledger.astro.txt",
+       "lines": 13,
+       "bytes": 384,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 13 lines, Astro 13 lines (0 for Bloodstro). 31% of the non-blank lines are the same after trimming. Frontmatter: 9 lines of Blood against 9 lines of TypeScript."
+    }
+   ],
+   "uses_shared": [
+    "src/components/Footer.bstro",
+    "src/components/Header.bstro",
+    "src/islands/ThemeToggle.bstro",
+    "src/islands/ThemeToggle.island.blood",
+    "src/layouts/Base.bstro",
+    "src/lib/posts.blood",
+    "src/styles/global.css"
+   ]
+  },
+  {
+   "route": "/styles",
+   "slug": "styles",
+   "title": "Styles",
+   "check": "demo_styles",
+   "feature": "attribute-scoped styles, define:vars, a .html page",
+   "twin": true,
+   "server_only": false,
+   "bs_page": "src/pages/styles/index.bstro",
+   "astro_page": "src/pages/styles/index.astro",
+   "pairs": [
+    {
+     "name": "styles",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/styles/index.bstro",
+       "snap": "bs__src_pages_styles_index.bstro.txt",
+       "lines": 14,
+       "bytes": 806,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/styles/index.astro",
+       "snap": "astro__src_pages_styles_index.astro.txt",
+       "lines": 14,
+       "bytes": 808,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 14 lines, Astro 14 lines (0 for Bloodstro). 86% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript."
+    },
+    {
+     "name": "Swatch",
+     "kind": "component",
+     "bs": [
+      {
+       "path": "src/components/Swatch.bstro",
+       "snap": "bs__src_components_Swatch.bstro.txt",
+       "lines": 10,
+       "bytes": 466,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/components/Swatch.astro",
+       "snap": "astro__src_components_Swatch.astro.txt",
+       "lines": 10,
+       "bytes": 485,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 10 lines, Astro 10 lines (0 for Bloodstro). 80% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript. Scoped style: Bloodstro 3 lines, Astro 3 lines."
+    }
+   ],
+   "uses_shared": [
+    "src/components/Footer.bstro",
+    "src/components/Header.bstro",
+    "src/islands/ThemeToggle.bstro",
+    "src/islands/ThemeToggle.island.blood",
+    "src/layouts/Base.bstro",
+    "src/lib/posts.blood",
+    "src/styles/global.css"
+   ]
+  },
+  {
+   "route": "/gallery",
+   "slug": "gallery",
+   "title": "Gallery",
+   "check": "demo_gallery",
+   "feature": "<Picture>, Markdown images, get_image()",
+   "twin": true,
+   "server_only": false,
+   "bs_page": "src/pages/gallery/index.bstro",
+   "astro_page": "src/pages/gallery/index.astro",
+   "pairs": [
+    {
+     "name": "gallery",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/gallery/index.bstro",
+       "snap": "bs__src_pages_gallery_index.bstro.txt",
+       "lines": 23,
+       "bytes": 2294,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/gallery/index.astro",
+       "snap": "astro__src_pages_gallery_index.astro.txt",
+       "lines": 19,
+       "bytes": 1794,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 23 lines, Astro 19 lines (+4 for Bloodstro). 35% of the non-blank lines are the same after trimming. Frontmatter: 11 lines of Blood against 7 lines of TypeScript."
+    }
+   ],
+   "uses_shared": [
+    "src/components/Footer.bstro",
+    "src/components/Header.bstro",
+    "src/islands/ThemeToggle.bstro",
+    "src/islands/ThemeToggle.island.blood",
+    "src/layouts/Base.bstro",
+    "src/lib/posts.blood",
+    "src/styles/global.css"
+   ]
+  },
+  {
+   "route": "/sitemap-index.xml",
+   "slug": "sitemap-index-xml",
+   "title": "Sitemap index",
+   "check": "demo_sitemap",
+   "feature": "sitemap-index.xml and sitemap-0.xml with i18n alternates",
+   "twin": true,
+   "server_only": false,
+   "bs_page": "src/pages/sitemap-index.xml.blood",
+   "astro_page": "",
+   "pairs": [
+    {
+     "name": "sitemap-index.xml",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/sitemap-index.xml.blood",
+       "snap": "bs__src_pages_sitemap-index.xml.blood.txt",
+       "lines": 11,
+       "bytes": 710,
+       "lang": "blood",
+       "lang_shiki": "rust"
+      }
+     ],
+     "astro": [],
+     "note": "Astro has no page file for this: the @astrojs/sitemap integration in astro.config.mjs generates sitemap-index.xml and sitemap-0.xml. Bloodstro writes both from two endpoint files and one library call."
+    },
+    {
+     "name": "sitemap-0.xml",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/sitemap-0.xml.blood",
+       "snap": "bs__src_pages_sitemap-0.xml.blood.txt",
+       "lines": 11,
+       "bytes": 702,
+       "lang": "blood",
+       "lang_shiki": "rust"
+      }
+     ],
+     "astro": [],
+     "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+    }
+   ],
+   "uses_shared": [
+    "src/lib/posts.blood"
+   ]
+  },
+  {
+   "route": "/docs",
+   "slug": "docs",
+   "title": "Docs theme",
+   "check": "demo_docs",
+   "feature": "Starlight-like: sidebar, TOC, asides, tabs, search",
+   "twin": false,
+   "server_only": false,
+   "bs_page": "src/pages/docs/[...slug].bstro",
+   "astro_page": "",
+   "pairs": [
+    {
+     "name": "docs/[...slug]",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/docs/[...slug].bstro",
+       "snap": "bs__src_pages_docs_...slug_.bstro.txt",
+       "lines": 18,
+       "bytes": 1198,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [],
+     "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+    },
+    {
+     "name": "Docs",
+     "kind": "layout",
+     "bs": [
+      {
+       "path": "src/layouts/Docs.bstro",
+       "snap": "bs__src_layouts_Docs.bstro.txt",
+       "lines": 83,
+       "bytes": 3889,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [],
+     "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+    }
+   ],
+   "uses_shared": [
+    "src/components/Footer.bstro",
+    "src/components/Header.bstro",
+    "src/islands/ThemeToggle.bstro",
+    "src/islands/ThemeToggle.island.blood",
+    "src/layouts/Base.bstro",
+    "src/lib/docs.blood",
+    "src/lib/posts.blood",
+    "src/styles/global.css"
+   ]
+  },
+  {
+   "route": "/cookies",
+   "slug": "cookies",
+   "title": "Cookies and CSP",
+   "check": "demo_cookies",
+   "feature": "cookies, hashed Content-Security-Policy",
+   "twin": true,
+   "server_only": true,
+   "bs_page": "ondemand/pages/cookies.bstro",
+   "astro_page": "src/ondemand/cookies.astro",
+   "pairs": [
+    {
+     "name": "cookies",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "ondemand/pages/cookies.bstro",
+       "snap": "bs__ondemand_pages_cookies.bstro.txt",
+       "lines": 30,
+       "bytes": 1624,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/ondemand/cookies.astro",
+       "snap": "astro__src_ondemand_cookies.astro.txt",
+       "lines": 21,
+       "bytes": 1443,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 30 lines, Astro 21 lines (+9 for Bloodstro). 40% of the non-blank lines are the same after trimming. Frontmatter: 17 lines of Blood against 8 lines of TypeScript."
+    }
+   ],
+   "uses_shared": []
+  },
+  {
+   "route": "/island",
+   "slug": "island",
+   "title": "Server island",
+   "check": "demo_island",
+   "feature": "server:defer with a fallback",
+   "twin": true,
+   "server_only": true,
+   "bs_page": "ondemand/pages/island.bstro",
+   "astro_page": "src/ondemand/island.astro",
+   "pairs": [
+    {
+     "name": "island",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "ondemand/pages/island.bstro",
+       "snap": "bs__ondemand_pages_island.bstro.txt",
+       "lines": 11,
+       "bytes": 745,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/ondemand/island.astro",
+       "snap": "astro__src_ondemand_island.astro.txt",
+       "lines": 12,
+       "bytes": 872,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 11 lines, Astro 12 lines (-1 for Bloodstro). 67% of the non-blank lines are the same after trimming. Frontmatter: 3 lines of Blood against 4 lines of TypeScript."
+    },
+    {
+     "name": "Greeting",
+     "kind": "component",
+     "bs": [],
+     "astro": [
+      {
+       "path": "src/components/Greeting.astro",
+       "snap": "astro__src_components_Greeting.astro.txt",
+       "lines": 9,
+       "bytes": 451,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro demo: no counterpart file; Astro needs this file and Bloodstro does not."
+    }
+   ],
+   "uses_shared": []
+  },
+  {
+   "route": "/session",
+   "slug": "session",
+   "title": "Session",
+   "check": "demo_session",
+   "feature": "server-side session",
+   "twin": true,
+   "server_only": true,
+   "bs_page": "ondemand/pages/session.bstro",
+   "astro_page": "src/ondemand/session.astro",
+   "pairs": [
+    {
+     "name": "session",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "ondemand/pages/session.bstro",
+       "snap": "bs__ondemand_pages_session.bstro.txt",
+       "lines": 15,
+       "bytes": 975,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/ondemand/session.astro",
+       "snap": "astro__src_ondemand_session.astro.txt",
+       "lines": 16,
+       "bytes": 1085,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 15 lines, Astro 16 lines (-1 for Bloodstro). 44% of the non-blank lines are the same after trimming. Frontmatter: 7 lines of Blood against 8 lines of TypeScript."
+    }
+   ],
+   "uses_shared": []
+  },
+  {
+   "route": "/live",
+   "slug": "live",
+   "title": "Live collection",
+   "check": "demo_live",
+   "feature": "loader per request, errors as values",
+   "twin": true,
+   "server_only": true,
+   "bs_page": "ondemand/pages/live.bstro",
+   "astro_page": "src/ondemand/live.astro",
+   "pairs": [
+    {
+     "name": "live",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "ondemand/pages/live.bstro",
+       "snap": "bs__ondemand_pages_live.bstro.txt",
+       "lines": 41,
+       "bytes": 2766,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/ondemand/live.astro",
+       "snap": "astro__src_ondemand_live.astro.txt",
+       "lines": 24,
+       "bytes": 1673,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 41 lines, Astro 24 lines (+17 for Bloodstro). 22% of the non-blank lines are the same after trimming. Frontmatter: 29 lines of Blood against 12 lines of TypeScript."
+    }
+   ],
+   "uses_shared": []
+  },
+  {
+   "route": "/cache",
+   "slug": "cache",
+   "title": "Route cache",
+   "check": "demo_cache",
+   "feature": "maxAge, swr, X-Astro-Cache",
+   "twin": true,
+   "server_only": true,
+   "bs_page": "ondemand/pages/cache/index.bstro",
+   "astro_page": "src/ondemand/cache.astro",
+   "pairs": [
+    {
+     "name": "cache",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "ondemand/pages/cache/index.bstro",
+       "snap": "bs__ondemand_pages_cache_index.bstro.txt",
+       "lines": 25,
+       "bytes": 1606,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/ondemand/cache.astro",
+       "snap": "astro__src_ondemand_cache.astro.txt",
+       "lines": 26,
+       "bytes": 1675,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 25 lines, Astro 26 lines (-1 for Bloodstro). 88% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 3 lines of TypeScript. Browser script inside the file: Bloodstro 12 lines, Astro 12 lines."
+    },
+    {
+     "name": "cache/now",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "ondemand/pages/cache/now.bstro",
+       "snap": "bs__ondemand_pages_cache_now.bstro.txt",
+       "lines": 5,
+       "bytes": 163,
+       "lang": "bstro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/ondemand/now.astro",
+       "snap": "astro__src_ondemand_now.astro.txt",
+       "lines": 7,
+       "bytes": 250,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 5 lines, Astro 7 lines (-2 for Bloodstro). 29% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 4 lines of TypeScript."
+    },
+    {
+     "name": "api/time.json",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "ondemand/pages/api/time.json.blood",
+       "snap": "bs__ondemand_pages_api_time.json.blood.txt",
+       "lines": 10,
+       "bytes": 493,
+       "lang": "blood",
+       "lang_shiki": "rust"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/ondemand/time.json.ts",
+       "snap": "astro__src_ondemand_time.json.ts.txt",
+       "lines": 5,
+       "bytes": 315,
+       "lang": "ts",
+       "lang_shiki": "ts"
+      }
+     ],
+     "note": "Bloodstro 10 lines, Astro 5 lines (+5 for Bloodstro). 0% of the non-blank lines are the same after trimming."
+    }
+   ],
+   "uses_shared": []
+  }
+ ],
+ "project": [
+  {
+   "name": "config",
+   "kind": "config",
+   "bs": [
+    {
+     "path": "bloodstro.config.blood",
+     "snap": "bs__bloodstro.config.blood.txt",
+     "lines": 27,
+     "bytes": 1792,
+     "lang": "blood",
+     "lang_shiki": "rust"
+    }
+   ],
+   "astro": [
+    {
+     "path": "astro.config.mjs",
+     "snap": "astro__astro.config.mjs.txt",
+     "lines": 74,
+     "bytes": 5122,
+     "lang": "js",
+     "lang_shiki": "js"
+    }
+   ],
+   "note": "Bloodstro 27 lines, Astro 74 lines (-47 for Bloodstro). 1% of the non-blank lines are the same after trimming."
+  },
+  {
+   "name": "content schema",
+   "kind": "schema",
+   "bs": [
+    {
+     "path": "src/lib/posts.blood",
+     "snap": "bs__src_lib_posts.blood.txt",
+     "lines": 240,
+     "bytes": 8228,
+     "lang": "blood",
+     "lang_shiki": "rust"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/content.config.ts",
+     "snap": "astro__src_content.config.ts.txt",
+     "lines": 29,
+     "bytes": 1039,
+     "lang": "ts",
+     "lang_shiki": "ts"
+    },
+    {
+     "path": "src/live.config.ts",
+     "snap": "astro__src_live.config.ts.txt",
+     "lines": 26,
+     "bytes": 1104,
+     "lang": "ts",
+     "lang_shiki": "ts"
+    }
+   ],
+   "note": "Bloodstro 240 lines, Astro 56 lines (+184 for Bloodstro). 0% of the non-blank lines are the same after trimming."
+  },
+  {
+   "name": "middleware",
+   "kind": "middleware",
+   "bs": [
+    {
+     "path": "src/middleware.blood",
+     "snap": "bs__src_middleware.blood.txt",
+     "lines": 11,
+     "bytes": 372,
+     "lang": "blood",
+     "lang_shiki": "rust"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/middleware.ts",
+     "snap": "astro__src_middleware.ts.txt",
+     "lines": 8,
+     "bytes": 306,
+     "lang": "ts",
+     "lang_shiki": "ts"
+    }
+   ],
+   "note": "Bloodstro 11 lines, Astro 8 lines (+3 for Bloodstro). 0% of the non-blank lines are the same after trimming."
+  },
+  {
+   "name": "actions",
+   "kind": "actions",
+   "bs": [],
+   "astro": [
+    {
+     "path": "src/actions/index.ts",
+     "snap": "astro__src_actions_index.ts.txt",
+     "lines": 16,
+     "bytes": 801,
+     "lang": "ts",
+     "lang_shiki": "ts"
+    }
+   ],
+   "note": "Bloodstro demo: no counterpart file; Astro needs this file and Bloodstro does not."
+  },
+  {
+   "name": "layout",
+   "kind": "layout",
+   "bs": [
+    {
+     "path": "src/layouts/Base.bstro",
+     "snap": "bs__src_layouts_Base.bstro.txt",
+     "lines": 54,
+     "bytes": 2618,
+     "lang": "bstro",
+     "lang_shiki": "astro"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/layouts/Base.astro",
+     "snap": "astro__src_layouts_Base.astro.txt",
+     "lines": 51,
+     "bytes": 2713,
+     "lang": "astro",
+     "lang_shiki": "astro"
+    }
+   ],
+   "note": "Bloodstro 54 lines, Astro 51 lines (+3 for Bloodstro). 67% of the non-blank lines are the same after trimming. Frontmatter: 13 lines of Blood against 9 lines of TypeScript. Browser script inside the file: Bloodstro 7 lines, Astro 7 lines."
+  },
+  {
+   "name": "Header",
+   "kind": "component",
+   "bs": [
+    {
+     "path": "src/components/Header.bstro",
+     "snap": "bs__src_components_Header.bstro.txt",
+     "lines": 13,
+     "bytes": 4378,
+     "lang": "bstro",
+     "lang_shiki": "astro"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/components/Header.astro",
+     "snap": "astro__src_components_Header.astro.txt",
+     "lines": 15,
+     "bytes": 4432,
+     "lang": "astro",
+     "lang_shiki": "astro"
+    }
+   ],
+   "note": "Bloodstro 13 lines, Astro 15 lines (-2 for Bloodstro). 53% of the non-blank lines are the same after trimming. Frontmatter: 3 lines of Blood against 3 lines of TypeScript."
+  },
+  {
+   "name": "Footer",
+   "kind": "component",
+   "bs": [
+    {
+     "path": "src/components/Footer.bstro",
+     "snap": "bs__src_components_Footer.bstro.txt",
+     "lines": 8,
+     "bytes": 321,
+     "lang": "bstro",
+     "lang_shiki": "astro"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/components/Footer.astro",
+     "snap": "astro__src_components_Footer.astro.txt",
+     "lines": 9,
+     "bytes": 346,
+     "lang": "astro",
+     "lang_shiki": "astro"
+    }
+   ],
+   "note": "Bloodstro 8 lines, Astro 9 lines (-1 for Bloodstro). 56% of the non-blank lines are the same after trimming. Frontmatter: 3 lines of Blood against 4 lines of TypeScript."
+  },
+  {
+   "name": "ThemeToggle",
+   "kind": "component",
+   "bs": [
+    {
+     "path": "src/islands/ThemeToggle.bstro",
+     "snap": "bs__src_islands_ThemeToggle.bstro.txt",
+     "lines": 1,
+     "bytes": 77,
+     "lang": "bstro",
+     "lang_shiki": "astro"
+    },
+    {
+     "path": "src/islands/ThemeToggle.island.blood",
+     "snap": "bs__src_islands_ThemeToggle.island.blood.txt",
+     "lines": 41,
+     "bytes": 1362,
+     "lang": "blood",
+     "lang_shiki": "rust"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/components/ThemeToggle.astro",
+     "snap": "astro__src_components_ThemeToggle.astro.txt",
+     "lines": 17,
+     "bytes": 674,
+     "lang": "astro",
+     "lang_shiki": "astro"
+    }
+   ],
+   "note": "Bloodstro 43 lines, Astro 17 lines (+26 for Bloodstro). 8% of the non-blank lines are the same after trimming. Browser script inside the file: Bloodstro 0 lines, Astro 12 lines. The island logic is Blood (41 lines in ThemeToggle.island.blood) compiled to a wasm module; the twin ships 12 lines of browser script instead."
+  },
+  {
+   "name": "posts library",
+   "kind": "lib",
+   "bs": [
+    {
+     "path": "src/lib/posts.blood",
+     "snap": "bs__src_lib_posts.blood.txt",
+     "lines": 240,
+     "bytes": 8228,
+     "lang": "blood",
+     "lang_shiki": "rust"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/lib/posts.ts",
+     "snap": "astro__src_lib_posts.ts.txt",
+     "lines": 29,
+     "bytes": 1087,
+     "lang": "ts",
+     "lang_shiki": "ts"
+    }
+   ],
+   "note": "Bloodstro 240 lines, Astro 29 lines (+211 for Bloodstro). 1% of the non-blank lines are the same after trimming."
+  },
+  {
+   "name": "docs library",
+   "kind": "lib",
+   "bs": [
+    {
+     "path": "src/lib/docs.blood",
+     "snap": "bs__src_lib_docs.blood.txt",
+     "lines": 203,
+     "bytes": 8220,
+     "lang": "blood",
+     "lang_shiki": "rust"
+    }
+   ],
+   "astro": [],
+   "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+  },
+  {
+   "name": "global styles",
+   "kind": "style",
+   "bs": [
+    {
+     "path": "src/styles/global.css",
+     "snap": "bs__src_styles_global.css.txt",
+     "lines": 483,
+     "bytes": 47327,
+     "lang": "css",
+     "lang_shiki": "css"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/styles/global.css",
+     "snap": "astro__src_styles_global.css.txt",
+     "lines": 483,
+     "bytes": 47327,
+     "lang": "css",
+     "lang_shiki": "css"
+    }
+   ],
+   "note": "Bloodstro 483 lines, Astro 483 lines (0 for Bloodstro). 100% of the non-blank lines are the same after trimming."
+  }
+ ],
+ "trees": {
+  "bs": {
+   "rows": [
+    {
+     "depth": 0,
+     "name": "bloodstro.config.blood",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 27,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 0,
+     "name": "src/",
+     "kind": "dir",
+     "code_files": 65,
+     "code_loc": 2187,
+     "content_files": 35,
+     "content_loc": 1323,
+     "asset_files": 4,
+     "files": 104
+    },
+    {
+     "depth": 1,
+     "name": "assets/",
+     "kind": "dir",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 1,
+     "content_loc": 2,
+     "asset_files": 4,
+     "files": 5
+    },
+    {
+     "depth": 1,
+     "name": "components/",
+     "kind": "dir",
+     "code_files": 10,
+     "code_loc": 109,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 10
+    },
+    {
+     "depth": 2,
+     "name": "Article.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 22,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Callout.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 8,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Footer.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 8,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Greeting.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 9,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Header.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 13,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "LangSwitch.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 9,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Ledger.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 13,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "PostCard.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 12,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Swatch.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 10,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "TagList.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 5,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "content/",
+     "kind": "dir",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 20,
+     "content_loc": 600,
+     "asset_files": 0,
+     "files": 20
+    },
+    {
+     "depth": 1,
+     "name": "data/",
+     "kind": "dir",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 10,
+     "content_loc": 630,
+     "asset_files": 0,
+     "files": 10
+    },
+    {
+     "depth": 1,
+     "name": "directives/",
+     "kind": "dir",
+     "code_files": 1,
+     "code_loc": 4,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "hover.js",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 4,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "islands/",
+     "kind": "dir",
+     "code_files": 10,
+     "code_loc": 348,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 10
+    },
+    {
+     "depth": 2,
+     "name": "BenchCard.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 9,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "BenchCard.island.blood",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 63,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "CopyCode.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 3,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "CopyCode.island.blood",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 66,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Counter.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 5,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Counter.island.blood",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 43,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Search.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 5,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Search.island.blood",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 112,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "ThemeToggle.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 1,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "ThemeToggle.island.blood",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 41,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "layouts/",
+     "kind": "dir",
+     "code_files": 4,
+     "code_loc": 151,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 4
+    },
+    {
+     "depth": 2,
+     "name": "Base.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 54,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Docs.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 83,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Md.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 6,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Post.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 8,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "lib/",
+     "kind": "dir",
+     "code_files": 2,
+     "code_loc": 443,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 2
+    },
+    {
+     "depth": 2,
+     "name": "docs.blood",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 203,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "posts.blood",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 240,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "pages/",
+     "kind": "dir",
+     "code_files": 35,
+     "code_loc": 615,
+     "content_files": 4,
+     "content_loc": 91,
+     "asset_files": 0,
+     "files": 39
+    },
+    {
+     "depth": 2,
+     "name": "api/",
+     "kind": "dir",
+     "code_files": 1,
+     "code_loc": 19,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "posts.json.blood",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 19,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "blog/",
+     "kind": "dir",
+     "code_files": 3,
+     "code_loc": 59,
+     "content_files": 2,
+     "content_loc": 67,
+     "asset_files": 0,
+     "files": 5
+    },
+    {
+     "depth": 3,
+     "name": "page/",
+     "kind": "dir",
+     "code_files": 1,
+     "code_loc": 31,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 4,
+     "name": "[page].bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 31,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "[slug].bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 16,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "callouts-in-mdx.mdx",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 1,
+     "content_loc": 32,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "index.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 12,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "mixing-components-and-data.mdx",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 1,
+     "content_loc": 35,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "cache/",
+     "kind": "dir",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 0
+    },
+    {
+     "depth": 2,
+     "name": "docs/",
+     "kind": "dir",
+     "code_files": 2,
+     "code_loc": 25,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 2
+    },
+    {
+     "depth": 3,
+     "name": "[...slug].bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 18,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "search.json.blood",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 7,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "fr/",
+     "kind": "dir",
+     "code_files": 1,
+     "code_loc": 15,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "hello.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 15,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "gallery/",
+     "kind": "dir",
+     "code_files": 1,
+     "code_loc": 23,
+     "content_files": 1,
+     "content_loc": 13,
+     "asset_files": 0,
+     "files": 2
+    },
+    {
+     "depth": 3,
+     "name": "index.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 23,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "notes.md",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 1,
+     "content_loc": 13,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "paginate/",
+     "kind": "dir",
+     "code_files": 1,
+     "code_loc": 31,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "[...page].bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 31,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "routes/",
+     "kind": "dir",
+     "code_files": 6,
+     "code_loc": 70,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 6
+    },
+    {
+     "depth": 3,
+     "name": "docs/",
+     "kind": "dir",
+     "code_files": 2,
+     "code_loc": 20,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 2
+    },
+    {
+     "depth": 4,
+     "name": "[...rest].bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 12,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 4,
+     "name": "intro.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 8,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "[...rest].bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 12,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "[slug].bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 12,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "about.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 8,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "index.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 18,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "styles/",
+     "kind": "dir",
+     "code_files": 1,
+     "code_loc": 14,
+     "content_files": 1,
+     "content_loc": 11,
+     "asset_files": 0,
+     "files": 2
+    },
+    {
+     "depth": 3,
+     "name": "index.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 14,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "plain.html",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 1,
+     "content_loc": 11,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "tags/",
+     "kind": "dir",
+     "code_files": 1,
+     "code_loc": 22,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "[tag].bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 22,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "transitions/",
+     "kind": "dir",
+     "code_files": 2,
+     "code_loc": 36,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 2
+    },
+    {
+     "depth": 3,
+     "name": "[slug].bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 24,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "index.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 12,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "404.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 9,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "about.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 11,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "data.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 40,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "directives.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 16,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "fonts.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 17,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "hello.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 15,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "hooks.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 36,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "index.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 37,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "rss.xml.blood",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 17,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "scripts.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 32,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "search.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 9,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "showcase.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 12,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "sitemap-0.xml.blood",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 11,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "sitemap-index.xml.blood",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 11,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "sitemap.xml.blood",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 15,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "slots.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 13,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "scripts/",
+     "kind": "dir",
+     "code_files": 1,
+     "code_loc": 23,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "ink.ts",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 23,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "styles/",
+     "kind": "dir",
+     "code_files": 1,
+     "code_loc": 483,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "global.css",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 483,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "middleware.blood",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 11,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 0,
+     "name": "ondemand/",
+     "kind": "dir",
+     "code_files": 7,
+     "code_loc": 137,
+     "content_files": 1,
+     "content_loc": 3,
+     "asset_files": 0,
+     "files": 8
+    },
+    {
+     "depth": 1,
+     "name": "pages/",
+     "kind": "dir",
+     "code_files": 7,
+     "code_loc": 137,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 7
+    },
+    {
+     "depth": 2,
+     "name": "api/",
+     "kind": "dir",
+     "code_files": 1,
+     "code_loc": 10,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "time.json.blood",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 10,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "cache/",
+     "kind": "dir",
+     "code_files": 2,
+     "code_loc": 30,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 2
+    },
+    {
+     "depth": 3,
+     "name": "index.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 25,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "now.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 5,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "cookies.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 30,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "island.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 11,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "live.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 41,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "session.bstro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 15,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "README.md",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 1,
+     "content_loc": 3,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 0,
+     "name": "public/",
+     "kind": "dir",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 10,
+     "files": 10
+    },
+    {
+     "depth": 1,
+     "name": "fonts/",
+     "kind": "dir",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 3,
+     "files": 3
+    },
+    {
+     "depth": 1,
+     "name": "apple-touch-icon.png",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 1,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "favicon.ico",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 1,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "favicon.svg",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 1,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "icon-192.png",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 1,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "icon-512.png",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 1,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "icons.svg",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 1,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "site.webmanifest",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 1,
+     "files": 1
+    }
+   ],
+   "total": {
+    "code_files": 73,
+    "code_loc": 2351,
+    "content_files": 36,
+    "content_loc": 1326,
+    "asset_files": 14,
+    "files": 123
+   }
+  },
+  "astro": {
+   "rows": [
+    {
+     "depth": 0,
+     "name": "astro.config.mjs",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 74,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 0,
+     "name": "tsconfig.json",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 1,
+     "content_loc": 5,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 0,
+     "name": "package.json",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 1,
+     "content_loc": 21,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 0,
+     "name": "src/",
+     "kind": "dir",
+     "code_files": 61,
+     "code_loc": 1544,
+     "content_files": 27,
+     "content_loc": 1135,
+     "asset_files": 4,
+     "files": 92
+    },
+    {
+     "depth": 1,
+     "name": "actions/",
+     "kind": "dir",
+     "code_files": 1,
+     "code_loc": 16,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "index.ts",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 16,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "assets/",
+     "kind": "dir",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 1,
+     "content_loc": 2,
+     "asset_files": 4,
+     "files": 5
+    },
+    {
+     "depth": 1,
+     "name": "components/",
+     "kind": "dir",
+     "code_files": 15,
+     "code_loc": 281,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 15
+    },
+    {
+     "depth": 2,
+     "name": "BenchCard.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 29,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Callout.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 8,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "CopyCode.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 28,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Counter.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 28,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "DirCounter.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 46,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Footer.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 9,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Greeting.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 9,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Header.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 15,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "LangSwitch.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 10,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Ledger.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 13,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "PostCard.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 12,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Search.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 42,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Swatch.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 10,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "TagList.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 5,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "ThemeToggle.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 17,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "content/",
+     "kind": "dir",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 14,
+     "content_loc": 473,
+     "asset_files": 0,
+     "files": 14
+    },
+    {
+     "depth": 1,
+     "name": "data/",
+     "kind": "dir",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 9,
+     "content_loc": 612,
+     "asset_files": 0,
+     "files": 9
+    },
+    {
+     "depth": 1,
+     "name": "layouts/",
+     "kind": "dir",
+     "code_files": 2,
+     "code_loc": 56,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 2
+    },
+    {
+     "depth": 2,
+     "name": "Base.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 51,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Md.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 5,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "lib/",
+     "kind": "dir",
+     "code_files": 1,
+     "code_loc": 29,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "posts.ts",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 29,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "ondemand/",
+     "kind": "dir",
+     "code_files": 7,
+     "code_loc": 111,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 7
+    },
+    {
+     "depth": 2,
+     "name": "cache.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 26,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "cookies.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 21,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "island.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 12,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "live.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 24,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "now.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 7,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "session.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 16,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "time.json.ts",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 5,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "pages/",
+     "kind": "dir",
+     "code_files": 30,
+     "code_loc": 482,
+     "content_files": 3,
+     "content_loc": 48,
+     "asset_files": 0,
+     "files": 33
+    },
+    {
+     "depth": 2,
+     "name": "api/",
+     "kind": "dir",
+     "code_files": 1,
+     "code_loc": 9,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "posts.json.ts",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 9,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "blog/",
+     "kind": "dir",
+     "code_files": 3,
+     "code_loc": 62,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 3
+    },
+    {
+     "depth": 3,
+     "name": "page/",
+     "kind": "dir",
+     "code_files": 1,
+     "code_loc": 24,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 4,
+     "name": "[page].astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 24,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "[slug].astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 26,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "index.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 12,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "fr/",
+     "kind": "dir",
+     "code_files": 1,
+     "code_loc": 16,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "hello.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 16,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "gallery/",
+     "kind": "dir",
+     "code_files": 1,
+     "code_loc": 19,
+     "content_files": 1,
+     "content_loc": 13,
+     "asset_files": 0,
+     "files": 2
+    },
+    {
+     "depth": 3,
+     "name": "index.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 19,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "notes.md",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 1,
+     "content_loc": 13,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "paginate/",
+     "kind": "dir",
+     "code_files": 1,
+     "code_loc": 29,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "[...page].astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 29,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "routes/",
+     "kind": "dir",
+     "code_files": 6,
+     "code_loc": 64,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 6
+    },
+    {
+     "depth": 3,
+     "name": "docs/",
+     "kind": "dir",
+     "code_files": 2,
+     "code_loc": 18,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 2
+    },
+    {
+     "depth": 4,
+     "name": "[...rest].astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 10,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 4,
+     "name": "intro.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 8,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "[...rest].astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 10,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "[slug].astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 10,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "about.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 8,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "index.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 18,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "styles/",
+     "kind": "dir",
+     "code_files": 1,
+     "code_loc": 14,
+     "content_files": 1,
+     "content_loc": 11,
+     "asset_files": 0,
+     "files": 2
+    },
+    {
+     "depth": 3,
+     "name": "index.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 14,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "plain.html",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 1,
+     "content_loc": 11,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "tags/",
+     "kind": "dir",
+     "code_files": 1,
+     "code_loc": 16,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "[tag].astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 16,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "transitions/",
+     "kind": "dir",
+     "code_files": 2,
+     "code_loc": 30,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 2
+    },
+    {
+     "depth": 3,
+     "name": "[slug].astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 17,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "index.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 13,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "404.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 9,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "about.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 11,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "data.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 24,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "directives.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 16,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "fonts.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 11,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "hello.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 16,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "hooks.md",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 1,
+     "content_loc": 24,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "index.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 38,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "rss.xml.ts",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 17,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "scripts.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 30,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "search.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 9,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "showcase.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 12,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "sitemap.xml.ts",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 17,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "slots.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 13,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "scripts/",
+     "kind": "dir",
+     "code_files": 1,
+     "code_loc": 23,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "ink.ts",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 23,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "styles/",
+     "kind": "dir",
+     "code_files": 1,
+     "code_loc": 483,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "global.css",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 483,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "content.config.ts",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 29,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "live.config.ts",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 26,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "middleware.ts",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 8,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 0,
+     "name": "public/",
+     "kind": "dir",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 10,
+     "files": 10
+    },
+    {
+     "depth": 1,
+     "name": "fonts/",
+     "kind": "dir",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 3,
+     "files": 3
+    },
+    {
+     "depth": 1,
+     "name": "apple-touch-icon.png",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 1,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "favicon.ico",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 1,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "favicon.svg",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 1,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "icon-192.png",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 1,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "icon-512.png",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 1,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "icons.svg",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 1,
+     "files": 1
+    },
+    {
+     "depth": 1,
+     "name": "site.webmanifest",
+     "kind": "file",
+     "code_files": 0,
+     "code_loc": 0,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 1,
+     "files": 1
+    }
+   ],
+   "total": {
+    "code_files": 62,
+    "code_loc": 1618,
+    "content_files": 29,
+    "content_loc": 1161,
+    "asset_files": 14,
+    "files": 105
+   }
+  }
+ },
+ "weights": {
+  "method": "Per page: the HTML document as delivered, plus every same-origin stylesheet, script (module imports followed) and wasm module it loads. Raw is the byte count of the file, gzip is gzip -9 and brotli is brotli quality 11 of those bytes, per file, summed. Fonts, images and the /favicon requests are not counted. Inline <script> and <style> bytes are part of the HTML figure; script compared between the builds is external JS plus wasm plus inline script, brotli. Wasm modules are counted when the page lists them in its island manifest, although the browser fetches them only when the island hydrates.",
+  "pages": [
+   {
+    "route": "/",
+    "slug": "home",
+    "title": "Home",
+    "server_only": false,
+    "twin": true,
+    "bs": {
+     "present": true,
+     "html": {
+      "raw": 23281,
+      "gzip": 5883,
+      "br": 4881
+     },
+     "css": {
+      "raw": 44804,
+      "gzip": 10743,
+      "br": 9204
+     },
+     "js": {
+      "raw": 8624,
+      "gzip": 4049,
+      "br": 3525
+     },
+     "wasm": {
+      "raw": 29562,
+      "gzip": 15306,
+      "br": 13997
+     },
+     "total": {
+      "raw": 106271,
+      "gzip": 35981,
+      "br": 31607
+     },
+     "requests": 7,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 398,
+      "gzip": 259,
+      "br": 193
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_bs/cb90e09396.css",
+        "raw": 44804,
+        "gzip": 10743,
+        "br": 9204
+       }
+      ],
+      "js": [
+       {
+        "url": "/_bs/bs-router.1e2c842ecd.js",
+        "raw": 4759,
+        "gzip": 2184,
+        "br": 1893
+       },
+       {
+        "url": "/_bs/bloodstro-islands.738111dbce.js",
+        "raw": 3865,
+        "gzip": 1865,
+        "br": 1632
+       }
+      ],
+      "wasm": [
+       {
+        "url": "/_bs/BenchCard.2e3f4f9679.wasm",
+        "raw": 9236,
+        "gzip": 4787,
+        "br": 4352
+       },
+       {
+        "url": "/_bs/CopyCode.da48697688.wasm",
+        "raw": 11501,
+        "gzip": 5934,
+        "br": 5435
+       },
+       {
+        "url": "/_bs/ThemeToggle.5a446fd83e.wasm",
+        "raw": 8825,
+        "gzip": 4585,
+        "br": 4210
+       }
+      ]
+     }
+    },
+    "astro": {
+     "present": true,
+     "html": {
+      "raw": 24264,
+      "gzip": 6275,
+      "br": 5185
+     },
+     "css": {
+      "raw": 44328,
+      "gzip": 10751,
+      "br": 9213
+     },
+     "js": {
+      "raw": 17324,
+      "gzip": 5888,
+      "br": 5260
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 85916,
+      "gzip": 22914,
+      "br": 19658
+     },
+     "requests": 3,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 1725,
+      "gzip": 743,
+      "br": 608
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_astro/Base.DRcgwCca.css",
+        "raw": 44328,
+        "gzip": 10751,
+        "br": 9213
+       }
+      ],
+      "js": [
+       {
+        "url": "/_astro/ClientRouter.astro_astro_type_script_index_0_lang.Dte3A4UB.js",
+        "raw": 17324,
+        "gzip": 5888,
+        "br": 5260
+       }
+      ],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/about",
+    "slug": "about",
+    "title": "About",
+    "server_only": false,
+    "twin": true,
+    "bs": {
+     "present": true,
+     "html": {
+      "raw": 8253,
+      "gzip": 2891,
+      "br": 2331
+     },
+     "css": {
+      "raw": 44804,
+      "gzip": 10743,
+      "br": 9204
+     },
+     "js": {
+      "raw": 8624,
+      "gzip": 4049,
+      "br": 3525
+     },
+     "wasm": {
+      "raw": 19004,
+      "gzip": 9897,
+      "br": 9116
+     },
+     "total": {
+      "raw": 80685,
+      "gzip": 27580,
+      "br": 24176
+     },
+     "requests": 6,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 398,
+      "gzip": 259,
+      "br": 193
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_bs/cb90e09396.css",
+        "raw": 44804,
+        "gzip": 10743,
+        "br": 9204
+       }
+      ],
+      "js": [
+       {
+        "url": "/_bs/bs-router.1e2c842ecd.js",
+        "raw": 4759,
+        "gzip": 2184,
+        "br": 1893
+       },
+       {
+        "url": "/_bs/bloodstro-islands.738111dbce.js",
+        "raw": 3865,
+        "gzip": 1865,
+        "br": 1632
+       }
+      ],
+      "wasm": [
+       {
+        "url": "/_bs/Counter.a045c817a3.wasm",
+        "raw": 10179,
+        "gzip": 5312,
+        "br": 4906
+       },
+       {
+        "url": "/_bs/ThemeToggle.5a446fd83e.wasm",
+        "raw": 8825,
+        "gzip": 4585,
+        "br": 4210
+       }
+      ]
+     }
+    },
+    "astro": {
+     "present": true,
+     "html": {
+      "raw": 8804,
+      "gzip": 3105,
+      "br": 2503
+     },
+     "css": {
+      "raw": 44328,
+      "gzip": 10751,
+      "br": 9213
+     },
+     "js": {
+      "raw": 17324,
+      "gzip": 5888,
+      "br": 5260
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 70456,
+      "gzip": 19744,
+      "br": 16976
+     },
+     "requests": 3,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 1158,
+      "gzip": 547,
+      "br": 439
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_astro/Base.DRcgwCca.css",
+        "raw": 44328,
+        "gzip": 10751,
+        "br": 9213
+       }
+      ],
+      "js": [
+       {
+        "url": "/_astro/ClientRouter.astro_astro_type_script_index_0_lang.Dte3A4UB.js",
+        "raw": 17324,
+        "gzip": 5888,
+        "br": 5260
+       }
+      ],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/blog",
+    "slug": "blog",
+    "title": "Blog index",
+    "server_only": false,
+    "twin": true,
+    "bs": {
+     "present": true,
+     "html": {
+      "raw": 9753,
+      "gzip": 3276,
+      "br": 2653
+     },
+     "css": {
+      "raw": 44804,
+      "gzip": 10743,
+      "br": 9204
+     },
+     "js": {
+      "raw": 8624,
+      "gzip": 4049,
+      "br": 3525
+     },
+     "wasm": {
+      "raw": 8825,
+      "gzip": 4585,
+      "br": 4210
+     },
+     "total": {
+      "raw": 72006,
+      "gzip": 22653,
+      "br": 19592
+     },
+     "requests": 5,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 398,
+      "gzip": 259,
+      "br": 193
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_bs/cb90e09396.css",
+        "raw": 44804,
+        "gzip": 10743,
+        "br": 9204
+       }
+      ],
+      "js": [
+       {
+        "url": "/_bs/bs-router.1e2c842ecd.js",
+        "raw": 4759,
+        "gzip": 2184,
+        "br": 1893
+       },
+       {
+        "url": "/_bs/bloodstro-islands.738111dbce.js",
+        "raw": 3865,
+        "gzip": 1865,
+        "br": 1632
+       }
+      ],
+      "wasm": [
+       {
+        "url": "/_bs/ThemeToggle.5a446fd83e.wasm",
+        "raw": 8825,
+        "gzip": 4585,
+        "br": 4210
+       }
+      ]
+     }
+    },
+    "astro": {
+     "present": true,
+     "html": {
+      "raw": 9959,
+      "gzip": 3380,
+      "br": 2709
+     },
+     "css": {
+      "raw": 44328,
+      "gzip": 10751,
+      "br": 9213
+     },
+     "js": {
+      "raw": 17324,
+      "gzip": 5888,
+      "br": 5260
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 71611,
+      "gzip": 20019,
+      "br": 17182
+     },
+     "requests": 3,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 711,
+      "gzip": 391,
+      "br": 300
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_astro/Base.DRcgwCca.css",
+        "raw": 44328,
+        "gzip": 10751,
+        "br": 9213
+       }
+      ],
+      "js": [
+       {
+        "url": "/_astro/ClientRouter.astro_astro_type_script_index_0_lang.Dte3A4UB.js",
+        "raw": 17324,
+        "gzip": 5888,
+        "br": 5260
+       }
+      ],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/blog/why-static-first",
+    "slug": "blog-post",
+    "title": "Blog post",
+    "server_only": false,
+    "twin": true,
+    "bs": {
+     "present": true,
+     "html": {
+      "raw": 10832,
+      "gzip": 3836,
+      "br": 3098
+     },
+     "css": {
+      "raw": 44804,
+      "gzip": 10743,
+      "br": 9204
+     },
+     "js": {
+      "raw": 8624,
+      "gzip": 4049,
+      "br": 3525
+     },
+     "wasm": {
+      "raw": 20326,
+      "gzip": 10519,
+      "br": 9645
+     },
+     "total": {
+      "raw": 84586,
+      "gzip": 29147,
+      "br": 25472
+     },
+     "requests": 6,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 398,
+      "gzip": 259,
+      "br": 193
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_bs/cb90e09396.css",
+        "raw": 44804,
+        "gzip": 10743,
+        "br": 9204
+       }
+      ],
+      "js": [
+       {
+        "url": "/_bs/bs-router.1e2c842ecd.js",
+        "raw": 4759,
+        "gzip": 2184,
+        "br": 1893
+       },
+       {
+        "url": "/_bs/bloodstro-islands.738111dbce.js",
+        "raw": 3865,
+        "gzip": 1865,
+        "br": 1632
+       }
+      ],
+      "wasm": [
+       {
+        "url": "/_bs/CopyCode.da48697688.wasm",
+        "raw": 11501,
+        "gzip": 5934,
+        "br": 5435
+       },
+       {
+        "url": "/_bs/ThemeToggle.5a446fd83e.wasm",
+        "raw": 8825,
+        "gzip": 4585,
+        "br": 4210
+       }
+      ]
+     }
+    },
+    "astro": {
+     "present": true,
+     "html": {
+      "raw": 11235,
+      "gzip": 4075,
+      "br": 3287
+     },
+     "css": {
+      "raw": 44328,
+      "gzip": 10751,
+      "br": 9213
+     },
+     "js": {
+      "raw": 17324,
+      "gzip": 5888,
+      "br": 5260
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 72887,
+      "gzip": 20714,
+      "br": 17760
+     },
+     "requests": 3,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 1262,
+      "gzip": 595,
+      "br": 492
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_astro/Base.DRcgwCca.css",
+        "raw": 44328,
+        "gzip": 10751,
+        "br": 9213
+       }
+      ],
+      "js": [
+       {
+        "url": "/_astro/ClientRouter.astro_astro_type_script_index_0_lang.Dte3A4UB.js",
+        "raw": 17324,
+        "gzip": 5888,
+        "br": 5260
+       }
+      ],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/search",
+    "slug": "search",
+    "title": "Search",
+    "server_only": false,
+    "twin": true,
+    "bs": {
+     "present": true,
+     "html": {
+      "raw": 7919,
+      "gzip": 2731,
+      "br": 2213
+     },
+     "css": {
+      "raw": 44804,
+      "gzip": 10743,
+      "br": 9204
+     },
+     "js": {
+      "raw": 8624,
+      "gzip": 4049,
+      "br": 3525
+     },
+     "wasm": {
+      "raw": 22410,
+      "gzip": 11611,
+      "br": 10644
+     },
+     "total": {
+      "raw": 83757,
+      "gzip": 29134,
+      "br": 25586
+     },
+     "requests": 6,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 398,
+      "gzip": 259,
+      "br": 193
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_bs/cb90e09396.css",
+        "raw": 44804,
+        "gzip": 10743,
+        "br": 9204
+       }
+      ],
+      "js": [
+       {
+        "url": "/_bs/bs-router.1e2c842ecd.js",
+        "raw": 4759,
+        "gzip": 2184,
+        "br": 1893
+       },
+       {
+        "url": "/_bs/bloodstro-islands.738111dbce.js",
+        "raw": 3865,
+        "gzip": 1865,
+        "br": 1632
+       }
+      ],
+      "wasm": [
+       {
+        "url": "/_bs/Search.e5106cc7cf.wasm",
+        "raw": 13585,
+        "gzip": 7026,
+        "br": 6434
+       },
+       {
+        "url": "/_bs/ThemeToggle.5a446fd83e.wasm",
+        "raw": 8825,
+        "gzip": 4585,
+        "br": 4210
+       }
+      ]
+     }
+    },
+    "astro": {
+     "present": true,
+     "html": {
+      "raw": 8850,
+      "gzip": 3190,
+      "br": 2576
+     },
+     "css": {
+      "raw": 44328,
+      "gzip": 10751,
+      "br": 9213
+     },
+     "js": {
+      "raw": 17324,
+      "gzip": 5888,
+      "br": 5260
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 70502,
+      "gzip": 19829,
+      "br": 17049
+     },
+     "requests": 3,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 1558,
+      "gzip": 794,
+      "br": 627
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_astro/Base.DRcgwCca.css",
+        "raw": 44328,
+        "gzip": 10751,
+        "br": 9213
+       }
+      ],
+      "js": [
+       {
+        "url": "/_astro/ClientRouter.astro_astro_type_script_index_0_lang.Dte3A4UB.js",
+        "raw": 17324,
+        "gzip": 5888,
+        "br": 5260
+       }
+      ],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/404",
+    "slug": "404",
+    "title": "404 page",
+    "server_only": false,
+    "twin": true,
+    "bs": {
+     "present": true,
+     "html": {
+      "raw": 8754,
+      "gzip": 2922,
+      "br": 2384
+     },
+     "css": {
+      "raw": 44804,
+      "gzip": 10743,
+      "br": 9204
+     },
+     "js": {
+      "raw": 8624,
+      "gzip": 4049,
+      "br": 3525
+     },
+     "wasm": {
+      "raw": 8825,
+      "gzip": 4585,
+      "br": 4210
+     },
+     "total": {
+      "raw": 71007,
+      "gzip": 22299,
+      "br": 19323
+     },
+     "requests": 5,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 398,
+      "gzip": 259,
+      "br": 193
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_bs/cb90e09396.css",
+        "raw": 44804,
+        "gzip": 10743,
+        "br": 9204
+       }
+      ],
+      "js": [
+       {
+        "url": "/_bs/bs-router.1e2c842ecd.js",
+        "raw": 4759,
+        "gzip": 2184,
+        "br": 1893
+       },
+       {
+        "url": "/_bs/bloodstro-islands.738111dbce.js",
+        "raw": 3865,
+        "gzip": 1865,
+        "br": 1632
+       }
+      ],
+      "wasm": [
+       {
+        "url": "/_bs/ThemeToggle.5a446fd83e.wasm",
+        "raw": 8825,
+        "gzip": 4585,
+        "br": 4210
+       }
+      ]
+     }
+    },
+    "astro": {
+     "present": true,
+     "html": {
+      "raw": 8960,
+      "gzip": 3027,
+      "br": 2441
+     },
+     "css": {
+      "raw": 44328,
+      "gzip": 10751,
+      "br": 9213
+     },
+     "js": {
+      "raw": 17324,
+      "gzip": 5888,
+      "br": 5260
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 70612,
+      "gzip": 19666,
+      "br": 16914
+     },
+     "requests": 3,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 711,
+      "gzip": 391,
+      "br": 300
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_astro/Base.DRcgwCca.css",
+        "raw": 44328,
+        "gzip": 10751,
+        "br": 9213
+       }
+      ],
+      "js": [
+       {
+        "url": "/_astro/ClientRouter.astro_astro_type_script_index_0_lang.Dte3A4UB.js",
+        "raw": 17324,
+        "gzip": 5888,
+        "br": 5260
+       }
+      ],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/transitions",
+    "slug": "transitions",
+    "title": "View transitions",
+    "server_only": false,
+    "twin": true,
+    "bs": {
+     "present": true,
+     "html": {
+      "raw": 13123,
+      "gzip": 3451,
+      "br": 2822
+     },
+     "css": {
+      "raw": 45387,
+      "gzip": 10884,
+      "br": 9318
+     },
+     "js": {
+      "raw": 8624,
+      "gzip": 4049,
+      "br": 3525
+     },
+     "wasm": {
+      "raw": 8825,
+      "gzip": 4585,
+      "br": 4210
+     },
+     "total": {
+      "raw": 75959,
+      "gzip": 22969,
+      "br": 19875
+     },
+     "requests": 5,
+     "inline_css": {
+      "raw": 3768,
+      "gzip": 366,
+      "br": 323
+     },
+     "inline_js": {
+      "raw": 398,
+      "gzip": 259,
+      "br": 193
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_bs/4a3d90740f.css",
+        "raw": 45387,
+        "gzip": 10884,
+        "br": 9318
+       }
+      ],
+      "js": [
+       {
+        "url": "/_bs/bs-router.1e2c842ecd.js",
+        "raw": 4759,
+        "gzip": 2184,
+        "br": 1893
+       },
+       {
+        "url": "/_bs/bloodstro-islands.738111dbce.js",
+        "raw": 3865,
+        "gzip": 1865,
+        "br": 1632
+       }
+      ],
+      "wasm": [
+       {
+        "url": "/_bs/ThemeToggle.5a446fd83e.wasm",
+        "raw": 8825,
+        "gzip": 4585,
+        "br": 4210
+       }
+      ]
+     }
+    },
+    "astro": {
+     "present": true,
+     "html": {
+      "raw": 28858,
+      "gzip": 4050,
+      "br": 3242
+     },
+     "css": {
+      "raw": 45000,
+      "gzip": 11010,
+      "br": 9447
+     },
+     "js": {
+      "raw": 17324,
+      "gzip": 5888,
+      "br": 5260
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 91182,
+      "gzip": 20948,
+      "br": 17949
+     },
+     "requests": 4,
+     "inline_css": {
+      "raw": 19286,
+      "gzip": 794,
+      "br": 644
+     },
+     "inline_js": {
+      "raw": 711,
+      "gzip": 391,
+      "br": 300
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_astro/viewtransitions.DwYwFGR9.css",
+        "raw": 672,
+        "gzip": 259,
+        "br": 234
+       },
+       {
+        "url": "/_astro/Base.DRcgwCca.css",
+        "raw": 44328,
+        "gzip": 10751,
+        "br": 9213
+       }
+      ],
+      "js": [
+       {
+        "url": "/_astro/ClientRouter.astro_astro_type_script_index_0_lang.Dte3A4UB.js",
+        "raw": 17324,
+        "gzip": 5888,
+        "br": 5260
+       }
+      ],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/directives",
+    "slug": "directives",
+    "title": "Client directives",
+    "server_only": false,
+    "twin": true,
+    "bs": {
+     "present": true,
+     "html": {
+      "raw": 10431,
+      "gzip": 3172,
+      "br": 2591
+     },
+     "css": {
+      "raw": 44804,
+      "gzip": 10743,
+      "br": 9204
+     },
+     "js": {
+      "raw": 8624,
+      "gzip": 4049,
+      "br": 3525
+     },
+     "wasm": {
+      "raw": 19271,
+      "gzip": 10109,
+      "br": 9282
+     },
+     "total": {
+      "raw": 83130,
+      "gzip": 28073,
+      "br": 24602
+     },
+     "requests": 7,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 398,
+      "gzip": 259,
+      "br": 193
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_bs/cb90e09396.css",
+        "raw": 44804,
+        "gzip": 10743,
+        "br": 9204
+       }
+      ],
+      "js": [
+       {
+        "url": "/_bs/bs-router.1e2c842ecd.js",
+        "raw": 4759,
+        "gzip": 2184,
+        "br": 1893
+       },
+       {
+        "url": "/_bs/bloodstro-islands.738111dbce.js",
+        "raw": 3865,
+        "gzip": 1865,
+        "br": 1632
+       }
+      ],
+      "wasm": [
+       {
+        "url": "/_bs/Counter.a045c817a3.wasm",
+        "raw": 10179,
+        "gzip": 5312,
+        "br": 4906
+       },
+       {
+        "url": "/_bs/ThemeToggle.5a446fd83e.wasm",
+        "raw": 8825,
+        "gzip": 4585,
+        "br": 4210
+       },
+       {
+        "url": "/_bs/dir-hover.0f16efa612.js",
+        "raw": 267,
+        "gzip": 212,
+        "br": 166
+       }
+      ]
+     }
+    },
+    "astro": {
+     "present": true,
+     "html": {
+      "raw": 11468,
+      "gzip": 3635,
+      "br": 2990
+     },
+     "css": {
+      "raw": 44328,
+      "gzip": 10751,
+      "br": 9213
+     },
+     "js": {
+      "raw": 17324,
+      "gzip": 5888,
+      "br": 5260
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 73120,
+      "gzip": 20274,
+      "br": 17463
+     },
+     "requests": 3,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 1868,
+      "gzip": 849,
+      "br": 692
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_astro/Base.DRcgwCca.css",
+        "raw": 44328,
+        "gzip": 10751,
+        "br": 9213
+       }
+      ],
+      "js": [
+       {
+        "url": "/_astro/ClientRouter.astro_astro_type_script_index_0_lang.Dte3A4UB.js",
+        "raw": 17324,
+        "gzip": 5888,
+        "br": 5260
+       }
+      ],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/routes",
+    "slug": "routes",
+    "title": "Route priority",
+    "server_only": false,
+    "twin": true,
+    "bs": {
+     "present": true,
+     "html": {
+      "raw": 8530,
+      "gzip": 2847,
+      "br": 2330
+     },
+     "css": {
+      "raw": 44804,
+      "gzip": 10743,
+      "br": 9204
+     },
+     "js": {
+      "raw": 8624,
+      "gzip": 4049,
+      "br": 3525
+     },
+     "wasm": {
+      "raw": 8825,
+      "gzip": 4585,
+      "br": 4210
+     },
+     "total": {
+      "raw": 70783,
+      "gzip": 22224,
+      "br": 19269
+     },
+     "requests": 5,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 398,
+      "gzip": 259,
+      "br": 193
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_bs/cb90e09396.css",
+        "raw": 44804,
+        "gzip": 10743,
+        "br": 9204
+       }
+      ],
+      "js": [
+       {
+        "url": "/_bs/bs-router.1e2c842ecd.js",
+        "raw": 4759,
+        "gzip": 2184,
+        "br": 1893
+       },
+       {
+        "url": "/_bs/bloodstro-islands.738111dbce.js",
+        "raw": 3865,
+        "gzip": 1865,
+        "br": 1632
+       }
+      ],
+      "wasm": [
+       {
+        "url": "/_bs/ThemeToggle.5a446fd83e.wasm",
+        "raw": 8825,
+        "gzip": 4585,
+        "br": 4210
+       }
+      ]
+     }
+    },
+    "astro": {
+     "present": true,
+     "html": {
+      "raw": 8736,
+      "gzip": 2945,
+      "br": 2381
+     },
+     "css": {
+      "raw": 44328,
+      "gzip": 10751,
+      "br": 9213
+     },
+     "js": {
+      "raw": 17324,
+      "gzip": 5888,
+      "br": 5260
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 70388,
+      "gzip": 19584,
+      "br": 16854
+     },
+     "requests": 3,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 711,
+      "gzip": 391,
+      "br": 300
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_astro/Base.DRcgwCca.css",
+        "raw": 44328,
+        "gzip": 10751,
+        "br": 9213
+       }
+      ],
+      "js": [
+       {
+        "url": "/_astro/ClientRouter.astro_astro_type_script_index_0_lang.Dte3A4UB.js",
+        "raw": 17324,
+        "gzip": 5888,
+        "br": 5260
+       }
+      ],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/paginate",
+    "slug": "paginate",
+    "title": "Pagination",
+    "server_only": false,
+    "twin": true,
+    "bs": {
+     "present": true,
+     "html": {
+      "raw": 8430,
+      "gzip": 2935,
+      "br": 2415
+     },
+     "css": {
+      "raw": 44804,
+      "gzip": 10743,
+      "br": 9204
+     },
+     "js": {
+      "raw": 8624,
+      "gzip": 4049,
+      "br": 3525
+     },
+     "wasm": {
+      "raw": 8825,
+      "gzip": 4585,
+      "br": 4210
+     },
+     "total": {
+      "raw": 70683,
+      "gzip": 22312,
+      "br": 19354
+     },
+     "requests": 5,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 398,
+      "gzip": 259,
+      "br": 193
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_bs/cb90e09396.css",
+        "raw": 44804,
+        "gzip": 10743,
+        "br": 9204
+       }
+      ],
+      "js": [
+       {
+        "url": "/_bs/bs-router.1e2c842ecd.js",
+        "raw": 4759,
+        "gzip": 2184,
+        "br": 1893
+       },
+       {
+        "url": "/_bs/bloodstro-islands.738111dbce.js",
+        "raw": 3865,
+        "gzip": 1865,
+        "br": 1632
+       }
+      ],
+      "wasm": [
+       {
+        "url": "/_bs/ThemeToggle.5a446fd83e.wasm",
+        "raw": 8825,
+        "gzip": 4585,
+        "br": 4210
+       }
+      ]
+     }
+    },
+    "astro": {
+     "present": true,
+     "html": {
+      "raw": 8636,
+      "gzip": 3035,
+      "br": 2470
+     },
+     "css": {
+      "raw": 44328,
+      "gzip": 10751,
+      "br": 9213
+     },
+     "js": {
+      "raw": 17324,
+      "gzip": 5888,
+      "br": 5260
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 70288,
+      "gzip": 19674,
+      "br": 16943
+     },
+     "requests": 3,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 711,
+      "gzip": 391,
+      "br": 300
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_astro/Base.DRcgwCca.css",
+        "raw": 44328,
+        "gzip": 10751,
+        "br": 9213
+       }
+      ],
+      "js": [
+       {
+        "url": "/_astro/ClientRouter.astro_astro_type_script_index_0_lang.Dte3A4UB.js",
+        "raw": 17324,
+        "gzip": 5888,
+        "br": 5260
+       }
+      ],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/hello",
+    "slug": "hello",
+    "title": "i18n",
+    "server_only": false,
+    "twin": true,
+    "bs": {
+     "present": true,
+     "html": {
+      "raw": 8283,
+      "gzip": 2870,
+      "br": 2337
+     },
+     "css": {
+      "raw": 44804,
+      "gzip": 10743,
+      "br": 9204
+     },
+     "js": {
+      "raw": 8624,
+      "gzip": 4049,
+      "br": 3525
+     },
+     "wasm": {
+      "raw": 8825,
+      "gzip": 4585,
+      "br": 4210
+     },
+     "total": {
+      "raw": 70536,
+      "gzip": 22247,
+      "br": 19276
+     },
+     "requests": 5,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 398,
+      "gzip": 259,
+      "br": 193
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_bs/cb90e09396.css",
+        "raw": 44804,
+        "gzip": 10743,
+        "br": 9204
+       }
+      ],
+      "js": [
+       {
+        "url": "/_bs/bs-router.1e2c842ecd.js",
+        "raw": 4759,
+        "gzip": 2184,
+        "br": 1893
+       },
+       {
+        "url": "/_bs/bloodstro-islands.738111dbce.js",
+        "raw": 3865,
+        "gzip": 1865,
+        "br": 1632
+       }
+      ],
+      "wasm": [
+       {
+        "url": "/_bs/ThemeToggle.5a446fd83e.wasm",
+        "raw": 8825,
+        "gzip": 4585,
+        "br": 4210
+       }
+      ]
+     }
+    },
+    "astro": {
+     "present": true,
+     "html": {
+      "raw": 8489,
+      "gzip": 2970,
+      "br": 2396
+     },
+     "css": {
+      "raw": 44328,
+      "gzip": 10751,
+      "br": 9213
+     },
+     "js": {
+      "raw": 17324,
+      "gzip": 5888,
+      "br": 5260
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 70141,
+      "gzip": 19609,
+      "br": 16869
+     },
+     "requests": 3,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 711,
+      "gzip": 391,
+      "br": 300
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_astro/Base.DRcgwCca.css",
+        "raw": 44328,
+        "gzip": 10751,
+        "br": 9213
+       }
+      ],
+      "js": [
+       {
+        "url": "/_astro/ClientRouter.astro_astro_type_script_index_0_lang.Dte3A4UB.js",
+        "raw": 17324,
+        "gzip": 5888,
+        "br": 5260
+       }
+      ],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/scripts",
+    "slug": "scripts",
+    "title": "Scripts",
+    "server_only": false,
+    "twin": true,
+    "bs": {
+     "present": true,
+     "html": {
+      "raw": 8537,
+      "gzip": 2974,
+      "br": 2436
+     },
+     "css": {
+      "raw": 44804,
+      "gzip": 10743,
+      "br": 9204
+     },
+     "js": {
+      "raw": 9878,
+      "gzip": 4705,
+      "br": 4083
+     },
+     "wasm": {
+      "raw": 8825,
+      "gzip": 4585,
+      "br": 4210
+     },
+     "total": {
+      "raw": 72044,
+      "gzip": 23007,
+      "br": 19933
+     },
+     "requests": 6,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 398,
+      "gzip": 259,
+      "br": 193
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_bs/cb90e09396.css",
+        "raw": 44804,
+        "gzip": 10743,
+        "br": 9204
+       }
+      ],
+      "js": [
+       {
+        "url": "/_bs/0e7356e58a.js",
+        "raw": 1254,
+        "gzip": 656,
+        "br": 558
+       },
+       {
+        "url": "/_bs/bs-router.1e2c842ecd.js",
+        "raw": 4759,
+        "gzip": 2184,
+        "br": 1893
+       },
+       {
+        "url": "/_bs/bloodstro-islands.738111dbce.js",
+        "raw": 3865,
+        "gzip": 1865,
+        "br": 1632
+       }
+      ],
+      "wasm": [
+       {
+        "url": "/_bs/ThemeToggle.5a446fd83e.wasm",
+        "raw": 8825,
+        "gzip": 4585,
+        "br": 4210
+       }
+      ]
+     }
+    },
+    "astro": {
+     "present": true,
+     "html": {
+      "raw": 9427,
+      "gzip": 3401,
+      "br": 2761
+     },
+     "css": {
+      "raw": 44328,
+      "gzip": 10751,
+      "br": 9213
+     },
+     "js": {
+      "raw": 17324,
+      "gzip": 5888,
+      "br": 5260
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 71079,
+      "gzip": 20040,
+      "br": 17234
+     },
+     "requests": 3,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 1420,
+      "gzip": 721,
+      "br": 582
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_astro/Base.DRcgwCca.css",
+        "raw": 44328,
+        "gzip": 10751,
+        "br": 9213
+       }
+      ],
+      "js": [
+       {
+        "url": "/_astro/ClientRouter.astro_astro_type_script_index_0_lang.Dte3A4UB.js",
+        "raw": 17324,
+        "gzip": 5888,
+        "br": 5260
+       }
+      ],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/data",
+    "slug": "data",
+    "title": "Data collections",
+    "server_only": false,
+    "twin": true,
+    "bs": {
+     "present": true,
+     "html": {
+      "raw": 8997,
+      "gzip": 3126,
+      "br": 2552
+     },
+     "css": {
+      "raw": 44804,
+      "gzip": 10743,
+      "br": 9204
+     },
+     "js": {
+      "raw": 8624,
+      "gzip": 4049,
+      "br": 3525
+     },
+     "wasm": {
+      "raw": 8825,
+      "gzip": 4585,
+      "br": 4210
+     },
+     "total": {
+      "raw": 71250,
+      "gzip": 22503,
+      "br": 19491
+     },
+     "requests": 5,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 398,
+      "gzip": 259,
+      "br": 193
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_bs/cb90e09396.css",
+        "raw": 44804,
+        "gzip": 10743,
+        "br": 9204
+       }
+      ],
+      "js": [
+       {
+        "url": "/_bs/bs-router.1e2c842ecd.js",
+        "raw": 4759,
+        "gzip": 2184,
+        "br": 1893
+       },
+       {
+        "url": "/_bs/bloodstro-islands.738111dbce.js",
+        "raw": 3865,
+        "gzip": 1865,
+        "br": 1632
+       }
+      ],
+      "wasm": [
+       {
+        "url": "/_bs/ThemeToggle.5a446fd83e.wasm",
+        "raw": 8825,
+        "gzip": 4585,
+        "br": 4210
+       }
+      ]
+     }
+    },
+    "astro": {
+     "present": true,
+     "html": {
+      "raw": 9203,
+      "gzip": 3230,
+      "br": 2614
+     },
+     "css": {
+      "raw": 44328,
+      "gzip": 10751,
+      "br": 9213
+     },
+     "js": {
+      "raw": 17324,
+      "gzip": 5888,
+      "br": 5260
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 70855,
+      "gzip": 19869,
+      "br": 17087
+     },
+     "requests": 3,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 711,
+      "gzip": 391,
+      "br": 300
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_astro/Base.DRcgwCca.css",
+        "raw": 44328,
+        "gzip": 10751,
+        "br": 9213
+       }
+      ],
+      "js": [
+       {
+        "url": "/_astro/ClientRouter.astro_astro_type_script_index_0_lang.Dte3A4UB.js",
+        "raw": 17324,
+        "gzip": 5888,
+        "br": 5260
+       }
+      ],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/hooks",
+    "slug": "hooks",
+    "title": "Markdown hooks",
+    "server_only": false,
+    "twin": true,
+    "bs": {
+     "present": true,
+     "html": {
+      "raw": 8429,
+      "gzip": 2998,
+      "br": 2445
+     },
+     "css": {
+      "raw": 44804,
+      "gzip": 10743,
+      "br": 9204
+     },
+     "js": {
+      "raw": 8624,
+      "gzip": 4049,
+      "br": 3525
+     },
+     "wasm": {
+      "raw": 8825,
+      "gzip": 4585,
+      "br": 4210
+     },
+     "total": {
+      "raw": 70682,
+      "gzip": 22375,
+      "br": 19384
+     },
+     "requests": 5,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 398,
+      "gzip": 259,
+      "br": 193
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_bs/cb90e09396.css",
+        "raw": 44804,
+        "gzip": 10743,
+        "br": 9204
+       }
+      ],
+      "js": [
+       {
+        "url": "/_bs/bs-router.1e2c842ecd.js",
+        "raw": 4759,
+        "gzip": 2184,
+        "br": 1893
+       },
+       {
+        "url": "/_bs/bloodstro-islands.738111dbce.js",
+        "raw": 3865,
+        "gzip": 1865,
+        "br": 1632
+       }
+      ],
+      "wasm": [
+       {
+        "url": "/_bs/ThemeToggle.5a446fd83e.wasm",
+        "raw": 8825,
+        "gzip": 4585,
+        "br": 4210
+       }
+      ]
+     }
+    },
+    "astro": {
+     "present": true,
+     "html": {
+      "raw": 8660,
+      "gzip": 3108,
+      "br": 2508
+     },
+     "css": {
+      "raw": 44328,
+      "gzip": 10751,
+      "br": 9213
+     },
+     "js": {
+      "raw": 17324,
+      "gzip": 5888,
+      "br": 5260
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 70312,
+      "gzip": 19747,
+      "br": 16981
+     },
+     "requests": 3,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 711,
+      "gzip": 391,
+      "br": 300
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_astro/Base.DRcgwCca.css",
+        "raw": 44328,
+        "gzip": 10751,
+        "br": 9213
+       }
+      ],
+      "js": [
+       {
+        "url": "/_astro/ClientRouter.astro_astro_type_script_index_0_lang.Dte3A4UB.js",
+        "raw": 17324,
+        "gzip": 5888,
+        "br": 5260
+       }
+      ],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/fonts",
+    "slug": "fonts",
+    "title": "Fonts",
+    "server_only": false,
+    "twin": true,
+    "bs": {
+     "present": true,
+     "html": {
+      "raw": 8482,
+      "gzip": 2955,
+      "br": 2431
+     },
+     "css": {
+      "raw": 44804,
+      "gzip": 10743,
+      "br": 9204
+     },
+     "js": {
+      "raw": 8624,
+      "gzip": 4049,
+      "br": 3525
+     },
+     "wasm": {
+      "raw": 8825,
+      "gzip": 4585,
+      "br": 4210
+     },
+     "total": {
+      "raw": 70735,
+      "gzip": 22332,
+      "br": 19370
+     },
+     "requests": 5,
+     "inline_css": {
+      "raw": 218,
+      "gzip": 174,
+      "br": 139
+     },
+     "inline_js": {
+      "raw": 398,
+      "gzip": 259,
+      "br": 193
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_bs/cb90e09396.css",
+        "raw": 44804,
+        "gzip": 10743,
+        "br": 9204
+       }
+      ],
+      "js": [
+       {
+        "url": "/_bs/bs-router.1e2c842ecd.js",
+        "raw": 4759,
+        "gzip": 2184,
+        "br": 1893
+       },
+       {
+        "url": "/_bs/bloodstro-islands.738111dbce.js",
+        "raw": 3865,
+        "gzip": 1865,
+        "br": 1632
+       }
+      ],
+      "wasm": [
+       {
+        "url": "/_bs/ThemeToggle.5a446fd83e.wasm",
+        "raw": 8825,
+        "gzip": 4585,
+        "br": 4210
+       }
+      ]
+     }
+    },
+    "astro": {
+     "present": true,
+     "html": {
+      "raw": 8710,
+      "gzip": 3058,
+      "br": 2499
+     },
+     "css": {
+      "raw": 44328,
+      "gzip": 10751,
+      "br": 9213
+     },
+     "js": {
+      "raw": 17324,
+      "gzip": 5888,
+      "br": 5260
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 70362,
+      "gzip": 19697,
+      "br": 16972
+     },
+     "requests": 3,
+     "inline_css": {
+      "raw": 229,
+      "gzip": 181,
+      "br": 157
+     },
+     "inline_js": {
+      "raw": 711,
+      "gzip": 391,
+      "br": 300
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_astro/Base.DRcgwCca.css",
+        "raw": 44328,
+        "gzip": 10751,
+        "br": 9213
+       }
+      ],
+      "js": [
+       {
+        "url": "/_astro/ClientRouter.astro_astro_type_script_index_0_lang.Dte3A4UB.js",
+        "raw": 17324,
+        "gzip": 5888,
+        "br": 5260
+       }
+      ],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/slots",
+    "slug": "slots",
+    "title": "Slots",
+    "server_only": false,
+    "twin": true,
+    "bs": {
+     "present": true,
+     "html": {
+      "raw": 8308,
+      "gzip": 2847,
+      "br": 2329
+     },
+     "css": {
+      "raw": 44804,
+      "gzip": 10743,
+      "br": 9204
+     },
+     "js": {
+      "raw": 8624,
+      "gzip": 4049,
+      "br": 3525
+     },
+     "wasm": {
+      "raw": 8825,
+      "gzip": 4585,
+      "br": 4210
+     },
+     "total": {
+      "raw": 70561,
+      "gzip": 22224,
+      "br": 19268
+     },
+     "requests": 5,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 398,
+      "gzip": 259,
+      "br": 193
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_bs/cb90e09396.css",
+        "raw": 44804,
+        "gzip": 10743,
+        "br": 9204
+       }
+      ],
+      "js": [
+       {
+        "url": "/_bs/bs-router.1e2c842ecd.js",
+        "raw": 4759,
+        "gzip": 2184,
+        "br": 1893
+       },
+       {
+        "url": "/_bs/bloodstro-islands.738111dbce.js",
+        "raw": 3865,
+        "gzip": 1865,
+        "br": 1632
+       }
+      ],
+      "wasm": [
+       {
+        "url": "/_bs/ThemeToggle.5a446fd83e.wasm",
+        "raw": 8825,
+        "gzip": 4585,
+        "br": 4210
+       }
+      ]
+     }
+    },
+    "astro": {
+     "present": true,
+     "html": {
+      "raw": 8514,
+      "gzip": 2951,
+      "br": 2389
+     },
+     "css": {
+      "raw": 44328,
+      "gzip": 10751,
+      "br": 9213
+     },
+     "js": {
+      "raw": 17324,
+      "gzip": 5888,
+      "br": 5260
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 70166,
+      "gzip": 19590,
+      "br": 16862
+     },
+     "requests": 3,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 711,
+      "gzip": 391,
+      "br": 300
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_astro/Base.DRcgwCca.css",
+        "raw": 44328,
+        "gzip": 10751,
+        "br": 9213
+       }
+      ],
+      "js": [
+       {
+        "url": "/_astro/ClientRouter.astro_astro_type_script_index_0_lang.Dte3A4UB.js",
+        "raw": 17324,
+        "gzip": 5888,
+        "br": 5260
+       }
+      ],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/styles",
+    "slug": "styles",
+    "title": "Styles",
+    "server_only": false,
+    "twin": true,
+    "bs": {
+     "present": true,
+     "html": {
+      "raw": 8850,
+      "gzip": 2926,
+      "br": 2381
+     },
+     "css": {
+      "raw": 45074,
+      "gzip": 10796,
+      "br": 9222
+     },
+     "js": {
+      "raw": 8624,
+      "gzip": 4049,
+      "br": 3525
+     },
+     "wasm": {
+      "raw": 8825,
+      "gzip": 4585,
+      "br": 4210
+     },
+     "total": {
+      "raw": 71373,
+      "gzip": 22356,
+      "br": 19338
+     },
+     "requests": 5,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 398,
+      "gzip": 259,
+      "br": 193
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_bs/d408ae02b7.css",
+        "raw": 45074,
+        "gzip": 10796,
+        "br": 9222
+       }
+      ],
+      "js": [
+       {
+        "url": "/_bs/bs-router.1e2c842ecd.js",
+        "raw": 4759,
+        "gzip": 2184,
+        "br": 1893
+       },
+       {
+        "url": "/_bs/bloodstro-islands.738111dbce.js",
+        "raw": 3865,
+        "gzip": 1865,
+        "br": 1632
+       }
+      ],
+      "wasm": [
+       {
+        "url": "/_bs/ThemeToggle.5a446fd83e.wasm",
+        "raw": 8825,
+        "gzip": 4585,
+        "br": 4210
+       }
+      ]
+     }
+    },
+    "astro": {
+     "present": true,
+     "html": {
+      "raw": 9149,
+      "gzip": 3058,
+      "br": 2466
+     },
+     "css": {
+      "raw": 44608,
+      "gzip": 10941,
+      "br": 9342
+     },
+     "js": {
+      "raw": 17324,
+      "gzip": 5888,
+      "br": 5260
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 71081,
+      "gzip": 19887,
+      "br": 17068
+     },
+     "requests": 4,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 711,
+      "gzip": 391,
+      "br": 300
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_astro/Base.DRcgwCca.css",
+        "raw": 44328,
+        "gzip": 10751,
+        "br": 9213
+       },
+       {
+        "url": "/_astro/index.C_ZQcDMP.css",
+        "raw": 280,
+        "gzip": 190,
+        "br": 129
+       }
+      ],
+      "js": [
+       {
+        "url": "/_astro/ClientRouter.astro_astro_type_script_index_0_lang.Dte3A4UB.js",
+        "raw": 17324,
+        "gzip": 5888,
+        "br": 5260
+       }
+      ],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/gallery",
+    "slug": "gallery",
+    "title": "Gallery",
+    "server_only": false,
+    "twin": true,
+    "bs": {
+     "present": true,
+     "html": {
+      "raw": 9533,
+      "gzip": 3225,
+      "br": 2669
+     },
+     "css": {
+      "raw": 44804,
+      "gzip": 10743,
+      "br": 9204
+     },
+     "js": {
+      "raw": 8624,
+      "gzip": 4049,
+      "br": 3525
+     },
+     "wasm": {
+      "raw": 8825,
+      "gzip": 4585,
+      "br": 4210
+     },
+     "total": {
+      "raw": 71786,
+      "gzip": 22602,
+      "br": 19608
+     },
+     "requests": 5,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 398,
+      "gzip": 259,
+      "br": 193
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_bs/cb90e09396.css",
+        "raw": 44804,
+        "gzip": 10743,
+        "br": 9204
+       }
+      ],
+      "js": [
+       {
+        "url": "/_bs/bs-router.1e2c842ecd.js",
+        "raw": 4759,
+        "gzip": 2184,
+        "br": 1893
+       },
+       {
+        "url": "/_bs/bloodstro-islands.738111dbce.js",
+        "raw": 3865,
+        "gzip": 1865,
+        "br": 1632
+       }
+      ],
+      "wasm": [
+       {
+        "url": "/_bs/ThemeToggle.5a446fd83e.wasm",
+        "raw": 8825,
+        "gzip": 4585,
+        "br": 4210
+       }
+      ]
+     }
+    },
+    "astro": {
+     "present": true,
+     "html": {
+      "raw": 9677,
+      "gzip": 3302,
+      "br": 2710
+     },
+     "css": {
+      "raw": 44328,
+      "gzip": 10751,
+      "br": 9213
+     },
+     "js": {
+      "raw": 17324,
+      "gzip": 5888,
+      "br": 5260
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 71329,
+      "gzip": 19941,
+      "br": 17183
+     },
+     "requests": 3,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 711,
+      "gzip": 391,
+      "br": 300
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_astro/Base.DRcgwCca.css",
+        "raw": 44328,
+        "gzip": 10751,
+        "br": 9213
+       }
+      ],
+      "js": [
+       {
+        "url": "/_astro/ClientRouter.astro_astro_type_script_index_0_lang.Dte3A4UB.js",
+        "raw": 17324,
+        "gzip": 5888,
+        "br": 5260
+       }
+      ],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/sitemap-index.xml",
+    "slug": "sitemap-index-xml",
+    "title": "Sitemap index",
+    "server_only": false,
+    "twin": true,
+    "bs": {
+     "present": false,
+     "html": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "requests": 0,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "inline_js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "files": {
+      "css": [],
+      "js": [],
+      "wasm": []
+     }
+    },
+    "astro": {
+     "present": false,
+     "html": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "requests": 0,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "inline_js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "files": {
+      "css": [],
+      "js": [],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/docs",
+    "slug": "docs",
+    "title": "Docs theme",
+    "server_only": false,
+    "twin": false,
+    "bs": {
+     "present": true,
+     "html": {
+      "raw": 9595,
+      "gzip": 3276,
+      "br": 2656
+     },
+     "css": {
+      "raw": 44804,
+      "gzip": 10743,
+      "br": 9204
+     },
+     "js": {
+      "raw": 10263,
+      "gzip": 4828,
+      "br": 4174
+     },
+     "wasm": {
+      "raw": 8825,
+      "gzip": 4585,
+      "br": 4210
+     },
+     "total": {
+      "raw": 73487,
+      "gzip": 23432,
+      "br": 20244
+     },
+     "requests": 6,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 20,
+      "br": 1
+     },
+     "inline_js": {
+      "raw": 398,
+      "gzip": 259,
+      "br": 193
+     },
+     "files": {
+      "css": [
+       {
+        "url": "/_bs/cb90e09396.css",
+        "raw": 44804,
+        "gzip": 10743,
+        "br": 9204
+       }
+      ],
+      "js": [
+       {
+        "url": "/_bs/8ab9c7c8f1.js",
+        "raw": 1639,
+        "gzip": 779,
+        "br": 649
+       },
+       {
+        "url": "/_bs/bs-router.1e2c842ecd.js",
+        "raw": 4759,
+        "gzip": 2184,
+        "br": 1893
+       },
+       {
+        "url": "/_bs/bloodstro-islands.738111dbce.js",
+        "raw": 3865,
+        "gzip": 1865,
+        "br": 1632
+       }
+      ],
+      "wasm": [
+       {
+        "url": "/_bs/ThemeToggle.5a446fd83e.wasm",
+        "raw": 8825,
+        "gzip": 4585,
+        "br": 4210
+       }
+      ]
+     }
+    },
+    "astro": {
+     "present": false,
+     "html": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "requests": 0,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "inline_js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "files": {
+      "css": [],
+      "js": [],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/cookies",
+    "slug": "cookies",
+    "title": "Cookies and CSP",
+    "server_only": true,
+    "twin": true,
+    "bs": {
+     "present": false,
+     "html": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "requests": 0,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "inline_js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "files": {
+      "css": [],
+      "js": [],
+      "wasm": []
+     }
+    },
+    "astro": {
+     "present": false,
+     "html": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "requests": 0,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "inline_js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "files": {
+      "css": [],
+      "js": [],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/island",
+    "slug": "island",
+    "title": "Server island",
+    "server_only": true,
+    "twin": true,
+    "bs": {
+     "present": false,
+     "html": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "requests": 0,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "inline_js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "files": {
+      "css": [],
+      "js": [],
+      "wasm": []
+     }
+    },
+    "astro": {
+     "present": false,
+     "html": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "requests": 0,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "inline_js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "files": {
+      "css": [],
+      "js": [],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/session",
+    "slug": "session",
+    "title": "Session",
+    "server_only": true,
+    "twin": true,
+    "bs": {
+     "present": false,
+     "html": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "requests": 0,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "inline_js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "files": {
+      "css": [],
+      "js": [],
+      "wasm": []
+     }
+    },
+    "astro": {
+     "present": false,
+     "html": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "requests": 0,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "inline_js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "files": {
+      "css": [],
+      "js": [],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/live",
+    "slug": "live",
+    "title": "Live collection",
+    "server_only": true,
+    "twin": true,
+    "bs": {
+     "present": false,
+     "html": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "requests": 0,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "inline_js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "files": {
+      "css": [],
+      "js": [],
+      "wasm": []
+     }
+    },
+    "astro": {
+     "present": false,
+     "html": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "requests": 0,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "inline_js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "files": {
+      "css": [],
+      "js": [],
+      "wasm": []
+     }
+    }
+   },
+   {
+    "route": "/cache",
+    "slug": "cache",
+    "title": "Route cache",
+    "server_only": true,
+    "twin": true,
+    "bs": {
+     "present": false,
+     "html": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "requests": 0,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "inline_js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "files": {
+      "css": [],
+      "js": [],
+      "wasm": []
+     }
+    },
+    "astro": {
+     "present": false,
+     "html": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "wasm": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "total": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "requests": 0,
+     "inline_css": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "inline_js": {
+      "raw": 0,
+      "gzip": 0,
+      "br": 0
+     },
+     "files": {
+      "css": [],
+      "js": [],
+      "wasm": []
+     }
+    }
+   }
+  ],
+  "summary": {
+   "bs": {
+    "pages": 18,
+    "total": {
+     "raw": 1367834,
+     "gzip": 442018,
+     "br": 384524
+    },
+    "median": {
+     "raw": 71579,
+     "gzip": 22552,
+     "br": 19541
+    },
+    "js_total": {
+     "raw": 156486,
+     "gzip": 73538,
+     "br": 64008
+    },
+    "js_median": {
+     "raw": 8624,
+     "gzip": 4049,
+     "br": 3525
+    },
+    "wasm_total": {
+     "raw": 225298,
+     "gzip": 117047,
+     "br": 107414
+    },
+    "wasm_median": {
+     "raw": 8825,
+     "gzip": 4585,
+     "br": 4210
+    },
+    "html_total": {
+     "raw": 178725,
+     "gzip": 57865,
+     "br": 47298
+    },
+    "css_total": {
+     "raw": 807325,
+     "gzip": 193568,
+     "br": 165804
+    },
+    "script_total": {
+     "raw": 388948,
+     "gzip": 195247,
+     "br": 174896
+    },
+    "script_median": {
+     "raw": 17847,
+     "gzip": 8893,
+     "br": 7928
+    },
+    "requests_total": 98,
+    "requests_median": 5
+   },
+   "astro": {
+    "pages": 18,
+    "total": {
+     "raw": 1312287,
+     "gzip": 361746,
+     "br": 311004
+    },
+    "median": {
+     "raw": 70733,
+     "gzip": 19849,
+     "br": 17058
+    },
+    "js_total": {
+     "raw": 311832,
+     "gzip": 105984,
+     "br": 94680
+    },
+    "js_median": {
+     "raw": 17324,
+     "gzip": 5888,
+     "br": 5260
+    },
+    "wasm_total": {
+     "raw": 0,
+     "gzip": 0,
+     "br": 0
+    },
+    "wasm_median": {
+     "raw": 0,
+     "gzip": 0,
+     "br": 0
+    },
+    "html_total": {
+     "raw": 201599,
+     "gzip": 61795,
+     "br": 50127
+    },
+    "css_total": {
+     "raw": 798856,
+     "gzip": 193967,
+     "br": 166197
+    },
+    "script_total": {
+     "raw": 329355,
+     "gzip": 114925,
+     "br": 101720
+    },
+    "script_median": {
+     "raw": 18035,
+     "gzip": 6279,
+     "br": 5560
+    },
+    "requests_total": 56,
+    "requests_median": 3
+   }
+  },
+  "bs_more_script": [
+   "/",
+   "/about",
+   "/blog",
+   "/blog/why-static-first",
+   "/search",
+   "/404",
+   "/transitions",
+   "/directives",
+   "/routes",
+   "/paginate",
+   "/hello",
+   "/scripts",
+   "/data",
+   "/hooks",
+   "/fonts",
+   "/slots",
+   "/styles",
+   "/gallery"
+  ],
+  "bs_less_script": [],
+  "bs_dist": "/home/ubuntu/.cache/bs-compare/demo/dist",
+  "astro_dist": "/home/ubuntu/.cache/bs-compare/astro/dist-static"
+ }
+}

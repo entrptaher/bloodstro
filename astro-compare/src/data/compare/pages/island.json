@@ -1,0 +1,139 @@
+{
+ "route": "/island",
+ "slug": "island",
+ "title": "Server island",
+ "check": "demo_island",
+ "feature": "server:defer with a fallback",
+ "twin": true,
+ "server_only": true,
+ "bs_page": "ondemand/pages/island.bstro",
+ "astro_page": "src/ondemand/island.astro",
+ "pairs": [
+  {
+   "name": "island",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "ondemand/pages/island.bstro",
+     "snap": "bs__ondemand_pages_island.bstro.txt",
+     "lines": 11,
+     "bytes": 745,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nimport Greeting from \"../components/Greeting.bstro\"\nexport prerender = false\n---\n<Base title=\"Server island\" description=\"A page shell that is the same for everyone, with one deferred, per-visitor island.\">\n  <h1>Server island</h1>\n  <p class=\"lede\">The page is the same for every visitor. The greeting below is a server island: the browser gets a fallback first, then fetches the island, which reads this visitor's cookie on the server.</p>\n  <Greeting server:defer place=\"Field Notes\"><div slot=\"fallback\" class=\"greet greet-wait\"><p>Checking who you are&hellip;</p></div></Greeting>\n  <p>The island's props travel sealed in its URL, so a visitor cannot ask it to render anything else.</p>\n</Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/ondemand/island.astro",
+     "snap": "astro__src_ondemand_island.astro.txt",
+     "lines": 12,
+     "bytes": 872,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\n// On-demand only: injected as /island by astro.config.mjs when ASTRO_OUTPUT=server (server islands need an adapter).\nimport Base from '../layouts/Base.astro';\nimport Greeting from '../components/Greeting.astro';\nexport const prerender = false;\n---\n<Base title=\"Server island\" description=\"A page shell that is the same for everyone, with one deferred, per-visitor island.\">\n  <h1>Server island</h1>\n  <p class=\"lede\">The page is the same for every visitor. The greeting below is a server island: the browser gets a fallback first, then fetches the island, which reads this visitor's cookie on the server.</p>\n  <Greeting server:defer place=\"Field Notes\"><div slot=\"fallback\" class=\"greet greet-wait\"><p>Checking who you are&hellip;</p></div></Greeting>\n  <p>The island's props travel sealed in its URL, so a visitor cannot ask it to render anything else.</p>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 11 lines, Astro 12 lines (-1 for Bloodstro). 67% of the non-blank lines are the same after trimming. Frontmatter: 3 lines of Blood against 4 lines of TypeScript."
+  },
+  {
+   "name": "Greeting",
+   "kind": "component",
+   "bs": [],
+   "astro": [
+    {
+     "path": "src/components/Greeting.astro",
+     "snap": "astro__src_components_Greeting.astro.txt",
+     "lines": 9,
+     "bytes": 451,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\ninterface Props { place: string; }\nconst { place } = Astro.props;\nconst visits = Number(Astro.cookies.get('bs_visits')?.value ?? '0') || 0;\n---\n<div class=\"greet\">\n  {visits === 0 && <p><strong>Welcome to {place}.</strong> No cookie yet: open <a href=\"/cookies\">the cookie page</a> and come back.</p>}\n  {visits > 0 && <p><strong>Welcome back to {place}.</strong> This browser has counted {visits} {visits === 1 ? 'visit' : 'visits'}.</p>}\n</div>\n"
+    }
+   ],
+   "note": "Bloodstro demo: no counterpart file; Astro needs this file and Bloodstro does not."
+  }
+ ],
+ "uses_shared": [],
+ "weight": {
+  "bs": {
+   "present": false,
+   "html": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "requests": 0,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "inline_js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   }
+  },
+  "astro": {
+   "present": false,
+   "html": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "requests": 0,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "inline_js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   }
+  }
+ },
+ "project": false
+}

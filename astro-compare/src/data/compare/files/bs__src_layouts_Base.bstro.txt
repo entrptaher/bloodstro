@@ -1,0 +1,54 @@
+---
+import "../styles/global.css"
+import Header from "../components/Header.bstro"
+import Footer from "../components/Footer.bstro"
+struct Props {
+    title: str
+    description: str = "Field Notes: short essays on fast, minimal-JavaScript websites."
+    image: str = "/favicon.svg"
+    kind: str = "website"
+}
+let { title, description, image, kind } = props
+let canonical = ctx.absolute_url(ctx.path)
+let og_image = ctx.absolute_url(image)
+let full_title = if title == "Field Notes" { title.clone() } else { "$title | Field Notes" }
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{full_title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="preload" href="/fonts/bsmono-400.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="theme-color" content="#0a0a0a" />
+    <link rel="alternate" type="application/rss+xml" title="Field Notes" href="/rss.xml" />
+    <meta property="og:title" content={full_title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content={kind} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={og_image} />
+    <meta name="twitter:card" content="summary" />
+    <script is:inline>
+      (() => {
+        const apply = () => { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; };
+        apply();
+        // the client router replaces <html> attributes with the next page's: put the stored theme back after every swap
+        if (!window.__themeSwap) { window.__themeSwap = true; document.addEventListener('bs:after-swap', apply); }
+      })();
+    </script>
+    <slot name="head" />
+  </head>
+  <body>
+    <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><filter id="ink" x="-10%" y="-25%" width="120%" height="150%"><feTurbulence type="fractalNoise" baseFrequency=".8 .15" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="4" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+    <Header />
+    <main><slot /></main>
+    <Footer />
+  </body>
+</html>

@@ -44,10 +44,10 @@
      "path": "src/components/Article.bstro",
      "snap": "bs__src_components_Article.bstro.txt",
      "lines": 22,
-     "bytes": 1101,
+     "bytes": 1093,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nimport TagList from \"./TagList.bstro\"\nimport CopyCode from \"../islands/CopyCode.bstro\"\nstruct Props { title: str, description: str, pub_date: str, tags: Vec<str>, minutes: u64, headings: Vec<bloodstro.content.Heading> }\nlet { title, description, pub_date, tags, minutes, headings } = props\nlet code_css = bloodstro.content.highlight_css()\nlet date_text = site.lib.posts.fmt_date(pub_date)\n---\n<Base title={title.clone()} description={description.clone()} kind=\"article\">\n  <Fragment slot=\"head\"><style set:html={code_css.clone()}></style></Fragment>\n  <article>\n    <h1>{title}</h1>\n    <p class=\"meta\" style={\"--m:$minutes\"}><time datetime={site.lib.posts.iso_datetime(pub_date)}>{date_text}</time> \u00b7 {minutes} min read</p>\n    <TagList tags={tags.clone()} />\n    <nav class=\"toc\" aria-label=\"Table of contents\">\n      <strong>Contents</strong>\n      <ul>{headings.map { h => <li class={\"d${h.depth}\"}><a href={\"#${h.slug}\"}>{h.text}</a></li> }}</ul>\n    </nav>\n    <div class=\"prose\"><CopyCode client:idle><slot /></CopyCode></div>\n  </article>\n</Base>\n"
+     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nimport TagList from \"./TagList.bstro\"\nimport CopyCode from \"../islands/CopyCode.bstro\"\nstruct Props { title: str, description: str, pub_date: str, tags: Vec<str>, minutes: u64, headings: Vec<bloodstro.content.Heading> }\nlet { title, description, pub_date, tags, minutes, headings } = props\nlet code_css = bloodstro.content.highlight_css()\nlet date_text = site.lib.posts.fmt_date(pub_date)\n---\n<Base title={title.clone()} description={description.clone()} kind=\"article\">\n  <Fragment slot=\"head\"><style set:html={code_css.clone()}></style></Fragment>\n  <article>\n    <h1>{title}</h1>\n    <p class={\"meta rt m$minutes\"}><time datetime={site.lib.posts.iso_datetime(pub_date)}>{date_text}</time> \u00b7 {minutes} min read</p>\n    <TagList tags={tags.clone()} />\n    <nav class=\"toc\" aria-label=\"Table of contents\">\n      <strong>Contents</strong>\n      <ul>{headings.map { h => <li class={\"d${h.depth}\"}><a href={\"#${h.slug}\"}>{h.text}</a></li> }}</ul>\n    </nav>\n    <div class=\"prose\"><CopyCode client:idle><slot /></CopyCode></div>\n  </article>\n</Base>\n"
     }
    ],
    "astro": [],
@@ -147,19 +147,19 @@
   "bs": {
    "present": true,
    "html": {
-    "raw": 11400,
-    "gzip": 3954,
-    "br": 3202
+    "raw": 10832,
+    "gzip": 3836,
+    "br": 3098
    },
    "css": {
-    "raw": 41771,
-    "gzip": 9795,
-    "br": 8718
+    "raw": 44804,
+    "gzip": 10743,
+    "br": 9204
    },
    "js": {
-    "raw": 8111,
-    "gzip": 3890,
-    "br": 3376
+    "raw": 8624,
+    "gzip": 4049,
+    "br": 3525
    },
    "wasm": {
     "raw": 20326,
@@ -167,9 +167,9 @@
     "br": 9645
    },
    "total": {
-    "raw": 81608,
-    "gzip": 28158,
-    "br": 24941
+    "raw": 84586,
+    "gzip": 29147,
+    "br": 25472
    },
    "requests": 6,
    "inline_css": {
@@ -186,14 +186,14 @@
   "astro": {
    "present": true,
    "html": {
-    "raw": 11795,
-    "gzip": 4198,
-    "br": 3384
+    "raw": 11235,
+    "gzip": 4075,
+    "br": 3287
    },
    "css": {
-    "raw": 41310,
-    "gzip": 9804,
-    "br": 8761
+    "raw": 44328,
+    "gzip": 10751,
+    "br": 9213
    },
    "js": {
     "raw": 17324,
@@ -206,9 +206,9 @@
     "br": 0
    },
    "total": {
-    "raw": 70429,
-    "gzip": 19890,
-    "br": 17405
+    "raw": 72887,
+    "gzip": 20714,
+    "br": 17760
    },
    "requests": 3,
    "inline_css": {

@@ -1,0 +1,157 @@
+{
+ "route": "/hello",
+ "slug": "hello",
+ "title": "i18n",
+ "check": "demo_i18n",
+ "feature": "locale URLs, switcher, fallback",
+ "twin": true,
+ "server_only": false,
+ "bs_page": "src/pages/hello.bstro",
+ "astro_page": "src/pages/hello.astro",
+ "pairs": [
+  {
+   "name": "hello",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/hello.bstro",
+     "snap": "bs__src_pages_hello.bstro.txt",
+     "lines": 15,
+     "bytes": 872,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nimport LangSwitch from \"../components/LangSwitch.bstro\"\n---\n<Base title=\"Hello\" description=\"The i18n section: one page in two locales, a language switcher and a fallback.\">\n  <LangSwitch page=\"hello\" />\n  <h1>Hello</h1>\n  <p class=\"lede\">This page exists in English and in French. The switcher above builds its links with the locale URL helper, so the default locale has no prefix and French lives under <code>/fr</code>.</p>\n  <dl class=\"pg-facts\">\n    <dt>current locale</dt><dd><code>{ctx.current_locale()}</code></dd>\n    <dt>French URL</dt><dd><code>{ctx.locale_url(\"fr\", \"hello\")}</code></dd>\n    <dt>absolute</dt><dd><code>{ctx.locale_absolute_url(\"fr\", \"hello\")}</code></dd>\n  </dl>\n  <p>The French section has no About page. On the server, <a href=\"/fr/about\">/fr/about</a> falls back to the English one.</p>\n</Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/pages/hello.astro",
+     "snap": "astro__src_pages_hello.astro.txt",
+     "lines": 16,
+     "bytes": 949,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport { getRelativeLocaleUrl, getAbsoluteLocaleUrl } from 'astro:i18n';\nimport Base from '../layouts/Base.astro';\nimport LangSwitch from '../components/LangSwitch.astro';\n---\n<Base title=\"Hello\" description=\"The i18n section: one page in two locales, a language switcher and a fallback.\">\n  <LangSwitch page=\"hello\" />\n  <h1>Hello</h1>\n  <p class=\"lede\">This page exists in English and in French. The switcher above builds its links with the locale URL helper, so the default locale has no prefix and French lives under <code>/fr</code>.</p>\n  <dl class=\"pg-facts\">\n    <dt>current locale</dt><dd><code>{Astro.currentLocale}</code></dd>\n    <dt>French URL</dt><dd><code>{getRelativeLocaleUrl('fr', 'hello')}</code></dd>\n    <dt>absolute</dt><dd><code>{getAbsoluteLocaleUrl('fr', 'hello')}</code></dd>\n  </dl>\n  <p>The French section has no About page. On the server, <a href=\"/fr/about\">/fr/about</a> falls back to the English one.</p>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 15 lines, Astro 16 lines (-1 for Bloodstro). 62% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 3 lines of TypeScript."
+  },
+  {
+   "name": "LangSwitch",
+   "kind": "component",
+   "bs": [
+    {
+     "path": "src/components/LangSwitch.bstro",
+     "snap": "bs__src_components_LangSwitch.bstro.txt",
+     "lines": 9,
+     "bytes": 350,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nstruct Props { page: str }\nlet { page } = props\nlet here = ctx.current_locale()\nlet langs: Vec<(str, str)> = [(\"en\", \"English\"), (\"fr\", \"Fran\u00e7ais\")]\n---\n<nav class=\"lang\" aria-label=\"Language\">\n  {langs.map { l => <a href={ctx.locale_url(l.0, page)} hreflang={l.0} lang={l.0} aria-current={site.lib.posts.current(here, l.0)}>{l.1}</a> }}\n</nav>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/components/LangSwitch.astro",
+     "snap": "astro__src_components_LangSwitch.astro.txt",
+     "lines": 10,
+     "bytes": 435,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport { getRelativeLocaleUrl } from 'astro:i18n';\ninterface Props { page: string; }\nconst { page } = Astro.props;\nconst here = Astro.currentLocale;\nconst langs: [string, string][] = [['en', 'English'], ['fr', 'Fran\u00e7ais']];\n---\n<nav class=\"lang\" aria-label=\"Language\">\n  {langs.map((l) => <a href={getRelativeLocaleUrl(l[0], page)} hreflang={l[0]} lang={l[0]} aria-current={l[0] === here ? 'page' : undefined}>{l[1]}</a>)}\n</nav>\n"
+    }
+   ],
+   "note": "Bloodstro 9 lines, Astro 10 lines (-1 for Bloodstro). 40% of the non-blank lines are the same after trimming. Frontmatter: 4 lines of Blood against 5 lines of TypeScript."
+  }
+ ],
+ "uses_shared": [
+  "src/components/Footer.bstro",
+  "src/components/Header.bstro",
+  "src/islands/ThemeToggle.bstro",
+  "src/islands/ThemeToggle.island.blood",
+  "src/layouts/Base.bstro",
+  "src/lib/posts.blood",
+  "src/styles/global.css"
+ ],
+ "weight": {
+  "bs": {
+   "present": true,
+   "html": {
+    "raw": 8283,
+    "gzip": 2870,
+    "br": 2337
+   },
+   "css": {
+    "raw": 44804,
+    "gzip": 10743,
+    "br": 9204
+   },
+   "js": {
+    "raw": 8624,
+    "gzip": 4049,
+    "br": 3525
+   },
+   "wasm": {
+    "raw": 8825,
+    "gzip": 4585,
+    "br": 4210
+   },
+   "total": {
+    "raw": 70536,
+    "gzip": 22247,
+    "br": 19276
+   },
+   "requests": 5,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 398,
+    "gzip": 259,
+    "br": 193
+   }
+  },
+  "astro": {
+   "present": true,
+   "html": {
+    "raw": 8489,
+    "gzip": 2970,
+    "br": 2396
+   },
+   "css": {
+    "raw": 44328,
+    "gzip": 10751,
+    "br": 9213
+   },
+   "js": {
+    "raw": 17324,
+    "gzip": 5888,
+    "br": 5260
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 70141,
+    "gzip": 19609,
+    "br": 16869
+   },
+   "requests": 3,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 711,
+    "gzip": 391,
+    "br": 300
+   }
+  }
+ },
+ "project": false
+}

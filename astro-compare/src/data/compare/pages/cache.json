@@ -1,0 +1,176 @@
+{
+ "route": "/cache",
+ "slug": "cache",
+ "title": "Route cache",
+ "check": "demo_cache",
+ "feature": "maxAge, swr, X-Astro-Cache",
+ "twin": true,
+ "server_only": true,
+ "bs_page": "ondemand/pages/cache/index.bstro",
+ "astro_page": "src/ondemand/cache.astro",
+ "pairs": [
+  {
+   "name": "cache",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "ondemand/pages/cache/index.bstro",
+     "snap": "bs__ondemand_pages_cache_index.bstro.txt",
+     "lines": 25,
+     "bytes": 1606,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../../layouts/Base.bstro\"\nexport prerender = false\n---\n<Base title=\"Route cache\" description=\"An on-demand endpoint behind a route cache rule with stale-while-revalidate.\">\n  <h1>Route cache</h1>\n  <p class=\"lede\"><code>/cache/now</code> is rendered on demand and cached by a route rule: fresh for 5 seconds, then served stale for up to 30 more while the server renders a new copy. Each click fetches it and shows the <code>X-Astro-Cache</code> header.</p>\n  <p><button type=\"button\" id=\"cache-go\" class=\"btn-red\">Fetch /cache/now</button></p>\n  <ol id=\"cache-log\" class=\"cache-log\" reversed></ol>\n  <p class=\"meta\">MISS: rendered for this request. HIT: a stored copy younger than 5 s. STALE: an older copy, while a fresh one is rendered for the next visitor.</p>\n</Base>\n<script>\n  const out = document.querySelector(\"#cache-log\")\n  document.querySelector(\"#cache-go\").addEventListener(\"click\", async () => {\n    // the page query goes along, so a visitor (or a test) can ask for a fresh cache key: /cache?run=1\n    const r = await fetch(\"/cache/now\" + location.search)\n    const el = new DOMParser().parseFromString(await r.text(), \"text/html\").querySelector(\"#now\")\n    const body = { rendered_ms: Number(el.dataset.ms), render: el.dataset.render }\n    const li = document.createElement(\"li\")\n    const state = r.headers.get(\"x-astro-cache\") || \"none\"\n    li.className = \"c-\" + state.toLowerCase()\n    li.textContent = state + \" \u00b7 rendered \" + Math.round((Date.now() - body.rendered_ms) / 1000) + \" s ago \u00b7 \" + String(body.render).slice(0, 12)\n    out.prepend(li)\n  })\n</script>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/ondemand/cache.astro",
+     "snap": "astro__src_ondemand_cache.astro.txt",
+     "lines": 26,
+     "bytes": 1675,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\n// On-demand only: injected as /cache when ASTRO_OUTPUT=server.\nimport Base from '../layouts/Base.astro';\nexport const prerender = false;\n---\n<Base title=\"Route cache\" description=\"An on-demand endpoint behind a route cache rule with stale-while-revalidate.\">\n  <h1>Route cache</h1>\n  <p class=\"lede\"><code>/cache/now</code> is rendered on demand and cached by a route rule: fresh for 5 seconds, then served stale for up to 30 more while the server renders a new copy. Each click fetches it and shows the <code>X-Astro-Cache</code> header.</p>\n  <p><button type=\"button\" id=\"cache-go\" class=\"btn-red\">Fetch /cache/now</button></p>\n  <ol id=\"cache-log\" class=\"cache-log\" reversed></ol>\n  <p class=\"meta\">MISS: rendered for this request. HIT: a stored copy younger than 5 s. STALE: an older copy, while a fresh one is rendered for the next visitor.</p>\n</Base>\n<script>\n  const out = document.querySelector(\"#cache-log\")\n  document.querySelector(\"#cache-go\").addEventListener(\"click\", async () => {\n    // the page query goes along, so a visitor (or a test) can ask for a fresh cache key: /cache?run=1\n    const r = await fetch(\"/cache/now\" + location.search)\n    const el = new DOMParser().parseFromString(await r.text(), \"text/html\").querySelector(\"#now\")\n    const body = { rendered_ms: Number(el.dataset.ms), render: el.dataset.render }\n    const li = document.createElement(\"li\")\n    const state = r.headers.get(\"x-astro-cache\") || \"none\"\n    li.className = \"c-\" + state.toLowerCase()\n    li.textContent = state + \" \u00b7 rendered \" + Math.round((Date.now() - body.rendered_ms) / 1000) + \" s ago \u00b7 \" + String(body.render).slice(0, 12)\n    out.prepend(li)\n  })\n</script>\n"
+    }
+   ],
+   "note": "Bloodstro 25 lines, Astro 26 lines (-1 for Bloodstro). 88% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 3 lines of TypeScript. Browser script inside the file: Bloodstro 12 lines, Astro 12 lines."
+  },
+  {
+   "name": "cache/now",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "ondemand/pages/cache/now.bstro",
+     "snap": "bs__ondemand_pages_cache_now.bstro.txt",
+     "lines": 5,
+     "bytes": 163,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nexport prerender = false\nlet ms = std.sys.Clock.wall().ns.to_u64() / 1_000_000\n---\n<p id=\"now\" data-ms={\"$ms\"} data-render={\"r${ctx.request_id}\"}>rendered</p>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/ondemand/now.astro",
+     "snap": "astro__src_ondemand_now.astro.txt",
+     "lines": 7,
+     "bytes": 250,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\n// On-demand only: injected as /cache/now; cached by routeRules (maxAge 5, swr 30).\nexport const prerender = false;\nconst ms = Date.now();\nconst render = crypto.randomUUID();\n---\n<p id=\"now\" data-ms={String(ms)} data-render={render}>rendered</p>\n"
+    }
+   ],
+   "note": "Bloodstro 5 lines, Astro 7 lines (-2 for Bloodstro). 29% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 4 lines of TypeScript."
+  },
+  {
+   "name": "api/time.json",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "ondemand/pages/api/time.json.blood",
+     "snap": "bs__ondemand_pages_api_time.json.blood.txt",
+     "lines": 10,
+     "bytes": 493,
+     "lang": "blood",
+     "lang_shiki": "rust",
+     "text": "namespace site.api.time\n\n// On-demand JSON for the /cache page. The route cache rule in bloodstro.config.blood (max_age 5, swr 30) decides\n// whether a request renders it (X-Astro-Cache: MISS) or gets a stored copy (HIT, then STALE).\npub const prerender: bool = false\n\npub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Clock } {\n    let ms = std.sys.Clock.wall().ns.to_u64() / 1_000_000\n    http.Response.json(200, \"{\\\"rendered_ms\\\":$ms,\\\"render\\\":\\\"r${ctx.request_id}\\\"}\")\n}\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/ondemand/time.json.ts",
+     "snap": "astro__src_ondemand_time.json.ts.txt",
+     "lines": 5,
+     "bytes": 315,
+     "lang": "ts",
+     "lang_shiki": "ts",
+     "text": "// On-demand only: injected as /api/time.json when ASTRO_OUTPUT=server; cached by routeRules in astro.config.mjs.\nexport const prerender = false;\nexport const GET = () => new Response(JSON.stringify({ rendered_ms: Date.now(), render: crypto.randomUUID() }), {\n  headers: { 'Content-Type': 'application/json' },\n});\n"
+    }
+   ],
+   "note": "Bloodstro 10 lines, Astro 5 lines (+5 for Bloodstro). 0% of the non-blank lines are the same after trimming."
+  }
+ ],
+ "uses_shared": [],
+ "weight": {
+  "bs": {
+   "present": false,
+   "html": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "requests": 0,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "inline_js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   }
+  },
+  "astro": {
+   "present": false,
+   "html": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "requests": 0,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "inline_js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   }
+  }
+ },
+ "project": false
+}

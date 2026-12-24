@@ -1,0 +1,174 @@
+{
+ "route": "/transitions",
+ "slug": "transitions",
+ "title": "View transitions",
+ "check": "demo_transitions",
+ "feature": "transition:name, animate, persist, client router",
+ "twin": true,
+ "server_only": false,
+ "bs_page": "src/pages/transitions/index.bstro",
+ "astro_page": "src/pages/transitions/index.astro",
+ "pairs": [
+  {
+   "name": "transitions",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/transitions/index.bstro",
+     "snap": "bs__src_pages_transitions_index.bstro.txt",
+     "lines": 12,
+     "bytes": 848,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../../layouts/Base.bstro\"\nlet posts = site.lib.posts.take(site.lib.posts.all_posts()?, 4)\n---\n<Base title=\"View transitions\" description=\"Shared-element transitions between a list and its detail pages.\">\n  <h1>View transitions</h1>\n  <p class=\"lede\">Click a title. The heading flies to the detail page, the body slides in, and the scratchpad below keeps its text because it is marked <code>transition:persist</code>.</p>\n  <ul class=\"vt-list\">\n    {posts.map { p => <li class=\"vt-card\" transition:name={\"card-${p.id}\"}><h2 transition:name={\"title-${p.id}\"}><a href={\"/transitions/${p.id}\"}>{p.data.title}</a></h2><p>{p.data.description}</p></li> }}\n  </ul>\n  <label class=\"vt-pad\">Scratchpad (persisted)<input type=\"text\" name=\"pad\" placeholder=\"type here, then open a post\" transition:persist=\"scratchpad\" /></label>\n</Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/pages/transitions/index.astro",
+     "snap": "astro__src_pages_transitions_index.astro.txt",
+     "lines": 13,
+     "bytes": 874,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from '../../layouts/Base.astro';\nimport { allPosts } from '../../lib/posts';\nconst posts = (await allPosts()).slice(0, 4);\n---\n<Base title=\"View transitions\" description=\"Shared-element transitions between a list and its detail pages.\">\n  <h1>View transitions</h1>\n  <p class=\"lede\">Click a title. The heading flies to the detail page, the body slides in, and the scratchpad below keeps its text because it is marked <code>transition:persist</code>.</p>\n  <ul class=\"vt-list\">\n    {posts.map((p) => <li class=\"vt-card\" transition:name={`card-${p.id}`}><h2 transition:name={`title-${p.id}`}><a href={`/transitions/${p.id}`}>{p.data.title}</a></h2><p>{p.data.description}</p></li>)}\n  </ul>\n  <label class=\"vt-pad\">Scratchpad (persisted)<input type=\"text\" name=\"pad\" placeholder=\"type here, then open a post\" transition:persist=\"scratchpad\" /></label>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 12 lines, Astro 13 lines (-1 for Bloodstro). 69% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 3 lines of TypeScript."
+  },
+  {
+   "name": "transitions/[slug]",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/transitions/[slug].bstro",
+     "snap": "bs__src_pages_transitions_slug_.bstro.txt",
+     "lines": 24,
+     "bytes": 1287,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../../layouts/Base.bstro\"\nimport NotFound from \"../404.bstro\"\npub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {\n    let out: Vec<bloodstro.rt.StaticPath> = []\n    for p in site.lib.posts.take(site.lib.posts.all_posts()?, 4) {\n        out.push(bloodstro.rt.StaticPath.of(\"slug\", p.id))\n    }\n    out\n}\nlet found = site.lib.posts.find(site.lib.posts.take(site.lib.posts.all_posts()?, 4), ctx.param(\"slug\"))\nlet has = found.len() > 0\nif !has { ctx.set_status(404) }\n---\n{!has && <NotFound />}\n{has && found.map { p => <Base title={p.data.title.clone()} description={p.data.description.clone()}>\n  <h1 transition:name={\"title-${p.id}\"}>{p.data.title}</h1>\n  <div class=\"vt-body\" transition:name={\"card-${p.id}\"} transition:animate=\"slide\">\n    <p class=\"meta\"><time datetime={site.lib.posts.iso_datetime(p.data.pubDate.clone())}>{site.lib.posts.fmt_date(p.data.pubDate.clone())}</time> \u00b7 {site.lib.posts.reading_time(p.raw)} min read</p>\n    <p>{p.data.description}</p>\n    <p><a href=\"/transitions\">&larr; Back to the list</a></p>\n  </div>\n  <label class=\"vt-pad\">Scratchpad (persisted)<input type=\"text\" name=\"pad\" placeholder=\"still here\" transition:persist=\"scratchpad\" /></label>\n</Base> }}\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/pages/transitions/[slug].astro",
+     "snap": "astro__src_pages_transitions_slug_.astro.txt",
+     "lines": 17,
+     "bytes": 912,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from '../../layouts/Base.astro';\nimport { allPosts, fmtDate, readingTime } from '../../lib/posts';\nexport async function getStaticPaths() {\n  return (await allPosts()).slice(0, 4).map((p) => ({ params: { slug: p.id } }));\n}\nconst p = (await allPosts()).find((x) => x.id === Astro.params.slug)!;\n---\n<Base title={p.data.title} description={p.data.description}>\n  <h1 transition:name={`title-${p.id}`}>{p.data.title}</h1>\n  <div class=\"vt-body\" transition:name={`card-${p.id}`} transition:animate=\"slide\">\n    <p class=\"meta\"><time datetime={p.data.pubDate.toISOString()}>{fmtDate(p.data.pubDate)}</time> \u00b7 {readingTime(p.body)} min read</p>\n    <p>{p.data.description}</p>\n    <p><a href=\"/transitions\">&larr; Back to the list</a></p>\n  </div>\n  <label class=\"vt-pad\">Scratchpad (persisted)<input type=\"text\" name=\"pad\" placeholder=\"still here\" transition:persist=\"scratchpad\" /></label>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 24 lines, Astro 17 lines (+7 for Bloodstro). 29% of the non-blank lines are the same after trimming. Frontmatter: 12 lines of Blood against 6 lines of TypeScript."
+  },
+  {
+   "name": "404",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/404.bstro",
+     "snap": "bs__src_pages_404.bstro.txt",
+     "lines": 9,
+     "bytes": 1285,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nctx.set_status(404)\n---\n<Base title=\"Not found\" description=\"This page does not exist.\">\n  <div class=\"scene\" aria-hidden=\"true\"><div class=\"tape\"></div><svg viewBox=\"0 0 800 210\" focusable=\"false\"><g filter=\"url(#ink)\"><circle cx=\"400\" cy=\"70\" r=\"46\"/><circle cx=\"352\" cy=\"58\" r=\"26\"/><circle cx=\"452\" cy=\"52\" r=\"30\"/><circle cx=\"410\" cy=\"112\" r=\"28\"/><circle cx=\"330\" cy=\"92\" r=\"14\"/><circle cx=\"480\" cy=\"98\" r=\"16\"/><path d=\"M360 40l-60-16 56 30zM450 30l70-20-60 46zM400 118l-12 40 24-36zM300 70l-70 6 76 12zM500 78l80 14-84 4z\"/><circle cx=\"236\" cy=\"78\" r=\"7\"/><circle cx=\"588\" cy=\"96\" r=\"8\"/><circle cx=\"518\" cy=\"14\" r=\"6\"/><circle cx=\"296\" cy=\"22\" r=\"5\"/><circle cx=\"640\" cy=\"40\" r=\"4\"/><circle cx=\"170\" cy=\"60\" r=\"4\"/><circle cx=\"560\" cy=\"150\" r=\"5\"/><circle cx=\"260\" cy=\"140\" r=\"6\"/><rect class=\"run\" x=\"394\" y=\"90\" width=\"12\" height=\"96\" rx=\"6\"/><rect class=\"run\" x=\"346\" y=\"70\" width=\"8\" height=\"64\" rx=\"4\"/><rect class=\"run\" x=\"458\" y=\"70\" width=\"9\" height=\"116\" rx=\"4.5\"/><circle cx=\"400\" cy=\"196\" r=\"8\"/><circle cx=\"462\" cy=\"196\" r=\"6\"/></g></svg><div class=\"tape\"></div></div>\n  <h1>404: Page not found</h1>\n  <p>That address does not exist. Try the <a href=\"/blog\">blog index</a> or <a href=\"/search\">search</a>.</p>\n</Base>\n"
+    }
+   ],
+   "astro": [],
+   "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+  }
+ ],
+ "uses_shared": [
+  "src/components/Footer.bstro",
+  "src/components/Header.bstro",
+  "src/islands/ThemeToggle.bstro",
+  "src/islands/ThemeToggle.island.blood",
+  "src/layouts/Base.bstro",
+  "src/lib/posts.blood",
+  "src/styles/global.css"
+ ],
+ "weight": {
+  "bs": {
+   "present": true,
+   "html": {
+    "raw": 13123,
+    "gzip": 3451,
+    "br": 2822
+   },
+   "css": {
+    "raw": 45387,
+    "gzip": 10884,
+    "br": 9318
+   },
+   "js": {
+    "raw": 8624,
+    "gzip": 4049,
+    "br": 3525
+   },
+   "wasm": {
+    "raw": 8825,
+    "gzip": 4585,
+    "br": 4210
+   },
+   "total": {
+    "raw": 75959,
+    "gzip": 22969,
+    "br": 19875
+   },
+   "requests": 5,
+   "inline_css": {
+    "raw": 3768,
+    "gzip": 366,
+    "br": 323
+   },
+   "inline_js": {
+    "raw": 398,
+    "gzip": 259,
+    "br": 193
+   }
+  },
+  "astro": {
+   "present": true,
+   "html": {
+    "raw": 28858,
+    "gzip": 4050,
+    "br": 3242
+   },
+   "css": {
+    "raw": 45000,
+    "gzip": 11010,
+    "br": 9447
+   },
+   "js": {
+    "raw": 17324,
+    "gzip": 5888,
+    "br": 5260
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 91182,
+    "gzip": 20948,
+    "br": 17949
+   },
+   "requests": 4,
+   "inline_css": {
+    "raw": 19286,
+    "gzip": 794,
+    "br": 644
+   },
+   "inline_js": {
+    "raw": 711,
+    "gzip": 391,
+    "br": 300
+   }
+  }
+ },
+ "project": false
+}

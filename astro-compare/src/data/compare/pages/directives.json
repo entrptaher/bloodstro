@@ -1,0 +1,190 @@
+{
+ "route": "/directives",
+ "slug": "directives",
+ "title": "Client directives",
+ "check": "demo_directives",
+ "feature": "load, idle, visible with options, custom directive, client:only",
+ "twin": true,
+ "server_only": false,
+ "bs_page": "src/pages/directives.bstro",
+ "astro_page": "src/pages/directives.astro",
+ "pairs": [
+  {
+   "name": "directives",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/directives.bstro",
+     "snap": "bs__src_pages_directives.bstro.txt",
+     "lines": 16,
+     "bytes": 1691,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nimport Counter from \"../islands/Counter.bstro\"\n---\n<Base title=\"Client directives\" description=\"When an island wakes up: load, idle, visible, hover and only.\">\n  <h1>Client directives</h1>\n  <p class=\"lede\">Every counter below is the same island. Only the directive differs, so the page shows when each one starts. Hover the fourth, scroll for the last two.</p>\n  <section class=\"dir\" id=\"d-load\"><h2><code>client:load</code></h2><p>Starts as soon as the page loads.</p><Counter client:load start={1} /></section>\n  <section class=\"dir\" id=\"d-idle\"><h2><code>client:idle</code></h2><p>Starts when the browser is idle, at the latest after 500 ms.</p><Counter client:idle={{ timeout: 500 }} start={2} /></section>\n  <section class=\"dir\" id=\"d-hover\"><h2><code>client:hover</code></h2><p>A custom directive: starts on the first pointer enter, after 20 ms.</p><Counter client:hover={{ delay: 20 }} start={3} /></section>\n  <section class=\"dir\" id=\"d-only\"><h2><code>client:only</code></h2><p>Rendered in the browser only. The server sends the fallback.</p><Counter client:only start={4}><p slot=\"fallback\">Loading counter</p></Counter></section>\n  <div class=\"dir-gap\" aria-hidden=\"true\">scroll &darr;</div>\n  <section class=\"dir\" id=\"d-margin\"><h2><code>client:visible</code> with a margin</h2><p>Starts 4000 px before it scrolls into view.</p><Counter client:visible={{ rootMargin: \"4000px\" }} start={5} /></section>\n  <div class=\"dir-gap\" aria-hidden=\"true\">scroll &darr;</div>\n  <section class=\"dir\" id=\"d-visible\"><h2><code>client:visible</code></h2><p>Starts when it scrolls into view.</p><Counter client:visible start={6} /></section>\n</Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/pages/directives.astro",
+     "snap": "astro__src_pages_directives.astro.txt",
+     "lines": 16,
+     "bytes": 1750,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from '../layouts/Base.astro';\nimport DirCounter from '../components/DirCounter.astro';\n---\n<Base title=\"Client directives\" description=\"When an island wakes up: load, idle, visible, hover and only.\">\n  <h1>Client directives</h1>\n  <p class=\"lede\">Every counter below is the same island. Only the directive differs, so the page shows when each one starts. Hover the fourth, scroll for the last two.</p>\n  <section class=\"dir\" id=\"d-load\"><h2><code>client:load</code></h2><p>Starts as soon as the page loads.</p><DirCounter client=\"load\" start={1} /></section>\n  <section class=\"dir\" id=\"d-idle\"><h2><code>client:idle</code></h2><p>Starts when the browser is idle, at the latest after 500 ms.</p><DirCounter client=\"idle\" opts={{ timeout: 500 }} start={2} /></section>\n  <section class=\"dir\" id=\"d-hover\"><h2><code>client:hover</code></h2><p>A custom directive: starts on the first pointer enter, after 20 ms.</p><DirCounter client=\"hover\" opts={{ delay: 20 }} start={3} /></section>\n  <section class=\"dir\" id=\"d-only\"><h2><code>client:only</code></h2><p>Rendered in the browser only. The server sends the fallback.</p><DirCounter client=\"only\" start={4}><p slot=\"fallback\">Loading counter</p></DirCounter></section>\n  <div class=\"dir-gap\" aria-hidden=\"true\">scroll &darr;</div>\n  <section class=\"dir\" id=\"d-margin\"><h2><code>client:visible</code> with a margin</h2><p>Starts 4000 px before it scrolls into view.</p><DirCounter client=\"visible\" opts={{ rootMargin: '4000px' }} start={5} /></section>\n  <div class=\"dir-gap\" aria-hidden=\"true\">scroll &darr;</div>\n  <section class=\"dir\" id=\"d-visible\"><h2><code>client:visible</code></h2><p>Starts when it scrolls into view.</p><DirCounter client=\"visible\" start={6} /></section>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 16 lines, Astro 16 lines (0 for Bloodstro). 50% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript."
+  },
+  {
+   "name": "hover",
+   "kind": "directive",
+   "bs": [
+    {
+     "path": "src/directives/hover.js",
+     "snap": "bs__src_directives_hover.js.txt",
+     "lines": 4,
+     "bytes": 267,
+     "lang": "js",
+     "lang_shiki": "js",
+     "text": "// Custom client directive: `client:hover={{ delay: 50 }}` starts the island on the first pointer enter, after `delay` ms.\nexport default (start, opts, el) => {\n  el.addEventListener(\"pointerenter\", () => setTimeout(start, Number(opts.delay || 0)), { once: true })\n}\n"
+    }
+   ],
+   "astro": [],
+   "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+  },
+  {
+   "name": "Counter",
+   "kind": "island",
+   "bs": [
+    {
+     "path": "src/islands/Counter.bstro",
+     "snap": "bs__src_islands_Counter.bstro.txt",
+     "lines": 5,
+     "bytes": 243,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nstruct Props { start: i64 = 0 }\nlet { start } = props\n---\n<button type=\"button\" data-bs=\"dec\" aria-label=\"Decrement\">-</button> <output data-bs=\"count\">{start}</output> <button type=\"button\" data-bs=\"inc\" aria-label=\"Increment\">+</button>\n"
+    },
+    {
+     "path": "src/islands/Counter.island.blood",
+     "snap": "bs__src_islands_Counter.island.blood.txt",
+     "lines": 43,
+     "bytes": 1303,
+     "lang": "blood",
+     "lang_shiki": "rust",
+     "text": "namespace counter\n\nconst DEC: u32 = 1\nconst INC: u32 = 2\n\npub struct Counter {\n    n: i64\n    out: bsclient.Node\n}\n\nimpl bsclient.Island for Counter {\n    fn init(props: [u8]) -> Self {\n        Counter { n: bsclient.raw_i64_or(props, \"start\", 0), out: bsclient.Node.none() }\n    }\n\n    fn view(mut isl: Self, mut ctx: bsclient.Ctx) {\n        let root = bsclient.root()\n        let dec = ctx.el(root, \"button\", \"dec\")\n        ctx.static_attr(dec, \"type\", \"button\")\n        ctx.static_attr(dec, \"aria-label\", \"Decrement\")\n        ctx.static_text(dec, \"-\")\n        isl.out = ctx.el(root, \"output\", \"count\")\n        let inc = ctx.el(root, \"button\", \"inc\")\n        ctx.static_attr(inc, \"type\", \"button\")\n        ctx.static_attr(inc, \"aria-label\", \"Increment\")\n        ctx.static_text(inc, \"+\")\n        ctx.on(dec, \"click\", DEC)\n        ctx.on(inc, \"click\", INC)\n        ctx.set_i64(isl.out, isl.n)\n    }\n\n    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: [u8]) {\n        if token == INC { isl.n += 1 }\n        else if token == DEC { isl.n -= 1 }\n        else { return }\n        ctx.set_i64(isl.out, isl.n)\n    }\n\n    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: [u8]) {\n        isl.n = bsclient.raw_i64_or(props, \"start\", 0)\n        ctx.set_i64(isl.out, isl.n)\n    }\n}\n"
+    }
+   ],
+   "astro": [],
+   "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+  },
+  {
+   "name": "DirCounter",
+   "kind": "component",
+   "bs": [],
+   "astro": [
+    {
+     "path": "src/components/DirCounter.astro",
+     "snap": "astro__src_components_DirCounter.astro.txt",
+     "lines": 46,
+     "bytes": 2443,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\n// Astro 7.5.3 only offers client:* on UI-framework components and none is installed, so the twin implements the same\n// start strategies in a custom element: load, idle(timeout), visible(rootMargin), hover(delay) and only(fallback slot).\ninterface Props { client: 'load' | 'idle' | 'visible' | 'hover' | 'only'; opts?: Record<string, number | string>; start?: number; }\nconst { client, opts = {}, start = 0 } = Astro.props;\n---\n<site-dir-counter data-client={client} data-opts={JSON.stringify(opts)} data-start={start}>\n  {client === 'only' ? <slot name=\"fallback\" /> : (\n    <>\n      <button type=\"button\" data-dec aria-label=\"Decrement\">-</button> <output>{start}</output> <button type=\"button\" data-inc aria-label=\"Increment\">+</button>\n    </>\n  )}\n</site-dir-counter>\n<script>\n  class SiteDirCounter extends HTMLElement {\n    connectedCallback() {\n      const kind = this.dataset.client!;\n      const opts = JSON.parse(this.dataset.opts || '{}');\n      const start = () => this.wire();\n      if (kind === 'load' || kind === 'only') start();\n      else if (kind === 'idle') {\n        if ('requestIdleCallback' in window) requestIdleCallback(start, { timeout: Number(opts.timeout ?? 0) || undefined });\n        else setTimeout(start, Number(opts.timeout ?? 200));\n      } else if (kind === 'visible') {\n        const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); start(); } }, { rootMargin: String(opts.rootMargin ?? '0px') });\n        io.observe(this);\n      } else if (kind === 'hover') {\n        this.addEventListener('pointerenter', () => setTimeout(start, Number(opts.delay ?? 0)), { once: true });\n      }\n    }\n    wire() {\n      if (this.hasAttribute('hydrated')) return;\n      let n = Number(this.dataset.start ?? 0);\n      if (this.dataset.client === 'only') {\n        this.innerHTML = '<button type=\"button\" data-dec aria-label=\"Decrement\">-</button> <output></output> <button type=\"button\" data-inc aria-label=\"Increment\">+</button>';\n      }\n      const out = this.querySelector('output')!;\n      const set = (v: number) => { n = v; out.textContent = String(n); };\n      set(n);\n      this.querySelector('[data-inc]')!.addEventListener('click', () => set(n + 1));\n      this.querySelector('[data-dec]')!.addEventListener('click', () => set(n - 1));\n      this.setAttribute('hydrated', '');\n    }\n  }\n  customElements.define('site-dir-counter', SiteDirCounter);\n</script>\n"
+    }
+   ],
+   "note": "Bloodstro demo: no counterpart file; Astro needs this file and Bloodstro does not."
+  }
+ ],
+ "uses_shared": [
+  "src/components/Footer.bstro",
+  "src/components/Header.bstro",
+  "src/islands/ThemeToggle.bstro",
+  "src/islands/ThemeToggle.island.blood",
+  "src/layouts/Base.bstro",
+  "src/lib/posts.blood",
+  "src/styles/global.css"
+ ],
+ "weight": {
+  "bs": {
+   "present": true,
+   "html": {
+    "raw": 10431,
+    "gzip": 3172,
+    "br": 2591
+   },
+   "css": {
+    "raw": 44804,
+    "gzip": 10743,
+    "br": 9204
+   },
+   "js": {
+    "raw": 8624,
+    "gzip": 4049,
+    "br": 3525
+   },
+   "wasm": {
+    "raw": 19271,
+    "gzip": 10109,
+    "br": 9282
+   },
+   "total": {
+    "raw": 83130,
+    "gzip": 28073,
+    "br": 24602
+   },
+   "requests": 7,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 398,
+    "gzip": 259,
+    "br": 193
+   }
+  },
+  "astro": {
+   "present": true,
+   "html": {
+    "raw": 11468,
+    "gzip": 3635,
+    "br": 2990
+   },
+   "css": {
+    "raw": 44328,
+    "gzip": 10751,
+    "br": 9213
+   },
+   "js": {
+    "raw": 17324,
+    "gzip": 5888,
+    "br": 5260
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 73120,
+    "gzip": 20274,
+    "br": 17463
+   },
+   "requests": 3,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 1868,
+    "gzip": 849,
+    "br": 692
+   }
+  }
+ },
+ "project": false
+}

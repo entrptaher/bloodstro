@@ -1,0 +1,16 @@
+---
+import Article from "../../components/Article.bstro"
+import NotFound from "../404.bstro"
+pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
+    let out: Vec<bloodstro.rt.StaticPath> = []
+    for p in site.lib.posts.all_posts()? {
+        if p.kind == "md" { out.push(bloodstro.rt.StaticPath.of("slug", p.id)) }
+    }
+    out
+}
+let found = site.lib.posts.find(site.lib.posts.all_posts()?, ctx.param("slug"))
+let has = found.len() > 0 && found[0].kind == "md"
+if !has { ctx.set_status(404) }
+---
+{!has && <NotFound />}
+{has && found.map { post => <Article title={post.data.title.clone()} description={post.data.description.clone()} pub_date={post.data.pubDate.clone()} tags={post.data.tags.clone()} minutes={site.lib.posts.reading_time(post.raw)} headings={site.lib.posts.toc(post.headings)}><Fragment set:html={post.body_html.clone()} /></Article> }}

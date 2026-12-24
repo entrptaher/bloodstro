@@ -1,0 +1,5 @@
+---
+struct Props { tags: Vec<str> }
+let { tags } = props
+---
+<ul class="tags">{tags.map { t => <li><a href={"/tags/$t"}>#{t}</a></li> }}</ul>

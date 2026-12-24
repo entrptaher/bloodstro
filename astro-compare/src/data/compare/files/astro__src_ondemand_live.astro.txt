@@ -1,0 +1,24 @@
+---
+// On-demand only: injected as /live when ASTRO_OUTPUT=server.
+import { getLiveCollection, getLiveEntry } from 'astro:content';
+import Base from '../layouts/Base.astro';
+export const prerender = false;
+const t = Astro.url.searchParams.get('t') ?? '1';
+const r = await getLiveCollection('bank', { t });
+const rows = (r.entries ?? []).map((e) => [e.id, e.data.type, e.data.units]);
+const err = r.error ? `${r.error.name}: ${r.error.message}` : '';
+const tags = (r.cacheHint?.tags ?? []).join(', ');
+const want = Astro.url.searchParams.get('id') ?? 'o-neg';
+const one = await getLiveEntry('bank', { id: want });
+const oneText = one.error ? `${one.error.name}: ${one.error.message}` : one.entry ? `${one.entry.data.type}: ${one.entry.data.units} units` : '';
+---
+<Base title="Live collection" description="A collection loaded on every request, with cache hints and errors as values.">
+  <h1>Live collection</h1>
+  <p class="lede">The blood bank is a live collection: its loader runs on every request instead of at build time. Change <code>?t=</code> to read the bank at another moment, or try <a href="/live?t=fail">?t=fail</a> to see the loader error come back as a value.</p>
+  {err === '' && <ul class="bank">{rows.map((x) => <li><span class="bank-type">{x[1]}</span><span class="bank-bar" style={`--u:${x[2]}`}></span><span class="bank-n">{x[2]}</span> <code>{x[0]}</code></li>)}</ul>}
+  {err !== '' && <p class="bank-err">{err}</p>}
+  <p class="meta">cache tags: {tags}</p>
+  <h2>One entry</h2>
+  <p class="bank-one">{oneText}</p>
+  <p><a href="/live?id=o-neg">o-neg</a> · <a href="/live?id=ab-pos">ab-pos (not stocked)</a> · <a href="/live?t=7">t=7</a></p>
+</Base>

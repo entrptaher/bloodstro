@@ -1,0 +1,16 @@
+---
+// On-demand only: injected as /session by astro.config.mjs when ASTRO_OUTPUT=server (sessions need an adapter).
+import Base from '../layouts/Base.astro';
+export const prerender = false;
+const end = Astro.url.searchParams.has('end');
+const regen = Astro.url.searchParams.has('regen');
+const n = end ? 0 : (Number((await Astro.session?.get('visits')) ?? 0) || 0) + 1;
+if (end) Astro.session?.destroy(); else Astro.session?.set('visits', n);
+if (regen) await Astro.session?.regenerate();
+---
+<Base title="Session" description="A visit counter kept in a server-side session: only a signed id travels in the cookie.">
+  <h1>Session</h1>
+  <p class="lede">The count lives on the server. The browser only holds a session cookie with an id; the value never leaves the server.</p>
+  <div class="ck-count"><span class="ck-n">{n}</span><span class="ck-l">{n === 1 ? 'request' : 'requests'} in this session</span></div>
+  <p><a href="/session">Count again</a> &middot; <a href="/session?regen=1">New session id, same data</a> &middot; <a href="/session?end=1">End the session</a></p>
+</Base>

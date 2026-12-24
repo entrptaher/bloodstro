@@ -1,0 +1,11 @@
+---
+import { Font } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+---
+<Base title="Fonts" description="A local font through the Fonts API: hashed file, preload and a metric-adjusted fallback.">
+  <Font cssVariable="--font-quote" preload slot="head" />
+  <h1>Fonts</h1>
+  <p class="lede">The quote below is set in a local font declared through the Fonts API: the build copies the file with a hashed name, writes the <code>@font-face</code> rule and the <code>--font-quote</code> stack, and preloads the file so the quote renders in it on first paint.</p>
+  <blockquote class="quote"><p>&ldquo;The blood is the life.&rdquo; Ship it once, at build time, and let the browser bleed only what it must.</p></blockquote>
+  <p class="meta">Family: <code>Field Serif</code>, variable <code>--font-quote</code>, fallback <code>serif</code>.</p>
+</Base>

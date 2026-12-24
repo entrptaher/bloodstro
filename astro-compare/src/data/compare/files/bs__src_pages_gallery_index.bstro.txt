@@ -1,0 +1,23 @@
+---
+// reads project files (data, images, fonts) while rendering: built once even in server output, so the server needs
+// no source tree (FRAMEWORK_BUGS #22)
+export prerender = true
+import Base from "../../layouts/Base.bstro"
+// get_image(): the optimized file and attributes, for markup the page writes itself (Astro's getImage)
+let op = bloodstro.extras.img.Optimizer { out_dir: "${ctx.out_dir}/_bs/img", url_prefix: "${ctx.base}/_bs/img/", cache_dir: ".bloodstro/cache/img" }
+let drip_png = std.sys.Fs.read("src/assets/gallery/drip.png")?
+// a page cannot propagate bloodstro.extras.img.Error (FRAMEWORK_BUGS #21); an empty result shows up in demo_gallery
+let thumb = try { op.get_image(drip_png.view_of(), "drip", bloodstro.extras.img.Options { width: .Some(320), format: .Webp })? } catch {
+    _ => bloodstro.extras.img.ImageResult { src: "", srcset: "", width: 0, height: 0, format: .Auto, attributes: [], variants: [] }
+}
+---
+<Base title="Gallery" description="Optimized pictures: WebP sources, PNG fallback, two widths, sizes from the files.">
+  <h1>Gallery</h1>
+  <p class="lede">Each picture is a 960 &times; 640 PNG in <code>src/assets</code>. The build writes WebP and PNG files at two widths and a <code>&lt;picture&gt;</code> with width and height, so nothing jumps while it loads. The <a href="/gallery/notes">Markdown notes</a> use the same files.</p>
+  <figure class="shot"><Picture src="src/assets/gallery/arterial.png" alt="Large red drops on black" widths={[480, 960]} formats="webp" fallback="png" /><figcaption>Arterial</figcaption></figure>
+  <figure class="shot"><Picture src="src/assets/gallery/spatter.png" alt="Fine red spatter on black" widths={[480, 960]} formats="webp" fallback="png" /><figcaption>Spatter</figcaption></figure>
+  <figure class="shot"><Picture src="src/assets/gallery/drip.png" alt="Red drips running down from a top bar" widths={[480, 960]} formats="webp" fallback="png" /><figcaption>Drip</figcaption></figure>
+  <h2>Thumbnail from get_image()</h2>
+  <p>The page asks for the drip picture at 320 px in WebP and writes the tag itself.</p>
+  <p class="thumb"><img src={thumb.src} width={"${thumb.width}"} height={"${thumb.height}"} alt="Drip, small" loading="lazy" decoding="async" /> <code>{thumb.width}&times;{thumb.height}</code></p>
+</Base>

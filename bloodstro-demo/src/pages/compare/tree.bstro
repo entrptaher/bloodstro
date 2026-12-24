@@ -22,7 +22,7 @@ fn info(r: Row) -> str {
   <h1>Folder structure</h1>
   <p class="lede">Both projects as they are on disk when the demo is built: config files, <code>src/</code> (pages, layouts, components, islands, content, data, styles) and <code>public/</code>. Code is .bstro, .blood, .astro, .ts, .js and .css; content is Markdown, data and text files; assets are fonts and images. Content and data folders are folded.</p>
   <div class="cmp-wide cmp-cols">
-    {sides.map { s => <section class="cmp-col"><h2>{s.0}</h2><p class="cmp-tot">{s.2.total.files} files: {s.2.total.code_files} code files with {s.2.total.code_loc} lines, {s.2.total.content_files} content files with {s.2.total.content_loc} lines, {s.2.total.asset_files} assets.</p><ul class="cmp-tree"><li class="d0 dir"><span>{s.1}</span></li>{s.2.rows.map { r => <li class={"d${r.depth + 1} ${r.kind}"} style={"--d:${r.depth + 1}"}><span>{r.name}</span><small>{info(r.clone())}</small></li> }}</ul></section> }}
+    {sides.map { s => <section class="cmp-col"><h2>{s.0}</h2><p class="cmp-tot">{s.2.total.files} files: {s.2.total.code_files} code files with {s.2.total.code_loc} lines, {s.2.total.content_files} content files with {s.2.total.content_loc} lines, {s.2.total.asset_files} assets.</p><ul class="cmp-tree"><li class="cmp-dir"><span>{s.1}</span></li>{s.2.rows.map { r => <li class={"cmp-${r.kind}"} style={"--d:${r.depth + 1}"}><span>{r.name}</span><small>{info(r.clone())}</small></li> }}</ul></section> }}
   </div>
 </Base>
 <style>
@@ -33,8 +33,8 @@ fn info(r: Row) -> str {
   .cmp-tot{color:var(--ink2);font-size:.85rem}
   .cmp-tree{list-style:none;margin:0;padding:0;font-size:.82rem;line-height:1.6}
   .cmp-tree li{display:flex;justify-content:space-between;gap:1rem;padding-left:calc(var(--d,0) * 1.1rem);border-bottom:1px solid var(--track)}
-  .cmp-tree li.dir>span{color:var(--ink);font-weight:600}
-  .cmp-tree li.file>span{color:var(--ink2)}
+  .cmp-tree li.cmp-dir>span{color:var(--ink);font-weight:600}
+  .cmp-tree li.cmp-file>span{color:var(--ink2)}
   .cmp-tree small{color:var(--ink2);white-space:nowrap;font-variant-numeric:tabular-nums}
   @media (max-width:52rem){.cmp-cols{grid-template-columns:minmax(0,1fr)}}
 </style>

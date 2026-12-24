@@ -426,16 +426,22 @@ def weights_of(pages, bs_dist, as_dist):
 
 # ---------------------------------------------------------------- trees
 EXPAND = {"pages", "layouts", "components", "islands", "lib", "scripts", "directives", "ondemand", "styles", "api"}
+# the compare section itself (its pages and the snapshot) is left out of both trees, so the counts describe the twins
+SKIP = {"src/pages/compare", "src/data/compare"}
 
 
 def tree_rows(root, tops, root_files):
     """Flat, pre-ordered rows {depth, name, kind, files, code_files, code_loc, content_files, content_loc} for the project tree."""
     root = Path(root)
 
+    def skipped(p):
+        rel = str(p.relative_to(root))
+        return any(rel == x or rel.startswith(x + "/") for x in SKIP)
+
     def stats(d):
         cf = cl = tf = tl = af = 0
         for f in sorted(d.rglob("*")):
-            if not f.is_file() or f.name.startswith("."):
+            if not f.is_file() or f.name.startswith(".") or skipped(f):
                 continue
             e = f.suffix
             if e in CODE_EXT and e != ".html":
@@ -461,13 +467,14 @@ def tree_rows(root, tops, root_files):
             s.update(asset_files=1)
         rows.append(dict(depth=depth, name=f.name, kind="file", **s))
 
-    def walk(d, depth):
-        kids = sorted([k for k in d.iterdir() if not k.name.startswith(".")], key=lambda k: (k.is_file(), k.name))
+    def walk(d, depth, open_all=False):
+        kids = sorted([k for k in d.iterdir() if not k.name.startswith(".") and not skipped(k)], key=lambda k: (k.is_file(), k.name))
         for k in kids:
             if k.is_dir():
                 rows.append(dict(depth=depth, name=k.name + "/", kind="dir", **stats(k)))
-                if k.name in EXPAND or depth < 2 and k.name not in {"content", "data", "assets", "fonts", "gallery"}:
-                    walk(k, depth + 1)
+                inner = open_all or k.name in {"pages", "ondemand"}
+                if inner or k.name in EXPAND or depth < 2 and k.name not in {"content", "data", "assets", "fonts", "gallery"}:
+                    walk(k, depth + 1, inner)
             else:
                 file_row(k, depth)
 

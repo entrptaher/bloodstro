@@ -1,0 +1,233 @@
+"""Demo: the /compare section (compare-agent). The demo and the Astro twin show the source of every showcase page side by side,
+both project trees and the shipped weight of every page, all read from bloodstro-demo/src/data/compare/** (and its copy in
+astro-compare/src/data/compare/**), which bloodstro-demo/scripts/compare/snapshot.py writes.
+
+This check builds the REAL demo and the REAL twin (static) in ~/.cache/bs-compare/conf/, then
+  * every showcase page has a compare page in both builds,
+  * every file the snapshot lists exists in the repo and the snapshot holds its current text (no stale copy), in both twins,
+  * a fresh snapshot of the repo plus the two fresh builds equals the committed one, weights included (re-measured),
+  * the code shown on every compare page is exactly the file text (both highlighters keep the source),
+  * both twins render the same text on every compare page.
+No server is started (static files only). Ports 4490-4499 are compare-agent's, unused here."""
+import html, importlib.util, json, os, re, shutil, subprocess
+import lib
+from lib import Suite, record, tail
+
+DEV = "/home/ubuntu/dev"
+WS = os.path.expanduser("~/.cache/bs-compare/conf")
+DEMO = DEV + "/bloodstro-demo"
+TWIN = DEV + "/astro-compare"
+DATA = "src/data/compare"
+DOC = "bloodstro-demo/scripts/compare/snapshot.py (generated comparison of both twins)"
+
+_spec = importlib.util.spec_from_file_location("bs_compare_snapshot", DEMO + "/scripts/compare/snapshot.py")
+snapshot = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(snapshot)
+
+
+def env():
+    # the demo_* checks set PUBLIC_EDITION for their own builds; the snapshot is measured on default builds
+    e = dict(lib.ENV)
+    e.pop("PUBLIC_EDITION", None)
+    if not e.get("ESBUILD") and not shutil.which("esbuild", path=e["PATH"]):
+        import glob
+        hit = sorted(glob.glob(os.path.expanduser("~/.npm/_npx/*/node_modules/esbuild/bin/esbuild")))
+        if hit:
+            e["ESBUILD"] = hit[0]
+    return e
+
+
+class Twins(lib.Site):
+    """Both projects synced into a reused workspace and built (static). No server."""
+
+    def __init__(self):
+        super().__init__("compare-conf", {}, output="static")
+        self.dir = os.path.join(WS, "demo")
+        self.astro = os.path.join(WS, "astro")
+
+    def build(self):
+        os.makedirs(self.dir, exist_ok=True)
+        os.makedirs(self.astro, exist_ok=True)
+        subprocess.run(["rsync", "-a", "--delete", "--exclude", "dist", "--exclude", ".bloodstro", "--exclude", ".ssr", "--exclude", "ondemand",
+                        DEMO + "/", self.dir + "/"], check=True)
+        subprocess.run(["rsync", "-a", "--delete", "--exclude", "dist*", "--exclude", "node_modules", "--exclude", ".astro",
+                        TWIN + "/", self.astro + "/"], check=True)
+        nm = os.path.join(self.astro, "node_modules")
+        if not os.path.exists(nm):
+            os.symlink(TWIN + "/node_modules", nm)
+        e = env()
+        log = ""
+        for attempt in range(4):
+            r = subprocess.run([lib.BIN, "build"], cwd=self.dir, env=e, capture_output=True, text=True, timeout=1200)
+            log = (r.stdout or "") + (r.stderr or "")
+            if r.returncode == 0 or "superseded" not in log:
+                break
+        if r.returncode != 0:
+            self.build_log = "demo: " + log
+            return False
+        r = subprocess.run(["node_modules/.bin/astro", "build"], cwd=self.astro, env=e, capture_output=True, text=True, timeout=900)
+        if r.returncode != 0:
+            self.build_log = "astro: " + (r.stdout or "") + (r.stderr or "")
+            return False
+        self.build_ok = True
+        return True
+
+    def start(self):
+        return True
+
+    def stop(self):
+        pass
+
+    @property
+    def bs_dist(self):
+        return os.path.join(self.dir, "dist")
+
+    @property
+    def astro_dist(self):
+        return os.path.join(self.astro, "dist-static")
+
+
+def read(p):
+    with open(p, encoding="utf-8") as f:
+        return f.read()
+
+
+def entries(root):
+    d = os.path.join(root, DATA, "pages")
+    return {f[:-5]: json.loads(read(os.path.join(d, f))) for f in sorted(os.listdir(d)) if f.endswith(".json")}
+
+
+def page_file(dist, slug):
+    return os.path.join(dist, "compare", slug, "index.html") if slug else os.path.join(dist, "compare", "index.html")
+
+
+def pre_texts(h):
+    """Text of every <pre> on the page, tags removed and entities decoded."""
+    out = []
+    for m in re.finditer(r"<pre\b[^>]*>(.*?)</pre>", h, re.S):
+        out.append(html.unescape(re.sub(r"<[^>]+>", "", m.group(1))))
+    return out
+
+
+def main_text(h):
+    m = re.search(r"<main[^>]*>(.*)</main>", h, re.S)
+    t = m.group(1) if m else ""
+    t = re.sub(r"<(script|style|template)\b.*?</\1>", "", t, flags=re.S)
+    t = re.sub(r"<[^>]+>", " ", t)
+    return re.sub(r"\s+", "", html.unescape(t))
+
+
+def tree_files(root):
+    out = {}
+    for dp, _, fs in os.walk(root):
+        for f in fs:
+            p = os.path.join(dp, f)
+            out[os.path.relpath(p, root)] = open(p, "rb").read()
+    return out
+
+
+def suites():
+    s = Twins()
+    su = Suite(s, "demo_compare", "bloodstro-demo/scripts/compare/snapshot.py, src/pages/compare/**, astro-compare/src/pages/compare/**")
+
+    def every_page(site):
+        want = [snapshot.slug_of(p["link"]) for p in snapshot.pages_of(snapshot.Path(DEMO))]
+        miss = []
+        for slug in want + ["", "project", "tree", "weight"]:
+            for side, dist in (("bloodstro", site.bs_dist), ("astro", site.astro_dist)):
+                if not os.path.isfile(page_file(dist, slug)):
+                    miss.append("%s:/compare/%s" % (side, slug))
+            if slug and slug not in ("tree", "weight") and not os.path.isfile(os.path.join(DEMO, DATA, "pages", slug + ".json")):
+                miss.append("snapshot:%s.json" % slug)
+        return not miss, "%d showcase pages + index, project, tree, weight; missing: %s" % (len(want), miss[:10])
+    su.t("every showcase page has a compare page in both twins (and the index, project, tree and weight pages)", DOC, "none missing", every_page)
+
+    def files_current(site):
+        bad, n = [], 0
+        for root in (DEMO, TWIN):
+            for slug, e in entries(root).items():
+                for pr in e["pairs"]:
+                    for side, proj in (("bs", DEMO), ("astro", TWIN)):
+                        for f in pr[side]:
+                            n += 1
+                            p = os.path.join(proj, f["path"])
+                            if not os.path.isfile(p):
+                                bad.append("%s: %s missing" % (slug, p))
+                                continue
+                            t = read(p)
+                            if f["text"] != t:
+                                bad.append("%s: stale text of %s" % (slug, p))
+                            cp = os.path.join(root, DATA, "files", f["snap"])
+                            if not os.path.isfile(cp) or read(cp) != t:
+                                bad.append("%s: stale copy %s" % (slug, cp))
+                            if f["lines"] != len(t.splitlines()):
+                                bad.append("%s: line count of %s" % (slug, f["path"]))
+        return not bad and n > 0, "%d file references checked; %s" % (n, bad[:6])
+    su.t("every listed file exists in the repo and the snapshot (JSON text, files/ copy, line count) equals it, in both twins", DOC, "no stale copy", files_current)
+
+    fresh = {}
+
+    def regen(site):
+        if "dir" not in fresh:
+            out = os.path.join(WS, "fresh")
+            shutil.rmtree(out, ignore_errors=True)
+            r = subprocess.run(["python3", DEMO + "/scripts/compare/snapshot.py", "--out", out, "--bs-dist", site.bs_dist, "--astro-dist", site.astro_dist],
+                               capture_output=True, text=True, timeout=600)
+            fresh["dir"] = out
+            fresh["log"] = r.stdout + r.stderr
+        return fresh["dir"]
+
+    def same_as_fresh(site, names, label):
+        out = regen(site)
+        new = tree_files(out)
+        diffs = []
+        for root in (DEMO, TWIN):
+            old = tree_files(os.path.join(root, DATA))
+            keys = [k for k in set(new) | set(old) if names(k)]
+            for k in sorted(keys):
+                if k == "manifest.json":
+                    a, b = json.loads(old.get(k, b"{}")), json.loads(new.get(k, b"{}"))
+                    a, b = ({x: y for x, y in a.items() if x != "weights"}, {x: y for x, y in b.items() if x != "weights"}) if label == "source" else (a.get("weights"), b.get("weights"))
+                    if a != b:
+                        diffs.append("%s/%s" % (os.path.basename(root), k))
+                elif old.get(k) != new.get(k):
+                    diffs.append("%s/%s" % (os.path.basename(root), k))
+        return not diffs and bool(new), "%d files compared; differ: %s %s" % (len(new), diffs[:8], "" if new else tail(fresh.get("log", "")))
+
+    su.t("a fresh snapshot of the repo equals the committed one: page list, file pairs, notes, trees (both twins)", DOC, "equal",
+         lambda site: same_as_fresh(site, lambda k: k != "weight.json", "source"))
+
+    su.t("shipped weights equal a re-measure of the fresh builds (weight.json and manifest weights, both twins)", DOC, "equal",
+         lambda site: same_as_fresh(site, lambda k: k in ("weight.json", "manifest.json"), "weights"))
+
+    def code_shown(site):
+        bad, n = [], 0
+        for slug, e in entries(DEMO).items():
+            want = [f["text"][:-1] if f["text"].endswith("\n") else f["text"] for pr in e["pairs"] for side in ("bs", "astro") for f in pr[side]]
+            for side, dist in (("bloodstro", site.bs_dist), ("astro", site.astro_dist)):
+                p = page_file(dist, slug)
+                got = pre_texts(read(p)) if os.path.isfile(p) else []
+                n += 1
+                if got != want:
+                    i = next((k for k in range(min(len(got), len(want))) if got[k] != want[k]), min(len(got), len(want)))
+                    bad.append("%s %s: block %d of %d/%d differs" % (side, slug, i, len(got), len(want)))
+        return not bad, "%d pages; %s" % (n, bad[:6])
+    su.t("the code on every compare page is exactly the file text (Bloodstro highlighter and Shiki)", DOC, "equal", code_shown)
+
+    def same_text(site):
+        bad = []
+        slugs = [""] + list(entries(DEMO)) + ["tree", "weight"]
+        for slug in slugs:
+            a, b = page_file(site.bs_dist, slug), page_file(site.astro_dist, slug)
+            if not (os.path.isfile(a) and os.path.isfile(b)) or main_text(read(a)) != main_text(read(b)):
+                bad.append(slug or "index")
+        return not bad, "%d pages; differ: %s" % (len(slugs), bad)
+    su.t("both twins render the same text on every compare page (whitespace ignored: the highlighters split tokens differently)", DOC, "equal", same_text)
+    return [su]
+
+
+if __name__ == "__main__":
+    import sys
+    for x in suites():
+        x.run()
+    sys.exit(0 if all(r["ok"] for r in lib.RESULTS) else 1)

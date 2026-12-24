@@ -1,0 +1,46 @@
+---
+// Astro 7.5.3 only offers client:* on UI-framework components and none is installed, so the twin implements the same
+// start strategies in a custom element: load, idle(timeout), visible(rootMargin), hover(delay) and only(fallback slot).
+interface Props { client: 'load' | 'idle' | 'visible' | 'hover' | 'only'; opts?: Record<string, number | string>; start?: number; }
+const { client, opts = {}, start = 0 } = Astro.props;
+---
+<site-dir-counter data-client={client} data-opts={JSON.stringify(opts)} data-start={start}>
+  {client === 'only' ? <slot name="fallback" /> : (
+    <>
+      <button type="button" data-dec aria-label="Decrement">-</button> <output>{start}</output> <button type="button" data-inc aria-label="Increment">+</button>
+    </>
+  )}
+</site-dir-counter>
+<script>
+  class SiteDirCounter extends HTMLElement {
+    connectedCallback() {
+      const kind = this.dataset.client!;
+      const opts = JSON.parse(this.dataset.opts || '{}');
+      const start = () => this.wire();
+      if (kind === 'load' || kind === 'only') start();
+      else if (kind === 'idle') {
+        if ('requestIdleCallback' in window) requestIdleCallback(start, { timeout: Number(opts.timeout ?? 0) || undefined });
+        else setTimeout(start, Number(opts.timeout ?? 200));
+      } else if (kind === 'visible') {
+        const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); start(); } }, { rootMargin: String(opts.rootMargin ?? '0px') });
+        io.observe(this);
+      } else if (kind === 'hover') {
+        this.addEventListener('pointerenter', () => setTimeout(start, Number(opts.delay ?? 0)), { once: true });
+      }
+    }
+    wire() {
+      if (this.hasAttribute('hydrated')) return;
+      let n = Number(this.dataset.start ?? 0);
+      if (this.dataset.client === 'only') {
+        this.innerHTML = '<button type="button" data-dec aria-label="Decrement">-</button> <output></output> <button type="button" data-inc aria-label="Increment">+</button>';
+      }
+      const out = this.querySelector('output')!;
+      const set = (v: number) => { n = v; out.textContent = String(n); };
+      set(n);
+      this.querySelector('[data-inc]')!.addEventListener('click', () => set(n + 1));
+      this.querySelector('[data-dec]')!.addEventListener('click', () => set(n - 1));
+      this.setAttribute('hydrated', '');
+    }
+  }
+  customElements.define('site-dir-counter', SiteDirCounter);
+</script>

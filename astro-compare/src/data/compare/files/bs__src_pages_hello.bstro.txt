@@ -1,0 +1,15 @@
+---
+import Base from "../layouts/Base.bstro"
+import LangSwitch from "../components/LangSwitch.bstro"
+---
+<Base title="Hello" description="The i18n section: one page in two locales, a language switcher and a fallback.">
+  <LangSwitch page="hello" />
+  <h1>Hello</h1>
+  <p class="lede">This page exists in English and in French. The switcher above builds its links with the locale URL helper, so the default locale has no prefix and French lives under <code>/fr</code>.</p>
+  <dl class="pg-facts">
+    <dt>current locale</dt><dd><code>{ctx.current_locale()}</code></dd>
+    <dt>French URL</dt><dd><code>{ctx.locale_url("fr", "hello")}</code></dd>
+    <dt>absolute</dt><dd><code>{ctx.locale_absolute_url("fr", "hello")}</code></dd>
+  </dl>
+  <p>The French section has no About page. On the server, <a href="/fr/about">/fr/about</a> falls back to the English one.</p>
+</Base>

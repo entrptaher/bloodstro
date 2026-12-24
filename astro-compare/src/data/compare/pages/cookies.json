@@ -1,0 +1,122 @@
+{
+ "route": "/cookies",
+ "slug": "cookies",
+ "title": "Cookies and CSP",
+ "check": "demo_cookies",
+ "feature": "cookies, hashed Content-Security-Policy",
+ "twin": true,
+ "server_only": true,
+ "bs_page": "ondemand/pages/cookies.bstro",
+ "astro_page": "src/ondemand/cookies.astro",
+ "pairs": [
+  {
+   "name": "cookies",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "ondemand/pages/cookies.bstro",
+     "snap": "bs__ondemand_pages_cookies.bstro.txt",
+     "lines": 30,
+     "bytes": 1624,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nexport prerender = false\nlet reset = ctx.query_param(\"reset\") is .Some(_)\nlet before = std.num.parse_u64(ctx.cookie(\"bs_visits\") ?? \"0\") ?? 0\nlet visits = if reset { 0 } else { before + 1 }\nif reset {\n    let _ = ctx.delete_cookie(\"bs_visits\", \"/\")\n} else {\n    let _ = ctx.set_cookie(\"bs_visits\", \"$visits\", bloodstro.rt.cookies.CookieOptions { path: .Some(\"/\"), max_age: .Some(3600), http_only: true, same_site: .Some(\"Lax\") })\n}\nlet pol = bloodstro.rt.security.Csp.strict()\npol.add(\"script-src\", \"'self'\")\npol.add(\"script-src\", \"'wasm-unsafe-eval'\")\npol.add(\"style-src\", \"'self'\")\npol.add(\"img-src\", \"'self'\")\npol.add(\"img-src\", \"data:\")\nctx.csp = .Some(pol)\n---\n<Base title=\"Cookies and CSP\" description=\"An on-demand page that counts visits in a cookie and sends a hashed Content-Security-Policy.\">\n  <h1>Cookies and CSP</h1>\n  <p class=\"lede\">This page is rendered on demand. It reads a cookie, sets it again with one more visit, and sends a <code>Content-Security-Policy</code> header with the hashes of every inline script and style on the page.</p>\n  <div class=\"ck-count\"><span class=\"ck-n\">{visits}</span><span class=\"ck-l\">{if visits == 1 { \"visit\" } else { \"visits\" }} in this browser</span></div>\n  <p><a href=\"/cookies\">Reload</a> &middot; <a href=\"/cookies?reset=1\">Delete the cookie</a></p>\n  <h2>What the response carries</h2>\n  <ul>\n    <li><code>Set-Cookie: bs_visits=&hellip;; Max-Age=3600; Path=/; HttpOnly; SameSite=Lax</code></li>\n    <li><code>Content-Security-Policy</code>: <code>default-src 'self'</code>, script and style hashes</li>\n  </ul>\n</Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/ondemand/cookies.astro",
+     "snap": "astro__src_ondemand_cookies.astro.txt",
+     "lines": 21,
+     "bytes": 1443,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\n// On-demand only: injected as /cookies by astro.config.mjs when ASTRO_OUTPUT=server (the static twin has no adapter).\nimport Base from '../layouts/Base.astro';\nexport const prerender = false;\nconst reset = Astro.url.searchParams.has('reset');\nconst before = Number(Astro.cookies.get('bs_visits')?.value ?? '0') || 0;\nconst visits = reset ? 0 : before + 1;\nif (reset) Astro.cookies.delete('bs_visits', { path: '/' });\nelse Astro.cookies.set('bs_visits', String(visits), { path: '/', maxAge: 3600, httpOnly: true, sameSite: 'lax' });\n---\n<Base title=\"Cookies and CSP\" description=\"An on-demand page that counts visits in a cookie and sends a hashed Content-Security-Policy.\">\n  <h1>Cookies and CSP</h1>\n  <p class=\"lede\">This page is rendered on demand. It reads a cookie, sets it again with one more visit, and sends a <code>Content-Security-Policy</code> header with the hashes of every inline script and style on the page.</p>\n  <div class=\"ck-count\"><span class=\"ck-n\">{visits}</span><span class=\"ck-l\">{visits === 1 ? 'visit' : 'visits'} in this browser</span></div>\n  <p><a href=\"/cookies\">Reload</a> &middot; <a href=\"/cookies?reset=1\">Delete the cookie</a></p>\n  <h2>What the response carries</h2>\n  <ul>\n    <li><code>Set-Cookie: bs_visits=&hellip;; Max-Age=3600; Path=/; HttpOnly; SameSite=Lax</code></li>\n    <li><code>Content-Security-Policy</code>: <code>default-src 'self'</code>, script and style hashes</li>\n  </ul>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 30 lines, Astro 21 lines (+9 for Bloodstro). 40% of the non-blank lines are the same after trimming. Frontmatter: 17 lines of Blood against 8 lines of TypeScript."
+  }
+ ],
+ "uses_shared": [],
+ "weight": {
+  "bs": {
+   "present": false,
+   "html": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "requests": 0,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "inline_js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   }
+  },
+  "astro": {
+   "present": false,
+   "html": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "requests": 0,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "inline_js": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   }
+  }
+ },
+ "project": false
+}

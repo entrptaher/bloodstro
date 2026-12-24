@@ -1,0 +1,69 @@
+---
+import Base from '../../layouts/Base.astro';
+import w from '../../data/compare/weight.json';
+const kb = (n: number) => (n < 1000 ? `${n} B` : (() => { const t = Math.floor((n * 10 + 500) / 1000); return `${Math.floor(t / 10)}.${t % 10} KB`; })());
+const three = (s: any) => `${kb(s.raw)} / ${kb(s.gzip)} / ${kb(s.br)}`;
+const div = (a: number, b: number) => Math.floor(a / b);
+const ratio = (a: number, b: number) => {
+  if (b === 0) return a === 0 ? 'same' : 'Astro ships none';
+  const t = div(a * 10 + div(b, 2), b);
+  if (a >= b) return `${div(t, 10)}.${t % 10}x Astro`;
+  if (a === 0) return 'none';
+  const u = div(b * 10 + div(a, 2), a);
+  return `${div(u, 10)}.${u % 10}x smaller`;
+};
+const sb: any = w.summary.bs;
+const sa: any = w.summary.astro;
+const rows: any[] = w.rows;
+const skipped: any[] = w.skipped;
+const types = ['html', 'css', 'js', 'wasm', 'total'];
+---
+<Base title="Compare: shipped weight" description="Bytes of HTML, CSS, JS and wasm each page delivers in the Bloodstro build and the Astro build, raw, gzip and brotli, with request counts.">
+  <p class="cmp-crumb"><a href="/compare">Compare</a> / Shipped weight</p>
+  <h1>Shipped weight</h1>
+  <p class="lede">What a visitor downloads for each page of the static builds of both twins, measured from the built output. {w.more.length} of {rows.length} pages ship more script (JS, wasm and inline scripts, brotli) with Bloodstro than with Astro; {w.less.length} ship less.</p>
+  <div class="cmp-sum">
+    <table class="parity">
+      <thead><tr><th>{sb.pages} pages</th><th>Bloodstro raw / gzip / brotli</th><th>Astro raw / gzip / brotli</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">total</th><td>{three(sb.total)}</td><td>{three(sa.total)}</td></tr>
+        <tr><th scope="row">median page</th><td>{three(sb.median)}</td><td>{three(sa.median)}</td></tr>
+        <tr><th scope="row">HTML, all pages</th><td>{three(sb.html_total)}</td><td>{three(sa.html_total)}</td></tr>
+        <tr><th scope="row">CSS, all pages</th><td>{three(sb.css_total)}</td><td>{three(sa.css_total)}</td></tr>
+        <tr><th scope="row">JS, all pages</th><td>{three(sb.js_total)}</td><td>{three(sa.js_total)}</td></tr>
+        <tr><th scope="row">JS, median page</th><td>{three(sb.js_median)}</td><td>{three(sa.js_median)}</td></tr>
+        <tr><th scope="row">wasm, all pages</th><td>{three(sb.wasm_total)}</td><td>{three(sa.wasm_total)}</td></tr>
+        <tr><th scope="row">script (JS, wasm, inline), all pages</th><td>{three(sb.script_total)}</td><td>{three(sa.script_total)}</td></tr>
+        <tr><th scope="row">script, median page</th><td>{three(sb.script_median)}</td><td>{three(sa.script_median)}</td></tr>
+        <tr><th scope="row">requests</th><td>{sb.requests_total} (median {sb.requests_median})</td><td>{sa.requests_total} (median {sa.requests_median})</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h2>Per page, brotli</h2>
+  <div class="bench cmp-bars">
+    {rows.map((r) => <div class="row"><span class="k"><a href={`/compare/${r.slug}`}>{r.title}</a> <code>{r.route}</code>{r.more_script && <em class="vd loss">more script: {kb(r.bs_script.br)} vs {kb(r.astro_script.br)}</em>}</span><span class={r.bs_pct < 4 ? 'bar bs sh' : 'bar bs'}><b>Bloodstro</b><span class="trk"><i style={`--w:${r.bs_pct}%`}></i></span><span class="v">{kb(r.bs.total.br)}</span></span><span class="bar as"><b>Astro</b><span class="trk"><i style={`--w:${r.astro_pct}%`}></i></span><span class="v">{kb(r.astro.total.br)}</span></span></div>)}
+  </div>
+  <h2>Per page, by type</h2>
+  <div class="cmp-wide">
+    <table class="parity cmp-w">
+      <thead><tr><th>Page</th><th>Build</th><th>HTML</th><th>CSS</th><th>JS</th><th>wasm</th><th>total</th><th>script</th><th>requests</th><th>script vs Astro (brotli)</th></tr></thead>
+      <tbody>
+        {rows.map((r) => <Fragment><tr><td rowspan="2"><a href={`/compare/${r.slug}`}>{r.title}</a></td><td>Bloodstro</td>{types.map((t) => <td>{three(r.bs[t])}</td>)}<td>{three(r.bs_script)}</td><td>{r.bs.requests}</td><td rowspan="2" class={r.more_script ? 'more' : ''}>{ratio(r.bs_script.br, r.astro_script.br)}</td></tr><tr><td>Astro</td>{types.map((t) => <td>{three(r.astro[t])}</td>)}<td>{three(r.astro_script)}</td><td>{r.astro.requests}</td></tr></Fragment>)}
+      </tbody>
+    </table>
+  </div>
+  {skipped.length > 0 && <p class="cmp-note">Not measured: {skipped.map((s) => <span class="cmp-skip">{s.title} ({s.why})</span>)}.</p>}
+  <h2>Method</h2>
+  <p class="cmp-note">{w.method} Values are raw / gzip / brotli.</p>
+</Base>
+<style>
+  .cmp-crumb{font-size:.8rem;color:var(--ink2);margin:0}
+  .cmp-wide{width:min(96vw,84rem);position:relative;left:50%;transform:translateX(-50%);overflow-x:auto}
+  .cmp-w{font-size:.75rem}
+  .cmp-w td{white-space:nowrap;font-variant-numeric:tabular-nums}
+  .cmp-w td.more{color:var(--red-hi);font-weight:600}
+  .cmp-bars{display:grid;gap:1.1rem}
+  .cmp-bars .k a{color:var(--ink)}
+  .cmp-note{color:var(--ink2);font-size:.85rem}
+  .cmp-skip+.cmp-skip::before{content:", "}
+</style>

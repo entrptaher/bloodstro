@@ -1,0 +1,32 @@
+---
+import Base from "../layouts/Base.bstro"
+let names = import_glob("../data/notes/*.txt")
+let texts = import_glob_raw("../data/notes/*.txt")
+let notes: Vec<(str, str)> = []
+for i in 0..names.len() { notes.push((names[i].clone(), texts[i].trim().clone())) }
+---
+<Base title="Scripts" description="A bundled TypeScript module and a build-time glob of raw text files.">
+  <h1>Scripts</h1>
+  <p class="lede">The notes below come from a glob over <code>src/data/notes/*.txt</code>, read as raw text at build time. The button runs a TypeScript module that the build bundles into the page script and minifies.</p>
+  <ul class="notes">
+    {notes.map { n => <li><q>{n.1}</q> <code>{n.0}</code></li> }}
+  </ul>
+  <div class="splat-box">
+    <div class="splat" aria-hidden="true"></div>
+    <p class="splat-bar"><button type="button" id="spill">Spill</button> <button type="button" id="mop">Mop up</button> <span><output id="drops">0</output> drops</span></p>
+  </div>
+</Base>
+<script lang="ts">
+  import { splats, paint } from "../scripts/ink.ts"
+  const host = document.querySelector<HTMLElement>(".splat")!
+  const out = document.querySelector<HTMLOutputElement>("#drops")!
+  let clicks = 0
+  document.querySelector("#spill")!.addEventListener("click", () => {
+    clicks += 1
+    out.textContent = String(paint(host, splats(clicks, 12)))
+  })
+  document.querySelector("#mop")!.addEventListener("click", () => {
+    host.replaceChildren()
+    out.textContent = "0"
+  })
+</script>

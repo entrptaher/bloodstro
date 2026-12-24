@@ -1,0 +1,130 @@
+{
+ "route": "/fonts",
+ "slug": "fonts",
+ "title": "Fonts",
+ "check": "demo_fonts",
+ "feature": "local font through the Fonts API, preload",
+ "twin": true,
+ "server_only": false,
+ "bs_page": "src/pages/fonts.bstro",
+ "astro_page": "src/pages/fonts.astro",
+ "pairs": [
+  {
+   "name": "fonts",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/fonts.bstro",
+     "snap": "bs__src_pages_fonts.bstro.txt",
+     "lines": 17,
+     "bytes": 1503,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\n// reads project files (data, images, fonts) while rendering: built once even in server output, so the server needs\n// no source tree (FRAMEWORK_BUGS #22)\nexport prerender = true\nimport Base from \"../layouts/Base.bstro\"\n// the Fonts API (Astro `fonts` config + <Font cssVariable preload />): local provider\nlet fam = bloodstro.extras.fonts.FontFamily { name: \"Field Serif\", css_variable: \"--font-quote\", fallbacks: [\"serif\"], preload: true,\n    variants: [bloodstro.extras.fonts.FontVariant { weight: \"400\", style: \"italic\", src: [\"src/assets/fonts/FieldSerifItalic.ttf\"] }] }\nlet font = try { bloodstro.extras.fonts.render_family(fam, bloodstro.extras.fonts.FontOptions { out_dir: \"${ctx.out_dir}/_bs/fonts\" })?.head } catch { _ => \"\" }\n---\n<Base title=\"Fonts\" description=\"A local font through the Fonts API: hashed file, preload and a metric-adjusted fallback.\">\n  <Fragment slot=\"head\" set:html={font} />\n  <h1>Fonts</h1>\n  <p class=\"lede\">The quote below is set in a local font declared through the Fonts API: the build copies the file with a hashed name, writes the <code>@font-face</code> rule and the <code>--font-quote</code> stack, and preloads the file so the quote renders in it on first paint.</p>\n  <blockquote class=\"quote\"><p>&ldquo;The blood is the life.&rdquo; Ship it once, at build time, and let the browser bleed only what it must.</p></blockquote>\n  <p class=\"meta\">Family: <code>Field Serif</code>, variable <code>--font-quote</code>, fallback <code>serif</code>.</p>\n</Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/pages/fonts.astro",
+     "snap": "astro__src_pages_fonts.astro.txt",
+     "lines": 11,
+     "bytes": 859,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport { Font } from 'astro:assets';\nimport Base from '../layouts/Base.astro';\n---\n<Base title=\"Fonts\" description=\"A local font through the Fonts API: hashed file, preload and a metric-adjusted fallback.\">\n  <Font cssVariable=\"--font-quote\" preload slot=\"head\" />\n  <h1>Fonts</h1>\n  <p class=\"lede\">The quote below is set in a local font declared through the Fonts API: the build copies the file with a hashed name, writes the <code>@font-face</code> rule and the <code>--font-quote</code> stack, and preloads the file so the quote renders in it on first paint.</p>\n  <blockquote class=\"quote\"><p>&ldquo;The blood is the life.&rdquo; Ship it once, at build time, and let the browser bleed only what it must.</p></blockquote>\n  <p class=\"meta\">Family: <code>Field Serif</code>, variable <code>--font-quote</code>, fallback <code>serif</code>.</p>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 17 lines, Astro 11 lines (+6 for Bloodstro). 47% of the non-blank lines are the same after trimming. Frontmatter: 8 lines of Blood against 2 lines of TypeScript."
+  }
+ ],
+ "uses_shared": [
+  "src/components/Footer.bstro",
+  "src/components/Header.bstro",
+  "src/islands/ThemeToggle.bstro",
+  "src/islands/ThemeToggle.island.blood",
+  "src/layouts/Base.bstro",
+  "src/lib/posts.blood",
+  "src/styles/global.css"
+ ],
+ "weight": {
+  "bs": {
+   "present": true,
+   "html": {
+    "raw": 8482,
+    "gzip": 2955,
+    "br": 2431
+   },
+   "css": {
+    "raw": 44804,
+    "gzip": 10743,
+    "br": 9204
+   },
+   "js": {
+    "raw": 8624,
+    "gzip": 4049,
+    "br": 3525
+   },
+   "wasm": {
+    "raw": 8825,
+    "gzip": 4585,
+    "br": 4210
+   },
+   "total": {
+    "raw": 70735,
+    "gzip": 22332,
+    "br": 19370
+   },
+   "requests": 5,
+   "inline_css": {
+    "raw": 218,
+    "gzip": 174,
+    "br": 139
+   },
+   "inline_js": {
+    "raw": 398,
+    "gzip": 259,
+    "br": 193
+   }
+  },
+  "astro": {
+   "present": true,
+   "html": {
+    "raw": 8710,
+    "gzip": 3058,
+    "br": 2499
+   },
+   "css": {
+    "raw": 44328,
+    "gzip": 10751,
+    "br": 9213
+   },
+   "js": {
+    "raw": 17324,
+    "gzip": 5888,
+    "br": 5260
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 70362,
+    "gzip": 19697,
+    "br": 16972
+   },
+   "requests": 3,
+   "inline_css": {
+    "raw": 229,
+    "gzip": 181,
+    "br": 157
+   },
+   "inline_js": {
+    "raw": 711,
+    "gzip": 391,
+    "br": 300
+   }
+  }
+ },
+ "project": false
+}

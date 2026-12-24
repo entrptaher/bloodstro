@@ -44,10 +44,10 @@
      "path": "src/islands/BenchCard.bstro",
      "snap": "bs__src_islands_BenchCard.bstro.txt",
      "lines": 9,
-     "bytes": 1083,
+     "bytes": 1075,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nlet b = site.lib.posts.bench_of(import_raw(\"../data/bench.json\"))\nlet first = if b.tabs.len() > 0 { b.tabs[0].id.clone() } else { \"\" }\n---\n<div class=\"bench\">\n  <p class=\"note\">{b.title}</p>\n  <div class=\"tabs\" role=\"tablist\" aria-label=\"Benchmark\" data-bs=\"tabs\">{b.tabs.map { t => <button type=\"button\" role=\"tab\" data-bs={\"t-${t.id}\"} aria-selected={if t.id == first { \"true\" } else { \"false\" }}>{t.label}</button> }}</div>\n  {b.tabs.map { t => <div class={if t.id == first { \"panel on\" } else { \"panel\" }} role=\"tabpanel\" data-bs={\"p-${t.id}\"}><h3 class=\"ph\">{t.label}</h3>{t.rows.map { r => <div class=\"row\"><span class=\"k\">{r.name}<em class={if r.win { \"vd\" } else { \"vd loss\" }}>{r.verdict}</em></span><span class={if r.blood_pct < 4 { \"bar bs sh\" } else { \"bar bs\" }}><b>Bloodstro</b><span class=\"trk\"><i style={\"--w:${r.blood_pct}%\"}></i></span><span class=\"v\">{r.blood}</span></span><span class=\"bar as\"><b>Astro</b><span class=\"trk\"><i style={\"--w:${r.astro_pct}%\"}></i></span><span class=\"v\">{r.astro}</span></span></div> }}<p class=\"fn\">{t.note}</p></div> }}\n</div>\n"
+     "text": "---\nlet b = site.lib.posts.bench_of(import_raw(\"../data/bench.json\"))\nlet first = if b.tabs.len() > 0 { b.tabs[0].id.clone() } else { \"\" }\n---\n<div class=\"bench\">\n  <p class=\"note\">{b.title}</p>\n  <div class=\"tabs\" role=\"tablist\" aria-label=\"Benchmark\" data-bs=\"tabs\">{b.tabs.map { t => <button type=\"button\" role=\"tab\" data-bs={\"t-${t.id}\"} aria-selected={if t.id == first { \"true\" } else { \"false\" }}>{t.label}</button> }}</div>\n  {b.tabs.map { t => <div class={if t.id == first { \"panel on\" } else { \"panel\" }} role=\"tabpanel\" data-bs={\"p-${t.id}\"}><h3 class=\"ph\">{t.label}</h3>{t.rows.map { r => <div class=\"row\"><span class=\"k\">{r.name}<em class={if r.win { \"vd\" } else { \"vd loss\" }}>{r.verdict}</em></span><span class={if r.blood_pct < 4 { \"bar bs sh\" } else { \"bar bs\" }}><b>Bloodstro</b><span class=\"trk\"><i class={\"w${r.blood_pct}\"}></i></span><span class=\"v\">{r.blood}</span></span><span class=\"bar as\"><b>Astro</b><span class=\"trk\"><i class={\"w${r.astro_pct}\"}></i></span><span class=\"v\">{r.astro}</span></span></div> }}<p class=\"fn\">{t.note}</p></div> }}\n</div>\n"
     },
     {
      "path": "src/islands/BenchCard.island.blood",
@@ -64,10 +64,10 @@
      "path": "src/components/BenchCard.astro",
      "snap": "astro__src_components_BenchCard.astro.txt",
      "lines": 29,
-     "bytes": 1770,
+     "bytes": 1762,
      "lang": "astro",
      "lang_shiki": "astro",
-     "text": "---\nimport bench from '../data/bench.json';\nconst first = bench.tabs[0].id;\n---\n<bench-card class=\"bench\">\n  <p class=\"note\">{bench.title}</p>\n  <div class=\"tabs\" role=\"tablist\" aria-label=\"Benchmark\">{bench.tabs.map((t) => <button type=\"button\" role=\"tab\" data-tab={t.id} aria-selected={t.id === first ? 'true' : 'false'}>{t.label}</button>)}</div>\n  {bench.tabs.map((t) => <div class={t.id === first ? 'panel on' : 'panel'} role=\"tabpanel\" data-panel={t.id}><h3 class=\"ph\">{t.label}</h3>{t.rows.map((r) => <div class=\"row\"><span class=\"k\">{r.name}<em class={r.win ? 'vd' : 'vd loss'}>{r.verdict}</em></span><span class={r.blood_pct < 4 ? 'bar bs sh' : 'bar bs'}><b>Bloodstro</b><span class=\"trk\"><i style={`--w:${r.blood_pct}%`}></i></span><span class=\"v\">{r.blood}</span></span><span class=\"bar as\"><b>Astro</b><span class=\"trk\"><i style={`--w:${r.astro_pct}%`}></i></span><span class=\"v\">{r.astro}</span></span></div>)}<p class=\"fn\">{t.note}</p></div>)}\n</bench-card>\n<script>\n  // Island, hydrate when visible: tab clicks show one panel.\n  class BenchCard extends HTMLElement {\n    connectedCallback() {\n      const wire = () => {\n        const tabs = [...this.querySelectorAll<HTMLElement>('[role=tab]')];\n        const panels = [...this.querySelectorAll<HTMLElement>('[role=tabpanel]')];\n        tabs.forEach((t, i) => t.addEventListener('click', () => {\n          tabs.forEach((x, j) => x.setAttribute('aria-selected', String(i === j)));\n          panels.forEach((p, j) => p.classList.toggle('on', i === j));\n        }));\n      };\n      const io = new IntersectionObserver((es) => {\n        if (es.some((e) => e.isIntersecting)) { io.disconnect(); wire(); }\n      });\n      io.observe(this);\n    }\n  }\n  customElements.define('bench-card', BenchCard);\n</script>\n"
+     "text": "---\nimport bench from '../data/bench.json';\nconst first = bench.tabs[0].id;\n---\n<bench-card class=\"bench\">\n  <p class=\"note\">{bench.title}</p>\n  <div class=\"tabs\" role=\"tablist\" aria-label=\"Benchmark\">{bench.tabs.map((t) => <button type=\"button\" role=\"tab\" data-tab={t.id} aria-selected={t.id === first ? 'true' : 'false'}>{t.label}</button>)}</div>\n  {bench.tabs.map((t) => <div class={t.id === first ? 'panel on' : 'panel'} role=\"tabpanel\" data-panel={t.id}><h3 class=\"ph\">{t.label}</h3>{t.rows.map((r) => <div class=\"row\"><span class=\"k\">{r.name}<em class={r.win ? 'vd' : 'vd loss'}>{r.verdict}</em></span><span class={r.blood_pct < 4 ? 'bar bs sh' : 'bar bs'}><b>Bloodstro</b><span class=\"trk\"><i class={`w${r.blood_pct}`}></i></span><span class=\"v\">{r.blood}</span></span><span class=\"bar as\"><b>Astro</b><span class=\"trk\"><i class={`w${r.astro_pct}`}></i></span><span class=\"v\">{r.astro}</span></span></div>)}<p class=\"fn\">{t.note}</p></div>)}\n</bench-card>\n<script>\n  // Island, hydrate when visible: tab clicks show one panel.\n  class BenchCard extends HTMLElement {\n    connectedCallback() {\n      const wire = () => {\n        const tabs = [...this.querySelectorAll<HTMLElement>('[role=tab]')];\n        const panels = [...this.querySelectorAll<HTMLElement>('[role=tabpanel]')];\n        tabs.forEach((t, i) => t.addEventListener('click', () => {\n          tabs.forEach((x, j) => x.setAttribute('aria-selected', String(i === j)));\n          panels.forEach((p, j) => p.classList.toggle('on', i === j));\n        }));\n      };\n      const io = new IntersectionObserver((es) => {\n        if (es.some((e) => e.isIntersecting)) { io.disconnect(); wire(); }\n      });\n      io.observe(this);\n    }\n  }\n  customElements.define('bench-card', BenchCard);\n</script>\n"
     }
    ],
    "note": "Bloodstro 73 lines, Astro 29 lines (+44 for Bloodstro). 6% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript. Browser script inside the file: Bloodstro 0 lines, Astro 18 lines. The island logic is Blood (63 lines in BenchCard.island.blood) compiled to a wasm module; the twin ships 18 lines of browser script instead."
@@ -116,10 +116,10 @@
      "path": "src/components/PostCard.bstro",
      "snap": "bs__src_components_PostCard.bstro.txt",
      "lines": 12,
-     "bytes": 537,
+     "bytes": 529,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nimport TagList from \"./TagList.bstro\"\nstruct Props { id: str, title: str, description: str, pub_date: str, tags: Vec<str>, minutes: u64 }\nlet { id, title, description, pub_date, tags, minutes } = props\nlet date_text = site.lib.posts.fmt_date(pub_date)\n---\n<article class=\"card\">\n  <h3><a href={\"/blog/$id\"}>{title}</a></h3>\n  <p class=\"meta\" style={\"--m:$minutes\"}><time datetime={site.lib.posts.iso_datetime(pub_date)}>{date_text}</time> \u00b7 {minutes} min read</p>\n  <p>{description}</p>\n  <TagList tags={tags.clone()} />\n</article>\n"
+     "text": "---\nimport TagList from \"./TagList.bstro\"\nstruct Props { id: str, title: str, description: str, pub_date: str, tags: Vec<str>, minutes: u64 }\nlet { id, title, description, pub_date, tags, minutes } = props\nlet date_text = site.lib.posts.fmt_date(pub_date)\n---\n<article class=\"card\">\n  <h3><a href={\"/blog/$id\"}>{title}</a></h3>\n  <p class={\"meta rt m$minutes\"}><time datetime={site.lib.posts.iso_datetime(pub_date)}>{date_text}</time> \u00b7 {minutes} min read</p>\n  <p>{description}</p>\n  <TagList tags={tags.clone()} />\n</article>\n"
     }
    ],
    "astro": [
@@ -127,10 +127,10 @@
      "path": "src/components/PostCard.astro",
      "snap": "astro__src_components_PostCard.astro.txt",
      "lines": 12,
-     "bytes": 522,
+     "bytes": 514,
      "lang": "astro",
      "lang_shiki": "astro",
-     "text": "---\nimport TagList from './TagList.astro';\nimport { fmtDate, readingTime, type Post } from '../lib/posts';\ninterface Props { post: Post; }\nconst { post } = Astro.props;\n---\n<article class=\"card\">\n  <h3><a href={`/blog/${post.id}`}>{post.data.title}</a></h3>\n  <p class=\"meta\" style={`--m:${readingTime(post.body)}`}><time datetime={post.data.pubDate.toISOString()}>{fmtDate(post.data.pubDate)}</time> \u00b7 {readingTime(post.body)} min read</p>\n  <p>{post.data.description}</p>\n  <TagList tags={post.data.tags} />\n</article>\n"
+     "text": "---\nimport TagList from './TagList.astro';\nimport { fmtDate, readingTime, type Post } from '../lib/posts';\ninterface Props { post: Post; }\nconst { post } = Astro.props;\n---\n<article class=\"card\">\n  <h3><a href={`/blog/${post.id}`}>{post.data.title}</a></h3>\n  <p class={`meta rt m${readingTime(post.body)}`}><time datetime={post.data.pubDate.toISOString()}>{fmtDate(post.data.pubDate)}</time> \u00b7 {readingTime(post.body)} min read</p>\n  <p>{post.data.description}</p>\n  <TagList tags={post.data.tags} />\n</article>\n"
     }
    ],
    "note": "Bloodstro 12 lines, Astro 12 lines (0 for Bloodstro). 33% of the non-blank lines are the same after trimming. Frontmatter: 4 lines of Blood against 4 lines of TypeScript."
@@ -176,19 +176,19 @@
   "bs": {
    "present": true,
    "html": {
-    "raw": 24088,
-    "gzip": 5966,
-    "br": 4942
+    "raw": 23281,
+    "gzip": 5883,
+    "br": 4881
    },
    "css": {
-    "raw": 41771,
-    "gzip": 9795,
-    "br": 8718
+    "raw": 44804,
+    "gzip": 10743,
+    "br": 9204
    },
    "js": {
-    "raw": 8111,
-    "gzip": 3890,
-    "br": 3376
+    "raw": 8624,
+    "gzip": 4049,
+    "br": 3525
    },
    "wasm": {
     "raw": 29562,
@@ -196,9 +196,9 @@
     "br": 13997
    },
    "total": {
-    "raw": 103532,
-    "gzip": 34957,
-    "br": 31033
+    "raw": 106271,
+    "gzip": 35981,
+    "br": 31607
    },
    "requests": 7,
    "inline_css": {
@@ -215,14 +215,14 @@
   "astro": {
    "present": true,
    "html": {
-    "raw": 25107,
-    "gzip": 6361,
-    "br": 5248
+    "raw": 24264,
+    "gzip": 6275,
+    "br": 5185
    },
    "css": {
-    "raw": 41310,
-    "gzip": 9804,
-    "br": 8761
+    "raw": 44328,
+    "gzip": 10751,
+    "br": 9213
    },
    "js": {
     "raw": 17324,
@@ -235,9 +235,9 @@
     "br": 0
    },
    "total": {
-    "raw": 83741,
-    "gzip": 22053,
-    "br": 19269
+    "raw": 85916,
+    "gzip": 22914,
+    "br": 19658
    },
    "requests": 3,
    "inline_css": {

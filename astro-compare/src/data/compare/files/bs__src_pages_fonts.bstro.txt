@@ -1,0 +1,17 @@
+---
+// reads project files (data, images, fonts) while rendering: built once even in server output, so the server needs
+// no source tree (FRAMEWORK_BUGS #22)
+export prerender = true
+import Base from "../layouts/Base.bstro"
+// the Fonts API (Astro `fonts` config + <Font cssVariable preload />): local provider
+let fam = bloodstro.extras.fonts.FontFamily { name: "Field Serif", css_variable: "--font-quote", fallbacks: ["serif"], preload: true,
+    variants: [bloodstro.extras.fonts.FontVariant { weight: "400", style: "italic", src: ["src/assets/fonts/FieldSerifItalic.ttf"] }] }
+let font = try { bloodstro.extras.fonts.render_family(fam, bloodstro.extras.fonts.FontOptions { out_dir: "${ctx.out_dir}/_bs/fonts" })?.head } catch { _ => "" }
+---
+<Base title="Fonts" description="A local font through the Fonts API: hashed file, preload and a metric-adjusted fallback.">
+  <Fragment slot="head" set:html={font} />
+  <h1>Fonts</h1>
+  <p class="lede">The quote below is set in a local font declared through the Fonts API: the build copies the file with a hashed name, writes the <code>@font-face</code> rule and the <code>--font-quote</code> stack, and preloads the file so the quote renders in it on first paint.</p>
+  <blockquote class="quote"><p>&ldquo;The blood is the life.&rdquo; Ship it once, at build time, and let the browser bleed only what it must.</p></blockquote>
+  <p class="meta">Family: <code>Field Serif</code>, variable <code>--font-quote</code>, fallback <code>serif</code>.</p>
+</Base>

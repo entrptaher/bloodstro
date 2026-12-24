@@ -1,0 +1,166 @@
+{
+ "route": "/about",
+ "slug": "about",
+ "title": "About",
+ "check": "",
+ "feature": "",
+ "twin": true,
+ "server_only": false,
+ "bs_page": "src/pages/about.bstro",
+ "astro_page": "src/pages/about.astro",
+ "pairs": [
+  {
+   "name": "about",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/about.bstro",
+     "snap": "bs__src_pages_about.bstro.txt",
+     "lines": 11,
+     "bytes": 643,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nimport Counter from \"../islands/Counter.bstro\"\n---\n<Base title=\"About\" description=\"About Field Notes and the person writing it.\">\n  <h1>About</h1>\n  <p>Field Notes is a small blog about web performance, content tooling, and the habit of shipping less. It is written and built by one person and deployed as plain files wherever possible.</p>\n  <p>The site uses no client-side framework. Interactive pieces are small islands, loaded only when they are needed.</p>\n  <h2>Try an island</h2>\n  <p>This counter wires itself up when it scrolls into view: <Counter client:visible start={0} /></p>\n</Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/pages/about.astro",
+     "snap": "astro__src_pages_about.astro.txt",
+     "lines": 11,
+     "bytes": 633,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from '../layouts/Base.astro';\nimport Counter from '../components/Counter.astro';\n---\n<Base title=\"About\" description=\"About Field Notes and the person writing it.\">\n  <h1>About</h1>\n  <p>Field Notes is a small blog about web performance, content tooling, and the habit of shipping less. It is written and built by one person and deployed as plain files wherever possible.</p>\n  <p>The site uses no client-side framework. Interactive pieces are small islands, loaded only when they are needed.</p>\n  <h2>Try an island</h2>\n  <p>This counter wires itself up when it scrolls into view: <Counter start={0} /></p>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 11 lines, Astro 11 lines (0 for Bloodstro). 73% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript."
+  },
+  {
+   "name": "Counter",
+   "kind": "island",
+   "bs": [
+    {
+     "path": "src/islands/Counter.bstro",
+     "snap": "bs__src_islands_Counter.bstro.txt",
+     "lines": 5,
+     "bytes": 243,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nstruct Props { start: i64 = 0 }\nlet { start } = props\n---\n<button type=\"button\" data-bs=\"dec\" aria-label=\"Decrement\">-</button> <output data-bs=\"count\">{start}</output> <button type=\"button\" data-bs=\"inc\" aria-label=\"Increment\">+</button>\n"
+    },
+    {
+     "path": "src/islands/Counter.island.blood",
+     "snap": "bs__src_islands_Counter.island.blood.txt",
+     "lines": 43,
+     "bytes": 1303,
+     "lang": "blood",
+     "lang_shiki": "rust",
+     "text": "namespace counter\n\nconst DEC: u32 = 1\nconst INC: u32 = 2\n\npub struct Counter {\n    n: i64\n    out: bsclient.Node\n}\n\nimpl bsclient.Island for Counter {\n    fn init(props: [u8]) -> Self {\n        Counter { n: bsclient.raw_i64_or(props, \"start\", 0), out: bsclient.Node.none() }\n    }\n\n    fn view(mut isl: Self, mut ctx: bsclient.Ctx) {\n        let root = bsclient.root()\n        let dec = ctx.el(root, \"button\", \"dec\")\n        ctx.static_attr(dec, \"type\", \"button\")\n        ctx.static_attr(dec, \"aria-label\", \"Decrement\")\n        ctx.static_text(dec, \"-\")\n        isl.out = ctx.el(root, \"output\", \"count\")\n        let inc = ctx.el(root, \"button\", \"inc\")\n        ctx.static_attr(inc, \"type\", \"button\")\n        ctx.static_attr(inc, \"aria-label\", \"Increment\")\n        ctx.static_text(inc, \"+\")\n        ctx.on(dec, \"click\", DEC)\n        ctx.on(inc, \"click\", INC)\n        ctx.set_i64(isl.out, isl.n)\n    }\n\n    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: [u8]) {\n        if token == INC { isl.n += 1 }\n        else if token == DEC { isl.n -= 1 }\n        else { return }\n        ctx.set_i64(isl.out, isl.n)\n    }\n\n    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: [u8]) {\n        isl.n = bsclient.raw_i64_or(props, \"start\", 0)\n        ctx.set_i64(isl.out, isl.n)\n    }\n}\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/components/Counter.astro",
+     "snap": "astro__src_components_Counter.astro.txt",
+     "lines": 28,
+     "bytes": 1075,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\ninterface Props { start?: number; }\nconst { start = 0 } = Astro.props;\n---\n<site-counter data-start={start}>\n  <button type=\"button\" data-dec aria-label=\"Decrement\">-</button>\n  <output>{start}</output>\n  <button type=\"button\" data-inc aria-label=\"Increment\">+</button>\n</site-counter>\n<script>\n  // Island, hydrate when visible: defer wiring until the element enters the viewport.\n  class SiteCounter extends HTMLElement {\n    connectedCallback() {\n      const wire = () => {\n        let n = Number(this.dataset.start ?? 0);\n        const out = this.querySelector('output')!;\n        const set = (v: number) => { n = v; out.textContent = String(n); };\n        this.querySelector('[data-inc]')!.addEventListener('click', () => set(n + 1));\n        this.querySelector('[data-dec]')!.addEventListener('click', () => set(n - 1));\n      };\n      const io = new IntersectionObserver((es) => {\n        if (es.some((e) => e.isIntersecting)) { io.disconnect(); wire(); }\n      });\n      io.observe(this);\n    }\n  }\n  customElements.define('site-counter', SiteCounter);\n</script>\n"
+    }
+   ],
+   "note": "Bloodstro 49 lines, Astro 28 lines (+21 for Bloodstro). 10% of the non-blank lines are the same after trimming. Frontmatter: 2 lines of Blood against 2 lines of TypeScript. Browser script inside the file: Bloodstro 0 lines, Astro 17 lines. The island logic is Blood (43 lines in Counter.island.blood) compiled to a wasm module; the twin ships 17 lines of browser script instead."
+  }
+ ],
+ "uses_shared": [
+  "src/components/Footer.bstro",
+  "src/components/Header.bstro",
+  "src/islands/ThemeToggle.bstro",
+  "src/islands/ThemeToggle.island.blood",
+  "src/layouts/Base.bstro",
+  "src/lib/posts.blood",
+  "src/styles/global.css"
+ ],
+ "weight": {
+  "bs": {
+   "present": true,
+   "html": {
+    "raw": 8253,
+    "gzip": 2891,
+    "br": 2331
+   },
+   "css": {
+    "raw": 44804,
+    "gzip": 10743,
+    "br": 9204
+   },
+   "js": {
+    "raw": 8624,
+    "gzip": 4049,
+    "br": 3525
+   },
+   "wasm": {
+    "raw": 19004,
+    "gzip": 9897,
+    "br": 9116
+   },
+   "total": {
+    "raw": 80685,
+    "gzip": 27580,
+    "br": 24176
+   },
+   "requests": 6,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 398,
+    "gzip": 259,
+    "br": 193
+   }
+  },
+  "astro": {
+   "present": true,
+   "html": {
+    "raw": 8804,
+    "gzip": 3105,
+    "br": 2503
+   },
+   "css": {
+    "raw": 44328,
+    "gzip": 10751,
+    "br": 9213
+   },
+   "js": {
+    "raw": 17324,
+    "gzip": 5888,
+    "br": 5260
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 70456,
+    "gzip": 19744,
+    "br": 16976
+   },
+   "requests": 3,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 1158,
+    "gzip": 547,
+    "br": 439
+   }
+  }
+ },
+ "project": false
+}

@@ -1,0 +1,10 @@
+namespace site.api.time
+
+// On-demand JSON for the /cache page. The route cache rule in bloodstro.config.blood (max_age 5, swr 30) decides
+// whether a request renders it (X-Astro-Cache: MISS) or gets a stored copy (HIT, then STALE).
+pub const prerender: bool = false
+
+pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Clock } {
+    let ms = std.sys.Clock.wall().ns.to_u64() / 1_000_000
+    http.Response.json(200, "{\"rendered_ms\":$ms,\"render\":\"r${ctx.request_id}\"}")
+}

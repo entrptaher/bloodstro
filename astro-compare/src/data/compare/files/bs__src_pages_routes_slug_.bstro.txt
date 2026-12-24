@@ -1,0 +1,12 @@
+---
+import Base from "../../layouts/Base.bstro"
+pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> {
+    [bloodstro.rt.StaticPath.of("slug", "hello"), bloodstro.rt.StaticPath.of("slug", "world")]
+}
+let slug = ctx.param("slug")
+---
+<Base title={"Route: $slug"} description="A single dynamic segment.">
+  <h1>Dynamic route</h1>
+  <p class="route-kind">matched: <code>routes/[slug]</code>, slug = <code>{slug}</code></p>
+  <p><a href="/routes">&larr; All routes</a></p>
+</Base>

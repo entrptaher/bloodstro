@@ -1,0 +1,17 @@
+---
+import Base from '../../layouts/Base.astro';
+import { allPosts, fmtDate, readingTime } from '../../lib/posts';
+export async function getStaticPaths() {
+  return (await allPosts()).slice(0, 4).map((p) => ({ params: { slug: p.id } }));
+}
+const p = (await allPosts()).find((x) => x.id === Astro.params.slug)!;
+---
+<Base title={p.data.title} description={p.data.description}>
+  <h1 transition:name={`title-${p.id}`}>{p.data.title}</h1>
+  <div class="vt-body" transition:name={`card-${p.id}`} transition:animate="slide">
+    <p class="meta"><time datetime={p.data.pubDate.toISOString()}>{fmtDate(p.data.pubDate)}</time> · {readingTime(p.body)} min read</p>
+    <p>{p.data.description}</p>
+    <p><a href="/transitions">&larr; Back to the list</a></p>
+  </div>
+  <label class="vt-pad">Scratchpad (persisted)<input type="text" name="pad" placeholder="still here" transition:persist="scratchpad" /></label>
+</Base>

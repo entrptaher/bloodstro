@@ -6,7 +6,7 @@ let date_text = site.lib.posts.fmt_date(pub_date)
 ---
 <article class="card">
   <h3><a href={"/blog/$id"}>{title}</a></h3>
-  <p class="meta" style={"--m:$minutes"}><time datetime={site.lib.posts.iso_datetime(pub_date)}>{date_text}</time> · {minutes} min read</p>
+  <p class={"meta rt m$minutes"}><time datetime={site.lib.posts.iso_datetime(pub_date)}>{date_text}</time> · {minutes} min read</p>
   <p>{description}</p>
   <TagList tags={tags.clone()} />
 </article>

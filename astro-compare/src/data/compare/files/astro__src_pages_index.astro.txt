@@ -1,0 +1,38 @@
+---
+import Base from '../layouts/Base.astro';
+import BenchCard from '../components/BenchCard.astro';
+import CopyCode from '../components/CopyCode.astro';
+import PostCard from '../components/PostCard.astro';
+import { allPosts, tagCounts } from '../lib/posts';
+const posts = await allPosts();
+const latest = posts.slice(0, 3);
+const tags = tagCounts(posts);
+import par from '../data/parity.json';
+// no link to on-demand pages from a prerendered page, none to pages without a twin on this site
+const rows = par.pages.map((r) => [r, (r.server_only && Astro.isPrerendered) || !r.twin ? '' : r.link, !r.twin ? 'no twin' : r.server_only ? 'server build' : 'twin']);
+---
+<Base title="Field Notes">
+  <section class="hero">
+    <h1>Field Notes</h1>
+    <p>Short essays on building <mark>fast websites</mark> that ship <mark>almost no JavaScript</mark>.</p>
+    <p><a href="/blog">Read the blog</a> · <a href="/about">About</a></p>
+    <p>Start a site of your own:</p>
+    <CopyCode><pre><code>bloodstro new field-notes</code></pre></CopyCode>
+  </section>
+  <h2>Latest posts</h2>
+  {latest.map((post) => <PostCard post={post} />)}
+  <h2>Parity with Astro</h2>
+  <p class="meta">Each row is a showcase page and its check. Rows marked twin or server build have an Astro 7.5.3 page built from the same content, and the check compares what a visitor gets from both: the page text, and headers or browser behavior where the row says so. Rows marked no twin are checked against documented behavior. Server build rows are rendered on demand and exist only in the server builds. A row is green only when its checks pass and, for pages with a twin, its full-page screenshots at 1280 px and 390 px differ from the twin's by at most {par.bound} of the pixels. {par.green} of {par.pages.length} rows are green; {par.passed}/{par.total} checks pass; generated {par.generated} from the check runs.</p>
+  <table class="parity">
+    <thead><tr><th>Page</th><th>Shows</th><th>Twin</th><th>Checks</th><th>Pixel diff, 1280 / 390 px</th></tr></thead>
+    <tbody>
+      {rows.map(([r, link, kind]) => <tr class={r.ok ? 'ok' : r.passed > 0 ? 'part' : 'bad'} title={r.why}><td>{link ? <a href={link}>{r.title}</a> : <span>{r.title}</span>}</td><td>{r.feature}{r.note && <small class="pnote">{r.note}</small>}</td><td>{kind}</td><td title={r.check}><svg class={r.ok ? 'st pass' : r.passed > 0 ? 'st partial' : 'st fail'} aria-hidden="true" focusable="false"><use href={r.ok ? '/icons.svg#pass' : r.passed > 0 ? '/icons.svg#partial' : '/icons.svg#fail'} /></svg>{r.passed}/{r.total}</td><td>{r.diff} / {r.diff_mobile}</td></tr>)}
+    </tbody>
+  </table>
+  <h2>Benchmarks</h2>
+  <BenchCard />
+  <h2>Tags</h2>
+  <ul class="cloud">
+    {tags.map(([tag, n]) => <li style={`--n:${n}`}><a href={`/tags/${tag}`}>{tag} ({n})</a></li>)}
+  </ul>
+</Base>

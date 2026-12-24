@@ -1,0 +1,265 @@
+{
+ "route": "/routes",
+ "slug": "routes",
+ "title": "Route priority",
+ "check": "demo_routes",
+ "feature": "static before [slug] before [...rest]",
+ "twin": true,
+ "server_only": false,
+ "bs_page": "src/pages/routes/index.bstro",
+ "astro_page": "src/pages/routes/index.astro",
+ "pairs": [
+  {
+   "name": "routes",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/routes/index.bstro",
+     "snap": "bs__src_pages_routes_index.bstro.txt",
+     "lines": 18,
+     "bytes": 1220,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../../layouts/Base.bstro\"\n---\n<Base title=\"Route priority\" description=\"Which file wins when several routes match one URL.\">\n  <h1>Route priority</h1>\n  <p class=\"lede\">One URL, several files that could match. The router picks the most specific: static segments before <code>[slug]</code>, <code>[slug]</code> before <code>[...rest]</code>, longer before shorter.</p>\n  <table class=\"routes\">\n    <thead><tr><th>URL</th><th>File that answers</th></tr></thead>\n    <tbody>\n      <tr><td><a href=\"/routes/about\">/routes/about</a></td><td><code>routes/about</code> (static)</td></tr>\n      <tr><td><a href=\"/routes/hello\">/routes/hello</a></td><td><code>routes/[slug]</code></td></tr>\n      <tr><td><a href=\"/routes/docs/intro\">/routes/docs/intro</a></td><td><code>routes/docs/intro</code> (static)</td></tr>\n      <tr><td><a href=\"/routes/docs/guide/setup\">/routes/docs/guide/setup</a></td><td><code>routes/docs/[...rest]</code></td></tr>\n      <tr><td><a href=\"/routes/docs/api\">/routes/docs/api</a></td><td><code>routes/docs/[...rest]</code> (one segment)</td></tr>\n      <tr><td><a href=\"/routes/x/y\">/routes/x/y</a></td><td><code>routes/[...rest]</code></td></tr>\n    </tbody>\n  </table>\n</Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/pages/routes/index.astro",
+     "snap": "astro__src_pages_routes_index.astro.txt",
+     "lines": 18,
+     "bytes": 1221,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../../layouts/Base.astro\";\n---\n<Base title=\"Route priority\" description=\"Which file wins when several routes match one URL.\">\n  <h1>Route priority</h1>\n  <p class=\"lede\">One URL, several files that could match. The router picks the most specific: static segments before <code>[slug]</code>, <code>[slug]</code> before <code>[...rest]</code>, longer before shorter.</p>\n  <table class=\"routes\">\n    <thead><tr><th>URL</th><th>File that answers</th></tr></thead>\n    <tbody>\n      <tr><td><a href=\"/routes/about\">/routes/about</a></td><td><code>routes/about</code> (static)</td></tr>\n      <tr><td><a href=\"/routes/hello\">/routes/hello</a></td><td><code>routes/[slug]</code></td></tr>\n      <tr><td><a href=\"/routes/docs/intro\">/routes/docs/intro</a></td><td><code>routes/docs/intro</code> (static)</td></tr>\n      <tr><td><a href=\"/routes/docs/guide/setup\">/routes/docs/guide/setup</a></td><td><code>routes/docs/[...rest]</code></td></tr>\n      <tr><td><a href=\"/routes/docs/api\">/routes/docs/api</a></td><td><code>routes/docs/[...rest]</code> (one segment)</td></tr>\n      <tr><td><a href=\"/routes/x/y\">/routes/x/y</a></td><td><code>routes/[...rest]</code></td></tr>\n    </tbody>\n  </table>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 18 lines, Astro 18 lines (0 for Bloodstro). 94% of the non-blank lines are the same after trimming. Frontmatter: 1 lines of Blood against 1 lines of TypeScript."
+  },
+  {
+   "name": "routes/[...rest]",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/routes/[...rest].bstro",
+     "snap": "bs__src_pages_routes_...rest_.bstro.txt",
+     "lines": 12,
+     "bytes": 502,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../../layouts/Base.bstro\"\npub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> {\n    [bloodstro.rt.StaticPath.of(\"rest\", \"x/y\"), bloodstro.rt.StaticPath.of(\"rest\", \"x/y/z\")]\n}\nlet rest = ctx.param(\"rest\")\n---\n<Base title={\"Route: $rest\"} description=\"A rest parameter takes every remaining segment.\">\n  <h1>Rest route</h1>\n  <p class=\"route-kind\">matched: <code>routes/[...rest]</code>, rest = <code>{rest}</code></p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/pages/routes/[...rest].astro",
+     "snap": "astro__src_pages_routes_...rest_.astro.txt",
+     "lines": 10,
+     "bytes": 458,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from '../../layouts/Base.astro';\nexport function getStaticPaths() { return [{ params: { rest: 'x/y' } }, { params: { rest: 'x/y/z' } }]; }\nconst { rest } = Astro.params;\n---\n<Base title={`Route: ${rest}`} description=\"A rest parameter takes every remaining segment.\">\n  <h1>Rest route</h1>\n  <p class=\"route-kind\">matched: <code>routes/[...rest]</code>, rest = <code>{rest}</code></p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 12 lines, Astro 10 lines (+2 for Bloodstro). 50% of the non-blank lines are the same after trimming. Frontmatter: 5 lines of Blood against 3 lines of TypeScript."
+  },
+  {
+   "name": "routes/[slug]",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/routes/[slug].bstro",
+     "snap": "bs__src_pages_routes_slug_.bstro.txt",
+     "lines": 12,
+     "bytes": 482,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../../layouts/Base.bstro\"\npub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> {\n    [bloodstro.rt.StaticPath.of(\"slug\", \"hello\"), bloodstro.rt.StaticPath.of(\"slug\", \"world\")]\n}\nlet slug = ctx.param(\"slug\")\n---\n<Base title={\"Route: $slug\"} description=\"A single dynamic segment.\">\n  <h1>Dynamic route</h1>\n  <p class=\"route-kind\">matched: <code>routes/[slug]</code>, slug = <code>{slug}</code></p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/pages/routes/[slug].astro",
+     "snap": "astro__src_pages_routes_slug_.astro.txt",
+     "lines": 10,
+     "bytes": 438,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from '../../layouts/Base.astro';\nexport function getStaticPaths() { return [{ params: { slug: 'hello' } }, { params: { slug: 'world' } }]; }\nconst { slug } = Astro.params;\n---\n<Base title={`Route: ${slug}`} description=\"A single dynamic segment.\">\n  <h1>Dynamic route</h1>\n  <p class=\"route-kind\">matched: <code>routes/[slug]</code>, slug = <code>{slug}</code></p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 12 lines, Astro 10 lines (+2 for Bloodstro). 50% of the non-blank lines are the same after trimming. Frontmatter: 5 lines of Blood against 3 lines of TypeScript."
+  },
+  {
+   "name": "routes/about",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/routes/about.bstro",
+     "snap": "bs__src_pages_routes_about.bstro.txt",
+     "lines": 8,
+     "bytes": 287,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../../layouts/Base.bstro\"\n---\n<Base title=\"Route: static\" description=\"A static file beats a dynamic segment.\">\n  <h1>Static route</h1>\n  <p class=\"route-kind\">matched: <code>routes/about</code> (static)</p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/pages/routes/about.astro",
+     "snap": "astro__src_pages_routes_about.astro.txt",
+     "lines": 8,
+     "bytes": 288,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from '../../layouts/Base.astro';\n---\n<Base title=\"Route: static\" description=\"A static file beats a dynamic segment.\">\n  <h1>Static route</h1>\n  <p class=\"route-kind\">matched: <code>routes/about</code> (static)</p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 8 lines, Astro 8 lines (0 for Bloodstro). 88% of the non-blank lines are the same after trimming. Frontmatter: 1 lines of Blood against 1 lines of TypeScript."
+  },
+  {
+   "name": "routes/docs/[...rest]",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/routes/docs/[...rest].bstro",
+     "snap": "bs__src_pages_routes_docs_...rest_.bstro.txt",
+     "lines": 12,
+     "bytes": 513,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../../../layouts/Base.bstro\"\npub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> {\n    [bloodstro.rt.StaticPath.of(\"rest\", \"guide/setup\"), bloodstro.rt.StaticPath.of(\"rest\", \"api\")]\n}\nlet rest = ctx.param(\"rest\")\n---\n<Base title={\"Route: docs/$rest\"} description=\"A rest parameter under a static folder.\">\n  <h1>Rest route</h1>\n  <p class=\"route-kind\">matched: <code>routes/docs/[...rest]</code>, rest = <code>{rest}</code></p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/pages/routes/docs/[...rest].astro",
+     "snap": "astro__src_pages_routes_docs_...rest_.astro.txt",
+     "lines": 10,
+     "bytes": 469,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from '../../../layouts/Base.astro';\nexport function getStaticPaths() { return [{ params: { rest: 'guide/setup' } }, { params: { rest: 'api' } }]; }\nconst { rest } = Astro.params;\n---\n<Base title={`Route: docs/${rest}`} description=\"A rest parameter under a static folder.\">\n  <h1>Rest route</h1>\n  <p class=\"route-kind\">matched: <code>routes/docs/[...rest]</code>, rest = <code>{rest}</code></p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 12 lines, Astro 10 lines (+2 for Bloodstro). 50% of the non-blank lines are the same after trimming. Frontmatter: 5 lines of Blood against 3 lines of TypeScript."
+  },
+  {
+   "name": "routes/docs/intro",
+   "kind": "page",
+   "bs": [
+    {
+     "path": "src/pages/routes/docs/intro.bstro",
+     "snap": "bs__src_pages_routes_docs_intro.bstro.txt",
+     "lines": 8,
+     "bytes": 305,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from \"../../../layouts/Base.bstro\"\n---\n<Base title=\"Route: static docs/intro\" description=\"A static file beats a rest parameter.\">\n  <h1>Static route</h1>\n  <p class=\"route-kind\">matched: <code>routes/docs/intro</code> (static)</p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
+    }
+   ],
+   "astro": [
+    {
+     "path": "src/pages/routes/docs/intro.astro",
+     "snap": "astro__src_pages_routes_docs_intro.astro.txt",
+     "lines": 8,
+     "bytes": 306,
+     "lang": "astro",
+     "lang_shiki": "astro",
+     "text": "---\nimport Base from '../../../layouts/Base.astro';\n---\n<Base title=\"Route: static docs/intro\" description=\"A static file beats a rest parameter.\">\n  <h1>Static route</h1>\n  <p class=\"route-kind\">matched: <code>routes/docs/intro</code> (static)</p>\n  <p><a href=\"/routes\">&larr; All routes</a></p>\n</Base>\n"
+    }
+   ],
+   "note": "Bloodstro 8 lines, Astro 8 lines (0 for Bloodstro). 88% of the non-blank lines are the same after trimming. Frontmatter: 1 lines of Blood against 1 lines of TypeScript."
+  }
+ ],
+ "uses_shared": [
+  "src/components/Footer.bstro",
+  "src/components/Header.bstro",
+  "src/islands/ThemeToggle.bstro",
+  "src/islands/ThemeToggle.island.blood",
+  "src/layouts/Base.bstro",
+  "src/lib/posts.blood",
+  "src/styles/global.css"
+ ],
+ "weight": {
+  "bs": {
+   "present": true,
+   "html": {
+    "raw": 8530,
+    "gzip": 2847,
+    "br": 2330
+   },
+   "css": {
+    "raw": 44804,
+    "gzip": 10743,
+    "br": 9204
+   },
+   "js": {
+    "raw": 8624,
+    "gzip": 4049,
+    "br": 3525
+   },
+   "wasm": {
+    "raw": 8825,
+    "gzip": 4585,
+    "br": 4210
+   },
+   "total": {
+    "raw": 70783,
+    "gzip": 22224,
+    "br": 19269
+   },
+   "requests": 5,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 398,
+    "gzip": 259,
+    "br": 193
+   }
+  },
+  "astro": {
+   "present": true,
+   "html": {
+    "raw": 8736,
+    "gzip": 2945,
+    "br": 2381
+   },
+   "css": {
+    "raw": 44328,
+    "gzip": 10751,
+    "br": 9213
+   },
+   "js": {
+    "raw": 17324,
+    "gzip": 5888,
+    "br": 5260
+   },
+   "wasm": {
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
+   },
+   "total": {
+    "raw": 70388,
+    "gzip": 19584,
+    "br": 16854
+   },
+   "requests": 3,
+   "inline_css": {
+    "raw": 0,
+    "gzip": 20,
+    "br": 1
+   },
+   "inline_js": {
+    "raw": 711,
+    "gzip": 391,
+    "br": 300
+   }
+  }
+ },
+ "project": false
+}

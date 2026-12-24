@@ -1,0 +1,11 @@
+---
+import Base from "../layouts/Base.bstro"
+import Greeting from "../components/Greeting.bstro"
+export prerender = false
+---
+<Base title="Server island" description="A page shell that is the same for everyone, with one deferred, per-visitor island.">
+  <h1>Server island</h1>
+  <p class="lede">The page is the same for every visitor. The greeting below is a server island: the browser gets a fallback first, then fetches the island, which reads this visitor's cookie on the server.</p>
+  <Greeting server:defer place="Field Notes"><div slot="fallback" class="greet greet-wait"><p>Checking who you are&hellip;</p></div></Greeting>
+  <p>The island's props travel sealed in its URL, so a visitor cannot ask it to render anything else.</p>
+</Base>
