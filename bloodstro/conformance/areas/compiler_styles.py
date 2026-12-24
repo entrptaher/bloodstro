@@ -1,6 +1,6 @@
 """Compiler: styles. `<style define:vars={{...}}>` writes `style="--c: red;"` on every element of the template (Astro 7.5.3),
 diffed against a real Astro build of the same template."""
-import re
+import os, re, shutil, subprocess
 from lib import *
 import _cmp
 
@@ -53,4 +53,63 @@ def suites():
             return r.status == 200 and a == b, "ours=%s | astro=%s" % (a, b)
         su.t(it["id"], it.get("cite", "Astro 7.5.3 output of the same template (stylesheet delivery and scope marker removed)"),
              "same markup and style attributes as Astro", fn)
-    return _cmp.pin_ports([su])
+    return _cmp.pin_ports([su] + strategy_suites())
+
+
+# ---- scopedStyleStrategy ----
+STRATEGIES = [("attribute", ".Attribute"), ("class", ".Class"), ("where", ".Where")]
+SCOPED_ASTRO = '<div class="a"><p class="b b2">hi</p><span>x</span></div><style>p { color: red } .a > .b, span + span { margin: 0 } p::before { content: "x" } :global(.g) p { top: 1px }</style>'
+SCOPED_BLOOD = SCOPED_ASTRO
+
+
+def astro_with_strategy(name, strategy):
+    d = os.path.join(TMP, "astro-" + name)
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(os.path.join(d, "src", "pages"))
+    os.symlink(ASTRO_DIR + "/node_modules", os.path.join(d, "node_modules"))
+    open(os.path.join(d, "package.json"), "w").write('{"name":"twin","type":"module"}')
+    open(os.path.join(d, "astro.config.mjs"), "w").write("export default { devToolbar: { enabled: false }, scopedStyleStrategy: %r }\n" % strategy)
+    open(os.path.join(d, "src", "pages", "index.astro"), "w").write("---\n---\n%s\n" % SCOPED_ASTRO)
+    r = subprocess.run(["node_modules/.bin/astro", "build"], cwd=d, env=ENV, capture_output=True, text=True, timeout=300)
+    p = os.path.join(d, "dist", "index.html")
+    return open(p).read() if os.path.exists(p) else None, r.stdout + r.stderr
+
+
+def norm_scope(html):
+    """Scope tokens (hash dependent) replaced by fixed names; stylesheet delivery made equal."""
+    h = html
+    h = re.sub(r"astro-[a-z0-9]{8}", "SC", h)
+    h = re.sub(r"data-astro-cid-[a-z0-9]{8}", "data-cid-SC", h)
+    h = re.sub(r"bs-[0-9a-f]{8,10}", "SC", h)
+    h = re.sub(r"data-bs-cid-[0-9a-f]{8,10}", "data-cid-SC", h)
+    return h
+
+
+def style_facts(site, html):
+    css = "".join(re.findall(r"<style[^>]*>(.*?)</style>", html, re.S))
+    for href in re.findall(r'<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"', html) + re.findall(r'<link[^>]*href="([^"]+)"[^>]*rel="stylesheet"', html):
+        css += site.get(href).text
+    body = re.sub(r"<style[^>]*>.*?</style>", "", html, flags=re.S)
+    body = re.sub(r"<link[^>]*rel=\"stylesheet\"[^>]*>", "", body)
+    body = re.sub(r"<link[^>]*href=\"[^\"]+\"[^>]*rel=\"stylesheet\"[^>]*>", "", body)
+    return re.sub(r"\s+", "", norm_scope(css)).replace("::before", ":before"), canon(norm_scope(body))
+
+
+def strategy_suites():
+    out = []
+    for strategy, variant in STRATEGIES:
+        theirs, log = astro_with_strategy("cscope-" + strategy, strategy)
+        site = Site("cscope-" + strategy, {"src/pages/index.bstro": "---\n---\n" + SCOPED_BLOOD + "\n"}, output="server",
+                    config_extra="        scoped_style_strategy: %s" % variant)
+        su = Suite(site, "compiler_styles", "cli/src/css.blood scope_mark, codegen.blood scope_attr, rt Config.scoped_style_strategy")
+
+        def fn(s, theirs=theirs, log=log):
+            if theirs is None:
+                return False, "Astro twin did not build: " + tail(log)
+            r = s.get("/")
+            a, b = style_facts(s, r.text), style_facts(s, theirs)
+            return r.status == 200 and a == b, "ours=%s | astro=%s" % (a, b)
+        su.t("scopedStyleStrategy %s" % strategy, "docs.astro.build/en/reference/configuration-reference#scopedstylestrategy",
+             "same scoped selectors and element markers as Astro", fn)
+        out.append(su)
+    return out

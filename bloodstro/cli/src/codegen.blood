@@ -76,6 +76,8 @@ struct Gen {
     deferred: Vec<str>
     /// `define:vars` of scoped `<style>` tags: custom properties written as a `style` attribute on every element.
     dvars: Vec<(str, str)>
+    /// `where` (default), `class` or `attribute`: how the scope of a component's styles is written.
+    strategy: str
 }
 
 fn line_starts(src: str) -> Vec<u64> {
@@ -416,7 +418,7 @@ fn unscoped_tag(t: str) -> bool {
 }
 
 fn gen_class_attr(mut g: Gen, n: Node) fails { CompileError } {
-    let scope: str = if unscoped_tag(n.tag) { "" } else { g.scope.clone() }
+    let scope: str = if unscoped_tag(n.tag) || g.strategy == "attribute" { "" } else { g.scope.clone() }
     let cls = n.attr("class")
     let list = n.attr("class:list")
     let dynamic = false
@@ -428,6 +430,7 @@ fn gen_class_attr(mut g: Gen, n: Node) fails { CompileError } {
             if text.trim().is_empty() { scope.clone() } else { "${text.trim()} $scope" }
         } else { text.trim().clone() }
         if !merged.is_empty() { raw(mut g, " class=\"${html_escape_text(merged)}\"", n.pos) }
+        scope_attr(mut g, n)
         return
     }
     let cl = fresh(mut g, "__cl")
@@ -442,6 +445,14 @@ fn gen_class_attr(mut g: Gen, n: Node) fails { CompileError } {
     if list is .Some(l) { gen_class_list(mut g, cl, l)? }
     if !scope.is_empty() { emit_line(mut g, "$cl.add(${blood_str(scope)})", n.pos) }
     emit_line(mut g, "$cl.write(mut ${g.cur})", n.pos)
+    scope_attr(mut g, n)
+}
+
+/// `attribute` strategy: the scope is an attribute (`data-bs-cid-<hash>`) on every scoped element.
+fn scope_attr(mut g: Gen, n: Node) {
+    if g.strategy == "attribute" && !g.scope.is_empty() && !unscoped_tag(n.tag) {
+        raw(mut g, " ${scope_attr_name(g.scope)}", n.pos)
+    }
 }
 
 /// `class:list={["a", {b: flag}, cond && "x", ["nested", {c: flag}]]}` into ClassList calls.
@@ -1564,6 +1575,11 @@ fn hash8(s: str) -> str {
 }
 
 /// Scope class of a component file.
+/// Scope token for `scope_css`: the class alone (`where`), `class:<cls>` or `attribute:<cls>`.
+fn scope_token(strategy: str, cls: str) -> str {
+    if strategy == "class" || strategy == "attribute" { "$strategy:$cls" } else { cls.clone() }
+}
+
 pub fn scope_class(file: str) -> str {
     "bs-${hash8(file)}"
 }
@@ -1612,6 +1628,11 @@ fn starts_with_doctype(nodes: Vec<Node>) -> bool {
 /// Compiles one `.bstro` source. `file` is the project-relative path, used for the namespace,
 /// the scope class and error messages.
 pub fn compile_component(file: str, src: str) -> Compiled fails { CompileError } {
+    compile_component_with(file, src, "where")?
+}
+
+/// `compile_component` with Astro's `scopedStyleStrategy` (`where`, `class` or `attribute`).
+pub fn compile_component_with(file: str, src: str, strategy: str) -> Compiled fails { CompileError } {
     let sp = split_frontmatter(file, src)?
     let front = parse_front(file, src, sp.front, sp.front_pos)?
     let nodes = parse_template(file, src, sp.tpl_start)?
@@ -1619,7 +1640,7 @@ pub fn compile_component(file: str, src: str) -> Compiled fails { CompileError }
     let g = Gen {
         file: file.clone(), src: src.clone(), starts: line_starts(src), scope: "", imports: front.imports.clone(),
         raw: std.bytes.Bytes.new(), raw_pos: 0, cur: "out", lines: [], map: [], tmp: 0, depth: 0,
-        css_scoped: [], css_global: [], scripts: [], script_ts: [], used: [], islands: [], pre: 0, locals: frontmatter_names(front), tcount: 0, tstyle: false, tid: "", tname: "", tdyn: "", tvar: "", tanim: "", custom: [], deferred: [], dvars: [],
+        css_scoped: [], css_global: [], scripts: [], script_ts: [], used: [], islands: [], pre: 0, locals: frontmatter_names(front), tcount: 0, tstyle: false, tid: "", tname: "", tdyn: "", tvar: "", tanim: "", custom: [], deferred: [], dvars: [], strategy: strategy.clone(),
     }
     let marks: Vec<u8> = []
     for n in nodes { collect_styles(n, mut marks) }
@@ -1669,7 +1690,7 @@ pub fn compile_component(file: str, src: str) -> Compiled fails { CompileError }
     g.depth = 0
     emit_nl(mut g, "}", 0)
     let css = std.bytes.Bytes.new()
-    for c in g.css_scoped { css.push_str(scope_css(c, g.scope)) }
+    for c in g.css_scoped { css.push_str(scope_css(c, scope_token(g.strategy, g.scope))) }
     let gcss = std.bytes.Bytes.new()
     for c in g.css_global { gcss.push_str(minify_css(c)) }
     Compiled {

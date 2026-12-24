@@ -351,6 +351,8 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         try { std.sys.Fs.read_text(std.path.join(root, "bloodstro.config.blood"))? } catch { std.Malformed { .. } => "", _ => ? }
     } else { "" }
     let cfg = if cfg_text.is_empty() { Cfg {} } else { parse_cfg(cfg_text) }
+    // Astro `scopedStyleStrategy`: `scoped_style_strategy: .Class` / `.Attribute` / `.Where` (default) in the config
+    let style_strategy = if cfg_text.contains("scoped_style_strategy: .Class") { "class" } else if cfg_text.contains("scoped_style_strategy: .Attribute") { "attribute" } else { "where" }
     if output == "server" { cfg.server = true } else if output == "static" { cfg.server = false }
     let src_dir = std.path.join(root, "src")
     if !std.sys.Fs.exists(src_dir)? {
@@ -373,7 +375,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         if rel.ends_with(".bstro") {
             let text0 = try { std.sys.Fs.read_text(full)? } catch { std.Malformed { .. } => "", _ => ? }
             let text = resolve_asset_imports(root, cfg.base, assets_dir, files, file, text0, mut imported_assets, mut errors)?
-            let c = try { compile_component(file, text)? } catch {
+            let c = try { compile_component_with(file, text, style_strategy)? } catch {
                 e => {
                     errors.push(e)
                     continue

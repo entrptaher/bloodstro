@@ -137,6 +137,19 @@ fn scope_selector(sel: str, cls: str) -> str {
     try { out.to_str()? } catch { std.Malformed { .. } => sel.clone() }
 }
 
+/// The scope selector for a scope token: `bs-x` (Astro `scopedStyleStrategy: 'where'`, `:where(.bs-x)`, no added
+/// specificity), `class:bs-x` (`.bs-x`) or `attribute:bs-x` (`[data-bs-cid-x]`).
+fn scope_mark(tok: str) -> str {
+    if tok.starts_with("class:") { return ".${sub(tok, 6, tok.len())}" }
+    if tok.starts_with("attribute:") { return "[${scope_attr_name(sub(tok, 10, tok.len()))}]" }
+    ":where(.$tok)"
+}
+
+/// Attribute that carries the scope under the `attribute` strategy (`bs-1a2b` gives `data-bs-cid-1a2b`).
+pub fn scope_attr_name(cls: str) -> str {
+    "data-bs-cid-${if cls.starts_with("bs-") { sub(cls, 3, cls.len()) } else { cls.clone() }}"
+}
+
 fn flush_compound(mut out: std.bytes.Bytes, mut comp: std.bytes.Bytes, global: bool, cls: str) {
     if comp.len() == 0 { return }
     let text = try { comp.to_str()? } catch { std.Malformed { .. } => "" }
@@ -145,19 +158,16 @@ fn flush_compound(mut out: std.bytes.Bytes, mut comp: std.bytes.Bytes, global: b
         out.push_str(text)
         return
     }
-    // insert before the first pseudo-element (`::before`) so the class stays on the element
+    // insert before the first pseudo-element (`::before`) so the scope stays on the element
     let pe = index_from(text, "::", 0)
+    let mark = scope_mark(cls)
     if pe < text.len() {
         out.push_str(sub(text, 0, pe))
-        out.push_str(":where(.")
-        out.push_str(cls)
-        out.push_str(")")
+        out.push_str(mark)
         out.push_str(sub(text, pe, text.len()))
     } else {
         out.push_str(text)
-        out.push_str(":where(.")
-        out.push_str(cls)
-        out.push_str(")")
+        out.push_str(mark)
     }
 }
 
@@ -270,4 +280,12 @@ test "at rules recurse or pass through" {
 test "attribute and function selectors survive" {
     assert scope_css("a[href^=\"http\"] { a: b }", "c") == "a[href^=\"http\"]:where(.c){a:b}"
     assert scope_css("li:not(.x) { a: b }", "c") == "li:not(.x):where(.c){a:b}"
+}
+
+test "scope strategies: where (default), class and attribute" {
+    assert scope_css("h1 { color: red }", "bs-1") == "h1:where(.bs-1){color:red}"
+    assert scope_css("h1 { color: red }", "class:bs-1") == "h1.bs-1{color:red}"
+    assert scope_css("h1 { color: red }", "attribute:bs-1") == "h1[data-bs-cid-1]{color:red}"
+    assert scope_css("p::before { x: y }", "attribute:bs-1") == "p[data-bs-cid-1]::before{x:y}"
+    assert scope_css(".a > .b { x: y }", "class:c") == ".a.c>.b.c{x:y}"
 }
