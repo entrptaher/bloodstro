@@ -39,3 +39,4 @@
 - [docs] A blood store accepts only the first `--store-branch` that uses it, so `bloodstro` projects at different paths cannot share the default store (`error: this store belongs to another branch`); docs/check.py reuses one project path and a private store.
 - [core] Blood cannot catch traps, so a panic in an on-demand page ends its shard process; worker shards are restarted by their supervisor shell, the primary shard is not.
 - [core] `blood check` only admits the store branch that owns it, so `bloodstro check` uses `<project>/.bloodstro/check-store`.
+- [core-compiler] Blood resolves a method `T.f` only when it is declared in T's own package: generated site code cannot add `StaticPath.with_prop` / `Ctx.prop` to rt types (refused with `dot_call`), so getStaticPaths props need the two rt functions (requested from core-runtime).

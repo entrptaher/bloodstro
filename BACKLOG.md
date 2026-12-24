@@ -4,19 +4,19 @@ Each item: fix + a test that fails before and passes after (unit test, cli/fixtu
 Mark `[x]` with the commit hash when done. Owners per RESUME.md table (updated below).
 
 ## compiler (owner: core-compiler; files: bloodstro/cli/src/{parse,codegen,gen,css,front,ast}.blood)
-- [ ] spread props `{...p}` on components and elements
-- [ ] dynamic tags (`let Tag = "h2"` then `<Tag>`)
-- [ ] attribute shorthand `{id}`
-- [ ] `style={{ color: c }}` object form
-- [ ] `is:raw`
-- [ ] nested arrays in `class:list`
-- [ ] untyped literals `{1 + 1}` and `define:vars={{n: 5}}` type-check
-- [ ] `data-a={false}` -> `data-a="false"`, `data-t={true}` -> `data-t="true"`; boolean HTML attrs follow Astro
-- [ ] MDX `{/* comment */}` renders nothing
-- [ ] MDX heading with expression `# {fm_title}` gets the slug of the rendered value
-- [ ] `[lang]-[version]` multiple params in one segment
-- [ ] getStaticPaths `props` reach the page
-- [ ] `inline_limit` on one line with closing brace parsed
+- [x] spread props `{...p}` on components and elements (fa69507; elements take `(name, value)` pairs, components take a `Props` value, later attrs override; proof: unit tests in cli/src/{parse,codegen_tests}.blood + `ONLY=render,styles,markdown bash bloodstro/conformance/run.sh`: render spread_props)
+- [x] dynamic tags (`let Tag = "h2"` then `<Tag>`) (fa69507; render dynamic_tag)
+- [x] attribute shorthand `{id}` (fa69507; render attr_shorthand)
+- [x] `style={{ color: c }}` object form (fa69507; camelCase -> kebab-case; render style_object)
+- [x] `is:raw` (fa69507; render is_raw)
+- [x] nested arrays in `class:list` (fa69507; render class_list_nested)
+- [x] untyped literals `{1 + 1}` and `define:vars={{n: 5}}` type-check (fa69507; styles lit_expr, lit_vars)
+- [x] `data-a={false}` -> `data-a="false"`, `data-t={true}` -> `data-t="true"`; boolean HTML attrs follow Astro (fa69507; Astro's htmlBooleanAttributes/htmlEnumAttributes lists; render attr_false_omitted, attr_data_true, attr_true)
+- [x] MDX `{/* comment */}` renders nothing (fa69507; mdx mdx_comment)
+- [x] MDX heading with expression `# {fm_title}` gets the slug of the rendered value (edebec8; unit test codegen_tests "heading id with an expression"; `# {fm_title}` with title "T & U" builds `<h1 id="t--u">T &amp; U</h1>`)
+- [x] `[lang]-[version]` multiple params in one segment (03aa969; mixed segments route as one param and are split in r_<n>; unit test gen.blood "segments with text"; preview: /v/en-1.0 -> `L:en V:1.0`, /v/de-2-beta -> `L:de V:2-beta`, /v/x -> 404; no conformance check exists)
+- [~] getStaticPaths `props` reach the page (0ad648d compiler side: r_<n> copies the matching path's `__prop:*` params into ctx. Blocked on rt: Blood refuses methods on `bloodstro.rt.StaticPath`/`Ctx` declared outside the rt package, so `StaticPath.with_prop` + `Ctx.prop` must go in rt/src/ctx.blood: requested [to:core-runtime] in REQUESTS.md with the code. Verified with those two fns patched into a generated _fw/rt: /pr/a -> `T:Alpha`, /pr/b -> `T:Beta`. Conformance static-paths props still fails until rt lands)
+- [~] `inline_limit` on one line with closing brace parsed (bug is in cli/src/project.blood `field_value`, owned by core-runtime; fix + unit test posted [to:core-runtime] in REQUESTS.md)
 
 ## runtime + build (owner: core-runtime; files: bloodstro/rt/src/*, bloodstro/cli/src/{main,build,project,scaffold,islands,util}.blood)
 - [ ] redirects: 308 answers 308 (not shadowed by redirect html); `/old/` trailing slash redirects; POST to redirected path -> 308 like Astro
