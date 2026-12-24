@@ -444,6 +444,7 @@ fn write_injected(root: str, r: HookResult) -> Vec<str> needs { std.sys.Fs, std.
     let ssr_links = std.bytes.Bytes.new()
     let cfg2 = load_cfg(root)
     let adir = asset_dir(root)
+    let ssr_keep: Vec<str> = []
     for sc in r.scripts {
         if sc.0 != "page-ssr" { continue }
         for line in sc.1.replace(";", "\n").split("\n") {
@@ -465,8 +466,16 @@ fn write_injected(root: str, r: HookResult) -> Vec<str> needs { std.sys.Fs, std.
             let fname = "ssr.${sub(h.to_str() ?? "x", 0, 10)}.css"
             std.sys.Fs.make_dir_all(adir.clone())?
             write_if_changed(std.path.join(adir.clone(), fname.clone()), css)?
+            ssr_keep.push(fname.clone())
             let pre = if cfg2.assets_prefix.is_empty() { cfg2.base.clone() } else { cfg2.assets_prefix.clone() }
             ssr_links.push_str("<link rel=\"stylesheet\" href=\"$pre/${cfg2.build_assets}/$fname\">")
+        }
+    }
+    // stylesheets of earlier runs (changed file, removed integration) must not reach dist
+    let old_ssr = try { std.sys.Fs.list(adir.clone())? } catch { _ => [] }
+    for e in old_ssr {
+        if e.kind is .File && e.name.starts_with("ssr.") && e.name.ends_with(".css") && !ssr_keep.contains(e.name) {
+            let _ = try { std.sys.Fs.remove(std.path.join(adir.clone(), e.name.clone()))? } catch { _ => {} }
         }
     }
     let m0 = script_markup(r.scripts.clone(), load_cfg(root).base.clone())

@@ -915,7 +915,10 @@ fn text_of(n: Node) -> str {
 fn gen_raw_text_element(mut g: Gen, n: Node) fails { CompileError } {
     let tag = n.tag.clone()
     let body = text_of(n)
-    let inline = n.has_attr("is:inline")
+    // Astro leaves a script with a `type` other than "module" as written (`text/partytown`, `application/ld+json`, ...)
+    let ty = if tag == "script" { if n.attr("type") is .Some(ta) { if ta.kind == A_STATIC { ta.value.clone() } else { "" } } else { "" } } else { "" }
+    let other_type = !ty.is_empty() && ty != "module"
+    let inline = n.has_attr("is:inline") || other_type
     if tag == "script" && n.has_attr("src") {
         // external script: emitted as written
         raw(mut g, "<script", n.pos)

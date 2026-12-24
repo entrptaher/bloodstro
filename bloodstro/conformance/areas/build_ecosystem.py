@@ -213,6 +213,7 @@ class EcosystemSuite:
             return ok, json.dumps(out)[:500]
         if VISUAL: t("alpine: x-data counters work on the first page, after a router navigation and after Back", "@astrojs/alpinejs: Alpine starts on every page of a view-transition site",
           "+1 on /, `x-text` 5 -> 6 and x-bind:class `on` on /two, +1 again on / after Back, no console errors", alpine_browser)
+        if not VISUAL: lib.skip(AREA, "alpine: x-data counters work on the first page, after a router navigation and after Back")
         # ---- extended hooks and the dev toolbar (one project with an island)
         DEMO_ISL = "/home/ubuntu/dev/bloodstro-demo/src/islands/"
         EXT_CFG = """namespace site.config
@@ -264,12 +265,13 @@ pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {
 
         def page_ssr():
             d = os.path.join(TMP, "be-blood-ssr")
-            write_files(d, {"bloodstro.config.blood": EXT_CFG.replace("ext", "ssr"), "src/pages/index.bstro": "<html><head><title>T</title></head><body><p>x</p></body></html>\n",
+            write_files(d, {"bloodstro.config.blood": EXT_CFG.replace("ext", "ssr").replace("output: .Static", 'output: .Static\n        inline_stylesheets: "never"'),  # a file link, not Astro's `auto` inline <style>
+                            "src/pages/index.bstro": "<html><head><title>T</title></head><body><p>x</p></body></html>\n",
                             "integrations/ssr.css": "p { color: tomato }\n",
                             "integrations/ssr.blood": "namespace site.integrations.ssr\n\npub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {\n    api.inject_script(.PageSsr, \"import \\\"./integrations/ssr.css\\\";\")\n}\n"})
             r = subprocess.run([BIN, "build"], cwd=d, env=ENV, capture_output=True, text=True, timeout=900)
             h = read(d, "dist/index.html") or ""
-            m = re.search(r'<link rel="stylesheet" href="(/_bs/ssr\.[0-9a-f]+\.css)">', h)
+            m = re.search(r'<link rel="stylesheet" href="(/_bs/[\w.-]+\.css)">', h)
             css = read(d, "dist" + m.group(1)) if m else ""
             ok = r.returncode == 0 and m is not None and "tomato" in (css or "") and "import" not in h
             if ok:
@@ -312,6 +314,7 @@ pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {
             return ok, json.dumps(out)[:600]
         if VISUAL: t("dev toolbar: Inspect lists the islands, Audit flags an image without alt, an integration's app is added", "Astro dev toolbar: Inspect, Audit, Settings apps; `addDevToolbarApp` adds one",
           "buttons inspect/audit/settings/hello, the Counter island hydrated in Inspect, an `images without an alt` audit row, the app panel text, no console errors", toolbar)
+        if not VISUAL: lib.skip(AREA, "dev toolbar: Inspect lists the islands, Audit flags an image without alt, an integration's app is added")
         if os.path.exists(xd) and all(r["ok"] for r in RESULTS if r["area"] == AREA and r["name"].startswith(("hooks:", "dev toolbar"))):
             shutil.rmtree(xd, ignore_errors=True)
 

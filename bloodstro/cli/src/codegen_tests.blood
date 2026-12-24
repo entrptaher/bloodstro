@@ -246,3 +246,11 @@ test "template text compression matches Astro compressHTML jsx (compiler-rs 0.6.
     assert compress_component_text("\n  ") == ""
     assert compress_component_text("  ") == "  "
 }
+
+test "a script with a type other than module is left as written (Astro)" {
+    let a = compile_ok("<script type=\"text/partytown\">dataLayer.push(1)</script>")
+    assert a.contains("type=\\\"text/partytown\\\"") && a.contains("dataLayer.push(1)</script>")
+    assert !a.contains("g.scripts")
+    let m = compile_ok("<script type=\"module\">let x = 1</script>")
+    assert !m.contains("<script type")
+}

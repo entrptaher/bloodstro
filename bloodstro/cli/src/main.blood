@@ -234,6 +234,7 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool) -
     // islands compile in the background while the site compiles (see build_islands)
     let isl_err = finish_islands(root)?
     phase_time(root, "islands done after site", ms_since(t1))
+    drop_unclaimed_seed_copies(root)
     if !isl_err.is_empty() {
         std.sys.Stdio.eprintln(isl_err)
         return 1
@@ -348,7 +349,8 @@ fn prune_stale_assets(dir: str, assets: Vec<str>) needs { std.sys.Fs } {
     for e in es {
         if !(e.kind is .File) { continue }
         let n = e.name.clone()
-        if !is_gen_fingerprint(n) || assets.contains(n) { continue }
+        // `ssr.<hash>.css`: stylesheets of `inject_script(PageSsr, ..)`; integrations.blood keeps that set current itself
+        if !is_gen_fingerprint(n) || assets.contains(n) || n.starts_with("ssr.") { continue }
         let _ = try { std.sys.Fs.remove(std.path.join(dir.clone(), n))? } catch { _ => {} }
     }
 }

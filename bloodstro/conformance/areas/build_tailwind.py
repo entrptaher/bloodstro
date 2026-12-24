@@ -16,6 +16,34 @@ BS_PAGE = '---\nimport "../styles/global.css"\n---\n<html><head><title>t</title>
 ASTRO_PAGE = BS_PAGE.replace("<html>", "<html>")
 
 
+def _npm_install(root, pkgs, probe):
+    if os.path.exists(os.path.join(root, "node_modules", probe)):
+        return
+    os.makedirs(root, exist_ok=True)
+    open(os.path.join(root, "package.json"), "w").write('{"name":"bs-tw-deps","private":true}\n')
+    r = subprocess.run(["npm", "install", "--no-audit", "--no-fund", "--loglevel=error"] + pkgs, cwd=root, capture_output=True, text=True, timeout=900)
+    if r.returncode != 0:
+        raise RuntimeError("npm install %s in %s failed: %s" % (" ".join(pkgs), root, r.stderr[-400:]))
+
+
+def ensure_deps():
+    """Installs what the area needs into ~/.cache/bs-build once (later runs reuse it): the standalone tailwindcss binary
+    (same version as the twin's tailwindcss), lightningcss-cli, and the Astro twin packages."""
+    _npm_install(ASTRO_TW, ["astro@7.5.3", "@tailwindcss/vite@^4", "tailwindcss@^4"], os.path.join("@tailwindcss", "vite"))
+    _npm_install(os.path.dirname(os.path.dirname(os.path.dirname(LC))), ["lightningcss-cli"], os.path.join("lightningcss-cli", "lightningcss"))
+    if not os.path.exists(TW):
+        ver = json.load(open(os.path.join(ASTRO_TW, "node_modules", "tailwindcss", "package.json")))["version"]
+        arch = {"x86_64": "x64", "aarch64": "arm64"}.get(os.uname().machine, "x64")
+        url = "https://github.com/tailwindlabs/tailwindcss/releases/download/v%s/tailwindcss-linux-%s" % (ver, arch)
+        os.makedirs(os.path.dirname(TW), exist_ok=True)
+        tmp = TW + ".part"
+        r = subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", tmp, url], capture_output=True, text=True, timeout=600)
+        if r.returncode != 0:
+            raise RuntimeError("download %s failed: %s" % (url, r.stderr[-300:]))
+        os.chmod(tmp, 0o755)
+        os.replace(tmp, TW)
+
+
 def rules(css):
     """{selector: body} for top-level and @media/@layer-nested simple rules (minified CSS)."""
     out = {}
@@ -56,6 +84,7 @@ class TwSuite:
         self.mode = "preview"
 
     def run(self):
+        ensure_deps()
         s = self.site
         s.generate()
         d = s.dir
