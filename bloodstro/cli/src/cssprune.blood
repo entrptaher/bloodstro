@@ -98,15 +98,23 @@ pub fn split_selectors(sel: str) -> Vec<str> {
     out
 }
 
-fn is_word_start(c: u8) -> bool {
+/// The value of a hex digit, 16 for any other byte.
+fn hex_val(c: u8) -> u64 {
+    if c >= '0' && c <= '9' { return (c - '0').to_u64() }
+    if c >= 'a' && c <= 'f' { return (c - 'a').to_u64() + 10 }
+    if c >= 'A' && c <= 'F' { return (c - 'A').to_u64() + 10 }
+    16
+}
+
+pub fn is_word_start(c: u8) -> bool {
     (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
 }
 
-fn is_word_char(c: u8) -> bool {
+pub fn is_word_char(c: u8) -> bool {
     is_word_start(c) || (c >= '0' && c <= '9') || c == '-'
 }
 
-fn lower(s: str) -> str {
+pub fn lower(s: str) -> str {
     let b = std.bytes.Bytes.with_capacity(s.len())
     for i in 0..s.len() {
         let c = s.byte(i)
@@ -120,6 +128,12 @@ fn strip_fn_pseudos(s: str) -> str {
     let out = std.bytes.Bytes.with_capacity(s.len())
     let i: u64 = 0
     while i < s.len() {
+        if s.byte(i) == '\\' && i + 1 < s.len() {
+            out.push_byte(s.byte(i))
+            out.push_byte(s.byte(i + 1))
+            i += 2
+            continue
+        }
         if s.byte(i) == ':' {
             let j = i + 1
             if j < s.len() && s.byte(j) == ':' { j += 1 }
@@ -156,6 +170,12 @@ pub fn selector_needs(sel: str) -> Vec<str> {
     let s1 = std.bytes.Bytes.with_capacity(s0.len())
     let i: u64 = 0
     while i < s0.len() {
+        if s0.byte(i) == '\\' && i + 1 < s0.len() {
+            s1.push_byte(s0.byte(i))
+            s1.push_byte(s0.byte(i + 1))
+            i += 2
+            continue
+        }
         if s0.byte(i) == '[' {
             let e = index_from(s0, "]", i)
             let k = i + 1
@@ -173,6 +193,12 @@ pub fn selector_needs(sel: str) -> Vec<str> {
     let t = std.bytes.Bytes.with_capacity(s.len())
     let j: u64 = 0
     while j < s.len() {
+        if s.byte(j) == '\\' && j + 1 < s.len() {
+            t.push_byte(s.byte(j))
+            t.push_byte(s.byte(j + 1))
+            j += 2
+            continue
+        }
         if s.byte(j) == ':' {
             let k = j + 1
             if k < s.len() && s.byte(k) == ':' { k += 1 }
@@ -192,10 +218,36 @@ pub fn selector_needs(sel: str) -> Vec<str> {
     let p: u64 = 0
     while p < u.len() {
         let c = u.byte(p)
-        if (c == '.' || c == '#') && p + 1 < u.len() && is_word_char(u.byte(p + 1)) {
+        if (c == '.' || c == '#') && p + 1 < u.len() && (is_word_char(u.byte(p + 1)) || u.byte(p + 1) == '\\') {
+            // a class or id name with CSS escapes (`.sm\:grid-cols-3`, `.bg-red-900\/40`, `.\32xl\:p-4`) is the unescaped name
+            let name = std.bytes.Bytes.new()
             let k = p + 1
-            while k < u.len() && is_word_char(u.byte(k)) { k += 1 }
-            need.push("${if c == '.' { "c" } else { "i" }}:${sub(u, p + 1, k)}")
+            let exact = true
+            while k < u.len() {
+                let d = u.byte(k)
+                if d == '\\' && k + 1 < u.len() {
+                    let h = hex_val(u.byte(k + 1))
+                    if h < 16 {
+                        let cp: u64 = 0
+                        let m: u64 = 0
+                        while m < 6 && k + 1 + m < u.len() && hex_val(u.byte(k + 1 + m)) < 16 {
+                            cp = cp * 16 + hex_val(u.byte(k + 1 + m))
+                            m += 1
+                        }
+                        k += 1 + m
+                        if k < u.len() && is_space(u.byte(k)) { k += 1 }
+                        if cp < 128 { name.push_byte(cp.to_u8()) } else { exact = false }
+                    } else {
+                        name.push_byte(u.byte(k + 1))
+                        k += 2
+                    }
+                    continue
+                }
+                if !is_word_char(d) { break }
+                name.push_byte(d)
+                k += 1
+            }
+            if exact { need.push("${if c == '.' { "c" } else { "i" }}:${name.to_str() ?? ""}") }
             p = k
             continue
         }
@@ -259,18 +311,22 @@ fn font_family_of(body: str) -> str {
     w.trim().clone()
 }
 
-fn emit_pruned(nodes: Vec<CssNode>, toks: Set<str>, used: str, mut out: std.bytes.Bytes) {
+fn emit_pruned(nodes: Vec<CssNode>, toks: Set<str>, used: str, tw: bool, all: bool, mut out: std.bytes.Bytes) {
     for t in nodes {
         if t.kind == 2 { out.push_str(t.sel); continue }
         if t.kind == 1 {
             let inner = std.bytes.Bytes.new()
-            emit_pruned(t.kids, toks, used, mut inner)
+            emit_pruned(t.kids, toks, used, tw, all || (tw && tailwind_core_layer(t.sel)), mut inner)
             if inner.len() > 0 {
                 out.push_str(t.sel)
                 out.push_str("{")
                 out.push_bytes(inner.view_of())
                 out.push_str("}")
             }
+            continue
+        }
+        if all {
+            out.push_str("${t.sel}{${t.body}}")
             continue
         }
         if t.sel.starts_with("@keyframes") || t.sel.starts_with("@-webkit-keyframes") {
@@ -294,6 +350,13 @@ fn emit_pruned(nodes: Vec<CssNode>, toks: Set<str>, used: str, mut out: std.byte
         }
         if keep.len() > 0 { out.push_str("${std.text.join(keep, ",")}{${t.body}}") }
     }
+}
+
+/// True for the preludes of the layers Tailwind's own stylesheet fills (`@layer properties|theme|base`): its preflight and
+/// theme are one fixed block that Astro ships whole, so a stylesheet made by Tailwind keeps them as they are. The
+/// utilities layer is generated from the page's classes and prunes like any other rule.
+fn tailwind_core_layer(sel: str) -> bool {
+    sel == "@layer properties" || sel == "@layer theme" || sel == "@layer base"
 }
 
 /// Custom property declarations (`--x:...`) of `css`: they may carry font stacks.
@@ -321,7 +384,9 @@ pub fn prune_css(css: str, toks: Set<str>) -> str {
     collect_kept(nodes, toks, mut kept)
     let used = "${kept.to_str() ?? ""} ${custom_props(css)}"
     let out = std.bytes.Bytes.with_capacity(css.len())
-    emit_pruned(nodes, toks, used, mut out)
+    // a stylesheet Tailwind made has its theme and preflight layers (`@layer theme{` and `@layer base{`, minified or not)
+    let tw = (css.contains("@layer theme{") || css.contains("@layer theme {")) && (css.contains("@layer base{") || css.contains("@layer base {"))
+    emit_pruned(nodes, toks, used, tw, false, mut out)
     out.to_str() ?? css.clone()
 }
 
@@ -469,4 +534,24 @@ test "selector needs ignore pseudo-classes and functional pseudo arguments" {
     assert selector_needs("a.btn:hover:not(.x)::before") == ["t:a", "c:btn"]
     assert selector_needs("[data-bs-cid-ab]") == ["a:data-bs-cid-ab"]
     assert selector_needs("#top > .k") == ["i:top", "c:k"]
+}
+
+test "tailwind: escaped class names are matched unescaped" {
+    let t: Set<str> = Set.new()
+    t.insert("c:sm:grid-cols-3")
+    t.insert("c:bg-red-900/40")
+    t.insert("c:2xl:p-4")
+    assert selector_needs(".sm\\:grid-cols-3") == ["c:sm:grid-cols-3"]
+    assert selector_needs(".hover\\:bg-red-900\\/40:hover") == ["c:hover:bg-red-900/40"]
+    assert selector_needs(".\\32xl\\:p-4") == ["c:2xl:p-4"]
+    assert needs_met(".sm\\:grid-cols-3", t)
+}
+
+test "tailwind: preflight and theme layers stay whole, utilities prune" {
+    let t: Set<str> = Set.new()
+    t.insert("c:flex")
+    let css = "@layer theme{:root{--x:1}}@layer base{h1{font-size:inherit}b{font-weight:bolder}}@layer utilities{.flex{display:flex}.hidden{display:none}}"
+    assert prune_css(css, t) == "@layer theme{:root{--x:1}}@layer base{h1{font-size:inherit}b{font-weight:bolder}}@layer utilities{.flex{display:flex}}"
+    // not a Tailwind stylesheet: a `base` layer prunes like any other rules
+    assert prune_css("@layer base{h1{a:1}b{b:2}}", t) == ""
 }

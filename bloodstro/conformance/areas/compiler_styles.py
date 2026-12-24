@@ -130,7 +130,7 @@ class CssForm:
         self.files = {"src/styles/big.css": BIG, "src/styles/small.css": SMALL, "src/styles/only-a.css": ONLY_A, "src/layouts/L.bstro": LAYOUT_B,
                       "src/pages/a.bstro": '---\nimport L from "../layouts/L.bstro"\nimport "../styles/only-a.css"\n---\n<L><p class="used-big card only-a %s">a</p></L>\n' % A_CLASSES,
                       "src/pages/c.bstro": '<html><head><title>c</title></head><body><p>c</p></body></html>\n',
-                      "src/pages/b.bstro": '---\nimport L from "../layouts/L.bstro"\n---\n<L><p class="%s">b</p></L>\n' % B_CLASSES}
+                      "src/pages/b.bstro": '---\nimport L from "../layouts/L.bstro"\n---\n<L><p class="card %s">b</p></L>\n' % B_CLASSES}
         self.site = Site("ccssform", self.files, output="static", config_extra='        inline_stylesheets: "never"')
 
     def run(self):
@@ -141,18 +141,19 @@ class CssForm:
         def links(h):
             return re.findall(r'<link[^>]*rel="stylesheet"[^>]*href="([^"]+\.css)"', h)
         la, lb = links(ours.get("a", "")), links(ours.get("b", ""))
-        ok1 = built and len(la) == 1 and len(lb) == 1 and la != lb and "<style" not in ours["a"] and "<style" not in ours["b"]
-        record("compiler_styles", "CSS output form: each page links exactly one stylesheet of its own, no inline block",
-               "compare referee (SCORE #9/#10): a page ships only the rules it can match; docs.astro.build/en/reference/configuration-reference/#buildinlinestylesheets ('never')",
-               "a and b each link one different .css file and carry no <style>",
-               ok1, "links a=%s b=%s style a=%d b=%d" % (la, lb, len(re.findall(r"<style", ours.get("a", ""))), len(re.findall(r"<style", ours.get("b", "")))), "", "cli/src/cssout.blood")
-        fa = open(os.path.join(d, la[0].lstrip("/"))).read() if ok1 else ""
-        fb = open(os.path.join(d, lb[0].lstrip("/"))).read() if ok1 else ""
-        ok2 = ok1 and ".used-big" in fa and ".rule-1{" in fa and ".rule-299{" in fa and ".rule-350{" not in fa and ".card:hover" in fa and ".unused-3{" not in fa and ".never" not in fa
-        ok2 = ok2 and ".rule-350{" in fb and ".rule-1{" not in fb and ".used-big" not in fb and ".only-a" not in fb
-        record("compiler_styles", "a page's stylesheet is pruned against that page alone",
-               "design/tools/CSS_PRUNE.md (token presence, per page); hover rules survive", "a keeps .rule-1 .rule-299 .card:hover .only-a, b keeps only .rule-350; .unused-3, .never, .gone-a gone everywhere",
-               ok2 and ".only-a{" in fa and ".gone-a" not in fa, "a: rule-1=%s rule-350=%s unused=%s; b: rule-350=%s rule-1=%s" % (".rule-1{" in fa, ".rule-350{" in fa, ".unused-3{" in fa, ".rule-350{" in fb, ".rule-1{" in fb), "", "cli/src/cssout.blood")
+        ok1 = built and len(la) == 2 and len(lb) == 2 and la[0] == lb[0] and la[1] != lb[1] and "<style" not in ours["a"] and "<style" not in ours["b"]
+        record("compiler_styles", "CSS output form: a page links the shared rules file, then its own; no inline block",
+               "compare referee (SCORE #9/#10/#11): a page ships little it cannot match, shared rules are on disk once; docs.astro.build/en/reference/configuration-reference/#buildinlinestylesheets ('never')",
+               "a and b link the same first file and a different second file, no <style>",
+               ok1, "links a=%s b=%s style a=%d b=%d" % (la, lb, len(re.findall(r"<style", ours.get("a", ""))), len(re.findall(r"<style", ours.get("b", "")))), "", "cli/src/cssout.blood, csssplit.blood")
+        rd = lambda h: open(os.path.join(d, h.lstrip("/"))).read()
+        fs, fa, fb = (rd(la[0]), rd(la[1]), rd(lb[1])) if ok1 else ("", "", "")
+        ok2 = ok1 and ".card{" in fs and ".card:hover" in fs and ".card{" not in fa + fb and ".rule-1{" not in fs + fb
+        ok2 = ok2 and ".used-big" in fa and ".rule-1{" in fa and ".rule-299{" in fa and ".rule-350{" not in fa and ".only-a{" in fa and ".gone-a" not in fa
+        ok2 = ok2 and ".rule-350{" in fb and ".used-big" not in fb and ".only-a" not in fb and ".unused-3{" not in fs + fa + fb and ".never" not in fs + fa + fb
+        record("compiler_styles", "the shared file holds the rules both pages use; each own file only what its page can match",
+               "design/tools/CSS_PRUNE.md (token presence); hover rules survive", "shared: .card .card:hover; a: .rule-1 .rule-299 .only-a; b: .rule-350; .unused-3 .never .gone-a nowhere",
+               ok2, "shared=%r a: rule-1=%s rule-350=%s; b: rule-350=%s rule-1=%s" % (fs[:80], ".rule-1{" in fa, ".rule-350{" in fa, ".rule-350{" in fb, ".rule-1{" in fb), "", "cli/src/cssout.blood, csssplit.blood")
         # pages with the same pruned text share one file; the inline limit still applies when the config asks for it
         site2 = Site("ccssform2", self.files, output="static", config_extra='        inline_stylesheets: "always"')
         built2 = site2.build()

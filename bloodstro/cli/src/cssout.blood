@@ -1,12 +1,14 @@
 namespace bloodstro.cli
 
 // The build's CSS output pass, run on the prerendered output. Each page's stylesheets (gen's core file, its bundle and
-// its `<style data-bs-css>` blocks, in document order) are merged and pruned against that page's own tokens
-// (cli/src/cssprune.blood) into ONE stylesheet: `p.<hash>.css` (pages with the same pruned text share it) or, under the
-// inline limit, one `<style>` (Astro `inlineStylesheets`). So no page ships rules only other pages use (compare referee,
-// SCORE #9/#10: /blog, /search, /404 carried the whole union-pruned core). Pages with a CSP `<meta>` or a file that
-// on-demand pages link (`<cacheDir>/css-keep.txt`) take the older module form: each shared file pruned against the union
-// of the pages that link it, inlined when a single page links it and it is under the limit.
+// its `<style data-bs-css>` blocks, in document order) are merged; pages with the same merged CSS are one group, pruned
+// against the union of its pages' tokens (cli/src/cssprune.blood). Under the inline limit a group's CSS is one
+// `<style>` (Astro `inlineStylesheets`); otherwise it is at most two files: `p.<hash>.css` with the rules most pages
+// use (one file for the site) and the group's remaining rules (cli/src/csssplit.blood). So a page carries little it
+// cannot match (compare referee, SCORE #9/#10: /blog, /search, /404 carried the whole union-pruned core) and shared
+// rules are on disk once (#11). Pages with a CSP `<meta>`, a file that on-demand pages link (`<cacheDir>/css-keep.txt`)
+// or foreign stylesheets between theirs take the module form: each shared file pruned against the union of the pages
+// that link it, inlined when a single page links it and it is under the limit.
 
 pub struct CssOutStats {
     pub modules: u64
@@ -122,50 +124,101 @@ pub fn css_output_pass(dist: str, base: str, assets_url: str, assets_path: str, 
         if h.contains("<link rel=\"stylesheet\"") || h.contains("<style data-bs-css>") { page_tokens(h, page_script_text(dist, h, base), mut t) }
         toks.push(t)
     }
-    // Per-page form (SCORE #9/#10, compare referee): every page gets its own CSS, the page's stylesheets in document order
-    // pruned against that page's tokens, as ONE file (pages with the same pruned text share it) or, when the config
-    // inlines it, one `<style>`. No rule for another page's elements is shipped; the cost is that a shared module is no
-    // longer one cached file across pages. Pages with a CSP meta or a file on-demand pages link take the module pass below.
+    // Per-page form (SCORE #9/#10, compare referee): a page's stylesheets in document order are merged; pages with the
+    // same merged text form a group, pruned against the union of its pages' tokens. Under the inline limit a group's
+    // CSS is one `<style>`; otherwise the groups' texts are split (csssplit.blood) into one shared file of the rules
+    // most pages use and one file per group with the rest, linked after it. Pages with a CSP meta, a file on-demand
+    // pages link, or other stylesheets between theirs take the module pass below.
     let new_texts: Vec<str> = texts.clone()
     let own: Vec<bool> = []
+    let pparts: Vec<Vec<(u64, u64, str)>> = []
+    let pgroup: Vec<u64> = []
+    let gtexts: Vec<str> = []
+    let gpages: Vec<Vec<u64>> = []
     for p in 0..pages.len() {
         let h = texts[p].clone()
         let done = false
+        let pts: Vec<(u64, u64, str)> = []
         if !has_csp_meta(h) && (h.contains("<link rel=\"stylesheet\" href=\"$assets_url") || h.contains("<style data-bs-css>")) {
             let parts = css_parts(dist, h, assets_url, assets_path, keep)
-            if parts.1 && parts.0.len() > 0 {
+            let ok = parts.1 && parts.0.len() > 0
+            if ok { for k in 1..parts.0.len() { if !sub(h, parts.0[k - 1].1, parts.0[k].0).trim().is_empty() { ok = false } } }
+            if ok {
                 let seen_txt: Vec<str> = []
                 let all = std.bytes.Bytes.new()
                 for pt in parts.0 { if !seen_txt.contains(pt.2) { seen_txt.push(pt.2.clone()); all.push_str(pt.2) } }
                 let css = all.to_str() ?? ""
-                let pruned = prune_css(css, toks[p])
-                st.modules += 1
-                st.before += css.len()
-                st.after += pruned.len()
-                let rep = ""
-                if !pruned.is_empty() {
-                    if css_inline(cfg, pruned.len()) {
-                        st.inlined += 1
-                        rep = "<style>$pruned</style>"
-                    } else {
-                        let fname = "p.${hash_hex(std.bytes.of_str(pruned).view_of())}.css"
-                        write_if_changed(std.path.join(assets_path, fname), pruned)?
-                        rep = "<link rel=\"stylesheet\" href=\"$assets_url$fname\">"
-                    }
+                let g = loop (j: u64 = 0) {
+                    if j >= gtexts.len() { break j }
+                    if gtexts[j] == css { break j }
+                    continue(j + 1)
                 }
-                let out = std.bytes.Bytes.with_capacity(h.len())
-                let at: u64 = 0
-                for k in 0..parts.0.len() {
-                    out.push_str(sub(h, at, parts.0[k].0))
-                    if k == 0 { out.push_str(rep) }
-                    at = parts.0[k].1
-                }
-                out.push_str(sub(h, at, h.len()))
-                new_texts[p] = out.to_str() ?? h
+                if g >= gtexts.len() { gtexts.push(css); gpages.push([]) }
+                gpages[g].push(p)
+                pgroup.push(g)
+                pts = parts.0
                 done = true
             }
         }
+        if !done { pgroup.push(0) }
+        pparts.push(pts)
         own.push(done)
+    }
+    let gpruned: Vec<str> = []
+    let ginline: Vec<bool> = []
+    let ftexts: Vec<str> = []
+    let fweights: Vec<u64> = []
+    let fslot: Vec<u64> = []
+    for g in 0..gtexts.len() {
+        let union: Set<str> = Set.new()
+        for p in gpages[g] { for t in toks[p].items_view() { union.insert(t.clone()) } }
+        let pr = prune_css(gtexts[g], union)
+        st.modules += 1
+        st.before += gtexts[g].len()
+        st.after += pr.len()
+        let inl = pr.is_empty() || css_inline(cfg, pr.len())
+        if inl && !pr.is_empty() { st.inlined += 1 }
+        fslot.push(ftexts.len())
+        if !inl { ftexts.push(pr.clone()); fweights.push(gpages[g].len()) }
+        gpruned.push(pr)
+        ginline.push(inl)
+    }
+    let split = split_shared(ftexts, fweights, 80)
+    let shared_link = ""
+    if !split.shared.is_empty() {
+        let fname = "p.${hash_hex(std.bytes.of_str(split.shared).view_of())}.css"
+        write_if_changed(std.path.join(assets_path, fname), split.shared)?
+        shared_link = "<link rel=\"stylesheet\" href=\"$assets_url$fname\">"
+    }
+    let greps: Vec<str> = []
+    for g in 0..gtexts.len() {
+        if ginline[g] {
+            greps.push(if gpruned[g].is_empty() { "" } else { "<style>${gpruned[g]}</style>" })
+            continue
+        }
+        let ot = split.own[fslot[g]].clone()
+        let r = std.bytes.Bytes.new()
+        r.push_str(shared_link)
+        if !ot.is_empty() {
+            let fname = "p.${hash_hex(std.bytes.of_str(ot).view_of())}.css"
+            write_if_changed(std.path.join(assets_path, fname), ot)?
+            r.push_str("<link rel=\"stylesheet\" href=\"$assets_url$fname\">")
+        }
+        greps.push(r.to_str() ?? "")
+    }
+    for p in 0..pages.len() {
+        if !own[p] { continue }
+        let h = texts[p].clone()
+        let parts = pparts[p]
+        let out = std.bytes.Bytes.with_capacity(h.len())
+        let at: u64 = 0
+        for k in 0..parts.len() {
+            out.push_str(sub(h, at, parts[k].0))
+            if k == 0 { out.push_str(greps[pgroup[p]]) }
+            at = parts[k].1
+        }
+        out.push_str(sub(h, at, h.len()))
+        new_texts[p] = out.to_str() ?? h
     }
     // modules and the pages that link them (pages not handled above)
     let hrefs: Vec<str> = []

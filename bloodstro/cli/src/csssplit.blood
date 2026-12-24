@@ -1,0 +1,309 @@
+namespace bloodstro.cli
+
+// Two-file CSS form for the build's per-page CSS (cssout.blood, SCORE #9/#10 and #11): the pruned CSS of every page
+// group is cut into rule units (`@media`/`@supports` blocks into one unit per inner rule); the units most pages use go
+// to one shared file, the rest of a group stays in that group's own file, linked after the shared one. So a page
+// carries almost nothing it cannot match and the shared rules are on disk once.
+// Moving a unit to the shared file puts it before units of its group that preceded it. A unit only moves when no such
+// unit can win the cascade against it: they must share a property family (`margin` / `margin-top`, `top` / `inset`),
+// a selector specificity and a possible element (rightmost tag equal or absent). Selectors with `:is :not :has :where`
+// count as any specificity. Units whose relative order the shared file would swap are checked the same way.
+
+pub struct CssUnit {
+    /// `@media ...` / `@supports ...` around the rule, `""` for a top-level unit
+    pub prelude: str
+    /// the rule text (`sel{body}`, or a whole at-rule)
+    pub text: str
+    pub key: u64
+    /// at-rule unit (`@keyframes x`, `@font-face`, nested blocks): conflicts only with the same head
+    pub at: bool
+    pub head: str
+    pub fams: Vec<str> = []
+    /// one entry per selector: ids * 1e6 + classes * 1e3 + tags; u64 max = any
+    pub specs: Vec<u64> = []
+    /// rightmost tag per selector, `""` = any element
+    pub tags: Vec<str> = []
+}
+
+fn css_node_text(n: CssNode) -> str {
+    if n.kind == 2 { return n.sel.clone() }
+    if n.kind == 0 { return "${n.sel}{${n.body}}" }
+    let b = std.bytes.Bytes.new()
+    b.push_str(n.sel)
+    b.push_str("{")
+    for k in n.kids { b.push_str(css_node_text(k)) }
+    b.push_str("}")
+    b.to_str() ?? ""
+}
+
+fn prop_family(name0: str) -> str {
+    let name = lower(name0.trim())
+    if name.starts_with("--") { return name }
+    if name == "top" || name == "right" || name == "bottom" || name == "left" { return "inset" }
+    if name.ends_with("gap") { return "gap" }
+    let d = index_from(name, "-", 1)
+    let start: u64 = if name.starts_with("-") { index_from(name, "-", 1) + 1 } else { 0 }
+    if start > 0 {
+        // vendor prefix: -webkit-mask-image -> mask
+        let e = index_from(name, "-", start)
+        return sub(name, start, e)
+    }
+    sub(name, 0, d)
+}
+
+fn body_families(body: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for decl in split_top(body, ';') {
+        let c = index_from(decl, ":", 0)
+        if c >= decl.len() { continue }
+        let f = prop_family(sub(decl, 0, c))
+        if !f.is_empty() && !out.contains(f) { out.push(f) }
+    }
+    out
+}
+
+const SPEC_ANY: u64 = 18446744073709551615
+
+/// Specificity of one selector as ids * 1e6 + classes * 1e3 + tags (SPEC_ANY with a functional pseudo-class).
+pub fn selector_spec(sel: str) -> u64 {
+    if sel.contains(":is(") || sel.contains(":not(") || sel.contains(":has(") || sel.contains(":where(") || sel.contains(":matches(") { return SPEC_ANY }
+    let ids: u64 = 0
+    let cls: u64 = 0
+    let tags: u64 = 0
+    let i: u64 = 0
+    let n = sel.len()
+    let compound_start = true
+    while i < n {
+        let c = sel.byte(i)
+        if c == '[' {
+            cls += 1
+            while i < n && sel.byte(i) != ']' {
+                if sel.byte(i) == '"' || sel.byte(i) == '\'' {
+                    let q = sel.byte(i)
+                    i += 1
+                    while i < n && sel.byte(i) != q { i += 1 }
+                }
+                i += 1
+            }
+            i += 1
+            compound_start = false
+            continue
+        }
+        if c == '(' {
+            let depth: u64 = 0
+            while i < n {
+                if sel.byte(i) == '(' { depth += 1 }
+                if sel.byte(i) == ')' {
+                    depth -= 1
+                    if depth == 0 { break }
+                }
+                i += 1
+            }
+            i += 1
+            continue
+        }
+        if c == ' ' || c == '>' || c == '+' || c == '~' { compound_start = true; i += 1; continue }
+        if c == '#' { ids += 1; compound_start = false; i += 1; continue }
+        if c == '.' { cls += 1; compound_start = false; i += 1; continue }
+        if c == ':' {
+            let el = i + 1 < n && sel.byte(i + 1) == ':'
+            let j = if el { i + 2 } else { i + 1 }
+            let k = j
+            while k < n && is_word_char(sel.byte(k)) { k += 1 }
+            let name = lower(sub(sel, j, k))
+            if el || name == "before" || name == "after" || name == "first-line" || name == "first-letter" { tags += 1 } else { cls += 1 }
+            i = k
+            compound_start = false
+            continue
+        }
+        if compound_start && is_word_start(c) { tags += 1 }
+        compound_start = false
+        i += 1
+    }
+    ids * 1000000 + cls * 1000 + tags
+}
+
+/// The type selector of the rightmost compound of `sel`, `""` when it names none (any element).
+pub fn rightmost_tag(sel: str) -> str {
+    let last: u64 = 0
+    let depth: u64 = 0
+    let i: u64 = 0
+    while i < sel.len() {
+        let c = sel.byte(i)
+        if c == '(' || c == '[' { depth += 1 }
+        else if c == ')' || c == ']' { if depth > 0 { depth -= 1 } }
+        else if depth == 0 && (c == ' ' || c == '>' || c == '+' || c == '~') { last = i + 1 }
+        i += 1
+    }
+    let k = last
+    while k < sel.len() && is_word_char(sel.byte(k)) { k += 1 }
+    if k == last || !is_word_start(sel.byte(last)) { return "" }
+    lower(sub(sel, last, k))
+}
+
+fn make_unit(prelude: str, n: CssNode) -> CssUnit {
+    let text = css_node_text(n)
+    let kh = std.hash.xxh64(std.bytes.of_str("$prelude\u{0}$text").view_of(), 0)
+    if n.kind != 0 || n.sel.starts_with("@") {
+        let head: str = if n.kind == 2 { n.sel.clone() } else { n.sel.trim().clone() }
+        return CssUnit { prelude: prelude.clone(), text, key: kh, at: true, head }
+    }
+    let specs: Vec<u64> = []
+    let tags: Vec<str> = []
+    for x in split_selectors(n.sel) {
+        specs.push(selector_spec(x))
+        tags.push(rightmost_tag(x))
+    }
+    CssUnit { prelude: prelude.clone(), text, key: kh, at: false, head: "", fams: body_families(n.body), specs, tags }
+}
+
+/// Rule units of pruned CSS in order; `false` when the text has something that must keep its place (`@import`,
+/// `@charset`, `@namespace`, `@layer`).
+pub fn css_units(css: str) -> (Vec<CssUnit>, bool) {
+    let out: Vec<CssUnit> = []
+    if css.contains("@layer") { return (out, false) }
+    for n in css_parse(css) {
+        if n.kind == 2 { return (out, false) }
+        if n.kind == 1 && (n.sel.starts_with("@media") || n.sel.starts_with("@supports")) {
+            for k in n.kids { out.push(make_unit(n.sel.trim().clone(), k)) }
+            continue
+        }
+        out.push(make_unit("", n))
+    }
+    (out, true)
+}
+
+/// True when unit `a` placed after unit `b` (or the other way round) could change what a page shows.
+pub fn units_conflict(a: CssUnit, b: CssUnit) -> bool {
+    if a.at || b.at { return a.at && b.at && a.head == b.head }
+    let fam = a.fams.contains("all") || b.fams.contains("all")
+    if !fam { for f in a.fams { if b.fams.contains(f) { fam = true; break } } }
+    if !fam { return false }
+    for i in 0..a.specs.len() {
+        for j in 0..b.specs.len() {
+            let same_spec = a.specs[i] == SPEC_ANY || b.specs[j] == SPEC_ANY || a.specs[i] == b.specs[j]
+            let same_el = a.tags[i].is_empty() || b.tags[j].is_empty() || a.tags[i] == b.tags[j]
+            if same_spec && same_el { return true }
+        }
+    }
+    false
+}
+
+/// Units in order as CSS text, consecutive units with the same `@media`/`@supports` prelude in one block.
+pub fn units_text(units: Vec<CssUnit>, pick: Vec<u64>) -> str {
+    let b = std.bytes.Bytes.new()
+    let open = ""
+    for i in pick {
+        let u = units[i]
+        if u.prelude != open {
+            if !open.is_empty() { b.push_str("}") }
+            if !u.prelude.is_empty() { b.push_str("${u.prelude}{") }
+            open = u.prelude.clone()
+        }
+        b.push_str(u.text)
+    }
+    if !open.is_empty() { b.push_str("}") }
+    b.to_str() ?? ""
+}
+
+pub struct CssSplit {
+    /// empty when nothing is shared (then every group keeps its whole text)
+    pub shared: str
+    /// per group: the CSS after the shared file
+    pub own: Vec<str>
+}
+
+/// Splits the pruned texts of the page groups (`weights` = pages per group) into one shared text and the rest per group.
+/// A unit is shared when groups holding at least `pct` percent of the pages use it and moving it is safe (module comment).
+pub fn split_shared(texts: Vec<str>, weights: Vec<u64>, pct: u64) -> CssSplit {
+    let none = CssSplit { shared: "", own: texts.clone() }
+    if texts.len() < 2 { return none }
+    let table: Vec<CssUnit> = []
+    let keys: Vec<u64> = []
+    let count: Vec<u64> = []
+    let gcount: Vec<u64> = []
+    let seqs: Vec<Vec<u64>> = []
+    let total: u64 = 0
+    for g in 0..texts.len() {
+        total += weights[g]
+        let r = css_units(texts[g])
+        if !r.1 { return none }
+        let seq: Vec<u64> = []
+        for u in r.0 {
+            let k = loop (j: u64 = 0) {
+                if j >= keys.len() { break j }
+                if keys[j] == u.key { break j }
+                continue(j + 1)
+            }
+            if k >= keys.len() { keys.push(u.key); table.push(u.clone()); count.push(0); gcount.push(0) }
+            if !seq.contains(k) { count[k] += weights[g]; gcount[k] += 1; seq.push(k) }
+        }
+        seqs.push(seq)
+    }
+    let in_s: Vec<bool> = []
+    for k in 0..table.len() { in_s.push(count[k] * 100 >= total * pct && gcount[k] >= 2) }
+    // shared order: first appearance over the groups; demote units until every group's order is kept where it matters
+    let spos: Vec<u64> = []
+    for _ in 0..table.len() { spos.push(0) }
+    let changed = true
+    while changed {
+        changed = false
+        let n: u64 = 0
+        for k in 0..table.len() { spos[k] = SPEC_ANY }
+        for seq in seqs { for k in seq { if in_s[k] && spos[k] == SPEC_ANY { spos[k] = n; n += 1 } } }
+        for seq in seqs {
+            let before: Vec<u64> = []
+            for k in seq {
+                if in_s[k] {
+                    let bad = false
+                    for o in before {
+                        // an own unit before it, or a shared unit the file would put after it
+                        if (!in_s[o] || spos[o] > spos[k]) && units_conflict(table[o], table[k]) { bad = true; break }
+                    }
+                    if bad { in_s[k] = false; changed = true }
+                }
+                before.push(k)
+            }
+        }
+    }
+    let order: Vec<u64> = []
+    for seq in seqs { for k in seq { if in_s[k] && !order.contains(k) { order.push(k) } } }
+    if order.is_empty() { return none }
+    let own: Vec<str> = []
+    for seq in seqs {
+        let rest: Vec<u64> = []
+        for k in seq { if !in_s[k] { rest.push(k) } }
+        own.push(units_text(table, rest))
+    }
+    CssSplit { shared: units_text(table, order), own }
+}
+
+test "selector specificity and rightmost tag" {
+    assert selector_spec("h1") == 1
+    assert selector_spec("header nav a[aria-current=page]") == 1003
+    assert selector_spec(".a .b:hover") == 3000
+    assert selector_spec("#x::before") == 1000001
+    assert selector_spec("p:where(.x)") == SPEC_ANY
+    assert rightmost_tag("header nav a") == "a"
+    assert rightmost_tag(".tags a::before") == "a"
+    assert rightmost_tag("nav .x") == ""
+}
+
+test "a unit only moves to the shared file when nothing before it can override it" {
+    // h1,h2{margin} precedes h1{font;margin} in group 0: moving h1 first would let the earlier rule win
+    let g0 = "h1,h2{margin:0}h1{margin:1px}p{color:red}.a{color:blue}"
+    let g1 = "h1{margin:1px}p{color:red}.b{padding:0}"
+    let s = split_shared([g0, g1], [1, 1], 80)
+    assert s.shared == "p{color:red}"
+    assert s.own[0] == "h1,h2{margin:0}h1{margin:1px}.a{color:blue}"
+    assert s.own[1] == "h1{margin:1px}.b{padding:0}"
+}
+
+test "media blocks split per rule and merge back" {
+    let g0 = "a{color:red}@media (x){a{margin:0}b{color:red}}"
+    let g1 = "a{color:red}@media (x){b{color:red}}"
+    let s = split_shared([g0, g1], [1, 1], 80)
+    assert s.shared == "a{color:red}@media (x){b{color:red}}"
+    assert s.own[0] == "@media (x){a{margin:0}}"
+    assert s.own[1] == ""
+}
