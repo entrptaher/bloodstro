@@ -13,6 +13,14 @@ pub struct Entry {
 pub struct Manifest {
     loader: str
     entries: Vec<Entry>
+    /// The loader's source when the build inlines it (one request less per page, see `with_inline_loader`); "" links `loader`.
+    inline: str = ""
+}
+
+/// Inlines the loader source into every page that has islands instead of linking `loader` (saves a request; costs the
+/// script bytes in each page's HTML instead of one cached file). Ignored when `js` contains `</script`.
+pub fn Manifest.with_inline_loader(mut m: Manifest, js: str) {
+    if !js.contains("</script") && !js.contains("</SCRIPT") { m.inline = js.clone() }
 }
 
 pub fn Manifest.new(loader: str) -> Manifest {

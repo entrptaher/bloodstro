@@ -169,3 +169,19 @@ test "custom directives are lowercase names" {
     assert h.contains("client=\"hover\"")
     assert h.contains(" ssr")
 }
+
+test "an inlined loader replaces the loader link" {
+    let m = Manifest.new("/_bs/bloodstro-islands.1.js")
+    m.add("Counter", "/_bs/Counter.2.wasm")
+    m.with_inline_loader("customElements.define(1)")
+    let b = http.HtmlBuf.new()
+    loader_tag(mut b, m, ["Counter"])
+    let h = b.finish().into_str()
+    assert h.contains("<script type=\"module\">customElements.define(1)</script>")
+    assert !h.contains("bloodstro-islands.1.js")
+    let m2 = Manifest.new("/_bs/l.js")
+    m2.with_inline_loader("x</script>y")
+    let c = http.HtmlBuf.new()
+    loader_tag(mut c, m2, ["A"])
+    assert c.finish().into_str().contains("src=\"/_bs/l.js\"")
+}

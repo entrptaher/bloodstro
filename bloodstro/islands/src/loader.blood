@@ -10,6 +10,12 @@ pub fn loader_tag(mut out: http.HtmlBuf, m: Manifest, used: Vec<str>) {
     islands_object(mut b, m.entries.view_of(), used)
     out.raw("<script type=\"application/json\" id=\"bs-islands\">")
     out.raw(b.to_str() ?? "{}")
+    if !m.inline.is_empty() {
+        out.raw("</script><script type=\"module\">")
+        out.raw(m.inline)
+        out.raw("</script>")
+        return
+    }
     out.raw("</script><script type=\"module\" src=\"")
     out.text(m.loader)
     out.raw("\"></script>")
