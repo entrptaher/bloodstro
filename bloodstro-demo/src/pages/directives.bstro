@@ -2,6 +2,7 @@
 import "../styles/demo.css"
 import Base from "../layouts/Base.bstro"
 import Counter from "../islands/Counter.bstro"
+import ThemeToggle from "../islands/ThemeToggle.bstro"
 ---
 <Base title="Client directives" description="When an island wakes up: load, idle, visible, hover and only.">
   <h1>Client directives</h1>
@@ -10,6 +11,7 @@ import Counter from "../islands/Counter.bstro"
   <section class="dir" id="d-idle"><h2><code>client:idle</code></h2><p>Starts when the browser is idle, at the latest after 500 ms.</p><Counter client:idle={{ timeout: 500 }} start={2} /></section>
   <section class="dir" id="d-hover"><h2><code>client:hover</code></h2><p>A custom directive: starts on the first pointer enter, after 20 ms.</p><Counter client:hover={{ delay: 20 }} start={3} /></section>
   <section class="dir" id="d-only"><h2><code>client:only</code></h2><p>Rendered in the browser only. The server sends the fallback.</p><Counter client:only start={4}><p slot="fallback">Loading counter</p></Counter></section>
+  <section class="dir" id="d-theme"><h2>A second island: the theme toggle</h2><p>The theme toggle as an island with <code>client:load</code>. It flips the theme like the header button, which is a small inline script.</p><ThemeToggle client:load /></section>
   <div class="dir-gap" aria-hidden="true">scroll &darr;</div>
   <section class="dir" id="d-margin"><h2><code>client:visible</code> with a margin</h2><p>Starts 4000 px before it scrolls into view.</p><Counter client:visible={{ rootMargin: "4000px" }} start={5} /></section>
   <div class="dir-gap" aria-hidden="true">scroll &darr;</div>
