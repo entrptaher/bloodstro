@@ -1,8 +1,8 @@
 {
- "generated": "2026-12-24 06:19 UTC",
- "framework": "5af4a90",
- "passed": 54,
- "total": 59,
+ "generated": "2026-12-24 06:47 UTC",
+ "framework": "1d611bc",
+ "passed": 67,
+ "total": 71,
  "pages": [
   {
    "title": "View transitions",
@@ -103,6 +103,30 @@
    "ok": false
   },
   {
+   "title": "Markdown hooks",
+   "link": "/hooks",
+   "feature": "source, HTML and heading-id hooks",
+   "check": "demo_hooks",
+   "passed": 3,
+   "total": 3,
+   "failing": [],
+   "diff_permille": 0,
+   "diff": "0.0%",
+   "ok": true
+  },
+  {
+   "title": "Slots",
+   "link": "/slots",
+   "feature": "function slots with arguments, slots.render",
+   "check": "demo_slots",
+   "passed": 2,
+   "total": 2,
+   "failing": [],
+   "diff_permille": 0,
+   "diff": "0.0%",
+   "ok": true
+  },
+  {
    "title": "Gallery",
    "link": "/gallery",
    "feature": "<Picture>, Markdown images",
@@ -115,6 +139,18 @@
    "diff_permille": 4,
    "diff": "0.4%",
    "ok": false
+  },
+  {
+   "title": "Env footer",
+   "link": "/",
+   "feature": "typed PUBLIC_EDITION field in every footer",
+   "check": "demo_env",
+   "passed": 1,
+   "total": 1,
+   "failing": [],
+   "diff_permille": 0,
+   "diff": "0.0%",
+   "ok": true
   },
   {
    "title": "Cookies and CSP",
@@ -153,16 +189,28 @@
    "ok": true
   },
   {
+   "title": "Live collection",
+   "link": "/live",
+   "feature": "on demand: loader per request, errors as values",
+   "check": "demo_live",
+   "passed": 5,
+   "total": 6,
+   "failing": [
+    "/live?t=fail: entries, cache tags, errors and the single entry equal"
+   ],
+   "diff_permille": 6,
+   "diff": "0.6%",
+   "ok": false
+  },
+  {
    "title": "Route cache",
    "link": "/cache",
    "feature": "on demand: maxAge, swr, X-Astro-Cache",
    "check": "demo_cache",
-   "passed": 1,
+   "passed": 3,
    "total": 4,
    "failing": [
-    "page /cache/now: MISS, HIT, HIT, (after 5 s) STALE copy, then HIT of the refreshed copy, same on both",
-    "endpoint /api/time.json: same sequence as the page",
-    "Chromium: the button shows the same X-Astro-Cache states"
+    "endpoint /api/time.json: same sequence as the page"
    ],
    "diff_permille": 2,
    "diff": "0.2%",
