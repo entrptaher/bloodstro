@@ -7,16 +7,20 @@ fn cfg() -> I18n {
     c
 }
 
-test "relative urls default unprefixed" {
+test "relative urls follow getLocaleRelativeUrl (ignore + directory appends a slash)" {
     let c = cfg()
-    assert c.url("en", "about") == .Some("/about")
-    assert c.url("fr", "about") == .Some("/fr/about")
-    assert c.url("fr", "") == .Some("/fr")
+    assert c.url("en", "about") == .Some("/about/")
+    assert c.url("fr", "about") == .Some("/fr/about/")
+    assert c.url("fr", "") == .Some("/fr/")
     assert c.url("en", "") == .Some("/")
-    assert c.url("es", "blog/x") == .Some("/spanish/blog/x")
-    assert c.url("es-AR", "x") == .Some("/spanish/x")
+    assert c.url("es", "blog/x") == .Some("/spanish/blog/x/")
+    assert c.url("es-AR", "x") == .Some("/spanish/x/")
     assert c.url("zz", "x") == .None
-    assert c.url("FR", "/a/b/") == .Some("/fr/a/b/")
+    // lookup is exact, as Astro's peekCodePathToUse
+    assert c.url("FR", "a") == .None
+    assert c.url("es_AR", "a") == .None
+    c.format = "file"
+    assert c.url("fr", "/a/b/") == .Some("/fr/a/b")
 }
 
 test "prefix default locale, base and slash policy" {
@@ -28,17 +32,22 @@ test "prefix default locale, base and slash policy" {
     assert c.url("fr", "") == .Some("/docs/fr/")
     c.trailing_slash = "never"
     assert c.url("fr", "a/") == .Some("/docs/fr/a")
+    assert c.url("en", "") == .Some("/docs/en")
 }
 
 test "absolute urls and domains" {
     let c = cfg()
-    assert c.absolute_url("fr", "x", "https://ex.com/") == .Some("https://ex.com/fr/x")
+    assert c.absolute_url("fr", "x", "https://ex.com/") == .Some("https://ex.com/fr/x/")
+    assert c.absolute_url("en", "", "https://ex.com") == .Some("https://ex.com/")
     c.domains.push(Domain { locale: "fr", origin: "https://fr.ex.com" })
-    assert c.absolute_url("fr", "x", "https://ex.com") == .Some("https://fr.ex.com/x")
+    assert c.absolute_url("fr", "x", "https://ex.com") == .Some("https://fr.ex.com/x/")
     assert c.locale_for_host("fr.ex.com") == .Some("fr")
     assert c.locale_for_host("nope.com") == .None
     let l = c.relative_url_list("a")
     assert l.len() == 3
+    assert l[2] == "/spanish/a/"
+    let a = c.absolute_url_list("a", "https://ex.com")
+    assert a.len() == 3
 }
 
 test "locale from path" {
@@ -46,46 +55,67 @@ test "locale from path" {
     assert c.current_locale("/fr/about") == "fr"
     assert c.current_locale("/about") == "en"
     assert c.current_locale("/spanish/x") == "es"
+    assert c.current_locale("/es-ar/x") == "es-AR"
     assert c.current_locale("/frx/x") == "en"
+    assert c.current_locale("/fr.html") == "fr"
     let (seg, rest) = c.split_path("/fr/a/b/")
     assert seg == "fr"
     assert rest == "/a/b/"
     assert c.path_has_locale("/fr")
+    assert c.path_has_locale("/x/spanish")
     assert !c.path_has_locale("/")
     assert c.path_by_locale("es") == .Some("spanish")
+    assert c.path_by_locale("spanish") == .None
     assert c.locale_by_path("spanish") == .Some("es")
+    assert c.locale_by_path("es") == .None
 }
 
-test "accept-language negotiation" {
+test "accept-language negotiation follows computePreferredLocale(List)" {
     let c = cfg()
     let v = c.preferred_locales("fr-CH, fr;q=0.9, en;q=0.8, de;q=0.7, *;q=0.1")
-    assert v.len() == 3
+    // fr-CH is not a configured code: no language-part matching in Astro
+    assert v.len() == 2
     assert v[0] == "fr"
     assert v[1] == "en"
-    assert v[2] == "es"
     assert c.preferred_locale("de, es-ar;q=0.5") == .Some("es-AR")
     assert c.preferred_locale("de") == .None
+    assert c.preferred_locale("*") == .None
+    let all = c.preferred_locales("*")
+    assert all.len() == 4
+    // q=0 is not dropped; it only sorts last
     assert c.preferred_locale("en;q=0, fr;q=0.2") == .Some("fr")
-    let p = parse_accept_language("a;q=0.2, b, c;q=0.5, d;q=1")
-    assert p[0].tag == "b"
-    assert p[1].tag == "d"
-    assert p[2].tag == "c"
-    assert p[3].q == 200
+    let p = parse_accept_language("a;q=0.2, b, c;q=0.5, d;q=1, e;q=x, f;q=2")
+    assert p[0].tag == "a" && p[0].q == .Some(200)
+    assert p[1].q is .None
+    assert p[3].q == .Some(1000)
+    assert p[4].q is .None && p[5].q is .None
     assert c.preferred_locale("") == .None
 }
 
-test "fallback and routing" {
+test "fallback follows computeFallbackRoute" {
     let c = cfg()
     c.fallback.push(Fallback { locale: "fr", to: "en" })
     assert c.fallback_for("/fr/about") == FallbackAction.Redirect { to: "/about" }
+    assert c.fallback_for("/fr") == FallbackAction.Redirect { to: "/" }
     c.fallback_rewrite = true
     assert c.fallback_for("/fr/about") == FallbackAction.Rewrite { to: "/about" }
     assert c.fallback_for("/about") == FallbackAction.None
     assert c.fallback_for("/spanish/x") == FallbackAction.None
     c.prefix_default_locale = true
     assert c.fallback_for("/fr/") == FallbackAction.Rewrite { to: "/en/" }
-    assert c.route_check("/", false) == Routing.Redirect { to: "/en", status: 302 }
+}
+
+test "router follows I18nRouter.match" {
+    let c = cfg()
+    assert c.route_check("/en/about", false) == Routing.NotFound { location: "/about" }
+    assert c.route_check("/en", false) == Routing.NotFound { location: "" }
     assert c.route_check("/fr/x", false) == Routing.Pass
-    assert c.route_check("/x", false) == Routing.NotFound
+    c.prefix_default_locale = true
+    assert c.route_check("/", false) == Routing.Redirect { to: "/en/", status: 302 }
+    assert c.route_check("/fr/x", false) == Routing.Pass
+    assert c.route_check("/x", false) == Routing.NotFound { location: "" }
     assert c.route_check("/x.css", true) == Routing.Pass
+    assert c.route_check("/404", false) == Routing.Pass
+    c.redirect_to_default_locale = false
+    assert c.route_check("/", false) == Routing.Pass
 }

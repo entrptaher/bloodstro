@@ -268,22 +268,31 @@ pub fn Ctx.preferred_locales(c: Ctx) -> Vec<str> {
 /// `getRelativeLocaleUrl(locale, path)` (base included). `""` when the locale is not configured.
 pub fn Ctx.locale_url(c: Ctx, locale: str, path: str) -> str {
     let i = c.i18n.clone()
-    i.base = c.base.clone()
     i.relative_url(locale, path, bloodstro.rt.i18n.UrlOptions {}) ?? ""
 }
 
 /// `getAbsoluteLocaleUrl(locale, path)`.
 pub fn Ctx.locale_absolute_url(c: Ctx, locale: str, path: str) -> str {
     let i = c.i18n.clone()
-    i.base = c.base.clone()
     i.absolute_url(locale, path, c.site) ?? ""
 }
 
 /// `getRelativeLocaleUrlList(path)`: the URL of `path` in every locale.
 pub fn Ctx.locale_urls(c: Ctx, path: str) -> Vec<str> {
     let i = c.i18n.clone()
-    i.base = c.base.clone()
     i.relative_url_list(path)
+}
+
+/// `getPathByLocale(locale)`: the URL segment of a locale given by code or path (`""` when unknown).
+pub fn Ctx.path_by_locale(c: Ctx, locale: str) -> str { c.i18n.path_by_locale(locale) ?? "" }
+
+/// `getLocaleByPath(path)`: the first code of the locale served at URL segment `path` (`""` when unknown).
+pub fn Ctx.locale_by_path(c: Ctx, path: str) -> str { c.i18n.locale_by_path(path) ?? "" }
+
+/// `getAbsoluteLocaleUrlList(path)`.
+pub fn Ctx.locale_absolute_urls(c: Ctx, path: str) -> Vec<str> {
+    let i = c.i18n.clone()
+    i.absolute_url_list(path, c.site)
 }
 
 /// Value of `astro:env` string/enum variable `name` (server context; secrets included).

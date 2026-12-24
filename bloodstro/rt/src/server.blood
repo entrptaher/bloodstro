@@ -159,7 +159,7 @@ pub fn State.make_ctx(st: State, req: http.Request, idx: u64) -> Ctx needs { std
         head: if st.opts.dev { dev_head(st.opts.build_id) } else { "" },
         minify: st.cfg.compress_html && !st.opts.dev && !st.opts.prerender,
         cookies: bloodstro.rt.cookies.Cookies.from_header(header_or(req, "cookie")),
-        i18n: st.cfg.i18n.clone(),
+        i18n: st.i18n_config(),
         env: st.env.clone(),
         trust_proxy: st.cfg.trust_proxy,
         host: header_or(req, "host"),

@@ -432,19 +432,25 @@ pub fn State.gate(st: State, mut ctx: Ctx, idx: u64) -> Option<http.Response> ne
         return .Some(http.Response.text(403, "Cross-site ${ctx.method} form submissions are forbidden"))
     }
     if !st.cfg.i18n.default_locale.is_empty() {
-        let i = st.cfg.i18n.clone()
-        i.base = st.cfg.base.clone()
+        let i = st.i18n_config()
         let path = ctx.path.clone()
         ctx.locale = i.current_locale(path.clone())
-        if !is_asset_path(strip_base_path(path.clone(), st.cfg.base.clone())) {
+        // Astro post-processes page responses only (not endpoints, error pages or server islands)
+        let is_page = idx == NO_ROUTE_IDX || (idx < st.router.routes.len() && st.router.routes[idx].def.kind == 0)
+        if is_page && !is_asset_path(strip_base_path(path.clone(), st.cfg.base.clone())) && !ctx.rewritten {
             match i.route_check(path.clone(), false) {
                 .Redirect { to, status } => return .Some(redirect_response(status, to)),
-                .NotFound => if idx == NO_ROUTE_IDX || !ctx.rewritten { return .Some(st.not_found_ctx(ctx)) },
+                .NotFound { location } => {
+                    let r = st.not_found_ctx(ctx)
+                    if location.is_empty() { return .Some(r) }
+                    return .Some(add_headers(r, "Location: $location\r\n"))
+                },
                 .Pass => {},
             }
             if idx == NO_ROUTE_IDX {
+                let q: str = if ctx.query.is_empty() { "" } else { "?${ctx.query}" }
                 match i.fallback_for(path) {
-                    .Redirect { to } => return .Some(redirect_response(302, to)),
+                    .Redirect { to } => return .Some(redirect_response(302, "$to$q")),
                     .Rewrite { to } => ctx.rewrite_to = to.clone(),
                     .None => {},
                 }
@@ -452,6 +458,15 @@ pub fn State.gate(st: State, mut ctx: Ctx, idx: u64) -> Option<http.Response> ne
         }
     }
     st.cache_lookup(ctx)
+}
+
+/// The i18n config with the site's base, trailing slash policy and build format filled in.
+pub fn State.i18n_config(st: State) -> bloodstro.rt.i18n.I18n {
+    let i = st.cfg.i18n.clone()
+    i.base = st.cfg.base.clone()
+    i.trailing_slash = match st.cfg.trailing_slash { .Ignore => "ignore", .Always => "always", .Never => "never" }
+    i.format = match st.cfg.build_format { .Directory => "directory", .File => "file", .Preserve => "preserve" }
+    i
 }
 
 fn strip_base_path(path: str, base: str) -> str {
