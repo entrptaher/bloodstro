@@ -93,8 +93,8 @@
    "bloodstro": "5.8 KB / 10.9 KB / 122.2 KB",
    "winner": "astro",
    "stamp": "Astro wins",
-   "date": "2026-12-24T10:25:24Z",
-   "commit": "c4eef7c",
+   "date": "2026-12-24T10:32:20Z",
+   "commit": "af022b3",
    "source": "src/data/compare/weight.json (static builds of both twins, 18 pages)",
    "note": "typical (median page) / home / all pages; JS + wasm + inline scripts, brotli; Bloodstro more on 18 of 18 pages"
   },
@@ -107,8 +107,8 @@
    "bloodstro": "5 / 98",
    "winner": "astro",
    "stamp": "Astro wins",
-   "date": "2026-12-24T10:25:24Z",
-   "commit": "c4eef7c",
+   "date": "2026-12-24T10:32:20Z",
+   "commit": "af022b3",
    "source": "src/data/compare/weight.json (static builds of both twins, 18 pages)",
    "note": "median page / all pages"
   },
@@ -121,8 +121,8 @@
    "bloodstro": "9.5 KB",
    "winner": "bloodstro",
    "stamp": "Bloodstro wins",
-   "date": "2026-12-24T10:25:24Z",
-   "commit": "c4eef7c",
+   "date": "2026-12-24T10:32:20Z",
+   "commit": "af022b3",
    "source": "src/data/compare/weight.json (static builds of both twins, 18 pages)",
    "note": "median page, brotli"
   },
@@ -135,8 +135,8 @@
    "bloodstro": "2.5 KB",
    "winner": "bloodstro",
    "stamp": "Bloodstro wins",
-   "date": "2026-12-24T10:25:24Z",
-   "commit": "c4eef7c",
+   "date": "2026-12-24T10:32:20Z",
+   "commit": "af022b3",
    "source": "src/data/compare/weight.json (static builds of both twins, 18 pages)",
    "note": "median page, brotli"
   },
@@ -145,12 +145,12 @@
    "metric": "static output folder",
    "target": "below Astro (precompressed copies optional or only in --compile)",
    "owner": "build-agent",
-   "astro": "1135.0 KB, 108 files",
-   "bloodstro": "1909.5 KB, 330 files (1396.1 KB without .br/.gz copies)",
+   "astro": "1137.0 KB, 108 files",
+   "bloodstro": "1912.3 KB, 330 files (1398.0 KB without .br/.gz copies)",
    "winner": "astro",
    "stamp": "Astro wins",
-   "date": "2026-12-24T10:25:24Z",
-   "commit": "c4eef7c",
+   "date": "2026-12-24T10:32:20Z",
+   "commit": "af022b3",
    "source": "the measured dist folders (manifest weights.dist)",
    "note": "whole static output folder, bytes on disk"
   },
@@ -230,11 +230,11 @@
    "target": "all ticked; every [~] re-examined for a Blood path",
    "owner": "all owners",
    "astro": "definition",
-   "bloodstro": "82 ticked / 37 [~] / 21 open of 140",
+   "bloodstro": "84 ticked / 37 [~] / 19 open of 140",
    "winner": "open",
    "stamp": "not yet",
-   "date": "2026-12-24T10:25:21Z",
-   "commit": "03163ae",
+   "date": "2026-12-24T10:32:20Z",
+   "commit": "b8926eb",
    "source": "PARITY_PLAN.md at HEAD",
    "note": "checkbox lines `- [x]`, `- [~]`, `- [ ]`"
   },
@@ -244,11 +244,11 @@
    "target": "all green",
    "owner": "demo + owners",
    "astro": "definition",
-   "bloodstro": "91/96 checks, 20/24 rows green",
+   "bloodstro": "99/103 checks, 23/26 rows green",
    "winner": "open",
    "stamp": "not yet",
-   "date": "2026-12-24 09:49 UTC",
-   "commit": "1baf66d",
+   "date": "2026-12-24 10:29 UTC",
+   "commit": "1baf66d,7482e1a",
    "source": "bloodstro-demo/src/data/parity.json at HEAD",
    "note": ""
   },
@@ -278,8 +278,8 @@
  "total": 19,
  "sources": {
   "weights": {
-   "commit": "c4eef7c",
-   "date": "2026-12-24T10:25:24Z"
+   "commit": "af022b3",
+   "date": "2026-12-24T10:32:20Z"
   },
   "bench": {
    "kind": "runs",
@@ -287,8 +287,8 @@
    "commit": ""
   },
   "parity": {
-   "date": "2026-12-24 09:49 UTC",
-   "commit": "1baf66d"
+   "date": "2026-12-24 10:29 UTC",
+   "commit": "1baf66d,7482e1a"
   }
  }
 }

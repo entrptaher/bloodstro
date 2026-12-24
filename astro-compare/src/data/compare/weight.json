@@ -8,9 +8,9 @@
    "bs": {
     "present": true,
     "html": {
-     "raw": 24377,
-     "gzip": 5952,
-     "br": 4945
+     "raw": 25024,
+     "gzip": 6065,
+     "br": 5047
     },
     "css": {
      "raw": 46841,
@@ -28,9 +28,9 @@
      "br": 7067
     },
     "total": {
-     "raw": 94224,
-     "gzip": 28912,
-     "br": 25179
+     "raw": 94871,
+     "gzip": 29025,
+     "br": 25281
     },
     "requests": 7,
     "inline_css": {
@@ -47,9 +47,9 @@
    "astro": {
     "present": true,
     "html": {
-     "raw": 25345,
-     "gzip": 6347,
-     "br": 5252
+     "raw": 25983,
+     "gzip": 6462,
+     "br": 5355
     },
     "css": {
      "raw": 46372,
@@ -67,9 +67,9 @@
      "br": 0
     },
     "total": {
-     "raw": 89041,
-     "gzip": 23320,
-     "br": 20043
+     "raw": 89679,
+     "gzip": 23435,
+     "br": 20146
     },
     "requests": 3,
     "inline_css": {
@@ -194,7 +194,7 @@
     "br": 5699
    },
    "more_script": true,
-   "bs_pct": 80,
+   "bs_pct": 79,
    "astro_pct": 69,
    "bs_script_pct": 76,
    "astro_script_pct": 52,
@@ -208,9 +208,9 @@
    "bs": {
     "present": true,
     "html": {
-     "raw": 10517,
-     "gzip": 3385,
-     "br": 2739
+     "raw": 10547,
+     "gzip": 3402,
+     "br": 2759
     },
     "css": {
      "raw": 46841,
@@ -228,9 +228,9 @@
      "br": 1900
     },
     "total": {
-     "raw": 70053,
-     "gzip": 20731,
-     "br": 17806
+     "raw": 70083,
+     "gzip": 20748,
+     "br": 17826
     },
     "requests": 5,
     "inline_css": {
@@ -247,9 +247,9 @@
    "astro": {
     "present": true,
     "html": {
-     "raw": 10723,
-     "gzip": 3495,
-     "br": 2791
+     "raw": 10753,
+     "gzip": 3513,
+     "br": 2806
     },
     "css": {
      "raw": 46372,
@@ -267,9 +267,9 @@
      "br": 0
     },
     "total": {
-     "raw": 74419,
-     "gzip": 20468,
-     "br": 17582
+     "raw": 74449,
+     "gzip": 20486,
+     "br": 17597
     },
     "requests": 3,
     "inline_css": {
@@ -494,7 +494,7 @@
     "br": 5887
    },
    "more_script": true,
-   "bs_pct": 86,
+   "bs_pct": 85,
    "astro_pct": 69,
    "bs_script_pct": 91,
    "astro_script_pct": 54,
@@ -594,8 +594,8 @@
     "br": 5560
    },
    "more_script": true,
-   "bs_pct": 70,
-   "astro_pct": 69,
+   "bs_pct": 69,
+   "astro_pct": 68,
    "bs_script_pct": 53,
    "astro_script_pct": 51,
    "bs_req_pct": 71,
@@ -895,7 +895,7 @@
    },
    "more_script": true,
    "bs_pct": 69,
-   "astro_pct": 69,
+   "astro_pct": 68,
    "bs_script_pct": 53,
    "astro_script_pct": 51,
    "bs_req_pct": 71,
@@ -1095,7 +1095,7 @@
    },
    "more_script": true,
    "bs_pct": 69,
-   "astro_pct": 69,
+   "astro_pct": 68,
    "bs_script_pct": 53,
    "astro_script_pct": 51,
    "bs_req_pct": 71,
@@ -1294,8 +1294,8 @@
     "br": 5560
    },
    "more_script": true,
-   "bs_pct": 71,
-   "astro_pct": 70,
+   "bs_pct": 70,
+   "astro_pct": 69,
    "bs_script_pct": 53,
    "astro_script_pct": 51,
    "bs_req_pct": 71,
@@ -1595,7 +1595,7 @@
    },
    "more_script": true,
    "bs_pct": 69,
-   "astro_pct": 69,
+   "astro_pct": 68,
    "bs_script_pct": 53,
    "astro_script_pct": 51,
    "bs_req_pct": 71,
@@ -1694,7 +1694,7 @@
     "br": 5560
    },
    "more_script": true,
-   "bs_pct": 70,
+   "bs_pct": 69,
    "astro_pct": 69,
    "bs_script_pct": 53,
    "astro_script_pct": 51,
@@ -1844,6 +1844,11 @@
    "why": "server build only"
   },
   {
+   "route": "/guestbook",
+   "title": "Guestbook",
+   "why": "server build only"
+  },
+  {
    "route": "/cache",
    "title": "Route cache",
    "why": "server build only"
@@ -1853,14 +1858,14 @@
   "bs": {
    "pages": 18,
    "total": {
-    "raw": 1302378,
-    "gzip": 392285,
-    "br": 338698
+    "raw": 1303055,
+    "gzip": 392415,
+    "br": 338820
    },
    "median": {
     "raw": 69805,
     "gzip": 20655,
-    "br": 17779
+    "br": 17789
    },
    "js_total": {
     "raw": 164604,
@@ -1883,9 +1888,9 @@
     "br": 1900
    },
    "html_total": {
-    "raw": 193289,
-    "gzip": 59835,
-    "br": 48922
+    "raw": 193966,
+    "gzip": 59965,
+    "br": 49044
    },
    "css_total": {
     "raw": 843991,
@@ -1908,9 +1913,9 @@
   "astro": {
    "pages": 18,
    "total": {
-    "raw": 1363620,
-    "gzip": 369832,
-    "br": 318364
+    "raw": 1364288,
+    "gzip": 369965,
+    "br": 318482
    },
    "median": {
     "raw": 73653,
@@ -1938,9 +1943,9 @@
     "br": 0
    },
    "html_total": {
-    "raw": 216140,
-    "gzip": 63869,
-    "br": 51763
+    "raw": 216808,
+    "gzip": 64002,
+    "br": 51881
    },
    "css_total": {
     "raw": 835648,

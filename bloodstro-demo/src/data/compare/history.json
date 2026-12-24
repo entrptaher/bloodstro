@@ -131,12 +131,34 @@
     "requests_total": 56,
     "pages": 18
    }
+  },
+  {
+   "date": "2026-12-24T10:32:20Z",
+   "commit": "af022b3",
+   "bs": {
+    "script_median_br": 5767,
+    "script_total_br": 122220,
+    "total_median_br": 17789,
+    "wasm_total_br": 52056,
+    "requests_median": 5,
+    "requests_total": 98,
+    "pages": 18
+   },
+   "astro": {
+    "script_median_br": 5560,
+    "script_total_br": 101720,
+    "total_median_br": 17466,
+    "wasm_total_br": 0,
+    "requests_median": 3,
+    "requests_total": 56,
+    "pages": 18
+   }
   }
  ],
  "width": 600,
  "height": 160,
- "bs_line": "44,11 153,11 262,46 370,46 479,46 588,45",
- "astro_line": "44,48 153,48 262,48 370,48 479,48 588,48",
+ "bs_line": "44,11 135,11 225,46 316,46 407,46 497,45 588,45",
+ "astro_line": "44,48 135,48 225,48 316,48 407,48 497,48 588,48",
  "ticks": [
   {
    "y": 136,
@@ -167,34 +189,40 @@
    "label": "12-24 08:35"
   },
   {
-   "x": 153,
+   "x": 135,
    "bs_y": 11,
    "astro_y": 48,
    "label": "12-24 08:40"
   },
   {
-   "x": 262,
+   "x": 225,
    "bs_y": 46,
    "astro_y": 48,
    "label": "12-24 09:12"
   },
   {
-   "x": 370,
+   "x": 316,
    "bs_y": 46,
    "astro_y": 48,
    "label": "12-24 09:48"
   },
   {
-   "x": 479,
+   "x": 407,
    "bs_y": 46,
    "astro_y": 48,
    "label": "12-24 09:57"
   },
   {
-   "x": 588,
+   "x": 497,
    "bs_y": 45,
    "astro_y": 48,
    "label": "12-24 10:25"
+  },
+  {
+   "x": 588,
+   "bs_y": 45,
+   "astro_y": 48,
+   "label": "12-24 10:32"
   }
  ],
  "top_kb": 8

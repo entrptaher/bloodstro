@@ -16,25 +16,25 @@
     {
      "path": "src/pages/blog/index.bstro",
      "snap": "bs__src_pages_blog_index.bstro.txt",
-     "lines": 12,
-     "bytes": 705,
+     "lines": 13,
+     "bytes": 738,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from \"../../layouts/Base.bstro\"\nimport PostCard from \"../../components/PostCard.bstro\"\nlet posts = site.lib.posts.all_posts()?\nlet pages = site.lib.posts.page_count(posts.len())\nlet shown = site.lib.posts.take(posts, site.lib.posts.PER_PAGE)\n---\n<Base title=\"Blog\" description=\"All Field Notes posts, newest first.\">\n  <h1>Blog</h1>\n  {shown.map { p => <PostCard id={p.id.clone()} title={p.data.title.clone()} description={p.data.description.clone()} pub_date={p.data.pubDate.clone()} tags={p.data.tags.clone()} minutes={site.lib.posts.reading_time(p.raw)} /> }}\n  <nav aria-label=\"Pagination\"><span>Page 1 of {pages}</span> <a rel=\"next\" href=\"/blog/page/2\">Next &rarr;</a></nav>\n</Base>\n"
+     "text": "---\nimport Base from \"../../layouts/Base.bstro\"\nimport PostCard from \"../../components/PostCard.bstro\"\nlet posts = site.lib.posts.all_posts()?\nlet pages = site.lib.posts.page_count(posts.len())\nlet shown = site.lib.posts.take(posts, site.lib.posts.PER_PAGE)\n---\n<Base title=\"Blog\" description=\"All Field Notes posts, newest first.\">\n  <h1>Blog</h1>\n  <h2 class=\"sr-only\">Posts</h2>\n  {shown.map { p => <PostCard id={p.id.clone()} title={p.data.title.clone()} description={p.data.description.clone()} pub_date={p.data.pubDate.clone()} tags={p.data.tags.clone()} minutes={site.lib.posts.reading_time(p.raw)} /> }}\n  <nav aria-label=\"Pagination\"><span>Page 1 of {pages}</span> <a rel=\"next\" href=\"/blog/page/2\">Next &rarr;</a></nav>\n</Base>\n"
     }
    ],
    "astro": [
     {
      "path": "src/pages/blog/index.astro",
      "snap": "astro__src_pages_blog_index.astro.txt",
-     "lines": 12,
-     "bytes": 521,
+     "lines": 13,
+     "bytes": 554,
      "lang": "astro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from '../../layouts/Base.astro';\nimport PostCard from '../../components/PostCard.astro';\nimport { allPosts, PER_PAGE } from '../../lib/posts';\nconst posts = await allPosts();\nconst pages = Math.ceil(posts.length / PER_PAGE);\n---\n<Base title=\"Blog\" description=\"All Field Notes posts, newest first.\">\n  <h1>Blog</h1>\n  {posts.slice(0, PER_PAGE).map((p) => <PostCard post={p} />)}\n  <nav aria-label=\"Pagination\"><span>Page 1 of {pages}</span> <a rel=\"next\" href=\"/blog/page/2\">Next &rarr;</a></nav>\n</Base>\n"
+     "text": "---\nimport Base from '../../layouts/Base.astro';\nimport PostCard from '../../components/PostCard.astro';\nimport { allPosts, PER_PAGE } from '../../lib/posts';\nconst posts = await allPosts();\nconst pages = Math.ceil(posts.length / PER_PAGE);\n---\n<Base title=\"Blog\" description=\"All Field Notes posts, newest first.\">\n  <h1>Blog</h1>\n  <h2 class=\"sr-only\">Posts</h2>\n  {posts.slice(0, PER_PAGE).map((p) => <PostCard post={p} />)}\n  <nav aria-label=\"Pagination\"><span>Page 1 of {pages}</span> <a rel=\"next\" href=\"/blog/page/2\">Next &rarr;</a></nav>\n</Base>\n"
     }
    ],
-   "note": "Bloodstro 12 lines, Astro 12 lines (0 for Bloodstro). 50% of the non-blank lines are the same after trimming. Frontmatter: 5 lines of Blood against 5 lines of TypeScript."
+   "note": "Bloodstro 13 lines, Astro 13 lines (0 for Bloodstro). 54% of the non-blank lines are the same after trimming. Frontmatter: 5 lines of Blood against 5 lines of TypeScript."
   },
   {
    "name": "PostCard",
@@ -104,9 +104,9 @@
   "bs": {
    "present": true,
    "html": {
-    "raw": 10517,
-    "gzip": 3385,
-    "br": 2739
+    "raw": 10547,
+    "gzip": 3402,
+    "br": 2759
    },
    "css": {
     "raw": 46841,
@@ -124,9 +124,9 @@
     "br": 1900
    },
    "total": {
-    "raw": 70053,
-    "gzip": 20731,
-    "br": 17806
+    "raw": 70083,
+    "gzip": 20748,
+    "br": 17826
    },
    "requests": 5,
    "inline_css": {
@@ -143,9 +143,9 @@
   "astro": {
    "present": true,
    "html": {
-    "raw": 10723,
-    "gzip": 3495,
-    "br": 2791
+    "raw": 10753,
+    "gzip": 3513,
+    "br": 2806
    },
    "css": {
     "raw": 46372,
@@ -163,9 +163,9 @@
     "br": 0
    },
    "total": {
-    "raw": 74419,
-    "gzip": 20468,
-    "br": 17582
+    "raw": 74449,
+    "gzip": 20486,
+    "br": 17597
    },
    "requests": 3,
    "inline_css": {

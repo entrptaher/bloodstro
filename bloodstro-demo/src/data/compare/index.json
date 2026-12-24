@@ -1,9 +1,9 @@
 {
  "astro_version": "7.5.3",
- "source_commit": "c4eef7c",
- "source_date": "2026-12-24T10:25:24Z",
- "weights_commit": "c4eef7c",
- "weights_date": "2026-12-24T10:25:24Z",
+ "source_commit": "af022b3",
+ "source_date": "2026-12-24T10:32:20Z",
+ "weights_commit": "af022b3",
+ "weights_date": "2026-12-24T10:32:20Z",
  "pages": [
   {
    "slug": "home",
@@ -18,8 +18,8 @@
    "astro_files": 5,
    "astro_lines": 112,
    "weighed": true,
-   "bs_br": 25179,
-   "astro_br": 20043,
+   "bs_br": 25281,
+   "astro_br": 20146,
    "bs_script_br": 10934,
    "astro_script_br": 5868
   },
@@ -50,12 +50,12 @@
    "server_only": false,
    "pairs": 3,
    "bs_files": 3,
-   "bs_lines": 29,
+   "bs_lines": 30,
    "astro_files": 3,
-   "astro_lines": 29,
+   "astro_lines": 30,
    "weighed": true,
-   "bs_br": 17806,
-   "astro_br": 17582,
+   "bs_br": 17826,
+   "astro_br": 17597,
    "bs_script_br": 5767,
    "astro_script_br": 5560
   },
@@ -474,6 +474,24 @@
    "astro_script_br": 0
   },
   {
+   "slug": "guestbook",
+   "route": "/guestbook",
+   "title": "Guestbook",
+   "feature": "SQLite database: seed, insert from a form",
+   "twin": false,
+   "server_only": true,
+   "pairs": 1,
+   "bs_files": 1,
+   "bs_lines": 31,
+   "astro_files": 0,
+   "astro_lines": 0,
+   "weighed": false,
+   "bs_br": 0,
+   "astro_br": 0,
+   "bs_script_br": 0,
+   "astro_script_br": 0
+  },
+  {
    "slug": "cache",
    "route": "/cache",
    "title": "Route cache",
@@ -497,17 +515,17 @@
  "project_astro_lines": 787,
  "bs_total": {
   "code_files": 81,
-  "code_loc": 2603,
+  "code_loc": 2607,
   "content_files": 36,
-  "content_loc": 1342,
+  "content_loc": 1376,
   "asset_files": 14,
   "files": 131
  },
  "astro_total": {
   "code_files": 65,
-  "code_loc": 1735,
+  "code_loc": 1739,
   "content_files": 29,
-  "content_loc": 1177,
+  "content_loc": 1211,
   "asset_files": 14,
   "files": 108
  }
