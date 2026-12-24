@@ -1,8 +1,8 @@
 {
- "generated": "2026-12-24 06:47 UTC",
- "framework": "1d611bc",
- "passed": 67,
- "total": 71,
+ "generated": "2026-12-24 07:04 UTC",
+ "framework": "8d99ccc",
+ "passed": 75,
+ "total": 78,
  "pages": [
   {
    "title": "View transitions",
@@ -115,6 +115,18 @@
    "ok": true
   },
   {
+   "title": "Fonts",
+   "link": "/fonts",
+   "feature": "local font through the Fonts API, preload",
+   "check": "demo_fonts",
+   "passed": 3,
+   "total": 3,
+   "failing": [],
+   "diff_permille": 0,
+   "diff": "0.0%",
+   "ok": true
+  },
+  {
    "title": "Slots",
    "link": "/slots",
    "feature": "function slots with arguments, slots.render",
@@ -131,14 +143,24 @@
    "link": "/gallery",
    "feature": "<Picture>, Markdown images",
    "check": "demo_gallery",
-   "passed": 3,
-   "total": 4,
-   "failing": [
-    "no sizes attribute without an image layout"
-   ],
+   "passed": 5,
+   "total": 5,
+   "failing": [],
    "diff_permille": 4,
    "diff": "0.4%",
-   "ok": false
+   "ok": true
+  },
+  {
+   "title": "Sitemap index",
+   "link": "/sitemap-index.xml",
+   "feature": "sitemap-index.xml and sitemap-0.xml with i18n alternates",
+   "check": "demo_sitemap",
+   "passed": 3,
+   "total": 3,
+   "failing": [],
+   "diff_permille": -1,
+   "diff": "n/a",
+   "ok": true
   },
   {
    "title": "Env footer",
