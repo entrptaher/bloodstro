@@ -83,6 +83,10 @@ Typed rows: `bsdb structs --root <project>` writes `.bloodstro/db/rows.blood` wi
 
 Performance on a shared machine (`bash db/bench/run.sh`, 10,000 rows, median of 5, compared with @astrojs/db's libSQL + drizzle on the same file, both in WAL mode): a point select takes 6.4 µs (vs 118 µs), a 100-row range 61 µs (vs 749 µs), an autocommit insert 17 µs (vs 99 µs), and peak RSS is 9.4 MB (vs 322 MB).
 
+## Pages on a remote database
+
+A built server reads its database provider when the process starts (`db/patches/gen-db-remote.py`): `BLOODSTRO_DB_REMOTE_URL` (or `DATABASE_URL`) unset or `file:` uses the local SQLite file; `postgres://...` a PostgreSQL pool (`sql.pg`); `libsql://`, `https://`, `http://` libSQL over HTTP with `BLOODSTRO_DB_APP_TOKEN`. The same pages and endpoints run on all three. `bloodstro build` prerenders against the remote when the variable is set during the build. Push the schema first with `bloodstro db push` (same variable). An unreachable remote answers 500 and logs a database error; the server keeps running. Proof: `conf.sh db_remote`.
+
 ## Tests
 
 `TEST=1 bash db/scripts/build.sh` runs the unit tests. Conformance: `~/.cache/bs-db/conf.sh db_schema db_local db_query` (see `conformance/areas/db_*.py`).

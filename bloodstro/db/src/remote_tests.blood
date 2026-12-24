@@ -1,0 +1,37 @@
+namespace bloodstro.db
+
+test "remote_kind_of picks the provider from the URL scheme" {
+    assert remote_kind_of("") == "sqlite"
+    assert remote_kind_of("file:./x.db") == "sqlite"
+    assert remote_kind_of("postgres://u:p@h:5432/d") == "pg"
+    assert remote_kind_of("postgresql://h/d") == "pg"
+    assert remote_kind_of("libsql://x.turso.io") == "hrana"
+    assert remote_kind_of("https://x.example") == "hrana"
+    assert remote_kind_of("http://127.0.0.1:8080") == "hrana"
+}
+
+test "file urls and hrana bases" {
+    assert file_of_url("file:./a.db") == "./a.db"
+    assert file_of_url("sqlite:///abs/a.db") == "/abs/a.db"
+    assert file_of_url("plain.db") == "plain.db"
+    assert hrana_base("libsql://h.example") == "https://h.example"
+    assert hrana_base("http://127.0.0.1:1") == "http://127.0.0.1:1"
+    assert hrana_allow_http("http://127.0.0.1:1")
+    assert !hrana_allow_http("libsql://h.example")
+    assert hrana_allow_private("http://localhost:2")
+    assert !hrana_allow_private("https://h.example")
+}
+
+test "db_file follows a file: remote URL, BLOODSTRO_DATABASE_FILE wins" {
+    provide { std.sys.Env.Test } {
+        std.sys.Env.Test.set("BLOODSTRO_DB_REMOTE_URL", "file:./other.db")
+        assert db_file() == "./other.db"
+        std.sys.Env.Test.set("DATABASE_URL", "")
+        std.sys.Env.Test.set("BLOODSTRO_DATABASE_FILE", "/data/x.db")
+        assert db_file() == "/data/x.db"
+        std.sys.Env.Test.set("BLOODSTRO_DATABASE_FILE", "")
+        std.sys.Env.Test.set("BLOODSTRO_DB_REMOTE_URL", "postgres://h/d")
+        assert db_file() == ".bloodstro/content.db"
+        assert remote_kind() == "pg"
+    }
+}

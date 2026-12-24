@@ -17,9 +17,15 @@ namespace bloodstro.db
 /// directory (the project root in dev, build and preview).
 pub fn db_file() -> str needs { std.sys.Env } {
     match std.sys.Env.var("BLOODSTRO_DATABASE_FILE") {
-        .Some(p) => if p.is_empty() { LOCAL_DB_PATH.clone() } else { p },
-        .None => LOCAL_DB_PATH.clone(),
+        .Some(p) => if p.is_empty() { remote_file_or_local() } else { p },
+        .None => remote_file_or_local(),
     }
+}
+
+// a `file:`/`sqlite:` BLOODSTRO_DB_REMOTE_URL names the file; anything else is the local database
+fn remote_file_or_local() -> str needs { std.sys.Env } {
+    let u = remote_url()
+    if !u.is_empty() && remote_kind_of(u) == "sqlite" { file_of_url(u) } else { LOCAL_DB_PATH.clone() }
 }
 
 /// Unwraps the result of `try { ... }` around database calls: the value, or a logged failure that becomes a 500.

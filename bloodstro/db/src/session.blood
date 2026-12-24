@@ -16,7 +16,7 @@ struct SessData {
 struct SessRow { data: str, exp: i64 }
 
 fn ensure_table() needs { sql.Db } fails { sql.Error } {
-    sql.exec_script("CREATE TABLE IF NOT EXISTS ${SESSION_TABLE} (id TEXT PRIMARY KEY, data TEXT NOT NULL, exp INTEGER NOT NULL)")?
+    sql.exec_script("CREATE TABLE IF NOT EXISTS ${SESSION_TABLE} (id TEXT PRIMARY KEY, data TEXT NOT NULL, exp BIGINT NOT NULL)")?
 }
 
 /// The (key, value) pairs stored for session `id`, or None when it is unknown or expired at `now` (unix seconds).

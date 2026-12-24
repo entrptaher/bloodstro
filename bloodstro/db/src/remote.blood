@@ -1,0 +1,47 @@
+namespace bloodstro.db
+
+// Which database a running site reads, chosen when the process starts (generated main, db/patches/gen-db-remote.py):
+//   BLOODSTRO_DB_REMOTE_URL (alias DATABASE_URL) unset or a file:/sqlite: URL   the local SQLite file (`db_file`)
+//   postgres:// or postgresql://                                                PostgreSQL (sql.pg pool)
+//   libsql://, http(s)://, wss://                                               libSQL over HTTP (Hrana), token BLOODSTRO_DB_APP_TOKEN
+
+/// The remote database URL from the environment, or "" when the site uses its local file.
+pub fn remote_url() -> str needs { std.sys.Env } {
+    let u = std.sys.Env.var("BLOODSTRO_DB_REMOTE_URL") ?? ""
+    if u.is_empty() { std.sys.Env.var("DATABASE_URL") ?? "" } else { u }
+}
+
+/// The provider `url` selects: "pg", "hrana" or "sqlite" (also for an empty URL; a `file:` URL names `file_of_url`).
+pub fn remote_kind_of(url: str) -> str {
+    if url.starts_with("postgres://") || url.starts_with("postgresql://") { return "pg" }
+    if url.starts_with("libsql://") || url.starts_with("http://") || url.starts_with("https://") || url.starts_with("wss://") { return "hrana" }
+    "sqlite"
+}
+
+pub fn remote_kind() -> str needs { std.sys.Env } { remote_kind_of(remote_url()) }
+
+/// The SQLite path a `file:`, `sqlite:` or plain-path URL names (relative paths stay relative to the working directory).
+pub fn file_of_url(url: str) -> str {
+    let p = url.clone()
+    for pre in ["file://", "file:", "sqlite://", "sqlite:"] {
+        if p.starts_with(pre) { return p[pre.len()..p.len()].clone() }
+    }
+    p
+}
+
+/// Token for a libSQL server (`BLOODSTRO_DB_APP_TOKEN`).
+pub fn app_token() -> str needs { std.sys.Env } {
+    std.sys.Env.var("BLOODSTRO_DB_APP_TOKEN") ?? ""
+}
+
+/// The HTTPS base URL of a Hrana server: `libsql://host` and `wss://host` are `https://host`.
+pub fn hrana_base(url: str) -> str {
+    if url.starts_with("libsql://") { return "https://${url[9..url.len()].clone()}" }
+    if url.starts_with("wss://") { return "https://${url[6..url.len()].clone()}" }
+    url.clone()
+}
+
+/// Plain `http://` is only for a Hrana server on the same machine.
+pub fn hrana_allow_http(url: str) -> bool { hrana_base(url).starts_with("http://") }
+
+pub fn hrana_allow_private(url: str) -> bool { url.contains("127.0.0.1") || url.contains("localhost") }
