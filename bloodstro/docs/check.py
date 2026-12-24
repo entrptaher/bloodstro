@@ -13,6 +13,7 @@ grouped by group=NAME (default: one project per snippet). Then, per group:
     EXISTS dist/_bs/*.wasm          a glob that must match
     FILE dist/index.html            then lines  contains: TEXT | lacks: TEXT
     GET /path                       then lines  status: N | header: Name: value | contains: TEXT | lacks: TEXT
+`from=docs/relative/path` on a file= fence copies that file instead of the fence body (binary fixtures).
 Shell snippets (sh): `sh run` executes with bash -e in an empty temp dir, `sh run in=project`
 inside a fresh `bloodstro new` project. `bloodstro` and `blood` are on PATH.
 Output-only fences (text, console, tree, html, css, json without file=) are counted as `listing`
@@ -185,7 +186,10 @@ def run_group(name, blocks):
         if b["lang"] != "expect" and "file" in b["attrs"]:
             p = os.path.join(root, b["attrs"]["file"])
             os.makedirs(os.path.dirname(p), exist_ok=True)
-            open(p, "w", encoding="utf-8").write(b["body"])
+            if "from" in b["attrs"]:   # binary fixture shipped with the docs (e.g. an image)
+                shutil.copyfile(os.path.join(ROOT, b["attrs"]["from"]), p)
+            else:
+                open(p, "w", encoding="utf-8").write(b["body"])
     if fails:
         verb = "build" if build else "check"
         rc, out = retry_store([BIN, verb], root)
