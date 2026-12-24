@@ -273,3 +273,219 @@ pub fn sitemap(site: Site, urls: Vec<SitemapUrl>) -> str fails { ContentError } 
     out.push_str("</urlset>\n")
     bytes_to_str(move out)
 }
+
+// ---------------------------------------------------------------------------
+// Sitemap index (`@astrojs/sitemap`): sitemap-index.xml + sitemap-N.xml with i18n alternates
+// ---------------------------------------------------------------------------
+
+/// Options of `@astrojs/sitemap` that change the files.
+pub struct SitemapOptions {
+    /// i18n: default locale key (`en`) and `(locale key, hreflang)` pairs, e.g. `[("en", "en-US"), ("fr", "fr-FR")]`.
+    pub default_locale: str = ""
+    pub locales: Vec<(str, str)> = []
+    /// Global `lastmod` (ISO date); "" = none.
+    pub lastmod: str = ""
+    pub changefreq: str = ""
+    /// 0.0..1.0, negative = omit.
+    pub priority: f64 = -1.0
+    /// URLs per file (`entryLimit`, default 45000).
+    pub entry_limit: u64 = 45000
+    /// File name base (`filenameBase`, default `sitemap`).
+    pub filename_base: str = "sitemap"
+    /// Extra sitemap URLs listed first in the index (`customSitemaps`).
+    pub custom_sitemaps: Vec<str> = []
+}
+
+/// ICU-like rank of a byte for `localeCompare("en", { numeric: true })` on URLs: punctuation < digits < letters,
+/// letters case-insensitively.
+priv fn collate_rank(c: u8) -> u64 {
+    if c == '_' { return 1 }
+    if c == '-' { return 2 }
+    if c == ',' { return 3 }
+    if c == ';' { return 4 }
+    if c == ':' { return 5 }
+    if c == '!' { return 6 }
+    if c == '?' { return 7 }
+    if c == '.' { return 8 }
+    if c == '/' { return 20 }
+    if c >= '0' && c <= '9' { return 100 + (c - '0').to_u64() }
+    if c >= 'a' && c <= 'z' { return 200 + (c - 'a').to_u64() * 2 }
+    if c >= 'A' && c <= 'Z' { return 200 + (c - 'A').to_u64() * 2 + 1 }
+    50 + c.to_u64()
+}
+
+
+/// `a.localeCompare(b, "en", { numeric: true })` for URL-like text: -1, 0 or 1.
+priv fn locale_cmp(a: str, b: str) -> i64 {
+    let x: [u8] = a
+    let y: [u8] = b
+    let i: u64 = 0
+    let j: u64 = 0
+    // first pass: primary differences (case-insensitive letters, numbers by value); second: case
+    let case_diff: i64 = 0
+    while i < x.len() && j < y.len() {
+        if is_digit(x[i]) && is_digit(y[j]) {
+            let si = i
+            let sj = j
+            while i < x.len() && is_digit(x[i]) { i += 1 }
+            while j < y.len() && is_digit(y[j]) { j += 1 }
+            // strip leading zeros, compare by length then digits
+            let ai = si
+            while ai + 1 < i && x[ai] == '0' { ai += 1 }
+            let bj = sj
+            while bj + 1 < j && y[bj] == '0' { bj += 1 }
+            if (i - ai) != (j - bj) { return if (i - ai) < (j - bj) { -1 } else { 1 } }
+            let k: u64 = 0
+            while k < i - ai {
+                if x[ai + k] != y[bj + k] { return if x[ai + k] < y[bj + k] { -1 } else { 1 } }
+                k += 1
+            }
+            continue
+        }
+        let ra = collate_rank(x[i])
+        let rb = collate_rank(y[j])
+        // letters compare case-insensitively at the primary level
+        let pa = if x[i] >= 'A' && x[i] <= 'Z' { ra - 1 } else { ra }
+        let pb = if y[j] >= 'A' && y[j] <= 'Z' { rb - 1 } else { rb }
+        if pa != pb { return if pa < pb { -1 } else { 1 } }
+        if case_diff == 0 && ra != rb { case_diff = if ra < rb { -1 } else { 1 } }
+        i += 1
+        j += 1
+    }
+    if i < x.len() { return 1 }
+    if j < y.len() { return -1 }
+    case_diff
+}
+
+priv fn sort_urls(urls: Vec<str>) -> Vec<str> {
+    let out = urls.clone()
+    // insertion sort keeps equal elements in order and is fine for the page counts of a site
+    let i: u64 = 1
+    while i < out.len() {
+        let j = i
+        while j > 0 && locale_cmp(out[j - 1].clone(), out[j].clone()) > 0 {
+            let t = out[j - 1].clone()
+            try { out.set(j - 1, out[j].clone())? } catch { _ => () }
+            try { out.set(j, t)? } catch { _ => () }
+            j -= 1
+        }
+        i += 1
+    }
+    out
+}
+
+/// `new Date(ms).toISOString()` for an ISO date or date-time input: `2024-05-01T00:00:00.000Z`. `.None` if invalid.
+pub fn iso_to_iso_millis(iso: str) -> Option<str> {
+    let t = iso_to_epoch(iso) ?? 0
+    if iso_to_epoch(iso) is .None { return .None }
+    let days = if t >= 0 { t / 86400 } else { (t - 86399) / 86400 }
+    let rem = t - days * 86400
+    let (y, m, d) = days_to_civil(days)
+    let out = ""
+    std.text.push_i64(mut out, y)
+    out.push("-")
+    pad2(mut out, m)
+    out.push("-")
+    pad2(mut out, d)
+    out.push("T")
+    pad2(mut out, rem / 3600)
+    out.push(":")
+    pad2(mut out, (rem % 3600) / 60)
+    out.push(":")
+    pad2(mut out, rem % 60)
+    out.push(".000Z")
+    .Some(out)
+}
+
+priv struct I18nUrl { locale: str, path: str }
+
+priv fn parse_i18n_url(url: str, o: SitemapOptions, base: str) -> Option<I18nUrl> {
+    if !url.starts_with(base) { return .None }
+    let s = url[base.len()..url.len()].clone()
+    if s.is_empty() || s == "/" { return .Some(I18nUrl { locale: o.default_locale.clone(), path: "/" }) }
+    if !s.starts_with("/") { s = "/$s" }
+    let first = s.split("/")[1].clone()
+    for l in o.locales {
+        if l.0 == first {
+            let p = s[1 + first.len()..s.len()].clone()
+            return .Some(I18nUrl { locale: first.clone(), path: if p.is_empty() { "/" } else { p } })
+        }
+    }
+    .Some(I18nUrl { locale: o.default_locale.clone(), path: s })
+}
+
+priv fn url_entry(loc: str, links: Vec<(str, str)>, o: SitemapOptions, lastmod: str) -> str {
+    let s: str = "<url><loc>${escape_xml(loc)}</loc>"
+    if !lastmod.is_empty() { s.push("<lastmod>${lastmod}</lastmod>") }
+    if !o.changefreq.is_empty() { s.push("<changefreq>${o.changefreq}</changefreq>") }
+    if o.priority >= 0.0 {
+        let tenths = (o.priority * 10.0 + 0.5).to_u64()
+        s.push("<priority>${tenths / 10}.${tenths % 10}</priority>")
+    }
+    for l in links { s.push("<xhtml:link rel=\"alternate\" hreflang=\"${escape_xml(l.0)}\" href=\"${escape_xml(l.1)}\"/>") }
+    s.push("</url>")
+    s
+}
+
+/// The files `@astrojs/sitemap` writes for `pages` (absolute URLs, e.g. `https://example.com/about/`): returns
+/// `(file name, xml)` pairs, `sitemap-index.xml` first, then `sitemap-0.xml`, `sitemap-1.xml`, ... Pages are sorted
+/// like Astro (`localeCompare`, numeric). With `i18n` set every URL gets `xhtml:link` alternates for the other
+/// locales of the same path.
+pub fn sitemap_files(site_url: str, pages: Vec<str>, o: SitemapOptions) -> Vec<(str, str)> fails { ContentError } {
+    let base = if site_url.ends_with("/") { site_url.clone() } else { "$site_url/" }
+    let lastmod = ""
+    if !o.lastmod.is_empty() {
+        lastmod = iso_to_iso_millis(o.lastmod) ?? ""
+        if lastmod.is_empty() { fail ContentError { path: "sitemap", field: "lastmod", message: "invalid date `${o.lastmod}`" } }
+    }
+    let urls = sort_urls(pages)
+    let parsed: Vec<Option<I18nUrl>> = []
+    let use_i18n = !o.default_locale.is_empty() && o.locales.len() > 0
+    for u in urls { parsed.push(if use_i18n { parse_i18n_url(u.clone(), o, base) } else { .None }) }
+    let ns = "xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:news=\"http://www.google.com/schemas/sitemap-news/0.9\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\" xmlns:image=\"http://www.google.com/schemas/sitemap-image/1.1\" xmlns:video=\"http://www.google.com/schemas/sitemap-video/1.1\""
+    let files: Vec<(str, str)> = []
+    let index = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"
+    for c in o.custom_sitemaps {
+        index.push("<sitemap><loc>${escape_xml(c)}</loc>")
+        if !lastmod.is_empty() { index.push("<lastmod>${lastmod}</lastmod>") }
+        index.push("</sitemap>")
+    }
+    let limit = if o.entry_limit == 0 { 45000 } else { o.entry_limit }
+    let chunks = (urls.len() + limit - 1) / limit
+    if chunks == 0 { chunks = 1 }
+    let n: u64 = 0
+    while n < chunks {
+        let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset $ns>"
+        let from = n * limit
+        let to = if from + limit < urls.len() { from + limit } else { urls.len() }
+        let k = from
+        while k < to {
+            let links: Vec<(str, str)> = []
+            if parsed[k] is .Some(p) {
+                for m in 0..urls.len() {
+                    if parsed[m] is .Some(q) {
+                        if q.path == p.path {
+                            let lang = ""
+                            for l in o.locales { if l.0 == q.locale { lang = l.1.clone() } }
+                            links.push((lang, urls[m].clone()))
+                        }
+                    }
+                }
+                if links.len() <= 1 { links = [] }
+            }
+            xml.push(url_entry(urls[k].clone(), links, o, lastmod))
+            k += 1
+        }
+        xml.push("</urlset>")
+        let name = "${o.filename_base}-${n}.xml"
+        files.push((name.clone(), xml))
+        index.push("<sitemap><loc>${escape_xml("$base$name")}</loc>")
+        if !lastmod.is_empty() { index.push("<lastmod>${lastmod}</lastmod>") }
+        index.push("</sitemap>")
+        n += 1
+    }
+    index.push("</sitemapindex>")
+    let out: Vec<(str, str)> = [("${o.filename_base}-index.xml", index)]
+    for f in files { out.push((f.0.clone(), f.1.clone())) }
+    out
+}

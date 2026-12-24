@@ -75,7 +75,8 @@ test "widths give srcset and sizes; query strings are ignored" {
         assert o.rep.files.len() == 2
         assert o.html.contains(" srcset=\"/_bs/img/p-")
         assert o.html.contains(" 200w, /_bs/img/p-")
-        assert o.html.contains(" 400w\" sizes=\"(max-width: 400px) 100vw, 400px\"")
+        assert o.html.contains(" 400w\"")
+        assert !o.html.contains("sizes=")
         assert o.html.contains(" class=\"hero\" loading=\"lazy\" decoding=\"async\" width=\"400\" height=\"300\">")
         assert o.html.contains("-400x300.jpg")
     }

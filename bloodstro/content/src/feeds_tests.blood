@@ -142,3 +142,30 @@ test "urls are percent-encoded once" {
     assert encode_url("/a b/\u{e9}?x=1&y=2") == "/a%20b/%C3%A9?x=1&y=2"
     assert encode_url("/a%20b") == "/a%20b"
 }
+
+test "sitemap index: sorted pages, i18n alternates, one chunk" {
+    let o = SitemapOptions { default_locale: "en", locales: [("en", "en-US"), ("fr", "fr-FR")], lastmod: "2024-05-01T00:00:00Z", changefreq: "weekly", priority: 0.7 }
+    let fs = sitemap_files("https://example.com", ["https://example.com/hello/", "https://example.com/fr/hello/", "https://example.com/", "https://example.com/about/", "https://example.com/fr/about/"], o)?
+    assert fs.len() == 2
+    assert fs[0].0 == "sitemap-index.xml"
+    assert fs[0].1 == "<?xml version=\"1.0\" encoding=\"UTF-8\"?><sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"><sitemap><loc>https://example.com/sitemap-0.xml</loc><lastmod>2024-05-01T00:00:00.000Z</lastmod></sitemap></sitemapindex>"
+    assert fs[1].0 == "sitemap-0.xml"
+    let xs = fs[1].1.clone()
+    let x: [u8] = xs
+    let a = find_bytes(x, 0, "https://example.com/</loc>") ?? 0
+    let b = find_bytes(x, 0, "https://example.com/about/</loc>") ?? 0
+    let c = find_bytes(x, 0, "https://example.com/fr/about/</loc>") ?? 0
+    let d = find_bytes(x, 0, "https://example.com/hello/</loc>") ?? 0
+    assert a > 0 && a < b && b < c && c < d
+    assert xs.contains("<xhtml:link rel=\"alternate\" hreflang=\"fr-FR\" href=\"https://example.com/fr/hello/\"/><xhtml:link rel=\"alternate\" hreflang=\"en-US\" href=\"https://example.com/hello/\"/>")
+}
+
+test "sitemap index: entry limit splits files, numeric sort" {
+    let pages: Vec<str> = ["https://e.com/p10/", "https://e.com/p2/", "https://e.com/p1/"]
+    let fs = sitemap_files("https://e.com/", pages, SitemapOptions { entry_limit: 2 })?
+    assert fs.len() == 3
+    assert fs[1].1.contains("p1/</loc>")
+    assert fs[1].1.contains("p2/</loc>")
+    assert fs[2].1.contains("p10/</loc>")
+    assert fs[0].1.contains("sitemap-1.xml")
+}

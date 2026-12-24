@@ -19,7 +19,7 @@ def make_png(w, h):
 
 
 SVG = '<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="10" height="10" viewBox="0 0 10 10"><path d="M0 0h10v10z" fill="red"/></svg>\n'
-CASES = [("c", "constrained", 300), ("f", "fixed", 300), ("w", "full-width", 0)]
+CASES = [("c", "constrained", 300), ("f", "fixed", 300), ("w", "full-width", 0), ("p", "none", 300)]
 
 ASTRO_PAGE = """---
 import { Image } from 'astro:assets';
@@ -27,24 +27,25 @@ import x from '../assets/x.png';
 import Logo from '../assets/l.svg';
 ---
 <div id="s"><Logo width="40" class="k" /></div>
-""" + "\n".join('<div id="%s">%s</div>' % (i, ('<Image src={x} alt="a" layout="%s" width={%d} />' % (lay, w)) if w else ('<Image src={x} alt="a" layout="%s" />' % lay)) for i, lay, w in CASES)
+""" + "\n".join('<div id="%s">%s</div>' % (i, ('<Image src={x} alt="a" layout="%s" width={%d}%s />' % (lay, w, " widths={[300, 600]}" if lay == "none" else "")) if w else ('<Image src={x} alt="a" layout="%s" />' % lay)) for i, lay, w in CASES)
 
 BLOOD_PAGE = """---
 export prerender = true
 pub fn one(out: str, base: str, layout: str, width: u32) -> str needs { std.sys.Fs } {
     let op = bloodstro.extras.img.Optimizer { out_dir: "${out}/_bs/img", url_prefix: "${base}/_bs/img/", cache_dir: ".bloodstro/cache/img" }
     let bytes: Vec<u8> = try { std.sys.Fs.read("src/assets/x.png")? } catch { _ => [] }
-    let o = bloodstro.extras.img.Options { alt: "a", layout: layout.clone(), width: if width > 0 { .Some(width) } else { .None }, format: .Png }
+    let o = bloodstro.extras.img.Options { alt: "a", layout: layout.clone(), width: if width > 0 { .Some(width) } else { .None }, widths: if layout == "none" { [300, 600] } else { [] }, format: .Png }
     try { op.img(bytes.view_of(), "x", o)?.0 } catch { _ => "error" }
 }
 let css = "<style>${bloodstro.extras.imgsvc.layout_css("", "")}</style>"
 let c = one(ctx.out_dir.clone(), ctx.base.clone(), "constrained", 300)
 let f = one(ctx.out_dir.clone(), ctx.base.clone(), "fixed", 300)
 let w = one(ctx.out_dir.clone(), ctx.base.clone(), "full-width", 0)
+let p = one(ctx.out_dir.clone(), ctx.base.clone(), "none", 300)
 let svg_text: str = try { std.sys.Fs.read_text("src/assets/l.svg")? } catch { _ => "" }
 let svg = bloodstro.extras.imgsvc.svg_component(svg_text, [("width", "40"), ("class", "k")]) ?? "none"
 ---
-<div id="c" set:html={c}></div><div id="f" set:html={f}></div><div id="w" set:html={w}></div><div id="s" set:html={svg}></div>
+<div id="c" set:html={c}></div><div id="f" set:html={f}></div><div id="w" set:html={w}></div><div id="p" set:html={p}></div><div id="s" set:html={svg}></div>
 <div set:html={css}></div>
 """
 
@@ -89,7 +90,7 @@ def suites():
             o["widths"], a["widths"] = sorted(set(o["widths"])), sorted(set(a["widths"]))
             keys = ["widths", "sizes", "layout", "pos", "w", "h", "loading", "decoding"]
             return all(o[k] == a[k] for k in keys), "ours=%s astro=%s" % (o, a)
-        su.t("layout=%s: srcset widths, sizes and data-astro-image attributes like Astro" % lay,
+        su.t("layout=%s: srcset widths, sizes and data-astro-image attributes like Astro (no sizes without a layout)" % lay,
              "docs.astro.build/en/guides/images/#responsive-image-behavior", "same attributes as Astro", check)
 
     def svg(s):

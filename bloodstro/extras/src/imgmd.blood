@@ -218,11 +218,12 @@ fn rewrite_one(attrs: Vec<Attr>, src: str, full: str, op: bloodstro.extras.img.O
             let parts: Vec<str> = []
             for v in vs { parts.push("${v.url} ${v.width}w") }
             srcset = std.text.join(parts, ", ")
-            sizes = if mo.sizes.is_empty() { "(max-width: ${last.width}px) 100vw, ${last.width}px" } else { mo.sizes.clone() }
+            sizes = mo.sizes.clone()
         }
     }
     let out: str = "<img src=\"${esc(url)}\""
-    if !srcset.is_empty() { out.push(" srcset=\"${esc(srcset)}\" sizes=\"${esc(sizes)}\"") }
+    if !srcset.is_empty() { out.push(" srcset=\"${esc(srcset)}\"") }
+    if !sizes.is_empty() { out.push(" sizes=\"${esc(sizes)}\"") }
     if alt is .Some(a) { out.push(" alt=\"$a\"") } else { out.push(" alt=\"\"") }
     if title is .Some(t) { out.push(" title=\"$t\"") }
     // keep the other attributes the author wrote

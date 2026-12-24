@@ -135,8 +135,8 @@ test "img tag, srcset, files, hashed names and disk cache" {
         assert !vs[0].cache_hit && !vs[1].cache_hit
         assert vs[0].url.starts_with("/_bs/img/My-Photo-v2-")
         assert vs[0].file_name.ends_with("-200x150.jpg")
-        assert r1.html.starts_with("<img src=\"${vs[1].url}\" srcset=\"${vs[0].url} 200w, ${vs[1].url} 400w\" sizes=\"(max-width: 400px) 100vw, 400px\"")
-        assert r1.html.contains(" alt=\"A &quot;photo&quot; &lt;1&gt;\" width=\"400\" height=\"300\" class=\"hero\" loading=\"lazy\" decoding=\"async\">")
+        assert r1.html.starts_with("<img src=\"${vs[1].url}\" srcset=\"${vs[0].url} 200w, ${vs[1].url} 400w\"")
+        assert r1.html.contains(" alt=\"A &quot;photo&quot; &lt;1&gt;\" width=\"800\" height=\"600\" class=\"hero\" loading=\"lazy\" decoding=\"async\">")
         let b0 = rd(std.path.join(op.out_dir, vs[0].file_name))
         assert b0.len() == vs[0].bytes
         assert dims(b0) == (200, 150)
@@ -194,5 +194,29 @@ test "measure" {
         assert rows.len() == 4
         std.sys.Stdio.eprintln(line)
         for r in rows { std.sys.Stdio.eprintln(r) }
+    }
+}
+
+test "get_image returns src, srcset and attributes like Astro's getImage" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsgetimg")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let op = Optimizer { out_dir: std.path.join(t.path(), "o"), url_prefix: "/_bs/img/", cache_dir: std.path.join(t.path(), "c") }
+        let px: Vec<u8> = []
+        let total: u64 = 60000
+        for i in 0..total { px.push((i & 255).to_u8()); px.push(((i >> 3) & 255).to_u8()); px.push(((i >> 5) & 255).to_u8()); px.push(255) }
+        let png = image.png_encode(image.Image { w: 300, h: 200, pixels: px }) catch { _ => [] }
+        let r = op.get_image(png.view_of(), "g", Options { width: .Some(150), widths: [150, 300], format: .Png, alt: "a" })?
+        assert r.src.starts_with("/_bs/img/g-")
+        assert r.srcset.contains(" 150w, ")
+        assert r.srcset.ends_with(" 300w")
+        assert r.width == 150
+        let names: Vec<str> = []
+        for p in r.attributes { names.push(p.0.clone()) }
+        assert names == ["alt", "width", "height", "loading", "decoding"]
+        let one = op.get_image(png.view_of(), "g", Options { width: .Some(100), format: .Png })?
+        assert one.srcset == ""
+        assert one.width == 100
+        assert one.height == 67
     }
 }

@@ -388,7 +388,7 @@ pub fn plan_for(src: [u8], o: Options) -> (u32, u32, Vec<u32>) fails { Error } {
 /// Size Astro writes in `width`/`height` under a layout: the requested width (or the source's) and its height at the
 /// source aspect ratio. (0, 0) without a layout.
 fn layout_dims(src: [u8], o: Options) -> (u32, u32) {
-    if o.layout == "none" { return (0, 0) }
+    if o.layout == "none" && o.widths.is_empty() && o.densities.is_empty() { return (0, 0) }
     let hd = image.inspect(src, image.Caps.default()) catch { _ => return (0, 0) }
     if hd.w == 0 || hd.h == 0 { return (0, 0) }
     let w = if o.width is .Some(x) { x } else if o.height is .Some(h) { (h.to_u64() * hd.w.to_u64() / hd.h.to_u64()).to_u32() } else { hd.w }
@@ -449,14 +449,11 @@ fn srcset_of(vs: Vec<Variant>) -> str {
     std.text.join(parts, ", ")
 }
 
+/// `sizes` as Astro writes it: the caller's value, or the layout's; never invented for plain `widths`.
 fn sizes_of(o: Options, vs: Vec<Variant>) -> str {
     if !o.sizes.is_empty() { return o.sizes.clone() }
-    if o.layout != "none" {
-        let ls = layout_sizes(layout_base_width_of(o, vs), o.layout)
-        if !ls.is_empty() { return ls }
-    }
-    let w = vs[vs.len() - 1].width
-    "(max-width: ${w}px) 100vw, ${w}px"
+    if o.layout != "none" { return layout_sizes(layout_base_width_of(o, vs), o.layout) }
+    ""
 }
 
 fn layout_base_width_of(o: Options, vs: Vec<Variant>) -> u32 {
@@ -465,32 +462,61 @@ fn layout_base_width_of(o: Options, vs: Vec<Variant>) -> u32 {
     vs[vs.len() - 1].width
 }
 
+/// The attributes of the `<img>` after `src`/`srcset`, in Astro's order.
+fn attrs_list(o: Options, v: Variant, vs: Vec<Variant>, dims: (u32, u32)) -> Vec<(str, str)> {
+    let a: Vec<(str, str)> = []
+    let sz = sizes_of(o, vs)
+    if !sz.is_empty() { a.push(("sizes", sz)) }
+    let shown_w = if dims.0 > 0 { dims.0 } else { v.width }
+    let shown_h = if dims.0 > 0 { dims.1 } else { v.height }
+    a.push(("alt", o.alt.clone()))
+    a.push(("width", "${shown_w}"))
+    a.push(("height", "${shown_h}"))
+    if !o.class.is_empty() { a.push(("class", o.class.clone())) }
+    if o.layout != "none" {
+        a.push(("data-astro-image", o.layout.clone()))
+        let fit = if o.object_fit.is_empty() { "cover" } else { o.object_fit.clone() }
+        if fit == "fill" || fit == "contain" || fit == "cover" || fit == "scale-down" { a.push(("data-astro-image-fit", fit)) }
+        let pos = if o.position.is_empty() { "center" } else { o.position.trim().replace("  ", " ").replace(" ", "-") }
+        a.push(("data-astro-image-pos", pos))
+    }
+    if o.priority {
+        a.push(("loading", "eager"))
+        a.push(("decoding", "async"))
+        a.push(("fetchpriority", "high"))
+    } else {
+        a.push(("loading", o.loading.clone()))
+        a.push(("decoding", o.decoding.clone()))
+    }
+    a
+}
+
 fn img_attrs(o: Options, v: Variant, vs: Vec<Variant>, with_src: bool, dims: (u32, u32)) -> str {
     let s: str = ""
     if with_src { s.push(" src=\"${esc(v.url)}\"") }
     if vs.len() > 1 { s.push(" srcset=\"${esc(srcset_of(vs))}\"") }
-    if vs.len() > 1 || (o.layout != "none" && !layout_sizes(layout_base_width_of(o, vs), o.layout).is_empty()) {
-        s.push(" sizes=\"${esc(sizes_of(o, vs))}\"")
-    }
-    let shown_w = if dims.0 > 0 { dims.0 } else { v.width }
-    let shown_h = if dims.0 > 0 { dims.1 } else { v.height }
-    s.push(" alt=\"${esc(o.alt)}\" width=\"${shown_w}\" height=\"${shown_h}\"")
-    if !o.class.is_empty() { s.push(" class=\"${esc(o.class)}\"") }
-    if o.layout != "none" {
-        s.push(" data-astro-image=\"${esc(o.layout)}\"")
-        let fit = if o.object_fit.is_empty() { "cover" } else { o.object_fit.clone() }
-        if fit == "fill" || fit == "contain" || fit == "cover" || fit == "scale-down" {
-            s.push(" data-astro-image-fit=\"${fit}\"")
-        }
-        let pos = if o.position.is_empty() { "center" } else { o.position.trim().replace("  ", " ").replace(" ", "-") }
-        s.push(" data-astro-image-pos=\"${esc(pos)}\"")
-    }
-    if o.priority {
-        s.push(" loading=\"eager\" decoding=\"async\" fetchpriority=\"high\"")
-    } else {
-        s.push(" loading=\"${esc(o.loading)}\" decoding=\"${esc(o.decoding)}\"")
-    }
+    for p in attrs_list(o, v, vs, dims) { s.push(" ${p.0}=\"${esc(p.1)}\"") }
     s
+}
+
+/// What Astro's `getImage()` returns, minus the raw option echo: the default `src`, the `srcset` attribute value
+/// ("" for a single size), the remaining HTML attributes, the final size and the files written.
+pub struct ImageResult {
+    pub src: str
+    pub srcset: str
+    pub width: u32
+    pub height: u32
+    pub format: Fmt
+    pub attributes: Vec<(str, str)>
+    pub variants: Vec<Variant>
+}
+
+pub fn Optimizer.get_image(op: Optimizer, src: [u8], stem: str, o: Options) -> ImageResult needs { std.sys.Fs } fails { Error } {
+    let vs = op.variants(src, stem, o, o.format)?
+    let v = vs[vs.len() - 1].clone()
+    let dims = layout_dims(src, o)
+    let attrs = attrs_list(o, v.clone(), vs.clone(), dims)
+    ImageResult { src: v.url.clone(), srcset: if vs.len() > 1 { srcset_of(vs.clone()) } else { "" }, width: if dims.0 > 0 { dims.0 } else { v.width }, height: if dims.0 > 0 { dims.1 } else { v.height }, format: v.format, attributes: attrs, variants: vs }
 }
 
 /// `<img>` with src, srcset (when several widths), sizes, alt, width, height, loading, decoding.
@@ -510,7 +536,7 @@ pub fn Optimizer.picture(op: Optimizer, src: [u8], stem: str, o: Options, format
         let vs = op.variants(src, stem, o, f)?
         let v = vs[vs.len() - 1].clone()
         html.push("<source type=\"${v.format.mime()}\" srcset=\"${esc(srcset_of(vs))}\"")
-        if vs.len() > 1 { html.push(" sizes=\"${esc(sizes_of(o, vs))}\"") }
+        if !sizes_of(o, vs).is_empty() { html.push(" sizes=\"${esc(sizes_of(o, vs))}\"") }
         html.push(">")
         for x in vs { all.push(x.clone()) }
     }
