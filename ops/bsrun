@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# bsrun <cmd...>: run a heavy command (blood build/test, e2e, conformance) in one of 2 machine-wide build slots.
+# bsrun <cmd...>: run a heavy command (blood build/test, e2e, conformance) in one of 4 machine-wide build slots.
 # Waits while MemAvailable < 1800 MB. Slot 0 is the old /tmp/bloodstro-build.lock, so old-style flock users count too.
 # Env: BLOOD_JOBS (default 2), BS_TIMEOUT seconds (default 1200; a hung command cannot hold a slot forever).
-slots=(/tmp/bloodstro-build.lock /tmp/bloodstro-build.1.lock)
-export BLOOD_JOBS=1
+slots=(/tmp/bloodstro-build.lock /tmp/bloodstro-build.1.lock /tmp/bloodstro-build.2.lock /tmp/bloodstro-build.3.lock)
+export BLOOD_JOBS=2
 # re-entrant: a command already running under bsrun just runs (nested bsrun used to deadlock)
 if [ -n "$BSRUN_HELD" ]; then exec "$@"; fi
 while :; do

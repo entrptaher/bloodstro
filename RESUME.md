@@ -20,7 +20,7 @@
 - Nothing faked; every claim has a proving command.
 
 - Git identity is set in repo config (Md. Abu Taher). Never pass --author or change git config.
-- CPU/RAM (6 cores, 11 GB + 8 GB swap): run EVERY blood build/test/e2e/conformance command through `/home/ubuntu/dev/_work/bin/bsrun <cmd>` (2 machine-wide slots, waits if RAM < 1.8 GB, nice 15, BLOOD_JOBS=1 forced, 20 min timeout via BS_TIMEOUT). Do NOT use `flock /tmp/bloodstro-build.lock` directly any more. One bsrun at a time per agent. Never leave background servers/builds running after a step. No benchmarks (lead runs them at the end on an idle machine).
+- CPU/RAM (16 cores, 32 GB since the 2026-12-24 move): run EVERY blood build/test/e2e/conformance command through `/home/ubuntu/dev/_work/bin/bsrun <cmd>` (4 machine-wide slots, waits if RAM < 1.8 GB, nice 15, BLOOD_JOBS=2 forced, 20 min timeout via BS_TIMEOUT). Do NOT use `flock /tmp/bloodstro-build.lock` directly any more. One bsrun at a time per agent. Never leave background servers/builds running after a step. No benchmarks (lead runs them at the end on an idle machine).
 
 ## Agents and ownership (parity round 2; see PARITY_PLAN.md for the exact file lists)
 | agent | owns | progress | ports |
