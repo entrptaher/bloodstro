@@ -76,7 +76,7 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [x] Script bundling with relative imports and TS: `compiler_scripts.py` builds a page whose `<script>` imports `./x.ts` and a shared module used by two pages, and checks one hashed shared chunk plus minified output (ffc1e78; `compiler_scripts.py` 9/9: ./x.ts, shared chunk preloaded by two pages, minified, CSS import; TS needs esbuild)
 - [x] `import.meta.glob`-style helper and `?raw`/`?url`/`?inline` imports: `compiler_assets.py` reads a glob of 3 files and a raw import, equal to Astro (cb2f444; check is `compiler_glob.py` 7/7 vs Astro: 3-file glob, raw, url; `?inline` not implemented)
 - [~] `slots.render(name, args)` and function-child slots: `compiler_expr.py` renders a callback slot with args (d4fc072; check is `compiler_slots.py` 4/4 vs Astro; args are values only, see GAPS.md)
-- [ ] `scopedStyleStrategy` `attribute|class|where` (config read from project): `compiler_styles.py` compares selectors with Astro for each
+- [x] `scopedStyleStrategy` `attribute|class|where` (config read from project): `compiler_styles.py` compares selectors with Astro for each (HASH; compiler_styles 9/9 vs Astro builds of all three strategies; needs rt Config.scoped_style_strategy, requested from rt-agent)
 - [x] `define:vars` on `<style>` scoped to the element, as Astro does: `styles.py` fixture (ef9db0f; check is `compiler_styles.py` 6/6 vs an Astro build; cli/fixtures/e2e.sh line 69 needs the new expected text, requested from build-agent)
 - [x] `.html` pages: `compiler_routes.py` serves `src/pages/x.html` verbatim (cfd3ba5; compiler_routes 13/13 incl. html_page_verbatim vs an Astro build)
 - [ ] Island props with `Date`, `Map`, `Set`, `URL`, `BigInt`, and named slots into client islands: `_islands_browser.py` checks values round-trip
@@ -119,7 +119,7 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 ## round 3: demo (bloodstro-demo/, shown next to astro-compare)
 - [ ] Server-island page (user-specific greeting with `server:defer` and a fallback) beside the Astro twin; both pages return equal static shell HTML
 - [ ] Actions page: contact form with validation and progressive enhancement; same inputs produce the same error text
-- [ ] i18n section `/en`, `/fr` with fallback and a language switcher using `locale_url`
+- [~] i18n section `/en`, `/fr` with fallback and a language switcher using `locale_url` (04a75a2, `demo_i18n.py` 3/4: default locale unprefixed at `/hello`, `/fr/hello`; fallback works; query/Location detail is FRAMEWORK_BUGS #16, rt-agent)
 - [ ] Sessions page (visit counter) and route-cache page (`/api/time.json` with `swr`), with `X-Cache` visible
 - [ ] Middleware chain with `sequence` (request id, auth gate, timing header)
 - [ ] Data collections page (JSON authors + YAML tags with `reference()`), and a TOML-config page
