@@ -518,6 +518,8 @@ pub fn extend_db(text: str) -> str {
     let t = text.replace("std.sys.Random }", "std.sys.Random, sql.Db }")
     // generated rows end in `bloodstro.rt.Stream` since rt streaming (codegen NEEDS)
     t = t.replace("bloodstro.rt.Stream }", "bloodstro.rt.Stream, sql.Db }")
+    // build_pages needs the bundle alone (NEEDS without its Stream row)
+    t = t.replace("needs { site.caps.Sys }", "needs { site.caps.Sys, sql.Db }")
     t = t.replace("std.json.Bad }", "sql.Error, std.json.Bad }")
     t = t.replace("    provide { SiteApp(st) } {", "    provide { sql.sqlite.Open(bloodstro.db.db_file(), readers: 4), SiteApp(st) } {")
     // since rt streaming: prerender runs under SiteApp + Stream.Off, the server under SiteSvc + Stream.Live (render task)
