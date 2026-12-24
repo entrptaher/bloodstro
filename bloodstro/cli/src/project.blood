@@ -27,6 +27,10 @@ pub struct Cfg {
     pub server_entry: str = "server"
     /// Astro `build.inlineStylesheets`: `""` (use `inline_limit`), `"always"`, `"never"` or `"auto"` (4096 bytes, Astro's limit).
     pub inline_stylesheets: str = ""
+    /// `adapter`: "", "netlify", "vercel" or "cloudflare" (static hosts: the files each one reads, see adapters.blood).
+    pub adapter: str = ""
+    /// `trailing_slash`: 0 ignore (default), 1 always, 2 never.
+    pub trailing_slash: u8 = 0
     /// `site`: the absolute origin of the site (may be empty).
     pub site: str = ""
     /// Namespaces of the integration modules in `integrations/` (config field `integrations`).
@@ -411,6 +415,11 @@ pub fn parse_cfg(text: str) -> Cfg {
     else if is == "auto" { c.inline_limit = AUTO_INLINE_LIMIT }
     else if !is.is_empty() { c.problems.push("inline_stylesheets must be \"always\", \"never\" or \"auto\", got \"$is\"") }
     if !is.is_empty() { c.inline_stylesheets = is }
+    let ad = cfg_str_field(f.clone(), k.clone(), "adapter")
+    if ad == "netlify" || ad == "vercel" || ad == "cloudflare" || ad.is_empty() { c.adapter = ad } else { c.problems.push("adapter must be \"netlify\", \"vercel\" or \"cloudflare\", got \"$ad\"") }
+    let tsl = cfg_value(f.clone(), k.clone(), "trailing_slash")
+    if is_variant(tsl, "Always") { c.trailing_slash = 1 }
+    if is_variant(tsl, "Never") { c.trailing_slash = 2 }
     c.site = cfg_str_field(f.clone(), k.clone(), "site")
     c.integrations = cfg_string_list(cfg_value(f.clone(), k.clone(), "integrations"))
     c

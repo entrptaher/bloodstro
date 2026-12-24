@@ -47,6 +47,17 @@ def parse_redirects(text):
     return [ln.split() for ln in text.splitlines() if ln.strip() and not ln.startswith("#")]
 
 
+def ensure_adapter_nm():
+    """node_modules with astro 7.5.3 and the vercel, netlify and cloudflare adapters (npm install once, ~600 MB)."""
+    d = os.path.expanduser("~/.cache/bs-platform/adapt-nm")
+    if not os.path.exists(os.path.join(d, "node_modules/@astrojs/vercel/package.json")):
+        os.makedirs(d, exist_ok=True)
+        open(os.path.join(d, "package.json"), "w").write('{"name":"adapt","type":"module","private":true}')
+        subprocess.run(["npm", "install", "astro@7.5.3", "@astrojs/vercel@12.0.3", "@astrojs/netlify@8.3.0", "@astrojs/cloudflare@15.0.0", "--no-audit", "--no-fund"],
+                       cwd=d, capture_output=True, timeout=900)
+    return os.path.join(d, "node_modules")
+
+
 def have_docker():
     try:
         return subprocess.run(["docker", "info"], capture_output=True, timeout=20).returncode == 0
@@ -202,6 +213,96 @@ class DeploySuite:
             df = open(os.path.join(d, "Dockerfile")).read()
             return "FROM nginx:alpine" in df and "COPY dist/ /usr/share/nginx/html/" in df, df[-200:]
         t("add docker for a static site uses a file server", "static output deploys as a directory of files", "nginx image serving dist/", add_static_dockerfile)
+
+        # ---- static host adapters against real @astrojs/{netlify,vercel,cloudflare} builds
+        adapt_nm = ensure_adapter_nm()
+        ADAPT_PAGES = {"src/pages/index.bstro": PAGE, "src/pages/about.bstro": PAGE, "src/pages/blog/[slug].bstro": BLOG,
+                       "src/pages/docs/[...rest].bstro": "---\nexport prerender = true\npub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> {\n    let v: Vec<bloodstro.rt.StaticPath> = [bloodstro.rt.StaticPath.of(\"rest\", \"x/y\")]\n    v\n}\n---\n<p>d</p>\n"}
+        ADAPT_CFG = """namespace site.config
+
+pub fn config() -> bloodstro.rt.Config {
+    bloodstro.rt.Config {
+        site: "https://fixture.test"
+        output: .Static
+        adapter: "%s"
+        redirects: [bloodstro.rt.Redirect { from: "/old", to: "/about" }, bloodstro.rt.Redirect { from: "/posts/[slug]", to: "/blog/[slug]", status: 308 }, bloodstro.rt.Redirect { from: "/guide/[...rest]", to: "/docs/[...rest]" }]
+    }
+}
+"""
+        ASTRO_ADAPT = """import adapter from '@astrojs/%s';
+export default { devToolbar: { enabled: false }, site: 'https://fixture.test', adapter: adapter(), redirects: { '/old': '/about', '/posts/[slug]': { status: 308, destination: '/blog/[slug]' }, '/guide/[...rest]': '/docs/[...rest]' } };
+"""
+        ASTRO_PAGES = {"src/pages/index.astro": "---\n---\n<html><body><p>HOME</p></body></html>\n", "src/pages/about.astro": "---\n---\n<html><body><p>HOME</p></body></html>\n",
+                       "src/pages/blog/[slug].astro": "---\nexport function getStaticPaths(){return [{params:{slug:'a'}}]}\n---\n<p>post</p>\n",
+                       "src/pages/docs/[...rest].astro": "---\nexport function getStaticPaths(){return [{params:{rest:'x/y'}}]}\n---\n<p>d</p>\n"}
+
+        def adapter_pair(which):
+            ad = os.path.join(TMP, "bd-astro-" + which)
+            shutil.rmtree(ad, ignore_errors=True)
+            for rel, text in dict(ASTRO_PAGES, **{"astro.config.mjs": ASTRO_ADAPT % which, "package.json": '{"name":"twin","type":"module"}'}).items():
+                p = os.path.join(ad, rel)
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                open(p, "w").write(text)
+            os.symlink(adapt_nm, os.path.join(ad, "node_modules"))
+            ar = subprocess.run(["node_modules/.bin/astro", "build"], cwd=ad, env=ENV, capture_output=True, text=True, timeout=300)
+            bd = os.path.join(TMP, "bd-blood-" + which)
+            shutil.rmtree(bd, ignore_errors=True)
+            for rel, text in dict(ADAPT_PAGES, **{"bloodstro.config.blood": ADAPT_CFG % which}).items():
+                p = os.path.join(bd, rel)
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                open(p, "w").write(text)
+            br = None
+            for attempt in range(6):
+                if attempt:
+                    time.sleep(4)
+                br = subprocess.run([BIN, "build"], cwd=bd, env=ENV, capture_output=True, text=True, timeout=900)
+                if br.returncode == 0 or "superseded" not in (br.stdout + br.stderr):
+                    break
+            return ad, ar, bd, br
+
+        def rd(p):
+            return open(p).read() if os.path.exists(p) else None
+
+        def norm_assets(text):
+            return (text or "").replace("_astro", "_bs")
+
+        def netlify():
+            ad, ar, bd, br = adapter_pair("netlify")
+            a = (rd(os.path.join(ad, "dist/_redirects")) or "").strip("\n")
+            b = (rd(os.path.join(bd, "dist/_redirects")) or "").strip("\n")
+            ok = ar.returncode == 0 and br.returncode == 0 and a != "" and a == b
+            if ok:
+                shutil.rmtree(ad, ignore_errors=True); shutil.rmtree(bd, ignore_errors=True)
+            return ok, "astro rc=%d ours rc=%d\nastro=%r\nours=%r %s" % (ar.returncode, br.returncode, a, b, tail(br.stderr, 150))
+        t("adapter netlify: _redirects equals @astrojs/netlify's", "@astrojs/netlify prints `_redirects` with @astrojs/underscore-redirects (aligned columns, trailing-slash variants, `:param`, `*`)",
+          "the same lines for a static, a dynamic (308) and a rest redirect", netlify)
+
+        def cloudflare():
+            ad, ar, bd, br = adapter_pair("cloudflare")
+            ar_dir = os.path.join(ad, ".cloudflare/output/v1/workers/default/assets")
+            a = (rd(os.path.join(ar_dir, "_redirects")) or "").strip("\n")
+            b = (rd(os.path.join(bd, "dist/_redirects")) or "").strip("\n")
+            ha, hb = norm_assets(rd(os.path.join(ar_dir, "_headers"))), rd(os.path.join(bd, "dist/_headers"))
+            ok = ar.returncode == 0 and br.returncode == 0 and a != "" and a == b and ha.strip() == (hb or "").strip() and "immutable" in ha
+            if ok:
+                shutil.rmtree(ad, ignore_errors=True); shutil.rmtree(bd, ignore_errors=True)
+            return ok, "astro rc=%d ours rc=%d\nredirects astro=%r ours=%r\nheaders astro=%r ours=%r" % (ar.returncode, br.returncode, a, b, ha, hb)
+        t("adapter cloudflare: _redirects and _headers equal @astrojs/cloudflare's", "@astrojs/cloudflare writes `_redirects` (underscore-redirects) and an immutable Cache-Control rule for the assets directory in `_headers`",
+          "the same redirects and the same `/_bs/*` immutable rule (asset directory name aside)", cloudflare)
+
+        def vercel():
+            ad, ar, bd, br = adapter_pair("vercel")
+            ja = json.loads(rd(os.path.join(ad, ".vercel/output/config.json")) or "{}")
+            jb = json.loads(rd(os.path.join(bd, ".vercel/output/config.json")) or "{}")
+            ja = json.loads(norm_assets(json.dumps(ja)))
+            ja.pop("images", None)
+            static_ok = os.path.exists(os.path.join(bd, ".vercel/output/static/index.html")) and os.path.exists(os.path.join(bd, ".vercel/output/static/blog/a/index.html"))
+            ok = ar.returncode == 0 and br.returncode == 0 and ja == jb and ja.get("routes") and static_ok
+            if ok:
+                shutil.rmtree(ad, ignore_errors=True); shutil.rmtree(bd, ignore_errors=True)
+            return ok, "astro rc=%d ours rc=%d static=%s\nastro=%s\nours=%s" % (ar.returncode, br.returncode, static_ok, json.dumps(ja)[:700], json.dumps(jb)[:700])
+        t("adapter vercel: .vercel/output/config.json equals @astrojs/vercel's and static/ holds the site", "@astrojs/vercel Build Output API v3: redirects as routes (`^/posts(?:/([^/]+?))$`, `Location: /blog/$1`), cache rule, filesystem handle",
+          "the same routes in the same order (asset directory name aside), the build in .vercel/output/static", vercel)
 
         lib._cleanup(s, AREA, names)
 

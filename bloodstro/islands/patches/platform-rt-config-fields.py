@@ -14,6 +14,7 @@ FIELDS = [
     ("assets_prefix", "    /// Astro `build.assetsPrefix`: CDN origin or path put in front of asset URLs. Read by the CLI.\n    pub assets_prefix: str = \"\"\n"),
     ("server_entry", "    /// Astro `build.serverEntry`: file name of the server binary in `<out_dir>/server`. Read by the CLI.\n    pub server_entry: str = \"server\"\n"),
     ("inline_stylesheets", "    /// Astro `build.inlineStylesheets`: `\"always\"`, `\"never\"`, `\"auto\"` or `\"\"` (use `inline_limit`). Read by the CLI.\n    pub inline_stylesheets: str = \"\"\n"),
+    ("adapter", "    /// Static host adapter: `\"netlify\"`, `\"vercel\"`, `\"cloudflare\"` or `\"\"`. Read by the CLI (the files each host reads).\n    pub adapter: str = \"\"\n"),
     ("integrations", "    /// Namespaces of the integration modules under `integrations/` (`[\"site.integrations.robots\"]`). Run by the CLI.\n    pub integrations: Vec<str> = []\n"),
 ]
 anchor = "    pub secret_key: str = \"\"\n"

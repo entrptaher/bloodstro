@@ -123,14 +123,142 @@ pub fn headers_file(base: str, security: bool, hsts_max_age: u64, assets_dir: st
     b.to_str() ?? ""
 }
 
+
+/// 0 static, 1 dynamic, 2 with a rest parameter: the order Astro prints redirects in (most specific first).
+fn redirect_class(from: str) -> u8 {
+    if from.contains("[...") { return 2 }
+    if from.contains("[") { return 1 }
+    0
+}
+
+fn sorted_rules(rules: Vec<(str, str, str)>) -> Vec<(str, str, str)> {
+    let out: Vec<(str, str, str)> = []
+    for c in 0..3 {
+        for r in rules.clone() { if redirect_class(r.0.clone()).to_u64() == c { out.push(r.clone()) } }
+    }
+    out
+}
+
+/// `_redirects` as the Netlify and Cloudflare adapters print it (`@astrojs/underscore-redirects`): columns aligned with
+/// four spaces after the longest entry, static sources listed with and without the trailing slash unless
+/// `trailing_slash` is `.Always` (1) or `.Never` (2).
+pub fn aligned_redirects(rules: Vec<(str, str, str)>, base: str, trailing: u8) -> str {
+    let defs: Vec<(str, str, str)> = []
+    for r in sorted_rules(rules) {
+        let from = "$base${redirect_pattern(r.0.clone(), false)}"
+        let to0 = redirect_pattern(r.1.clone(), true)
+        let to = if to0.starts_with("/") { "$base$to0" } else { to0 }
+        if redirect_class(r.0.clone()) == 0 && from != "/" {
+            let plain = from.clone()
+            let slash = "$from/"
+            if trailing != 2 { defs.push((slash, to.clone(), r.2.clone())) }
+            if trailing != 1 { defs.push((plain, to.clone(), r.2.clone())) }
+        } else { defs.push((from, to, r.2.clone())) }
+    }
+    let min_in: u64 = 0
+    let min_to: u64 = 0
+    for d in defs.clone() {
+        if d.0.len() > min_in { min_in = d.0.len() }
+        if d.1.len() > min_to { min_to = d.1.len() }
+    }
+    let b = std.bytes.Bytes.new()
+    for i in 0..defs.len() {
+        let d = defs[i].clone()
+        if i > 0 { b.push_byte('\n') }
+        b.push_str(d.0.clone())
+        for _k in 0..(min_in - d.0.len() + 4) { b.push_byte(' ') }
+        b.push_str(d.1.clone())
+        for _k in 0..(min_to - d.1.len() + 4) { b.push_byte(' ') }
+        b.push_str(d.2.clone())
+    }
+    b.to_str() ?? ""
+}
+
+/// Vercel route source for an Astro pattern (`/posts/[slug]` is `^/posts(?:/([^/]+?))$`), and the `$n` target.
+pub fn vercel_route(from: str, to: str, base: str) -> (str, str) {
+    let src = std.bytes.Bytes.new()
+    src.push_str("^")
+    let names: Vec<str> = []
+    let segs = "$base$from".split("/")
+    for i in 0..segs.len() {
+        let seg = segs[i].clone()
+        if i == 0 && seg.is_empty() { continue }
+        if seg.starts_with("[...") {
+            names.push(sub(seg, 4, seg.len() - 1))
+            src.push_str("(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))?")
+        } else if seg.starts_with("[") && seg.ends_with("]") {
+            names.push(sub(seg, 1, seg.len() - 1))
+            src.push_str("(?:/([^/]+?))")
+        } else {
+            src.push_byte('/')
+            src.push_str(seg.replace(".", "\\.").replace("+", "\\+").replace("*", "\\*"))
+        }
+    }
+    src.push_str("$$")
+    let loc = std.bytes.Bytes.new()
+    let t = to.clone()
+    let i: u64 = 0
+    while i < t.len() {
+        if t.byte(i) == '[' {
+            let e = index_from(t, "]", i)
+            let nm = sub(t, i + 1, e)
+            let nm2 = if nm.starts_with("...") { sub(nm, 3, nm.len()) } else { nm }
+            let idx: u64 = 0
+            for k in 0..names.len() { if names[k] == nm2 { idx = k + 1 } }
+            loc.push_str("$$${idx}")
+            i = e + 1
+        } else {
+            loc.push_byte(t.byte(i))
+            i += 1
+        }
+    }
+    let target = loc.to_str() ?? ""
+    (src.to_str() ?? "", if target.starts_with("/") { "$base$target" } else { target })
+}
+
+/// `.vercel/output/config.json` (Build Output API v3) for a static site, in the shape `@astrojs/vercel` writes it.
+pub fn vercel_config(rules: Vec<(str, str, str)>, base: str, assets: str, has_404: bool) -> str {
+    let routes: Vec<(str, str)> = []   // (src, json)
+    for r in rules {
+        let v = vercel_route(r.0.clone(), r.1.clone(), base.clone())
+        routes.push((v.0.clone(), "\t\t{\n\t\t\t\"src\": ${json_str(v.0.clone())},\n\t\t\t\"headers\": {\n\t\t\t\t\"Location\": ${json_str(v.1.clone())}\n\t\t\t},\n\t\t\t\"status\": ${r.2}\n\t\t}"))
+    }
+    routes.sort()
+    let parts: Vec<str> = []
+    for r in routes { parts.push(r.1.clone()) }
+    parts.push("\t\t{\n\t\t\t\"src\": \"^$base/$assets(?:/(.*))$$\",\n\t\t\t\"headers\": {\n\t\t\t\t\"cache-control\": \"public, max-age=31536000, immutable\"\n\t\t\t},\n\t\t\t\"continue\": true\n\t\t}")
+    parts.push("\t\t{\n\t\t\t\"handle\": \"filesystem\"\n\t\t}")
+    if has_404 { parts.push("\t\t{\n\t\t\t\"src\": \"^/.*$$\",\n\t\t\t\"dest\": \"/404.html\",\n\t\t\t\"status\": 404\n\t\t}") }
+    "{\n\t\"version\": 3,\n\t\"routes\": [\n${std.text.join(parts, ",\n")}\n\t]\n}"
+}
+
+fn json_str(s: str) -> str {
+    "\"${s.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+}
+
 /// Writes `_headers` and `_redirects` into `out_dir`. The server build keeps them in `<out_dir>` too (the client
 /// directory is what a CDN serves), so `out_dir` is the directory of the static files.
 pub fn write_deploy_files(root: str, out_dir: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     let text = try { std.sys.Fs.read_text(config_file(root))? } catch { _ => "" }
     let cfg = if text.is_empty() { Cfg {} } else { parse_cfg(text.clone()) }
     let rules = parse_redirects(cfg_raw(cfg_fields(text), "redirects"))
-    if !rules.is_empty() { write_if_changed(std.path.join(out_dir.clone(), "_redirects"), redirects_file(rules, cfg.base.clone()))? }
-    write_if_changed(std.path.join(out_dir, "_headers"), headers_file(cfg.base.clone(), cfg.security_headers, cfg.hsts_max_age, cfg.build_assets.clone()))?
+    if cfg.adapter == "vercel" {
+        // Build Output API v3: `.vercel/output/{config.json,static}` (static output only)
+        let out = std.path.join(root, ".vercel/output")
+        // Astro always has a /404 route (its default page when the project has none), so the route is always written
+        write_if_changed(std.path.join(out.clone(), "config.json"), vercel_config(rules, cfg.base.clone(), cfg.build_assets.clone(), true))?
+        let st = std.path.join(out, "static")
+        if std.sys.Fs.exists(st.clone())? { std.sys.Fs.remove_tree(st.clone())? }
+        let _n = copy_tree(out_dir, st)?
+        return
+    }
+    if !rules.is_empty() {
+        let body = if cfg.adapter == "netlify" || cfg.adapter == "cloudflare" { aligned_redirects(rules, cfg.base.clone(), cfg.trailing_slash) } else { redirects_file(rules, cfg.base.clone()) }
+        write_if_changed(std.path.join(out_dir.clone(), "_redirects"), body)?
+    }
+    if cfg.adapter != "netlify" || cfg.security_headers {
+        write_if_changed(std.path.join(out_dir, "_headers"), headers_file(cfg.base.clone(), cfg.security_headers, cfg.hsts_max_age, cfg.build_assets.clone()))?
+    }
 }
 
 /// Dockerfile for the build output: the standalone server on a Debian slim image, or nginx for static output.
@@ -268,6 +396,15 @@ pub fn cmd_add(root: str, name: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } f
         std.sys.Stdio.eprintln("output set to $want (${if name == "static" { "a directory of files for any static host" } else { "dist/server is a standalone server" }})")
         return 0
     }
+    if name == "netlify" || name == "vercel" || name == "cloudflare" {
+        let .Some(t) = cfg_set_field(cfg_text.clone(), "adapter", "\"$name\"") else {
+            std.sys.Stdio.eprintln("error: no `Config { .. }` literal found in ${cfg_path}")
+            return 1
+        }
+        write_if_changed(cfg_path, t)?
+        std.sys.Stdio.eprintln("adapter set to $name (static output: ${if name == "vercel" { ".vercel/output/{config.json,static}" } else { "_redirects and _headers in the output" }})")
+        return 0
+    }
     if name == "docker" {
         write_if_changed(std.path.join(root, "Dockerfile"), dockerfile(cfg.server, cfg.out_dir.clone(), cfg.server_entry.clone()))?
         write_if_changed(std.path.join(root, ".dockerignore"), dockerignore(cfg.out_dir.clone(), cfg.cache_dir.clone()))?
@@ -350,4 +487,21 @@ test "robots recipe keeps the escape in the generated source" {
     assert f.len() == 2
     assert f[1].1.contains("Allow: /\\n\")")
     assert recipe_files("nope").is_empty()
+}
+
+test "netlify and cloudflare redirects equal @astrojs/underscore-redirects" {
+    let r: Vec<(str, str, str)> = [("/old", "/about", "301"), ("/posts/[slug]", "/blog/[slug]", "308"), ("/guide/[...rest]", "/docs/[...rest]", "301")]
+    assert aligned_redirects(r.clone(), "", 0) == "/old/           /about          301\n/old            /about          301\n/posts/:slug    /blog/:slug     308\n/guide/*        /docs/:splat    301"
+    assert aligned_redirects([("/old", "/about", "301")], "", 2) == "/old    /about    301"
+    assert aligned_redirects([("/old", "/about", "301")], "", 1) == "/old/    /about    301"
+}
+
+test "vercel routes equal @astrojs/vercel" {
+    let a = vercel_route("/posts/[slug]", "/blog/[slug]", "")
+    assert a.0 == "^/posts(?:/([^/]+?))$$" && a.1 == "/blog/$$1"
+    let b = vercel_route("/guide/[...rest]", "/docs/[...rest]", "")
+    assert b.0 == "^/guide(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))?$$" && b.1 == "/docs/$$1"
+    let c = vercel_route("/x/[a]/y/[b]", "/b2/[a]-[b]", "")
+    assert c.0 == "^/x(?:/([^/]+?))/y(?:/([^/]+?))$$" && c.1 == "/b2/$$1-$$2"
+    assert vercel_route("/old", "/about", "").0 == "^/old$$"
 }
