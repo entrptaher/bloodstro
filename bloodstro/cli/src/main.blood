@@ -16,6 +16,7 @@ commands:
   check [dir]     compile and type-check without building
   sync [dir]      generate the sources and content types in .bloodstro/gen without compiling
   info [dir]      print the toolchain, system and project setup
+  add <name> [dir]  static, standalone, docker, systemd (deploy files and output mode) or an integration (robots, or a module in integrations/)
   create-key      print a random BLOODSTRO_KEY (session signing, server island props)
   cache prune     trim the compile store: drop databases of deleted or long-unused projects, then the least
                   recently used ones until it fits --max-size (e.g. 2G); --older-than 3d also drops databases unused
@@ -219,6 +220,8 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str) -> u8 needs { st
         return 1
     }
     let t_gen = ms_since(t0)
+    let bs_err = integrations_build_start(root, fw)
+    if !bs_err.is_empty() { for e in bs_err { std.sys.Stdio.eprintln("error: $e") }; let _ = finish_islands(root)?; return 1 }
     let t1 = std.sys.Clock.now()
     let bin = build_binary(root, res.cfg.server)?
     // islands compile in the background while the site compiles (see build_islands)
@@ -260,7 +263,10 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str) -> u8 needs { st
         std.sys.Fs.copy_file(binary, std.path.join(dist, res.cfg.server_entry))?
     }
     // files written by the toolchain are mode 0600; web servers running as another user need to read them
+    write_deploy_files(root, if res.cfg.server { std.path.join(dist.clone(), "client") } else { dist.clone() })?
     run_cmd("chmod", ["-R", "u+rwX,go+rX", dist.clone()], "", false)?
+    let bd_err = integrations_build_done(root, fw, dist.clone(), page_patterns(res.pages.clone()))
+    if !bd_err.is_empty() { for e in bd_err { std.sys.Stdio.eprintln("error: $e") }; return 1 }
     let total = ms_since(t0)
     if silent { return 0 }
     std.sys.Stdio.eprintln("")
@@ -308,9 +314,12 @@ fn cmd_create_key() -> u8 needs { std.sys.Random, std.sys.Stdio } fails { std.sy
 /// Generates the gen project including island assets.
 pub fn prepare(root: str, fw: str, dev: bool, output: str) -> GenResult needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env, std.sys.Clock } fails { std.sys.IoError, std.Malformed } {
     let t0 = std.sys.Clock.now()
+    let ierr = integrations_setup(root, fw, dev)?
+    if !ierr.is_empty() { return GenResult { errors: integration_compile_errors(ierr), cfg: load_cfg(root), routes: 0, pages: [], assets: [], changed: false } }
     let isl = build_islands(root, fw)?
     let t1 = std.sys.Clock.now()
     let r = generate(root, fw, dev, isl, output)?
+    if r.errors.is_empty() { for e in integration_compile_errors(integrations_routes_resolved(root, fw, route_patterns(r.pages.clone()), dev)) { r.errors.push(e.clone()) } }
     phase_time(root, "islands planned (builds run in the background)", ms_since(t0) - ms_since(t1))
     phase_time(root, "generate sources", ms_since(t1))
     r
@@ -523,7 +532,7 @@ pub fn main() -> u8 {
             let code = try { cmd_server_sub(std.path.resolve(d)?, cmd, args[1].clone(), args)? } catch { _ => { std.sys.Stdio.eprintln("error: I/O failure"); 1 } }
             return code
         }
-        let dir = dir_arg(args)
+        let dir = if cmd == "add" { add_dir_arg(args) } else { dir_arg(args) }
         let output = output_arg(args)
         if !valid_output(output) {
             std.sys.Stdio.eprintln("error: --output must be `server` or `static`, got `$output`")
@@ -564,6 +573,7 @@ pub fn main() -> u8 {
                 "preview" => cmd_preview(root, opt_value(args, "--port"), host_arg(args), open_arg(args), args)?,
                 "sync" => cmd_sync(root, output)?,
                 "info" => cmd_info(root)?,
+                "add" => cmd_add(root, add_name_arg(args))?,
                 "check" => cmd_check(root, output)?,
                 _ => {
                     std.sys.Stdio.eprintln("unknown command `$cmd`\n$USAGE")

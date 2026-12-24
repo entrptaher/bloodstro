@@ -25,7 +25,7 @@ struct Generation {
 /// Cheap change detector: hashes names, sizes and modification times under the watched paths.
 fn tree_signature(root: str) -> u64 needs { std.sys.Fs } {
     let h = std.hash.Fnv64.new()
-    for dir in ["src", "public", "islands"] {
+    for dir in ["src", "public", "islands", "integrations"] {
         let files = list_files(phys(root, dir)) catch { _ => [] }
         for f in files {
             let full = std.path.join(phys(root, dir), f)
@@ -38,6 +38,10 @@ fn tree_signature(root: str) -> u64 needs { std.sys.Fs } {
     if std.sys.Fs.exists(cfg) ?? false {
         let st = std.sys.Fs.stat(cfg) catch { _ => return h.finish() }
         h.update(std.bytes.of_str("cfg:${st.len}:${st.modified.ns}"))
+    }
+    for wf in injected_watch(root) {
+        let st = std.sys.Fs.stat(wf.clone()) catch { _ => continue }
+        h.update(std.bytes.of_str("watch:$wf:${st.len}:${st.modified.ns}"))
     }
     h.finish()
 }
@@ -321,6 +325,7 @@ fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, all
             let t0 = std.sys.Clock.now()
             let snap = source_snapshot(root)
             let res = prepare(root, fw, true, output)?
+            if first && res.errors.is_empty() { for h in ["server:setup", "server:start"] { for e in integrations_server_hook(root, fw, h) { std.sys.Stdio.eprintln("error: $e") } } }
             if res.errors.len() > 0 {
                 let _ = finish_islands(root)?
                 show_errors(res.errors)
@@ -377,6 +382,7 @@ fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, all
         if std.sys.Signals.wait(w, .Some(150_000_000u64))? is .Some(_) { running = false }
     }
     if current is .Some(g) { retire(g)? }
+    for e in integrations_server_hook(root, fw, "server:done") { std.sys.Stdio.eprintln("error: $e") }
     remove_own_lock(root, "dev")
     0
 }
