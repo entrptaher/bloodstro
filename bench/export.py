@@ -136,8 +136,8 @@ def LOAD(path_after, scen='single:/', tool='wrk'):
     return [SSR + ('load', scen, tool) + path_after]
 
 
-STATIC_SERVE = [('static', 'variants', v, 'load', 'single:/', 'wrk', 'rps') for v in ('nginx', 'own-preview', 'bun-static')]
-STATIC_SERVE_B = [p for p in STATIC_SERVE if p[2] != 'bun-static']
+STATIC_SERVE = [('static', 'variants', v, 'load', 'single:/', 'wrk', 'rps') for v in ('nginx', 'own-preview', 'bun-static', 'bun-static-routes', 'bun-static-routes-3')]
+STATIC_SERVE_B = [p for p in STATIC_SERVE if not p[2].startswith('bun-static')]
 tabs = [
     tab("build", "build", [
         brow("cold build", B('cold', 's'), B('cold', 's'), "s"),

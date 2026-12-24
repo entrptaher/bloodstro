@@ -236,8 +236,14 @@ def run(F, astro, SR, SKIP):
         F.rebuild(astro, 'static')
         SR[s['key']]['static'] = {'size': F.dist_size(s, [s['dist_static']]), 'variants': {}}
         root = f'{s["dir"]}/{s["dist_static"]}'
+        # every Bun form is measured; export.py keeps the best one per row: fetch handler with gzip, prebuilt static routes,
+        # and static routes in 3 reusePort processes (one per server core, as Bloodstro runs one worker per core)
         F.serve_group([s], 'bun-static', 'static', SR, lambda site: dict(
             start_cmd=f'{BUN} {F.HERE}/bun-static.js {root} {site["base"]}', port=site['base'], cores=F.SRV_CORES))
+        F.serve_group([s], 'bun-static-routes', 'static', SR, lambda site: dict(
+            start_cmd=f'{BUN} {F.HERE}/bun-static.js {root} {site["base"] + 1} routes', port=site['base'] + 1, cores=F.SRV_CORES))
+        F.serve_group([s], 'bun-static-routes-3', 'static', SR, lambda site: dict(
+            start_cmd=f'BUN_PROCS=3 {BUN} {F.HERE}/bun-static.js {root} {site["base"] + 2} routes', port=site['base'] + 2, cores=F.SRV_CORES))
     if 'static' not in SKIP:
         step('A5 bun static', a5)
     F.log('variants done:', ', '.join(done))
