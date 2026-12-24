@@ -1,0 +1,471 @@
+/// TOML 1.0 to JSON, for `+++` frontmatter and TOML data files. Tables (`[a.b]`), arrays of tables
+/// (`[[a]]`), dotted keys, inline tables, every string form, integers (decimal, `0x`, `0o`, `0b`,
+/// underscores), floats (`inf`/`nan` become strings), booleans and date-times (kept as strings).
+namespace bloodstro.content
+
+/// One node of the parsed document (arena index = id).
+priv struct TNode {
+    /// 0 = scalar, 1 = table, 2 = array
+    kind: u8
+    /// JSON text of a scalar.
+    json: str
+    keys: Vec<str>
+    kids: Vec<u64>
+    /// A table created by a `[header]` or `[[header]]` (or an inline table) cannot be reopened by dotted keys.
+    sealed: bool
+    /// An array created by `[[header]]` (tables may be appended), not by a value.
+    aot: bool
+}
+
+priv struct TDoc {
+    src: [u8]
+    text: str
+    path: str
+    pos: u64
+    line: u64
+    nodes: Vec<TNode>
+    line_base: u64
+}
+
+priv fn t_node(kind: u8) -> TNode {
+    TNode { kind, json: "", keys: [], kids: [], sealed: false, aot: false }
+}
+
+priv fn t_new(mut d: TDoc, kind: u8) -> u64 {
+    d.nodes.push(t_node(kind))
+    d.nodes.len() - 1
+}
+
+priv fn t_err(d: TDoc, msg: str) -> ContentError {
+    ContentError { path: d.path.clone(), line: d.line_base + d.line - 1, message: "invalid TOML: $msg" }
+}
+
+priv fn t_peek(d: TDoc) -> u8 {
+    if d.pos < d.src.len() { d.src[d.pos] } else { 0 }
+}
+
+priv fn t_peek_at(d: TDoc, k: u64) -> u8 {
+    if d.pos + k < d.src.len() { d.src[d.pos + k] } else { 0 }
+}
+
+priv fn t_skip_ws(mut d: TDoc) {
+    while d.pos < d.src.len() && (d.src[d.pos] == ' ' || d.src[d.pos] == '\t') { d.pos += 1 }
+}
+
+priv fn t_skip_comment(mut d: TDoc) {
+    if t_peek(d) == '#' {
+        while d.pos < d.src.len() && d.src[d.pos] != '\n' { d.pos += 1 }
+    }
+}
+
+/// Skip whitespace, comments and newlines (between statements and inside arrays).
+priv fn t_skip_all(mut d: TDoc) {
+    while d.pos < d.src.len() {
+        let c = d.src[d.pos]
+        if c == ' ' || c == '\t' || c == '\r' { d.pos += 1 }
+        else if c == '\n' { d.pos += 1; d.line += 1 }
+        else if c == '#' { t_skip_comment(mut d) }
+        else { break }
+    }
+}
+
+priv fn t_find(d: TDoc, table: u64, key: str) -> Option<u64> {
+    let n = d.nodes[table].keys.len()
+    let i: u64 = 0
+    while i < n {
+        if d.nodes[table].keys[i] == key { return .Some(d.nodes[table].kids[i]) }
+        i += 1
+    }
+    .None
+}
+
+priv fn t_is_bare(c: u8) -> bool {
+    is_alnum(c) || c == '_' || c == '-'
+}
+
+/// A basic or literal string at the cursor (single-line or multi-line); returns its decoded text.
+priv fn t_string(mut d: TDoc) -> str fails { ContentError } {
+    let q = t_peek(d)
+    let multi = t_peek_at(d, 1) == q && t_peek_at(d, 2) == q
+    let out = std.bytes.Bytes.with_capacity(32)
+    if multi {
+        d.pos += 3
+        // a newline right after the opening delimiter is dropped
+        if t_peek(d) == '\r' { d.pos += 1 }
+        if t_peek(d) == '\n' { d.pos += 1; d.line += 1 }
+    } else {
+        d.pos += 1
+    }
+    while true {
+        if d.pos >= d.src.len() { fail t_err(d, "unterminated string") }
+        let c = d.src[d.pos]
+        if c == q {
+            if !multi { d.pos += 1; break }
+            if t_peek_at(d, 1) == q && t_peek_at(d, 2) == q {
+                d.pos += 3
+                // up to two extra quotes belong to the string
+                let extra: u64 = 0
+                while extra < 2 && t_peek(d) == q { out.push_byte(q); d.pos += 1; extra += 1 }
+                break
+            }
+            out.push_byte(c)
+            d.pos += 1
+            continue
+        }
+        if c == '\n' {
+            if !multi { fail t_err(d, "newline in a single-line string") }
+            d.line += 1
+        }
+        if c == '\\' && q == '"' {
+            d.pos += 1
+            let e = t_peek(d)
+            if e == 'n' { out.push_byte('\n'); d.pos += 1 }
+            else if e == 't' { out.push_byte('\t'); d.pos += 1 }
+            else if e == 'r' { out.push_byte('\r'); d.pos += 1 }
+            else if e == 'b' { out.push_byte(8u8); d.pos += 1 }
+            else if e == 'f' { out.push_byte(12u8); d.pos += 1 }
+            else if e == 'e' { out.push_byte(27u8); d.pos += 1 }
+            else if e == '"' { out.push_byte('"'); d.pos += 1 }
+            else if e == '\\' { out.push_byte('\\'); d.pos += 1 }
+            else if e == 'u' || e == 'U' {
+                let n: u64 = if e == 'u' { 4 } else { 8 }
+                d.pos += 1
+                let cp: u32 = 0
+                let k: u64 = 0
+                while k < n {
+                    let h = t_peek(d)
+                    let v: u32 = 0
+                    if h >= '0' && h <= '9' { v = (h - '0').to_u32() }
+                    else if h >= 'a' && h <= 'f' { v = (h - 'a').to_u32() + 10 }
+                    else if h >= 'A' && h <= 'F' { v = (h - 'A').to_u32() + 10 }
+                    else { fail t_err(d, "bad unicode escape") }
+                    cp = cp * 16 + v
+                    d.pos += 1
+                    k += 1
+                }
+                push_codepoint(mut out, cp)
+            } else if multi && (e == '\n' || e == ' ' || e == '\t' || e == '\r') {
+                // line-ending backslash: trim whitespace and newlines up to the next token
+                while d.pos < d.src.len() && (d.src[d.pos] == ' ' || d.src[d.pos] == '\t' || d.src[d.pos] == '\r' || d.src[d.pos] == '\n') {
+                    if d.src[d.pos] == '\n' { d.line += 1 }
+                    d.pos += 1
+                }
+            } else {
+                fail t_err(d, "unknown escape sequence")
+            }
+            continue
+        }
+        out.push_byte(c)
+        d.pos += 1
+    }
+    bytes_to_str(move out)
+}
+
+priv fn t_json_str(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len() + 2)
+    std.json.push_str_with(mut out, s, std.json.PutStrOptions {})
+    bytes_to_str(move out)
+}
+
+/// One key segment: bare or quoted.
+priv fn t_key_part(mut d: TDoc) -> str fails { ContentError } {
+    let c = t_peek(d)
+    if c == '"' || c == '\'' { return t_string(mut d)? }
+    let s = d.pos
+    while d.pos < d.src.len() && t_is_bare(d.src[d.pos]) { d.pos += 1 }
+    if d.pos == s { fail t_err(d, "expected a key") }
+    d.text[s..d.pos].clone()
+}
+
+/// A dotted key `a.b."c"`.
+priv fn t_key_path(mut d: TDoc) -> Vec<str> fails { ContentError } {
+    let parts: Vec<str> = []
+    while true {
+        t_skip_ws(mut d)
+        parts.push(t_key_part(mut d)?)
+        t_skip_ws(mut d)
+        if t_peek(d) == '.' { d.pos += 1 } else { break }
+    }
+    parts
+}
+
+priv fn t_scalar_token(mut d: TDoc) -> str fails { ContentError } {
+    let s = d.pos
+    while d.pos < d.src.len() {
+        let c = d.src[d.pos]
+        if c == ',' || c == ']' || c == '}' || c == '#' || c == '\n' || c == '\r' { break }
+        // a date-time may contain one space between the date and the time
+        if c == ' ' && d.pos > s && is_digit(d.src[d.pos - 1]) && is_digit(t_peek_at(d, 1)) && d.pos - s == 10 { d.pos += 1; continue }
+        if c == ' ' || c == '\t' { break }
+        d.pos += 1
+    }
+    d.text[s..d.pos].clone()
+}
+
+priv fn t_int_json(tok: str) -> Option<str> {
+    let t = tok.replace("_", "")
+    let neg = t.starts_with("-")
+    let body = if t.starts_with("-") || t.starts_with("+") { t[1..t.len()].clone() } else { t.clone() }
+    if body.is_empty() { return .None }
+    if body.starts_with("0x") || body.starts_with("0o") || body.starts_with("0b") {
+        let radix: u64 = if body.starts_with("0x") { 16 } else if body.starts_with("0o") { 8 } else { 2 }
+        let v: u64 = 0
+        let digits = body[2..body.len()]
+        if digits.is_empty() { return .None }
+        let db: [u8] = digits
+        for c in db {
+            let dv: u64 = 99
+            if c >= '0' && c <= '9' { dv = (c - '0').to_u64() }
+            else if c >= 'a' && c <= 'f' { dv = (c - 'a').to_u64() + 10 }
+            else if c >= 'A' && c <= 'F' { dv = (c - 'A').to_u64() + 10 }
+            if dv >= radix { return .None }
+            v = v * radix + dv
+        }
+        return .Some(std.text.show(v))
+    }
+    let bb: [u8] = body
+    for c in bb { if !is_digit(c) { return .None } }
+    if bb.len() > 1 && bb[0] == '0' { return .None }
+    .Some(if neg { "-$body" } else { body })
+}
+
+priv fn t_float_json(tok: str) -> Option<str> {
+    let t = tok.replace("_", "")
+    if t == "inf" || t == "+inf" { return .Some("\"inf\"") }
+    if t == "-inf" { return .Some("\"-inf\"") }
+    if t == "nan" || t == "+nan" || t == "-nan" { return .Some("\"nan\"") }
+    let has_digit = false
+    let b: [u8] = t
+    for c in b {
+        if is_digit(c) { has_digit = true }
+        else if c == '.' || c == 'e' || c == 'E' || c == '+' || c == '-' { }
+        else { return .None }
+    }
+    if !has_digit { return .None }
+    let fo: Option<f64> = try { .Some(std.num.parse_f64(t)?) } catch { _ => .None }
+    let .Some(f) = fo else { return .None }
+    // keep the user's text when it already is valid JSON
+    let body = if t.starts_with("+") { t[1..t.len()].clone() } else { t.clone() }
+    if is_json_number(body) { return .Some(body) }
+    .Some(std.text.show(f))
+}
+
+priv fn is_json_number(s: str) -> bool {
+    let b: [u8] = s
+    let n = b.len()
+    let i: u64 = 0
+    if i < n && b[i] == '-' { i += 1 }
+    if i >= n { return false }
+    if b[i] == '0' { i += 1 } else if b[i] >= '1' && b[i] <= '9' { while i < n && is_digit(b[i]) { i += 1 } } else { return false }
+    if i < n && b[i] == '.' {
+        i += 1
+        let s0 = i
+        while i < n && is_digit(b[i]) { i += 1 }
+        if i == s0 { return false }
+    }
+    if i < n && (b[i] == 'e' || b[i] == 'E') {
+        i += 1
+        if i < n && (b[i] == '+' || b[i] == '-') { i += 1 }
+        let s0 = i
+        while i < n && is_digit(b[i]) { i += 1 }
+        if i == s0 { return false }
+    }
+    i == n
+}
+
+priv fn t_is_datetime(tok: str) -> bool {
+    let b: [u8] = tok
+    if b.len() >= 8 && b[2] == ':' && is_digit(b[0]) { return true }
+    if b.len() >= 10 && b[4] == '-' && b[7] == '-' && is_digit(b[0]) { return true }
+    false
+}
+
+/// Parse a value at the cursor; returns its node id.
+priv fn t_value(mut d: TDoc) -> u64 fails { ContentError } {
+    let c = t_peek(d)
+    if c == '"' || c == '\'' {
+        let s = t_string(mut d)?
+        let id = t_new(mut d, 0)
+        d.nodes[id].json = t_json_str(s)
+        return id
+    }
+    if c == '[' {
+        d.pos += 1
+        let id = t_new(mut d, 2)
+        while true {
+            t_skip_all(mut d)
+            if t_peek(d) == ']' { d.pos += 1; break }
+            let v = t_value(mut d)?
+            d.nodes[id].kids.push(v)
+            t_skip_all(mut d)
+            if t_peek(d) == ',' { d.pos += 1; continue }
+            if t_peek(d) == ']' { d.pos += 1; break }
+            fail t_err(d, "expected `,` or `]` in an array")
+        }
+        return id
+    }
+    if c == '{' {
+        d.pos += 1
+        let id = t_new(mut d, 1)
+        d.nodes[id].sealed = true
+        t_skip_ws(mut d)
+        if t_peek(d) == '}' { d.pos += 1; return id }
+        while true {
+            t_skip_ws(mut d)
+            t_assign(mut d, id)?
+            t_skip_ws(mut d)
+            if t_peek(d) == ',' { d.pos += 1; continue }
+            if t_peek(d) == '}' { d.pos += 1; break }
+            fail t_err(d, "expected `,` or `}` in an inline table")
+        }
+        return id
+    }
+    let tok = t_scalar_token(mut d)?
+    if tok.is_empty() { fail t_err(d, "expected a value") }
+    let id = t_new(mut d, 0)
+    if tok == "true" || tok == "false" {
+        d.nodes[id].json = tok
+    } else if t_is_datetime(tok) {
+        d.nodes[id].json = t_json_str(tok)
+    } else if t_int_json(tok) is .Some(j) {
+        d.nodes[id].json = j
+    } else if t_float_json(tok) is .Some(j) {
+        d.nodes[id].json = j
+    } else {
+        fail t_err(d, "cannot read the value `$tok`")
+    }
+    id
+}
+
+/// Walk `parts[..n]` from `table`, creating tables; an array of tables continues in its last element.
+priv fn t_descend(mut d: TDoc, table: u64, parts: Vec<str>, upto: u64, create_sealed: bool) -> u64 fails { ContentError } {
+    let cur = table
+    let i: u64 = 0
+    while i < upto {
+        let k = parts[i]
+        let ex = t_find(d, cur, k)
+        if ex is .Some(nid) {
+            let node = nid
+            if d.nodes[node].kind == 2 {
+                if !d.nodes[node].aot || d.nodes[node].kids.len() == 0 { fail t_err(d, "`$k` is a value, not a table") }
+                node = d.nodes[node].kids[d.nodes[node].kids.len() - 1]
+            }
+            if d.nodes[node].kind != 1 { fail t_err(d, "`$k` is already defined as a value") }
+            if d.nodes[node].sealed && !create_sealed { fail t_err(d, "`$k` is an inline table and cannot be extended") }
+            cur = node
+        } else {
+            let t = t_new(mut d, 1)
+            d.nodes[cur].keys.push(k.clone())
+            d.nodes[cur].kids.push(t)
+            cur = t
+        }
+        i += 1
+    }
+    cur
+}
+
+/// `key = value` (dotted keys allowed) into `table`.
+priv fn t_assign(mut d: TDoc, table: u64) fails { ContentError } {
+    let parts = t_key_path(mut d)?
+    t_skip_ws(mut d)
+    if t_peek(d) != '=' { fail t_err(d, "expected `=` after the key") }
+    d.pos += 1
+    t_skip_ws(mut d)
+    let tgt = t_descend(mut d, table, parts, parts.len() - 1, false)?
+    let last = parts[parts.len() - 1]
+    if t_find(d, tgt, last) is .Some(_) { fail t_err(d, "duplicate key `$last`") }
+    let v = t_value(mut d)?
+    d.nodes[tgt].keys.push(last.clone())
+    d.nodes[tgt].kids.push(v)
+}
+
+priv fn t_emit(d: TDoc, id: u64, mut out: std.bytes.Bytes) {
+    let n = d.nodes[id]
+    if n.kind == 0 {
+        out.push_str(n.json)
+    } else if n.kind == 2 {
+        out.push_byte('[')
+        let i: u64 = 0
+        while i < n.kids.len() {
+            if i > 0 { out.push_byte(',') }
+            t_emit(d, n.kids[i], mut out)
+            i += 1
+        }
+        out.push_byte(']')
+    } else {
+        out.push_byte('{')
+        let i: u64 = 0
+        while i < n.kids.len() {
+            if i > 0 { out.push_byte(',') }
+            std.json.push_str_with(mut out, n.keys[i], std.json.PutStrOptions {})
+            out.push_byte(':')
+            t_emit(d, n.kids[i], mut out)
+            i += 1
+        }
+        out.push_byte('}')
+    }
+}
+
+/// Convert TOML text to a JSON object string. `first_line` is the file line of the first TOML line
+/// (used in error messages).
+pub fn toml_to_json(path: str, text: str, first_line: u64) -> str fails { ContentError } {
+    let d = TDoc { src: text, text: text.clone(), path: path.clone(), pos: 0, line: 1, nodes: [], line_base: first_line }
+    let root = t_new(mut d, 1)
+    let cur = root
+    while true {
+        t_skip_all(mut d)
+        if d.pos >= d.src.len() { break }
+        let c = t_peek(d)
+        if c == '[' {
+            let aot = t_peek_at(d, 1) == '['
+            d.pos += if aot { 2 } else { 1 }
+            let parts = t_key_path(mut d)?
+            t_skip_ws(mut d)
+            if t_peek(d) != ']' { fail t_err(d, "expected `]` after the table name") }
+            d.pos += 1
+            if aot {
+                if t_peek(d) != ']' { fail t_err(d, "expected `]]` after the table name") }
+                d.pos += 1
+            }
+            let parent = t_descend(mut d, root, parts, parts.len() - 1, true)?
+            let last = parts[parts.len() - 1]
+            let ex = t_find(d, parent, last)
+            if aot {
+                let arr: u64 = 0
+                if ex is .Some(a) {
+                    if d.nodes[a].kind != 2 || !d.nodes[a].aot { fail t_err(d, "`$last` is not an array of tables") }
+                    arr = a
+                } else {
+                    arr = t_new(mut d, 2)
+                    d.nodes[arr].aot = true
+                    d.nodes[parent].keys.push(last.clone())
+                    d.nodes[parent].kids.push(arr)
+                }
+                let t = t_new(mut d, 1)
+                d.nodes[t].sealed = true
+                d.nodes[arr].kids.push(t)
+                cur = t
+            } else if ex is .Some(t) {
+                if d.nodes[t].kind != 1 || d.nodes[t].sealed { fail t_err(d, "table `$last` is defined twice") }
+                d.nodes[t].sealed = true
+                cur = t
+            } else {
+                let t = t_new(mut d, 1)
+                d.nodes[t].sealed = true
+                d.nodes[parent].keys.push(last.clone())
+                d.nodes[parent].kids.push(t)
+                cur = t
+            }
+        } else {
+            t_assign(mut d, cur)?
+        }
+        t_skip_ws(mut d)
+        t_skip_comment(mut d)
+        if d.pos < d.src.len() && d.src[d.pos] != '\n' && d.src[d.pos] != '\r' {
+            fail t_err(d, "unexpected text after a value")
+        }
+    }
+    let out = std.bytes.Bytes.with_capacity(text.len() + 32)
+    t_emit(d, root, mut out)
+    bytes_to_str(move out)
+}

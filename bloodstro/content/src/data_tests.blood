@@ -1,0 +1,200 @@
+namespace bloodstro.content
+
+@derive(std.Json)
+pub struct Author {
+    name: str
+    born: u64 = 0
+    links: Vec<str> = []
+}
+
+@derive(std.Json)
+pub struct Book {
+    title: str
+    author: Ref
+    cover: ImageRef
+}
+
+test "toml: scalars, tables, arrays, inline tables, dotted keys, array of tables" {
+    let src = "# c\ntitle = \"T \\\"q\\\" \\u00e9\"\nlit = 'C:\\x'\nn = 1_000\nneg = -5\nhex = 0xFF\nf = 3.5\nexp = 1e3\nb = true\nd = 1979-05-27T07:32:00Z\narr = [1, 2,\n  3, # c\n]\nnames = [\"a\", 'b']\ninline = { x = 1, y.z = \"s\" }\na.b.c = 7\n[srv]\nhost = \"h\"\n[srv.tls]\non = false\n[[bin]]\nname = \"one\"\n[[bin]]\nname = \"two\"\n[bin.opts]\nk = 1\n"
+    let j = toml_to_json("t.toml", src, 1)?
+    let v = std.json.Value.parse(j)?
+    let tv = v.get_view("title").get()?
+    assert tv.as_str() == .Some("T \"q\" \u{e9}")
+    assert j.contains("\"lit\":\"C:\\\\x\"")
+    assert j.contains("\"n\":1000")
+    assert j.contains("\"neg\":-5")
+    assert j.contains("\"hex\":255")
+    assert j.contains("\"f\":3.5")
+    assert j.contains("\"exp\":1e3")
+    assert j.contains("\"b\":true")
+    assert j.contains("\"d\":\"1979-05-27T07:32:00Z\"")
+    assert j.contains("\"arr\":[1,2,3]")
+    assert j.contains("\"names\":[\"a\",\"b\"]")
+    assert j.contains("\"inline\":{\"x\":1,\"y\":{\"z\":\"s\"}}")
+    assert j.contains("\"a\":{\"b\":{\"c\":7}}")
+    assert j.contains("\"srv\":{\"host\":\"h\",\"tls\":{\"on\":false}}")
+    assert j.contains("\"bin\":[{\"name\":\"one\"},{\"name\":\"two\",\"opts\":{\"k\":1}}]")
+}
+
+test "toml: multi-line strings and errors with line numbers" {
+    let j = toml_to_json("t.toml", "a = \"\"\"\nline one\nline two\"\"\"\nb = '''\nraw \\n'''\nc = \"\"\"x \\\n   y\"\"\"\n", 1)?
+    assert j.contains("\"a\":\"line one\\nline two\"")
+    assert j.contains("\"b\":\"raw \\\\n\"")
+    assert j.contains("\"c\":\"x y\"")
+    let e1 = try { toml_to_json("t.toml", "a = 1\na = 2\n", 1)? } catch { ContentError { message, line, .. } => "$line:$message" }
+    assert e1 == "2:invalid TOML: duplicate key `a`"
+    let e2 = try { toml_to_json("t.toml", "[a]\nx = 1\n[a]\n", 5)? } catch { ContentError { message, line, .. } => "$line:$message" }
+    assert e2 == "7:invalid TOML: table `a` is defined twice"
+    let e3 = try { toml_to_json("t.toml", "x = @\n", 1)? } catch { ContentError { message, .. } => message }
+    assert e3.starts_with("invalid TOML:")
+}
+
+test "toml frontmatter (+++) is split and decodes like yaml" {
+    let sp = split_frontmatter("p.md", "+++\ntitle = \"Hello\"\ntags = [\"a\", \"b\"]\ndraft = true\n[extra]\nk = 1\n+++\n# Body\n")?
+    assert sp.format == "toml"
+    assert sp.has_frontmatter
+    assert sp.body == "# Body\n"
+    assert sp.yaml.contains("title: \"Hello\"")
+    let json = yaml_to_json("p.md", sp.yaml, 2)?
+    let info = frontmatter_info(json)
+    assert info.draft
+    let p: (Post, Split) = parse_document<Post>("p.md", "+++\ntitle = \"Hello\"\ntags = [\"a\", \"b\"]\n+++\nbody\n")?
+    assert p.0.title == "Hello"
+    assert p.0.tags.len() == 2
+    let e = try { let sp2 = split_frontmatter("p.md", "+++\ntitle = 1\n")?; sp2.yaml.clone() } catch { ContentError { message, .. } => message }
+    assert e.contains("never closed")
+}
+
+test "data collection: json, yaml and toml files, one entry each" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bs_data")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let root = std.r#test.TempDir.join(t, "authors")?
+        put(root, "jane.json", "{\"name\": \"Jane\", \"born\": 1980}")?
+        put(root, "sam.yaml", "name: Sam\nlinks: [a, b]\n")?
+        put(root, "nested/Kim Lee.toml", "name = \"Kim\"\nborn = 1990\n")?
+        put(root, "_skip.json", "{\"name\": \"no\"}")?
+        put(root, "readme.txt", "x")?
+        let es: Vec<DataEntry<Author>> = data_collection<Author>(root)?
+        assert es.len() == 3
+        assert es[0].id == "jane"
+        assert es[0].data.born == 1980
+        assert es[1].id == "nested/kim-lee"
+        assert es[1].data.name == "Kim"
+        assert es[2].id == "sam"
+        assert es[2].data.links.len() == 2
+        assert es[0].mtime > 0
+        assert find_entry<Author>(es, "sam").is_some()
+        // schema error names file, field and entry
+        put(root, "bad.json", "{\"born\": \"x\"}")?
+        let msg = try { let n = data_collection<Author>(root)?.len(); "ok$n" } catch { ContentError { path, field, message, .. } => "$path|$field|$message" }
+        assert msg.contains("bad.json")
+        assert msg.contains("`bad`")
+    }
+}
+
+test "file() loader: array with ids, object keyed by id, toml tables" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bs_file")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        put(t.path(), "dogs.json", "[{\"id\": \"rex\", \"name\": \"Rex\"}, {\"id\": 7, \"name\": \"Seven\", \"born\": 3}]")?
+        put(t.path(), "cats.yaml", "tom:\n  name: Tom\nfelix:\n  name: Felix\n")?
+        put(t.path(), "owls.toml", "[hoot]\nname = \"Hoot\"\n[wise]\nname = \"Wise\"\nborn = 9\n")?
+        put(t.path(), "noid.json", "[{\"name\": \"x\"}]")?
+        let dogs: Vec<DataEntry<Author>> = file_collection<Author>(std.path.join(t.path(), "dogs.json"))?
+        assert dogs.len() == 2
+        assert dogs[0].id == "rex"
+        assert dogs[1].id == "7"
+        assert dogs[1].data.born == 3
+        let cats: Vec<DataEntry<Author>> = file_collection<Author>(std.path.join(t.path(), "cats.yaml"))?
+        assert cats.len() == 2
+        assert cats[0].id == "tom"
+        let owls: Vec<DataEntry<Author>> = file_collection<Author>(std.path.join(t.path(), "owls.toml"))?
+        assert owls[1].id == "wise"
+        assert owls[1].data.born == 9
+        let e = try { let n = file_collection<Author>(std.path.join(t.path(), "noid.json"))?.len(); "ok$n" } catch { ContentError { message, .. } => message }
+        assert e.contains("has no `id`")
+    }
+}
+
+test "custom loader output validates through collection_from" {
+    provide { std.sys.Host } {
+        let raw: Vec<RawEntry> = [
+            RawEntry.new("a", "{\"name\": \"A\"}", "api:/authors/a"),
+            RawEntry.new("b", "{\"name\": \"B\", \"born\": 5}", "api:/authors/b"),
+        ]
+        let es: Vec<DataEntry<Author>> = collection_from<Author>(raw)?
+        assert es.len() == 2
+        assert es[1].data.born == 5
+        assert es[0].mtime == 0
+        let dup: Vec<RawEntry> = [RawEntry.new("a", "{\"name\": \"A\"}", "x"), RawEntry.new("a", "{\"name\": \"B\"}", "y")]
+        let m = try { let n = collection_from<Author>(dup)?.len(); "ok$n" } catch { ContentError { message, .. } => message }
+        assert m.contains("duplicate entry id `a`")
+        let miss: Vec<RawEntry> = [RawEntry.new("z", "{}", "api:/z")]
+        let m2 = try { let n = collection_from<Author>(miss)?.len(); "ok$n" } catch { ContentError { message, field, .. } => "$field|$message" }
+        assert m2.starts_with("name|")
+    }
+}
+
+test "reference() resolves ids across collections and rejects missing ones" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bs_ref")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let authors = std.r#test.TempDir.join(t, "authors")?
+        put(authors, "jane.json", "{\"name\": \"Jane\"}")?
+        put(authors, "sam.json", "{\"name\": \"Sam\"}")?
+        let books = std.r#test.TempDir.join(t, "books")?
+        put(books, "b1.json", "{\"title\": \"One\", \"author\": \"jane\", \"cover\": \"c.png\"}")?
+        put(books, "b2.json", "{\"title\": \"Two\", \"author\": \"nobody\", \"cover\": \"c.png\"}")?
+        let bs: Vec<DataEntry<Book>> = data_collection<Book>(books)?
+        assert bs[0].data.author.id == "jane"
+        let raw = glob_raw(authors)?
+        let a: DataEntry<Author> = resolve_reference<Author>(raw, bs[0].data.author, bs[0].path, "author")?
+        assert a.data.name == "Jane"
+        let raw2 = glob_raw(authors)?
+        let m = try { resolve_reference<Author>(raw2, bs[1].data.author, bs[1].path, "author")?.id } catch { ContentError { path, field, message, .. } => "$path|$field|$message" }
+        assert m.contains("b2.json|author|reference `nobody` does not exist")
+        assert reference_exists(["jane", "sam"], Ref { id: "sam" })
+        assert !reference_exists(["jane"], Ref { id: "x" })
+    }
+}
+
+test "image() helper: png/gif/jpeg/webp/svg sizes and file errors" {
+    // PNG 3x2: signature + IHDR
+    let png: [u8] = [0x89u8, 'P', 'N', 'G', 13u8, 10u8, 26u8, 10u8, 0u8, 0u8, 0u8, 13u8, 'I', 'H', 'D', 'R', 0u8, 0u8, 0u8, 3u8, 0u8, 0u8, 0u8, 2u8, 8u8, 6u8]
+    let pi = image_info(png).get()?
+    assert pi.format == "png" && pi.width == 3 && pi.height == 2
+    let gif: [u8] = ['G', 'I', 'F', '8', '9', 'a', 5u8, 0u8, 4u8, 0u8]
+    let gi = image_info(gif).get()?
+    assert gi.format == "gif" && gi.width == 5 && gi.height == 4
+    // JPEG: SOI, APP0 (len 4), SOF0 h=7 w=9
+    let jpg: [u8] = [0xFFu8, 0xD8u8, 0xFFu8, 0xE0u8, 0u8, 4u8, 0u8, 0u8, 0xFFu8, 0xC0u8, 0u8, 11u8, 8u8, 0u8, 7u8, 0u8, 9u8, 3u8]
+    let ji = image_info(jpg).get()?
+    assert ji.format == "jpeg" && ji.width == 9 && ji.height == 7
+    // WebP lossless 10x20: bits = (w-1) | (h-1) << 14
+    let bits: u64 = 9 | (19 << 14)
+    let wl: [u8] = ['R', 'I', 'F', 'F', 0u8, 0u8, 0u8, 0u8, 'W', 'E', 'B', 'P', 'V', 'P', '8', 'L', 0u8, 0u8, 0u8, 0u8, 0x2Fu8, (bits & 255).to_u8(), ((bits >> 8) & 255).to_u8(), ((bits >> 16) & 255).to_u8(), ((bits >> 24) & 255).to_u8(), 0u8, 0u8, 0u8, 0u8, 0u8]
+    let wi = image_info(wl).get()?
+    assert wi.format == "webp" && wi.width == 10 && wi.height == 20
+    let svg: [u8] = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 12\"></svg>"
+    let si = image_info(svg).get()?
+    assert si.format == "svg" && si.width == 24 && si.height == 12
+    let svg2: [u8] = "<svg width=\"30px\" height=\"15\"/>"
+    assert image_info(svg2).get()?.width == 30
+    let junk: [u8] = "hello"
+    assert image_info(junk).is_none()
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bs_img")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let pv: Vec<u8> = []
+        for pb in png { pv.push(pb) }
+        std.sys.Fs.write(std.path.join(t.path(), "c.png"), pv)?
+        put(t.path(), "t.txt", "not an image")?
+        let ok = resolve_image(std.path.join(t.path(), "book.json"), ImageRef { src: "c.png" }, "cover")?
+        assert ok.width == 3
+        let m = try { let w = resolve_image(std.path.join(t.path(), "book.json"), ImageRef { src: "nope.png" }, "cover")?.width; "ok$w" } catch { ContentError { field, message, .. } => "$field|$message" }
+        assert m == "cover|image `nope.png` not found"
+        let m2 = try { let w = resolve_image(std.path.join(t.path(), "book.json"), ImageRef { src: "t.txt" }, "cover")?.width; "ok$w" } catch { ContentError { message, .. } => message }
+        assert m2.contains("is not a PNG")
+    }
+}

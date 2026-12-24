@@ -1,0 +1,103 @@
+namespace bloodstro.extras.imgmd
+
+fn photo_png(w: u32, h: u32) -> Vec<u8> {
+    let px: Vec<u8> = Vec.with_capacity(w.to_u64() * h.to_u64() * 4)
+    let seed: u64 = 7
+    for y in 0..h {
+        for x in 0..w {
+            seed = (seed * 1103515245 + 12345) & 0x7fffffff
+            let n = ((seed >> 16) & 15).to_u32()
+            px.push(((x * 255 / w + n) & 255).to_u8())
+            px.push(((y * 255 / h + n) & 255).to_u8())
+            px.push((((x + y) * 255 / (w + h) + n) & 255).to_u8())
+            px.push(255)
+        }
+    }
+    image.png_encode(image.Image { w: w, h: h, pixels: px }) catch { _ => [] }
+}
+
+fn put_bytes(path: str, b: Vec<u8>) needs { std.sys.Fs } {
+    try { std.sys.Fs.write(path, b)? } catch { _ => () }
+}
+
+struct Out { html: str, rep: Report }
+
+fn run(html: str, dir: str, root: str, mo: Options) -> Out needs { std.sys.Fs } {
+    let op = bloodstro.extras.img.Optimizer { out_dir: std.path.join(root, "dist/_bs/img"), cache_dir: std.path.join(root, "cache") }
+    let (h, r) = optimize_html_images(html, dir, op, mo)
+    Out { html: h, rep: r }
+}
+
+test "markdown image becomes optimized img with size, lazy and async" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsimgmd")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let root = t.path()
+        let dir = std.path.join(root, "posts")
+        std.sys.Fs.make_dir_all(std.path.join(root, "assets"))?
+        std.sys.Fs.make_dir_all(dir)?
+        put_bytes(std.path.join(root, "assets/x.png"), photo_png(400, 300))
+        let o = run("<p><img src=\"../assets/x.png\" alt=\"alt &amp; text\" title=\"Title\"></p>", dir, root, Options {})
+        assert o.rep.rewritten == 1
+        assert o.rep.files.len() == 1
+        assert o.html.starts_with("<p><img src=\"/_bs/img/x-")
+        assert o.html.contains(" alt=\"alt &amp; text\" title=\"Title\" loading=\"lazy\" decoding=\"async\" width=\"400\" height=\"300\"></p>")
+        assert !o.html.contains("../assets")
+        let f = std.path.join(root, "dist/_bs/img/${o.rep.files[0]}")
+        assert std.sys.Fs.exists(f)?
+        // second pass reads the same file name (content-hashed)
+        let o2 = run("<img src=\"../assets/x.png\" alt=\"\">", dir, root, Options {})
+        assert o2.rep.files[0] == o.rep.files[0]
+    }
+}
+
+test "remote, absolute, data and dynamic sources are untouched; missing files warn" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsimgmd2")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let root = t.path()
+        let src = "<img src=\"https://e.com/a.png\"><img src=\"/pub.png\"><img src=\"data:image/png;base64,AAAA\"><img src={x}><img src=\"./nope.png\" alt=\"n\">"
+        let o = run(src, root, root, Options {})
+        assert o.html == src
+        assert o.rep.rewritten == 0
+        assert o.rep.warnings.len() == 1
+        assert o.rep.warnings[0].starts_with("image not found: ./nope.png")
+    }
+}
+
+test "widths give srcset and sizes; query strings are ignored" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsimgmd3")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let root = t.path()
+        put_bytes(std.path.join(root, "p.png"), photo_png(800, 600))
+        let o = run("<img src=\"./p.png?raw\" alt=\"p\" class=\"hero\">", root, root, Options { widths: [200, 400], format: .Jpeg })
+        assert o.rep.files.len() == 2
+        assert o.html.contains(" srcset=\"/_bs/img/p-")
+        assert o.html.contains(" 200w, /_bs/img/p-")
+        assert o.html.contains(" 400w\" sizes=\"(max-width: 400px) 100vw, 400px\"")
+        assert o.html.contains(" class=\"hero\" loading=\"lazy\" decoding=\"async\" width=\"400\" height=\"300\">")
+        assert o.html.contains("-400x300.jpg")
+    }
+}
+
+test "svg and gif are copied unchanged with their size; a bigger re-encode keeps the original" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsimgmd4")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let root = t.path()
+        std.sys.write_text(std.path.join(root, "v.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"20\"><rect/></svg>")?
+        let o = run("<img src=\"v.svg\" alt=\"v\">", root, root, Options {})
+        assert o.rep.rewritten == 1
+        assert o.html.contains("-40x20.svg\"")
+        assert o.html.contains("width=\"40\" height=\"20\"")
+        // a tiny png: any re-encode is not smaller, so the original bytes are kept
+        let tiny = photo_png(2, 2)
+        put_bytes(std.path.join(root, "tiny.png"), tiny.clone())
+        let o2 = run("<img src=\"tiny.png\" alt=\"t\">", root, root, Options { format: .Webp })
+        let name = o2.rep.files[o2.rep.files.len() - 1]
+        let kept = std.sys.Fs.read(std.path.join(root, "dist/_bs/img/$name"))?
+        assert kept.len() <= tiny.len()
+        assert o2.html.contains("width=\"2\" height=\"2\"")
+    }
+}

@@ -138,6 +138,32 @@ the converted `.bstro`, so nothing is re-rendered (`Entry.rendered_fresh == fals
 source did not change without reading them. Frontmatter is always re-parsed and re-validated
 (cheap, and the schema may have changed).
 
+## Data collections (`data.blood`, `toml.blood`, `imginfo.blood`)
+
+JSON, YAML and TOML data, validated against a `@derive(std.Json)` struct. Every loader produces
+`RawEntry { id, json, path }` values and `decode_entries<T>` checks them, so a schema failure names the file,
+the field and the entry id (`src/data/authors/bad.json: entry `bad`, field `born`: expected u64, found Token.Str`).
+
+| Astro | Bloodstro |
+|---|---|
+| `glob({ pattern: "**/*.{json,yaml,toml}", base })` | `data_collection<T>(dir) -> Vec<DataEntry<T>>`; id = path without extension, slugged, `_`/`.` names skipped |
+| `file("src/data/x.json")` | `file_collection<T>(path)`: a top-level array (each element has an `id` string or number) or object (keys are ids); `.json`, `.yaml`/`.yml`, `.toml` |
+| custom loader function | any function returning `Vec<RawEntry>` (`RawEntry.new(id, json, label)`), validated with `collection_from<T>(raw)` |
+| `reference("authors")` | field type `bloodstro.content.Ref` (a plain id string in the data); `resolve_reference<T>(glob_raw(dir)?, ref, path, field)?` fails with `reference `x` does not exist` |
+| `image()` | field type `bloodstro.content.ImageRef` (path relative to the data/content file); `resolve_image(file, ref, field)?` returns `ImageInfo { width, height, format }` or fails when the file is missing or is not an image |
+
+`DataEntry<T> { id, path, data, mtime, size }`, `find_entry<T>(entries, id)`, `glob_raw(dir)`, `file_raw(path)`,
+`image_info(bytes)` (PNG, JPEG, GIF, WebP VP8/VP8L/VP8X, BMP and SVG sizes from the header).
+TOML is converted by `toml_to_json(path, text, first_line)` (own parser: tables, arrays of tables, dotted and
+inline tables, all string forms, hex/octal/binary ints, date-times as strings, `inf`/`nan` as strings; errors name file and line).
+Not supported: Astro's `{ collection, id }` object form of `reference()` (use the id string), `parser` option of `file()` (the extension picks the parser).
+
+### TOML frontmatter
+
+`+++` fences work like `---`: `split_frontmatter` converts the TOML block to YAML flow lines (`key: <json>`) in
+`Split.yaml` (`Split.format == "toml"`), so decoding, `fm_*` variables in MDX and drafts/dates behave the same.
+Line numbers in schema errors count lines of the converted block.
+
 ## MDX to .bstro
 
 `mdx_to_bstro(src)` returns `.bstro` source:

@@ -1,0 +1,292 @@
+namespace bloodstro.extras.imgmd
+
+// Markdown images: `![alt](./x.png)` becomes an optimized `<img>`, like Astro does for local images in .md/.mdx
+// (`<img src="/_astro/x.<hash>.webp" alt loading="lazy" decoding="async" width height>`). Works on the HTML
+// (or `.bstro` text) that `bloodstro.content` produced: every `<img>` whose `src` is a relative path to an existing
+// raster image is re-encoded through `bloodstro.extras.img` and rewritten; remote (`http:`, `//`), absolute (`/x.png`),
+// `data:` and dynamic (`{expr}`) sources are left alone.
+//
+// Formats: PNG, JPEG, WebP, BMP, QOI are decoded and re-encoded (`format` = Auto picks the smallest of JPEG, lossless
+// WebP and PNG; there is no AVIF and no lossy WebP encoder in pkg/image). GIF and SVG are copied unchanged under a
+// content-hashed name (GIF may be animated, SVG is vector) with width/height from the header. When re-encoding would
+// not make a single-size image smaller, the original bytes are kept (hashed name, same format).
+
+pub struct Options {
+    /// Extra srcset widths (never upscaled); empty = one file at the source size.
+    pub widths: Vec<u32> = []
+    pub format: bloodstro.extras.img.Fmt = .Auto
+    pub quality: u32 = 80
+    pub loading: str = "lazy"
+    pub decoding: str = "async"
+    /// `sizes` attribute for srcset images ("" = derived from the largest width).
+    pub sizes: str = ""
+}
+
+/// What one pass did.
+pub struct Report {
+    pub rewritten: u64
+    /// Output files (names under `Optimizer.out_dir`).
+    pub files: Vec<str>
+    /// `src` values that were relative but could not be used (missing file, unreadable image).
+    pub warnings: Vec<str>
+}
+
+fn is_remote_or_abs(src: str) -> bool {
+    src.is_empty() || src.starts_with("/") || src.starts_with("http:") || src.starts_with("https:") || src.starts_with("data:")
+        || src.starts_with("mailto:") || src.starts_with("#") || src.starts_with("blob:") || src.contains("{")
+        || src.starts_with("javascript:")
+}
+
+fn unescape_attr(s: str) -> str {
+    s.replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+}
+
+fn esc(s: str) -> str {
+    s.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")
+}
+
+/// One parsed attribute of a tag.
+struct Attr {
+    name: str
+    value: str
+    has_value: bool
+}
+
+fn parse_attrs(tag: str) -> Vec<Attr> {
+    // tag is the text between `<img` and the closing `>`
+    let b: [u8] = tag
+    let n = b.len()
+    let out: Vec<Attr> = []
+    let i: u64 = 0
+    while i < n {
+        while i < n && (b[i] == ' ' || b[i] == '\n' || b[i] == '\t' || b[i] == '\r' || b[i] == '/') { i += 1 }
+        if i >= n { break }
+        let s = i
+        while i < n && b[i] != '=' && b[i] != ' ' && b[i] != '\n' && b[i] != '\t' && b[i] != '/' && b[i] != '>' { i += 1 }
+        let name = tag[s..i].clone()
+        if i < n && b[i] == '=' {
+            i += 1
+            if i < n && (b[i] == '"' || b[i] == '\'') {
+                let q = b[i]
+                i += 1
+                let vs = i
+                while i < n && b[i] != q { i += 1 }
+                out.push(Attr { name, value: tag[vs..i].clone(), has_value: true })
+                if i < n { i += 1 }
+            } else if i < n && b[i] == '{' {
+                // expression value: keep as one unit
+                let vs = i
+                let depth: u64 = 0
+                while i < n {
+                    if b[i] == '{' { depth += 1 }
+                    if b[i] == '}' { depth -= 1; if depth == 0 { i += 1; break } }
+                    i += 1
+                }
+                out.push(Attr { name, value: tag[vs..i].clone(), has_value: true })
+            } else {
+                let vs = i
+                while i < n && b[i] != ' ' && b[i] != '\n' && b[i] != '\t' && b[i] != '>' { i += 1 }
+                out.push(Attr { name, value: tag[vs..i].clone(), has_value: true })
+            }
+        } else {
+            out.push(Attr { name, value: "", has_value: false })
+        }
+    }
+    out
+}
+
+fn attr_of(attrs: Vec<Attr>, name: str) -> Option<str> {
+    for a in attrs {
+        if a.name == name { return .Some(a.value.clone()) }
+    }
+    .None
+}
+
+fn strip_query(src: str) -> str {
+    let b: [u8] = src
+    let k: u64 = 0
+    while k < b.len() {
+        if b[k] == '?' || b[k] == '#' { return src[0..k].clone() }
+        k += 1
+    }
+    src.clone()
+}
+
+fn stem_of(path: str) -> str {
+    let b: [u8] = path
+    let s: u64 = 0
+    let k = b.len()
+    while k > 0 {
+        if b[k - 1] == '/' { s = k; break }
+        k -= 1
+    }
+    let name = path[s..path.len()]
+    let nb: [u8] = name
+    let dot = nb.len()
+    let j = nb.len()
+    while j > 0 {
+        if nb[j - 1] == '.' { dot = j - 1; break }
+        j -= 1
+    }
+    name[0..dot].clone()
+}
+
+fn ext_of(path: str) -> str {
+    let b: [u8] = path
+    let k = b.len()
+    while k > 0 {
+        if b[k - 1] == '.' { return bloodstro.extras.util.lower(path[k..path.len()].clone()) }
+        if b[k - 1] == '/' { return "" }
+        k -= 1
+    }
+    ""
+}
+
+fn read_file(path: str) -> Option<Vec<u8>> needs { std.sys.Fs } {
+    let ex = try { std.sys.Fs.exists(path)? } catch { _ => false }
+    if !ex { return .None }
+    try { .Some(std.sys.Fs.read(path)?) } catch { _ => .None }
+}
+
+/// Write `bytes` as `<stem>-<hash>-<w>x<h>.<ext>` in `op.out_dir`; returns (url, file name).
+fn copy_original(op: bloodstro.extras.img.Optimizer, bytes: Vec<u8>, stem: str, w: u64, h: u64, ext: str) -> (str, str) needs { std.sys.Fs } fails { bloodstro.extras.img.Error } {
+    let digest = bloodstro.extras.util.blake3_hex(bytes, 10)
+    let name = "${stem}-${digest}-${w}x${h}.${ext}"
+    try { std.sys.Fs.make_dir_all(op.out_dir)? } catch { _ => fail bloodstro.extras.img.Error.Io }
+    let p = std.path.join(op.out_dir, name)
+    let have = try { std.sys.Fs.exists(p)? } catch { _ => false }
+    if !have {
+        try { std.sys.Fs.write(p, bytes)? } catch { _ => fail bloodstro.extras.img.Error.Io }
+    }
+    ("${op.url_prefix}${name}", name)
+}
+
+fn safe(stem: str) -> str {
+    let out: Vec<u8> = []
+    let b: [u8] = stem
+    for c in b {
+        if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' { out.push(c) }
+        else if c == '.' || c == ' ' { out.push('-') }
+    }
+    if out.is_empty() { return "image" }
+    std.text.from_utf8(out) ?? "image"
+}
+
+/// Rewritten `<img>` for one source, or `.None` when the file cannot be used.
+fn rewrite_one(attrs: Vec<Attr>, src: str, full: str, op: bloodstro.extras.img.Optimizer, mo: Options, mut rep: Report) -> Option<str> needs { std.sys.Fs } {
+    let .Some(bytes) = read_file(full) else {
+        rep.warnings.push("image not found: $src (looked for $full)")
+        return .None
+    }
+    let info = bloodstro.content.image_info(bytes)
+    let .Some(inf) = info else {
+        rep.warnings.push("not a supported image: $src")
+        return .None
+    }
+    let stem = safe(stem_of(full))
+    let alt = attr_of(attrs, "alt")
+    let title = attr_of(attrs, "title")
+    let url: str = ""
+    let w: u64 = inf.width
+    let h: u64 = inf.height
+    let srcset: str = ""
+    let sizes: str = ""
+    if inf.format == "svg" || inf.format == "gif" {
+        let r = try { copy_original(op, bytes, stem, w, h, inf.format)? } catch { _ => return .None }
+        url = r.0
+        rep.files.push(r.1.clone())
+    } else {
+        let opts = bloodstro.extras.img.Options { format: mo.format, quality: mo.quality, widths: mo.widths.clone(), sizes: mo.sizes.clone() }
+        let vs = try { op.variants(bytes, stem, opts, mo.format)? } catch {
+            _ => {
+                rep.warnings.push("cannot optimize image: $src")
+                return .None
+            },
+        }
+        let last = vs[vs.len() - 1].clone()
+        url = last.url.clone()
+        w = last.width.to_u64()
+        h = last.height.to_u64()
+        for v in vs { rep.files.push(v.file_name.clone()) }
+        // never make a plain re-encode bigger than the original
+        if vs.len() == 1 && last.bytes >= bytes.len() && last.width.to_u64() == inf.width && last.height.to_u64() == inf.height {
+            let r = try { copy_original(op, bytes, stem, w, h, ext_of(full))? } catch { _ => return .None }
+            url = r.0
+            rep.files.push(r.1.clone())
+        }
+        if vs.len() > 1 {
+            let parts: Vec<str> = []
+            for v in vs { parts.push("${v.url} ${v.width}w") }
+            srcset = std.text.join(parts, ", ")
+            sizes = if mo.sizes.is_empty() { "(max-width: ${last.width}px) 100vw, ${last.width}px" } else { mo.sizes.clone() }
+        }
+    }
+    let out: str = "<img src=\"${esc(url)}\""
+    if !srcset.is_empty() { out.push(" srcset=\"${esc(srcset)}\" sizes=\"${esc(sizes)}\"") }
+    if alt is .Some(a) { out.push(" alt=\"$a\"") } else { out.push(" alt=\"\"") }
+    if title is .Some(t) { out.push(" title=\"$t\"") }
+    // keep the other attributes the author wrote
+    for a in attrs {
+        if a.name == "src" || a.name == "alt" || a.name == "title" || a.name == "srcset" || a.name == "sizes" || a.name == "width" || a.name == "height" || a.name == "loading" || a.name == "decoding" { continue }
+        if a.has_value { out.push(" ${a.name}=\"${a.value}\"") } else { out.push(" ${a.name}") }
+    }
+    out.push(" loading=\"${mo.loading}\" decoding=\"${mo.decoding}\" width=\"$w\" height=\"$h\">")
+    .Some(out)
+}
+
+/// Rewrite the local images in `html`. `base_dir` is the directory of the file the text came from; relative
+/// `src` values resolve against it. Output files go to `op.out_dir` (served under `op.url_prefix`).
+pub fn optimize_html_images(html: str, base_dir: str, op: bloodstro.extras.img.Optimizer, mo: Options) -> (str, Report) needs { std.sys.Fs } {
+    let rep = Report { rewritten: 0, files: [], warnings: [] }
+    let b: [u8] = html
+    let n = b.len()
+    let out = std.bytes.Bytes.with_capacity(n + 256)
+    let i: u64 = 0
+    let copied: u64 = 0
+    while i < n {
+        let at = bloodstro.content.find_bytes(b, i, "<img")
+        let .Some(a) = at else { break }
+        // `<img` must be a whole tag name
+        let after = if a + 4 < n { b[a + 4] } else { 0 }
+        if !(after == ' ' || after == '\n' || after == '\t' || after == '/' || after == '>') {
+            i = a + 4
+            continue
+        }
+        // end of tag, respecting quotes and `{...}`
+        let j = a + 4
+        let q: u8 = 0
+        let depth: u64 = 0
+        while j < n {
+            let c = b[j]
+            if q != 0 { if c == q { q = 0 } }
+            else if c == '"' || c == '\'' { q = c }
+            else if c == '{' { depth += 1 }
+            else if c == '}' { if depth > 0 { depth -= 1 } }
+            else if c == '>' && depth == 0 { break }
+            j += 1
+        }
+        if j >= n { break }
+        let inner = html[a + 4..j]
+        let attrs = parse_attrs(inner)
+        let src_raw = attr_of(attrs, "src") ?? ""
+        let src = unescape_attr(src_raw)
+        if is_remote_or_abs(src) {
+            i = j + 1
+            continue
+        }
+        let path = strip_query(src)
+        let full = std.path.join(base_dir, path)
+        let rewritten = rewrite_one(attrs, src, full, op, mo, mut rep)
+        out.push_bytes(b[copied..a])
+        if rewritten is .Some(r) {
+            out.push_str(r)
+            rep.rewritten += 1
+        } else {
+            out.push_bytes(b[a..j + 1])
+        }
+        copied = j + 1
+        i = j + 1
+    }
+    out.push_bytes(b[copied..n])
+    (out.to_str() ?? html.clone(), rep)
+}

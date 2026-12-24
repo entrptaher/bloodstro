@@ -1,0 +1,147 @@
+/// Image headers: format and pixel size without decoding (PNG, JPEG, GIF, WebP, BMP, SVG), used by the
+/// `image()` schema helper and by tools that need `width`/`height` for layout.
+namespace bloodstro.content
+
+pub struct ImageInfo {
+    pub width: u64
+    pub height: u64
+    /// "png", "jpeg", "gif", "webp", "bmp" or "svg".
+    pub format: str
+}
+
+priv fn be16(b: [u8], i: u64) -> u64 {
+    (b[i].to_u64() << 8) | b[i + 1].to_u64()
+}
+
+priv fn be32(b: [u8], i: u64) -> u64 {
+    (b[i].to_u64() << 24) | (b[i + 1].to_u64() << 16) | (b[i + 2].to_u64() << 8) | b[i + 3].to_u64()
+}
+
+priv fn le16(b: [u8], i: u64) -> u64 {
+    b[i].to_u64() | (b[i + 1].to_u64() << 8)
+}
+
+priv fn le24(b: [u8], i: u64) -> u64 {
+    b[i].to_u64() | (b[i + 1].to_u64() << 8) | (b[i + 2].to_u64() << 16)
+}
+
+priv fn le32(b: [u8], i: u64) -> u64 {
+    b[i].to_u64() | (b[i + 1].to_u64() << 8) | (b[i + 2].to_u64() << 16) | (b[i + 3].to_u64() << 24)
+}
+
+/// Parse a number with an optional unit (`12`, `12px`, `1.5em` is rejected) from an SVG attribute.
+priv fn svg_len(s: str) -> u64 {
+    let t = s.trim()
+    let b: [u8] = t
+    let n: u64 = 0
+    let i: u64 = 0
+    while i < b.len() && is_digit(b[i]) {
+        n = n * 10 + (b[i] - '0').to_u64()
+        i += 1
+    }
+    // fractions are rounded down, `%` and font-relative units mean "no intrinsic size"
+    let rest = t[i..t.len()]
+    if rest.starts_with(".") {
+        let j: u64 = 1
+        let rb: [u8] = rest
+        while j < rb.len() && is_digit(rb[j]) { j += 1 }
+        rest = rest[j..rest.len()]
+    }
+    if rest == "" || rest == "px" { n } else { 0 }
+}
+
+priv fn svg_attr(tag: str, name: str) -> str {
+    let t: [u8] = tag
+    let pat = " $name=\""
+    let at = find_bytes(t, 0, pat)
+    if at is .Some(a) {
+        let s = a + pat.len()
+        let e = find_byte(t, s, '"') ?? t.len()
+        return tag[s..e].clone()
+    }
+    let pat2 = " $name='"
+    let at2 = find_bytes(t, 0, pat2)
+    if at2 is .Some(a) {
+        let s = a + pat2.len()
+        let e = find_byte(t, s, '\'') ?? t.len()
+        return tag[s..e].clone()
+    }
+    ""
+}
+
+priv fn svg_info(b: [u8]) -> Option<ImageInfo> {
+    let head = if b.len() > 4096 { b[0..4096] } else { b[0..b.len()] }
+    let text = std.text.from_utf8_slice(head) ?? ""
+    let at = find_bytes(text, 0, "<svg")
+    let .Some(a) = at else { return .None }
+    let tb: [u8] = text
+    let e = find_byte(tb, a, '>') ?? tb.len()
+    let tag = text[a..e]
+    let w = svg_len(svg_attr(tag, "width"))
+    let h = svg_len(svg_attr(tag, "height"))
+    if w == 0 || h == 0 {
+        let vb = svg_attr(tag, "viewBox")
+        if vb.is_empty() { vb = svg_attr(tag, "viewbox") }
+        let parts: Vec<str> = []
+        for p in vb.replace(",", " ").split(" ") {
+            if !p.trim().is_empty() { parts.push(p.trim().clone()) }
+        }
+        if parts.len() == 4 {
+            let vw = svg_len(parts[2])
+            let vh = svg_len(parts[3])
+            if w == 0 && h == 0 { w = vw; h = vh }
+            else if w == 0 && vh > 0 { w = (h * vw) / vh }
+            else if h == 0 && vw > 0 { h = (w * vh) / vw }
+        }
+    }
+    if w == 0 || h == 0 { return .None }
+    .Some(ImageInfo { width: w, height: h, format: "svg" })
+}
+
+/// Format and size of an image from its first bytes, or `.None` when the data is not a known image.
+pub fn image_info(b: [u8]) -> Option<ImageInfo> {
+    let n = b.len()
+    if n >= 24 && b[0] == 0x89u8 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G' {
+        return .Some(ImageInfo { width: be32(b, 16), height: be32(b, 20), format: "png" })
+    }
+    if n >= 10 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8' {
+        return .Some(ImageInfo { width: le16(b, 6), height: le16(b, 8), format: "gif" })
+    }
+    if n >= 26 && b[0] == 'B' && b[1] == 'M' {
+        let h = le32(b, 22)
+        // negative height means top-down
+        let hh = if h > 0x7FFFFFFF { 4294967296 - h } else { h }
+        return .Some(ImageInfo { width: le32(b, 18), height: hh, format: "bmp" })
+    }
+    if n >= 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F' && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P' {
+        if n >= 30 && b[12] == 'V' && b[13] == 'P' && b[14] == '8' {
+            let k = b[15]
+            if k == ' ' {
+                return .Some(ImageInfo { width: le16(b, 26) & 0x3FFF, height: le16(b, 28) & 0x3FFF, format: "webp" })
+            }
+            if k == 'L' && b[20] == 0x2Fu8 {
+                let bits = le32(b, 21)
+                return .Some(ImageInfo { width: (bits & 0x3FFF) + 1, height: ((bits >> 14) & 0x3FFF) + 1, format: "webp" })
+            }
+            if k == 'X' {
+                return .Some(ImageInfo { width: le24(b, 24) + 1, height: le24(b, 27) + 1, format: "webp" })
+            }
+        }
+        return .None
+    }
+    if n >= 4 && b[0] == 0xFFu8 && b[1] == 0xD8u8 {
+        let i: u64 = 2
+        while i + 9 < n {
+            if b[i] != 0xFFu8 { i += 1; continue }
+            let m = b[i + 1]
+            if m == 0xFFu8 { i += 1; continue }
+            if m >= 0xC0u8 && m <= 0xCFu8 && m != 0xC4u8 && m != 0xC8u8 && m != 0xCCu8 {
+                return .Some(ImageInfo { width: be16(b, i + 7), height: be16(b, i + 5), format: "jpeg" })
+            }
+            if m == 0xD8u8 || (m >= 0xD0u8 && m <= 0xD7u8) || m == 0x01u8 { i += 2; continue }
+            i += 2 + be16(b, i + 2)
+        }
+        return .None
+    }
+    svg_info(b)
+}

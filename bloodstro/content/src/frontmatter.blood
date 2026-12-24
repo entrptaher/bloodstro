@@ -9,6 +9,8 @@ pub struct ContentError {
     pub field: str = ""
     pub line: u64 = 0
     pub message: str
+    /// How `field` is named in messages: "frontmatter field" or "field" (data entries).
+    pub what: str = "frontmatter field"
 }
 
 /// `path:line: field `x`: message`, or `path: message` when no field applies.
@@ -20,7 +22,8 @@ pub fn ContentError.format(e: ContentError) -> str {
     }
     out.push(": ")
     if e.field.len() > 0 {
-        out.push("frontmatter field `")
+        out.push(e.what)
+        out.push(" `")
         out.push(e.field)
         out.push("`: ")
     }
@@ -38,9 +41,40 @@ pub struct Split {
     pub body_line: u64
     /// Whether a frontmatter block was present.
     pub has_frontmatter: bool
+    /// "yaml" (`---` fence) or "toml" (`+++` fence, converted to YAML lines in `yaml`).
+    pub format: str = "yaml"
 }
 
-/// Split `src` at its leading `---` fence. A file without a fence is all body.
+/// Re-encode the top-level keys of a TOML frontmatter block as YAML flow lines (`key: <json value>`),
+/// so everything downstream (YAML decoding, `fm_*` scalars for MDX) sees one format.
+priv fn toml_block_to_yaml(path: str, toml_text: str) -> str fails { ContentError } {
+    let json = toml_to_json(path, toml_text, 2)?
+    let v = try { std.json.Value.parse(json)? } catch {
+        std.json.Bad { .. } => fail ContentError { path: path.clone(), line: 1, message: "invalid TOML frontmatter" },
+    }
+    let out = std.bytes.Bytes.with_capacity(json.len() + 16)
+    match v {
+        .Object { keys, values } => {
+            let i: u64 = 0
+            while i < keys.len() {
+                let k = keys.get(i)
+                let kb: [u8] = k
+                let bare = kb.len() > 0
+                for c in kb { if !(is_alnum(c) || c == '_' || c == '-') { bare = false } }
+                if bare { out.push_str(k) } else { std.json.push_str_with(mut out, k, std.json.PutStrOptions {}) }
+                out.push_str(": ")
+                out.push_str(std.json.encode(values.get(i)))
+                out.push_byte('\n')
+                i += 1
+            }
+        },
+        _ => (),
+    }
+    bytes_to_str(move out)
+}
+
+/// Split `src` at its leading `---` (YAML) or `+++` (TOML) fence. A file without a fence is all body.
+/// A TOML block is returned as YAML text in `yaml` (see `format`).
 pub fn split_frontmatter(path: str, src: str) -> Split fails { ContentError } {
     let s = if src.starts_with("\u{FEFF}") { src[3..src.len()] } else { src[0..src.len()] }
     let b: [u8] = s
@@ -49,9 +83,10 @@ pub fn split_frontmatter(path: str, src: str) -> Split fails { ContentError } {
         .None => b.len(),
     }
     let first = s[0..first_nl].trim_end()
-    if first != "---" {
-        return Split { yaml: "", body: s.clone(), body_line: 1, has_frontmatter: false }
+    if first != "---" && first != "+++" {
+        return Split { yaml: "", body: s.clone(), body_line: 1, has_frontmatter: false, format: "yaml" }
     }
+    let toml = first == "+++"
     let at = first_nl + 1
     let line_no: u64 = 2
     let pos = at
@@ -61,16 +96,17 @@ pub fn split_frontmatter(path: str, src: str) -> Split fails { ContentError } {
             .None => b.len(),
         }
         let line = s[pos..e].trim_end()
-        if line == "---" || line == "..." {
+        if (!toml && (line == "---" || line == "...")) || (toml && line == "+++") {
             let body_at = if e + 1 <= b.len() { e + 1 } else { b.len() }
-            let y = if pos > at { s[at..pos] } else { "" }
-            return Split { yaml: y.clone(), body: s[body_at..b.len()].clone(), body_line: line_no + 1, has_frontmatter: true }
+            let y = if pos > at { s[at..pos].clone() } else { "" }
+            let text = if toml { toml_block_to_yaml(path, y.clone())? } else { y.clone() }
+            return Split { yaml: text, body: s[body_at..b.len()].clone(), body_line: line_no + 1, has_frontmatter: true, format: if toml { "toml" } else { "yaml" } }
         }
         if e >= b.len() { break }
         pos = e + 1
         line_no += 1
     }
-    fail ContentError { path: path.clone(), line: 1, message: "frontmatter block opened with `---` is never closed" }
+    fail ContentError { path: path.clone(), line: 1, message: "frontmatter block opened with `$first` is never closed" }
 }
 
 priv fn yaml_json(doc: yaml.Doc, id: yaml.NodeId, mut out: std.bytes.Bytes, depth: u64) {

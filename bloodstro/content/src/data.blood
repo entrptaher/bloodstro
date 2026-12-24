@@ -1,0 +1,278 @@
+/// Data collections: JSON, YAML and TOML files (one entry per file, or many entries in one file),
+/// custom loaders, `reference()` between collections and the `image()` schema helper.
+///
+/// Every loader reduces to `RawEntry` values (an id plus the entry as JSON text); `decode_entries<T>`
+/// then validates each one against the user's `@derive(std.Json)` schema, so a custom loader is any
+/// function that returns `Vec<RawEntry>` (reading a database, an HTTP API, a generated list...).
+namespace bloodstro.content
+
+/// One loaded record before schema validation.
+pub struct RawEntry {
+    pub id: str
+    /// The record as a JSON value.
+    pub json: str
+    /// Where it came from (file path, or a label chosen by a custom loader).
+    pub path: str
+}
+
+pub fn RawEntry.new(id: str, json: str, path: str) -> RawEntry {
+    RawEntry { id: id.clone(), json: json.clone(), path: path.clone() }
+}
+
+/// A validated data entry.
+pub struct DataEntry<T> {
+    pub id: str
+    pub path: str
+    pub data: T
+    /// File modification time in ns since the epoch (0 for entries from custom loaders).
+    pub mtime: u64
+    pub size: u64
+}
+
+/// A reference to an entry of another collection (Astro's `reference("authors")`): in the schema it is
+/// the entry id as a plain string (`author: jane`), and `resolve_reference` checks it exists.
+@derive(std.Json, std.Show)
+@std.Json(transparent)
+pub struct Ref {
+    pub id: str
+}
+
+/// A path to an image file relative to the content file that mentions it (Astro's `image()`):
+/// in the schema it is a plain string, and `resolve_image` checks the file and reads its size.
+@derive(std.Json, std.Show)
+@std.Json(transparent)
+pub struct ImageRef {
+    pub src: str
+}
+
+/// Directory part of a path ("" when there is none).
+pub fn dir_of(p: str) -> str {
+    let b: [u8] = p
+    let k = b.len()
+    while k > 0 {
+        if b[k - 1] == '/' { return if k > 1 { p[0..k - 1].clone() } else { "/" } }
+        k -= 1
+    }
+    ""
+}
+
+priv fn data_ext(name: str) -> str {
+    if name.ends_with(".json") { "json" }
+    else if name.ends_with(".yaml") { "yaml" }
+    else if name.ends_with(".yml") { "yaml" }
+    else if name.ends_with(".toml") { "toml" }
+    else { "" }
+}
+
+priv fn is_data_name(name: str) -> bool {
+    !name.starts_with("_") && !name.starts_with(".") && !data_ext(name).is_empty()
+}
+
+/// Convert the text of a data file to a JSON value (`ext` is `json`, `yaml` or `toml`).
+pub fn data_text_to_json(path: str, text: str, ext: str) -> str fails { ContentError } {
+    if ext == "json" {
+        // validate and normalize through the dynamic value
+        let v = try { std.json.Value.parse(text)? } catch {
+            std.json.Bad { .. } => fail ContentError { path: path.clone(), message: "invalid JSON" },
+        }
+        return std.json.encode(v)
+    }
+    if ext == "toml" { return toml_to_json(path, text, 1)? }
+    if ext == "yaml" {
+        if text.trim().is_empty() { return "{}" }
+        let doc = try { yaml.parse(text)? } catch {
+            yaml.Error { line, msg, .. } => fail ContentError { path: path.clone(), line, message: "invalid YAML: ${msg}" },
+        }
+        let .Some(rid) = doc.root_id() else { return "null" }
+        let out = std.bytes.Bytes.with_capacity(text.len() + 32)
+        yaml_json(doc, rid, mut out, 0)
+        return bytes_to_str(move out)
+    }
+    fail ContentError { path: path.clone(), message: "unsupported data file type (use .json, .yaml, .yml or .toml)" }
+}
+
+/// Recursively list data files (`.json`, `.yaml`, `.yml`, `.toml`) under `dir` relative to it, sorted.
+/// Names starting with `_` or `.` are skipped, like content files.
+pub fn list_data_files(dir: str) -> Vec<str> needs { std.sys.Fs } fails { ContentError } {
+    let out: Vec<str> = []
+    walk_data(dir, "", mut out)?
+    out.sort()
+    out
+}
+
+priv fn walk_data(root: str, rel: str, mut out: Vec<str>) needs { std.sys.Fs } fails { ContentError } {
+    let here = if rel.is_empty() { root.clone() } else { std.path.join(root, rel) }
+    let entries = try { std.sys.Fs.list(here)? } catch {
+        std.sys.IoError { path, .. } => fail ContentError { path: path.clone(), message: "cannot list directory" },
+    }
+    for e in entries {
+        let r = if rel.is_empty() { e.name.clone() } else { "$rel/${e.name}" }
+        if e.kind is std.sys.FileKind.Dir {
+            if !e.name.starts_with(".") && !e.name.starts_with("_") { walk_data(root, r, mut out)? }
+        } else if e.kind is std.sys.FileKind.File && is_data_name(e.name) {
+            out.push(r)
+        }
+    }
+}
+
+priv fn read_text_file(path: str) -> str needs { std.sys.Fs } fails { ContentError } {
+    try { std.sys.Fs.read_text(path)? } catch {
+        std.sys.IoError { .. } => fail ContentError { path: path.clone(), message: "cannot read file" },
+        std.Malformed { .. } => fail ContentError { path: path.clone(), message: "file is not valid UTF-8" },
+    }
+}
+
+/// The glob loader: every data file under `dir` is one entry, id = path without extension (each segment
+/// slugged, a trailing `/index` dropped), like Astro's `glob({ pattern: "**/*.{json,yaml,yml,toml}" })`.
+pub fn glob_raw(dir: str) -> Vec<RawEntry> needs { std.sys.Fs } fails { ContentError } {
+    let files = list_data_files(dir)?
+    let out: Vec<RawEntry> = []
+    for rel in files {
+        let path = std.path.join(dir, rel)
+        let text = read_text_file(path)?
+        let json = data_text_to_json(path, text, data_ext(rel))?
+        out.push(RawEntry { id: entry_id(rel), json, path })
+    }
+    out
+}
+
+priv fn value_id(v: std.json.Value) -> str {
+    match v {
+        .Str { value } => value.clone(),
+        .Number { value } => value.text.clone(),
+        _ => "",
+    }
+}
+
+/// The `file()` loader: one file holding many entries. A top-level array contributes one entry per
+/// element (each an object with an `id` string or number); a top-level object contributes one entry per
+/// key (the key is the id). Works for `.json`, `.yaml`/`.yml` and `.toml` (TOML has only the keyed form).
+pub fn file_raw(path: str) -> Vec<RawEntry> needs { std.sys.Fs } fails { ContentError } {
+    let text = read_text_file(path)?
+    let json = data_text_to_json(path, text, data_ext(path))?
+    let v = try { std.json.Value.parse(json)? } catch {
+        std.json.Bad { .. } => fail ContentError { path: path.clone(), message: "invalid data file" },
+    }
+    let out: Vec<RawEntry> = []
+    match v {
+        .List { items } => {
+            let i: u64 = 0
+            while i < items.len() {
+                let item = items.get(i)
+                let id = match item.get_view("id") {
+                    .Some(x) => value_id(x.clone()),
+                    .None => "",
+                }
+                if id.is_empty() {
+                    fail ContentError { path: path.clone(), line: 0, message: "entry ${i + 1} has no `id` (file() needs an `id` string or number on every element)" }
+                }
+                out.push(RawEntry { id, json: std.json.encode(item), path: path.clone() })
+                i += 1
+            }
+        },
+        .Object { keys, values } => {
+            let i: u64 = 0
+            while i < keys.len() {
+                out.push(RawEntry { id: keys.get(i).clone(), json: std.json.encode(values.get(i)), path: path.clone() })
+                i += 1
+            }
+        },
+        _ => fail ContentError { path: path.clone(), message: "file() expects a top-level array or object" },
+    }
+    out
+}
+
+/// Validate raw entries against `T`. A failure names the entry's file, the field and the id.
+pub fn decode_entries<T: std.Json>(raw: Vec<RawEntry>) -> Vec<DataEntry<T>> needs { std.sys.Fs } fails { ContentError } {
+    let out: Vec<DataEntry<T>> = Vec.with_capacity(raw.len())
+    let seen: Map<str, bool> = Map.new()
+    for r in raw {
+        if seen.get_view(r.id.clone()) is .Some(_) {
+            fail ContentError { path: r.path.clone(), message: "duplicate entry id `${r.id}`", what: "entry" }
+        }
+        seen.insert(r.id.clone(), true)
+        let data: T = try { std.json.decode<T>(r.json)? } catch {
+            std.json.Bad { field, expected, found, .. } => {
+                let name = field ?? ""
+                let msg = if found is std.json.Token.Missing {
+                    "required field is missing (expected ${expected})"
+                } else {
+                    "expected ${expected}, found ${found}"
+                }
+                fail ContentError { path: r.path.clone(), field: name.clone(), message: if name.is_empty() { "entry `${r.id}`: $msg" } else { "entry `${r.id}`, field `$name`: $msg" }, what: "field" }
+            },
+        }
+        let mtime: u64 = 0
+        let size: u64 = 0
+        let ex = try { std.sys.Fs.exists(r.path)? } catch { std.sys.IoError { .. } => false }
+        if ex {
+            let ms: (u64, u64) = try {
+                let s = std.sys.Fs.stat(r.path)?
+                (if s.modified.ns > 0 { s.modified.ns.to_u64() } else { 0 }, s.len)
+            } catch { std.sys.IoError { .. } => (0, 0) }
+            mtime = ms.0
+            size = ms.1
+        }
+        out.push(DataEntry { id: r.id.clone(), path: r.path.clone(), data, mtime, size })
+    }
+    out
+}
+
+/// Load a directory of data files (one entry per file).
+pub fn data_collection<T: std.Json>(dir: str) -> Vec<DataEntry<T>> needs { std.sys.Fs } fails { ContentError } {
+    decode_entries<T>(glob_raw(dir)?)?
+}
+
+/// Load one file with many entries (Astro's `file()` loader).
+pub fn file_collection<T: std.Json>(path: str) -> Vec<DataEntry<T>> needs { std.sys.Fs } fails { ContentError } {
+    decode_entries<T>(file_raw(path)?)?
+}
+
+/// Validate the output of a custom loader.
+pub fn collection_from<T: std.Json>(raw: Vec<RawEntry>) -> Vec<DataEntry<T>> needs { std.sys.Fs } fails { ContentError } {
+    decode_entries<T>(raw)?
+}
+
+/// One entry by id from raw entries.
+pub fn find_entry<T: std.Json>(move entries: Vec<DataEntry<T>>, id: str) -> Option<DataEntry<T>> {
+    for e in move entries {
+        if e.id == id { return .Some(e) }
+    }
+    .None
+}
+
+/// Resolve a `Ref` against raw entries of the target collection (Astro's `getEntry(reference)`).
+/// Fails with a `ContentError` naming `path`/`field` when the id does not exist, like Astro's
+/// "Invalid reference" schema error.
+pub fn resolve_reference<T: std.Json>(raw: Vec<RawEntry>, r: Ref, path: str, field: str) -> DataEntry<T> needs { std.sys.Fs } fails { ContentError } {
+    for e in raw {
+        if e.id == r.id {
+            let one: Vec<RawEntry> = [RawEntry { id: e.id.clone(), json: e.json.clone(), path: e.path.clone() }]
+            let got = decode_entries<T>(one)?
+            for g in move got { return g }
+        }
+    }
+    fail ContentError { path: path.clone(), field: field.clone(), message: "reference `${r.id}` does not exist in the target collection", what: "field" }
+}
+
+/// Resolve a `Ref` against a directory of markdown/MDX entries (`collection<T>` style ids).
+pub fn reference_exists(ids: Vec<str>, r: Ref) -> bool {
+    for i in ids {
+        if i == r.id { return true }
+    }
+    false
+}
+
+/// Read the image an `ImageRef` points at, relative to the directory of `content_file`, and return its
+/// format and size. Fails with a `ContentError` naming file and field when the file is missing or is
+/// not an image (Astro's `image()` schema errors).
+pub fn resolve_image(content_file: str, r: ImageRef, field: str) -> ImageInfo needs { std.sys.Fs } fails { ContentError } {
+    let dir = dir_of(content_file)
+    let full = if r.src.starts_with("/") { r.src.clone() } else { std.path.join(dir, r.src) }
+    let bytes = try { std.sys.Fs.read(full)? } catch {
+        std.sys.IoError { .. } => fail ContentError { path: content_file.clone(), field: field.clone(), message: "image `${r.src}` not found", what: "field" },
+    }
+    let info = image_info(bytes)
+    if info is .Some(i) { return i }
+    fail ContentError { path: content_file.clone(), field: field.clone(), message: "`${r.src}` is not a PNG, JPEG, GIF, WebP, BMP or SVG image", what: "field" }
+}
