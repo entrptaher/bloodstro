@@ -167,7 +167,7 @@ db items: see "round 5: db" (db-agent; merge the audit list there).
 ## round 5: rt
 - [x] (bce3e87; extras/test/browser 24/24: prefetch_speculation_rules, prefetch_save_data, opt-out) Prefetch parity: `prefetch()` API, `data-bs-prefetch="false"` opt-out, Speculation Rules strategy; test: Chromium shows a `<script type="speculationrules">` and a prefetch request on hover.
 - [~] (90db765: outer handler in the same binary via src/server.blood, rt_embed 9/9 with rt/patches/05-gen-server.py, waiting for compiler-agent; a separately built host program cannot import a generated site, GAPS.md) Embeddable handler: `bloodstro.rt.handle(req) -> resp` so the app can mount inside another Blood `http` server (the `@astrojs/node` `middleware` equivalent); test: an outer router serves `/app/*` from it.
-- [ ] Image service extension point: `ImageService` trait so users replace the encoder (`image.service.entrypoint` equivalent); test: a custom service marks every output with a header.
+- [x] (b898fb0; unit + rt_image_service 4/4) Image service extension point: `ImageService` trait so users replace the encoder (`image.service.entrypoint` equivalent); test: a custom service marks every output with a header.
 
 ## round 5: compiler
 - [ ] Framework island syntax: `<Counter client:only="react" />` in `.bstro` with `.tsx/.vue/.jsx` imports is recognised and handed to the build (no JSX parsing in the compiler); test: compile error text for a missing esbuild names the tool.
