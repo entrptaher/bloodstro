@@ -1,0 +1,129 @@
+"""Compiler: route priority. Astro 7.5.3's own parser, comparator and Router (areas/_astro_routes.mjs) decide the
+expected winner and params for every request path; Bloodstro must serve the same page with the same params.
+Rules (core/routing/priority.js): more segments first, static before dynamic, partly dynamic (`game-[x]`) before
+fully dynamic, `[x]` before `[...x]`, `/foo` before `/foo/[...bar]`, endpoints before pages, then alphabetical."""
+import json, os, random, subprocess
+from lib import *
+import _cmp
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SUSPECT = "cli/src/gen.blood (route table), rt/src/router.blood"
+
+
+def oracle(routes, paths):
+    r = subprocess.run(["node", os.path.join(HERE, "_astro_routes.mjs")], input=json.dumps(dict(routes=routes, paths=paths)),
+                       capture_output=True, text=True, timeout=60)
+    if r.returncode != 0:
+        raise RuntimeError("astro oracle failed: " + r.stderr[-300:])
+    return json.loads(r.stdout)
+
+
+def seg_params(seg, i):
+    """(param names in this segment)"""
+    return [seg[seg.index("[") + 1:seg.index("]")].lstrip(".")] if "[" in seg else []
+
+
+def page_source(file, endpoint=False):
+    names = []
+    for seg in file.rsplit(".", 1)[0].split("/"):
+        names += seg_params(seg, 0)
+    ident = file.rsplit(".", 1)[0]
+    if endpoint:
+        body = ['namespace site.%s' % ("e_" + str(abs(hash(file)) % 10**8)), "pub const prerender: bool = false",
+                "pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response {",
+                '    let out = "ID:%s"' % ident]
+        for n in names:
+            body.append('    let out = "${out}|%s=${ctx.param("%s")}"' % (n, n))
+        body += ["    http.Response.text(200, out)", "}"]
+        return "\n".join(body) + "\n"
+    front = "export prerender = false\n" + "".join('let v_%s = ctx.param("%s")\n' % (n, n) for n in names)
+    text = "ID:%s" % ident + "".join("|%s={v_%s}" % (n, n) for n in names)
+    return "---\n%s---\n<p>%s</p>\n" % (front, text)
+
+
+def blood_name(file, endpoint):
+    base = file.rsplit(".", 1)[0]
+    return "src/pages/%s.%s" % (base, "blood" if endpoint else "bstro")
+
+
+def table_suite(name, files, paths, area="compiler_routes", cite=None):
+    """files: list of (astro file, 'page'|'endpoint'). One test per table, all paths compared."""
+    routes = [dict(file=f, type=t) for f, t in files]
+    want = oracle(routes, paths)
+    site_files = {}
+    for f, t in files:
+        site_files[blood_name(f, t == "endpoint")] = page_source(f, t == "endpoint")
+    s = Site(name, site_files, output="server")
+    su = Suite(s, area, SUSPECT)
+
+    def fn(site):
+        bad = []
+        for p, w in zip(paths, want):
+            r = site.get(p)
+            if w is None:
+                if r.status != 404:
+                    bad.append("%s: want 404 got %d %r" % (p, r.status, r.text[:60]))
+                continue
+            exp = "ID:%s" % w["file"].rsplit(".", 1)[0]
+            for k in sorted(w["params"]):
+                exp += "|%s=%s" % (k, w["params"][k])
+            got = r.text.replace("<p>", "").replace("</p>", "").strip()
+            if r.status != 200 or got != exp:
+                bad.append("%s: want %r got %d %r" % (p, exp, r.status, got[:80]))
+        return (not bad), ("all %d paths match Astro" % len(paths)) if not bad else "; ".join(bad[:6]) + (" (+%d more)" % (len(bad) - 6) if len(bad) > 6 else "")
+    su.t(name, cite or "Astro 7.5.3 routeComparator + Router (priority.js) over %d routes, %d paths" % (len(files), len(paths)),
+         "same route and params as Astro for every path", fn)
+    return su
+
+
+VOCAB = ["a", "b", "x-1", "v"]
+
+
+def all_paths(depth=3):
+    out = ["/"]
+    cur = [""]
+    for _ in range(depth):
+        cur = [c + "/" + v for c in cur for v in VOCAB]
+        out += cur
+    return out
+
+
+def random_table(seed, n_routes=7):
+    rnd = random.Random(seed)
+    files = {}
+    tries = 0
+    while len(files) < n_routes and tries < 200:
+        tries += 1
+        depth = rnd.choice([1, 1, 2, 2, 3])
+        segs = []
+        for i in range(depth):
+            kind = rnd.choice(["a", "b", "dyn", "dyn", "mix", "rest"] if i == depth - 1 else ["a", "b", "dyn", "mix"])
+            segs.append({"a": "a", "b": "b", "dyn": "[p%d]" % i, "mix": "x-[p%d]" % i, "rest": "[...r%d]" % i}[kind])
+        files["/".join(segs) + ".astro"] = "page"
+    if rnd.random() < 0.3:
+        files["index.astro"] = "page"
+    return list(files.items())
+
+
+def suites():
+    paths = all_paths(3)
+    out = []
+    out.append(table_suite("cr_mixed_segment", [("[title].astro", "page"), ("game-[title].astro", "page"), ("index.astro", "page")],
+                           ["/", "/x", "/game-x", "/game-", "/game", "/a/b"],
+                           cite="priority.js: game-[title] (partly dynamic) sorts before [title]"))
+    out.append(table_suite("cr_same_shape_names", [("[a].astro", "page"), ("[b].astro", "page")], ["/x", "/", "/x/y"],
+                           cite="create-manifest.js: two dynamic routes of the same shape collide; the alphabetically first wins"))
+    out.append(table_suite("cr_backtrack", [("a/[x]/z.astro", "page"), ("[a]/y/w.astro", "page"), ("[...rest].astro", "page"), ("a/b/c.astro", "page")],
+                           ["/a/b/c", "/a/y/z", "/a/y/w", "/q/y/w", "/a/q/z", "/a/b", "/", "/a/b/c/d"],
+                           cite="Router tries routes in priority order, so a failed deeper match falls to the next route"))
+    out.append(table_suite("cr_rest_vs_static", [("[...rest].astro", "page"), ("a/[...r].astro", "page"), ("a/b/[c].astro", "page"), ("a/[b]/c/[...d].astro", "page"), ("index.astro", "page")],
+                           ["/", "/a", "/a/b", "/a/b/z", "/a/b/c", "/a/k/c", "/a/k/c/d/e", "/a/k/q", "/zz", "/zz/yy"],
+                           cite="priority.js: /foo before /foo/[...bar]; longer routes first"))
+    out.append(table_suite("cr_endpoint_before_page", [("x.astro", "page"), ("x.ts", "endpoint")], ["/x"],
+                           cite="priority.js: endpoints are sorted before pages (both /x: the endpoint is served)"))
+    out.append(table_suite("cr_endpoint_vs_dynamic_page", [("[slug].astro", "page"), ("api.ts", "endpoint"), ("[...rest].ts", "endpoint")],
+                           ["/api", "/other", "/a/b"],
+                           cite="static endpoint beats [slug]; [slug] page beats [...rest] endpoint"))
+    for seed in (1, 2, 3, 4, 5, 6):
+        out.append(table_suite("cr_random_%d" % seed, random_table(seed), paths))
+    return _cmp.pin_ports(out)

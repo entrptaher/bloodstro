@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Runs only the compiler_*.py areas; writes nothing into RESULTS.md/FAILURES.md (those belong to run.py).
-  BLOODSTRO=<binary> CONF_TMP=/tmp/bs-compiler-conf python3 conformance/_run_compiler.py [area ...]"""
+  BLOODSTRO=<binary> CONF_TMP=/tmp/bs-compiler-conf python3 conformance/_run_compiler.py [area ...]   (SITE=substring limits to matching fixtures)"""
 import importlib, os, sys, shutil
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
@@ -15,6 +15,8 @@ for a in areas:
     if want and a not in want:
         continue
     for s in importlib.import_module(a).suites():
+        if os.environ.get("SITE") and os.environ["SITE"] not in s.site.name:
+            continue
         s.run()
 R = lib.RESULTS
 bad = [r for r in R if not r["ok"]]

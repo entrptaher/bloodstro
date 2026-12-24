@@ -259,6 +259,11 @@ pub fn attrs_source() -> str {
     s.push_str("    out\n}\n")
     // getStaticPaths props: `StaticPath.with_prop` (rt) stores them as params named `__prop:<name>`;
     // r_<n> copies the matching path's props into ctx locals, where `Ctx.prop` (rt) reads them
+    s.push_str("/// Segments of a request path (`a/b//c` gives `[a, b, c]`).\n")
+    s.push_str("pub fn path_segs(p: str) -> Vec<str> {\n")
+    s.push_str("    let out: Vec<str> = []\n")
+    s.push_str("    for s in p.split(\"/\") {\n        if !s.is_empty() { out.push(s.clone()) }\n    }\n")
+    s.push_str("    out\n}\n")
     s.push_str("/// Finds the static path whose params equal the request's and copies its props into `ctx`.\n")
     s.push_str("pub fn apply_static_props(mut ctx: bloodstro.rt.Ctx, paths: Vec<bloodstro.rt.StaticPath>) {\n")
     s.push_str("    for sp in paths {\n")
@@ -346,13 +351,21 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         }
     }
     // duplicate routes
-    for i in 0..pages.len() {
-        for j in i + 1..pages.len() {
-            if pages[i].pattern == pages[j].pattern {
-                errors.push(CompileError { file: pages[j].file.clone(), line: 1, col: 1, message: "route `${pages[j].pattern}` is also defined by ${pages[i].file}" })
-            }
+    // routes that match the same URLs: the one Astro tries first stays (endpoints before pages), the rest is ignored with a warning
+    let route_warnings: Vec<str> = []
+    let coll = find_collisions(pages)
+    if coll.drop.len() > 0 {
+        let kept: Vec<PageFile> = []
+        for i in 0..pages.len() {
+            if !coll.drop.contains(i) { kept.push(pages[i].clone()) }
         }
+        pages = kept
+        route_warnings = coll.warnings.clone()
     }
+    // segments that mix text and parameters (`game-[title]`, `[name].json`) next to other dynamic routes need Astro's
+    // ordered matching: the dynamic routes share one catch-all route that tries them in priority order
+    let ordered = false
+    for pg in pages { if has_mixed_segment(pg.pattern) { ordered = true } }
     // imports must resolve
     for u in units {
         for imp in u.compiled.imports {
@@ -490,8 +503,21 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "")
     out_line(mut r, "pub fn defs() -> Vec<bloodstro.rt.RouteDef> {")
     out_line(mut r, "    let d: Vec<bloodstro.rt.RouteDef> = []")
-    let order: Vec<u64> = []
+    // route table position -> page index (in `ordered` mode only the static pages, then one catch-all)
+    let def_pages: Vec<u64> = []
     for pi in 0..pages.len() {
+        if !ordered || !pages[pi].pattern.contains("[") { def_pages.push(pi) }
+    }
+    let dyn_order: Vec<u64> = []
+    if ordered {
+        for pi in route_order(pages) {
+            if pages[pi].pattern.contains("[") { dyn_order.push(pi) }
+        }
+    }
+    let has_root_page = false
+    for pg in pages { if pg.pattern == "/" && !pg.pattern.contains("[") { has_root_page = true } }
+    for di in 0..def_pages.len() {
+        let pi = def_pages[di]
         let pg = pages[pi]
         let methods: u32 = if pg.kind == PK_ENDPOINT {
             let m: u32 = 1
@@ -509,6 +535,10 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         let has_paths = if pg.kind != PK_ENDPOINT { units[find_unit(units, pg.file).unwrap_or(0)].compiled.has_static_paths } else { false }
         let kind: u8 = if pg.kind == PK_ENDPOINT { 1 } else { 0 }
         out_line(mut r, "    d.push(bloodstro.rt.RouteDef { pattern: ${blood_str(page_pattern_with_base(base, router_pattern(pg.pattern)))}, kind: $kind, methods: $methods, prerender: ${bool_text(pre)}, has_paths: ${bool_text(has_paths)} })")
+    }
+    if ordered {
+        out_line(mut r, "    d.push(bloodstro.rt.RouteDef { pattern: ${blood_str(page_pattern_with_base(base, "/[...__d]"))}, kind: 0, methods: 128, prerender: false, has_paths: false })")
+        if !has_root_page { out_line(mut r, "    d.push(bloodstro.rt.RouteDef { pattern: ${blood_str(page_pattern_with_base(base, "/"))}, kind: 0, methods: 128, prerender: false, has_paths: false })") }
     }
     out_line(mut r, "    d")
     out_line(mut r, "}")
@@ -660,23 +690,50 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "fn route(st: bloodstro.rt.State, req: http.Request, idx: u64, mut ctx: bloodstro.rt.Ctx) -> http.Response $NEEDS {")
     out_line(mut r, "    match idx {")
     let not_found_page: i64 = -1
+    for di in 0..def_pages.len() {
+        let pi = def_pages[di]
+        out_line(mut r, "        $di => r_$pi(st, mut ctx),")
+    }
     for pi in 0..pages.len() {
-        out_line(mut r, "        $pi => r_$pi(st, mut ctx),")
         if pages[pi].pattern == "/404" && pages[pi].kind != PK_ENDPOINT { not_found_page = pi.to_i64() }
     }
-    if not_found_page >= 0 {
-        out_line(mut r, "        _ => {")
-        out_line(mut r, "            if st.router.routes.len() > 0 && http.unmatched_response(req) is .Some(a) {")
-        out_line(mut r, "                if a.status == 405 { return a }")
+    if ordered {
+        // the catch-all (and `/` when no page owns it): dynamic routes in Astro's priority order
+        let ci = def_pages.len()
+        let arm: str = if has_root_page { "$ci" } else { "$ci | ${ci + 1}" }
+        out_line(mut r, "        $arm => {")
+        out_line(mut r, "            let k = dyn_pick(mut ctx)")
+        out_line(mut r, "            match k {")
+        for pi in dyn_order { out_line(mut r, "                $pi => r_$pi(st, mut ctx),") }
+        out_line(mut r, "                _ => miss(st, req, mut ctx),")
         out_line(mut r, "            }")
-        out_line(mut r, "            r_$not_found_page(st, mut ctx)")
         out_line(mut r, "        },")
-    } else {
-        out_line(mut r, "        _ => st.not_found(req),")
     }
+    out_line(mut r, "        _ => miss(st, req, mut ctx),")
     out_line(mut r, "    }")
     out_line(mut r, "}")
     out_line(mut r, "")
+    out_line(mut r, "fn miss(st: bloodstro.rt.State, req: http.Request, mut ctx: bloodstro.rt.Ctx) -> http.Response $NEEDS {")
+    if not_found_page >= 0 {
+        out_line(mut r, "    if st.router.routes.len() > 0 && http.unmatched_response(req) is .Some(a) {")
+        out_line(mut r, "        if a.status == 405 { return a }")
+        out_line(mut r, "    }")
+        out_line(mut r, "    r_$not_found_page(st, mut ctx)")
+    } else {
+        out_line(mut r, "    st.not_found(req)")
+    }
+    out_line(mut r, "}")
+    out_line(mut r, "")
+    if ordered {
+        out_line(mut r, "/// The first dynamic route, in Astro's priority order, that serves this path (-1: none). Sets its parameters.")
+        out_line(mut r, "fn dyn_pick(mut ctx: bloodstro.rt.Ctx) -> i64 {")
+        out_line(mut r, "    let segs = site.bs_attrs.path_segs(ctx.param(\"__d\"))")
+        for pi in dyn_order { out_line(mut r, "    if m_$pi(mut ctx, segs) { return $pi }") }
+        out_line(mut r, "    -1")
+        out_line(mut r, "}")
+        out_line(mut r, "")
+        for pi in dyn_order { out_line(mut r, matcher_source(pi, pages[pi].pattern)) }
+    }
     for pi in 0..pages.len() {
         let pg = pages[pi]
         if pg.kind == PK_ENDPOINT {
@@ -684,7 +741,9 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             let mask: u32 = 0
             for e in ep { if e.0 == pi { ns = e.1.clone(); mask = e.2 } }
             out_line(mut r, "fn r_$pi(st: bloodstro.rt.State, mut ctx: bloodstro.rt.Ctx) -> http.Response $NEEDS {")
-            for l in seg_split_lines(pg.pattern, "http.Response.status(404)") { out_line(mut r, l) }
+            if !(ordered && pg.pattern.contains("[")) {
+                for l in seg_split_lines(pg.pattern, "http.Response.status(404)") { out_line(mut r, l) }
+            }
             out_line(mut r, "    let res = match ctx.method {")
             if mask & 1 != 0 { out_line(mut r, "        \"GET\" | \"HEAD\" => $ns.get(ctx),") }
             if mask & 2 != 0 { out_line(mut r, "        \"POST\" => $ns.post(ctx),") }
@@ -702,7 +761,11 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         let ui = find_unit(units, pg.file).unwrap_or(0)
         let ns = units[ui].compiled.ns.clone()
         out_line(mut r, "fn r_$pi(st: bloodstro.rt.State, mut ctx: bloodstro.rt.Ctx) -> http.Response $NEEDS {")
-        for l in seg_split_lines(pg.pattern, "st.not_found_ctx(ctx)") { out_line(mut r, l) }
+        if ordered && pg.pattern.contains("[") {
+            out_line(mut r, "    if ctx.method != \"GET\" && ctx.method != \"HEAD\" { return http.Response.status(405) }")
+        } else {
+            for l in seg_split_lines(pg.pattern, "st.not_found_ctx(ctx)") { out_line(mut r, l) }
+        }
         out_line(mut r, "    ctx.head.push(st.heads[$pi])")
         if pg.pattern == "/404" { out_line(mut r, "    ctx.status = 404") }
         if units[ui].compiled.has_static_paths && (units[ui].compiled.prerender ?? !cfg.server) {
@@ -763,6 +826,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     }
     out_line(mut m, "    provide { SiteApp(st) } {")
     out_line(mut m, "        if opts.prerender {")
+    for w in route_warnings { out_line(mut m, "            std.sys.Stdio.eprintln(${blood_str("warning: $w")})") }
     out_line(mut m, "            let paths = site.routes.prerender_paths(cfg)?")
     out_line(mut m, "            let n = bloodstro.rt.prerender_all(cfg.base, opts.out, paths)?")
     out_line(mut m, "            std.sys.Stdio.eprintln(\"prerendered $$n files into $${opts.out}\")")

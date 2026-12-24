@@ -1,7 +1,7 @@
 """Shared helpers for the compiler_*.py areas (compiler-agent). Not an area itself (leading underscore)."""
-import lib
+import itertools
 
-PORTS = iter(range(4410, 4420))
+PORTS = itertools.cycle(range(4410, 4420))
 
 
 def pin_ports(suites):

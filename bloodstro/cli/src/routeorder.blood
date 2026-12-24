@@ -1,0 +1,283 @@
+namespace bloodstro.cli
+
+// Route priority like Astro 7.5.3 (`core/routing/priority.js`): the order in which routes are tried, collisions,
+// and the generated matcher that tries routes in that order when the HTTP router's "static, then parameter, then rest"
+// rule is not enough (segments that mix text and parameters, such as `game-[title]` next to `[title]`).
+
+/// One segment of a route pattern.
+pub struct RSeg {
+    /// Contains a `[param]`.
+    pub dynamic: bool
+    /// Made of parameters only (`[a]`, `[...a]`).
+    pub all_dynamic: bool
+    pub spread: bool
+    /// Text between and around the parameters (`["game-", ""]` for `game-[title]`); one more entry than `names`.
+    pub lits: Vec<str>
+    pub names: Vec<str>
+    pub text: str
+}
+
+pub fn parse_rseg(seg: str) -> RSeg {
+    let lits: Vec<str> = []
+    let names: Vec<str> = []
+    let cur = std.bytes.Bytes.new()
+    let spread = false
+    let k: u64 = 0
+    while k < seg.len() {
+        let c = seg.byte(k)
+        if c == '[' {
+            let e = index_from(seg, "]", k)
+            lits.push(cur.to_str() ?? "")
+            cur.clear()
+            let inner = sub(seg, k + 1, e)
+            if inner.starts_with("...") {
+                spread = true
+                names.push(sub(inner, 3, inner.len()))
+            } else {
+                names.push(inner)
+            }
+            k = e + 1
+        } else {
+            cur.push_byte(c)
+            k += 1
+        }
+    }
+    lits.push(cur.to_str() ?? "")
+    let all = names.len() > 0
+    for l in lits { if !l.is_empty() { all = false } }
+    RSeg { dynamic: names.len() > 0, all_dynamic: all, spread, lits, names, text: seg.clone() }
+}
+
+/// Segments of `/a/[b]/c` (no empty entries; `/` has none).
+pub fn route_segs(pattern: str) -> Vec<RSeg> {
+    let out: Vec<RSeg> = []
+    for s in pattern.split("/") {
+        if !s.is_empty() { out.push(parse_rseg(s)) }
+    }
+    out
+}
+
+fn cmp_text(a: str, b: str) -> i64 {
+    let n: u64 = if a.len() < b.len() { a.len() } else { b.len() }
+    for i in 0..n {
+        if a.byte(i) != b.byte(i) { return if a.byte(i) < b.byte(i) { -1 } else { 1 } }
+    }
+    if a.len() == b.len() { 0 } else if a.len() < b.len() { -1 } else { 1 }
+}
+
+/// Astro's `routeComparator`: negative when `a` is tried before `b`. Text order is by bytes (Astro uses `localeCompare`).
+pub fn route_cmp(ap: str, a_endpoint: bool, bp: str, b_endpoint: bool) -> i64 {
+    let a = route_segs(ap)
+    let b = route_segs(bp)
+    let common: u64 = if a.len() < b.len() { a.len() } else { b.len() }
+    for i in 0..common {
+        let sa = a[i].clone()
+        let sb = b[i].clone()
+        let a_static = !sa.dynamic
+        let b_static = !sb.dynamic
+        if a_static && b_static {
+            if sa.text != sb.text { return cmp_text(sa.text, sb.text) }
+        }
+        if a_static != b_static { return if a_static { -1 } else { 1 } }
+        if sa.all_dynamic != sb.all_dynamic { return if sa.all_dynamic { 1 } else { -1 } }
+        if sa.spread != sb.spread { return if sa.spread { 1 } else { -1 } }
+    }
+    if a.len() != b.len() {
+        let a_rest = a.len() > 0 && a[a.len() - 1].spread
+        let b_rest = b.len() > 0 && b[b.len() - 1].spread
+        let diff: u64 = if a.len() > b.len() { a.len() - b.len() } else { b.len() - a.len() }
+        if a_rest != b_rest && diff == 1 {
+            if a.len() > b.len() && a_rest { return 1 }
+            if b.len() > a.len() && b_rest { return -1 }
+        }
+        return if a.len() > b.len() { -1 } else { 1 }
+    }
+    if a_endpoint != b_endpoint { return if a_endpoint { -1 } else { 1 } }
+    cmp_text(ap, bp)
+}
+
+/// Page indices in the order Astro tries them (stable insertion sort).
+pub fn route_order(pages: Vec<PageFile>) -> Vec<u64> {
+    let order: Vec<u64> = []
+    for i in 0..pages.len() { order.push(i) }
+    for i in 1..order.len() {
+        let j = i
+        while j > 0 {
+            let x = pages[order[j - 1]]
+            let y = pages[order[j]]
+            if route_cmp(x.pattern, x.kind == PK_ENDPOINT, y.pattern, y.kind == PK_ENDPOINT) > 0 {
+                let t = order[j - 1]
+                order[j - 1] = order[j]
+                order[j] = t
+                j -= 1
+            } else {
+                break
+            }
+        }
+    }
+    order
+}
+
+/// Two routes with the same shape match the same paths: `[a]` and `[b]`, `x-[a]` and `x-[b]`, `/x` twice.
+pub fn route_shape(pattern: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for s in route_segs(pattern) {
+        out.push_byte('/')
+        for k in 0..s.names.len() {
+            out.push_str(s.lits[k])
+            out.push_str(if s.spread { "[...]" } else { "[]" })
+        }
+        out.push_str(s.lits[s.lits.len() - 1])
+    }
+    out.to_str() ?? ""
+}
+
+/// Whether some segment mixes text with a parameter (`game-[title]`, `[name].json`).
+pub fn has_mixed_segment(pattern: str) -> bool {
+    for s in route_segs(pattern) {
+        if s.dynamic && !s.all_dynamic { return true }
+    }
+    false
+}
+
+/// What to do with the pages of a project that collide: indices to drop, with a warning for each.
+pub struct Collisions {
+    pub drop: Vec<u64>
+    pub warnings: Vec<str>
+}
+
+/// Of two pages with one shape the one Astro tries first stays (an endpoint before a page); the other is never reached.
+pub fn find_collisions(pages: Vec<PageFile>) -> Collisions {
+    let drop: Vec<u64> = []
+    let warnings: Vec<str> = []
+    let order = route_order(pages)
+    for oi in 0..order.len() {
+        let hi = order[oi]
+        if drop.contains(hi) { continue }
+        for oj in oi + 1..order.len() {
+            let lo = order[oj]
+            if drop.contains(lo) { continue }
+            if route_shape(pages[hi].pattern) == route_shape(pages[lo].pattern) {
+                drop.push(lo)
+                let kind: str = if pages[hi].pattern == pages[lo].pattern { "defined" } else { "reached by the same URLs as" }
+                warnings.push("route `${pages[lo].pattern}` (${pages[lo].file}) is $kind `${pages[hi].pattern}` (${pages[hi].file}); ${pages[hi].file} is used, ${pages[lo].file} is ignored")
+            }
+        }
+    }
+    Collisions { drop, warnings }
+}
+
+/// `name` as a generated function name part.
+fn fn_id(i: u64) -> str {
+    "m_$i"
+}
+
+/// Blood source of `m_<i>(mut ctx, segs) -> bool`: whether the route of page `i` serves the request path `segs`,
+/// and if so sets its parameters on `ctx`.
+pub fn matcher_source(i: u64, pattern: str) -> str {
+    let segs = route_segs(pattern)
+    let out = std.bytes.Bytes.new()
+    out.push_str("fn ${fn_id(i)}(mut ctx: bloodstro.rt.Ctx, segs: Vec<str>) -> bool {\n")
+    let n = segs.len()
+    let rest = n > 0 && segs[n - 1].spread
+    if rest {
+        out.push_str("    if segs.len() < ${n - 1} { return false }\n")
+    } else {
+        out.push_str("    if segs.len() != $n { return false }\n")
+    }
+    let sets: Vec<str> = []
+    for k in 0..n {
+        let s = segs[k].clone()
+        if !s.dynamic {
+            out.push_str("    if segs[$k] != ${blood_str(s.text)} { return false }\n")
+        } else if s.spread {
+            let rs = "rs$k"
+            out.push_str("    let $rs = std.bytes.Bytes.new()\n")
+            out.push_str("    for q in $k..segs.len() {\n")
+            out.push_str("        if q > $k { $rs.push_byte('/') }\n")
+            out.push_str("        $rs.push_str(segs[q].clone())\n")
+            out.push_str("    }\n")
+            sets.push("    ctx.set_param(${blood_str(s.names[0])}, $rs.to_str() ?? \"\")\n")
+        } else if s.all_dynamic {
+            sets.push("    ctx.set_param(${blood_str(s.names[0])}, segs[$k].clone())\n")
+        } else {
+            let lits: Vec<str> = []
+            for l in s.lits { lits.push(blood_str(l)) }
+            let v = "sg$k"
+            out.push_str("    let $v = site.bs_attrs.split_seg(segs[$k].clone(), [${std.text.join(lits, ", ")}])\n")
+            out.push_str("    if $v.len() != ${s.names.len()} { return false }\n")
+            for j in 0..s.names.len() {
+                sets.push("    ctx.set_param(${blood_str(s.names[j])}, $v[$j].clone())\n")
+            }
+        }
+    }
+    for st in sets { out.push_str(st) }
+    out.push_str("    true\n}\n")
+    out.to_str() ?? ""
+}
+
+// ---- tests ----
+
+fn pf(pattern: str, kind: u8) -> PageFile {
+    PageFile { file: "f$pattern", pattern: pattern.clone(), kind }
+}
+
+fn ordered(patterns: Vec<str>) -> Vec<str> {
+    let pages: Vec<PageFile> = []
+    for p in patterns { pages.push(pf(p, PK_BSTRO)) }
+    let out: Vec<str> = []
+    for i in route_order(pages) { out.push(patterns[i].clone()) }
+    out
+}
+
+test "more segments first, static before dynamic, single before rest" {
+    let o = ordered(["/[...r]", "/a", "/[x]", "/a/b", "/a/[y]"])
+    assert o == ["/a/b", "/a/[y]", "/a", "/[x]", "/[...r]"]
+}
+
+test "a shorter route comes before a longer one that ends in a rest parameter" {
+    let o = ordered(["/foo/[...bar]", "/foo"])
+    assert o == ["/foo", "/foo/[...bar]"]
+    let p = ordered(["/foo/[x]/[...bar]", "/foo/[x]"])
+    assert p == ["/foo/[x]", "/foo/[x]/[...bar]"]
+}
+
+test "partly dynamic segments come before fully dynamic ones" {
+    let o = ordered(["/[title]", "/game-[title]"])
+    assert o == ["/game-[title]", "/[title]"]
+}
+
+test "endpoints come before pages, then text order" {
+    assert route_cmp("/x", true, "/x", false) < 0
+    assert route_cmp("/x", false, "/x", true) > 0
+    assert route_cmp("/[a]", false, "/[b]", false) < 0
+}
+
+test "route shapes ignore parameter names" {
+    assert route_shape("/[a]") == route_shape("/[b]")
+    assert route_shape("/x-[a]/[...r]") == route_shape("/x-[b]/[...q]")
+    assert route_shape("/[a]") != route_shape("/x-[a]")
+    assert route_shape("/a/[b]") != route_shape("/a/[...b]")
+    assert has_mixed_segment("/v/[lang]-[version]")
+    assert has_mixed_segment("/x/[name].json")
+    assert !has_mixed_segment("/a/[b]/[...c]")
+}
+
+test "collisions keep the route Astro tries first" {
+    let pages: Vec<PageFile> = [pf("/x", PK_BSTRO), pf("/x", PK_ENDPOINT), pf("/[a]", PK_BSTRO), pf("/[b]", PK_BSTRO), pf("/y", PK_BSTRO)]
+    let c = find_collisions(pages)
+    assert c.drop.len() == 2
+    assert c.drop.contains(0)
+    assert c.drop.contains(3)
+    assert c.warnings.len() == 2
+}
+
+test "matcher source checks segments and sets parameters" {
+    let m = matcher_source(3, "/a/[id]/game-[title]/[...rest]")
+    assert m.contains("fn m_3(mut ctx: bloodstro.rt.Ctx, segs: Vec<str>) -> bool {")
+    assert m.contains("if segs.len() < 3 { return false }")
+    assert m.contains("if segs[0] != \"a\" { return false }")
+    assert m.contains("ctx.set_param(\"id\", segs[1].clone())")
+    assert m.contains("split_seg(segs[2].clone(), [\"game-\", \"\"])")
+    assert m.contains("ctx.set_param(\"rest\", rs3.to_str() ?? \"\")")
+}
