@@ -54,3 +54,6 @@
 
 ## Config reading (platform-agent, b2be850)
 `cli/src/project.blood` reads `bloodstro.config.blood` with a Blood-aware tokenizer (comments, strings, raw strings, char literals, nested braces, top-level `const` names). It does not run the config: a field computed by a function call, arithmetic, a `let` binding or an environment read is invisible to the CLI (the compiled server still sees the real value). Running the config at build time would need a compile+run step of the config package before generation, which doubles cold build cost.
+
+## Config keys (platform-agent, 325c695)
+`build_assets` renames the fingerprinted directory for CSS, scripts, islands and imported assets; the image optimizer (`builtins.blood`: `/_bs/img`) and rt's immutable `Cache-Control` rule still use `_bs`. `assets_prefix` is not applied to optimized images either. `cache_dir` does not move `.bloodstro/config-path` and the `--silent/--timings` run flags (read before the config is known). The keys take effect only after compiler-, build- and rt-agent run `islands/patches/platform-*.py` (REQUESTS.md).
