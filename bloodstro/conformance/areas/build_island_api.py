@@ -2,7 +2,7 @@
 CopyCode island copies a code block with `ctx.clipboard_node`, Search focuses its field on `/` with `ctx.on_key` and
 `ctx.focus`. The probe is Chromium (islands/.venv); the scroll listener and `clipboard_write` are covered by
 islands/test/browser/run.sh (`focus_clipboard_keys_and_scroll_ops`)."""
-import json, os, subprocess
+import json, os, shutil, subprocess
 from lib import *
 import lib
 
@@ -16,7 +16,7 @@ AREA = "build_island_api"
 SUSPECT = "islands/client/ctx.blood (focus, clipboard_node, on_key), islands/assets/bloodstro-islands.js, bloodstro-demo/src/islands/{CopyCode,Search}.island.blood"
 
 
-import glob, shutil
+import glob
 _ESB = shutil.which("esbuild") or next(iter(glob.glob(os.path.expanduser("~/.npm/_npx/*/node_modules/esbuild/bin/esbuild"))), "")
 if _ESB:
     lib.ENV["ESBUILD"] = _ESB  # the demo has a TypeScript script page
@@ -32,8 +32,19 @@ class IslandApiSuite:
     def run(self):
         s = self.site
         os.makedirs(WS, exist_ok=True)
-        subprocess.run(["rsync", "-a", "--delete", "--exclude", "dist", "--exclude", ".bloodstro", "--exclude", ".ssr", "--exclude", "ondemand",
-                        DEMO + "/", WS + "/"], check=True)
+        # the demo as committed at HEAD: other agents' unfinished demo edits need framework changes that may not be committed yet
+        stage = WS + ".src"
+        shutil.rmtree(stage, ignore_errors=True)
+        os.makedirs(stage)
+        subprocess.run("git -C /home/ubuntu/dev archive HEAD bloodstro-demo | tar -x -C %s --strip-components=1" % stage, shell=True, check=True)
+        subprocess.run(["rsync", "-a", "--delete", "--exclude", "dist", "--exclude", ".bloodstro", stage + "/", WS + "/"], check=True)
+        shutil.rmtree(stage, ignore_errors=True)
+        # demo HEAD vs rt HEAD: prerender_paths now fails with PrerenderError; keep the probe working until the demo handles it
+        pp = os.path.join(WS, "src/lib/posts.blood")
+        if os.path.exists(pp):
+            t = open(pp).read()
+            if "bloodstro.rt.PrerenderError" not in t:
+                open(pp, "w").write(t.replace("fails { std.sys.IoError, bloodstro.content.ContentError, std.NotFound, std.Malformed, std.json.Bad } {\n    // the generated route table", "fails { std.sys.IoError, bloodstro.content.ContentError, std.NotFound, std.Malformed, std.json.Bad, bloodstro.rt.PrerenderError } {\n    // the generated route table"))
         s.generate = lambda: None
         ok_build = s.build()
         started = ok_build and s.start()

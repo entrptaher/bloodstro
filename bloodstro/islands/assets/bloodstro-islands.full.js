@@ -12,7 +12,7 @@ const compile = async u => {
 };
 
 // Instantiates one island and returns its control handle.
-async function boot(el, mod, mode) {
+async function boot(el, mod, mode, k = "") {
   let x, H, dead = 0;
   const hs = new Map([[0, el], [1, document.documentElement], [2, document.body]]), L = new Map(), on = {}, W = [], timers = new Set();
   // Window-level listeners (keys, scroll) are removed on stop; the clipboard needs a secure context.
@@ -24,7 +24,7 @@ async function boot(el, mod, mode) {
     new Uint8Array(x.memory.buffer).set(b, p);
     try { return f(p, n) } finally { x.blood_free(p, n || 1) }
   };
-  const send = (tok, s) => { if (!dead) try { withStr(s, (p, n) => x.bs_event(H, tok, p, n)) } catch (e) { fail(el, e) } };
+  const send = (tok, s) => { if (!dead) try { withStr(s, (p, n) => x["bs_event" + k](H, tok, p, n)) } catch (e) { fail(el, e) } };
   const later = (tok, s) => queueMicrotask(() => send(tok, s));
   // Delegation: one listener per event type on the island; walk target -> island and dispatch.
   const fire = e => {
@@ -85,10 +85,10 @@ async function boot(el, mod, mode) {
     }
   };
   x = (await WebAssembly.instantiate(mod, { env: { bs_flush: (p, n) => run(p >>> 0, n >>> 0) } })).exports;
-  if (!x.bs_mount || !x.bs_event) throw Error("island ABI mismatch"); // ABI 2 = bs_mount + bs_event (a bs_abi export from older builds is ignored)
+  if (!x["bs_mount" + k] || !x["bs_event" + k]) throw Error("island ABI mismatch"); // ABI 2 = bs_mount + bs_event (a bs_abi export from older builds is ignored)
   x.__wasm_call_ctors?.();
   if (mode) el.replaceChildren();
-  H = withStr(el.getAttribute("props") || "{}", (p, n) => x.bs_mount(p, n, mode));
+  H = withStr(el.getAttribute("props") || "{}", (p, n) => x["bs_mount" + k](p, n, mode));
   return {
     props: s => send(NONE, s), // token 0xFFFFFFFF: props changed
     stop() {
@@ -124,11 +124,11 @@ class Island extends HTMLElement {
   attributeChangedCallback(n, a, b) { this._i && b != null && this._i.then(i => i && i.props(b)) }
   hydrate() {
     if (this._i) return this._i;
-    const name = this.getAttribute("component"), url = this.getAttribute("component-url") || manifest()[name], only = this.getAttribute("client") == "only";
+    const name = this.getAttribute("component"), [url, k = ""] = (this.getAttribute("component-url") || manifest()[name] || "").split("#"), only = this.getAttribute("client") == "only";
     const p = this._i = (async () => {
       if (!url) throw Error("no wasm url for island " + name);
       const m = await (mods[url] ||= compile(url).catch(e => (delete mods[url], Promise.reject(e))));
-      const i = await boot(this, m, +only);
+      const i = await boot(this, m, +only, k);
       if (this._i != p) return i.stop(); // unmounted while loading
       this.setAttribute("hydrated", "");
       emit(this, "hydrated");

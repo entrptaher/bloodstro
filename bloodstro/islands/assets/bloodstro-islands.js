@@ -16,14 +16,14 @@ customElements.define("bloodstro-island", class extends HTMLElement {
   }
   async h() {
     const el = this, only = el.getAttribute("client") == "only", hs = new Map([[0, el], [1, document.documentElement], [2, document.body]]);
-    let x, H, v, m, o, u = el.getAttribute("component-url");
+    let x, H, v, m, o, k = "", u = el.getAttribute("component-url");
     el.p = () => 0;
     const put = (s, f) => {
       const b = E.encode(s), n = b.length, p = x.blood_alloc(n || 1, 16) >>> 0;
       new Uint8Array(x.memory.buffer).set(b, p);
       try { return f(p, n) } finally { x.blood_free(p, n || 1) }
     };
-    const send = (t, s) => put(s, (p, n) => x.bs_event(H, t, p, n)), later = (t, s) => queueMicrotask(() => send(t, s));
+    const send = (t, s) => put(s, (p, n) => x["bs_event" + k](H, t, p, n)), later = (t, s) => queueMicrotask(() => send(t, s));
     const w = () => (o += 4, v.getUint32(o - 4, 1)), n = () => hs.get(w()), s = () => { const l = w(); return D.decode(m.subarray(o, o += l)) };
     const ops = [0,
       ["ws", (i, q) => hs.set(i, [...el.querySelectorAll(`[data-bs="${q}"]`)].find(n => n.closest("bloodstro-island") == el))],
@@ -56,6 +56,7 @@ customElements.define("bloodstro-island", class extends HTMLElement {
     ];
     try {
       u ||= JSON.parse(document.getElementById("bs-islands").textContent)[el.getAttribute("component")];
+      [u, k = ""] = u.split("#"); // one wasm module holds every island: `file.wasm#<n>` picks bs_mount<n>/bs_event<n>
       const mod = await (M[u] ||= fetch(u).then(r => r.arrayBuffer()).then(WebAssembly.compile));
       x = (await WebAssembly.instantiate(mod, { env: { bs_flush: (p, l) => {
         v = new DataView(x.memory.buffer, p >>>= 0, l >>>= 0); m = new Uint8Array(x.memory.buffer, p, l); o = 0;
@@ -63,7 +64,7 @@ customElements.define("bloodstro-island", class extends HTMLElement {
       } } })).exports;
       x.__wasm_call_ctors?.();
       only && el.replaceChildren();
-      H = put(el.getAttribute("props") || "{}", (p, l) => x.bs_mount(p, l, +only));
+      H = put(el.getAttribute("props") || "{}", (p, l) => x["bs_mount" + k](p, l, +only));
       el.p = send;
       el.setAttribute("hydrated", "");
     } catch (e) { console.error(e) }

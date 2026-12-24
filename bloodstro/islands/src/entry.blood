@@ -24,3 +24,20 @@ pub fn entry_exports(entry_ns: str, ty: str) -> str {
 pub fn entry_package(name: str, island_pkg: str) -> str {
     "Package {\n    name: \"${name}\"\n    version: \"0.1.0\"\n    deps: [\n        Dep { name: \"bloodstro.islands.client\", allow_ffi: true }\n        Dep { name: \"${island_pkg}\" }\n    ]\n    ffi: Ffi { symbols: [\"bs_*\"], common: Link { ld_flags: [\"--allow-undefined\"] } }\n}\n"
 }
+
+/// Source of `exports.blood` for ONE wasm module that holds several islands (ABI 2, numbered): island `k` is
+/// exported as `bs_mount<k>` and `bs_event<k>`, and the loader picks them by the `#<k>` fragment of the module URL.
+/// One module means one copy of the client runtime and one `blood build` for the whole site. `tys` are the
+/// qualified type names in manifest order.
+pub fn entry_exports_many(entry_ns: str, tys: Vec<str>) -> str {
+    let b = std.bytes.Bytes.new()
+    b.push_str("namespace ${entry_ns}\n")
+    for k in 0..tys.len() {
+        let ty = tys[k].clone()
+        b.push_str("\n@export(\"bs_mount${k}\")\npub fn mount${k}(props: [u8], mode: u32) -> u64 {\n")
+        b.push_str("    provide { bsclient.Sys } { bsclient.mount<${ty}>(props, mode) }\n}\n\n")
+        b.push_str("@export(\"bs_event${k}\")\npub fn event${k}(h: u64, token: u32, payload: [u8]) {\n")
+        b.push_str("    provide { bsclient.Sys } { bsclient.dispatch<${ty}>(h, token, payload) }\n}\n")
+    }
+    b.to_str() ?? ""
+}
