@@ -40,7 +40,7 @@ def run_seq(get, path):
 def suites():
     s = SsrDemo()
     tw = SsrTwin()
-    su = Suite(s, "demo_cache", "bloodstro-demo/src/pages/api/time.json.blood, rt/src/gate.blood route cache")
+    su = Suite(s, "demo_cache", "bloodstro-demo/ondemand/pages/api/time.json.blood, ondemand/pages/cache/now.bstro, rt/src/gate.blood route cache")
 
     def need(fn):
         def run(site):
@@ -70,16 +70,17 @@ def suites():
     def browser(site):
         out = {}
         code = ("import json,sys\nfrom playwright.sync_api import sync_playwright\nwith sync_playwright() as p:\n b=p.chromium.launch(args=['--no-sandbox']);pg=b.new_page();e=[]\n"
-                " pg.on('pageerror',lambda x:e.append(str(x)))\n pg.goto(sys.argv[1]+'/cache');pg.wait_for_timeout(400)\n"
+                " pg.on('pageerror',lambda x:e.append(str(x)))\n pg.goto(sys.argv[1]+'/cache?run='+sys.argv[2]);pg.wait_for_timeout(400)\n"
                 " for _ in range(2):\n  pg.click('#cache-go');pg.wait_for_timeout(500)\n"
                 " print(json.dumps({'log':[l.split(' ')[0] for l in pg.eval_on_selector_all('#cache-log li','els=>els.map(x=>x.textContent)')],'errors':e}))\n b.close()\n")
         for name, url in (("bloodstro", site.url), ("astro", "http://127.0.0.1:%d" % tw.port)):
-            r = subprocess.run([PY, "-c", code, url], capture_output=True, text=True, timeout=120)
+            import uuid
+            r = subprocess.run([PY, "-c", code, url, uuid.uuid4().hex], capture_output=True, text=True, timeout=120)
             out[name] = json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 else {"fail": (r.stderr or r.stdout)[-300:]}
-        # the sequence check above already warmed the cache; both logs show the header the server sent, newest first
-        ok = out["bloodstro"].get("log") == out["astro"].get("log") and len(out["bloodstro"].get("log", [])) == 2 and not out["bloodstro"].get("errors") and not out["astro"].get("errors")
+        # a fresh ?run= key per probe: independent of the other checks; the log shows the newest response first
+        ok = all(v.get("log") == ["HIT", "MISS"] and not v.get("errors") for v in out.values())
         return ok, json.dumps(out)
-    su.t("Chromium: the button shows the same X-Astro-Cache states", DOC, "same two log entries on both", need(browser))
+    su.t("Chromium: the button shows MISS then HIT for a fresh key", DOC, "log [HIT, MISS] (newest first) on both", need(browser))
 
     orig = su.run
     def run():

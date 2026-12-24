@@ -108,16 +108,10 @@ def inline_hashes(html_text, tag):
     return out
 
 
-def THEME_HASH(page):
-    """Hash of the layout's `<script is:inline>` theme snippet as it appears in this page."""
-    m = re.search(r"<script>(\s*const t = localStorage.getItem\('theme'\);.*?)</script>", page, re.S)
-    return "'sha256-%s'" % base64.b64encode(hashlib.sha256(m.group(1).encode()).digest()).decode() if m else None
-
-
 def suites():
     s = SsrDemo()
     tw = SsrTwin()
-    su = Suite(s, "demo_cookies", "bloodstro-demo/src/pages/cookies.bstro, astro-compare/src/ondemand/cookies.astro, rt/src/ctx.blood cookies, rt/src/server.blood finish_html csp")
+    su = Suite(s, "demo_cookies", "bloodstro-demo/ondemand/pages/cookies.bstro, astro-compare/src/ondemand/cookies.astro, rt/src/ctx.blood cookies, rt/src/server.blood finish_html csp")
 
     def both(fn):
         def run(site):
@@ -156,16 +150,13 @@ def suites():
             d = csp_of(r)
             base = all(" ".join(d.get(x.split(" ", 1)[0], [])) == x.split(" ", 1)[1] for x in BASE_DIRECTIVES)
             scripts, styles = inline_hashes(r.text, "script"), inline_hashes(r.text, "style")
-            theme = [h for h in inline_hashes(r.text, "script") if h == THEME_HASH(r.text)]
             ms = [h for h in scripts if h not in d.get("script-src", [])]
             mst = [h for h in styles if h not in d.get("style-src", [])]
-            res[name] = dict(theme=theme, base=base, wasm="'wasm-unsafe-eval'" in d.get("script-src", []), scripts=len(scripts), missing_script=ms, styles=len(styles), missing_style=mst)
-        b, a = res["bloodstro"], res["astro"]
-        ok = all(v["base"] and v["wasm"] and v["scripts"] >= 1 and not v["missing_style"] for v in res.values()) and not b["missing_script"] \
-            and a["missing_script"] == a["theme"]
+            res[name] = dict(base=base, wasm="'wasm-unsafe-eval'" in d.get("script-src", []), scripts=len(scripts), missing_script=ms, styles=len(styles), missing_style=mst)
+        ok = all(v["base"] and v["wasm"] and v["scripts"] >= 1 and not v["missing_style"] and not v["missing_script"] for v in res.values())
         return ok, json.dumps(res)
-    su.t("CSP header: same base directives; inline scripts and styles hashed", DOC + " (Astro does not hash `is:inline` scripts; Bloodstro hashes every inline script of the final page)",
-         "Bloodstro: nothing unhashed; Astro: only the is:inline theme script unhashed", both(csp))
+    su.t("CSP header: same base directives; every inline script and style hashed", DOC + " (Astro does not hash `is:inline` scripts itself: the twin's config adds the theme script's hash; Bloodstro hashes every inline script of the final page)",
+         "nothing unhashed on either", both(csp))
 
     def text(site):
         a, b = site.req("/cookies"), tw.get("/cookies")
@@ -180,9 +171,9 @@ def suites():
             r = subprocess.run([PY, os.path.join(HERE, "_demo_csp_browser.py"), url], capture_output=True, text=True, timeout=120)
             out[name] = json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 else {"fail": (r.stderr or r.stdout)[-300:]}
         ok = all(v.get("first") == "1" and v.get("second") == "2" and v.get("after_reset") == "0" and v.get("js_cookie_visible") is False for v in out.values()) \
-            and out["bloodstro"].get("violations") == [] and all("Executing inline script" in m for m in out["astro"].get("violations", []))
+            and all(v.get("violations") == [] for v in out.values())
         return ok, json.dumps(out)
-    su.t("Chromium: counter counts, HttpOnly hides the cookie from JS, no CSP violation", DOC, "1, 2, 0 on both; no violation on Bloodstro; on Astro only the unhashed is:inline script", both(browser))
+    su.t("Chromium: counter counts, HttpOnly hides the cookie from JS, no CSP violation", DOC, "1, 2, 0 and no CSP violation on both", both(browser))
 
     orig_run = su.run
     def run():

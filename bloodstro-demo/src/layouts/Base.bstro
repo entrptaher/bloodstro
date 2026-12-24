@@ -36,8 +36,12 @@ let full_title = if title == "Field Notes" { title.clone() } else { "$title | Fi
     <meta property="og:image" content={og_image} />
     <meta name="twitter:card" content="summary" />
     <script is:inline>
-      const t = localStorage.getItem('theme');
-      if (t) document.documentElement.dataset.theme = t;
+      (() => {
+        const apply = () => { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; };
+        apply();
+        // the client router replaces <html> attributes with the next page's: put the stored theme back after every swap
+        if (!window.__themeSwap) { window.__themeSwap = true; document.addEventListener('bs:after-swap', apply); }
+      })();
     </script>
     <slot name="head" />
   </head>

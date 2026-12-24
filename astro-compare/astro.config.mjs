@@ -3,6 +3,12 @@ import { defineConfig, envField, fontProviders } from 'astro/config';
 import mdx from '@astrojs/mdx';
 import node from '@astrojs/node';
 import sitemap from '@astrojs/sitemap';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+
+// Astro's CSP does not hash `is:inline` scripts: hash the layout's theme script here so it runs under the policy
+const themeScript = readFileSync(new URL('./src/layouts/Base.astro', import.meta.url), 'utf8').match(/<script is:inline>([\s\S]*?)<\/script>/)[1];
+const themeHash = 'sha256-' + createHash('sha256').update(themeScript).digest('base64');
 import { memoryCache } from 'astro/config';
 import { satteri } from '@astrojs/markdown-satteri';
 
@@ -55,7 +61,7 @@ export default defineConfig({
   ...(ssr ? { cache: { provider: memoryCache() }, routeRules: { '/api/time.json': { maxAge: 5, swr: 30 }, '/cache/now': { maxAge: 5, swr: 30 } } } : {}),
   // CSP for the server build only (Bloodstro's /cookies sets its policy per page): same base directives as Csp.strict()
   security: ssr ? { csp: { directives: ["default-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "img-src 'self' data:"],
-    scriptDirective: { resources: ["'self'", "'wasm-unsafe-eval'"] }, styleDirective: { resources: ["'self'"] } } } : {},
+    scriptDirective: { resources: ["'self'", "'wasm-unsafe-eval'"], hashes: [themeHash] }, styleDirective: { resources: ["'self'"] } } } : {},
   // fallback only in the server build: a static build would write a /fr/* redirect copy of every English page
   i18n: { defaultLocale: 'en', locales: ['en', 'fr'], routing: { prefixDefaultLocale: false }, ...(ssr ? { fallback: { fr: 'en' } } : {}) },
   // Fonts API, local provider: the /fonts page

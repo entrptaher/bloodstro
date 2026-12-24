@@ -33,8 +33,12 @@ const fullTitle = title === 'Field Notes' ? title : `${title} | Field Notes`;
     <meta name="twitter:card" content="summary" />
     <ClientRouter />
     <script is:inline>
-      const t = localStorage.getItem('theme');
-      if (t) document.documentElement.dataset.theme = t;
+      (() => {
+        const apply = () => { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; };
+        apply();
+        // the client router replaces <html> attributes with the next page's: put the stored theme back after every swap
+        if (!window.__themeSwap) { window.__themeSwap = true; document.addEventListener('astro:after-swap', apply); }
+      })();
     </script>
     <slot name="head" />
   </head>

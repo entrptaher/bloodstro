@@ -394,3 +394,16 @@ dd,li,p,td,h1,h2,h3{overflow-wrap:anywhere}
 }
 @media (max-width:30rem){img{max-width:100%;height:auto}}
 @media (max-width:22rem){.cloud li a{flex-basis:6.5rem}.cloud li::after{max-width:calc(100% - 7.5rem)}}
+/* mobile header: lockup and compact theme icon on row 1, one scrollable nav row, shorter drips under the lockup */
+@media (max-width:40rem){
+  header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.6rem 1rem;padding:1rem 1.25rem .4rem}
+  header>.brand{grid-column:1;grid-row:1;margin:0}
+  header>:last-child{grid-column:2;grid-row:1}
+  header>nav{grid-column:1/-1;grid-row:2;flex-wrap:nowrap;overflow-x:auto;gap:1.1rem;margin:0 -1.25rem;padding:0 1.25rem;scrollbar-width:none}
+  header>nav::-webkit-scrollbar{display:none}
+  header nav a{flex:none;font-size:.74rem;letter-spacing:.1em}
+  button[aria-label="Toggle theme"]{font-size:0;padding:.4rem .55rem;line-height:1}
+  button[aria-label="Toggle theme"]::before{content:"\25D0";font-size:1rem;line-height:1}
+  header::after{display:block;left:1.25rem;width:118px;height:48px;-webkit-mask-size:118px 48px;mask-size:118px 48px}
+  main{padding-top:3rem}
+}

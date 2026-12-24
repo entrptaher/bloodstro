@@ -6,7 +6,6 @@ from lib import *
 import _demo
 
 DOC = "docs.astro.build/en/guides/environment-variables/#type-safe-environment-variables"
-PAGES = ["/", "/about", "/blog", "/data", "/styles"]
 
 
 def footer(h):
@@ -22,13 +21,18 @@ def suites():
     def footers(site):
         if not tw.build():
             return False, "twin did not build: " + tail(tw.log)
-        bad = []
-        for p in PAGES:
+        sm = open(os.path.join(tw.dist, "sitemap-0.xml")).read()
+        pages = sorted(set(re.sub(r"^https://fieldnotes\.example", "", u) or "/" for u in re.findall(r"<loc>([^<]+)</loc>", sm)))
+        bad, skipped = [], []
+        for p in pages:
             a, b = footer(site.get(p).text), footer(tw.page(p) or "")
+            if a is None and b is None:
+                skipped.append(p)   # a page without the site layout on both sides (the .html page)
+                continue
             if a != b or not a or _demo.EDITION not in a:
                 bad.append((p, a, b))
-        return not bad, "bad=%r" % bad[:2]
-    su.t("every footer shows PUBLIC_EDITION from the build environment, equal to Astro", DOC, "'%s' on %d pages" % (_demo.EDITION, len(PAGES)), footers)
+        return len(pages) - len(skipped) > 40 and len(skipped) <= 1 and not bad, "%d sitemap pages, without layout on both: %r, bad=%r" % (len(pages), skipped, bad[:2])
+    su.t("every footer of every sitemap page shows PUBLIC_EDITION from the build environment, equal to Astro", DOC, "'%s' on every page" % _demo.EDITION, footers)
     return [su]
 
 

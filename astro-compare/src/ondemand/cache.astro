@@ -13,7 +13,8 @@ export const prerender = false;
 <script>
   const out = document.querySelector("#cache-log")
   document.querySelector("#cache-go").addEventListener("click", async () => {
-    const r = await fetch("/cache/now")
+    // the page query goes along, so a visitor (or a test) can ask for a fresh cache key: /cache?run=1
+    const r = await fetch("/cache/now" + location.search)
     const el = new DOMParser().parseFromString(await r.text(), "text/html").querySelector("#now")
     const body = { rendered_ms: Number(el.dataset.ms), render: el.dataset.render }
     const li = document.createElement("li")
