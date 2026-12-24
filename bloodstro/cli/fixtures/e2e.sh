@@ -40,7 +40,11 @@ if curl -s -o /dev/null $B/ ; then echo "FAIL port $PORT already in use"; exit 2
 PID=$!
 cleanup() { kill $PID 2>/dev/null; [ -n "${RM_T:-}" ] && rm -rf "$T"; pkill -f "bin/site.*--port $PORT" 2>/dev/null; pkill -f "dist/server --client .* --port $PORT" 2>/dev/null; }
 trap cleanup EXIT
-for i in $(seq 50); do curl -s -o /dev/null $B/about && break; sleep 0.1; done
+# readiness polling instead of fixed sleeps (the suite runs on loaded machines): waitfor SECONDS 'shell test'
+waitfor() { for i in $(seq $(( $1 * 5 ))); do eval "$2" && return 0; sleep 0.2; done; return 1; }
+up() { [ "$(curl -s -o /dev/null --max-time 5 -w '%{http_code}' "$1")" = 200 ]; }
+workers() { pgrep -fc -- "--port $1 .*--worker" 2>/dev/null || echo 0; }
+waitfor 60 "up $B/about"
 FAILS=0; N=0
 ok() { N=$((N+1)); if [ "$2" = ok ]; then echo "ok   $1"; else echo "FAIL $1: $3"; FAILS=$((FAILS+1)); fi; }
 body() { curl -s "$B$1"; }
@@ -151,11 +155,27 @@ eq "wasm magic" "$(curl -s $B$WASM | head -c4 | od -An -tx1 | tr -d ' \n')" 0061
 CHROME=$(command -v chromium chromium-browser google-chrome 2>/dev/null | head -1)
 [ -z "$CHROME" ] && CHROME=$(ls /home/ubuntu/.cache/ms-playwright/chromium-*/chrome-linux*/chrome 2>/dev/null | head -1)
 if [ -n "$CHROME" ]; then
-  # up to three tries: under heavy load the virtual time budget can run out before the wasm arrives
-  for try in 1 2 3; do
-    DOM=$("$CHROME" --headless=new --no-sandbox --disable-gpu --virtual-time-budget=4000 --dump-dom $B/counter 2>/dev/null)
-    case "$DOM" in *hydrated*) break;; esac
-  done
+  PW=${PLAYWRIGHT_PY:-$HERE/../../islands/.venv/bin/python}
+  if [ -x "$PW" ] && "$PW" -c 'import playwright' 2>/dev/null; then
+    # wait for the DOM condition itself (30 s), not for a time budget
+    DOM=$("$PW" - "$B/counter" <<'PY' 2>&1
+import sys
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    b = p.chromium.launch(args=["--no-sandbox"]); pg = b.new_page(); pg.goto(sys.argv[1])
+    try:
+        pg.wait_for_selector("bloodstro-island[hydrated]", state="attached", timeout=30000)
+    except Exception as e:
+        print("timeout", e)
+    print(pg.content()); b.close()
+PY
+)
+  else
+    for try in 1 2 3; do
+      DOM=$("$CHROME" --headless=new --no-sandbox --disable-gpu --virtual-time-budget=10000 --dump-dom $B/counter 2>/dev/null)
+      case "$DOM" in *hydrated*) break;; esac
+    done
+  fi
   has "island hydrates in chromium" "$DOM" 'hydrated'
 else echo "skip chromium hydration (no browser)"; fi
 H=$(hdrs $B/about)
@@ -204,7 +224,8 @@ eq "server runs several processes" "$([ $(pgrep -fc "dist/server --client .* --p
 # a shard that dies (trap, kill) is restarted while the primary runs
 W=$(pgrep -f "dist/server --client .* --port $PORT .*--worker" | head -1)
 if [ -n "$W" ]; then
-  kill -9 $W; sleep 1
+  kill -9 $W
+  waitfor 30 "! kill -0 $W 2>/dev/null && [ \$(pgrep -fc \"dist/server --client .* --port $PORT\") -gt 1 ] && up $B/about"
   eq "dead shard replaced" "$(kill -0 $W 2>/dev/null && echo alive || echo gone)" gone
   eq "shard count restored" "$([ $(pgrep -fc "dist/server --client .* --port $PORT") -gt 1 ] && echo many || echo one)" many
   eq "still serving after shard death" "$(for i in 1 2 3 4 5 6; do curl -s -o /dev/null -w '%{http_code}' $B/about; done)" 200200200200200200
@@ -233,13 +254,13 @@ has "q-values prefer gzip" "$(hdrs -H 'Accept-Encoding: gzip;q=1, br;q=0.5' $B/a
 SUP=$(pgrep -af "dist/server --client .* --port $PORT( |$)" | grep -v -- "--worker" | head -1 | cut -d" " -f1)
 curl -s -o /dev/null --max-time 5 $B/trap
 curl -s -o /dev/null --max-time 5 $B/trap
-sleep 0.5
+waitfor 30 "up $B/about && up $B/about && up $B/about && up $B/about"
 eq "trap: supervisor still alive" "$(kill -0 $SUP 2>/dev/null && echo alive || echo dead)" alive
 eq "trap: server still answers" "$(for i in 1 2 3 4; do curl -s -o /dev/null -w '%{http_code}' $B/about; done)" 200200200200
 # single worker: the port never refuses while the worker traps and is replaced
 P3=$((PORT + 7))
 (cd dist/client/.. && ./server --client client --port $P3 --shards 1 >$T/e2e-trap1.log 2>&1 &)
-for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:$P3/about && break; sleep 0.1; done
+waitfor 60 "up http://127.0.0.1:$P3/about"
 SUP3=$(pgrep -f "^[^ ]*server --client client --port $P3 --shards 1$" | head -1)
 REFUSED=0; OK=0
 for k in $(seq 6); do
@@ -257,7 +278,8 @@ kill $SUP3 2>/dev/null
 # rebuild replaces dist/server while preview runs: a restarted worker is still the supervisor's build
 mv dist/server dist/server.moved
 W=$(pgrep -f "dist/server --client .* --port $PORT .*--worker" | head -1)
-kill -9 $W; sleep 1.5
+kill -9 $W
+waitfor 30 "! kill -0 $W 2>/dev/null && [ \$(workers $PORT) -gt 1 ] && up $B/about"
 eq "worker restarted although the binary file was replaced" "$([ $(pgrep -fc -- "--port $PORT .*--worker") -gt 1 ] && echo many || echo few)" many
 eq "serving after binary replaced" "$(curl -s -o /dev/null -w '%{http_code}' $B/about)" 200
 mv dist/server.moved dist/server
@@ -267,12 +289,12 @@ for SIG in TERM INT; do
   # a second preview of the same project: untracked by the lock file (Astro --ignore-lock)
   "$BIN" preview --ignore-lock --port $P2 >$T/e2e-sig.log 2>&1 &
   CP=$!
-  for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:$P2/about && break; sleep 0.1; done
+  waitfor 60 "up http://127.0.0.1:$P2/about"
   eq "preview up before SIG$SIG" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$P2/about)" 200
   kill -$SIG $CP
-  for i in $(seq 50); do kill -0 $CP 2>/dev/null || break; sleep 0.1; done
+  waitfor 30 "! kill -0 $CP 2>/dev/null"
   wait $CP 2>/dev/null
-  sleep 1.5
+  waitfor 30 "! pgrep -f \"dist/server --client .* --port $P2\" >/dev/null && [ \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$P2/about)\" = 000 ]"
   eq "SIG$SIG: CLI exited" "$(kill -0 $CP 2>/dev/null && echo alive || echo gone)" gone
   eq "SIG$SIG: server child stopped" "$(pgrep -f "dist/server --client .* --port $P2" >/dev/null && echo alive || echo gone)" gone
   eq "SIG$SIG: port released" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$P2/about)" 000
@@ -364,8 +386,6 @@ DD=$T/e2e-dev-site; PD=$((PORT + 8))
 rm -rf $DD $T/e2e-poll.txt; "$BIN" new $DD >/dev/null 2>&1
 (cd $DD && exec "$BIN" dev --port $PD >$T/e2e-dev.log 2>&1) &
 DEVCLI=$!
-waitfor() { # waitfor SECONDS 'shell test'
-  for i in $(seq $(( $1 * 5 ))); do eval "$2" && return 0; sleep 0.2; done; return 1; }
 waitfor 180 "[ \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PD/)\" = 200 ]"
 eq "dev: first build serves 200" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PD/)" 200
 has "dev: starter page rendered" "$(curl -s http://127.0.0.1:$PD/)" 'Hello Bloodstro'
@@ -407,7 +427,8 @@ touch $T/e2e-poll.stop; sleep 0.3; kill $POLL 2>/dev/null; wait $POLL 2>/dev/nul
 POLLS=$(grep -c . $T/e2e-poll.txt)
 eq "dev: poller made requests" "$([ $POLLS -gt 20 ] && echo many || echo "few:$POLLS")" many
 eq "dev: no refused or dropped connection across two swaps and two failed builds" "$(grep -vc ' 0$' $T/e2e-poll.txt)" 0
-kill -TERM $DEVCLI; sleep 1.5
+kill -TERM $DEVCLI
+waitfor 30 "[ \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PD/)\" = 000 ]"
 eq "dev: port released on SIGTERM" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PD/)" 000
 rm -rf $DD $T/e2e-starter $T/e2e-poll.stop $T/e2e-index.good
 echo "$N checks, $FAILS failed"
