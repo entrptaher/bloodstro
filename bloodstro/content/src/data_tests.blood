@@ -198,3 +198,24 @@ test "image() helper: png/gif/jpeg/webp/svg sizes and file errors" {
         assert m2.contains("is not a PNG")
     }
 }
+
+@derive(std.Json)
+priv struct Pn { name: str }
+priv fn keep_a(e: DataEntry<Pn>) -> bool { e.data.name.starts_with("A") }
+
+test "get_entries keeps ref order and marks missing, filter_entries keeps accepted, collection and digest are set" {
+    let raw: Vec<RawEntry> = [RawEntry.new("a", "{\"name\":\"Ann\"}", "x:a"), RawEntry.new("b", "{\"name\":\"Bob\"}", "x:b"), RawEntry.new("c", "{\"name\":\"Al\"}", "x:c")]
+    provide { std.sys.Host } {
+        let es = in_collection<Pn>(collection_from<Pn>(raw)?, "people")
+        assert es[0].collection == "people"
+        assert !es[0].digest.is_empty()
+        assert es[0].digest != es[1].digest
+        let got = get_entries<Pn>(es.clone(), [Ref { id: "c" }, Ref { id: "zz" }, Ref { id: "a" }])
+        assert got.len() == 3
+        assert (match got[0] { .Some(e) => e.id.clone(), .None => "none" }) == "c"
+        assert (match got[1] { .Some(e) => e.id.clone(), .None => "none" }) == "none"
+        assert (match got[2] { .Some(e) => e.id.clone(), .None => "none" }) == "a"
+        let kept = filter_entries<Pn>(es, keep_a)
+        assert kept.len() == 2
+    }
+}

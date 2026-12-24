@@ -27,6 +27,10 @@ pub struct DataEntry<T> {
     /// File modification time in ns since the epoch (0 for entries from custom loaders).
     pub mtime: u64
     pub size: u64
+    /// Collection name, set by `in_collection` (Astro's `entry.collection`).
+    pub collection: str = ""
+    /// Hash of the entry's JSON text (Astro's `entry.digest`; a different hash function, same role).
+    pub digest: str = ""
 }
 
 /// A reference to an entry of another collection (Astro's `reference("authors")`): in the schema it is
@@ -213,7 +217,7 @@ pub fn decode_entries<T: std.Json>(raw: Vec<RawEntry>) -> Vec<DataEntry<T>> need
             mtime = ms.0
             size = ms.1
         }
-        out.push(DataEntry { id: r.id.clone(), path: r.path.clone(), data, mtime, size })
+        out.push(DataEntry { id: r.id.clone(), path: r.path.clone(), data, mtime, size, collection: "", digest: content_hash(r.json.clone(), "data") })
     }
     out
 }
@@ -275,4 +279,33 @@ pub fn resolve_image(content_file: str, r: ImageRef, field: str) -> ImageInfo ne
     let info = image_info(bytes)
     if info is .Some(i) { return i }
     fail ContentError { path: content_file.clone(), field: field.clone(), message: "`${r.src}` is not a PNG, JPEG, GIF, WebP, BMP or SVG image", what: "field" }
+}
+
+/// Name the collection on every entry (`entry.collection`); `file_path` is the entry's `path`.
+pub fn in_collection<T: std.Json>(move entries: Vec<DataEntry<T>>, name: str) -> Vec<DataEntry<T>> {
+    let out: Vec<DataEntry<T>> = Vec.with_capacity(entries.len())
+    for e in move entries { out.push(DataEntry { collection: name.clone(), ..e }) }
+    out
+}
+
+/// `getEntries([ref, ref])`: the entries `refs` point at, in the order of `refs`; a missing id gives `.None`
+/// at its position (Astro returns `undefined` there).
+pub fn get_entries<T: std.Json + std.Clone>(entries: Vec<DataEntry<T>>, refs: Vec<Ref>) -> Vec<Option<DataEntry<T>>> {
+    let out: Vec<Option<DataEntry<T>>> = []
+    for r in refs {
+        let hit: Option<DataEntry<T>> = .None
+        for e in entries { if e.id == r.id { hit = .Some(DataEntry { id: e.id.clone(), path: e.path.clone(), data: e.data.clone(), mtime: e.mtime, size: e.size, collection: e.collection.clone(), digest: e.digest.clone() }) } }
+        out.push(hit)
+    }
+    out
+}
+
+/// `getCollection(name, filter)`: keep the entries `keep` accepts.
+pub fn filter_entries<T: std.Json + std.Clone>(move entries: Vec<DataEntry<T>>, keep: fn(DataEntry<T>) -> bool) -> Vec<DataEntry<T>> {
+    let out: Vec<DataEntry<T>> = []
+    for e in move entries {
+        let copy = DataEntry { id: e.id.clone(), path: e.path.clone(), data: e.data.clone(), mtime: e.mtime, size: e.size, collection: e.collection.clone(), digest: e.digest.clone() }
+        if keep(copy) { out.push(e) }
+    }
+    out
 }

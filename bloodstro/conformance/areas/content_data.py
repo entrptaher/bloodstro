@@ -34,7 +34,7 @@ export const collections = {
 """
 
 ASTRO_PAGE = """---
-import { getCollection, getEntry } from 'astro:content';
+import { getCollection, getEntry, getEntries } from 'astro:content';
 const lines = [];
 for (const c of ['authors', 'dogs', 'cats', 'owls', 'live']) {
   const es = (await getCollection(c)).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -44,6 +44,10 @@ for (const b of (await getCollection('books')).sort((a, b) => a.id < b.id ? -1 :
   const a = await getEntry(b.data.author);
   lines.push(`book|${b.id}|${b.data.title}|${b.data.author.id}|${a.data.name}`);
 }
+const es = await getEntries([{ collection: 'authors', id: 'sam' }, { collection: 'authors', id: 'jane' }]);
+lines.push('ents|' + es.map((e) => e.id).join(',') + '|' + es.map((e) => e.collection).join(','));
+const fl = await getCollection('authors', (e) => e.data.name.startsWith('J'));
+lines.push('filt|' + fl.map((e) => e.id).join(','));
 ---
 <pre>{lines.join('\\n')}</pre>
 """
@@ -54,6 +58,7 @@ export prerender = true
 pub struct Person { name: str, born: u64 = 0 }
 @derive(std.Json)
 pub struct Book { title: str, author: bloodstro.content.Ref, cover: bloodstro.content.ImageRef }
+pub fn starts_j(e: bloodstro.content.DataEntry<Person>) -> bool { e.data.name.starts_with("J") }
 pub fn live_loader() -> Vec<bloodstro.content.RawEntry> {
     [bloodstro.content.RawEntry.new("a", "{\\"name\\": \\"A\\", \\"born\\": 1}", "live:a"), bloodstro.content.RawEntry.new("b", "{\\"name\\": \\"B\\"}", "live:b")]
 }
@@ -73,6 +78,16 @@ for b in books {
     let who: bloodstro.content.DataEntry<Person> = bloodstro.content.resolve_reference<Person>(bloodstro.content.glob_raw("src/data/authors")?, b.data.author, b.path, "author")?
     lines.push("book|${b.id}|${b.data.title}|${b.data.author.id}|${who.data.name}")
 }
+let auth = bloodstro.content.in_collection<Person>(bloodstro.content.data_collection<Person>("src/data/authors")?, "authors")
+let es = bloodstro.content.get_entries<Person>(auth.clone(), [bloodstro.content.Ref { id: "sam" }, bloodstro.content.Ref { id: "jane" }])
+let ids: Vec<str> = []
+let cols: Vec<str> = []
+for x in es { if x is .Some(e) { ids.push(e.id.clone()); cols.push(e.collection.clone()) } }
+lines.push("ents|${std.text.join(ids, ",")}|${std.text.join(cols, ",")}")
+let fl = bloodstro.content.filter_entries<Person>(auth, starts_j)
+let fids: Vec<str> = []
+for e in fl { fids.push(e.id.clone()) }
+lines.push("filt|${std.text.join(fids, ",")}")
 let cover0 = books[0].data.cover.clone()
 let img = bloodstro.content.resolve_image("src/data/books/b1.json", cover0, "cover")?
 lines.push("cover|${img.format}|${img.width}x${img.height}")
@@ -138,7 +153,9 @@ def suites():
                          ("cats", "file() loader: YAML object keyed by id"),
                          ("owls", "file() loader: TOML tables keyed by id"),
                          ("live", "custom loader returning entries"),
-                         ("book", "reference() resolved with getEntry")]:
+                         ("book", "reference() resolved with getEntry"),
+                         ("ents", "getEntries([ref, ref]) keeps the order and sets entry.collection"),
+                         ("filt", "getCollection(name, filter) keeps the accepted entries")]:
         su.t("data: " + what, "docs.astro.build/en/guides/content-collections/ (glob, file, reference, custom loaders)",
              "same entries as Astro", part(prefix))
     su.t("data: image() helper reads format and size", "docs.astro.build/en/guides/content-collections/ (image() schema helper)",
