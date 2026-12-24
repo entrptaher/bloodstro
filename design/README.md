@@ -1,6 +1,6 @@
 # Bloodstro design system
 
-Look: the blood-lang.org look. `#0a0a0a` ground, `#dc1f3a` red, lowercase monospace body copy, keywords as red **stamps**, uppercase letter-spaced headings, tabs with a red underline, hatched benchmark bars, `name ↗` links, a drop-mark lockup, and blood: drips, ink-bleed edges.
+Look: the blood-lang.org look. `#0a0a0a` ground, `#dc1f3a` red, lowercase monospace body copy, keywords as red **stamps**, uppercase letter-spaced headings, tabs with a red underline, solid benchmark bars, `name ↗` links, a drop-mark lockup, and blood: drips, ink-bleed edges.
 
 | file | what |
 |---|---|
@@ -40,7 +40,7 @@ Subsetting: `pyftsubset X.ttf --unicodes="U+0020-007E,U+00A0-00FF,U+2013,U+2014,
 
 - **stamp**: red box, `--bs-ground` text, uppercase, `clip-path` rough edge. Use for keywords, once or twice per paragraph.
 - **tab**: `aria-selected="true"` or `.is-active` gives the 3 px red underline, inactive tabs get a grey hairline.
-- **bar**: `--bs-v` is the fraction of the track. The faster side is red and hatched. The losing side uses `.bs-bar--loss` (grey hatch) and a grey verdict. Show losses honestly, in the same size as wins.
+- **bar**: `--bs-v` is the fraction of the track. The faster side is solid red, the other side `.bs-bar--loss` (flat grey), labels sit outside the bar and a grey verdict. Show losses honestly, in the same size as wins.
 - **link**: red, `↗` via `.bs-link--out`.
 - **panel**: `#141414` box for commands.
 - **lockup**: drop mark plus Anton wordmark, ink-bleed filter (`feTurbulence` + `feDisplacementMap`, `baseFrequency="0.012 0.02"`, `scale="2.6"`).

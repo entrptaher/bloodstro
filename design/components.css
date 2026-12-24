@@ -34,11 +34,11 @@
 .bs-panel { background: var(--bs-panel); padding: var(--bs-s2) var(--bs-s3) var(--bs-s2) calc(var(--bs-s2) * 1.4); overflow-x: auto; }
 .bs-panel code, .bs-panel pre { font: inherit; margin: 0; }
 
-/* BAR: hatched benchmark bar. width via --bs-v (0..1). .bs-bar--loss for the side that lost */
-.bs-bar { height: 10px; background: repeating-linear-gradient(-45deg, #0000, #0000 4px, #202020 4px 5px); }
-.bs-bar > i { display: block; height: 100%; width: calc(var(--bs-v, 1) * 100%); transform-origin: left; animation: bs-grow 1.1s cubic-bezier(.2,.7,.2,1) both;
-  background: repeating-linear-gradient(135deg, #0a0a0a38 0 1px, #0000 1px 3px), linear-gradient(90deg, #b8162e, var(--bs-red) 78%, #e8324c); }
-.bs-bar--loss > i { background: repeating-linear-gradient(-45deg, #454545, #454545 2px, #161616 2px 5px); }
+/* BAR: solid benchmark bar, no hatching, labels outside. width via --bs-v (0..1). .bs-bar--loss for the side that lost */
+.bs-bar { height: 14px; background: #161616; border-radius: 7px; position: relative; }
+.bs-bar > i { display: block; height: 100%; width: calc(var(--bs-v, 1) * 100%); border-radius: 7px; transform-origin: left; animation: bs-grow 1.1s cubic-bezier(.2,.7,.2,1) both;
+  background: linear-gradient(#ef3a52, var(--bs-red) 55%, #a3122a); }
+.bs-bar--loss > i { background: #3a3a3a; }
 .bs-verdict { color: var(--bs-red); font-weight: 500; } .bs-verdict--loss { color: var(--bs-ink-2); }
 @keyframes bs-grow { from { transform: scaleX(0); } }
 

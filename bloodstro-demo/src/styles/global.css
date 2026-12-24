@@ -9,7 +9,7 @@
   --drips:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='34'%3E%3Cpath d='M0 0h360v2H0z M30 0h5v13a2.5 2.5 0 0 1-5 0z M97 0h4v26a2 2 0 0 1-4 0z M150 0h6v8a3 3 0 0 1-6 0z M214 0h4v19a2 2 0 0 1-4 0z M280 0h6v31a3 3 0 0 1-6 0z M325 0h4v10a2 2 0 0 1-4 0z'/%3E%3Ccircle cx='283' cy='31' r='3.2'/%3E%3C/svg%3E");
   --text:"Bloodstro Mono","IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
   --display:"Bloodstro Display","Anton",Impact,"Arial Narrow",sans-serif;
-  --hatch:repeating-linear-gradient(135deg,var(--red) 0 2px,transparent 2px 4px);
+  --blood:linear-gradient(#ef3a52,var(--red) 55%,#a3122a);--track:color-mix(in srgb,var(--ink) 7%,var(--ground));--grey:color-mix(in srgb,var(--ink) 20%,var(--ground));
   color-scheme:dark;
 }
 :root[data-theme=light]{
@@ -73,7 +73,7 @@ header::after{content:"";position:absolute;left:1.1rem;top:calc(100% - 4px);widt
 .card h3{margin:0 0 .25rem}
 .card p{margin:.3rem 0}
 .meta{color:var(--ink2);font-size:.85rem}
-.meta[style]::after{content:"";display:inline-block;vertical-align:middle;margin-left:.75rem;height:.6rem;width:calc(var(--m)*.7rem);background:var(--hatch);box-shadow:inset 0 0 0 1px var(--red)}
+.meta[style]::after{content:"";display:inline-block;vertical-align:middle;margin-left:.75rem;height:.6rem;width:calc(var(--m)*.7rem);background:var(--blood);border-radius:.35rem}
 .tags{list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;padding:0;margin:.6rem 0 .2rem}
 .tags a{display:inline-block;font-size:.7rem;line-height:1.5;padding:.1rem .55ch;text-decoration:none}
 .tags a:hover{text-decoration:none}
@@ -82,7 +82,7 @@ header::after{content:"";position:absolute;left:1.1rem;top:calc(100% - 4px);widt
 .cloud li{display:flex;align-items:center;gap:1rem}
 .cloud li a{flex:0 0 11rem;color:var(--ink)}
 .cloud li a:hover{color:var(--link)}
-.cloud li::after{content:"";order:2;height:.7rem;width:calc(var(--n)*2.2rem);max-width:calc(100% - 12rem);background:var(--hatch);box-shadow:inset 0 0 0 1px var(--red)}
+.cloud li::after{content:"";order:2;height:.7rem;width:calc(var(--n)*2.2rem);max-width:calc(100% - 12rem);background:var(--blood);border-radius:.35rem}
 /* article */
 article h1{margin-bottom:.25rem}
 .toc{border-left:3px solid var(--red);background:var(--panel);padding:.8rem 1.1rem;margin:1.5rem 0;font-size:.9rem}
@@ -141,11 +141,15 @@ footer p{margin:0}
 .panel.on{display:grid;gap:1.1rem;margin-top:1.4rem}
 .row{display:grid;gap:.3rem}
 .k{font-size:.72rem;text-transform:uppercase;letter-spacing:.16em;color:var(--ink2)}
-.bar{position:relative;display:block;isolation:isolate;height:1.55rem;line-height:1.55rem;padding-left:.6rem;font-size:.8rem;color:var(--ink)}
-.bar b{font-weight:600;margin-right:.5ch}
-.bar::before{content:"";position:absolute;z-index:-1;inset:0 auto 0 0;width:var(--w);--c:var(--red);background:var(--hatch),color-mix(in srgb,var(--c) 30%,transparent);box-shadow:inset 0 0 0 1px var(--c)}
-.bar.as::before{--c:color-mix(in srgb,var(--ink2) 55%,var(--ground));background:repeating-linear-gradient(135deg,var(--c) 0 2px,transparent 2px 4px),color-mix(in srgb,var(--c) 22%,transparent)}
-.bar{text-shadow:0 0 4px var(--ground),0 0 2px var(--ground)}
+.bar{display:grid;grid-template-columns:5.6rem 1fr 5.2rem;gap:.9rem;align-items:center;font-size:.8rem;color:var(--ink2);line-height:1.55rem}
+.bar b{font-weight:500}.bar.bs b,.bar.bs .v{color:var(--ink);font-weight:600}
+.bar .v{text-align:right;white-space:nowrap}
+.trk{position:relative;display:block;height:.9rem;background:var(--track);border-radius:.45rem}
+.trk i{position:absolute;inset:0 auto 0 0;width:var(--w);border-radius:.45rem;background:var(--grey)}
+.bar.bs .trk i{background:var(--blood);box-shadow:0 1px 0 #ffffff30 inset}
+.bar.bs:not(.sh) .trk i::before,.bar.bs:not(.sh) .trk i::after{content:"";position:absolute;background:#b3142c;border-radius:50%/30% 30% 70% 70%}
+.bar.bs .trk i::after{right:.4rem;top:100%;margin-top:-.15rem;width:.4rem;height:.6rem;transform-origin:50% 0}
+.bar.bs .trk i::before{right:1.4rem;top:100%;margin-top:-.3rem;width:.28rem;height:.34rem;opacity:.8}
 /* 404 crime scene */
 .scene{position:relative;margin:1rem 0 0;overflow:hidden}
 .scene svg{display:block;width:100%;height:auto;max-height:15rem;fill:var(--red)}
@@ -158,8 +162,6 @@ footer p{margin:0}
 @media (prefers-reduced-motion:no-preference){
   header::after{animation:drip 2.6s cubic-bezier(.3,.7,.2,1) .2s both}
   @keyframes drip{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0)}}
-  .panel.on .bar::before{animation:fill .8s cubic-bezier(.2,.8,.2,1) both}
-  @keyframes fill{from{width:0}}
   h2::before{animation:drips 1.6s ease-out both}
   @keyframes drips{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0)}}
   .scene svg .run{transform-origin:top;animation:run 2.4s ease-out .3s both}
@@ -267,7 +269,7 @@ pre.bs-code .line{display:inline-block;min-width:100%}
 .bank{list-style:none;margin:1.5rem 0;padding:0}
 .bank li{display:flex;align-items:center;gap:.8rem;padding:.5rem 0;border-bottom:1px solid var(--rule)}
 .bank-type{width:2.5rem;font:400 1.4rem/1 var(--display);color:var(--red)}
-.bank-bar{height:.8rem;width:calc(var(--u)*.3rem);background:var(--hatch);box-shadow:inset 0 0 0 1px var(--red)}
+.bank-bar{height:.8rem;width:calc(var(--u)*.3rem);background:var(--blood);border-radius:.35rem}
 .bank-n{font-variant-numeric:tabular-nums}
 .bank-err,.bank-one{padding:.9rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}
 .bank-table{overflow-x:auto;margin:1rem 0;padding:.4rem;border:1px dashed var(--red)}
@@ -314,3 +316,15 @@ pre.bs-code .line{display:inline-block;min-width:100%}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (max-width:64rem){.docs{grid-template-columns:13rem minmax(0,1fr)}.docs-toc{display:none}}
 @media (max-width:44rem){.docs{grid-template-columns:1fr;width:auto;left:0;transform:none}.docs-side{position:static;max-height:none}}
+/* bars pour in as their row scrolls into view (scroll-driven, CSS only; static where unsupported or reduced motion) */
+@media (prefers-reduced-motion:no-preference){@supports (animation-timeline:view()){
+  .row{view-timeline:--row block}
+  .trk i{animation:grey linear both;animation-timeline:--row;animation-range:cover 0% cover 16%}
+  .bar.bs .trk i{animation-name:pour;animation-timing-function:cubic-bezier(.2,.8,.3,1)}
+  .bar.bs .trk i::after{animation:hang linear both;animation-timeline:--row;animation-range:cover 8% cover 20%}
+  .bar.bs .trk i::before{animation:fall linear both;animation-timeline:--row;animation-range:cover 12% cover 26%}
+  @keyframes grey{from{width:0}}
+  @keyframes pour{0%{width:0}72%{width:calc(var(--w)*1.05 + .2rem)}100%{width:var(--w)}}
+  @keyframes hang{from{transform:scaleY(0)}}
+  @keyframes fall{0%{transform:translateY(-.4rem);opacity:0}50%{opacity:.8}100%{transform:translateY(0);opacity:.8}}
+}}

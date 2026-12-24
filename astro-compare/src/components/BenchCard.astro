@@ -5,7 +5,7 @@ const first = bench.tabs[0].id;
 <bench-card class="bench">
   <p class="note">{bench.title}</p>
   <div class="tabs" role="tablist" aria-label="Benchmark">{bench.tabs.map((t) => <button type="button" role="tab" data-tab={t.id} aria-selected={t.id === first ? 'true' : 'false'}>{t.label}</button>)}</div>
-  {bench.tabs.map((t) => <div class={t.id === first ? 'panel on' : 'panel'} role="tabpanel" data-panel={t.id}>{t.rows.map((r) => <div class="row"><span class="k">{r.name}</span><span class="bar bs" style={`--w:${r.blood_pct}%`}><b>Bloodstro</b> {r.blood}</span><span class="bar as" style={`--w:${r.astro_pct}%`}><b>Astro</b> {r.astro}</span></div>)}</div>)}
+  {bench.tabs.map((t) => <div class={t.id === first ? 'panel on' : 'panel'} role="tabpanel" data-panel={t.id}>{t.rows.map((r) => <div class="row"><span class="k">{r.name}</span><span class={r.blood_pct < 4 ? 'bar bs sh' : 'bar bs'}><b>Bloodstro</b><span class="trk"><i style={`--w:${r.blood_pct}%`}></i></span><span class="v">{r.blood}</span></span><span class="bar as"><b>Astro</b><span class="trk"><i style={`--w:${r.astro_pct}%`}></i></span><span class="v">{r.astro}</span></span></div>)}</div>)}
 </bench-card>
 <script>
   // Island, hydrate when visible: tab clicks show one panel.
