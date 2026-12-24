@@ -15,7 +15,7 @@ First re-verify each row: some were fixed in round 1 (spread, dynamic tags, rewr
 - [x] (158cb28; rt_i18n 35/35 vs live Astro) i18n routing wired (config locales/defaultLocale/prefixDefaultLocale/fallback, `ctx.current_locale`, `ctx.preferred_locale(s)`, locale URL helpers, fallback rewrite)
 - [ ] typed env wired (`env` schema in config, server/client/public/secret, validation at build and start, `ctx.env`)
 - [x] (11122c6; rt_server 23/23) logger (levels, `--verbose`/`--silent`, request log line in dev)
-- [ ] route caching (Astro 7 `cache` / response cache headers helper, in-memory cache for on-demand routes with TTL + revalidate)
+- [x] (81e427a; rt_cache 17/17 vs live Astro) route caching (Astro 7 `cache` / response cache headers helper, in-memory cache for on-demand routes with TTL + revalidate)
 - [x] (11122c6; rt_server 23/23) `HOST`/`PORT` env vars for the server binary; `Astro.clientAddress` equivalent; `ctx.cookies` set/delete with options
 - [x] (6f45fdc) paginate shape: `data`, `start`, `end`, `total`, `current_page`, `size`, `last_page`, `url.{current,prev,next,first,last}`; Astro-like URL pattern option
 - [x] (331e736; rt_server_islands 7/7, compiler_serverisland) server islands runtime (`/_server-islands/*` endpoint rendering a component with encrypted props)
@@ -60,7 +60,7 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [ ] Streaming SSR: `rt_stream.py` reads the first chunk of a page whose body awaits 500 ms and gets `<head>` in under 100 ms
 - [x] (158cb28; rt_i18n 35/35) Conformance for existing i18n code: `rt_i18n.py` diffs `prefixDefaultLocale`, `fallback` (redirect and rewrite), `redirectToDefaultLocale`, `getRelativeLocaleUrl`, `getPathByLocale`, `getLocaleByPath` against an Astro build of the same config
 - [x] (cf6f430; rt_session 18/18) Conformance for sessions: `rt_session.py` sets, reads, regenerates and destroys a session across requests with the memory and file drivers, and a tampered cookie id gets a new session
-- [ ] Conformance for route cache: `rt_cache.py` checks `HIT`/`STALE`/`MISS` with `maxAge`, `swr`, tag invalidation and disabled-in-dev
+- [x] (81e427a; rt_cache 17/17) Conformance for route cache: `rt_cache.py` checks `HIT`/`STALE`/`MISS` with `maxAge`, `swr`, tag invalidation and disabled-in-dev
 - [x] (331e736; rt_server_islands 7/7) Server islands endpoint: `rt_server_islands.py` fetches `/_server-islands/<Name>` with encrypted props and gets the component HTML; tampered props give 400
 - [ ] `ctx.generator`, `origin_pathname`, `route_pattern`, `status_text`, `cookies.has`, typed cookie reads: `rt_ctx.py` prints each for a dynamic route and equals the Astro values
 - [ ] `security.allowedDomains` and `ctx.csp.insert_script_src/style_src/directive`: `rt_security.py` ignores a spoofed `X-Forwarded-Host` and shows the inserted directive in the CSP header
