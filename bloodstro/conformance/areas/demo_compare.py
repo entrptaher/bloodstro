@@ -2,8 +2,8 @@
 both project trees and the shipped weight of every page, all read from bloodstro-demo/src/data/compare/** (and its copy in
 astro-compare/src/data/compare/**), which bloodstro-demo/scripts/compare/snapshot.py writes.
 
-This check exports the COMMITTED demo and twin (`git archive HEAD`, so other agents' uncommitted edits do not count), builds
-both (static) in ~/.cache/bs-compare/conf/, then
+This check exports the COMMITTED demo, twin and framework (`git archive HEAD`, so other agents' uncommitted edits do not count), builds
+both (static) in ~/.cache/bs-compare/ (the workspace of scripts/compare/build.sh), then
   * every showcase page has a compare page in both builds,
   * every file the snapshot lists exists in the repo and the snapshot holds its current text (no stale copy), in both twins,
   * a fresh snapshot of the repo plus the two fresh builds equals the committed one, weights included (re-measured),
@@ -15,7 +15,8 @@ import lib
 from lib import Suite, record, tail
 
 DEV = "/home/ubuntu/dev"
-WS = os.path.expanduser("~/.cache/bs-compare/conf")
+# the same workspace as scripts/compare/build.sh (demo/, astro/, fw/), so both reuse one Blood store and build incrementally
+WS = os.path.expanduser("~/.cache/bs-compare")
 DEMO = DEV + "/bloodstro-demo"
 TWIN = DEV + "/astro-compare"
 DATA = "src/data/compare"
@@ -52,17 +53,23 @@ class Twins(lib.Site):
         exp = os.path.join(WS, "export.tmp")
         shutil.rmtree(exp, ignore_errors=True)
         os.makedirs(exp)
-        subprocess.run("git -C %s archive HEAD bloodstro-demo astro-compare | tar -x -C %s" % (DEV, exp), shell=True, check=True)
+        subprocess.run("git -C %s archive HEAD bloodstro-demo astro-compare bloodstro | tar -x -C %s" % (DEV, exp), shell=True, check=True)
         self.head = subprocess.run(["git", "-C", DEV, "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True).stdout.strip()
         subprocess.run(["rsync", "-a", "-c", "--delete", "--exclude", "dist", "--exclude", ".bloodstro", "--exclude", ".ssr",
                         exp + "/bloodstro-demo/", self.dir + "/"], check=True)
         subprocess.run(["rsync", "-a", "-c", "--delete", "--exclude", "dist*", "--exclude", "node_modules", "--exclude", ".astro",
                         exp + "/astro-compare/", self.astro + "/"], check=True)
+        # the framework too comes from HEAD (BLOODSTRO_HOME), plus its gitignored built client assets (as demo_clean does)
+        self.fw = os.path.join(WS, "fw")
+        os.makedirs(self.fw, exist_ok=True)
+        subprocess.run(["rsync", "-a", "-c", "--delete", exp + "/bloodstro/", self.fw + "/"], check=True)
+        subprocess.run(["rsync", "-a", DEV + "/bloodstro/extras/assets/dist/", self.fw + "/extras/assets/dist/"], check=True)
         shutil.rmtree(exp, ignore_errors=True)
         nm = os.path.join(self.astro, "node_modules")
         if not os.path.exists(nm):
             os.symlink(TWIN + "/node_modules", nm)
         e = env()
+        e["BLOODSTRO_HOME"] = self.fw
         log = ""
         for attempt in range(4):
             r = subprocess.run([lib.BIN, "build"], cwd=self.dir, env=e, capture_output=True, text=True, timeout=1200)
@@ -178,7 +185,7 @@ def suites():
 
     def regen(site):
         if "dir" not in fresh:
-            out = os.path.join(WS, "fresh")
+            out = os.path.join(WS, "conf-fresh")
             shutil.rmtree(out, ignore_errors=True)
             r = subprocess.run(["python3", D() + "/scripts/compare/snapshot.py", "--bs", D(), "--astro", T(), "--out", out,
                                 "--bs-dist", site.bs_dist, "--astro-dist", site.astro_dist],

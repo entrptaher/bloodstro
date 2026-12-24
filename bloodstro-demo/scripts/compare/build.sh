@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# usage: scripts/compare/build.sh [WS]
-# Regenerates src/data/compare/** of both twins from real builds of the COMMITTED tree (git archive HEAD), so other agents'
-# in-progress edits never end up in the snapshot:
+# usage: _work/bin/bsrun scripts/compare/build.sh [WS]     (heavy: builds both twins; run it through bsrun, one at a time)
+# Regenerates src/data/compare/** of both twins from real builds of the COMMITTED tree (git archive HEAD of the demo, the twin
+# AND the framework, used through BLOODSTRO_HOME), so other agents' in-progress edits never end up in the snapshot:
 #   1. export HEAD of bloodstro-demo and astro-compare into WS (default ~/.cache/bs-compare), synced into WS/demo and WS/astro;
 #      compare-agent's own files (src/pages/compare, scripts/compare) are overlaid from the working tree so they build before commit,
 #   2. snapshot the sources (weights kept), build both twins (static),
@@ -19,7 +19,7 @@ command -v esbuild >/dev/null || export ESBUILD=${ESBUILD:-$(ls "$HOME"/.npm/_np
 unset PUBLIC_EDITION
 mkdir -p "$WS/demo" "$WS/astro"
 rm -rf "$WS/export.tmp" && mkdir -p "$WS/export.tmp"
-git -C "$DEV" archive HEAD bloodstro-demo astro-compare | tar -x -C "$WS/export.tmp"
+git -C "$DEV" archive HEAD bloodstro-demo astro-compare bloodstro | tar -x -C "$WS/export.tmp"
 COMMIT=$(git -C "$DEV" rev-parse --short=7 HEAD)
 DATE=$(git -C "$DEV" show -s --format=%cI HEAD)
 for d in src/pages/compare scripts/compare; do
@@ -28,12 +28,17 @@ done
 rsync -a --delete "$DEV/astro-compare/src/pages/compare/" "$WS/export.tmp/astro-compare/src/pages/compare/"
 rsync -a -c --delete --exclude dist --exclude .bloodstro --exclude .ssr "$WS/export.tmp/bloodstro-demo/" "$WS/demo/"
 rsync -a -c --delete --exclude 'dist*' --exclude node_modules --exclude .astro "$WS/export.tmp/astro-compare/" "$WS/astro/"
+mkdir -p "$WS/fw"
+rsync -a -c --delete "$WS/export.tmp/bloodstro/" "$WS/fw/"
+# gitignored, built client assets the framework copies into dist (as demo_clean does)
+rsync -a "$DEV/bloodstro/extras/assets/dist/" "$WS/fw/extras/assets/dist/"
 rm -rf "$WS/export.tmp"
+export BLOODSTRO_HOME="$WS/fw"
 ln -sfn "$DEV/astro-compare/node_modules" "$WS/astro/node_modules"
 OUTS=(--out "$DEMO/src/data/compare" --out "$DEV/astro-compare/src/data/compare" --out "$WS/demo/src/data/compare" --out "$WS/astro/src/data/compare")
 python3 "$HERE/snapshot.py" --bs "$WS/demo" --astro "$WS/astro" --no-weights "${OUTS[@]}"
-(cd "$WS/demo" && "$DEV/_work/bin/bsrun" "$BS" build >"$WS/demo-build.log" 2>&1) || { tail -30 "$WS/demo-build.log"; exit 1; }
-(cd "$WS/astro" && nice -n 10 node_modules/.bin/astro build >"$WS/astro-build.log" 2>&1) || { tail -30 "$WS/astro-build.log"; exit 1; }
+(cd "$WS/demo" && "$BS" build >"$WS/demo-build.log" 2>&1) || { tail -30 "$WS/demo-build.log"; exit 1; }
+(cd "$WS/astro" && node_modules/.bin/astro build >"$WS/astro-build.log" 2>&1) || { tail -30 "$WS/astro-build.log"; exit 1; }
 python3 "$HERE/snapshot.py" --bs "$WS/demo" --astro "$WS/astro" --bs-dist "$WS/demo/dist" --astro-dist "$WS/astro/dist-static" \
   --commit "$COMMIT" --date "$DATE" "${OUTS[@]}"
-echo "measured HEAD $COMMIT ($DATE)"
+echo "measured HEAD $COMMIT ($DATE), framework from HEAD"
