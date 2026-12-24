@@ -10,7 +10,7 @@ First re-verify each row: some were fixed in round 1 (spread, dynamic tags, rewr
 - [ ] streaming SSR: flush head before slow work; chunked responses; streaming endpoint responses
 - [ ] middleware `next()`, `sequence()`, response body replacement, typed `locals` (rt done in c9a52cf, rt_middleware 5/5 with rt/patches/02-gen-on-request.py; waiting for compiler-agent to apply it)
 - [x] (cf6f430; rt_session 18/18) sessions (`ctx.session` get/set/delete/regenerate/destroy; memory + file driver; signed cookie id)
-- [ ] actions (`/_actions/*`, typed input via @derive(std.Json), form + JSON, errors, `ctx.call_action`) incl. progressive-enhancement form posts
+- [ ] actions (`/_actions/*`, typed input via @derive(std.Json), form + JSON, errors, `ctx.call_action`) incl. progressive-enhancement form posts (rt done in 2e51875, rt_actions 17/17 with rt/patches/03-gen-actions.py; waiting for compiler-agent to apply 02+03)
 - [x] (11122c6; rt_server 23/23) security: `checkOrigin` for cross-origin form POSTs (default on, like Astro), max body size option, CSP wiring from extras
 - [x] (158cb28; rt_i18n 35/35 vs live Astro) i18n routing wired (config locales/defaultLocale/prefixDefaultLocale/fallback, `ctx.current_locale`, `ctx.preferred_locale(s)`, locale URL helpers, fallback rewrite)
 - [x] (a3cf28e; rt_env 4/4 vs Astro, one gap in GAPS.md) typed env wired (`env` schema in config, server/client/public/secret, validation at build and start, `ctx.env`)
