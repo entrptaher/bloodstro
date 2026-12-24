@@ -3,15 +3,17 @@
 set -u
 export PATH=$HOME/.blood/bin:$PATH
 HERE=$(cd "$(dirname "$0")" && pwd)
+# scratch dir: $E2E_TMP (kept, reused), else a fresh one removed at exit; two agents running e2e never share paths
+if [ -n "${E2E_TMP:-}" ]; then T=$E2E_TMP; mkdir -p "$T"; else T=$(mktemp -d "${TMPDIR:-/tmp}/e2e.XXXXXX"); RM_T=1; fi
 BIN=${BLOODSTRO:-$HERE/../out/bloodstro}
-PORT=${PORT:-4399}
+PORT=${PORT:-4430}
 B=http://127.0.0.1:$PORT
 cd "$HERE/site" || exit 2
 if curl -s -o /dev/null $B/ ; then echo "FAIL port $PORT already in use"; exit 2; fi
-"$BIN" build >/tmp/e2e-build.log 2>&1 || { cat /tmp/e2e-build.log; echo "FAIL build"; exit 1; }
-"$BIN" preview --port $PORT >/tmp/e2e-preview.log 2>&1 &
+"$BIN" build >$T/e2e-build.log 2>&1 || { cat $T/e2e-build.log; echo "FAIL build"; exit 1; }
+"$BIN" preview --port $PORT >$T/e2e-preview.log 2>&1 &
 PID=$!
-cleanup() { kill $PID 2>/dev/null; pkill -f "bin/site.*--port $PORT" 2>/dev/null; pkill -f "dist/server --client .* --port $PORT" 2>/dev/null; }
+cleanup() { kill $PID 2>/dev/null; [ -n "${RM_T:-}" ] && rm -rf "$T"; pkill -f "bin/site.*--port $PORT" 2>/dev/null; pkill -f "dist/server --client .* --port $PORT" 2>/dev/null; }
 trap cleanup EXIT
 for i in $(seq 50); do curl -s -o /dev/null $B/about && break; sleep 0.1; done
 FAILS=0; N=0
@@ -77,10 +79,10 @@ eq "endpoint prerender=false: no file" "$([ -e dist/client/api/live.json ] && ec
 eq "endpoint prerender=true written" "$([ -e dist/client/api/posts.json ] && echo file || echo none)" file
 # build-time content store (#9): on-demand page answers from the binary while src/content is gone
 has "live collection page" "$(body /live/first)" '<h1>First note</h1>'
-mv src/content /tmp/e2e-content-hidden
+mv src/content $T/e2e-content-hidden
 has "content store: no disk read per request" "$(body /live/second)" 'second</em> note'
 has "content store: frontmatter decoded" "$(body /live/first)" '<h1>First note</h1>'
-mv /tmp/e2e-content-hidden src/content
+mv $T/e2e-content-hidden src/content
 # MDX: JS closures and lowercase HTML (#1, #2)
 J=$(body /jsx)
 has "mdx js closure (x) =>" "$J" '<li>alpha</li><li>beta</li>'
@@ -207,7 +209,7 @@ eq "trap: supervisor still alive" "$(kill -0 $SUP 2>/dev/null && echo alive || e
 eq "trap: server still answers" "$(for i in 1 2 3 4; do curl -s -o /dev/null -w '%{http_code}' $B/about; done)" 200200200200
 # single worker: the port never refuses while the worker traps and is replaced
 P3=$((PORT + 7))
-(cd dist/client/.. && ./server --client client --port $P3 --shards 1 >/tmp/e2e-trap1.log 2>&1 &)
+(cd dist/client/.. && ./server --client client --port $P3 --shards 1 >$T/e2e-trap1.log 2>&1 &)
 for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:$P3/about && break; sleep 0.1; done
 SUP3=$(pgrep -f "^[^ ]*server --client client --port $P3 --shards 1$" | head -1)
 REFUSED=0; OK=0
@@ -232,8 +234,8 @@ eq "serving after binary replaced" "$(curl -s -o /dev/null -w '%{http_code}' $B/
 mv dist/server.moved dist/server
 # signals: killing the CLI stops its server child (#7)
 for SIG in TERM INT; do
-  P2=$((4390 + $(echo $SIG | wc -c)))
-  "$BIN" preview --port $P2 >/tmp/e2e-sig.log 2>&1 &
+  P2=$((PORT + 1 + $(echo $SIG | wc -c) % 5))
+  "$BIN" preview --port $P2 >$T/e2e-sig.log 2>&1 &
   CP=$!
   for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:$P2/about && break; sleep 0.1; done
   eq "preview up before SIG$SIG" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$P2/about)" 200
@@ -246,9 +248,9 @@ for SIG in TERM INT; do
   eq "SIG$SIG: port released" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$P2/about)" 000
 done
 # --output flag and BLOODSTRO_OUTPUT (#3): the fixture config says .Server
-SD=/tmp/e2e-static-site
+SD=$T/e2e-static-site
 rm -rf $SD; mkdir -p $SD; rsync -a --exclude dist --exclude .bloodstro "$HERE/site/" $SD/
-(cd $SD && "$BIN" build --output static >/tmp/e2e-static-build.log 2>&1)
+(cd $SD && "$BIN" build --output static >$T/e2e-static-build.log 2>&1)
 eq "--output static: exit ok" "$?" 0
 eq "--output static: no server binary" "$([ -e $SD/dist/server ] && echo yes || echo no)" no
 eq "--output static: files in dist/" "$([ -e $SD/dist/index.html ] && echo yes || echo no)" yes
@@ -257,7 +259,7 @@ has "static redirect page for each target path" "$(cat $SD/dist/legacy/one/index
 has "static redirect page canonical" "$(cat $SD/dist/legacy/one/index.html 2>&1)" '<link rel="canonical" href="/blog/one">'
 has "static build minifies too" "$(cat $SD/dist/ws/index.html)" 'two spaces inside'
 rm -rf $SD/dist
-(cd $SD && BLOODSTRO_OUTPUT=static "$BIN" build >/tmp/e2e-static-build2.log 2>&1)
+(cd $SD && BLOODSTRO_OUTPUT=static "$BIN" build >$T/e2e-static-build2.log 2>&1)
 eq "BLOODSTRO_OUTPUT=static: no server binary" "$([ -e $SD/dist/server ] && echo yes || echo no)" no
 eq "BLOODSTRO_OUTPUT=static: files in dist/" "$([ -e $SD/dist/index.html ] && echo yes || echo no)" yes
 "$BIN" build --output bogus >/dev/null 2>&1
@@ -265,12 +267,12 @@ eq "--output rejects unknown mode" "$?" 2
 # compress_html: false keeps the markup as rendered
 sed -i 's/output: .Server,\?/output: .Static,\n        compress_html: false,/;s/output: .Server$/output: .Static\n        compress_html: false/' $SD/bloodstro.config.blood
 rm -rf $SD/dist
-(cd $SD && "$BIN" build >/tmp/e2e-static-build3.log 2>&1)
+(cd $SD && "$BIN" build >$T/e2e-static-build3.log 2>&1)
 has "compress_html false: comment kept" "$(cat $SD/dist/ws/index.html)" 'build comment'
 # view transitions + prefetch (config): fingerprinted /_bs/ scripts only when enabled
 sed -i 's/compress_html: false/view_transitions: true\n        prefetch: "hover"/' $SD/bloodstro.config.blood
 rm -rf $SD/dist
-(cd $SD && "$BIN" build >/tmp/e2e-static-build4.log 2>&1)
+(cd $SD && "$BIN" build >$T/e2e-static-build4.log 2>&1)
 AB=$(cat $SD/dist/about/index.html)
 RJ=$(echo "$AB" | grep -o '/_bs/bs-router\.[0-9a-f]*\.js' | head -1)
 PJ=$(echo "$AB" | grep -o '/_bs/bs-prefetch\.[0-9a-f]*\.js' | head -1)
@@ -285,47 +287,47 @@ lacks "endpoint json untouched" "$(cat $SD/dist/api/posts.json)" 'bs-router'
 # dist files are world-readable (nginx as another user)
 eq "dist files not mode 0600" "$(find $SD/dist -type f ! -perm -o=r | head -1)" ""
 # two fresh projects in one store: build and check both
-export BLOODSTRO_STORE=/tmp/e2e-two-store/store
+export BLOODSTRO_STORE=$T/two-store/store
 for P in one two; do
-  rm -rf /tmp/e2e-new-$P; "$BIN" new /tmp/e2e-new-$P >/dev/null 2>&1
-  (cd /tmp/e2e-new-$P && "$BIN" build >/tmp/e2e-new-$P.log 2>&1); eq "second project builds ($P)" "$?" 0
-  (cd /tmp/e2e-new-$P && "$BIN" check >/tmp/e2e-new-$P.chk 2>&1); eq "second project checks ($P)" "$?" 0
-  eq "new project dist readable ($P)" "$(find /tmp/e2e-new-$P/dist /tmp/e2e-new-$P/src -type f ! -perm -o=r | head -1)" ""
+  rm -rf $T/e2e-new-$P; "$BIN" new $T/e2e-new-$P >/dev/null 2>&1
+  (cd $T/e2e-new-$P && "$BIN" build >$T/e2e-new-$P.log 2>&1); eq "second project builds ($P)" "$?" 0
+  (cd $T/e2e-new-$P && "$BIN" check >$T/e2e-new-$P.chk 2>&1); eq "second project checks ($P)" "$?" 0
+  eq "new project dist readable ($P)" "$(find $T/e2e-new-$P/dist $T/e2e-new-$P/src -type f ! -perm -o=r | head -1)" ""
 done
 unset BLOODSTRO_STORE
-rm -rf /tmp/e2e-new-one /tmp/e2e-new-two /tmp/e2e-two-store
+rm -rf $T/e2e-new-one $T/e2e-new-two $T/two-store
 # build_format: file and preserve
 sed -i 's/trailing_slash: .Ignore/trailing_slash: .Ignore\n        build_format: .File/' $SD/bloodstro.config.blood
 rm -rf $SD/dist
-(cd $SD && "$BIN" build >/tmp/e2e-static-build6.log 2>&1)
+(cd $SD && "$BIN" build >$T/e2e-static-build6.log 2>&1)
 eq "build_format file: about.html" "$([ -e $SD/dist/about.html ] && [ ! -e $SD/dist/about/index.html ] && echo ok)" ok
 eq "build_format file: dynamic page" "$([ -e $SD/dist/blog/one.html ] && echo ok)" ok
 eq "build_format file: root stays index.html" "$([ -e $SD/dist/index.html ] && echo ok)" ok
 sed -i 's/build_format: .File/build_format: .Preserve/' $SD/bloodstro.config.blood
 rm -rf $SD/dist
-(cd $SD && "$BIN" build >/tmp/e2e-static-build7.log 2>&1)
+(cd $SD && "$BIN" build >$T/e2e-static-build7.log 2>&1)
 eq "build_format preserve: about.bstro is about.html" "$([ -e $SD/dist/about.html ] && echo ok)" ok
 eq "build_format preserve: list/index.bstro stays a directory page" "$([ -e $SD/dist/list/index.html ] && echo ok)" ok
 sed -i 's/build_format: .Preserve/build_format: .Directory/' $SD/bloodstro.config.blood
 rm -rf $SD/dist
-(cd $SD && "$BIN" build >/tmp/e2e-static-build8.log 2>&1)
+(cd $SD && "$BIN" build >$T/e2e-static-build8.log 2>&1)
 eq "build_format directory (default layout)" "$([ -e $SD/dist/about/index.html ] && [ ! -e $SD/dist/about.html ] && echo ok)" ok
 # no brotli executable: the extras encoder writes .br files that `brotli -d` accepts
-mkdir -p /tmp/e2e-nobrotli && printf '#!/bin/sh\nexit 127\n' > /tmp/e2e-nobrotli/brotli && chmod +x /tmp/e2e-nobrotli/brotli
+mkdir -p $T/e2e-nobrotli && printf '#!/bin/sh\nexit 127\n' > $T/e2e-nobrotli/brotli && chmod +x $T/e2e-nobrotli/brotli
 rm -rf $SD/dist
-(cd $SD && PATH=/tmp/e2e-nobrotli:$PATH "$BIN" build >/tmp/e2e-static-build5.log 2>&1)
+(cd $SD && PATH=$T/e2e-nobrotli:$PATH "$BIN" build >$T/e2e-static-build5.log 2>&1)
 has "extras brotli fallback: .br written" "$(ls $SD/dist/about 2>&1)" 'index.html.br'
 eq "extras brotli fallback: decodes" "$(/usr/bin/brotli -dc $SD/dist/index.html.br 2>&1 | cmp - $SD/dist/index.html && echo same)" same
-rm -rf $SD /tmp/e2e-nobrotli
+rm -rf $SD $T/e2e-nobrotli
 # starter template uses the Bloodstro design system
-rm -rf /tmp/e2e-starter; "$BIN" new /tmp/e2e-starter >/dev/null 2>&1
-eq "starter ships design css and fonts" "$([ -s /tmp/e2e-starter/public/design/components.css ] && [ -s /tmp/e2e-starter/public/design/fonts/bsmono-400.woff2 ] && echo ok)" ok
-has "starter page uses stamp and display heading" "$(cat /tmp/e2e-starter/src/pages/index.bstro)" 'class="bs-display"'
-has "starter layout links components.css" "$(cat /tmp/e2e-starter/src/layouts/Base.bstro)" '/design/components.css'
+rm -rf $T/e2e-starter; "$BIN" new $T/e2e-starter >/dev/null 2>&1
+eq "starter ships design css and fonts" "$([ -s $T/e2e-starter/public/design/components.css ] && [ -s $T/e2e-starter/public/design/fonts/bsmono-400.woff2 ] && echo ok)" ok
+has "starter page uses stamp and display heading" "$(cat $T/e2e-starter/src/pages/index.bstro)" 'class="bs-display"'
+has "starter layout links components.css" "$(cat $T/e2e-starter/src/layouts/Base.bstro)" '/design/components.css'
 # bloodstro dev: rebuilds swap workers on one socket, compile errors show as an overlay
-DD=/tmp/e2e-dev-site; PD=$((PORT + 8))
-rm -rf $DD /tmp/e2e-poll.txt; "$BIN" new $DD >/dev/null 2>&1
-(cd $DD && exec "$BIN" dev --port $PD >/tmp/e2e-dev.log 2>&1) &
+DD=$T/e2e-dev-site; PD=$((PORT + 8))
+rm -rf $DD $T/e2e-poll.txt; "$BIN" new $DD >/dev/null 2>&1
+(cd $DD && exec "$BIN" dev --port $PD >$T/e2e-dev.log 2>&1) &
 DEVCLI=$!
 waitfor() { # waitfor SECONDS 'shell test'
   for i in $(seq $(( $1 * 5 ))); do eval "$2" && return 0; sleep 0.2; done; return 1; }
@@ -333,14 +335,14 @@ waitfor 180 "[ \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PD/
 eq "dev: first build serves 200" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PD/)" 200
 has "dev: starter page rendered" "$(curl -s http://127.0.0.1:$PD/)" 'Hello Bloodstro'
 # poller: every request must connect (no refused, reset or timeout) through all rebuilds
-( while [ ! -e /tmp/e2e-poll.stop ]; do curl -s -o /dev/null --max-time 3 -w '%{http_code}' http://127.0.0.1:$PD/; echo " $?" ; sleep 0.02; done ) > /tmp/e2e-poll.txt 2>&1 &
+( while [ ! -e $T/e2e-poll.stop ]; do curl -s -o /dev/null --max-time 3 -w '%{http_code}' http://127.0.0.1:$PD/; echo " $?" ; sleep 0.02; done ) > $T/e2e-poll.txt 2>&1 &
 POLL=$!
-rm -f /tmp/e2e-poll.stop
+rm -f $T/e2e-poll.stop
 sed -i 's/Hello Bloodstro<\/h1>/Hello Rebuilt<\/h1>/' $DD/src/pages/index.bstro
 waitfor 180 "curl -s http://127.0.0.1:$PD/ | grep -q 'Hello Rebuilt'"
 has "dev: edit served after swap" "$(curl -s http://127.0.0.1:$PD/)" 'Hello Rebuilt'
 # compile error in a template: overlay names file:line, server stays up
-cp $DD/src/pages/index.bstro /tmp/e2e-index.good
+cp $DD/src/pages/index.bstro $T/e2e-index.good
 sed -i 's/<h2 class="bs-h">items<\/h2>/<h2 class="bs-h">items<\/h2><Nope \/>/' $DD/src/pages/index.bstro
 waitfor 180 "[ \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PD/)\" = 500 ]"
 OV=$(curl -s http://127.0.0.1:$PD/)
@@ -351,21 +353,21 @@ has "dev: overlay uses the Blood look (stamp, red token)" "$OV" 'class="bs-stamp
 has "dev: overlay inlines the design tokens" "$OV" '--bs-red:    #dc1f3a'
 has "dev: overlay reloads itself" "$OV" 'EventSource'
 # a Blood type error maps back to the .bstro line
-cp /tmp/e2e-index.good $DD/src/pages/index.bstro
+cp $T/e2e-index.good $DD/src/pages/index.bstro
 sed -i 's/let items = \["one", "two", "three"\]/let items = ["one", "two", "three"]\nlet bad: u64 = "text"/' $DD/src/pages/index.bstro
 waitfor 180 "curl -s http://127.0.0.1:$PD/ | grep -q 'build failed'"
 has "dev: blood error mapped to the .bstro line" "$(curl -s http://127.0.0.1:$PD/)" 'src/pages/index.bstro:'
 # fix: normal page again
-cp /tmp/e2e-index.good $DD/src/pages/index.bstro
+cp $T/e2e-index.good $DD/src/pages/index.bstro
 waitfor 180 "[ \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PD/)\" = 200 ]"
 has "dev: fixed build serves the page again" "$(curl -s http://127.0.0.1:$PD/)" 'Hello Rebuilt'
 lacks "dev: overlay gone after the fix" "$(curl -s http://127.0.0.1:$PD/)" 'build failed'
-touch /tmp/e2e-poll.stop; sleep 0.3; kill $POLL 2>/dev/null; wait $POLL 2>/dev/null
-POLLS=$(grep -c . /tmp/e2e-poll.txt)
+touch $T/e2e-poll.stop; sleep 0.3; kill $POLL 2>/dev/null; wait $POLL 2>/dev/null
+POLLS=$(grep -c . $T/e2e-poll.txt)
 eq "dev: poller made requests" "$([ $POLLS -gt 50 ] && echo many || echo "few:$POLLS")" many
-eq "dev: no refused or dropped connection across two swaps and two failed builds" "$(grep -vc ' 0$' /tmp/e2e-poll.txt)" 0
+eq "dev: no refused or dropped connection across two swaps and two failed builds" "$(grep -vc ' 0$' $T/e2e-poll.txt)" 0
 kill -TERM $DEVCLI; sleep 1.5
 eq "dev: port released on SIGTERM" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PD/)" 000
-rm -rf $DD /tmp/e2e-starter /tmp/e2e-poll.stop /tmp/e2e-index.good
+rm -rf $DD $T/e2e-starter $T/e2e-poll.stop $T/e2e-index.good
 echo "$N checks, $FAILS failed"
 [ $FAILS -eq 0 ]
