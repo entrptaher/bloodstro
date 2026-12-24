@@ -512,6 +512,35 @@ fn gen_style_object(mut g: Gen, a: Attr) fails { CompileError } {
     emit_line(mut g, "bloodstro.rt.style_attr(mut ${g.cur}, $sb.to_str() ?? \"\")", a.pos)
 }
 
+fn is_heading_tag(t: str) -> bool {
+    t.len() == 2 && t.byte(0) == 'h' && t.byte(1) >= '1' && t.byte(1) <= '6'
+}
+
+/// `a-{x}-b` as the Blood string `"a-${x}-b"`.
+fn interpolated(v: str) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("\"")
+    let i: u64 = 0
+    while i < v.len() {
+        let c = v.byte(i)
+        if c == '{' {
+            let e = close_of(v, i)
+            if e < v.len() {
+                out.push_byte('$')
+                out.push_byte('{')
+                out.push_str(sub(v, i + 1, e))
+                out.push_byte('}')
+                i = e + 1
+                continue
+            }
+        }
+        out.push_str(blood_escape(sub(v, i, i + 1)))
+        i += 1
+    }
+    out.push_str("\"")
+    out.to_str() ?? v.clone()
+}
+
 /// The attributes of an element (and its `class`), after the tag name and before `>`.
 fn gen_attrs(mut g: Gen, n: Node) fails { CompileError } {
     let tag = n.tag.clone()
@@ -528,7 +557,10 @@ fn gen_attrs(mut g: Gen, n: Node) fails { CompileError } {
             emit_line(mut g, "}", a.pos)
             continue
         }
-        if a.kind == A_STATIC {
+        if a.kind == A_STATIC && a.name == "id" && is_heading_tag(tag) && a.value.contains("{") && a.value.contains("}") {
+            // MDX heading `# {title}` is `<h1 id="{title}">`: the id is the slug of the rendered text
+            emit_line(mut g, "bloodstro.rt.attr_str(mut ${g.cur}, \"id\", bloodstro.content.heading_slug(${interpolated(a.value)}))", a.pos)
+        } else if a.kind == A_STATIC {
             raw(mut g, " ${a.name}=\"${attr_text_value(a)}\"", a.pos)
         } else if a.kind == A_BOOL {
             raw(mut g, " ${a.name}", a.pos)

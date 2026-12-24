@@ -114,3 +114,11 @@ test "block comments in markup produce nothing" {
     assert !b.contains("COMPILE ERROR")
     assert !b.contains("/*")
 }
+
+test "heading id with an expression is the slug of the rendered text" {
+    let b = compile_ok("${fm("let t = \"A b\"")}<h1 id=\"{t}\">{t}</h1><h2 id=\"plain\">x</h2>")
+    assert !b.contains("COMPILE ERROR")
+    assert b.contains("heading_slug(\"$${t}\"))")
+    assert b.contains("id=\\\"plain\\\"")
+    assert interpolated("a-{x}-b") == "\"a-$${x}-b\""
+}
