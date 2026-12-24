@@ -75,6 +75,9 @@ class Twins(lib.Site):
             m = {}
         self.source, self.source_date = m.get("source_commit") or "", m.get("source_date") or ""
         self.wcommit, self.wdate = m.get("weights_commit") or "", m.get("weights_date") or ""
+        # the CLI the weights were measured with (scripts/compare/build.sh keeps a copy); else whatever this run was given
+        pinned = os.path.join(WS, "cli", "bloodstro-" + (m.get("weights_cli") or "none"))
+        self.cli = pinned if os.access(pinned, os.X_OK) else lib.BIN
         for c, what in ((self.source, "source"), (self.wcommit, "weights")):
             if not c or subprocess.run(["git", "-C", DEV, "cat-file", "-e", c + "^{commit}"], capture_output=True).returncode:
                 self.build_log = "committed manifest names no %s commit (%r)" % (what, c)
@@ -110,7 +113,7 @@ class Twins(lib.Site):
         e["BLOODSTRO_HOME"] = self.fw
         log = ""
         for attempt in range(4):
-            r = subprocess.run([lib.BIN, "build"], cwd=self.dir, env=e, capture_output=True, text=True, timeout=1200)
+            r = subprocess.run([self.cli, "build"], cwd=self.dir, env=e, capture_output=True, text=True, timeout=1200)
             log = (r.stdout or "") + (r.stderr or "")
             if r.returncode == 0 or "superseded" not in log:
                 break
@@ -198,8 +201,8 @@ def suites():
         behind = git("rev-list", "--count", site.source + "..HEAD")
         changed = git("diff", "--name-only", site.source, "HEAD", "--", "bloodstro-demo", "astro-compare", "bloodstro").splitlines()
         changed = [c for c in changed if not any(c.startswith(o + "/") for o in OWNED)]
-        return anc, "files of %s, weights of %s, HEAD %s (%s commits after the files); files changed since (refresh: scripts/build.sh or scripts/compare/build.sh): %d %s" % (
-            site.source, site.wcommit, site.head, behind, len(changed), changed[:8])
+        return anc, "CLI %s; files of %s, weights of %s, HEAD %s (%s commits after the files); files changed since (refresh: scripts/build.sh or scripts/compare/build.sh): %d %s" % (
+            site.cli, site.source, site.wcommit, site.head, behind, len(changed), changed[:8])
     su.t("the snapshot names the commits its files and its weights come from, both in HEAD's history", DOC, "ancestors of HEAD", lineage)
 
     def every_page(site):
@@ -246,7 +249,8 @@ def suites():
             if label == "source":
                 args = ["--bs", site.src_demo, "--astro", site.src_twin, "--commit", site.source, "--date", site.source_date, "--no-weights"]
             else:
-                args = ["--bs", D(), "--astro", T(), "--commit", site.wcommit, "--date", site.wdate, "--bs-dist", site.bs_dist, "--astro-dist", site.astro_dist]
+                args = ["--bs", D(), "--astro", T(), "--commit", site.wcommit, "--date", site.wdate, "--bs-dist", site.bs_dist, "--astro-dist", site.astro_dist,
+                        "--cli", os.path.basename(site.cli)[len("bloodstro-"):] if os.path.basename(site.cli).startswith("bloodstro-") else ""]
             r = subprocess.run(["python3", D() + "/scripts/compare/snapshot.py", "--out", out] + args, capture_output=True, text=True, timeout=600)
             fresh[label] = out
             fresh["log"] = r.stdout + r.stderr
@@ -264,8 +268,8 @@ def suites():
         if k == "manifest.json":
             # the dist paths name the workspace that was measured, not a measurement
             w = {x: y for x, y in (v.get("weights") or {}).items() if x not in ("bs_dist", "astro_dist")}
-            wk = ("weights", "weights_commit", "weights_date")
-            return dict(w, commit=v.get("weights_commit")) if label == "weights" else {x: y for x, y in v.items() if x not in wk}
+            wk = ("weights", "weights_commit", "weights_date", "weights_cli")
+            return dict(w, commit=v.get("weights_commit"), cli=v.get("weights_cli")) if label == "weights" else {x: y for x, y in v.items() if x not in wk}
         if k.startswith("pages/"):
             if label == "weights":
                 w = v.get("weight") or {}
