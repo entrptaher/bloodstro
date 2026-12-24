@@ -42,6 +42,80 @@ fn tree_signature(root: str) -> u64 needs { std.sys.Fs } {
     h.finish()
 }
 
+/// One watched source file at the last served build: its path, a hash of its bytes, and a hash of its text with the
+/// contents of every `<style>` element removed (tags and attributes kept), so a style-only edit is visible.
+pub struct SrcFile {
+    pub rel: str
+    pub full: u64
+    pub nostyle: u64
+}
+
+/// The text with the body of each `<style ...>...</style>` element cut out.
+pub fn strip_style_bodies(t: str) -> str {
+    let b = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < t.len() {
+        let at = index_from(t, "<style", i)
+        if at >= t.len() { b.push_str(sub(t, i, t.len())); break }
+        let gt = index_from(t, ">", at)
+        if gt >= t.len() { b.push_str(sub(t, i, t.len())); break }
+        b.push_str(sub(t, i, gt + 1))
+        let close = index_from(t, "</style>", gt)
+        if close >= t.len() { break }
+        i = close
+    }
+    b.to_str() ?? ""
+}
+
+/// Hashes of the files under `src/` and `public/` and of the config file.
+pub fn source_snapshot(root: str) -> Vec<SrcFile> needs { std.sys.Fs } {
+    let out: Vec<SrcFile> = []
+    for dir in ["src", "public"] {
+        let files = list_files(std.path.join(root, dir)) catch { _ => [] }
+        for f in files {
+            let bytes = std.sys.Fs.read(std.path.join(std.path.join(root, dir), f)) catch { _ => continue }
+            let full = std.hash.xxh64(bytes.view_of(), 0)
+            let text = std.text.from_utf8_lossy(bytes.view_of())
+            let nostyle = if f.ends_with(".bstro") { std.hash.xxh64(strip_style_bodies(text), 0) } else { full }
+            out.push(SrcFile { rel: "$dir/$f", full, nostyle })
+        }
+    }
+    let cfg = config_file(root)
+    let cb = std.sys.Fs.read(cfg) catch { _ => [] }
+    let ch = std.hash.xxh64(cb.view_of(), 0)
+    out.push(SrcFile { rel: "config", full: ch, nostyle: ch })
+    out
+}
+
+/// How the browser can take the change from `old` to `new` (Vite-style HMR): "css" when only styles changed (`.css`
+/// files under src/, or `<style>` bodies in `.bstro` files), "island" when the other changes are all under
+/// `src/islands/` ("island.<Name>.<Name>": those islands are re-mounted, the rest of the page keeps its state), else
+/// "full" (reload).
+pub fn classify_change(old: Vec<SrcFile>, new: Vec<SrcFile>) -> str {
+    if old.len() != new.len() { return "full" }
+    let names: Vec<str> = []
+    for i in 0..new.len() {
+        let a = old[i].clone()
+        let b = new[i].clone()
+        if a.rel != b.rel { return "full" }
+        if a.full == b.full { continue }
+        if b.rel.starts_with("src/") && b.rel.ends_with(".css") { continue }
+        if b.rel.ends_with(".bstro") && a.nostyle == b.nostyle { continue }
+        if b.rel.starts_with("src/islands/") {
+            let file = std.path.file_name(b.rel.clone()) ?? ""
+            let name = sub(file, 0, index_from(file, ".", 0))
+            if !name.is_empty() && !names.contains(name) { names.push(name) }
+            continue
+        }
+        return "full"
+    }
+    if names.is_empty() { return "css" }
+    let k = std.bytes.Bytes.new()
+    k.push_str("island")
+    for n in names { k.push_str(".$n") }
+    k.to_str() ?? "full"
+}
+
 /// Echoes new lines of the server log.
 fn pump_log(root: str, pos: u64) -> u64 needs { std.sys.Fs, std.sys.Stdio } {
     let p = log_path(root)
@@ -198,6 +272,8 @@ fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, w: 
     let current: Option<Generation> = .None
     let build_no: u64 = 0
     let opened = false
+    // sources of the generation the browser shows; .None after a failed build (the browser shows the error page)
+    let served: Option<Vec<SrcFile>> = .None
     let logpos: u64 = 0
     if std.sys.Fs.exists(log_path(root))? { std.sys.Fs.remove(log_path(root))? }
     if std.sys.Fs.exists(error_page_path(root))? { std.sys.Fs.remove(error_page_path(root))? }
@@ -209,6 +285,7 @@ fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, w: 
             let first = sig == 0
             sig = now_sig
             let t0 = std.sys.Clock.now()
+            let snap = source_snapshot(root)
             let res = prepare(root, fw, true, output)?
             if res.errors.len() > 0 {
                 let _ = finish_islands(root)?
@@ -219,6 +296,7 @@ fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, w: 
                     text.push_byte('\n')
                 }
                 show_build_error(root, fw, text.to_str() ?? "")?
+                served = .None
             } else {
                 let built0 = build_binary_report(root, false)?
                 let isl_err = finish_islands(root)?
@@ -226,13 +304,16 @@ fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, w: 
                 if built.bin is .Some(bin) {
                     copy_tree(std.path.join(root, "public"), std.path.join(root, ".bloodstro/assets"))?
                     build_no += 1
-                    let id = "${std.sys.Clock.wall().ns.to_u64()}-$build_no"
+                    // the kind rides on the build id: the dev client swaps styles or re-mounts islands instead of reloading
+                    let kind = if served is .Some(prev) { classify_change(prev, snap.clone()) } else { "full" }
+                    let id = if kind == "full" { "${std.sys.Clock.wall().ns.to_u64()}-$build_no" } else { "${std.sys.Clock.wall().ns.to_u64()}-$build_no.$kind" }
                     if fd < 0 { fd = open_listener(host, (std.num.parse_u64(port_text) ?? 4321).to_u16())? }
                     let g = start_generation(root, bin, port_text, id, fd)?
                     if wait_ready(root, g) {
                         if std.sys.Fs.exists(error_page_path(root))? { std.sys.Fs.remove(error_page_path(root))? }
                         if current is .Some(old) { retire(old)? }
                         current = .Some(g)
+                        served = .Some(snap)
                         std.sys.Stdio.eprintln("${if first { "started" } else { "rebuilt" }} in ${ms_since(t0)} ms: http://${if host.is_empty() || host == "0.0.0.0" { "127.0.0.1" } else { host.clone() }}:$port_text")
                         if !opened {
                             opened = true
@@ -243,10 +324,12 @@ fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, w: 
                         logpos = pump_log(root, logpos)
                         retire(g)?
                         show_build_error(root, fw, "the new build did not start (see .bloodstro/dev-server.log)")?
+                        served = .None
                     }
                 } else {
                     std.sys.Stdio.eprintln(built.errors)
                     show_build_error(root, fw, built.errors)?
+                    served = .None
                 }
             }
         }
@@ -256,4 +339,25 @@ fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, w: 
     }
     if current is .Some(g) { retire(g)? }
     0
+}
+
+test "dev: style-only edits are css updates" {
+    assert strip_style_bodies("<p>a</p><style>p{color:red}</style><b>") == "<p>a</p><style></style><b>"
+    assert strip_style_bodies("<style is:global>x</style>y<style>z</style>") == "<style is:global></style>y<style></style>"
+    let p1 = SrcFile { rel: "src/pages/index.bstro", full: 1, nostyle: 7 }
+    let p2 = SrcFile { rel: "src/pages/index.bstro", full: 2, nostyle: 7 }
+    let p3 = SrcFile { rel: "src/pages/index.bstro", full: 3, nostyle: 8 }
+    let c1 = SrcFile { rel: "src/styles/a.css", full: 1, nostyle: 1 }
+    let c2 = SrcFile { rel: "src/styles/a.css", full: 2, nostyle: 2 }
+    let i1 = SrcFile { rel: "src/islands/C.island.blood", full: 1, nostyle: 1 }
+    let i2 = SrcFile { rel: "src/islands/C.island.blood", full: 2, nostyle: 2 }
+    let g1 = SrcFile { rel: "public/x.txt", full: 1, nostyle: 1 }
+    let g2 = SrcFile { rel: "public/x.txt", full: 2, nostyle: 2 }
+    assert classify_change([p1.clone(), c1.clone()], [p2.clone(), c2.clone()]) == "css"
+    assert classify_change([p1.clone()], [p3.clone()]) == "full"
+    assert classify_change([p1.clone(), i1.clone()], [p2.clone(), i2.clone()]) == "island.C"
+    assert classify_change([p1.clone(), i1.clone()], [p3.clone(), i2.clone()]) == "full"
+    assert classify_change([g1.clone()], [g2.clone()]) == "full"
+    assert classify_change([p1.clone()], [p1.clone(), c1.clone()]) == "full"
+    assert classify_change([p1.clone()], [p1.clone()]) == "css"
 }
