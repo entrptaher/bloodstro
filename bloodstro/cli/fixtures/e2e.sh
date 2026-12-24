@@ -219,6 +219,18 @@ eq "router asset written" "$([ -s $SD/dist$RJ ] && echo yes || echo no)" yes
 eq "prefetch asset written" "$([ -s $SD/dist$PJ ] && echo yes || echo no)" yes
 eq "router asset is extras bs-router.min.js" "$(cmp -s $SD/dist$RJ "$HERE/../../extras/assets/dist/bs-router.min.js" && echo same || echo differ)" same
 lacks "endpoint json untouched" "$(cat $SD/dist/api/posts.json)" 'bs-router'
+# dist files are world-readable (nginx as another user)
+eq "dist files not mode 0600" "$(find $SD/dist -type f ! -perm -o=r | head -1)" ""
+# two fresh projects in one store: build and check both
+export BLOODSTRO_STORE=/tmp/e2e-two-store/store
+for P in one two; do
+  rm -rf /tmp/e2e-new-$P; "$BIN" new /tmp/e2e-new-$P >/dev/null 2>&1
+  (cd /tmp/e2e-new-$P && "$BIN" build >/tmp/e2e-new-$P.log 2>&1); eq "second project builds ($P)" "$?" 0
+  (cd /tmp/e2e-new-$P && "$BIN" check >/tmp/e2e-new-$P.chk 2>&1); eq "second project checks ($P)" "$?" 0
+  eq "new project dist readable ($P)" "$(find /tmp/e2e-new-$P/dist /tmp/e2e-new-$P/src -type f ! -perm -o=r | head -1)" ""
+done
+unset BLOODSTRO_STORE
+rm -rf /tmp/e2e-new-one /tmp/e2e-new-two /tmp/e2e-two-store
 # no brotli executable: the extras encoder writes .br files that `brotli -d` accepts
 mkdir -p /tmp/e2e-nobrotli && printf '#!/bin/sh\nexit 127\n' > /tmp/e2e-nobrotli/brotli && chmod +x /tmp/e2e-nobrotli/brotli
 rm -rf $SD/dist

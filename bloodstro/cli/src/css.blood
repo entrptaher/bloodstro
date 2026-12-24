@@ -255,6 +255,12 @@ test "global escapes and root elements stay unscoped" {
     assert scope_css("html body .a { a: b }", "c") == "html body .a:where(.c){a:b}"
 }
 
+test ":global after a descendant combinator keeps the space and the scope of the left side" {
+    assert scope_css(".md :global(p) { a: b }", "c") == ".md:where(.c) p{a:b}"
+    assert scope_css(".md > :global(p) { a: b }", "c") == ".md:where(.c)>p{a:b}"
+    assert scope_css(".a :global(.b) .d { a: b }", "c") == ".a:where(.c) .b .d:where(.c){a:b}"
+}
+
 test "at rules recurse or pass through" {
     assert scope_css("@media (min-width: 600px) { h1 { a: b } }", "c") == "@media (min-width:600px){h1:where(.c){a:b}}"
     assert scope_css("@keyframes k { from { a: b } to { a: c } }", "c") == "@keyframes k{from{a:b}to{a:c}}"

@@ -1,7 +1,7 @@
 namespace bloodstro.cli
 
 /// `bloodstro new <dir>`: writes a small starter site.
-pub fn cmd_new(dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn cmd_new(dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
     if std.sys.Fs.exists(std.path.join(dir, "src"))? {
         std.sys.Stdio.eprintln("$dir/src already exists")
         return 1
@@ -11,6 +11,7 @@ pub fn cmd_new(dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.s
     write_if_changed(std.path.join(dir, "src/pages/index.bstro"), SCAFFOLD_INDEX)?
     write_if_changed(std.path.join(dir, "src/styles/global.css"), "body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 40rem }\n")?
     write_if_changed(std.path.join(dir, "public/robots.txt"), "User-agent: *\nAllow: /\n")?
+    run_cmd("chmod", ["-R", "u+rwX,go+rX", dir.clone()], "", false)?
     std.sys.Stdio.eprintln("created $dir. Next: cd $dir && bloodstro dev")
     0
 }

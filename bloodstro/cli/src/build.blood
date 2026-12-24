@@ -165,7 +165,11 @@ pub fn build_binary(root: str, release: bool) -> Option<str> needs { std.sys.Pro
 pub fn check_generated(root: str) -> bool needs { std.sys.Process, std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
     let gen_dir = std.path.join(root, ".bloodstro/gen")
     if !ensure_lock(gen_dir)? { return false }
-    let o = run_cmd("blood", blood_args(gen_dir, ["check", "site"]), gen_dir, false)?
+    // `blood check` admits a store only for the branch that owns it, so the shared compile store (one
+    // branch per project) refuses every project but one. Checking compiles nothing, so each project keeps a
+    // small store of its own for it.
+    let check_store = std.path.join(root, ".bloodstro/check-store")
+    let o = run_cmd("blood", ["--db", check_store, "--store-branch", "check", "check", "site"], gen_dir, false)?
     if !exit_ok(o) {
         std.sys.Stdio.eprintln(remap_output(gen_dir, o.stdout))
         return false

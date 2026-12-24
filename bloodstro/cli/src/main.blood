@@ -104,6 +104,8 @@ fn cmd_build(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, 
     if res.cfg.server {
         std.sys.Fs.copy_file(binary, std.path.join(dist, "server"))?
     }
+    // files written by the toolchain are mode 0600; web servers running as another user need to read them
+    run_cmd("chmod", ["-R", "u+rwX,go+rX", dist.clone()], "", false)?
     let total = ms_since(t0)
     std.sys.Stdio.eprintln("")
     std.sys.Stdio.eprintln("build complete in $total ms")
