@@ -283,6 +283,7 @@ fn open_listener(host: str, port: u16) -> i32 needs { std.sys.Net, std.os.Libc }
 
 fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, w: std.sys.SignalWatcher) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.sys.Net, std.os.Libc } fails { std.sys.IoError, std.Malformed } {
     let fw = framework_home()
+    auto_prune()
     let port_text: str = if port.is_empty() { "4321" } else { port.clone() }
     let sig: u64 = 0
     let fd: i32 = -1

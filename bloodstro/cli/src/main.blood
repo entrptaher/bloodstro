@@ -17,6 +17,8 @@ commands:
   sync [dir]      generate the sources and content types in .bloodstro/gen without compiling
   info [dir]      print the toolchain, system and project setup
   create-key      print a random BLOODSTRO_KEY (session signing, server island props)
+  cache prune     trim the compile store: drop databases of deleted or long-unused projects, then the least
+                  recently used ones until it fits --max-size (e.g. 2G); --dry-run lists only
 
 flags:
   --root <dir>    project root (same as [dir]; default: the current directory)
@@ -202,6 +204,7 @@ fn run_stdout(program: str, args: Vec<str>) -> str needs { std.sys.Process } {
 /// `bloodstro build`.
 fn cmd_build(root: str, output: str, force: bool, out_arg: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
     let t0 = std.sys.Clock.now()
+    auto_prune()
     if force { clear_project_caches(root)? }
     let fw = framework_home()
     let res = prepare(root, fw, false, output)?
@@ -312,6 +315,7 @@ pub fn prepare(root: str, fw: str, dev: bool, output: str) -> GenResult needs { 
 /// frontmatter, to `.bloodstro/gen` without compiling them, so an editor or `blood check` can see them.
 fn cmd_sync(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env, std.sys.Clock } fails { std.sys.IoError, std.Malformed } {
     let t0 = std.sys.Clock.now()
+    auto_prune()
     let res = prepare(root, framework_home(), false, output)?
     if res.errors.len() > 0 {
         show_errors(res.errors)
@@ -345,6 +349,8 @@ fn cmd_info(root: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio,
         info_row("System", system),
         info_row("Framework", framework_home()),
         info_row("Build seed", seed),
+        info_row("Store", "${store_dir()} (${mb(disk_bytes([store_dir()]))}, ${list_dbs(false).len()} database(s); bloodstro cache prune)"),
+        info_row("Blood cache", "${blood_cache_root()} (${mb(disk_bytes([blood_cache_root()]))})"),
         info_row("Output", if cfg.server { "server" } else { "static" }),
         info_row("Adapter", if cfg.server { "standalone server (dist/server)" } else { "none" }),
         info_row("Integrations", "none"),
@@ -490,6 +496,11 @@ pub fn main() -> u8 {
         try {
             if cmd == "new" { return cmd_new(dir)? }
             if cmd == "create-key" { return cmd_create_key()? }
+            if cmd == "cache" {
+                if args.len() >= 2 && args[1] == "prune" { return cmd_cache_prune(args)? }
+                std.sys.Stdio.eprintln("usage: bloodstro cache prune [--max-size 2G] [--dry-run]")
+                return 2
+            }
             let root = abs_dir(dir)?
             let cfg_arg = opt_value(args, "--config")
             if !cfg_arg.is_empty() {

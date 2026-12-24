@@ -1,6 +1,7 @@
 """Build/CLI: Astro 7.5.3 CLI flags and commands (`astro --help`, docs.astro.build/en/reference/cli-reference/):
 `--root <path>`, `--config <path>`, `--host [address]`, `--open`, `astro info`, `astro sync`, `astro create-key`,
-`build --force`, `build --timings`, `--verbose`, `--silent`, `--mode <mode>`, `build --outDir <dir>`. Each check runs the real CLI."""
+`build --force`, `build --timings`, `--verbose`, `--silent`, `--mode <mode>`, `build --outDir <dir>`; compile store GC (`bloodstro cache prune`, automatic pruning,
+store size in `info`), which Astro does not need (its cache stays small) but our per-project databases do. Each check runs the real CLI."""
 import stat
 from lib import *
 import lib
@@ -232,6 +233,51 @@ class CliSuite:
             return ok, "rc=%d %s" % (r.returncode, tail(r.stderr, 200))
         t("build --outDir <dir> writes the output there", "`astro build --outDir <directory>`: Specify the output directory for the build",
           "<root>/out-alt/index.html with HOME 2, summary names out-alt/", outdir)
+
+        # store GC: per-project databases of deleted projects are pruned; LRU trimming to --max-size
+        def store_gc():
+            g = os.path.join(TMP, "build-cli-gc")
+            shutil.rmtree(g, ignore_errors=True)
+            os.makedirs(g)
+            env = dict(ENV, BLOODSTRO_STORE=os.path.join(g, "store"), BLOODSTRO_GC_INTERVAL_S="0")
+            seed = "/home/ubuntu/dev/bloodstro/cli/out/seed"
+            if os.path.exists(os.path.join(seed, "toolchain")):
+                env["BLOODSTRO_SEED"] = seed
+            else:
+                env["BLOODSTRO_OWN_DB"] = "1"
+            log = []
+            def run(args, cwd):
+                r = subprocess.run([BIN, *args], cwd=cwd, env=env, capture_output=True, text=True, timeout=900)
+                log.append("%s rc=%d %s" % (" ".join(args), r.returncode, r.stderr.strip()[-160:]))
+                return r
+            for p in ("a", "b"):
+                run(["new", os.path.join(g, p)], g)
+                run(["build"], os.path.join(g, p))
+            dbs = lambda: sorted(os.listdir(os.path.join(g, "store", "db"))) if os.path.isdir(os.path.join(g, "store", "db")) else []
+            n0 = len(dbs())
+            info = run(["info"], os.path.join(g, "a")).stdout
+            shutil.rmtree(os.path.join(g, "b"))
+            dry = run(["cache", "prune", "--dry-run"], g)
+            n_dry = len(dbs())
+            pr = run(["cache", "prune"], g)
+            n1 = len(dbs())
+            os.rename(os.path.join(g, "a"), os.path.join(g, "a-moved"))
+            run(["new", os.path.join(g, "c")], g)
+            auto = run(["build"], os.path.join(g, "c"))
+            n2 = len(dbs())
+            lru = run(["cache", "prune", "--max-size", "1M"], g)
+            n3 = len(dbs())
+            bad = run(["cache", "prune", "--max-size", "lots"], g)
+            ok = (n0 >= 2 and "Store            " in info and "database(s)" in info and n_dry == n0
+                  and "b/.bloodstro" in dry.stderr and n1 == n0 // 2 and "project gone" in pr.stderr
+                  and "store: removed unused database" in auto.stderr and n2 == n1 and n3 == 0
+                  and "least recently used" in lru.stderr and bad.returncode == 2)
+            if ok:
+                shutil.rmtree(g, ignore_errors=True)
+            return ok, "dbs %d/%d/%d/%d/%d; %s" % (n0, n_dry, n1, n2, n3, " | ".join(log)[-900:])
+        t("cache prune and automatic pruning keep the compile store bounded", "Astro keeps node_modules/.astro small; Bloodstro's per-project compile databases need GC",
+          "info shows the store; dry run lists the deleted project's database and keeps it; prune removes it; a build prunes the moved project's; --max-size 1M trims LRU to empty; bad size exits 2",
+          store_gc)
 
         # --config: another config file for this run only
         def config_alt():

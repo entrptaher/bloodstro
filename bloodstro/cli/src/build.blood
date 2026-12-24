@@ -125,6 +125,13 @@ pub fn seed_std() needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std
 /// so the framework is already checked and compiled. Without a seed all projects share `<store>` with one branch
 /// each (objects are content-addressed, so they are shared), as before seeds existed.
 pub fn project_db(root: str, kind: str) -> (str, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let r = project_db_at(root, kind)?
+    // `.bs-owner`/`.bs-used` for the store GC (storegc.blood); only for databases of their own
+    if r.0 != store_dir() { mark_db_used(r.0.clone(), root) }
+    r
+}
+
+fn project_db_at(root: str, kind: str) -> (str, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
     let h = std.hash.xxh64(root, 0)
     let b = std.bytes.Bytes.new()
     b.push_hex(h, 16, std.enc.Case.Lower)
@@ -293,7 +300,8 @@ pub fn run_blood_retry(gen_dir: str, args: Vec<str>) -> std.sys.Output needs { s
     while !exit_ok(o) && tries < 8 && (remap_output(gen_dir, o.stdout).contains("superseded by a newer owner")) {
         tries += 1
         run_cmd("sleep", ["2"], gen_dir, false)?
-        o = run_cmd("blood", blood_args(gen_dir, args.clone())?, gen_dir, false)?
+        let lc = locked_cmd("blood", blood_args(gen_dir, args.clone())?)
+        o = run_cmd(lc.0, lc.1, gen_dir, false)?
     }
     o
 }
@@ -301,13 +309,18 @@ pub fn run_blood_retry(gen_dir: str, args: Vec<str>) -> std.sys.Output needs { s
 /// Runs `blood args` in `gen_dir` (`<root>/.bloodstro/gen`). Pending island builds run at the same time in a
 /// background job of the same shell, which waits for both, so their CPU time and memory are still this
 /// process's children (`time`, rusage) and nothing outlives the command. Islands use their own database.
-pub fn blood_with_islands(gen_dir: str, args: Vec<str>) -> std.sys.Output needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+pub fn blood_with_islands(gen_dir: str, args: Vec<str>) -> std.sys.Output needs { std.sys.Process, std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
     let root = std.path.parent(gen_dir.clone()) ?? ""
     let proj = std.path.parent(root) ?? ""
-    let .Some(isl) = pending_islands(proj)? else { return run_cmd("blood", args, gen_dir, false)? }
+    let .Some(isl) = pending_islands(proj)? else {
+        let lc = locked_cmd("blood", args)
+        return run_cmd(lc.0, lc.1, gen_dir, false)?
+    }
     let a: Vec<str> = ["-c", "( $isl ) </dev/null >/dev/null 2>&1 & blood \"$$@\"; rc=$$?; wait; exit $$rc", "sh"]
     for x in args { a.push(x.clone()) }
-    run_cmd("/bin/sh", a, gen_dir, false)?
+    // the shared store lock covers the island builds too (store GC, storegc.blood)
+    let lc = locked_cmd("/bin/sh", a)
+    run_cmd(lc.0, lc.1, gen_dir, false)?
 }
 
 /// Result of building the site binary: the path, or the compiler output that explains the failure.

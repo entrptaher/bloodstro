@@ -3,7 +3,8 @@
 # (only downloaded `pkgs` are kept). Prints user+sys CPU, max RSS and wall, plus the load average.
 # usage: perf.sh [cold|warm|edit] [workdir]   (env BS=bloodstro binary, BLOODSTRO_HOME=framework tree, SITE=project)
 # Exits 1 when the build is over budget (PARITY_PLAN round 3): cold user+sys CPU > ${CPU_BUDGET:-5} s or peak RSS
-# > ${RSS_BUDGET_MB:-450} MB; edit/warm wall > ${EDIT_BUDGET:-0.5} s. BUDGET=0 only reports.
+# > ${RSS_BUDGET_MB:-450} MB; edit/warm wall > ${EDIT_BUDGET:-0.5} s; disk (store + blood cache without package
+# sources + the project's .bloodstro) > ${DISK_BUDGET_MB:-600} MB. BUDGET=0 only reports.
 # The old CLI kept island and lock caches next to the store, so the store lives in $W/cache/store and cold removes $W/cache.
 set -eu
 export PATH=$HOME/.blood/bin:$PATH
@@ -38,12 +39,14 @@ L=$(echo "$OUT" | grep '^wall ' | tail -1)
 read -r wall user sys rss <<<"$(echo "$L" | awk '{print $2, $5, $8, $13}')"
 cpu=$(awk "BEGIN{print $user + $sys}")
 rss_mb=$((rss / 1024))
+disk=$(du -sb --exclude=pkgs "$W/cache" "$W/xdg" "$W/site/.bloodstro" 2>/dev/null | awk '{s+=$1} END {print int(s/1048576)}')
 over=""
+[ "$disk" -gt "${DISK_BUDGET_MB:-600}" ] && over="$over disk ${disk}MB > ${DISK_BUDGET_MB:-600}MB;"
 if [ "$mode" = cold ]; then
   awk "BEGIN{exit !($cpu > ${CPU_BUDGET:-5})}" && over="$over cpu ${cpu}s > ${CPU_BUDGET:-5}s;"
   [ "$rss_mb" -gt "${RSS_BUDGET_MB:-450}" ] && over="$over rss ${rss_mb}MB > ${RSS_BUDGET_MB:-450}MB;"
 else
   awk "BEGIN{exit !($wall > ${EDIT_BUDGET:-0.5})}" && over="$over wall ${wall}s > ${EDIT_BUDGET:-0.5}s;"
 fi
-echo "budget ($mode): cpu ${cpu}s, rss ${rss_mb}MB, wall ${wall}s${over:+ OVER:$over}"
+echo "budget ($mode): cpu ${cpu}s, rss ${rss_mb}MB, wall ${wall}s, disk ${disk}MB${over:+ OVER:$over}"
 [ -z "$over" ] || [ "${BUDGET:-1}" = 0 ] || exit 1

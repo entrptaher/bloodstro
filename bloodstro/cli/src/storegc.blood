@@ -1,0 +1,239 @@
+namespace bloodstro.cli
+
+// Garbage collection for the compile store (`store_dir()`). Layout: `<store>/db/p<hash>[-isl]` holds one database
+// per project (see `project_db`), `<store>/k2*` the shared database used when there is no seed. Each project
+// database records its owner (`.bs-owner`, the gen or island directory it builds) and last use (`.bs-used`, file
+// modification time). Builds hold a shared lock on `<store>/gc.lock` while blood runs (`locked_cmd`); removal takes it
+// exclusively, so a database in use is never deleted. Never calls `blood cache prune`: that verb ignores `--db` and
+// trims the global ~/.cache/blood (package sources and the derived std included).
+
+fn now_s() -> u64 needs { std.sys.Clock } {
+    std.sys.Clock.wall().ns.to_u64() / 1_000_000_000
+}
+
+pub fn gc_lock_path() -> str needs { std.sys.Env } {
+    std.path.join(store_dir(), "gc.lock")
+}
+
+/// `program args` under a shared `flock` on the store's GC lock (waits up to 10 min for a running prune), or as is
+/// when `flock` is not installed.
+pub fn locked_cmd(program: str, args: Vec<str>) -> (str, Vec<str>) needs { std.sys.Env, std.sys.Fs } {
+    let fl = "/usr/bin/flock"
+    let have = try { std.sys.Fs.exists(fl)? } catch { _ => false }
+    if !have { return (program.clone(), args.clone()) }
+    let _ = try { std.sys.Fs.make_dir_all(store_dir())? } catch { _ => {} }
+    let a: Vec<str> = ["-s", "-w", "600", gc_lock_path(), program.clone()]
+    for x in args { a.push(x.clone()) }
+    (fl, a)
+}
+
+/// Records the owner and the time of use of a project database (for `cache prune` and the automatic pruning); the
+/// time of use is the modification time of `.bs-used`. Does nothing until blood has created the database.
+pub fn mark_db_used(db: str, owner: str) needs { std.sys.Fs } {
+    let have = try { std.sys.Fs.exists(db.clone())? } catch { _ => false }
+    if !have { return }
+    let _ = try { write_if_changed(std.path.join(db.clone(), ".bs-owner"), owner)? } catch { _ => {} }
+    let _ = try { std.sys.Fs.write(std.path.join(db, ".bs-used"), std.bytes.of_str("used\n"))? } catch { _ => {} }
+}
+
+/// One project database (or the shared no-seed database, `name` "shared", several `paths`).
+pub struct DbEntry {
+    pub name: str
+    pub paths: Vec<str>
+    /// gen/island directory it builds; "" when unknown
+    pub owner: str
+    pub used_s: u64
+    pub bytes: u64
+}
+
+/// A database is stale when the directory it builds is gone, or when it was not used for `max_age_s` seconds.
+pub fn is_stale(owner: str, owner_exists: bool, age_s: u64, max_age_s: u64) -> bool {
+    (!owner.is_empty() && !owner_exists) || age_s > max_age_s
+}
+
+/// `2G`, `500M`, `1.5G`, `800K`, plain bytes; 1024-based. `None` for anything else.
+pub fn parse_size(s: str) -> Option<u64> {
+    let t = s.trim()
+    if t.is_empty() { return .None }
+    let last = t.byte(t.len() - 1)
+    let mul: u64 = if last == 'K' || last == 'k' { 1024 } else if last == 'M' || last == 'm' { 1024 * 1024 } else if last == 'G' || last == 'g' { 1024 * 1024 * 1024 } else if last == 'T' || last == 't' { 1024 * 1024 * 1024 * 1024 } else { 1 }
+    let num = if mul == 1 { t.clone() } else { sub(t, 0, t.len() - 1) }
+    let dot = index_from(num, ".", 0)
+    let whole = try { std.num.parse_u64(sub(num, 0, dot))? } catch { _ => return .None }
+    if dot >= num.len() { return .Some(whole * mul) }
+    let frac_s = sub(num, dot + 1, num.len())
+    if frac_s.is_empty() || frac_s.len() > 6 { return .None }
+    let frac = try { std.num.parse_u64(frac_s)? } catch { _ => return .None }
+    let scale: u64 = 1
+    for _i in 0..frac_s.len() { scale *= 10 }
+    .Some(whole * mul + frac * mul / scale)
+}
+
+/// Bytes under `paths` (`du -sb`), 0 when `du` fails.
+pub fn disk_bytes(paths: Vec<str>) -> u64 needs { std.sys.Process, std.sys.Fs } {
+    let total: u64 = 0
+    for p in paths {
+        let have = try { std.sys.Fs.exists(p.clone())? } catch { _ => false }
+        if !have { continue }
+        let o = try { run_cmd("du", ["-sb", p.clone()], "", false)? } catch { _ => continue }
+        total += std.num.parse_u64(o.stdout.trim().split("\t")[0].trim()) ?? 0
+    }
+    total
+}
+
+pub fn mb(bytes: u64) -> str {
+    let tenths = bytes * 10 / (1024 * 1024)
+    "${tenths / 10}.${tenths % 10} MB"
+}
+
+fn mtime_s(p: str) -> u64 needs { std.sys.Fs } {
+    let st = try { std.sys.Fs.stat(p)? } catch { _ => return 0 }
+    if st.modified.ns > 0 { st.modified.ns.to_u64() / 1_000_000_000 } else { 0 }
+}
+
+/// The databases in the store, with sizes when `sizes`.
+pub fn list_dbs(sizes: bool) -> Vec<DbEntry> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let out: Vec<DbEntry> = []
+    let dir = std.path.join(store_dir(), "db")
+    let es = try { std.sys.Fs.list(dir.clone())? } catch { _ => [] }
+    for e in es {
+        if !(e.kind is .Dir) { continue }
+        let p = std.path.join(dir.clone(), e.name.clone())
+        let owner = try { std.sys.Fs.read_text(std.path.join(p.clone(), ".bs-owner"))? } catch { _ => "" }
+        let u = mtime_s(std.path.join(p.clone(), ".bs-used"))
+        let used = if u > 0 { u } else { mtime_s(p.clone()) }
+        let paths: Vec<str> = [p.clone()]
+        let bytes = if sizes { disk_bytes(paths.clone()) } else { 0 }
+        out.push(DbEntry { name: e.name.clone(), paths, owner: owner.trim().clone(), used_s: used, bytes })
+    }
+    let k2 = std.path.join(store_dir(), "k2-objects")
+    let have_shared = try { std.sys.Fs.exists(k2.clone())? } catch { _ => false }
+    if have_shared {
+        let paths: Vec<str> = [std.path.join(store_dir(), "k2"), std.path.join(store_dir(), "k2-cache"), k2.clone()]
+        let bytes = if sizes { disk_bytes(paths.clone()) } else { 0 }
+        let used = mtime_s(std.path.join(store_dir(), "k2-cache"))
+        out.push(DbEntry { name: "shared", paths, owner: "", used_s: if used > 0 { used } else { mtime_s(k2) }, bytes })
+    }
+    out
+}
+
+/// Removes `e` when no build holds the store lock (`flock -n -x`, except when `held`: the caller has it). True when removed.
+fn remove_db(e: DbEntry, held: bool) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let args: Vec<str> = if held { ["-rf"] } else { ["-n", "-x", gc_lock_path(), "rm", "-rf"] }
+    for p in e.paths { args.push(p.clone()) }
+    let prog = if held { "rm" } else { "/usr/bin/flock" }
+    let o = try { run_cmd(prog, args, "", false)? } catch { _ => return false }
+    exit_ok(o)
+}
+
+fn max_age_s() -> u64 needs { std.sys.Env } {
+    let d = std.num.parse_u64((std.sys.Env.var("BLOODSTRO_STORE_MAX_AGE_DAYS") ?? "14").trim()) ?? 14
+    d * 86400
+}
+
+/// Removes stale project databases (`is_stale`), at most once per `$BLOODSTRO_GC_INTERVAL_S` (default 3600) per
+/// store: a cheap check run at the start of build, check and dev. Skips databases while any build holds the lock.
+pub fn auto_prune() needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } {
+    let stamp = std.path.join(store_dir(), "gc.stamp")
+    let interval = std.num.parse_u64((std.sys.Env.var("BLOODSTRO_GC_INTERVAL_S") ?? "3600").trim()) ?? 3600
+    let last = std.num.parse_u64((try { std.sys.Fs.read_text(stamp.clone())? } catch { _ => "" }).trim()) ?? 0
+    let now = now_s()
+    if now < last + interval { return }
+    let _ = try { std.sys.Fs.make_dir_all(store_dir())? } catch { _ => {} }
+    let _ = try { std.sys.Fs.write(stamp, std.bytes.of_str("$now"))? } catch { _ => {} }
+    let max_age = max_age_s()
+    for e in list_dbs(false) {
+        if e.name == "shared" { continue }
+        let exists = !e.owner.is_empty() && (try { std.sys.Fs.exists(e.owner.clone())? } catch { _ => false })
+        let age = if now > e.used_s { now - e.used_s } else { 0 }
+        if is_stale(e.owner.clone(), exists, age, max_age) {
+            if remove_db(e.clone(), false) {
+                std.sys.Stdio.eprintln("store: removed unused database ${e.name}${if e.owner.is_empty() { "" } else { " (${e.owner})" }}")
+            }
+        }
+    }
+}
+
+/// `bloodstro cache prune [--max-size 2G] [--dry-run]`: removes stale project databases, then the least recently used
+/// ones (the shared no-seed database counts as one) until the store is at most `--max-size`. Runs under the exclusive
+/// store lock, so it waits for running builds and they wait for it.
+pub fn cmd_cache_prune(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+    let ms = opt_value(args, "--max-size")
+    let max: u64 = if ms.is_empty() { 0 } else {
+        let .Some(v) = parse_size(ms) else {
+            std.sys.Stdio.eprintln("error: --max-size wants a size like 2G, 500M or 1.5G, got `$ms`")
+            return 2
+        }
+        v
+    }
+    let dry = has_flag(args, "--dry-run")
+    if !has_flag(args, "--locked") && !dry {
+        // re-run this command holding the exclusive lock
+        let exe = try { std.path.resolve("/proc/self/exe")? } catch { _ => "" }
+        let have = try { std.sys.Fs.exists("/usr/bin/flock")? } catch { _ => false }
+        if !exe.is_empty() && have {
+            std.sys.Fs.make_dir_all(store_dir())?
+            let a: Vec<str> = ["-x", "-w", "600", gc_lock_path(), exe]
+            for x in args { a.push(x.clone()) }
+            a.push("--locked")
+            let o = run_cmd("/usr/bin/flock", a, "", true)?
+            return if exit_ok(o) { 0 } else { 1 }
+        }
+    }
+    let held = has_flag(args, "--locked")
+    let before = disk_bytes([store_dir()])
+    let now = now_s()
+    let max_age = max_age_s()
+    let left: Vec<DbEntry> = []
+    let freed: u64 = 0
+    let verb = if dry { "would remove" } else { "removed" }
+    for e in list_dbs(true) {
+        let exists = !e.owner.is_empty() && (try { std.sys.Fs.exists(e.owner.clone())? } catch { _ => false })
+        let age = if now > e.used_s { now - e.used_s } else { 0 }
+        if e.name != "shared" && is_stale(e.owner.clone(), exists, age, max_age) {
+            let why = if !e.owner.is_empty() && !exists { "project gone: ${e.owner}" } else { "unused ${age / 86400} days" }
+            if dry || remove_db(e.clone(), held) {
+                std.sys.Stdio.eprintln("  $verb ${e.name}  ${mb(e.bytes)}  ($why)")
+                freed += e.bytes
+                continue
+            }
+        }
+        left.push(e.clone())
+    }
+    let total = if before > freed { before - freed } else { 0 }
+    if max > 0 {
+        while total > max && left.len() > 0 {
+            let at: u64 = 0
+            for i in 0..left.len() { if left[i].used_s < left[at].used_s { at = i } }
+            let e = left[at].clone()
+            let _ = try { left.remove(at)? } catch { _ => break }
+            if dry || remove_db(e.clone(), held) {
+                std.sys.Stdio.eprintln("  $verb ${e.name}  ${mb(e.bytes)}  (least recently used; store over ${mb(max)})")
+                freed += e.bytes
+                total = if total > e.bytes { total - e.bytes } else { 0 }
+            }
+        }
+    }
+    let after = if dry { total } else { disk_bytes([store_dir()]) }
+    std.sys.Stdio.eprintln("store ${store_dir()}: ${mb(before)} -> ${mb(after)}${if dry { " (dry run)" } else { "" }}, ${left.len()} database(s) kept")
+    0
+}
+
+test "store gc: stale rules" {
+    assert is_stale("/p/gone/.bloodstro/gen", false, 10, 100)
+    assert !is_stale("/p/live/.bloodstro/gen", true, 10, 100)
+    assert is_stale("/p/live/.bloodstro/gen", true, 101, 100)
+    assert !is_stale("", false, 10, 100)
+    assert is_stale("", false, 101, 100)
+}
+
+test "store gc: sizes" {
+    assert parse_size("2G") is .Some(2147483648)
+    assert parse_size("500M") is .Some(524288000)
+    assert parse_size("1.5G") is .Some(1610612736)
+    assert parse_size("800k") is .Some(819200)
+    assert parse_size("123") is .Some(123)
+    assert parse_size("x") is .None
+    assert parse_size("") is .None
+    assert mb(1572864) == "1.5 MB"
+}
