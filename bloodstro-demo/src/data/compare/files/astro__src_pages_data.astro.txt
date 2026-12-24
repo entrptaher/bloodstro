@@ -19,6 +19,6 @@ const palette = (await getCollection('palette')).sort(byId);
   </ul>
   <h2>Palette</h2>
   <ul class="swatches">
-    {palette.map((c) => <li><span class="sw" style={`--c:${c.data.hex}`}></span><strong>{c.data.name}</strong> <code>{c.data.hex}</code> <code>{c.id}</code><br />{c.data.use}</li>)}
+    {palette.map((c) => <li><svg class="sw" width="100%" height="80" viewBox="0 0 10 10" preserveAspectRatio="none" aria-hidden="true"><rect width="10" height="10" fill={c.data.hex} /></svg><strong>{c.data.name}</strong> <code>{c.data.hex}</code> <code>{c.id}</code><br />{c.data.use}</li>)}
   </ul>
 </Base>

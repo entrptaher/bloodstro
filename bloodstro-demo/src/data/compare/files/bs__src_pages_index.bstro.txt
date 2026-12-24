@@ -32,6 +32,6 @@ let rows = site.lib.posts.parity_rows(par.clone(), ctx.prerender)
   <BenchCard client:visible />
   <h2>Tags</h2>
   <ul class="cloud">
-    {tags.map { t => <li style={"--n:${t.1}"}><a href={"/tags/${t.0}"}>{t.0} ({t.1})</a></li> }}
+    {tags.map { t => <li class={"n${t.1}"}><a href={"/tags/${t.0}"}>{t.0} ({t.1})</a></li> }}
   </ul>
 </Base>

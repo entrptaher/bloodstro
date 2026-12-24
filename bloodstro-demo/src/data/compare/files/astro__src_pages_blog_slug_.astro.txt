@@ -15,7 +15,7 @@ const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
 <Base title={post.data.title} description={post.data.description} type="article">
   <article>
     <h1>{post.data.title}</h1>
-    <p class="meta" style={`--m:${readingTime(post.body)}`}><time datetime={post.data.pubDate.toISOString()}>{fmtDate(post.data.pubDate)}</time> · {readingTime(post.body)} min read</p>
+    <p class={`meta rt m${readingTime(post.body)}`}><time datetime={post.data.pubDate.toISOString()}>{fmtDate(post.data.pubDate)}</time> · {readingTime(post.body)} min read</p>
     <TagList tags={post.data.tags} />
     <nav class="toc" aria-label="Table of contents">
       <strong>Contents</strong>

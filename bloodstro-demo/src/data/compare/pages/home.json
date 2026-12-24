@@ -17,10 +17,10 @@
      "path": "src/pages/index.bstro",
      "snap": "bs__src_pages_index.bstro.txt",
      "lines": 37,
-     "bytes": 3010,
+     "bytes": 3007,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nimport BenchCard from \"../islands/BenchCard.bstro\"\nimport CopyCode from \"../islands/CopyCode.bstro\"\nimport PostCard from \"../components/PostCard.bstro\"\nlet posts = site.lib.posts.all_posts()?\nlet latest = site.lib.posts.take(posts, 3)\nlet tags = site.lib.posts.tag_counts(posts)\n// build-time import, like Astro's `import par from \"../data/parity.json\"`\nlet par = site.lib.posts.parity_of(import_raw(\"../data/parity.json\"))\nlet rows = site.lib.posts.parity_rows(par.clone(), ctx.prerender)\n---\n<Base title=\"Field Notes\">\n  <section class=\"hero\">\n    <h1>Field Notes</h1>\n    <p>Short essays on building <mark>fast websites</mark> that ship <mark>almost no JavaScript</mark>.</p>\n    <p><a href=\"/blog\">Read the blog</a> \u00b7 <a href=\"/about\">About</a></p>\n    <p>Start a site of your own:</p>\n    <CopyCode client:idle><pre><code>bloodstro new field-notes</code></pre></CopyCode>\n  </section>\n  <h2>Latest posts</h2>\n  {latest.map { p => <PostCard id={p.id.clone()} title={p.data.title.clone()} description={p.data.description.clone()} pub_date={p.data.pubDate.clone()} tags={p.data.tags.clone()} minutes={site.lib.posts.reading_time(p.raw)} /> }}\n  <h2>Parity with Astro</h2>\n  <p class=\"meta\">Each row is a showcase page and its check. Rows marked twin or server build have an Astro 7.5.3 page built from the same content, and the check compares what a visitor gets from both: the page text, and headers or browser behavior where the row says so. Rows marked no twin are checked against documented behavior. Server build rows are rendered on demand and exist only in the server builds. A row is green only when its checks pass and, for pages with a twin, its full-page screenshots at 1280 px and 390 px differ from the twin's by at most {par.bound} of the pixels. {par.green} of {par.pages.len()} rows are green; {par.passed}/{par.total} checks pass; generated {par.generated} from the check runs.</p>\n  <table class=\"parity\">\n    <thead><tr><th>Page</th><th>Shows</th><th>Twin</th><th>Checks</th><th>Pixel diff, 1280 / 390 px</th></tr></thead>\n    <tbody>\n      {rows.map { x => <tr class={if x.0.ok { \"ok\" } else if x.0.passed > 0 { \"part\" } else { \"bad\" }} title={x.0.why}><td>{!x.1.is_empty() && <a href={x.1}>{x.0.title}</a>}{x.1.is_empty() && <span>{x.0.title}</span>}</td><td>{x.0.feature}{!x.0.note.is_empty() && <small class=\"pnote\">{x.0.note}</small>}</td><td>{x.2}</td><td title={x.0.check}><svg class={if x.0.ok { \"st pass\" } else if x.0.passed > 0 { \"st partial\" } else { \"st fail\" }} aria-hidden=\"true\" focusable=\"false\"><use href={if x.0.ok { \"/icons.svg#pass\" } else if x.0.passed > 0 { \"/icons.svg#partial\" } else { \"/icons.svg#fail\" }}/></svg>{x.0.passed}/{x.0.total}</td><td>{x.0.diff} / {x.0.diff_mobile}</td></tr> }}\n    </tbody>\n  </table>\n  <h2>Benchmarks</h2>\n  <BenchCard client:visible />\n  <h2>Tags</h2>\n  <ul class=\"cloud\">\n    {tags.map { t => <li style={\"--n:${t.1}\"}><a href={\"/tags/${t.0}\"}>{t.0} ({t.1})</a></li> }}\n  </ul>\n</Base>\n"
+     "text": "---\nimport Base from \"../layouts/Base.bstro\"\nimport BenchCard from \"../islands/BenchCard.bstro\"\nimport CopyCode from \"../islands/CopyCode.bstro\"\nimport PostCard from \"../components/PostCard.bstro\"\nlet posts = site.lib.posts.all_posts()?\nlet latest = site.lib.posts.take(posts, 3)\nlet tags = site.lib.posts.tag_counts(posts)\n// build-time import, like Astro's `import par from \"../data/parity.json\"`\nlet par = site.lib.posts.parity_of(import_raw(\"../data/parity.json\"))\nlet rows = site.lib.posts.parity_rows(par.clone(), ctx.prerender)\n---\n<Base title=\"Field Notes\">\n  <section class=\"hero\">\n    <h1>Field Notes</h1>\n    <p>Short essays on building <mark>fast websites</mark> that ship <mark>almost no JavaScript</mark>.</p>\n    <p><a href=\"/blog\">Read the blog</a> \u00b7 <a href=\"/about\">About</a></p>\n    <p>Start a site of your own:</p>\n    <CopyCode client:idle><pre><code>bloodstro new field-notes</code></pre></CopyCode>\n  </section>\n  <h2>Latest posts</h2>\n  {latest.map { p => <PostCard id={p.id.clone()} title={p.data.title.clone()} description={p.data.description.clone()} pub_date={p.data.pubDate.clone()} tags={p.data.tags.clone()} minutes={site.lib.posts.reading_time(p.raw)} /> }}\n  <h2>Parity with Astro</h2>\n  <p class=\"meta\">Each row is a showcase page and its check. Rows marked twin or server build have an Astro 7.5.3 page built from the same content, and the check compares what a visitor gets from both: the page text, and headers or browser behavior where the row says so. Rows marked no twin are checked against documented behavior. Server build rows are rendered on demand and exist only in the server builds. A row is green only when its checks pass and, for pages with a twin, its full-page screenshots at 1280 px and 390 px differ from the twin's by at most {par.bound} of the pixels. {par.green} of {par.pages.len()} rows are green; {par.passed}/{par.total} checks pass; generated {par.generated} from the check runs.</p>\n  <table class=\"parity\">\n    <thead><tr><th>Page</th><th>Shows</th><th>Twin</th><th>Checks</th><th>Pixel diff, 1280 / 390 px</th></tr></thead>\n    <tbody>\n      {rows.map { x => <tr class={if x.0.ok { \"ok\" } else if x.0.passed > 0 { \"part\" } else { \"bad\" }} title={x.0.why}><td>{!x.1.is_empty() && <a href={x.1}>{x.0.title}</a>}{x.1.is_empty() && <span>{x.0.title}</span>}</td><td>{x.0.feature}{!x.0.note.is_empty() && <small class=\"pnote\">{x.0.note}</small>}</td><td>{x.2}</td><td title={x.0.check}><svg class={if x.0.ok { \"st pass\" } else if x.0.passed > 0 { \"st partial\" } else { \"st fail\" }} aria-hidden=\"true\" focusable=\"false\"><use href={if x.0.ok { \"/icons.svg#pass\" } else if x.0.passed > 0 { \"/icons.svg#partial\" } else { \"/icons.svg#fail\" }}/></svg>{x.0.passed}/{x.0.total}</td><td>{x.0.diff} / {x.0.diff_mobile}</td></tr> }}\n    </tbody>\n  </table>\n  <h2>Benchmarks</h2>\n  <BenchCard client:visible />\n  <h2>Tags</h2>\n  <ul class=\"cloud\">\n    {tags.map { t => <li class={\"n${t.1}\"}><a href={\"/tags/${t.0}\"}>{t.0} ({t.1})</a></li> }}\n  </ul>\n</Base>\n"
     }
    ],
    "astro": [
@@ -28,10 +28,10 @@
      "path": "src/pages/index.astro",
      "snap": "astro__src_pages_index.astro.txt",
      "lines": 38,
-     "bytes": 2812,
+     "bytes": 2809,
      "lang": "astro",
      "lang_shiki": "astro",
-     "text": "---\nimport Base from '../layouts/Base.astro';\nimport BenchCard from '../components/BenchCard.astro';\nimport CopyCode from '../components/CopyCode.astro';\nimport PostCard from '../components/PostCard.astro';\nimport { allPosts, tagCounts } from '../lib/posts';\nconst posts = await allPosts();\nconst latest = posts.slice(0, 3);\nconst tags = tagCounts(posts);\nimport par from '../data/parity.json';\n// no link to on-demand pages from a prerendered page, none to pages without a twin on this site\nconst rows = par.pages.map((r) => [r, (r.server_only && Astro.isPrerendered) || !r.twin ? '' : r.link, !r.twin ? 'no twin' : r.server_only ? 'server build' : 'twin']);\n---\n<Base title=\"Field Notes\">\n  <section class=\"hero\">\n    <h1>Field Notes</h1>\n    <p>Short essays on building <mark>fast websites</mark> that ship <mark>almost no JavaScript</mark>.</p>\n    <p><a href=\"/blog\">Read the blog</a> \u00b7 <a href=\"/about\">About</a></p>\n    <p>Start a site of your own:</p>\n    <CopyCode><pre><code>bloodstro new field-notes</code></pre></CopyCode>\n  </section>\n  <h2>Latest posts</h2>\n  {latest.map((post) => <PostCard post={post} />)}\n  <h2>Parity with Astro</h2>\n  <p class=\"meta\">Each row is a showcase page and its check. Rows marked twin or server build have an Astro 7.5.3 page built from the same content, and the check compares what a visitor gets from both: the page text, and headers or browser behavior where the row says so. Rows marked no twin are checked against documented behavior. Server build rows are rendered on demand and exist only in the server builds. A row is green only when its checks pass and, for pages with a twin, its full-page screenshots at 1280 px and 390 px differ from the twin's by at most {par.bound} of the pixels. {par.green} of {par.pages.length} rows are green; {par.passed}/{par.total} checks pass; generated {par.generated} from the check runs.</p>\n  <table class=\"parity\">\n    <thead><tr><th>Page</th><th>Shows</th><th>Twin</th><th>Checks</th><th>Pixel diff, 1280 / 390 px</th></tr></thead>\n    <tbody>\n      {rows.map(([r, link, kind]) => <tr class={r.ok ? 'ok' : r.passed > 0 ? 'part' : 'bad'} title={r.why}><td>{link ? <a href={link}>{r.title}</a> : <span>{r.title}</span>}</td><td>{r.feature}{r.note && <small class=\"pnote\">{r.note}</small>}</td><td>{kind}</td><td title={r.check}><svg class={r.ok ? 'st pass' : r.passed > 0 ? 'st partial' : 'st fail'} aria-hidden=\"true\" focusable=\"false\"><use href={r.ok ? '/icons.svg#pass' : r.passed > 0 ? '/icons.svg#partial' : '/icons.svg#fail'} /></svg>{r.passed}/{r.total}</td><td>{r.diff} / {r.diff_mobile}</td></tr>)}\n    </tbody>\n  </table>\n  <h2>Benchmarks</h2>\n  <BenchCard />\n  <h2>Tags</h2>\n  <ul class=\"cloud\">\n    {tags.map(([tag, n]) => <li style={`--n:${n}`}><a href={`/tags/${tag}`}>{tag} ({n})</a></li>)}\n  </ul>\n</Base>\n"
+     "text": "---\nimport Base from '../layouts/Base.astro';\nimport BenchCard from '../components/BenchCard.astro';\nimport CopyCode from '../components/CopyCode.astro';\nimport PostCard from '../components/PostCard.astro';\nimport { allPosts, tagCounts } from '../lib/posts';\nconst posts = await allPosts();\nconst latest = posts.slice(0, 3);\nconst tags = tagCounts(posts);\nimport par from '../data/parity.json';\n// no link to on-demand pages from a prerendered page, none to pages without a twin on this site\nconst rows = par.pages.map((r) => [r, (r.server_only && Astro.isPrerendered) || !r.twin ? '' : r.link, !r.twin ? 'no twin' : r.server_only ? 'server build' : 'twin']);\n---\n<Base title=\"Field Notes\">\n  <section class=\"hero\">\n    <h1>Field Notes</h1>\n    <p>Short essays on building <mark>fast websites</mark> that ship <mark>almost no JavaScript</mark>.</p>\n    <p><a href=\"/blog\">Read the blog</a> \u00b7 <a href=\"/about\">About</a></p>\n    <p>Start a site of your own:</p>\n    <CopyCode><pre><code>bloodstro new field-notes</code></pre></CopyCode>\n  </section>\n  <h2>Latest posts</h2>\n  {latest.map((post) => <PostCard post={post} />)}\n  <h2>Parity with Astro</h2>\n  <p class=\"meta\">Each row is a showcase page and its check. Rows marked twin or server build have an Astro 7.5.3 page built from the same content, and the check compares what a visitor gets from both: the page text, and headers or browser behavior where the row says so. Rows marked no twin are checked against documented behavior. Server build rows are rendered on demand and exist only in the server builds. A row is green only when its checks pass and, for pages with a twin, its full-page screenshots at 1280 px and 390 px differ from the twin's by at most {par.bound} of the pixels. {par.green} of {par.pages.length} rows are green; {par.passed}/{par.total} checks pass; generated {par.generated} from the check runs.</p>\n  <table class=\"parity\">\n    <thead><tr><th>Page</th><th>Shows</th><th>Twin</th><th>Checks</th><th>Pixel diff, 1280 / 390 px</th></tr></thead>\n    <tbody>\n      {rows.map(([r, link, kind]) => <tr class={r.ok ? 'ok' : r.passed > 0 ? 'part' : 'bad'} title={r.why}><td>{link ? <a href={link}>{r.title}</a> : <span>{r.title}</span>}</td><td>{r.feature}{r.note && <small class=\"pnote\">{r.note}</small>}</td><td>{kind}</td><td title={r.check}><svg class={r.ok ? 'st pass' : r.passed > 0 ? 'st partial' : 'st fail'} aria-hidden=\"true\" focusable=\"false\"><use href={r.ok ? '/icons.svg#pass' : r.passed > 0 ? '/icons.svg#partial' : '/icons.svg#fail'} /></svg>{r.passed}/{r.total}</td><td>{r.diff} / {r.diff_mobile}</td></tr>)}\n    </tbody>\n  </table>\n  <h2>Benchmarks</h2>\n  <BenchCard />\n  <h2>Tags</h2>\n  <ul class=\"cloud\">\n    {tags.map(([tag, n]) => <li class={`n${n}`}><a href={`/tags/${tag}`}>{tag} ({n})</a></li>)}\n  </ul>\n</Base>\n"
     }
    ],
    "note": "Bloodstro 37 lines, Astro 38 lines (-1 for Bloodstro). 55% of the non-blank lines are the same after trimming. Frontmatter: 10 lines of Blood against 11 lines of TypeScript."
@@ -176,9 +176,9 @@
   "bs": {
    "present": true,
    "html": {
-    "raw": 23281,
-    "gzip": 5884,
-    "br": 4863
+    "raw": 23254,
+    "gzip": 5876,
+    "br": 4862
    },
    "css": {
     "raw": 45370,
@@ -186,19 +186,19 @@
     "br": 9274
    },
    "js": {
-    "raw": 8624,
-    "gzip": 4049,
-    "br": 3525
+    "raw": 9025,
+    "gzip": 4186,
+    "br": 3648
    },
    "wasm": {
-    "raw": 29562,
-    "gzip": 15306,
-    "br": 13997
+    "raw": 13931,
+    "gzip": 7661,
+    "br": 7067
    },
    "total": {
-    "raw": 106837,
-    "gzip": 36078,
-    "br": 31659
+    "raw": 91580,
+    "gzip": 28562,
+    "br": 24851
    },
    "requests": 7,
    "inline_css": {
@@ -215,9 +215,9 @@
   "astro": {
    "present": true,
    "html": {
-    "raw": 24264,
-    "gzip": 6276,
-    "br": 5188
+    "raw": 24237,
+    "gzip": 6270,
+    "br": 5182
    },
    "css": {
     "raw": 44891,
@@ -235,9 +235,9 @@
     "br": 0
    },
    "total": {
-    "raw": 86479,
-    "gzip": 23008,
-    "br": 19773
+    "raw": 86452,
+    "gzip": 23002,
+    "br": 19767
    },
    "requests": 3,
    "inline_css": {

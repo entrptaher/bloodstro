@@ -15,7 +15,7 @@ const oneText = one.error ? `${one.error.name}: ${one.error.message}` : one.entr
 <Base title="Live collection" description="A collection loaded on every request, with cache hints and errors as values.">
   <h1>Live collection</h1>
   <p class="lede">The blood bank is a live collection: its loader runs on every request instead of at build time. Change <code>?t=</code> to read the bank at another moment, or try <a href="/live?t=fail">?t=fail</a> to see the loader error come back as a value.</p>
-  {err === '' && <ul class="bank">{rows.map((x) => <li><span class="bank-type">{x[1]}</span><span class="bank-bar" style={`--u:${x[2]}`}></span><span class="bank-n">{x[2]}</span> <code>{x[0]}</code></li>)}</ul>}
+  {err === '' && <ul class="bank">{rows.map((x) => <li><span class="bank-type">{x[1]}</span><svg class="bank-bar" width="240" height="12" viewBox="0 0 50 1" preserveAspectRatio="none" aria-hidden="true"><rect width={String(x[2])} height="1" /></svg><span class="bank-n">{x[2]}</span> <code>{x[0]}</code></li>)}</ul>}
   {err !== '' && <p class="bank-err">{err}</p>}
   <p class="meta">cache tags: {tags}</p>
   <h2>One entry</h2>

@@ -28,10 +28,10 @@
      "path": "src/pages/blog/[slug].astro",
      "snap": "astro__src_pages_blog_slug_.astro.txt",
      "lines": 26,
-     "bytes": 1242,
+     "bytes": 1234,
      "lang": "astro",
      "lang_shiki": "astro",
-     "text": "---\nimport { render } from 'astro:content';\nimport Base from '../../layouts/Base.astro';\nimport TagList from '../../components/TagList.astro';\nimport CopyCode from '../../components/CopyCode.astro';\nimport { allPosts, fmtDate, readingTime } from '../../lib/posts';\nexport async function getStaticPaths() {\n  return (await allPosts()).map((p) => ({ params: { slug: p.id } }));\n}\nconst post = (await allPosts()).find((p) => p.id === Astro.params.slug);\nif (!post) return Astro.rewrite('/404');\nconst { Content, headings } = await render(post);\nconst toc = headings.filter((h) => h.depth === 2 || h.depth === 3);\n---\n<Base title={post.data.title} description={post.data.description} type=\"article\">\n  <article>\n    <h1>{post.data.title}</h1>\n    <p class=\"meta\" style={`--m:${readingTime(post.body)}`}><time datetime={post.data.pubDate.toISOString()}>{fmtDate(post.data.pubDate)}</time> \u00b7 {readingTime(post.body)} min read</p>\n    <TagList tags={post.data.tags} />\n    <nav class=\"toc\" aria-label=\"Table of contents\">\n      <strong>Contents</strong>\n      <ul>{toc.map((h) => <li class={`d${h.depth}`}><a href={`#${h.slug}`}>{h.text}</a></li>)}</ul>\n    </nav>\n    <div class=\"prose\"><CopyCode><Content /></CopyCode></div>\n  </article>\n</Base>\n"
+     "text": "---\nimport { render } from 'astro:content';\nimport Base from '../../layouts/Base.astro';\nimport TagList from '../../components/TagList.astro';\nimport CopyCode from '../../components/CopyCode.astro';\nimport { allPosts, fmtDate, readingTime } from '../../lib/posts';\nexport async function getStaticPaths() {\n  return (await allPosts()).map((p) => ({ params: { slug: p.id } }));\n}\nconst post = (await allPosts()).find((p) => p.id === Astro.params.slug);\nif (!post) return Astro.rewrite('/404');\nconst { Content, headings } = await render(post);\nconst toc = headings.filter((h) => h.depth === 2 || h.depth === 3);\n---\n<Base title={post.data.title} description={post.data.description} type=\"article\">\n  <article>\n    <h1>{post.data.title}</h1>\n    <p class={`meta rt m${readingTime(post.body)}`}><time datetime={post.data.pubDate.toISOString()}>{fmtDate(post.data.pubDate)}</time> \u00b7 {readingTime(post.body)} min read</p>\n    <TagList tags={post.data.tags} />\n    <nav class=\"toc\" aria-label=\"Table of contents\">\n      <strong>Contents</strong>\n      <ul>{toc.map((h) => <li class={`d${h.depth}`}><a href={`#${h.slug}`}>{h.text}</a></li>)}</ul>\n    </nav>\n    <div class=\"prose\"><CopyCode><Content /></CopyCode></div>\n  </article>\n</Base>\n"
     }
    ],
    "note": "Bloodstro 16 lines, Astro 26 lines (-10 for Bloodstro). 12% of the non-blank lines are the same after trimming. Frontmatter: 12 lines of Blood against 12 lines of TypeScript."
@@ -149,7 +149,7 @@
    "html": {
     "raw": 10832,
     "gzip": 3836,
-    "br": 3099
+    "br": 3108
    },
    "css": {
     "raw": 45370,
@@ -157,19 +157,19 @@
     "br": 9274
    },
    "js": {
-    "raw": 8624,
-    "gzip": 4049,
-    "br": 3525
+    "raw": 9025,
+    "gzip": 4186,
+    "br": 3648
    },
    "wasm": {
-    "raw": 20326,
-    "gzip": 10519,
-    "br": 9645
+    "raw": 9904,
+    "gzip": 5446,
+    "br": 5037
    },
    "total": {
-    "raw": 85152,
-    "gzip": 29243,
-    "br": 25543
+    "raw": 75131,
+    "gzip": 24307,
+    "br": 21067
    },
    "requests": 6,
    "inline_css": {
@@ -186,9 +186,9 @@
   "astro": {
    "present": true,
    "html": {
-    "raw": 11235,
-    "gzip": 4075,
-    "br": 3288
+    "raw": 11227,
+    "gzip": 4072,
+    "br": 3284
    },
    "css": {
     "raw": 44891,
@@ -206,9 +206,9 @@
     "br": 0
    },
    "total": {
-    "raw": 73450,
-    "gzip": 20807,
-    "br": 17873
+    "raw": 73442,
+    "gzip": 20804,
+    "br": 17869
    },
    "requests": 3,
    "inline_css": {
