@@ -9,14 +9,23 @@ WS = os.path.expanduser(os.environ.get("BS_DEMO_WS", "~/.cache/bs-demo"))
 _P = int(os.environ.get("BS_DEMO_PORT", "4440"))
 PORTS = [_P, _P + 1, _P + 2, _P + 3]
 # Browser checks (Chromium/Playwright) run only in the lead's final visual phase: BS_VISUAL=1 (RESUME.md PHASES).
-# Without it they are not registered at all, so they count neither as passed nor as failed.
+# Without it each one is recorded as SKIP (skip=True, ok=False): counted separately, never as a pass and never as a failure.
 VISUAL = os.environ.get("BS_VISUAL") == "1"
 
 
+def skip(area, name, why="needs a browser: set BS_VISUAL=1"):
+    """Records one skipped check (lib.RESULTS entry with skip=True); conf.sh and run-all.sh count it as SKIP."""
+    with lib._rlock:
+        lib.RESULTS.append(dict(area=area, name=name, astro="", expected=why, ok=False, skip=True, actual="skipped: " + why, repro="", suspect=""))
+    print("SKIP [%s] %s (%s)" % (area, name, why), flush=True)
+
+
 def browser_t(su, *args, **kw):
-    """`su.t(...)` for a check that starts a browser: registered only when BS_VISUAL=1."""
+    """`su.t(...)` for a check that starts a browser: runs only when BS_VISUAL=1, else recorded as SKIP."""
     if VISUAL:
         su.t(*args, **kw)
+    else:
+        skip(getattr(su, "area", "?"), args[0] if args else "?")
 # typed public env read by both footers (demo_env): the demo checks build both sites with this value
 EDITION = "winter 2026 edition"
 lib.ENV["PUBLIC_EDITION"] = EDITION

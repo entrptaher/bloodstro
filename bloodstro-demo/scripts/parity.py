@@ -68,7 +68,12 @@ page("Server build from any cwd", "/", "server output serves the same pages from
 
 def load(name):
     p = os.path.join(RES, name + ".json")
-    return json.load(open(p)) if os.path.exists(p) else None
+    if not os.path.exists(p):
+        return None
+    d = json.load(open(p))
+    d["skipped"] = sum(1 for x in d["results"] if x.get("skip"))
+    d["results"] = [x for x in d["results"] if not x.get("skip")]   # a skipped check is neither a pass nor a fail
+    return d
 
 
 def pm(d):
@@ -114,6 +119,12 @@ for path in OUTS:
         json.dump(out, f, separators=(",", ":"), ensure_ascii=False)
         f.write("\n")
 print("%d/%d checks, %d/%d rows green -> %s" % (out["passed"], out["total"], out["green"], len(rows), ", ".join(OUTS)))
+# areas with a result file that no row shows: their checks are not in the totals above (they are in run-all.sh's total)
+shown = {p["check"] for p in P}
+extra = sorted(f[:-5] for f in os.listdir(RES) if f.startswith("demo_") and f.endswith(".json") and f[:-5] not in shown)
+if extra:
+    print("  not in the table (own checks, counted by run-all.sh): " + ", ".join(
+        "%s %d/%d" % (a, sum(1 for x in load(a)["results"] if x["ok"]), len(load(a)["results"])) for a in extra))
 for r in rows:
     if not r["ok"]:
         print("  red: %-26s %s (%d/%d, full %s, 390px %s)" % (r["title"], r["why"][:120], r["passed"], r["total"], r["diff"], r["diff_mobile"]))

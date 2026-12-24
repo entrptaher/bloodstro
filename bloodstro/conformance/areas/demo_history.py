@@ -26,7 +26,8 @@ def probe(site, tw, cache):
 
 
 def suites():
-    if not _demo.VISUAL:   # browser-only area: final visual phase (BS_VISUAL=1)
+    if not _demo.VISUAL:   # browser-only area: final visual phase (BS_VISUAL=1); shown as SKIP, never as a pass
+        _demo.skip("demo_history", "browser-only area (every check needs Chromium)")
         return []
     s = _demo.DemoSite()
     tw = _demo.AstroTwin()

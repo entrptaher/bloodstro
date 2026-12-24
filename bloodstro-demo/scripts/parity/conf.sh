@@ -22,12 +22,17 @@ if [ -z "${BLOODSTRO:-}" ]; then
   if [ -x "$WS/fw/cli/out/bloodstro" ]; then export BLOODSTRO=$WS/fw/cli/out/bloodstro BLOODSTRO_HOME=$WS/fw; else export BLOODSTRO=/home/ubuntu/dev/bloodstro/cli/out/bloodstro; fi
 fi
 mkdir -p "$WS/results"
+rm -f "$WS/results/$1.json"   # a crashed run must not leave the previous (stale) result behind
 cd /home/ubuntu/dev/bloodstro/conformance/areas
+# prints "pass/total fail=N skip=N" as the last line; exit 0 only when nothing failed and nothing crashed (skips are not failures)
 /home/ubuntu/dev/_work/bin/bsrun python3 -c "
 import sys, os, json; sys.path.insert(0,'..'); sys.path.insert(0,'.')
 import lib, $1 as d
 for s in d.suites(): s.run()
 hp = os.path.join('$WS', 'fw', 'HEAD')
 head = open(hp).read().strip() if os.path.exists(hp) else os.path.basename(os.environ['BLOODSTRO'])
-json.dump(dict(area='$1', head=head, results=[dict(name=r['name'], ok=r['ok']) for r in lib.RESULTS]), open(os.path.join('$WS', 'results', '$1.json'), 'w'), indent=1)
-print(sum(r['ok'] for r in lib.RESULTS), '/', len(lib.RESULTS))"
+R = lib.RESULTS
+json.dump(dict(area='$1', head=head, results=[dict(name=r['name'], ok=r['ok'], skip=bool(r.get('skip'))) for r in R]), open(os.path.join('$WS', 'results', '$1.json'), 'w'), indent=1)
+sk = sum(1 for r in R if r.get('skip')); ps = sum(1 for r in R if r['ok'] and not r.get('skip')); fl = len(R) - ps - sk
+print('%d/%d fail=%d skip=%d' % (ps, len(R) - sk, fl, sk))
+sys.exit(1 if fl else 0)"
