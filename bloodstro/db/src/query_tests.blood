@@ -95,3 +95,33 @@ test "unbounded update and delete are refused; bad identifiers are refused" {
         assert delete_from("Comment").all_rows().exec()? == 3
     }
 }
+
+fn sqlite_text(q: sql.Query) -> str {
+    let r = try { q.build(sql.Dialect.Sqlite)? }
+    match r { .Ok(p) => p.0, .Err(_) => "<error>" }
+}
+
+test "golden SQL: every helper builds the statement the equivalent sql text would" {
+    assert sqlite_text(select("Comment").filter(eq("author", "ada")).filter(gt("score", 4i64)).order_by(desc("score")).limit(10).offset(5).build()) == "SELECT * FROM \"Comment\" WHERE (\"author\" = ?) AND (\"score\" > ?) ORDER BY \"score\" DESC NULLS LAST LIMIT ? OFFSET ?"
+    assert sqlite_text(select("Comment").columns(["author", "body"]).distinct().build()) == "SELECT DISTINCT \"author\", \"body\" FROM \"Comment\"  "
+    assert sqlite_text(insert("Comment").set("author", "a").set("score", 1i64).build()) == "INSERT INTO \"Comment\" (\"author\", \"score\") VALUES (?, ?)"
+    assert sqlite_text(update("Comment").set("score", 2i64).filter(eq("_id", 1i64)).build()) == "UPDATE \"Comment\" SET \"score\" = ? WHERE \"_id\" = ?"
+    assert sqlite_text(delete_from("Comment").filter(in_array("body", ["x", "y"])).build()) == "DELETE FROM \"Comment\" WHERE \"body\" IN (?, ?)"
+}
+
+test "batch: all statements or none" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        seed_rows()?
+        let ok = batch([
+            insert("Comment").set("author", "p").set("body", "q").build(),
+            update("Comment").set("score", 1i64).filter(eq("author", "ada")).build(),
+        ])?
+        assert ok == 3
+        let bad = try { batch([
+            insert("Comment").set("author", "r").set("body", "s").build(),
+            insert("NoSuchTable").set("x", 1i64).build(),
+        ])? }
+        assert bad is .Err(_)
+        assert select("Comment").filter(eq("author", "r")).count()? == 0
+    }
+}

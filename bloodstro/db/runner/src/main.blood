@@ -102,6 +102,15 @@ pub fn main() -> u8 {
             for q in bloodstro.db.recreate_sqls(cfg, .Sqlite) { out(q) }
             return 0
         }
+        if a.cmd == "structs" {
+            let target = std.path.join(a.root, ".bloodstro/db/rows.blood")
+            let w = try { std.sys.Fs.make_dir_all(std.path.parent(target.clone()) ?? ".")? }
+            if w is .Err(_) { err("db: cannot create the directory of ${target}"); return 1 }
+            let w2 = try { std.sys.write_text(target.clone(), bloodstro.db.row_structs(cfg))? }
+            if w2 is .Err(_) { err("db: cannot write ${target}"); return 1 }
+            out("wrote ${target}")
+            return 0
+        }
         let remote = a.remote || a.cmd == "push" || a.cmd == "verify"
         if remote {
             let url = std.sys.Env.var("BLOODSTRO_DB_REMOTE_URL") ?? ""

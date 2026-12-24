@@ -121,7 +121,7 @@ pub fn Insert.set<T: sql.ToVal>(move i: Insert, col: str, v: T) -> Insert {
 /// `.onConflictDoNothing()`
 pub fn Insert.or_ignore(move i: Insert) -> Insert { Insert { ignore: true, ..i } }
 
-fn Insert.build(i: Insert) -> sql.Query {
+pub fn Insert.build(i: Insert) -> sql.Query {
     let names: Vec<sql.Query> = []
     let marks: Vec<sql.Query> = []
     for k in 0..i.cols.len() {
@@ -168,7 +168,7 @@ pub fn Update.filter(move u: Update, move pred: sql.Query) -> Update {
 /// An update without `.filter` changes nothing and fails with `Usage`, unless it says so here.
 pub fn Update.all_rows(move u: Update) -> Update { Update { all_rows: true, ..u } }
 
-fn Update.build(u: Update) -> sql.Query {
+pub fn Update.build(u: Update) -> sql.Query {
     if u.sets.is_empty() || (u.preds.is_empty() && !u.all_rows) { return sql.unsafe_raw("") }
     let wh = if u.preds.is_empty() { sql.frag("") } else { sql.where_all(u.preds.view_of()) }
     sql"UPDATE ${sql.ident(u.table)} ${sql.set_all(u.sets.view_of())} ${wh}"
@@ -206,4 +206,19 @@ pub fn Delete.exec(d: Delete) -> i64 needs { sql.Db } fails { sql.Error } {
     if d.preds.is_empty() && !d.all_rows { fail sql.Error.Usage }
     let wh = if d.preds.is_empty() { sql.frag("") } else { sql.where_all(d.preds.view_of()) }
     sql"DELETE FROM ${sql.ident(d.table)} ${wh}".exec()?
+}
+
+pub fn Delete.build(d: Delete) -> sql.Query {
+    let wh = if d.preds.is_empty() { sql.frag("") } else { sql.where_all(d.preds.view_of()) }
+    sql"DELETE FROM ${sql.ident(d.table)} ${wh}"
+}
+
+/// Astro's `db.batch([...])`: runs the statements in order inside one transaction; any failure rolls all of them back.
+/// Returns the total of rows changed.
+pub fn batch(ops: Vec<sql.Query>) -> i64 needs { sql.Db } fails { sql.Error } {
+    sql.tx_write(|mut tx: sql.Tx| -> i64 {
+        let total: i64 = 0
+        for q in ops { total += tx.exec(q.clone())? }
+        total
+    })?
 }

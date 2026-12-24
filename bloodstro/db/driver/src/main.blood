@@ -204,7 +204,7 @@ fn build_into(root: str, dest: str, exec_file: str) -> u8 needs { std.sys.Fs, st
 fn work(root: str, cmd: str, rest: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
     let cfg = std.path.join(root.clone(), "db/config.blood")
     if !std.sys.Fs.exists(cfg)? { eprint("db: no db/config.blood in ${root}"); return 1 }
-    let known: Vec<str> = ["prepare", "ddl", "push", "verify", "execute", "shell"]
+    let known: Vec<str> = ["prepare", "ddl", "structs", "push", "verify", "execute", "shell"]
     if !known.contains(cmd) { eprint("db: unknown command ${cmd}. Commands: push, verify, execute <file>, shell --query <sql>"); return 2 }
     // `db execute <file>`: the file is compiled into the tool
     let exec_file = ""

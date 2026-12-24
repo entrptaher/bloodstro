@@ -54,3 +54,13 @@ test "a schema round-trips through JSON (the push snapshot)" {
     let back: DbConfig = std.json.decode(text)?
     assert recreate_sqls(back, .Sqlite) == recreate_sqls(cfg, .Sqlite)
 }
+
+test "row_structs: one struct per table with Astro's implicit _id" {
+    let src = row_structs(define_db([
+        define_table("Author", [number("id").primary_key(), text("name"), text("bio").optional()]),
+        define_table("Note", [boolean("done").default_bool(false), date("at"), json("meta").optional()]),
+    ]))
+    assert src.contains("pub struct Author {\n    pub id: i64\n    pub name: str\n    pub bio: Option<str>\n}")
+    assert src.contains("pub struct Note {\n    pub _id: i64\n    pub done: bool\n    pub at: str\n    pub meta: Option<str>\n}")
+    assert src.contains("namespace db.rows")
+}
