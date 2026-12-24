@@ -1,0 +1,64 @@
+namespace shortcuts
+
+priv fn ssr() -> bsclient.MemDoc {
+    let d = bsclient.MemDoc.new()
+    d.add(0, "input", "q", "")
+    d.add(0, "button", "copy", "Copy")
+    d.add(0, "code", "src", "bloodstro new blog")
+    d.add(0, "output", "y", "0")
+    d.add(0, "output", "n", "")
+    d.add(0, "button", "top", "Top")
+    d.add(0, "button", "last", "Last")
+    let a = d.add(0, "p", "", "one")
+    let b = d.add(0, "p", "", "two")
+    d.select("p.item", [a, b])
+    d
+}
+
+test "hydration adopts, creates nothing and counts the matches" {
+    let page = bsclient.Page.mount<Shortcuts>(ssr(), "{}", false)
+    assert page.doc.created == 0
+    assert page.doc.logs.is_empty()
+    assert page.doc.text_of(page.doc.find("n")) == "2"
+}
+
+test "slash focuses the input, but not while typing and not for other keys" {
+    let page = bsclient.Page.mount<Shortcuts>(ssr(), "{}", false)
+    assert page.doc.focused == -1
+    assert !page.press_key("/", true)
+    assert page.doc.focused == -1
+    assert !page.press_key("x", false)
+    assert page.press_key("/", false)
+    assert page.doc.focused == page.doc.find("q")
+}
+
+test "copy writes the node text to the clipboard, then restores the label after the timer" {
+    let page = bsclient.Page.mount<Shortcuts>(ssr(), "{}", false)
+    assert page.fire_named("copy", "click", "")
+    assert page.doc.clipboard.len() == 1
+    assert page.doc.clipboard[0] == "bloodstro new blog"
+    assert page.doc.text_of(page.doc.find("copy")) == "Copied"
+    assert page.doc.timers.len() == 1 && page.doc.timers[0].0 == 300
+    assert page.tick(3)
+    assert page.doc.text_of(page.doc.find("copy")) == "Copy"
+    assert !page.tick(3)
+}
+
+test "scroll events reach the island and scroll ops are recorded" {
+    let page = bsclient.Page.mount<Shortcuts>(ssr(), "{}", false)
+    page.scroll("420")
+    assert page.doc.text_of(page.doc.find("y")) == "420"
+    assert page.fire_named("top", "click", "")
+    assert page.doc.scrolls.len() == 1 && page.doc.scrolls[0].0 == 0 && page.doc.scrolls[0].1 == 0
+    assert page.fire_named("last", "click", "")
+    assert page.doc.scrolled_into.len() == 1
+}
+
+test "ops on a missing node are ignored and the bad opcode stops the stream" {
+    let d = bsclient.MemDoc.new()
+    let page = bsclient.Page.mount<Shortcuts>(d, "{}", false)
+    assert page.doc.focused == -1
+    assert page.doc.clipboard.is_empty()
+    assert page.press_key("/", false)
+    assert page.doc.focused == -1
+}

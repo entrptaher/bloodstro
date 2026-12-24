@@ -274,3 +274,83 @@ pub fn Ctx.log(mut c: Ctx, s: [u8]) {
     c.op(OP_LOG)
     c.str(s)
 }
+
+/// Moves keyboard focus to `n`.
+pub fn Ctx.focus(mut c: Ctx, n: Node) {
+    if n.is_none() { return }
+    c.op(OP_FOCUS)
+    c.u32(n.id)
+}
+
+/// Copies `s` to the clipboard. Browsers allow it only inside a user gesture (call it from a click
+/// handler) and in a secure context; elsewhere nothing happens.
+pub fn Ctx.clipboard_write(mut c: Ctx, s: [u8]) {
+    c.op(OP_CLIPBOARD)
+    c.str(s)
+}
+
+/// Listens on the whole document for the key `key` (`event.key`, for example `/`). The loader ignores
+/// the key with ctrl, meta or alt held and while the user types in an input, textarea, select or
+/// editable element, calls `preventDefault`, and runs `event(token, key)`.
+pub fn Ctx.on_key(mut c: Ctx, key: [u8], token: u32) {
+    c.op(OP_ON_KEY)
+    c.str(key)
+    c.u32(token)
+}
+
+/// Listens for window scrolling: `event(token, scrollY)` with `scrollY` as decimal text.
+pub fn Ctx.on_scroll(mut c: Ctx, token: u32) {
+    c.op(OP_ON_SCROLL)
+    c.u32(token)
+}
+
+/// `window.scrollTo(x, y)`.
+pub fn Ctx.scroll_to(mut c: Ctx, x: u32, y: u32) {
+    c.op(OP_SCROLL_TO)
+    c.u32(x)
+    c.u32(y)
+}
+
+/// Scrolls `n` into view.
+pub fn Ctx.scroll_into_view(mut c: Ctx, n: Node) {
+    if n.is_none() { return }
+    c.op(OP_SCROLL_INTO)
+    c.u32(n.id)
+}
+
+/// The `index`-th element matching the CSS `selector` under `parent`, for markup the server rendered
+/// without `data-bs` marks (for example the code blocks of a markdown article). Unbound when there is
+/// none; operations on it are then ignored. Ask `count` first.
+pub fn Ctx.query(mut c: Ctx, parent: Node, selector: [u8], index: u32) -> Node {
+    if parent.is_none() { return Node.none() }
+    let n = c.fresh()
+    c.op(OP_QUERY)
+    c.u32(n.id)
+    c.u32(parent.id)
+    c.str(selector)
+    c.u32(index)
+    n
+}
+
+/// How many elements match `selector` under `parent`: `event(token, n)` with `n` as decimal text.
+pub fn Ctx.count(mut c: Ctx, parent: Node, selector: [u8], token: u32) {
+    if parent.is_none() { return }
+    c.op(OP_COUNT)
+    c.u32(parent.id)
+    c.str(selector)
+    c.u32(token)
+}
+
+/// Copies the text content of `n` to the clipboard (same rules as `clipboard_write`).
+pub fn Ctx.clipboard_node(mut c: Ctx, n: Node) {
+    if n.is_none() { return }
+    c.op(OP_CLIPBOARD_NODE)
+    c.u32(n.id)
+}
+
+/// `event(token, "")` after `ms` milliseconds.
+pub fn Ctx.after(mut c: Ctx, ms: u32, token: u32) {
+    c.op(OP_AFTER)
+    c.u32(ms)
+    c.u32(token)
+}

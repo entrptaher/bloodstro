@@ -355,6 +355,60 @@ def broken_module_url_reports_error_and_keeps_server_html(browser):
     assert page.get_attribute("#visible bloodstro-island", "hydrated") is None
 
 
+@scenario
+def focus_clipboard_keys_and_scroll_ops(browser):
+    ctx = browser.new_context()
+    ctx.grant_permissions(["clipboard-read", "clipboard-write"], origin=BASE)
+    page = ctx.new_page()
+    w = Watch(page)
+    page.goto(BASE + "/shortcuts")
+    hydrated(page, "bloodstro-island")
+    assert page.inner_text("[data-bs=n]") == "2"  # COUNT answered with the number of p.item
+    # "/" focuses the field and the key itself is not typed into it
+    page.keyboard.press("/")
+    assert page.evaluate("document.activeElement && document.activeElement.dataset.bs") == "q"
+    assert page.input_value("[data-bs=q]") == "", "the slash must be swallowed (preventDefault)"
+    # while typing in the field "/" is text, not a shortcut
+    page.keyboard.type("a/b")
+    assert page.input_value("[data-bs=q]") == "a/b"
+    # a key the island did not ask for, and "/" with ctrl held, do nothing
+    page.evaluate("document.activeElement.blur()")
+    page.keyboard.press("x")
+    assert page.evaluate("document.activeElement === document.body")
+    page.keyboard.press("Control+/")
+    assert page.evaluate("document.activeElement === document.body")
+    page.keyboard.press("/")
+    assert page.evaluate("document.activeElement.dataset.bs") == "q"
+    # clipboard: writes the node's text, label flips and returns after the timer
+    page.click("[data-bs=copy]")
+    page.wait_for_function("document.querySelector('[data-bs=copy]').textContent === 'Copied'")
+    assert page.evaluate("navigator.clipboard.readText()") == "bloodstro new blog"
+    page.wait_for_function("document.querySelector('[data-bs=copy]').textContent === 'Copy'", timeout=3000)
+    # window scroll: payload is scrollY; Top scrolls back; Last scrolls the last p.item into view
+    page.evaluate("window.scrollTo(0, 500)")
+    page.wait_for_function("document.querySelector('[data-bs=y]').textContent === '500'")
+    page.evaluate("document.querySelector('[data-bs=last]').click()")
+    page.wait_for_function("document.getElementById('last-item').getBoundingClientRect().top < innerHeight")
+    page.evaluate("document.querySelector('[data-bs=top]').click()")
+    page.wait_for_function("window.scrollY === 0")
+    assert not w.errors, w.errors
+    ctx.close()
+
+
+@scenario
+def unmount_removes_global_listeners(browser):
+    page = browser.new_page()
+    page.goto(BASE + "/shortcuts")
+    hydrated(page, "bloodstro-island")
+    page.evaluate("document.querySelector('bloodstro-island').unmount()")
+    page.wait_for_function("!document.querySelector('bloodstro-island').hasAttribute('hydrated')")
+    page.evaluate("window.scrollTo(0, 300)")
+    page.keyboard.press("/")
+    page.wait_for_timeout(200)
+    assert page.evaluate("document.activeElement === document.body"), "the key listener must be gone after unmount"
+    assert page.inner_text("[data-bs=y]") == "0"
+
+
 def sizes():
     out = {}
     for name in sorted(os.listdir(args.root)):
@@ -372,7 +426,7 @@ def sizes():
     return out
 
 
-FULL_ONLY = {"unmount_rehydrate_and_props_events", "broken_module_url_reports_error_and_keeps_server_html"}
+FULL_ONLY = {"unmount_removes_global_listeners", "unmount_rehydrate_and_props_events", "broken_module_url_reports_error_and_keeps_server_html"}
 failed = 0
 try:
     with sync_playwright() as pw:

@@ -5,6 +5,7 @@ priv const R_ISLANDS: u32 = 1
 priv const R_ASSET: u32 = 2
 priv const R_POSTS: u32 = 3
 priv const R_BELOW: u32 = 4
+priv const R_SHORT: u32 = 5
 
 priv const POSTS_JSON: str = """
 [
@@ -20,6 +21,7 @@ priv fn manifest() -> bloodstro.islands.Manifest {
     m.add("Counter", "/_bs/counter.wasm")
     m.add("ThemeToggle", "/_bs/theme_toggle.wasm")
     m.add("Search", "/_bs/search.wasm")
+    m.add("Shortcuts", "/_bs/shortcuts.wasm")
     m
 }
 
@@ -81,6 +83,18 @@ priv fn below_page() -> str {
     bloodstro.islands.inject_loader(b.finish().into_str(), manifest())
 }
 
+/// focus, clipboard, keydown, scroll ops (`examples/shortcuts`).
+priv fn shortcuts_page() -> str {
+    let b = http.HtmlBuf.new()
+    head(mut b, "Shortcuts")
+    bloodstro.islands.open(mut b, "Shortcuts", "client:load", "{}",
+        "<input type=\"search\" data-bs=\"q\"> <button type=\"button\" data-bs=\"copy\">Copy</button> <code data-bs=\"src\">bloodstro new blog</code> y=<output data-bs=\"y\">0</output> n=<output data-bs=\"n\"></output> <button type=\"button\" data-bs=\"top\">Top</button> <button type=\"button\" data-bs=\"last\">Last</button>")
+    b.raw("<div class=\"spacer\"></div><p class=\"item\">first</p><div class=\"spacer\"></div><p class=\"item\" id=\"last-item\">last</p><div class=\"spacer\"></div>")
+    bloodstro.islands.close(mut b)
+    b.raw("</body></html>")
+    bloodstro.islands.inject_loader(b.finish().into_str(), manifest())
+}
+
 priv fn home_page() -> str {
     let b = http.HtmlBuf.new()
     b.raw("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Plain</title></head><body><h1>No islands here</h1><p>Zero client JavaScript.</p></body></html>")
@@ -119,6 +133,7 @@ layer Site: http.App needs { std.sys.Fs, std.sys.Env } {
         b.add(.Get, "/", R_HOME)?
         b.add(.Get, "/islands", R_ISLANDS)?
         b.add(.Get, "/below", R_BELOW)?
+        b.add(.Get, "/shortcuts", R_SHORT)?
         b.add(.Get, "/_bs/{name}", R_ASSET)?
         b.add(.Get, "/api/posts.json", R_POSTS)?
     }
@@ -129,6 +144,7 @@ layer Site: http.App needs { std.sys.Fs, std.sys.Env } {
             R_HOME => http.Response.ok(home_page()).with_content_type("text/html; charset=utf-8"),
             R_ISLANDS => http.Response.ok(islands_page()).with_content_type("text/html; charset=utf-8"),
             R_BELOW => http.Response.ok(below_page()).with_content_type("text/html; charset=utf-8"),
+            R_SHORT => http.Response.ok(shortcuts_page()).with_content_type("text/html; charset=utf-8"),
             R_ASSET => asset(req.param(0) ?? ""),
             R_POSTS => http.Response.ok(POSTS_JSON.clone()).with_content_type("application/json"),
             _ => http.Response.text(404, "not found\n"),

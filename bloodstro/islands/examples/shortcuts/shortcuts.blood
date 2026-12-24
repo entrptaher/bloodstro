@@ -1,0 +1,84 @@
+namespace shortcuts
+
+const KEY_SLASH: u32 = 1
+const COPY: u32 = 2
+const COPY_BACK: u32 = 3
+const SCROLLED: u32 = 4
+const ITEMS: u32 = 5
+const TOP: u32 = 6
+const LAST: u32 = 7
+const KEY_ESC: u32 = 8
+
+/// Reference island for the browser-facing ops: focus, clipboard, a filtered document keydown, window
+/// scroll, scroll-into-view, selector queries and timers. Server markup it adopts:
+///   <input data-bs="q"> <button data-bs="copy">Copy</button> <code data-bs="src">text</code>
+///   <output data-bs="y">0</output> <output data-bs="n"></output> <button data-bs="top">Top</button>
+///   <button data-bs="last">Last</button>  and any number of `<p class="item">` elsewhere under the island.
+pub struct Shortcuts {
+    q: bsclient.Node
+    copy: bsclient.Node
+    src: bsclient.Node
+    y: bsclient.Node
+    n: bsclient.Node
+    count: u32
+}
+
+priv fn parse_u32(b: [u8]) -> u32 {
+    let v: u32 = 0
+    let i: u64 = 0
+    while i < b.len() && b[i] >= '0' && b[i] <= '9' {
+        v = v * 10 + (b[i] - '0').to_u32()
+        i += 1
+    }
+    v
+}
+
+impl bsclient.Island for Shortcuts {
+    fn init(props: [u8]) -> Self {
+        Shortcuts { q: bsclient.Node.none(), copy: bsclient.Node.none(), src: bsclient.Node.none(), y: bsclient.Node.none(), n: bsclient.Node.none(), count: 0 }
+    }
+
+    fn view(mut isl: Self, mut ctx: bsclient.Ctx) {
+        let root = bsclient.root()
+        isl.q = ctx.el(root, "input", "q")
+        isl.copy = ctx.el(root, "button", "copy")
+        isl.src = ctx.el(root, "code", "src")
+        isl.y = ctx.el(root, "output", "y")
+        isl.n = ctx.el(root, "output", "n")
+        let top = ctx.el(root, "button", "top")
+        let last = ctx.el(root, "button", "last")
+        ctx.on(isl.copy, "click", COPY)
+        ctx.on(top, "click", TOP)
+        ctx.on(last, "click", LAST)
+        ctx.on_key("/", KEY_SLASH)
+        ctx.on_key("Escape", KEY_ESC)
+        ctx.on_scroll(SCROLLED)
+        ctx.count(root, "p.item", ITEMS)
+    }
+
+    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: [u8]) {
+        if token == KEY_SLASH {
+            ctx.focus(isl.q)
+        } else if token == KEY_ESC {
+            ctx.set_value(isl.q, "")
+        } else if token == COPY {
+            ctx.clipboard_node(isl.src)
+            ctx.set_text(isl.copy, "Copied")
+            ctx.after(300, COPY_BACK)
+        } else if token == COPY_BACK {
+            ctx.set_text(isl.copy, "Copy")
+        } else if token == SCROLLED {
+            ctx.set_text(isl.y, payload)
+        } else if token == ITEMS {
+            isl.count = parse_u32(payload)
+            ctx.set_text(isl.n, payload)
+        } else if token == TOP {
+            ctx.scroll_to(0, 0)
+        } else if token == LAST {
+            if isl.count > 0 { ctx.scroll_into_view(ctx.query(bsclient.root(), "p.item", isl.count - 1)) }
+        }
+    }
+
+    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: [u8]) {
+    }
+}

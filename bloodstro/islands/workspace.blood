@@ -1,6 +1,6 @@
 Workspace {
-    members: [".", "client", "examples/counter", "examples/theme_toggle", "examples/search", "examples/site",
-              "examples/counter/wasm", "examples/theme_toggle/wasm", "examples/search/wasm"]
+    members: [".", "client", "examples/counter", "examples/theme_toggle", "examples/search", "examples/shortcuts", "examples/site",
+              "examples/counter/wasm", "examples/theme_toggle/wasm", "examples/search/wasm", "examples/shortcuts/wasm"]
     grants: [
         Grant { via: ["http", "schedule"], caps: [.Clock] }
         Grant { via: ["http", "tls"], caps: [.Fs] }

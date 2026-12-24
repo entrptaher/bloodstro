@@ -19,6 +19,7 @@ pub enum Pending {
     Storage { key: str, some: u32, none: u32 }
     Media { query: str, token: u32 }
     Fetch { url: str, ok: u32, err: u32 }
+    Count { parent: i64, selector: str, token: u32 }
     ReadValue { node: i64, token: u32 }
 }
 
@@ -37,6 +38,14 @@ pub struct MemDoc {
     created: u64
     text_writes: u64
     flushes: u64
+    focused: i64
+    clipboard: Vec<str>
+    keys: Vec<(str, u32)>
+    scroll_tokens: Vec<u32>
+    scrolls: Vec<(u32, u32)>
+    scrolled_into: Vec<i64>
+    selectors: Vec<(str, i64)>
+    timers: Vec<(u32, u32)>
 }
 
 priv fn mem_node(tag: str, name: str) -> MemNode {
@@ -44,7 +53,7 @@ priv fn mem_node(tag: str, name: str) -> MemNode {
 }
 
 pub fn MemDoc.new() -> MemDoc {
-    let d = MemDoc { nodes: [], ids: Map.new(), storage: [], matching: [], responses: [], pending: [], logs: [], created: 0, text_writes: 0, flushes: 0 }
+    let d = MemDoc { nodes: [], ids: Map.new(), storage: [], matching: [], responses: [], pending: [], logs: [], created: 0, text_writes: 0, flushes: 0, focused: -1, clipboard: [], keys: [], scroll_tokens: [], scrolls: [], scrolled_into: [], selectors: [], timers: [] }
     d.nodes.push(mem_node("bloodstro-island", ""))
     d.nodes.push(mem_node("html", ""))
     d.nodes.push(mem_node("body", ""))
@@ -64,6 +73,29 @@ pub fn MemDoc.add(mut d: MemDoc, parent: i64, tag: str, name: str, text: str) ->
     d.nodes.push(n)
     d.nodes[parent.to_u64()].children.push(id)
     id
+}
+
+/// Registers the nodes a CSS selector matches in the fake doc (the interpreter has no selector
+/// engine): `select(selector, nodes)` makes `query`/`count` see these node indices in order.
+pub fn MemDoc.select(mut d: MemDoc, selector: str, nodes: Vec<i64>) {
+    for n in nodes { d.selectors.push((selector.clone(), n)) }
+}
+
+priv fn MemDoc.query(d: MemDoc, selector: str, index: u64) -> i64 {
+    let k: u64 = 0
+    for e in d.selectors {
+        if e.0 == selector {
+            if k == index { return e.1 }
+            k += 1
+        }
+    }
+    -1
+}
+
+priv fn MemDoc.matches(d: MemDoc, selector: str) -> u64 {
+    let k: u64 = 0
+    for e in d.selectors { if e.0 == selector { k += 1 } }
+    k
 }
 
 /// First node marked `data-bs=name` (not the island element), or -1.
@@ -235,6 +267,43 @@ pub fn MemDoc.apply(mut d: MemDoc, ops: [u8]) {
             let raw = r.str()
             let s: str = (try { std.json.decode<str>(raw)? } catch { _ => "" })
             if n >= 0 { d.set_text(n, s) }
+        } else if code == OP_FOCUS {
+            let n = d.idx(r.u32())
+            if n >= 0 { d.focused = n }
+        } else if code == OP_CLIPBOARD {
+            d.clipboard.push(r.str())
+        } else if code == OP_ON_KEY {
+            let k = r.str()
+            let tok = r.u32()
+            d.keys.push((k.clone(), tok))
+        } else if code == OP_ON_SCROLL {
+            d.scroll_tokens.push(r.u32())
+        } else if code == OP_SCROLL_TO {
+            let x = r.u32()
+            let y = r.u32()
+            d.scrolls.push((x, y))
+        } else if code == OP_SCROLL_INTO {
+            let n = d.idx(r.u32())
+            if n >= 0 { d.scrolled_into.push(n) }
+        } else if code == OP_QUERY {
+            let id = r.u32()
+            let parent = r.u32()
+            let sel = r.str()
+            let index = r.u32()
+            let hit = d.query(sel, index.to_u64())
+            if d.idx(parent) >= 0 && hit >= 0 { d.ids.insert(id, hit) }
+        } else if code == OP_COUNT {
+            let parent = d.idx(r.u32())
+            let sel = r.str()
+            let tok = r.u32()
+            d.pending.push(Pending.Count { parent, selector: sel.clone(), token: tok })
+        } else if code == OP_CLIPBOARD_NODE {
+            let n = d.idx(r.u32())
+            if n >= 0 { d.clipboard.push(d.text_of(n)) }
+        } else if code == OP_AFTER {
+            let ms = r.u32()
+            let tok = r.u32()
+            d.timers.push((ms, tok))
         } else if code == OP_LOG {
             d.logs.push(r.str())
         } else {
@@ -343,6 +412,28 @@ pub fn Page.fire<T: Island>(mut p: Page<T>, h: i64, ty: str, payload: str) -> bo
     true
 }
 
+/// A key pressed on the document. As the loader does, it is ignored while `typing` (focus in a field)
+/// and when no `on_key` listener asked for `key`. Returns whether the island got it.
+pub fn Page.press_key<T: Island>(mut p: Page<T>, key: str, typing: bool) -> bool {
+    if typing { return false }
+    let tok: Option<u32> = .None
+    for k in p.doc.keys { if k.0 == key { tok = .Some(k.1) } }
+    let .Some(t) = tok else { return false }
+    Island.event(mut p.isl, mut p.ctx, t, key)
+    p.flush()
+    p.settle()
+    true
+}
+
+/// Window scroll to `y`: runs every `on_scroll` listener with `y` as text.
+pub fn Page.scroll<T: Island>(mut p: Page<T>, y: str) {
+    for t in p.doc.scroll_tokens.clone() {
+        Island.event(mut p.isl, mut p.ctx, t, y)
+        p.flush()
+    }
+    p.settle()
+}
+
 /// `fire` on the node marked `data-bs=name`.
 pub fn Page.fire_named<T: Island>(mut p: Page<T>, name: str, ty: str, payload: str) -> bool {
     let h = p.doc.find(name)
@@ -381,6 +472,9 @@ pub fn Page.settle<T: Island>(mut p: Page<T>) {
                         .None => Island.event(mut p.isl, mut p.ctx, err, "HTTP 404"),
                     }
                 },
+                .Count { parent, selector, token } => {
+                    Island.event(mut p.isl, mut p.ctx, token, u64_text(if parent >= 0 { p.doc.matches(selector) } else { 0 }))
+                },
                 .ReadValue { node, token } => {
                     let v = if node >= 0 { p.doc.nodes[node.to_u64()].value.clone() } else { "" }
                     Island.event(mut p.isl, mut p.ctx, token, v)
@@ -389,6 +483,22 @@ pub fn Page.settle<T: Island>(mut p: Page<T>) {
             p.flush()
         }
     }
+}
+
+priv fn u64_text(v: u64) -> str { "${v}" }
+
+/// Runs the timer registered with `after` for `token` (the test clock has no real time).
+pub fn Page.tick<T: Island>(mut p: Page<T>, token: u32) -> bool {
+    let at: i64 = -1
+    for i in 0..p.doc.timers.len() { if p.doc.timers[i].1 == token { at = i.to_i64() } }
+    if at < 0 { return false }
+    let keep: Vec<(u32, u32)> = []
+    for i in 0..p.doc.timers.len() { if i.to_i64() != at { keep.push(p.doc.timers[i]) } }
+    p.doc.timers = keep
+    Island.event(mut p.isl, mut p.ctx, token, "")
+    p.flush()
+    p.settle()
+    true
 }
 
 priv fn lookup(pairs: Vec<(str, str)>, key: str) -> Option<str> {

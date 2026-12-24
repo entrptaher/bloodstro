@@ -2,7 +2,7 @@
 // instance per island; the only import is env.bs_flush(ptr, len), a batch of DOM ops (client/ops.blood).
 // Left out for size, kept in bloodstro-islands.full.js: unmount/rehydrate, bloodstro:* events, error
 // reporting through events, missing-node warnings, StorageEvent-safe try/catch around localStorage reads.
-const D = new TextDecoder, E = new TextEncoder, M = {};
+const D = new TextDecoder, E = new TextEncoder, M = {}, cp = t => navigator.clipboard?.writeText(t).catch(() => 0);
 customElements.define("bloodstro-island", class extends HTMLElement {
   static observedAttributes = ["props"];
   attributeChangedCallback(n, a, b) { b != null && this.p?.(4294967295, b) }
@@ -42,6 +42,16 @@ customElements.define("bloodstro-island", class extends HTMLElement {
       ["nw", (n, t) => later(t, n.value ?? "")],
       ["s", t => console.log(t)],
       ["ns", (n, t) => n.textContent = JSON.parse(t)],
+      ["n", n => n.focus()],
+      ["s", cp],
+      ["sw", (k, t) => addEventListener("keydown", e => e.key == k && !(e.ctrlKey || e.metaKey || e.altKey || e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) && (e.preventDefault(), send(t, k)))],
+      ["w", t => addEventListener("scroll", () => send(t, scrollY + ""), { passive: 1 })],
+      ["ww", (x, y) => scrollTo(x, y)],
+      ["n", n => n.scrollIntoView()],
+      ["wnsw", (i, p, q, k) => hs.set(i, p.querySelectorAll(q)[k])],
+      ["nsw", (p, q, t) => later(t, p.querySelectorAll(q).length + "")],
+      ["n", n => cp(n.textContent)],
+      ["ww", (ms, t) => setTimeout(() => send(t, ""), ms)],
     ];
     try {
       u ||= JSON.parse(document.getElementById("bs-islands").textContent)[el.getAttribute("component")];

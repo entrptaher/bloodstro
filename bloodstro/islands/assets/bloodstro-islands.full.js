@@ -14,7 +14,10 @@ const compile = async u => {
 // Instantiates one island and returns its control handle.
 async function boot(el, mod, mode) {
   let x, H, dead = 0;
-  const hs = new Map([[0, el], [1, document.documentElement], [2, document.body]]), L = new Map(), on = {};
+  const hs = new Map([[0, el], [1, document.documentElement], [2, document.body]]), L = new Map(), on = {}, W = [], timers = new Set();
+  // Window-level listeners (keys, scroll) are removed on stop; the clipboard needs a secure context.
+  const win = (t, f, o) => (addEventListener(t, f, o), W.push([t, f]));
+  const clip = t => navigator.clipboard?.writeText(t).catch(e => console.warn(C, "clipboard", e));
   // Copies text into wasm memory for the duration of f(ptr, len).
   const withStr = (s, f) => {
     const b = E.encode(s), n = b.length, p = x.blood_alloc(n || 1, 16) >>> 0;
@@ -60,6 +63,19 @@ async function boot(el, mod, mode) {
     ["nu", (n, t) => later(t, n.value ?? "")], // 15 READ_VALUE
     ["s", t => console.log(C, t)], // 16 LOG
     ["ns", (n, t) => n.textContent = JSON.parse(t)], // 17 SET_JSON (text from a JSON string literal)
+    ["n", n => n.focus()], // 18 FOCUS
+    ["s", t => clip(t)], // 19 CLIPBOARD
+    ["su", (k, t) => win("keydown", e => { // 20 ON_KEY: document keydown for one key, not while typing
+      const a = e.target;
+      if (e.key == k && !(e.ctrlKey || e.metaKey || e.altKey || a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) { e.preventDefault(); send(t, k) }
+    })],
+    ["u", t => win("scroll", () => send(t, String(scrollY)), { passive: true })], // 21 ON_SCROLL
+    ["uu", (x, y) => scrollTo(x, y)], // 22 SCROLL_TO
+    ["n", n => n.scrollIntoView()], // 23 SCROLL_INTO
+    ["uusu", (i, p, q, k) => { const n = hs.get(p)?.querySelectorAll(q)[k]; n ? hs.set(i, n) : hs.delete(i) }], // 24 QUERY
+    ["nsu", (p, q, t) => later(t, String(p.querySelectorAll(q).length))], // 25 COUNT
+    ["n", n => clip(n.textContent)], // 26 CLIPBOARD_NODE
+    ["uu", (ms, t) => timers.add(setTimeout(() => send(t, ""), ms))], // 27 AFTER
   ];
   const run = (p, n) => {
     v = new DataView(x.memory.buffer, p, n); m = new Uint8Array(x.memory.buffer, p, n); o = 0;
@@ -78,6 +94,8 @@ async function boot(el, mod, mode) {
     stop() {
       dead = 1; // the instance is dropped with this closure; ABI 2 has no bs_unmount
       for (const t in on) el.removeEventListener(t, fire);
+      for (const [t, f] of W) removeEventListener(t, f);
+      timers.forEach(clearTimeout);
       hs.clear(); L.clear();
     },
   };

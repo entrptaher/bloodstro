@@ -26,6 +26,17 @@ namespace bsclient
 /// | FETCH         | 14     | url, token_ok, token_err    | answers with the body or an error message
 /// | READ_VALUE    | 15     | id, token                   | answers with the node's `value`
 /// | LOG           | 16     | text                        | `console.log`
+/// | SET_JSON      | 17     | id, json string literal     | `textContent` from a JSON string
+/// | FOCUS         | 18     | id                          | `node.focus()`
+/// | CLIPBOARD     | 19     | text                        | `navigator.clipboard.writeText(text)` (ignored where unavailable)
+/// | ON_KEY        | 20     | key, token                  | document `keydown` for `key` (no ctrl/meta/alt, not while typing in a field); `preventDefault`, then `bs_event(token, key)`
+/// | ON_SCROLL     | 21     | token                       | window `scroll` (passive): `bs_event(token, scrollY)`
+/// | SCROLL_TO     | 22     | x, y                        | `window.scrollTo(x, y)`
+/// | SCROLL_INTO   | 23     | id                          | `node.scrollIntoView()`
+/// | QUERY         | 24     | id, parent, selector, index | bind `id` to `parent.querySelectorAll(selector)[index]` (unbound when absent)
+/// | COUNT         | 25     | parent, selector, token     | answers `bs_event(token, n)` with the number of matches, as decimal text
+/// | CLIPBOARD_NODE| 26     | id                          | `navigator.clipboard.writeText(node.textContent)`
+/// | AFTER         | 27     | ms, token                   | `bs_event(token, "")` after `ms` milliseconds
 pub const OP_ADOPT: u8 = 1
 pub const OP_CREATE: u8 = 2
 pub const OP_TEXT_NODE: u8 = 3
@@ -43,5 +54,15 @@ pub const OP_FETCH: u8 = 14
 pub const OP_READ_VALUE: u8 = 15
 pub const OP_LOG: u8 = 16
 pub const OP_SET_JSON: u8 = 17
+pub const OP_FOCUS: u8 = 18
+pub const OP_CLIPBOARD: u8 = 19
+pub const OP_ON_KEY: u8 = 20
+pub const OP_ON_SCROLL: u8 = 21
+pub const OP_SCROLL_TO: u8 = 22
+pub const OP_SCROLL_INTO: u8 = 23
+pub const OP_QUERY: u8 = 24
+pub const OP_COUNT: u8 = 25
+pub const OP_CLIPBOARD_NODE: u8 = 26
+pub const OP_AFTER: u8 = 27
 
 pub const NO_NODE: u32 = 4294967295
