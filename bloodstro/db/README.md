@@ -47,23 +47,41 @@ let gone = bloodstro.db.delete_from("Comment").filter(bloodstro.db.eq("author", 
 
 Predicates: `eq ne gt gte lt lte like is_null is_not_null in_array not_in_array and or`; ordering `asc desc`. Integer literals need a type (`4i64`). `update` and `delete_from` without `.filter` fail with `Usage` unless you write `.all_rows()`. `bloodstro.db.now_iso()` is `new Date().toISOString()`.
 
-These functions need `sql.Db`. In seed files, `db execute` files and tests that is already provided. A page opens the database itself:
+These functions need `sql.Db`. Seed files, `db execute` files and tests already have it. A site gets this package (and `sql`, `sql.sqlite`) when a file mentions `bloodstro.db` (`patches/gen-uses-db.py`). With `patches/gen-db-scope.py` in the CLI, the generated code also opens one SQLite pool per server process (`.bloodstro/content.db`, or `BLOODSTRO_DATABASE_FILE`), and every page, prerendered or on demand, runs inside it. Page frontmatter queries directly, and a failure answers 500:
 
 ```
 ---
-let rows = bloodstro.db.page(try {
-    provide { sql.sqlite.Open(bloodstro.db.db_file(), .{}) } {
-        site.lib.comments.load()?       // a function that needs { sql.Db } fails { sql.Error }
-    }
+let rows: Vec<site.lib.cm.Row> = bloodstro.db.select("Comment").all<site.lib.cm.Row>()?
+---
+```
+
+Endpoints, actions and middleware are your own Blood files: give the handler `needs { sql.Db }` and it gets the same pool.
+
+```blood
+pub fn post(ctx: bloodstro.rt.Ctx) -> http.Response needs { sql.Db } {
+    let r = try { bloodstro.db.insert("Comment").set("author", "zed").set("body", ctx.body_text()).exec()? }
+    if r is .Ok(_) { http.Response.text(200, "ok") } else { http.Response.text(500, "db error") }
+}
+```
+
+Transactions (Astro: `db.transaction`): every write inside commits together, and a failure rolls all of them back. Use the `_in(mut tx)` forms (`all_in`, `count_in`, `exec_in`) inside `sql.tx_write`. A plain call inside the block would wait for the writer the transaction holds.
+
+```blood
+let n = sql.tx_write(|mut tx: sql.Tx| -> i64 {
+    let _ = bloodstro.db.insert("Comment").set("author", "a").set("body", "1").exec_in(mut tx)?
+    bloodstro.db.update("Comment").set("score", 2i64).filter(bloodstro.db.eq("author", "a")).exec_in(mut tx)?
 })?
----
 ```
 
-`db_file()` is `BLOODSTRO_DATABASE_FILE` or `.bloodstro/content.db` in the working directory. `page` logs a database failure and turns it into `std.Malformed` (a 500 answer). A site gets this package (and `sql`, `sql.sqlite`) when a file mentions `bloodstro.db` (see `patches/gen-uses-db.py`).
+`bloodstro.db.batch([..])` runs built queries in one transaction. Without the scope patch, a page opens the database itself: `bloodstro.db.page(try { provide { sql.sqlite.Open(bloodstro.db.db_file(), .{}) } { ... } })?`, where `page` logs a database failure and turns it into a 500.
+
+Typed rows: `bsdb structs --root <project>` writes `.bloodstro/db/rows.blood` with one `@derive(sql.Row)` struct per table (`db.rows.Comment`).
 
 ## The `bsdb` driver
 
-`bash db/scripts/build.sh` builds `db/out/bsdb`. `bsdb <command> --root <project>` generates a workspace for the project's `db/config.blood` and `db/seed.blood` in `$BLOODSTRO_STORE/dbtool/ws`, builds it with `blood` (the first build on a machine takes about 45 s, later ones a few seconds) and runs it. Commands: `prepare` (recreate the local database and seed it), `ddl` (print the recreate statements).
+`bash db/scripts/build.sh` builds `db/out/bsdb`. `bsdb <command> --root <project>` generates a workspace for the project's `db/config.blood` and `db/seed.blood` in `$BLOODSTRO_STORE/dbtool/ws`, builds it with `blood` (the first build on a machine takes about 45 s, later ones a few seconds) and runs it. Commands: `prepare` (recreate the local database and seed it), `ddl` (print the recreate statements), `structs`, `push [--dry-run] [--force-reset]`, `verify [--json]`, `execute <file> [--remote]`, `shell --query <sql> [--remote]`. Remotes come from `BLOODSTRO_DB_REMOTE_URL` (or `DATABASE_URL`): a SQLite file (`file:x.db`), PostgreSQL (`postgres://user:password@host/db`), or libSQL over HTTP (`libsql://`, `https://`, `http://`, with the token in `BLOODSTRO_DB_APP_TOKEN`).
+
+Performance on a shared machine (`bash db/bench/run.sh`, 10,000 rows, median of 5, compared with @astrojs/db's libSQL + drizzle on the same file, both in WAL mode): a point select takes 6.4 µs (vs 118 µs), a 100-row range 61 µs (vs 749 µs), an autocommit insert 17 µs (vs 99 µs), and peak RSS is 9.4 MB (vs 322 MB).
 
 ## Tests
 

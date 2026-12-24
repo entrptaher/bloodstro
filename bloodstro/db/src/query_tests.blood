@@ -125,3 +125,26 @@ test "batch: all statements or none" {
         assert select("Comment").filter(eq("author", "r")).count()? == 0
     }
 }
+
+test "transaction: commits together, a failure rolls every write back" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        seed_rows()?
+        let bad = try {
+            sql.tx_write(|mut tx: sql.Tx| -> i64 {
+                let _ = insert("Comment").set("author", "t1").set("body", "x").exec_in(mut tx)?
+                let _ = update("Comment").set("score", 50i64).filter(eq("author", "ada")).exec_in(mut tx)?
+                insert("NoSuchTable").set("x", 1i64).exec_in(mut tx)?
+            })?
+        }
+        assert bad is .Err(_)
+        assert select("Comment").count()? == 3
+        assert select("Comment").filter(eq("score", 50i64)).count()? == 0
+        let n = sql.tx_write(|mut tx: sql.Tx| -> i64 {
+            let _ = insert("Comment").set("author", "t1").set("body", "x").exec_in(mut tx)?
+            let _ = delete_from("Comment").filter(eq("author", "bob")).exec_in(mut tx)?
+            select("Comment").count_in(mut tx)?
+        })?
+        assert n == 3
+        assert select("Comment").count()? == 3
+    }
+}

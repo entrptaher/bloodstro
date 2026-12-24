@@ -222,3 +222,21 @@ pub fn batch(ops: Vec<sql.Query>) -> i64 needs { sql.Db } fails { sql.Error } {
         total
     })?
 }
+
+// ---- inside a transaction: `sql.tx_write(|mut tx: sql.Tx| -> T { ... })?` with the `_in(mut tx)` forms below. Every
+// write commits when the block returns and rolls back when it fails (Astro: `db.transaction(async (tx) => ...)`).
+
+pub fn Select.all_in<T: sql.Row>(s: Select, mut tx: sql.Tx) -> Vec<T> needs { sql.Db } fails { sql.Error } { tx.query_as<T>(s.build())? }
+pub fn Select.count_in(s: Select, mut tx: sql.Tx) -> i64 needs { sql.Db } fails { sql.Error } {
+    let wh = s.where_part()
+    tx.scalar<i64>(sql"SELECT count(*) FROM ${sql.ident(s.table)} ${wh}")?
+}
+pub fn Insert.exec_in(i: Insert, mut tx: sql.Tx) -> i64 needs { sql.Db } fails { sql.Error } { tx.exec(i.build())? }
+pub fn Update.exec_in(u: Update, mut tx: sql.Tx) -> i64 needs { sql.Db } fails { sql.Error } {
+    if u.sets.is_empty() || (u.preds.is_empty() && !u.all_rows) { fail sql.Error.Usage }
+    tx.exec(u.build())?
+}
+pub fn Delete.exec_in(d: Delete, mut tx: sql.Tx) -> i64 needs { sql.Db } fails { sql.Error } {
+    if d.preds.is_empty() && !d.all_rows { fail sql.Error.Usage }
+    tx.exec(d.build())?
+}
