@@ -17,7 +17,7 @@
     "name": "src/",
     "kind": "dir",
     "code_files": 75,
-    "code_loc": 2292,
+    "code_loc": 2291,
     "content_files": 36,
     "content_loc": 984,
     "asset_files": 4,
@@ -369,7 +369,7 @@
     "name": "lib/",
     "kind": "dir",
     "code_files": 4,
-    "code_loc": 467,
+    "code_loc": 466,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -402,7 +402,7 @@
     "name": "posts.blood",
     "kind": "file",
     "code_files": 1,
-    "code_loc": 227,
+    "code_loc": 226,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -1511,7 +1511,7 @@
   ],
   "total": {
    "code_files": 92,
-   "code_loc": 2669,
+   "code_loc": 2668,
    "content_files": 39,
    "content_loc": 1173,
    "asset_files": 14,
@@ -1557,12 +1557,12 @@
     "depth": 0,
     "name": "src/",
     "kind": "dir",
-    "code_files": 73,
-    "code_loc": 1774,
-    "content_files": 28,
-    "content_loc": 796,
+    "code_files": 79,
+    "code_loc": 1953,
+    "content_files": 34,
+    "content_loc": 935,
     "asset_files": 4,
-    "files": 105
+    "files": 117
    },
    {
     "depth": 1,
@@ -1579,12 +1579,23 @@
     "depth": 1,
     "name": "components/",
     "kind": "dir",
-    "code_files": 15,
-    "code_loc": 286,
+    "code_files": 17,
+    "code_loc": 302,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
-    "files": 15
+    "files": 17
+   },
+   {
+    "depth": 2,
+    "name": "Aside.astro",
+    "kind": "file",
+    "code_files": 1,
+    "code_loc": 6,
+    "content_files": 0,
+    "content_loc": 0,
+    "asset_files": 0,
+    "files": 1
    },
    {
     "depth": 2,
@@ -1731,6 +1742,17 @@
    },
    {
     "depth": 2,
+    "name": "Tabs.astro",
+    "kind": "file",
+    "code_files": 1,
+    "code_loc": 10,
+    "content_files": 0,
+    "content_loc": 0,
+    "asset_files": 0,
+    "files": 1
+   },
+   {
+    "depth": 2,
     "name": "TagList.astro",
     "kind": "file",
     "code_files": 1,
@@ -1757,10 +1779,10 @@
     "kind": "dir",
     "code_files": 0,
     "code_loc": 0,
-    "content_files": 14,
-    "content_loc": 473,
+    "content_files": 20,
+    "content_loc": 612,
     "asset_files": 0,
-    "files": 14
+    "files": 20
    },
    {
     "depth": 1,
@@ -1777,12 +1799,12 @@
     "depth": 1,
     "name": "layouts/",
     "kind": "dir",
-    "code_files": 2,
-    "code_loc": 58,
+    "code_files": 3,
+    "code_loc": 146,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
-    "files": 2
+    "files": 3
    },
    {
     "depth": 2,
@@ -1790,6 +1812,17 @@
     "kind": "file",
     "code_files": 1,
     "code_loc": 52,
+    "content_files": 0,
+    "content_loc": 0,
+    "asset_files": 0,
+    "files": 1
+   },
+   {
+    "depth": 2,
+    "name": "Docs.astro",
+    "kind": "file",
+    "code_files": 1,
+    "code_loc": 88,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -1810,8 +1843,19 @@
     "depth": 1,
     "name": "lib/",
     "kind": "dir",
+    "code_files": 2,
+    "code_loc": 59,
+    "content_files": 0,
+    "content_loc": 0,
+    "asset_files": 0,
+    "files": 2
+   },
+   {
+    "depth": 2,
+    "name": "docs.ts",
+    "kind": "file",
     "code_files": 1,
-    "code_loc": 29,
+    "code_loc": 30,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -1975,12 +2019,12 @@
     "depth": 1,
     "name": "pages/",
     "kind": "dir",
-    "code_files": 30,
-    "code_loc": 511,
+    "code_files": 32,
+    "code_loc": 546,
     "content_files": 3,
     "content_loc": 48,
     "asset_files": 0,
-    "files": 33
+    "files": 35
    },
    {
     "depth": 2,
@@ -2054,6 +2098,39 @@
     "kind": "file",
     "code_files": 1,
     "code_loc": 13,
+    "content_files": 0,
+    "content_loc": 0,
+    "asset_files": 0,
+    "files": 1
+   },
+   {
+    "depth": 2,
+    "name": "docs/",
+    "kind": "dir",
+    "code_files": 2,
+    "code_loc": 35,
+    "content_files": 0,
+    "content_loc": 0,
+    "asset_files": 0,
+    "files": 2
+   },
+   {
+    "depth": 3,
+    "name": "[...slug].astro",
+    "kind": "file",
+    "code_files": 1,
+    "code_loc": 20,
+    "content_files": 0,
+    "content_loc": 0,
+    "asset_files": 0,
+    "files": 1
+   },
+   {
+    "depth": 3,
+    "name": "search.json.ts",
+    "kind": "file",
+    "code_files": 1,
+    "code_loc": 15,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -2614,7 +2691,7 @@
     "name": "content.config.ts",
     "kind": "file",
     "code_files": 1,
-    "code_loc": 29,
+    "code_loc": 39,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -2743,12 +2820,12 @@
    }
   ],
   "total": {
-   "code_files": 74,
-   "code_loc": 1851,
-   "content_files": 32,
-   "content_loc": 1008,
+   "code_files": 80,
+   "code_loc": 2030,
+   "content_files": 38,
+   "content_loc": 1147,
    "asset_files": 14,
-   "files": 120
+   "files": 132
   }
  }
 }

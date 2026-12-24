@@ -1,0 +1,6 @@
+---
+interface Props { type?: 'note' | 'tip' | 'caution' | 'danger'; title?: string }
+const titles = { note: 'Note', tip: 'Tip', caution: 'Caution', danger: 'Danger' };
+const { type = 'note', title = titles[type] } = Astro.props;
+---
+<aside aria-label={title} class={`bs-aside bs-aside--${type}`}><p class="bs-aside__title" aria-hidden="true">{title}</p><div class="bs-aside__content"><slot /></div></aside>

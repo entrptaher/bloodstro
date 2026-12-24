@@ -1,10 +1,10 @@
 {
  "astro_version": "7.5.3",
- "source_commit": "8cc2b9b",
- "source_date": "2026-12-24T18:25:22Z",
- "weights_commit": "8cc2b9b",
- "weights_date": "2026-12-24T18:25:22Z",
- "weights_cli": "8cc2b9b",
+ "source_commit": "f6c1d11",
+ "source_date": "2026-12-24T19:33:52Z",
+ "weights_commit": "f6c1d11",
+ "weights_date": "2026-12-24T19:33:52Z",
+ "weights_cli": "f6c1d11",
  "pages": [
   {
    "route": "/",
@@ -2095,10 +2095,10 @@
    "title": "Docs theme",
    "check": "demo_docs",
    "feature": "Starlight-like: sidebar, TOC, asides, tabs, search",
-   "twin": false,
+   "twin": true,
    "server_only": false,
    "bs_page": "src/pages/docs/[...slug].bstro",
-   "astro_page": "",
+   "astro_page": "src/pages/docs/[...slug].astro",
    "pairs": [
     {
      "name": "docs/[...slug]",
@@ -2113,8 +2113,42 @@
        "lang_shiki": "astro"
       }
      ],
-     "astro": [],
-     "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+     "astro": [
+      {
+       "path": "src/pages/docs/[...slug].astro",
+       "snap": "astro__src_pages_docs_...slug_.astro.txt",
+       "lines": 20,
+       "bytes": 945,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 18 lines, Astro 20 lines (-2 for Bloodstro). 15% of the non-blank lines are the same after trimming. Frontmatter: 15 lines of Blood against 15 lines of TypeScript."
+    },
+    {
+     "name": "docs/search.json",
+     "kind": "page",
+     "bs": [
+      {
+       "path": "src/pages/docs/search.json.blood",
+       "snap": "bs__src_pages_docs_search.json.blood.txt",
+       "lines": 7,
+       "bytes": 407,
+       "lang": "blood",
+       "lang_shiki": "rust"
+      }
+     ],
+     "astro": [
+      {
+       "path": "src/pages/docs/search.json.ts",
+       "snap": "astro__src_pages_docs_search.json.ts.txt",
+       "lines": 15,
+       "bytes": 629,
+       "lang": "ts",
+       "lang_shiki": "ts"
+      }
+     ],
+     "note": "Bloodstro 7 lines, Astro 15 lines (-8 for Bloodstro). 14% of the non-blank lines are the same after trimming."
     },
     {
      "name": "Docs",
@@ -2129,8 +2163,17 @@
        "lang_shiki": "astro"
       }
      ],
-     "astro": [],
-     "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+     "astro": [
+      {
+       "path": "src/layouts/Docs.astro",
+       "snap": "astro__src_layouts_Docs.astro.txt",
+       "lines": 88,
+       "bytes": 4265,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro 86 lines, Astro 88 lines (-2 for Bloodstro). 82% of the non-blank lines are the same after trimming. Frontmatter: 6 lines of Blood against 9 lines of TypeScript. Browser script inside the file: Bloodstro 52 lines, Astro 51 lines."
     },
     {
      "name": "search",
@@ -2145,8 +2188,17 @@
        "lang_shiki": "css"
       }
      ],
-     "astro": [],
-     "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+     "astro": [
+      {
+       "path": "src/styles/search.css",
+       "snap": "astro__src_styles_search.css.txt",
+       "lines": 10,
+       "bytes": 1565,
+       "lang": "css",
+       "lang_shiki": "css"
+      }
+     ],
+     "note": "Bloodstro 10 lines, Astro 10 lines (0 for Bloodstro). 100% of the non-blank lines are the same after trimming."
     },
     {
      "name": "post",
@@ -2161,8 +2213,17 @@
        "lang_shiki": "css"
       }
      ],
-     "astro": [],
-     "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+     "astro": [
+      {
+       "path": "src/styles/post.css",
+       "snap": "astro__src_styles_post.css.txt",
+       "lines": 50,
+       "bytes": 3935,
+       "lang": "css",
+       "lang_shiki": "css"
+      }
+     ],
+     "note": "Bloodstro 50 lines, Astro 50 lines (0 for Bloodstro). 100% of the non-blank lines are the same after trimming."
     },
     {
      "name": "docs",
@@ -2177,8 +2238,49 @@
        "lang_shiki": "css"
       }
      ],
-     "astro": [],
-     "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+     "astro": [
+      {
+       "path": "src/styles/docs.css",
+       "snap": "astro__src_styles_docs.css.txt",
+       "lines": 43,
+       "bytes": 3399,
+       "lang": "css",
+       "lang_shiki": "css"
+      }
+     ],
+     "note": "Bloodstro 43 lines, Astro 43 lines (0 for Bloodstro). 100% of the non-blank lines are the same after trimming."
+    },
+    {
+     "name": "Aside",
+     "kind": "component",
+     "bs": [],
+     "astro": [
+      {
+       "path": "src/components/Aside.astro",
+       "snap": "astro__src_components_Aside.astro.txt",
+       "lines": 6,
+       "bytes": 407,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro demo: no counterpart file; Astro needs this file and Bloodstro does not."
+    },
+    {
+     "name": "Tabs",
+     "kind": "component",
+     "bs": [],
+     "astro": [
+      {
+       "path": "src/components/Tabs.astro",
+       "snap": "astro__src_components_Tabs.astro.txt",
+       "lines": 10,
+       "bytes": 613,
+       "lang": "astro",
+       "lang_shiki": "astro"
+      }
+     ],
+     "note": "Bloodstro demo: no counterpart file; Astro needs this file and Bloodstro does not."
     }
    ],
    "uses_shared": [
@@ -2705,8 +2807,8 @@
     {
      "path": "src/lib/posts.blood",
      "snap": "bs__src_lib_posts.blood.txt",
-     "lines": 227,
-     "bytes": 7250,
+     "lines": 226,
+     "bytes": 7097,
      "lang": "blood",
      "lang_shiki": "rust"
     }
@@ -2715,8 +2817,8 @@
     {
      "path": "src/content.config.ts",
      "snap": "astro__src_content.config.ts.txt",
-     "lines": 29,
-     "bytes": 1039,
+     "lines": 39,
+     "bytes": 1306,
      "lang": "ts",
      "lang_shiki": "ts"
     },
@@ -2729,7 +2831,7 @@
      "lang_shiki": "ts"
     }
    ],
-   "note": "Bloodstro 227 lines, Astro 56 lines (+171 for Bloodstro). 0% of the non-blank lines are the same after trimming."
+   "note": "Bloodstro 226 lines, Astro 66 lines (+160 for Bloodstro). 0% of the non-blank lines are the same after trimming."
   },
   {
    "name": "middleware",
@@ -2845,8 +2947,8 @@
     {
      "path": "src/lib/posts.blood",
      "snap": "bs__src_lib_posts.blood.txt",
-     "lines": 227,
-     "bytes": 7250,
+     "lines": 226,
+     "bytes": 7097,
      "lang": "blood",
      "lang_shiki": "rust"
     }
@@ -2861,7 +2963,7 @@
      "lang_shiki": "ts"
     }
    ],
-   "note": "Bloodstro 227 lines, Astro 29 lines (+198 for Bloodstro). 1% of the non-blank lines are the same after trimming."
+   "note": "Bloodstro 226 lines, Astro 29 lines (+197 for Bloodstro). 1% of the non-blank lines are the same after trimming."
   },
   {
    "name": "docs library",
@@ -2876,8 +2978,17 @@
      "lang_shiki": "rust"
     }
    ],
-   "astro": [],
-   "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+   "astro": [
+    {
+     "path": "src/lib/docs.ts",
+     "snap": "astro__src_lib_docs.ts.txt",
+     "lines": 30,
+     "bytes": 1475,
+     "lang": "ts",
+     "lang_shiki": "ts"
+    }
+   ],
+   "note": "Bloodstro 203 lines, Astro 30 lines (+173 for Bloodstro). 2% of the non-blank lines are the same after trimming."
   },
   {
    "name": "global styles",
@@ -2924,7 +3035,7 @@
      "name": "src/",
      "kind": "dir",
      "code_files": 75,
-     "code_loc": 2292,
+     "code_loc": 2291,
      "content_files": 36,
      "content_loc": 984,
      "asset_files": 4,
@@ -3276,7 +3387,7 @@
      "name": "lib/",
      "kind": "dir",
      "code_files": 4,
-     "code_loc": 467,
+     "code_loc": 466,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
@@ -3309,7 +3420,7 @@
      "name": "posts.blood",
      "kind": "file",
      "code_files": 1,
-     "code_loc": 227,
+     "code_loc": 226,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
@@ -4418,7 +4529,7 @@
    ],
    "total": {
     "code_files": 92,
-    "code_loc": 2669,
+    "code_loc": 2668,
     "content_files": 39,
     "content_loc": 1173,
     "asset_files": 14,
@@ -4464,12 +4575,12 @@
      "depth": 0,
      "name": "src/",
      "kind": "dir",
-     "code_files": 73,
-     "code_loc": 1774,
-     "content_files": 28,
-     "content_loc": 796,
+     "code_files": 79,
+     "code_loc": 1953,
+     "content_files": 34,
+     "content_loc": 935,
      "asset_files": 4,
-     "files": 105
+     "files": 117
     },
     {
      "depth": 1,
@@ -4486,12 +4597,23 @@
      "depth": 1,
      "name": "components/",
      "kind": "dir",
-     "code_files": 15,
-     "code_loc": 286,
+     "code_files": 17,
+     "code_loc": 302,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
-     "files": 15
+     "files": 17
+    },
+    {
+     "depth": 2,
+     "name": "Aside.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 6,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
     },
     {
      "depth": 2,
@@ -4638,6 +4760,17 @@
     },
     {
      "depth": 2,
+     "name": "Tabs.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 10,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
      "name": "TagList.astro",
      "kind": "file",
      "code_files": 1,
@@ -4664,10 +4797,10 @@
      "kind": "dir",
      "code_files": 0,
      "code_loc": 0,
-     "content_files": 14,
-     "content_loc": 473,
+     "content_files": 20,
+     "content_loc": 612,
      "asset_files": 0,
-     "files": 14
+     "files": 20
     },
     {
      "depth": 1,
@@ -4684,12 +4817,12 @@
      "depth": 1,
      "name": "layouts/",
      "kind": "dir",
-     "code_files": 2,
-     "code_loc": 58,
+     "code_files": 3,
+     "code_loc": 146,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
-     "files": 2
+     "files": 3
     },
     {
      "depth": 2,
@@ -4697,6 +4830,17 @@
      "kind": "file",
      "code_files": 1,
      "code_loc": 52,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "Docs.astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 88,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
@@ -4717,8 +4861,19 @@
      "depth": 1,
      "name": "lib/",
      "kind": "dir",
+     "code_files": 2,
+     "code_loc": 59,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 2
+    },
+    {
+     "depth": 2,
+     "name": "docs.ts",
+     "kind": "file",
      "code_files": 1,
-     "code_loc": 29,
+     "code_loc": 30,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
@@ -4882,12 +5037,12 @@
      "depth": 1,
      "name": "pages/",
      "kind": "dir",
-     "code_files": 30,
-     "code_loc": 511,
+     "code_files": 32,
+     "code_loc": 546,
      "content_files": 3,
      "content_loc": 48,
      "asset_files": 0,
-     "files": 33
+     "files": 35
     },
     {
      "depth": 2,
@@ -4961,6 +5116,39 @@
      "kind": "file",
      "code_files": 1,
      "code_loc": 13,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 2,
+     "name": "docs/",
+     "kind": "dir",
+     "code_files": 2,
+     "code_loc": 35,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 2
+    },
+    {
+     "depth": 3,
+     "name": "[...slug].astro",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 20,
+     "content_files": 0,
+     "content_loc": 0,
+     "asset_files": 0,
+     "files": 1
+    },
+    {
+     "depth": 3,
+     "name": "search.json.ts",
+     "kind": "file",
+     "code_files": 1,
+     "code_loc": 15,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
@@ -5521,7 +5709,7 @@
      "name": "content.config.ts",
      "kind": "file",
      "code_files": 1,
-     "code_loc": 29,
+     "code_loc": 39,
      "content_files": 0,
      "content_loc": 0,
      "asset_files": 0,
@@ -5650,28 +5838,28 @@
     }
    ],
    "total": {
-    "code_files": 74,
-    "code_loc": 1851,
-    "content_files": 32,
-    "content_loc": 1008,
+    "code_files": 80,
+    "code_loc": 2030,
+    "content_files": 38,
+    "content_loc": 1147,
     "asset_files": 14,
-    "files": 120
+    "files": 132
    }
   }
  },
  "weights": {
   "dist": {
    "bs": {
-    "bytes": 1202664,
-    "files": 140,
-    "bytes_no_precompressed": 1202664,
-    "files_no_precompressed": 140
+    "bytes": 1189215,
+    "files": 136,
+    "bytes_no_precompressed": 1189215,
+    "files_no_precompressed": 136
    },
    "astro": {
-    "bytes": 1129111,
-    "files": 118,
-    "bytes_no_precompressed": 1129111,
-    "files_no_precompressed": 118
+    "bytes": 1209431,
+    "files": 126,
+    "bytes_no_precompressed": 1209431,
+    "files_no_precompressed": 126
    }
   },
   "method": "Per page: the HTML document as delivered, plus every same-origin stylesheet, script (module imports followed) and wasm module it loads. Raw is the byte count of the file, gzip is gzip -9 and brotli is brotli quality 11 of those bytes, per file, summed. Fonts, images and the /favicon requests are not counted. Inline <script> and <style> bytes are part of the HTML figure; script compared between the builds is external JS plus wasm plus inline script, brotli. Wasm modules are counted when the page lists them in its island manifest, although the browser fetches them only when the island hydrates.",
@@ -5685,14 +5873,14 @@
     "bs": {
      "present": true,
      "html": {
-      "raw": 25825,
-      "gzip": 6273,
-      "br": 5195
+      "raw": 26005,
+      "gzip": 6368,
+      "br": 5280
      },
      "css": {
-      "raw": 23426,
-      "gzip": 6705,
-      "br": 5899
+      "raw": 23441,
+      "gzip": 6763,
+      "br": 5933
      },
      "js": {
       "raw": 8177,
@@ -5705,9 +5893,9 @@
       "br": 1999
      },
      "total": {
-      "raw": 61623,
-      "gzip": 18837,
-      "br": 16374
+      "raw": 61818,
+      "gzip": 18990,
+      "br": 16493
      },
      "requests": 5,
      "inline_css": {
@@ -5723,16 +5911,16 @@
      "files": {
       "css": [
        {
-        "url": "/_bs/p.2cd83080bd.css",
-        "raw": 11252,
-        "gzip": 3468,
-        "br": 3056
+        "url": "/_bs/p.f0abfdc9b3.css",
+        "raw": 12192,
+        "gzip": 3725,
+        "br": 3273
        },
        {
-        "url": "/_bs/p.eab8478b25.css",
-        "raw": 12174,
-        "gzip": 3237,
-        "br": 2843
+        "url": "/_bs/p.7f20b98771.css",
+        "raw": 11249,
+        "gzip": 3038,
+        "br": 2660
        }
       ],
       "js": [
@@ -5756,9 +5944,9 @@
     "astro": {
      "present": true,
      "html": {
-      "raw": 26678,
-      "gzip": 6601,
-      "br": 5471
+      "raw": 26865,
+      "gzip": 6703,
+      "br": 5555
      },
      "css": {
       "raw": 26785,
@@ -5776,9 +5964,9 @@
       "br": 0
      },
      "total": {
-      "raw": 70787,
-      "gzip": 20935,
-      "br": 17891
+      "raw": 70974,
+      "gzip": 21037,
+      "br": 17975
      },
      "requests": 6,
      "inline_css": {
@@ -5841,12 +6029,12 @@
      "html": {
       "raw": 9373,
       "gzip": 3133,
-      "br": 2512
+      "br": 2517
      },
      "css": {
-      "raw": 17550,
-      "gzip": 5392,
-      "br": 4721
+      "raw": 17931,
+      "gzip": 5533,
+      "br": 4829
      },
      "js": {
       "raw": 8177,
@@ -5859,9 +6047,9 @@
       "br": 2036
      },
      "total": {
-      "raw": 38901,
-      "gzip": 14383,
-      "br": 12550
+      "raw": 39282,
+      "gzip": 14524,
+      "br": 12663
      },
      "requests": 5,
      "inline_css": {
@@ -5877,16 +6065,16 @@
      "files": {
       "css": [
        {
-        "url": "/_bs/p.2cd83080bd.css",
-        "raw": 11252,
-        "gzip": 3468,
-        "br": 3056
+        "url": "/_bs/p.f0abfdc9b3.css",
+        "raw": 12192,
+        "gzip": 3725,
+        "br": 3273
        },
        {
-        "url": "/_bs/p.3c3bf24eb8.css",
-        "raw": 6298,
-        "gzip": 1924,
-        "br": 1665
+        "url": "/_bs/p.20a614fa2a.css",
+        "raw": 5739,
+        "gzip": 1808,
+        "br": 1556
        }
       ],
       "js": [
@@ -5982,13 +6170,13 @@
      "present": true,
      "html": {
       "raw": 10807,
-      "gzip": 3477,
-      "br": 2789
+      "gzip": 3478,
+      "br": 2797
      },
      "css": {
-      "raw": 14285,
-      "gzip": 4625,
-      "br": 4027
+      "raw": 14831,
+      "gzip": 4770,
+      "br": 4146
      },
      "js": {
       "raw": 4813,
@@ -6001,9 +6189,9 @@
       "br": 0
      },
      "total": {
-      "raw": 29905,
-      "gzip": 10310,
-      "br": 8729
+      "raw": 30451,
+      "gzip": 10456,
+      "br": 8856
      },
      "requests": 4,
      "inline_css": {
@@ -6019,16 +6207,16 @@
      "files": {
       "css": [
        {
-        "url": "/_bs/p.2cd83080bd.css",
-        "raw": 11252,
-        "gzip": 3468,
-        "br": 3056
+        "url": "/_bs/p.f0abfdc9b3.css",
+        "raw": 12192,
+        "gzip": 3725,
+        "br": 3273
        },
        {
-        "url": "/_bs/p.e43b4016af.css",
-        "raw": 3033,
-        "gzip": 1157,
-        "br": 971
+        "url": "/_bs/p.6abdf14ecb.css",
+        "raw": 2639,
+        "gzip": 1045,
+        "br": 873
        }
       ],
       "js": [
@@ -6117,13 +6305,13 @@
      "present": true,
      "html": {
       "raw": 11967,
-      "gzip": 4086,
-      "br": 3298
+      "gzip": 4087,
+      "br": 3299
      },
      "css": {
-      "raw": 16316,
-      "gzip": 5178,
-      "br": 4514
+      "raw": 17206,
+      "gzip": 5339,
+      "br": 4648
      },
      "js": {
       "raw": 8177,
@@ -6136,9 +6324,9 @@
       "br": 1566
      },
      "total": {
-      "raw": 39352,
-      "gzip": 14620,
-      "br": 12659
+      "raw": 40242,
+      "gzip": 14782,
+      "br": 12794
      },
      "requests": 5,
      "inline_css": {
@@ -6154,16 +6342,16 @@
      "files": {
       "css": [
        {
-        "url": "/_bs/p.2cd83080bd.css",
-        "raw": 11252,
-        "gzip": 3468,
-        "br": 3056
+        "url": "/_bs/p.f0abfdc9b3.css",
+        "raw": 12192,
+        "gzip": 3725,
+        "br": 3273
        },
        {
-        "url": "/_bs/p.77b98eaf2f.css",
-        "raw": 5064,
-        "gzip": 1710,
-        "br": 1458
+        "url": "/_bs/p.b6c3e356f9.css",
+        "raw": 5014,
+        "gzip": 1614,
+        "br": 1375
        }
       ],
       "js": [
@@ -6266,12 +6454,12 @@
      "html": {
       "raw": 8902,
       "gzip": 2908,
-      "br": 2345
+      "br": 2342
      },
      "css": {
-      "raw": 13929,
-      "gzip": 4609,
-      "br": 4025
+      "raw": 14782,
+      "gzip": 4823,
+      "br": 4168
      },
      "js": {
       "raw": 5894,
@@ -6284,9 +6472,9 @@
       "br": 0
      },
      "total": {
-      "raw": 28725,
-      "gzip": 10338,
-      "br": 8756
+      "raw": 29578,
+      "gzip": 10552,
+      "br": 8896
      },
      "requests": 5,
      "inline_css": {
@@ -6302,16 +6490,16 @@
      "files": {
       "css": [
        {
-        "url": "/_bs/p.2cd83080bd.css",
-        "raw": 11252,
-        "gzip": 3468,
-        "br": 3056
+        "url": "/_bs/p.f0abfdc9b3.css",
+        "raw": 12192,
+        "gzip": 3725,
+        "br": 3273
        },
        {
-        "url": "/_bs/p.685c62534c.css",
-        "raw": 2677,
-        "gzip": 1141,
-        "br": 969
+        "url": "/_bs/p.5ea7b34515.css",
+        "raw": 2590,
+        "gzip": 1098,
+        "br": 895
        }
       ],
       "js": [
@@ -6406,13 +6594,13 @@
      "present": true,
      "html": {
       "raw": 9778,
-      "gzip": 3107,
-      "br": 2504
+      "gzip": 3109,
+      "br": 2501
      },
      "css": {
-      "raw": 13585,
-      "gzip": 4441,
-      "br": 3853
+      "raw": 14409,
+      "gzip": 4650,
+      "br": 4022
      },
      "js": {
       "raw": 4813,
@@ -6425,9 +6613,9 @@
       "br": 0
      },
      "total": {
-      "raw": 28176,
-      "gzip": 9756,
-      "br": 8270
+      "raw": 29000,
+      "gzip": 9967,
+      "br": 8436
      },
      "requests": 4,
      "inline_css": {
@@ -6443,16 +6631,16 @@
      "files": {
       "css": [
        {
-        "url": "/_bs/p.2cd83080bd.css",
-        "raw": 11252,
-        "gzip": 3468,
-        "br": 3056
+        "url": "/_bs/p.f0abfdc9b3.css",
+        "raw": 12192,
+        "gzip": 3725,
+        "br": 3273
        },
        {
-        "url": "/_bs/p.91741c812a.css",
-        "raw": 2333,
-        "gzip": 973,
-        "br": 797
+        "url": "/_bs/p.d8945f6e58.css",
+        "raw": 2217,
+        "gzip": 925,
+        "br": 749
        }
       ],
       "js": [
@@ -6542,12 +6730,12 @@
      "html": {
       "raw": 14147,
       "gzip": 3640,
-      "br": 2953
+      "br": 2962
      },
      "css": {
-      "raw": 13200,
-      "gzip": 4275,
-      "br": 3710
+      "raw": 14006,
+      "gzip": 4492,
+      "br": 3871
      },
      "js": {
       "raw": 4813,
@@ -6560,9 +6748,9 @@
       "br": 0
      },
      "total": {
-      "raw": 32160,
-      "gzip": 10123,
-      "br": 8576
+      "raw": 32966,
+      "gzip": 10340,
+      "br": 8746
      },
      "requests": 4,
      "inline_css": {
@@ -6578,16 +6766,16 @@
      "files": {
       "css": [
        {
-        "url": "/_bs/p.2cd83080bd.css",
-        "raw": 11252,
-        "gzip": 3468,
-        "br": 3056
+        "url": "/_bs/p.f0abfdc9b3.css",
+        "raw": 12192,
+        "gzip": 3725,
+        "br": 3273
        },
        {
-        "url": "/_bs/p.380dd190e1.css",
-        "raw": 1948,
-        "gzip": 807,
-        "br": 654
+        "url": "/_bs/p.033384d930.css",
+        "raw": 1814,
+        "gzip": 767,
+        "br": 598
        }
       ],
       "js": [
@@ -6683,12 +6871,12 @@
      "html": {
       "raw": 11992,
       "gzip": 3516,
-      "br": 2865
+      "br": 2872
      },
      "css": {
-      "raw": 17550,
-      "gzip": 5392,
-      "br": 4721
+      "raw": 17931,
+      "gzip": 5533,
+      "br": 4829
      },
      "js": {
       "raw": 8270,
@@ -6701,9 +6889,9 @@
       "br": 2262
      },
      "total": {
-      "raw": 42469,
-      "gzip": 15108,
-      "br": 13178
+      "raw": 42850,
+      "gzip": 15249,
+      "br": 13293
      },
      "requests": 5,
      "inline_css": {
@@ -6719,16 +6907,16 @@
      "files": {
       "css": [
        {
-        "url": "/_bs/p.2cd83080bd.css",
-        "raw": 11252,
-        "gzip": 3468,
-        "br": 3056
+        "url": "/_bs/p.f0abfdc9b3.css",
+        "raw": 12192,
+        "gzip": 3725,
+        "br": 3273
        },
        {
-        "url": "/_bs/p.3c3bf24eb8.css",
-        "raw": 6298,
-        "gzip": 1924,
-        "br": 1665
+        "url": "/_bs/p.20a614fa2a.css",
+        "raw": 5739,
+        "gzip": 1808,
+        "br": 1556
        }
       ],
       "js": [
@@ -6825,12 +7013,12 @@
      "html": {
       "raw": 9554,
       "gzip": 3028,
-      "br": 2462
+      "br": 2453
      },
      "css": {
-      "raw": 17550,
-      "gzip": 5392,
-      "br": 4721
+      "raw": 17931,
+      "gzip": 5533,
+      "br": 4829
      },
      "js": {
       "raw": 4813,
@@ -6843,9 +7031,9 @@
       "br": 0
      },
      "total": {
-      "raw": 31917,
-      "gzip": 10628,
-      "br": 9096
+      "raw": 32298,
+      "gzip": 10769,
+      "br": 9195
      },
      "requests": 4,
      "inline_css": {
@@ -6861,16 +7049,16 @@
      "files": {
       "css": [
        {
-        "url": "/_bs/p.2cd83080bd.css",
-        "raw": 11252,
-        "gzip": 3468,
-        "br": 3056
+        "url": "/_bs/p.f0abfdc9b3.css",
+        "raw": 12192,
+        "gzip": 3725,
+        "br": 3273
        },
        {
-        "url": "/_bs/p.3c3bf24eb8.css",
-        "raw": 6298,
-        "gzip": 1924,
-        "br": 1665
+        "url": "/_bs/p.20a614fa2a.css",
+        "raw": 5739,
+        "gzip": 1808,
+        "br": 1556
        }
       ],
       "js": [
@@ -6960,12 +7148,12 @@
      "html": {
       "raw": 9454,
       "gzip": 3118,
-      "br": 2547
+      "br": 2548
      },
      "css": {
-      "raw": 17550,
-      "gzip": 5392,
-      "br": 4721
+      "raw": 17931,
+      "gzip": 5533,
+      "br": 4829
      },
      "js": {
       "raw": 4813,
@@ -6978,9 +7166,9 @@
       "br": 0
      },
      "total": {
-      "raw": 31817,
-      "gzip": 10718,
-      "br": 9181
+      "raw": 32198,
+      "gzip": 10859,
+      "br": 9290
      },
      "requests": 4,
      "inline_css": {
@@ -6996,16 +7184,16 @@
      "files": {
       "css": [
        {
-        "url": "/_bs/p.2cd83080bd.css",
-        "raw": 11252,
-        "gzip": 3468,
-        "br": 3056
+        "url": "/_bs/p.f0abfdc9b3.css",
+        "raw": 12192,
+        "gzip": 3725,
+        "br": 3273
        },
        {
-        "url": "/_bs/p.3c3bf24eb8.css",
-        "raw": 6298,
-        "gzip": 1924,
-        "br": 1665
+        "url": "/_bs/p.20a614fa2a.css",
+        "raw": 5739,
+        "gzip": 1808,
+        "br": 1556
        }
       ],
       "js": [
@@ -7095,12 +7283,12 @@
      "html": {
       "raw": 9307,
       "gzip": 3049,
-      "br": 2462
+      "br": 2461
      },
      "css": {
-      "raw": 17550,
-      "gzip": 5392,
-      "br": 4721
+      "raw": 17931,
+      "gzip": 5533,
+      "br": 4829
      },
      "js": {
       "raw": 4813,
@@ -7113,9 +7301,9 @@
       "br": 0
      },
      "total": {
-      "raw": 31670,
-      "gzip": 10649,
-      "br": 9096
+      "raw": 32051,
+      "gzip": 10790,
+      "br": 9203
      },
      "requests": 4,
      "inline_css": {
@@ -7131,16 +7319,16 @@
      "files": {
       "css": [
        {
-        "url": "/_bs/p.2cd83080bd.css",
-        "raw": 11252,
-        "gzip": 3468,
-        "br": 3056
+        "url": "/_bs/p.f0abfdc9b3.css",
+        "raw": 12192,
+        "gzip": 3725,
+        "br": 3273
        },
        {
-        "url": "/_bs/p.3c3bf24eb8.css",
-        "raw": 6298,
-        "gzip": 1924,
-        "br": 1665
+        "url": "/_bs/p.20a614fa2a.css",
+        "raw": 5739,
+        "gzip": 1808,
+        "br": 1556
        }
       ],
       "js": [
@@ -7230,12 +7418,12 @@
      "html": {
       "raw": 9561,
       "gzip": 3157,
-      "br": 2558
+      "br": 2550
      },
      "css": {
-      "raw": 17550,
-      "gzip": 5392,
-      "br": 4721
+      "raw": 17931,
+      "gzip": 5533,
+      "br": 4829
      },
      "js": {
       "raw": 6067,
@@ -7248,9 +7436,9 @@
       "br": 0
      },
      "total": {
-      "raw": 33178,
-      "gzip": 11413,
-      "br": 9750
+      "raw": 33559,
+      "gzip": 11554,
+      "br": 9850
      },
      "requests": 5,
      "inline_css": {
@@ -7266,16 +7454,16 @@
      "files": {
       "css": [
        {
-        "url": "/_bs/p.2cd83080bd.css",
-        "raw": 11252,
-        "gzip": 3468,
-        "br": 3056
+        "url": "/_bs/p.f0abfdc9b3.css",
+        "raw": 12192,
+        "gzip": 3725,
+        "br": 3273
        },
        {
-        "url": "/_bs/p.3c3bf24eb8.css",
-        "raw": 6298,
-        "gzip": 1924,
-        "br": 1665
+        "url": "/_bs/p.20a614fa2a.css",
+        "raw": 5739,
+        "gzip": 1808,
+        "br": 1556
        }
       ],
       "js": [
@@ -7371,12 +7559,12 @@
      "html": {
       "raw": 10501,
       "gzip": 3360,
-      "br": 2730
+      "br": 2733
      },
      "css": {
-      "raw": 17550,
-      "gzip": 5392,
-      "br": 4721
+      "raw": 17931,
+      "gzip": 5533,
+      "br": 4829
      },
      "js": {
       "raw": 4813,
@@ -7389,9 +7577,9 @@
       "br": 0
      },
      "total": {
-      "raw": 32864,
-      "gzip": 10960,
-      "br": 9364
+      "raw": 33245,
+      "gzip": 11101,
+      "br": 9475
      },
      "requests": 4,
      "inline_css": {
@@ -7407,16 +7595,16 @@
      "files": {
       "css": [
        {
-        "url": "/_bs/p.2cd83080bd.css",
-        "raw": 11252,
-        "gzip": 3468,
-        "br": 3056
+        "url": "/_bs/p.f0abfdc9b3.css",
+        "raw": 12192,
+        "gzip": 3725,
+        "br": 3273
        },
        {
-        "url": "/_bs/p.3c3bf24eb8.css",
-        "raw": 6298,
-        "gzip": 1924,
-        "br": 1665
+        "url": "/_bs/p.20a614fa2a.css",
+        "raw": 5739,
+        "gzip": 1808,
+        "br": 1556
        }
       ],
       "js": [
@@ -7506,12 +7694,12 @@
      "html": {
       "raw": 9478,
       "gzip": 3187,
-      "br": 2570
+      "br": 2572
      },
      "css": {
-      "raw": 13148,
-      "gzip": 4261,
-      "br": 3693
+      "raw": 14160,
+      "gzip": 4582,
+      "br": 3986
      },
      "js": {
       "raw": 4813,
@@ -7524,9 +7712,9 @@
       "br": 0
      },
      "total": {
-      "raw": 27439,
-      "gzip": 9656,
-      "br": 8176
+      "raw": 28451,
+      "gzip": 9977,
+      "br": 8471
      },
      "requests": 4,
      "inline_css": {
@@ -7542,16 +7730,16 @@
      "files": {
       "css": [
        {
-        "url": "/_bs/p.2cd83080bd.css",
-        "raw": 11252,
-        "gzip": 3468,
-        "br": 3056
+        "url": "/_bs/p.f0abfdc9b3.css",
+        "raw": 12192,
+        "gzip": 3725,
+        "br": 3273
        },
        {
-        "url": "/_bs/p.4137d80436.css",
-        "raw": 1896,
-        "gzip": 793,
-        "br": 637
+        "url": "/_bs/p.ea8d47eee4.css",
+        "raw": 1968,
+        "gzip": 857,
+        "br": 713
        }
       ],
       "js": [
@@ -7641,12 +7829,12 @@
      "html": {
       "raw": 9506,
       "gzip": 3135,
-      "br": 2557
+      "br": 2564
      },
      "css": {
-      "raw": 17550,
-      "gzip": 5392,
-      "br": 4721
+      "raw": 17931,
+      "gzip": 5533,
+      "br": 4829
      },
      "js": {
       "raw": 4813,
@@ -7659,9 +7847,9 @@
       "br": 0
      },
      "total": {
-      "raw": 31869,
-      "gzip": 10735,
-      "br": 9191
+      "raw": 32250,
+      "gzip": 10876,
+      "br": 9306
      },
      "requests": 4,
      "inline_css": {
@@ -7677,16 +7865,16 @@
      "files": {
       "css": [
        {
-        "url": "/_bs/p.2cd83080bd.css",
-        "raw": 11252,
-        "gzip": 3468,
-        "br": 3056
+        "url": "/_bs/p.f0abfdc9b3.css",
+        "raw": 12192,
+        "gzip": 3725,
+        "br": 3273
        },
        {
-        "url": "/_bs/p.3c3bf24eb8.css",
-        "raw": 6298,
-        "gzip": 1924,
-        "br": 1665
+        "url": "/_bs/p.20a614fa2a.css",
+        "raw": 5739,
+        "gzip": 1808,
+        "br": 1556
        }
       ],
       "js": [
@@ -7775,13 +7963,13 @@
      "present": true,
      "html": {
       "raw": 9332,
-      "gzip": 3030,
-      "br": 2450
+      "gzip": 3029,
+      "br": 2452
      },
      "css": {
-      "raw": 17550,
-      "gzip": 5392,
-      "br": 4721
+      "raw": 17931,
+      "gzip": 5533,
+      "br": 4829
      },
      "js": {
       "raw": 4813,
@@ -7794,9 +7982,9 @@
       "br": 0
      },
      "total": {
-      "raw": 31695,
-      "gzip": 10630,
-      "br": 9084
+      "raw": 32076,
+      "gzip": 10770,
+      "br": 9194
      },
      "requests": 4,
      "inline_css": {
@@ -7812,16 +8000,16 @@
      "files": {
       "css": [
        {
-        "url": "/_bs/p.2cd83080bd.css",
-        "raw": 11252,
-        "gzip": 3468,
-        "br": 3056
+        "url": "/_bs/p.f0abfdc9b3.css",
+        "raw": 12192,
+        "gzip": 3725,
+        "br": 3273
        },
        {
-        "url": "/_bs/p.3c3bf24eb8.css",
-        "raw": 6298,
-        "gzip": 1924,
-        "br": 1665
+        "url": "/_bs/p.20a614fa2a.css",
+        "raw": 5739,
+        "gzip": 1808,
+        "br": 1556
        }
       ],
       "js": [
@@ -7911,12 +8099,12 @@
      "html": {
       "raw": 9874,
       "gzip": 3117,
-      "br": 2519
+      "br": 2516
      },
      "css": {
-      "raw": 12780,
-      "gzip": 4154,
-      "br": 3604
+      "raw": 14160,
+      "gzip": 4582,
+      "br": 3986
      },
      "js": {
       "raw": 4813,
@@ -7929,9 +8117,9 @@
       "br": 0
      },
      "total": {
-      "raw": 27467,
-      "gzip": 9479,
-      "br": 8036
+      "raw": 28847,
+      "gzip": 9907,
+      "br": 8415
      },
      "requests": 4,
      "inline_css": {
@@ -7947,16 +8135,16 @@
      "files": {
       "css": [
        {
-        "url": "/_bs/p.2cd83080bd.css",
-        "raw": 11252,
-        "gzip": 3468,
-        "br": 3056
+        "url": "/_bs/p.f0abfdc9b3.css",
+        "raw": 12192,
+        "gzip": 3725,
+        "br": 3273
        },
        {
-        "url": "/_bs/p.ae285e242b.css",
-        "raw": 1528,
-        "gzip": 686,
-        "br": 548
+        "url": "/_bs/p.ea8d47eee4.css",
+        "raw": 1968,
+        "gzip": 857,
+        "br": 713
        }
       ],
       "js": [
@@ -8051,13 +8239,13 @@
      "present": true,
      "html": {
       "raw": 10557,
-      "gzip": 3404,
+      "gzip": 3403,
       "br": 2804
      },
      "css": {
-      "raw": 17550,
-      "gzip": 5392,
-      "br": 4721
+      "raw": 17931,
+      "gzip": 5533,
+      "br": 4829
      },
      "js": {
       "raw": 4813,
@@ -8070,9 +8258,9 @@
       "br": 0
      },
      "total": {
-      "raw": 32920,
-      "gzip": 11004,
-      "br": 9438
+      "raw": 33301,
+      "gzip": 11144,
+      "br": 9546
      },
      "requests": 4,
      "inline_css": {
@@ -8088,16 +8276,16 @@
      "files": {
       "css": [
        {
-        "url": "/_bs/p.2cd83080bd.css",
-        "raw": 11252,
-        "gzip": 3468,
-        "br": 3056
+        "url": "/_bs/p.f0abfdc9b3.css",
+        "raw": 12192,
+        "gzip": 3725,
+        "br": 3273
        },
        {
-        "url": "/_bs/p.3c3bf24eb8.css",
-        "raw": 6298,
-        "gzip": 1924,
-        "br": 1665
+        "url": "/_bs/p.20a614fa2a.css",
+        "raw": 5739,
+        "gzip": 1808,
+        "br": 1556
        }
       ],
       "js": [
@@ -8276,18 +8464,18 @@
     "slug": "docs",
     "title": "Docs theme",
     "server_only": false,
-    "twin": false,
+    "twin": true,
     "bs": {
      "present": true,
      "html": {
       "raw": 10625,
-      "gzip": 3466,
-      "br": 2773
+      "gzip": 3465,
+      "br": 2786
      },
      "css": {
-      "raw": 19175,
-      "gzip": 5962,
-      "br": 5197
+      "raw": 19376,
+      "gzip": 6071,
+      "br": 5284
      },
      "js": {
       "raw": 6452,
@@ -8300,9 +8488,9 @@
       "br": 0
      },
      "total": {
-      "raw": 36252,
-      "gzip": 12415,
-      "br": 10532
+      "raw": 36453,
+      "gzip": 12523,
+      "br": 10632
      },
      "requests": 5,
      "inline_css": {
@@ -8318,16 +8506,16 @@
      "files": {
       "css": [
        {
-        "url": "/_bs/p.2cd83080bd.css",
-        "raw": 11252,
-        "gzip": 3468,
-        "br": 3056
+        "url": "/_bs/p.f0abfdc9b3.css",
+        "raw": 12192,
+        "gzip": 3725,
+        "br": 3273
        },
        {
-        "url": "/_bs/p.e37c7ba214.css",
-        "raw": 7923,
-        "gzip": 2494,
-        "br": 2141
+        "url": "/_bs/p.220a173a26.css",
+        "raw": 7184,
+        "gzip": 2346,
+        "br": 2011
        }
       ],
       "js": [
@@ -8348,21 +8536,21 @@
      }
     },
     "astro": {
-     "present": false,
+     "present": true,
      "html": {
-      "raw": 0,
-      "gzip": 0,
-      "br": 0
+      "raw": 12222,
+      "gzip": 4147,
+      "br": 3365
      },
      "css": {
-      "raw": 0,
-      "gzip": 0,
-      "br": 0
+      "raw": 23381,
+      "gzip": 7611,
+      "br": 6605
      },
      "js": {
-      "raw": 0,
-      "gzip": 0,
-      "br": 0
+      "raw": 17324,
+      "gzip": 5888,
+      "br": 5260
      },
      "wasm": {
       "raw": 0,
@@ -8370,24 +8558,56 @@
       "br": 0
      },
      "total": {
-      "raw": 0,
-      "gzip": 0,
-      "br": 0
+      "raw": 52927,
+      "gzip": 17646,
+      "br": 15230
      },
-     "requests": 0,
+     "requests": 6,
      "inline_css": {
       "raw": 0,
-      "gzip": 0,
-      "br": 0
+      "gzip": 20,
+      "br": 1
      },
      "inline_js": {
-      "raw": 0,
-      "gzip": 0,
-      "br": 0
+      "raw": 2131,
+      "gzip": 986,
+      "br": 815
      },
      "files": {
-      "css": [],
-      "js": [],
+      "css": [
+       {
+        "url": "/_astro/search.-Cwie9Ex.css",
+        "raw": 1442,
+        "gzip": 722,
+        "br": 598
+       },
+       {
+        "url": "/_astro/post.Ct3jsFrJ.css",
+        "raw": 3732,
+        "gzip": 1365,
+        "br": 1156
+       },
+       {
+        "url": "/_astro/_..DLvVO7dK.css",
+        "raw": 3227,
+        "gzip": 1097,
+        "br": 907
+       },
+       {
+        "url": "/_astro/Base.D820DJbD.css",
+        "raw": 14980,
+        "gzip": 4427,
+        "br": 3944
+       }
+      ],
+      "js": [
+       {
+        "url": "/_astro/ClientRouter.astro_astro_type_script_index_0_lang.Dte3A4UB.js",
+        "raw": 17324,
+        "gzip": 5888,
+        "br": 5260
+       }
+      ],
       "wasm": []
      }
     }
@@ -9155,21 +9375,21 @@
   ],
   "summary": {
    "bs": {
-    "pages": 18,
+    "pages": 19,
     "total": {
-     "raw": 614147,
-     "gzip": 209347,
-     "br": 179504
+     "raw": 660916,
+     "gzip": 225130,
+     "br": 192754
     },
     "median": {
-     "raw": 31893,
-     "gzip": 10683,
-     "br": 9138
+     "raw": 32298,
+     "gzip": 10859,
+     "br": 9290
     },
     "js_total": {
-     "raw": 102518,
-     "gzip": 46973,
-     "br": 40986
+     "raw": 108970,
+     "gzip": 49960,
+     "br": 43548
     },
     "js_median": {
      "raw": 4813,
@@ -9187,44 +9407,44 @@
      "br": 0
     },
     "html_total": {
-     "raw": 199915,
-     "gzip": 61725,
-     "br": 50120
+     "raw": 210720,
+     "gzip": 65287,
+     "br": 53009
     },
     "css_total": {
-     "raw": 296169,
-     "gzip": 92168,
-     "br": 80535
+     "raw": 325681,
+     "gzip": 101402,
+     "br": 88334
     },
     "script_total": {
-     "raw": 131347,
-     "gzip": 62582,
-     "br": 54357
+     "raw": 138537,
+     "gzip": 65965,
+     "br": 57225
     },
     "script_median": {
      "raw": 5551,
      "gzip": 2604,
      "br": 2219
     },
-    "requests_total": 78,
+    "requests_total": 83,
     "requests_median": 4
    },
    "astro": {
-    "pages": 18,
+    "pages": 19,
     "total": {
-     "raw": 927129,
-     "gzip": 287518,
-     "br": 249883
+     "raw": 980243,
+     "gzip": 305266,
+     "br": 265197
     },
     "median": {
-     "raw": 50167,
-     "gzip": 15795,
-     "br": 13773
+     "raw": 50180,
+     "gzip": 15819,
+     "br": 13775
     },
     "js_total": {
-     "raw": 311832,
-     "gzip": 105984,
-     "br": 94680
+     "raw": 329156,
+     "gzip": 111872,
+     "br": 99940
     },
     "js_median": {
      "raw": 17324,
@@ -9242,26 +9462,26 @@
      "br": 0
     },
     "html_total": {
-     "raw": 220384,
-     "gzip": 64602,
-     "br": 52442
+     "raw": 232793,
+     "gzip": 68851,
+     "br": 55891
     },
     "css_total": {
-     "raw": 394913,
-     "gzip": 116932,
-     "br": 102761
+     "raw": 418294,
+     "gzip": 124543,
+     "br": 109366
     },
     "script_total": {
-     "raw": 329355,
-     "gzip": 114925,
-     "br": 101720
+     "raw": 348810,
+     "gzip": 121799,
+     "br": 107795
     },
     "script_median": {
      "raw": 18035,
      "gzip": 6279,
      "br": 5560
     },
-    "requests_total": 77,
+    "requests_total": 83,
     "requests_median": 4
    }
   },
@@ -9284,9 +9504,10 @@
    "/fonts",
    "/slots",
    "/styles",
-   "/gallery"
+   "/gallery",
+   "/docs"
   ],
-  "bs_dist": "/data/home/.cache/bs-compare/demo/dist",
-  "astro_dist": "/data/home/.cache/bs-compare/astro/dist-static"
+  "bs_dist": "/data/home/.cache/bs-demo/compare/demo/dist",
+  "astro_dist": "/data/home/.cache/bs-demo/compare/astro/dist-static"
  }
 }

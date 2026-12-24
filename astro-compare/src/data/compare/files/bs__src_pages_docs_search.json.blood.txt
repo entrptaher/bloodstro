@@ -1,0 +1,7 @@
+namespace site.docs.search
+
+// the docs search index, written at build time (one record per page with its h2/h3 headings)
+pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Fs } {
+    let docs = try { site.lib.docs.all_docs()? } catch { _ => return http.Response.text(500, "docs error") }
+    http.Response.text(200, site.lib.docs.search_index(docs)).with_content_type("application/json")
+}
