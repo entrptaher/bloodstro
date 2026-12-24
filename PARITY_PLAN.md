@@ -108,7 +108,7 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 
 
 ## round 3: platform (owner: platform-agent)
-- [ ] Real config evaluation (replace text scan in `project.blood parse_cfg`): unit tests with braces and comments in values
+- [~] (b2be850; 6 unit tests in project.blood + `build_config.py` 1/1) Real config evaluation (replace text scan in `project.blood parse_cfg`): unit tests with braces and comments in values. Reads literals only: comment/string/raw-string/char/nesting-aware tokenizer, top-level fields of the first `Config { }` literal, top-level `const` names; computed values (calls, arithmetic, `let` bindings, env reads) are not evaluated, see GAPS.md
 - [ ] Config keys `srcDir`, `publicDir`, `outDir`, `cacheDir`, `build.assets`, `assetsPrefix`, `serverEntry`, `inlineStylesheets`: `build_config.py` fixtures
 - [ ] Integration hooks (`config:setup`, `config:done`, `server:setup`, `build:start`, `build:done`, `routes:resolved`, `injectRoute`, `injectScript`, `addMiddleware`): `build_integrations.py` loads a Blood module that injects a route and a script
 - [ ] `_headers`/`_redirects` emit, Dockerfile and systemd unit generators: `build_deploy.py` parses output and builds the image if docker is present
