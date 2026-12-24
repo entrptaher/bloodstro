@@ -270,3 +270,103 @@ pub fn layout_css(default_fit: str, default_position: str) -> str {
     let rules = ":where([data-astro-image]) {\n  height: auto;\n}\n:where([data-astro-image=\"full-width\"]) {\n  width: 100%;\n}\n:where([data-astro-image=\"constrained\"]) {\n  max-width: 100%;\n}\n${std.text.join(fit_styles, "\n")}\n${default_fit_style}\n${std.text.join(pos, "\n")}\n${default_pos_style}"
     "@layer astro.images {\n${rules.trim()}\n}"
 }
+
+// ---------------------------------------------------------------------------
+// SVG components (`import Logo from "./logo.svg"; <Logo width="40" />`)
+// ---------------------------------------------------------------------------
+
+fn attr_esc(s: str) -> str {
+    s.replace("&", "&amp;").replace("\"", "&quot;")
+}
+
+/// Root `<svg>` attributes as (name, value) pairs in source order, and the inner markup. `.None` when the text has no
+/// `<svg>` element (Astro: "SVG file does not contain an <svg> element").
+fn split_svg(text: str) -> Option<(Vec<(str, str)>, str)> {
+    let b: [u8] = text
+    let s = bloodstro.content.find_bytes(b, 0, "<svg") ?? b.len()
+    if s >= b.len() { return .None }
+    let after = if s + 4 < b.len() { b[s + 4] } else { 0 }
+    if !(after == ' ' || after == '\n' || after == '\t' || after == '\r' || after == '>' || after == '/') { return .None }
+    // end of the start tag, respecting quotes
+    let i = s + 4
+    let q: u8 = 0
+    while i < b.len() {
+        let c = b[i]
+        if q != 0 { if c == q { q = 0 } } else if c == '"' || c == '\'' { q = c } else if c == '>' { break }
+        i += 1
+    }
+    if i >= b.len() { return .None }
+    let self_closed = i > 0 && b[i - 1] == '/'
+    let tag_end = if self_closed { i - 1 } else { i }
+    let attrs: Vec<(str, str)> = []
+    let j = s + 4
+    while j < tag_end {
+        while j < tag_end && (b[j] == ' ' || b[j] == '\n' || b[j] == '\t' || b[j] == '\r') { j += 1 }
+        let ns = j
+        while j < tag_end && b[j] != '=' && b[j] != ' ' && b[j] != '\n' && b[j] != '\t' && b[j] != '\r' { j += 1 }
+        if j == ns { break }
+        let name = text[ns..j].clone()
+        while j < tag_end && (b[j] == ' ' || b[j] == '\n' || b[j] == '\t') { j += 1 }
+        if j < tag_end && b[j] == '=' {
+            j += 1
+            while j < tag_end && (b[j] == ' ' || b[j] == '\n' || b[j] == '\t') { j += 1 }
+            let vq = if j < tag_end { b[j] } else { 0 }
+            if vq == '"' || vq == '\'' {
+                let vs = j + 1
+                j = vs
+                while j < tag_end && b[j] != vq { j += 1 }
+                attrs.push((name, text[vs..j].clone()))
+                j += 1
+            } else {
+                let vs = j
+                while j < tag_end && b[j] != ' ' && b[j] != '\n' && b[j] != '\t' { j += 1 }
+                attrs.push((name, text[vs..j].clone()))
+            }
+        } else {
+            attrs.push((name, ""))
+        }
+    }
+    if self_closed { return .Some((attrs, "")) }
+    let close = bloodstro.content.find_bytes(b, i, "</svg>")
+    let body_end = close ?? b.len()
+    // last `</svg>` wins when svg elements are nested
+    let k = body_end
+    while true {
+        let n = bloodstro.content.find_bytes(b, k + 1, "</svg>")
+        if n is .Some(x) { k = x } else { break }
+        if k >= b.len() { break }
+    }
+    .Some((attrs, text[i + 1..k].clone()))
+}
+
+/// ultrahtml (Astro's SVG parser) writes self-closing tags as `<x a="b" />`: add the space before `/>`.
+fn space_selfclose(body: str) -> str {
+    let b: [u8] = body
+    let out: Vec<u8> = []
+    for i in 0..b.len() {
+        if b[i] == '/' && i + 1 < b.len() && b[i + 1] == '>' && i > 0 && b[i - 1] != ' ' && b[i - 1] != '\n' && b[i - 1] != '\t' { out.push(' ') }
+        out.push(b[i])
+    }
+    std.text.from_utf8(out) ?? body.clone()
+}
+
+/// Astro's SVG component: the file's root attributes (minus `xmlns`, `xmlns:xlink`, `version`), overridden or extended
+/// by `props`, around the file's inner markup.
+pub fn svg_component(svg_text: str, props: Vec<(str, str)>) -> Option<str> {
+    let .Some(parts) = split_svg(svg_text) else { return .None }
+    let attrs: Vec<(str, str)> = []
+    for a in parts.0 {
+        if a.0 == "xmlns" || a.0 == "xmlns:xlink" || a.0 == "version" { continue }
+        attrs.push((a.0.clone(), a.1.clone()))
+    }
+    for p in props {
+        if p.0 == "xmlns" || p.0 == "xmlns:xlink" || p.0 == "version" { continue }
+        let at: u64 = attrs.len()
+        for k in 0..attrs.len() { if attrs[k].0 == p.0 { at = k } }
+        if at < attrs.len() { try { attrs.set(at, (p.0.clone(), p.1.clone()))? } catch { _ => () } } else { attrs.push((p.0.clone(), p.1.clone())) }
+    }
+    let out: str = "<svg"
+    for a in attrs { out.push(" ${a.0}=\"${attr_esc(a.1)}\"") }
+    out.push(">${space_selfclose(parts.1)}</svg>")
+    .Some(out)
+}

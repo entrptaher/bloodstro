@@ -97,3 +97,10 @@ test "layout CSS starts like Astro's and has every position combination" {
     assert css.contains(":where([data-astro-image]:not([data-astro-image-fit])) {\n  object-fit: cover;\n}")
     assert css.ends_with("object-position: center;\n}\n}")
 }
+
+test "svg component merges props over root attributes and drops xmlns/version" {
+    let svg = "<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" width=\"10\" viewBox=\"0 0 1 1\"><path d=\"M0 0\"/></svg>\n"
+    let r = svg_component(svg, [("width", "40"), ("class", "a\"b")]) ?? ""
+    assert r == "<svg width=\"40\" viewBox=\"0 0 1 1\" class=\"a&quot;b\"><path d=\"M0 0\" /></svg>"
+    assert svg_component("<p>x</p>", []) is .None
+}

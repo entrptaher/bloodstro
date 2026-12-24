@@ -18,12 +18,15 @@ def make_png(w, h):
     return b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + ch(b"IDAT", zlib.compress(rows)) + ch(b"IEND", b"")
 
 
+SVG = '<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="10" height="10" viewBox="0 0 10 10"><path d="M0 0h10v10z" fill="red"/></svg>\n'
 CASES = [("c", "constrained", 300), ("f", "fixed", 300), ("w", "full-width", 0)]
 
 ASTRO_PAGE = """---
 import { Image } from 'astro:assets';
 import x from '../assets/x.png';
+import Logo from '../assets/l.svg';
 ---
+<div id="s"><Logo width="40" class="k" /></div>
 """ + "\n".join('<div id="%s">%s</div>' % (i, ('<Image src={x} alt="a" layout="%s" width={%d} />' % (lay, w)) if w else ('<Image src={x} alt="a" layout="%s" />' % lay)) for i, lay, w in CASES)
 
 BLOOD_PAGE = """---
@@ -38,8 +41,10 @@ let css = "<style>${bloodstro.extras.imgsvc.layout_css("", "")}</style>"
 let c = one(ctx.out_dir.clone(), ctx.base.clone(), "constrained", 300)
 let f = one(ctx.out_dir.clone(), ctx.base.clone(), "fixed", 300)
 let w = one(ctx.out_dir.clone(), ctx.base.clone(), "full-width", 0)
+let svg_text: str = try { std.sys.Fs.read_text("src/assets/l.svg")? } catch { _ => "" }
+let svg = bloodstro.extras.imgsvc.svg_component(svg_text, [("width", "40"), ("class", "k")]) ?? "none"
 ---
-<div id="c" set:html={c}></div><div id="f" set:html={f}></div><div id="w" set:html={w}></div>
+<div id="c" set:html={c}></div><div id="f" set:html={f}></div><div id="w" set:html={w}></div><div id="s" set:html={svg}></div>
 <div set:html={css}></div>
 """
 
@@ -59,6 +64,7 @@ def suites():
     tw.build({}, {"i": ".astro"} if False else {})
     os.makedirs(os.path.join(tw.dir, "src", "assets"), exist_ok=True)
     open(os.path.join(tw.dir, "src", "assets", "x.png"), "wb").write(png)
+    open(os.path.join(tw.dir, "src", "assets", "l.svg"), "w").write(SVG)
     open(os.path.join(tw.dir, "src", "pages", "i.astro"), "w").write(ASTRO_PAGE)
     open(os.path.join(tw.dir, "astro.config.mjs"), "w").write("export default { devToolbar: { enabled: false }, image: { layout: 'constrained', responsiveStyles: true } }\n")
     subprocess.run(["node_modules/.bin/astro", "build"], cwd=tw.dir, env=ENV, capture_output=True, text=True, timeout=300)
@@ -71,7 +77,7 @@ def suites():
         if m:
             acss = m.group(0)
             break
-    su = Suite(Site("content-imgsvc", {"src/assets/x.png": png, "src/pages/i.bstro": BLOOD_PAGE, "src/lib/uses.blood": "// bloodstro.extras\n"}, output="static"), "content_imgsvc", SUSPECT)
+    su = Suite(Site("content-imgsvc", {"src/assets/x.png": png, "src/assets/l.svg": SVG, "src/pages/i.bstro": BLOOD_PAGE, "src/lib/uses.blood": "// bloodstro.extras\n"}, output="static"), "content_imgsvc", SUSPECT)
 
     for div, lay, w in CASES:
         def check(s, div=div):
@@ -85,6 +91,14 @@ def suites():
             return all(o[k] == a[k] for k in keys), "ours=%s astro=%s" % (o, a)
         su.t("layout=%s: srcset widths, sizes and data-astro-image attributes like Astro" % lay,
              "docs.astro.build/en/guides/images/#responsive-image-behavior", "same attributes as Astro", check)
+
+    def svg(s):
+        r = s.get("/i")
+        m1 = re.search(r'<div id="s">(.*?)</div>', r.text, re.S)
+        m2 = re.search(r'<div id="s">(.*?)</div>', ahtml, re.S)
+        o, a = (m1.group(1) if m1 else None), (m2.group(1) if m2 else None)
+        return o is not None and o == a, "ours=%s astro=%s" % (o, a)
+    su.t("svg component: root attributes merged with props, xmlns/version dropped", "astro/dist/assets/runtime.js createSvgComponent", "same markup as Astro", svg)
 
     def norm(t):
         t = re.sub(r"\s+", "", t.replace('"', ""))
