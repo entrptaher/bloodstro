@@ -109,6 +109,58 @@ fn closure(units: Vec<Unit>, idx: u64, mut seen: Set<u64>, mut css: Vec<str>, mu
     }
 }
 
+/// CSS modules of the components `idx` uses, dependencies first: one per unit (`(module name, css)`).
+fn closure_css_modules(units: Vec<Unit>, idx: u64, mut seen: Set<u64>, mut out: Vec<(str, str)>) {
+    if seen.contains(idx) { return }
+    seen.insert(idx)
+    let u = units[idx]
+    for alias in u.compiled.used {
+        for imp in u.compiled.imports {
+            if imp.alias == alias {
+                let target = import_target(u.file, imp.path)
+                if find_unit(units, target) is .Some(j) { closure_css_modules(units, j, mut seen, mut out) }
+            }
+        }
+    }
+    let t = "${u.compiled.global_css}${u.compiled.css}"
+    if !t.is_empty() { out.push((stem_of(u.file), t)) }
+}
+
+/// Stylesheets the units import (`import "../styles/x.css"`), as `(project path, minified css)`, each once.
+fn css_import_modules(root: str, u: Unit, mut out: Vec<(str, str)>, mut cache: Vec<(str, str)>, mut errors: Vec<CompileError>) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    for imp in u.compiled.imports {
+        if !imp.alias.is_empty() { continue }
+        let target = import_target(u.file, imp.path)
+        if !target.ends_with(".css") { continue }
+        let have = false
+        for m in out { if m.0 == target { have = true } }
+        if have { continue }
+        let cached = false
+        for c in cache {
+            if c.0 == target {
+                out.push((target.clone(), c.1.clone()))
+                cached = true
+            }
+        }
+        if cached { continue }
+        let text = try { std.sys.Fs.read_text(phys(root, target))? } catch {
+            _ => {
+                errors.push(CompileError { file: u.file.clone(), line: 1, col: 1, message: "cannot read import `${imp.path}` (resolved to $target)" })
+                continue
+            },
+        }
+        // Tailwind (`@import "tailwindcss"`) is compiled by the standalone binary first (cli/src/tailwind.blood)
+        let cs = css_source(root, target, phys(root, target), text)
+        if !cs.1.is_empty() {
+            errors.push(CompileError { file: target.clone(), line: 1, col: 1, message: cs.1.clone() })
+            continue
+        }
+        let m = minify_css(cs.0)
+        cache.push((target.clone(), m.clone()))
+        out.push((target.clone(), m))
+    }
+}
+
 /// Copies `<fw>/extras/assets/dist/<name>.min.js` to `assets_dir/<name>.<hash>.js`; returns the URL path.
 fn extras_asset(fw: str, name: str, assets_dir: str, mut names: Vec<str>) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
     let bytes = std.sys.Fs.read(std.path.join(fw, "extras/assets/dist/$name.min.js"))?
@@ -132,26 +184,6 @@ fn hash_hex(bytes: [u8]) -> str {
     sub(b.to_str() ?? "", 0, 10)
 }
 
-/// `src/styles/x.css` style imports of one unit's closure: their text, in order.
-fn side_effect_imports(root: str, u: Unit, mut css: Vec<str>, mut js: Vec<str>, mut errors: Vec<CompileError>) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
-    for imp in u.compiled.imports {
-        if !imp.alias.is_empty() { continue }
-        let target = import_target(u.file, imp.path)
-        let full = phys(root, target)
-        let text = try { std.sys.Fs.read_text(full)? } catch {
-            _ => {
-                errors.push(CompileError { file: u.file.clone(), line: 1, col: 1, message: "cannot read import `${imp.path}` (resolved to $target)" })
-                ""
-            },
-        }
-        if target.ends_with(".css") {
-            // Tailwind (`@import "tailwindcss"`) is compiled by the standalone binary first (cli/src/tailwind.blood)
-            let cs = css_source(root, target, phys(root, target), text)
-            if !cs.1.is_empty() { errors.push(CompileError { file: target.clone(), line: 1, col: 1, message: cs.1.clone() }) }
-            css.push(minify_css(cs.0))
-        }
-    }
-}
 
 fn user_blood(text: str, rel: str) -> (str, str, u64) {
     // returns (text with namespace, namespace, line shift)
@@ -390,6 +422,15 @@ pub fn image_endpoint_source(cfg_code: str) -> str {
     s.push_str("    http.Response { status: 200, content_type: r.mime.clone(), headers: \"Cache-Control: public, max-age=31536000\\r\\nETag: \\\"$${r.etag}\\\"\\r\\n\", body: .Bytes(r.body.clone()) }\n")
     s.push_str("}\n")
     s.to_str() ?? ""
+}
+
+/// Astro `build.inlineStylesheets`: `auto` (the default) inlines a stylesheet under 4096 bytes (`assetsInlineLimit`),
+/// `always` every one, `never` none; a numeric `inline_limit` inlines up to that size.
+pub fn css_inline(cfg: Cfg, size: u64) -> bool {
+    if cfg.inline_stylesheets == "always" { return true }
+    if cfg.inline_stylesheets == "never" { return false }
+    if cfg.inline_stylesheets == "auto" || cfg.inline_limit == 0 { return size < 4096 }
+    size <= cfg.inline_limit
 }
 
 /// A strings file: every chunk as `<byte length>:<bytes>`.
@@ -799,6 +840,10 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     // assets per page
     std.sys.Fs.make_dir_all(assets_dir)?
     let asset_names: Vec<str> = []
+    // CSS module files linked from pages rendered on demand: the build must not prune them
+    let ondemand_css: Vec<str> = []
+    // imported stylesheets compiled once per build (Tailwind runs a binary)
+    let css_cache: Vec<(str, str)> = []
     for a in imported_assets { asset_names.push(a.clone()) }
     for a in asset_names_early { if !asset_names.contains(a) { asset_names.push(a.clone()) } }
     let heads: Vec<str> = []
@@ -886,29 +931,31 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         let isl: Vec<str> = []
         closure(units, idx, mut seen, mut css, mut js, mut isl)
         // side-effect imports (global stylesheets) of every unit in the closure, before component CSS
-        let pre_css: Vec<str> = []
-        let pre_js: Vec<str> = []
         let kf = false
-        for sidx in seen.items_view() {
-            side_effect_imports(root, units[sidx], mut pre_css, mut pre_js, mut errors)
-            if units[sidx].compiled.transitions { kf = true }
-        }
-        if kf { pre_css.push(TRANSITION_KEYFRAMES.clone()) }
-        let all_css = std.bytes.Bytes.new()
-        for c in pre_css { all_css.push_str(c) }
-        for c in emitted.css[page_slot[pi]] { all_css.push_str(c) }
-        for c in css { all_css.push_str(c) }
+        for sidx in seen.items_view() { if units[sidx].compiled.transitions { kf = true } }
+        // CSS modules (Astro's output form, REQUESTS 4f36e14): each imported stylesheet once, transition keyframes,
+        // stylesheets imported from scripts, then one module per component (dependencies first). A module is one shared
+        // file, inlined as <style> under the inline limit (Astro `inlineStylesheets: 'auto'`); `bloodstro build` then
+        // prunes prerendered pages' modules against the pages that use them (cli/src/cssout.blood)
+        let mods: Vec<(str, str)> = []
+        for sidx in seen.items_view() { css_import_modules(root, units[sidx], mut mods, mut css_cache, mut errors) }
+        if kf { mods.push(("transitions", TRANSITION_KEYFRAMES.clone())) }
+        for c in emitted.css[page_slot[pi]] { mods.push(("scripts", c.clone())) }
+        let cseen: Set<u64> = Set.new()
+        closure_css_modules(units, idx, mut cseen, mut mods)
+        let page_pre = units[idx].compiled.prerender ?? !cfg.server
         let head = std.bytes.Bytes.new()
-        if all_css.len() > 0 {
-            if all_css.len() <= cfg.inline_limit {
-                head.push_str("<style>")
-                head.push_bytes(all_css.view_of())
+        for m in mods {
+            if m.1.is_empty() { continue }
+            if css_inline(cfg, m.1.len()) {
+                head.push_str(if page_pre { "<style data-bs-css>" } else { "<style>" })
+                head.push_str(m.1)
                 head.push_str("</style>")
             } else {
-                let h = hash_hex(all_css.view_of())
-                let fname = "$h.css"
-                write_bytes_if_changed(std.path.join(assets_dir, fname), all_css.view_of().to_vec())?
+                let fname = "${stem_of(m.0)}.${hash_hex(std.bytes.of_str(m.1).view_of())}.css"
+                write_if_changed(std.path.join(assets_dir, fname), m.1)?
                 if !asset_names.contains(fname) { asset_names.push(fname.clone()) }
+                if !page_pre && !ondemand_css.contains(fname) { ondemand_css.push(fname.clone()) }
                 head.push_str("<link rel=\"stylesheet\" href=\"$abase/$aseg/$fname\">")
             }
         }
@@ -1491,6 +1538,8 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         for l in mp.2 { out_line(mut t, "$l") }
         write_if_changed(std.path.join(mapdir, "${mp.0.replace("/", "__")}.map"), t.to_str() ?? "")?
     }
+    // CSS module files that pages rendered on demand link: the build's prune pass leaves them as they are
+    write_if_changed(cache_path(root, "css-keep.txt"), std.text.join(ondemand_css, "\n"))?
     let verbatim: Vec<str> = []
     for pg in pages { for hp in html_pages { if hp.0 == pg.file { verbatim.push("${pg.pattern}\t${pg.file}") } } }
     GenResult { errors, cfg, routes: pages.len(), pages, assets: asset_names, changed: true, verbatim }

@@ -1,0 +1,472 @@
+namespace bloodstro.cli
+
+// Build-time unused-CSS removal (SCORE #9), a port of design/tools/css_prune.py (spec: design/tools/CSS_PRUNE.md).
+// Token presence, not structural matching: a selector stays when every class, id, tag and attribute it names can occur
+// on one of the pages that use the stylesheet (their HTML, their scripts and the strings of their island .wasm files).
+
+pub struct CssNode {
+    /// 0 rule (`sel` + `body`), 1 block (`sel` = prelude, `kids`), 2 at-statement (`sel` = text with `;`)
+    pub kind: u8
+    pub sel: str
+    pub body: str = ""
+    pub kids: Vec<CssNode> = []
+}
+
+/// Parses CSS into rules, nested blocks (`@media`, `@supports`, `@layer x { }`) and at-statements; comments are dropped.
+pub fn css_parse(css: str) -> Vec<CssNode> {
+    let r = css_parse_at(css, 0)
+    r.0
+}
+
+fn css_parse_at(css: str, start: u64) -> (Vec<CssNode>, u64) {
+    let out: Vec<CssNode> = []
+    let i = start
+    let n = css.len()
+    while i < n {
+        if starts_at(css, i, "/*") {
+            let e = index_from(css, "*/", i + 2)
+            i = if e < n { e + 2 } else { n }
+            continue
+        }
+        let c = css.byte(i)
+        if c == '}' { return (out, i + 1) }
+        if is_space(c) { i += 1; continue }
+        let j = i
+        let depth: u64 = 0
+        let q: u8 = 0
+        while j < n {
+            let d = css.byte(j)
+            if q != 0 {
+                if d == '\\' { j += 2; continue }
+                if d == q { q = 0 }
+            } else if d == '"' || d == '\'' {
+                q = d
+            } else if d == '(' {
+                depth += 1
+            } else if d == ')' {
+                if depth > 0 { depth -= 1 }
+            } else if depth == 0 && (d == '{' || d == ';') {
+                break
+            }
+            j += 1
+        }
+        if j >= n { break }
+        let pre = sub(css, i, j).trim()
+        if css.byte(j) == ';' {
+            out.push(CssNode { kind: 2, sel: "$pre;" })
+            i = j + 1
+            continue
+        }
+        if pre.starts_with("@") && !pre.starts_with("@font-face") && !pre.starts_with("@keyframes") && !pre.starts_with("@-webkit-keyframes") && !pre.starts_with("@page") && !pre.starts_with("@property") && !pre.starts_with("@counter-style") {
+            let r = css_parse_at(css, j + 1)
+            out.push(CssNode { kind: 1, sel: pre.clone(), kids: r.0.clone() })
+            i = r.1
+            continue
+        }
+        // a rule body (or keyframes / font-face) up to the matching `}`
+        let k = j + 1
+        let dep: u64 = 1
+        let q2: u8 = 0
+        while k < n {
+            let d = css.byte(k)
+            if q2 != 0 {
+                if d == '\\' { k += 2; continue }
+                if d == q2 { q2 = 0 }
+            } else if d == '"' || d == '\'' {
+                q2 = d
+            } else if d == '{' {
+                dep += 1
+            } else if d == '}' {
+                dep -= 1
+                if dep == 0 { break }
+            }
+            k += 1
+        }
+        out.push(CssNode { kind: 0, sel: pre.clone(), body: sub(css, j + 1, if k < n { k } else { n }).trim() })
+        i = k + 1
+    }
+    (out, n)
+}
+
+/// Selector list split at top-level commas.
+pub fn split_selectors(sel: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for p in split_top(sel, ',') {
+        let t = p.trim()
+        if !t.is_empty() { out.push(t.clone()) }
+    }
+    out
+}
+
+fn is_word_start(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
+}
+
+fn is_word_char(c: u8) -> bool {
+    is_word_start(c) || (c >= '0' && c <= '9') || c == '-'
+}
+
+fn lower(s: str) -> str {
+    let b = std.bytes.Bytes.with_capacity(s.len())
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        b.push_byte(if c >= 'A' && c <= 'Z' { c + 32 } else { c })
+    }
+    b.to_str() ?? s.clone()
+}
+
+/// Removes `:not(..) :is(..) :where(..) :has(..) :nth-*(..) :lang(..) :dir(..)` with their arguments.
+fn strip_fn_pseudos(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let i: u64 = 0
+    while i < s.len() {
+        if s.byte(i) == ':' {
+            let j = i + 1
+            if j < s.len() && s.byte(j) == ':' { j += 1 }
+            let k = j
+            while k < s.len() && is_word_char(s.byte(k)) { k += 1 }
+            let name = sub(s, j, k)
+            let fnp = name == "not" || name == "is" || name == "where" || name == "has" || name == "lang" || name == "dir" || name.starts_with("nth-")
+            if fnp && k < s.len() && s.byte(k) == '(' {
+                let depth: u64 = 0
+                let e = k
+                while e < s.len() {
+                    if s.byte(e) == '(' { depth += 1 }
+                    if s.byte(e) == ')' {
+                        depth -= 1
+                        if depth == 0 { break }
+                    }
+                    e += 1
+                }
+                i = e + 1
+                continue
+            }
+        }
+        out.push_byte(s.byte(i))
+        i += 1
+    }
+    out.to_str() ?? s.clone()
+}
+
+/// The tokens one selector needs (`c:x`, `i:x`, `t:x`, `a:x`); pseudo-classes and elements need nothing.
+pub fn selector_needs(sel: str) -> Vec<str> {
+    let need: Vec<str> = []
+    let s0 = strip_fn_pseudos(sel)
+    // attribute names first (`[data-bs-cid-x]`), then the attribute selectors are blanked
+    let s1 = std.bytes.Bytes.with_capacity(s0.len())
+    let i: u64 = 0
+    while i < s0.len() {
+        if s0.byte(i) == '[' {
+            let e = index_from(s0, "]", i)
+            let k = i + 1
+            while k < s0.len() && (is_word_char(s0.byte(k)) || s0.byte(k) == ':') { k += 1 }
+            need.push("a:${lower(sub(s0, i + 1, k))}")
+            i = if e < s0.len() { e + 1 } else { s0.len() }
+            s1.push_byte(' ')
+            continue
+        }
+        s1.push_byte(s0.byte(i))
+        i += 1
+    }
+    let s = s1.to_str() ?? ""
+    // pseudo-classes and pseudo-elements (without arguments now) are dropped
+    let t = std.bytes.Bytes.with_capacity(s.len())
+    let j: u64 = 0
+    while j < s.len() {
+        if s.byte(j) == ':' {
+            let k = j + 1
+            if k < s.len() && s.byte(k) == ':' { k += 1 }
+            while k < s.len() && is_word_char(s.byte(k)) { k += 1 }
+            // `:hover(...)`-like leftovers: skip a parenthesised argument too
+            if k < s.len() && s.byte(k) == '(' {
+                let e = index_from(s, ")", k)
+                k = if e < s.len() { e + 1 } else { s.len() }
+            }
+            j = k
+            continue
+        }
+        t.push_byte(s.byte(j))
+        j += 1
+    }
+    let u = t.to_str() ?? ""
+    let p: u64 = 0
+    while p < u.len() {
+        let c = u.byte(p)
+        if (c == '.' || c == '#') && p + 1 < u.len() && is_word_char(u.byte(p + 1)) {
+            let k = p + 1
+            while k < u.len() && is_word_char(u.byte(k)) { k += 1 }
+            need.push("${if c == '.' { "c" } else { "i" }}:${sub(u, p + 1, k)}")
+            p = k
+            continue
+        }
+        if is_word_start(c) && (p == 0 || !(is_word_char(u.byte(p - 1)) || u.byte(p - 1) == '.' || u.byte(p - 1) == '#')) {
+            let k = p
+            while k < u.len() && is_word_char(u.byte(k)) { k += 1 }
+            let tag = lower(sub(u, p, k))
+            if tag != "html" && tag != "body" { need.push("t:$tag") }
+            p = k
+            continue
+        }
+        p += 1
+    }
+    need
+}
+
+fn needs_met(sel: str, toks: Set<str>) -> bool {
+    for n in selector_needs(sel) {
+        if !toks.contains(n) { return false }
+    }
+    true
+}
+
+fn collect_kept(nodes: Vec<CssNode>, toks: Set<str>, mut kept: std.bytes.Bytes) {
+    for t in nodes {
+        if t.kind == 1 { collect_kept(t.kids, toks, mut kept) }
+        if t.kind == 0 && !t.sel.starts_with("@") {
+            for x in split_selectors(t.sel) {
+                if needs_met(x, toks) {
+                    kept.push_str(t.body)
+                    kept.push_str(" ")
+                    break
+                }
+            }
+        }
+    }
+}
+
+fn mentions_word(text: str, word: str) -> bool {
+    if word.is_empty() { return false }
+    let i: u64 = 0
+    while i < text.len() {
+        let at = index_from(text, word, i)
+        if at >= text.len() { return false }
+        let before = at == 0 || !is_word_char(text.byte(at - 1))
+        let e = at + word.len()
+        let after = e >= text.len() || !is_word_char(text.byte(e))
+        if before && after { return true }
+        i = at + 1
+    }
+    false
+}
+
+fn font_family_of(body: str) -> str {
+    let at = index_from(body, "font-family:", 0)
+    if at >= body.len() { return "" }
+    let rest = sub(body, at + 12, body.len()).trim()
+    let e = index_from(rest, ";", 0)
+    let v = sub(rest, 0, e).trim()
+    let w: str = if v.starts_with("\"") || v.starts_with("'") { sub(v, 1, v.len() - 1) } else { v.clone() }
+    w.trim().clone()
+}
+
+fn emit_pruned(nodes: Vec<CssNode>, toks: Set<str>, used: str, mut out: std.bytes.Bytes) {
+    for t in nodes {
+        if t.kind == 2 { out.push_str(t.sel); continue }
+        if t.kind == 1 {
+            let inner = std.bytes.Bytes.new()
+            emit_pruned(t.kids, toks, used, mut inner)
+            if inner.len() > 0 {
+                out.push_str(t.sel)
+                out.push_str("{")
+                out.push_bytes(inner.view_of())
+                out.push_str("}")
+            }
+            continue
+        }
+        if t.sel.starts_with("@keyframes") || t.sel.starts_with("@-webkit-keyframes") {
+            let parts = t.sel.split(" ")
+            let name: str = if parts.len() > 1 { parts[1].trim().clone() } else { "" }
+            if mentions_word(used, name) { out.push_str("${t.sel}{${t.body}}") }
+            continue
+        }
+        if t.sel.starts_with("@font-face") {
+            let fam = font_family_of(t.body)
+            if !fam.is_empty() && used.contains(fam) { out.push_str("${t.sel}{${t.body}}") }
+            continue
+        }
+        if t.sel.starts_with("@") {
+            out.push_str("${t.sel}{${t.body}}")
+            continue
+        }
+        let keep: Vec<str> = []
+        for x in split_selectors(t.sel) {
+            if needs_met(x, toks) { keep.push(x.clone()) }
+        }
+        if keep.len() > 0 { out.push_str("${std.text.join(keep, ",")}{${t.body}}") }
+    }
+}
+
+/// Custom property declarations (`--x:...`) of `css`: they may carry font stacks.
+fn custom_props(css: str) -> str {
+    let b = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i + 1 < css.len() {
+        if css.byte(i) == '-' && css.byte(i + 1) == '-' && (i == 0 || css.byte(i - 1) == ';' || css.byte(i - 1) == '{' || is_space(css.byte(i - 1))) {
+            let e = i
+            while e < css.len() && css.byte(e) != ';' && css.byte(e) != '}' { e += 1 }
+            b.push_str(sub(css, i, e))
+            b.push_str(" ")
+            i = e
+            continue
+        }
+        i += 1
+    }
+    b.to_str() ?? ""
+}
+
+/// `css` with the rules no page can match removed (see the module comment).
+pub fn prune_css(css: str, toks: Set<str>) -> str {
+    let nodes = css_parse(css)
+    let kept = std.bytes.Bytes.new()
+    collect_kept(nodes, toks, mut kept)
+    let used = "${kept.to_str() ?? ""} ${custom_props(css)}"
+    let out = std.bytes.Bytes.with_capacity(css.len())
+    emit_pruned(nodes, toks, used, mut out)
+    out.to_str() ?? css.clone()
+}
+
+fn add_words(text: str, mut toks: Set<str>) {
+    let i: u64 = 0
+    while i < text.len() {
+        let c = text.byte(i)
+        if is_word_start(c) && (i == 0 || !is_word_char(text.byte(i - 1))) {
+            let k = i
+            while k < text.len() && is_word_char(text.byte(k)) { k += 1 }
+            let w = sub(text, i, k)
+            toks.insert("c:$w")
+            toks.insert("i:$w")
+            let lw = lower(w)
+            toks.insert("a:$lw")
+            toks.insert("t:$lw")
+            i = k
+            continue
+        }
+        i += 1
+    }
+}
+
+/// Tokens of one page: tags, classes, ids, attribute names; every word of `scripts` (inline and linked scripts, island
+/// strings).
+pub fn page_tokens(html: str, scripts: str, mut toks: Set<str>) {
+    for t in ["html", "body", ":root", "*"] { toks.insert(t.clone()) }
+    let i: u64 = 0
+    while i < html.len() {
+        if html.byte(i) != '<' || i + 1 >= html.len() || !is_word_start(html.byte(i + 1)) { i += 1; continue }
+        let k = i + 1
+        while k < html.len() && is_word_char(html.byte(k)) { k += 1 }
+        toks.insert("t:${lower(sub(html, i + 1, k))}")
+        // attributes up to `>`
+        let e = k
+        let q: u8 = 0
+        while e < html.len() {
+            let d = html.byte(e)
+            if q != 0 { if d == q { q = 0 } } else if d == '"' || d == '\'' { q = d } else if d == '>' { break }
+            e += 1
+        }
+        let attrs = sub(html, k, e)
+        let a: u64 = 0
+        while a < attrs.len() {
+            let d = attrs.byte(a)
+            if is_word_char(d) || d == ':' || d == '@' {
+                let s = a
+                while a < attrs.len() && (is_word_char(attrs.byte(a)) || attrs.byte(a) == ':' || attrs.byte(a) == '@' || attrs.byte(a) == '.') { a += 1 }
+                let name = lower(sub(attrs, s, a))
+                toks.insert("a:$name")
+                if a < attrs.len() && attrs.byte(a) == '=' {
+                    a += 1
+                    let qc: u8 = if a < attrs.len() && (attrs.byte(a) == '"' || attrs.byte(a) == '\'') { attrs.byte(a) } else { 0 }
+                    let vs = if qc != 0 { a + 1 } else { a }
+                    let ve = vs
+                    while ve < attrs.len() && (if qc != 0 { attrs.byte(ve) != qc } else { !is_space(attrs.byte(ve)) }) { ve += 1 }
+                    let val = sub(attrs, vs, ve)
+                    if name == "class" { for c in val.split(" ") { if !c.trim().is_empty() { toks.insert("c:${c.trim()}") } } }
+                    if name == "id" { toks.insert("i:$val") }
+                    a = if qc != 0 { ve + 1 } else { ve }
+                }
+                continue
+            }
+            a += 1
+        }
+        i = e
+    }
+    // inline scripts
+    let s: u64 = 0
+    while s < html.len() {
+        let at = index_from(html, "<script", s)
+        if at >= html.len() { break }
+        let gt = index_from(html, ">", at)
+        let end = index_from(html, "</script>", gt)
+        if gt < html.len() && end < html.len() { add_words(sub(html, gt + 1, end), mut toks) }
+        s = if end < html.len() { end + 9 } else { html.len() }
+    }
+    add_words(scripts, mut toks)
+}
+
+/// Printable runs (>= 2 bytes) of a binary file, separated by spaces: the strings an island module can set.
+pub fn printable_strings(bytes: [u8]) -> str {
+    let b = std.bytes.Bytes.new()
+    let run: u64 = 0
+    let start: u64 = 0
+    for i in 0..bytes.len() + 1 {
+        let ok = i < bytes.len() && bytes[i] >= 0x20 && bytes[i] <= 0x7e
+        if ok {
+            if run == 0 { start = i }
+            run += 1
+        } else {
+            if run >= 2 {
+                for k in start..i { b.push_byte(bytes[k]) }
+                b.push_byte(' ')
+            }
+            run = 0
+        }
+    }
+    b.to_str() ?? ""
+}
+
+// ---- tests (CSS_PRUNE.md "Tests to port") ----
+
+fn toks_of(html: str, scripts: str) -> Set<str> {
+    let t: Set<str> = Set.new()
+    page_tokens(html, scripts, mut t)
+    t
+}
+
+test "a selector whose class only an island or script sets stays" {
+    let t = toks_of("<button class=\"btn\">x</button>", "el.classList.add(\"copy\"); x.setAttribute(\"aria-selected\", \"true\")")
+    let css = ".btn{a:1}.copy{b:2}.panel.on{c:3}[aria-selected=true]{d:4}.gone{e:5}"
+    let p = prune_css(css, t)
+    assert p.contains(".btn{a:1}")
+    assert p.contains(".copy{b:2}")
+    assert p.contains("[aria-selected=true]{d:4}")
+    assert !p.contains(".gone")
+    assert !p.contains(".panel.on")
+}
+
+test "scoped styles stay on their page and go elsewhere" {
+    let css = "p[data-bs-cid-ab12]{color:red}h1:where(.bs-ab12){x:y}"
+    let on = prune_css(css, toks_of("<p data-bs-cid-ab12>x</p><h1 class=\"bs-ab12\">t</h1>", ""))
+    let off = prune_css(css, toks_of("<div>x</div>", ""))
+    assert on == css
+    assert off == ""
+}
+
+test "theme rules, keyframes and fonts follow the kept rules" {
+    let css = ":root[data-theme=light] .card{x:y}@keyframes spin{to{transform:rotate(1turn)}}@keyframes fade{to{opacity:0}}.loader{animation:spin 1s}.toast{animation:fade 1s}@font-face{font-family:\"Mono\";src:url(m.woff2)}:root{--text:\"Mono\",monospace}"
+    let p = prune_css(css, toks_of("<div class=\"card loader\">x</div>", "document.documentElement.dataset.theme; el.setAttribute(\"data-theme\", t)"))
+    assert p.contains(":root[data-theme=light] .card{x:y}")
+    assert p.contains("@keyframes spin")
+    assert !p.contains("@keyframes fade")
+    assert p.contains("@font-face")
+    assert !p.contains(".toast")
+}
+
+test "a page that uses every rule keeps the stylesheet as it is" {
+    let css = "a:hover,b::before{x:1}@media (max-width:40em){.n{y:2}}ul>li:not(.x){z:3}"
+    assert prune_css(css, toks_of("<a></a><b></b><ul class=\"n\"><li>i</li></ul>", "")) == css
+}
+
+test "selector needs ignore pseudo-classes and functional pseudo arguments" {
+    assert selector_needs("a.btn:hover:not(.x)::before") == ["t:a", "c:btn"]
+    assert selector_needs("[data-bs-cid-ab]") == ["a:data-bs-cid-ab"]
+    assert selector_needs("#top > .k") == ["i:top", "c:k"]
+}
