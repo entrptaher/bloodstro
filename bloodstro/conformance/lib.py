@@ -12,7 +12,7 @@ TMP = os.environ.get("CONF_TMP", "/tmp/bs-conformance")
 ASTRO_DIR = "/home/ubuntu/dev/astro-compare"
 ENV = dict(os.environ, PATH=os.path.expanduser("~/.blood/bin") + ":" + os.environ["PATH"])
 
-_ports = itertools.count(int(os.environ.get("CONF_PORT_BASE", "4600")))
+_ports = itertools.count(int(os.environ.get("CONF_PORT_BASE", "4440")))
 _port_lock = threading.Lock()
 
 
@@ -367,7 +367,8 @@ class Twin:
             os.makedirs(os.path.dirname(p), exist_ok=True)
             open(p, "w").write(text)
         for pid, text in pages.items():
-            open(os.path.join(self.dir, "src", "pages", pid + ".astro"), "w").write(text)
+            ext, body = text if isinstance(text, tuple) else (".astro", text)
+            open(os.path.join(self.dir, "src", "pages", pid + ext), "w").write(body)
         r = subprocess.run(["node_modules/.bin/astro", "build"], cwd=self.dir, env=ENV, capture_output=True, text=True,
                            timeout=300)
         self.log = r.stdout + r.stderr
