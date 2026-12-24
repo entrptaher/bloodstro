@@ -1,0 +1,6 @@
+---
+export prerender = false
+let v: Vec<str> = []
+let n: u64 = 3
+---
+<p>{v[n]}</p>

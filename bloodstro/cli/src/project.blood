@@ -12,6 +12,8 @@ pub struct Cfg {
     pub prefetch: str = ""
     pub security_headers: bool = false
     pub hsts_max_age: u64 = 0
+    /// `build_format`: 0 directory (default), 1 file, 2 preserve.
+    pub build_format: u8 = 0
 }
 
 /// The text after `key:` on its line (first match), trimmed.
@@ -27,7 +29,10 @@ fn field_value(text: str, key: str) -> str {
         if before_ok && j < text.len() && text.byte(j) == ':' {
             let e = index_from(text, "\n", j)
             let rest = sub(text, j + 1, e).trim()
-            let c = index_from(rest, ",", 0)
+            // the value ends at a comma or at the `}` closing a one-line struct
+            let c0 = index_from(rest, ",", 0)
+            let c1 = index_from(rest, "}", 0)
+            let c = if c0 < c1 { c0 } else { c1 }
             // cut a trailing comma but keep commas inside strings
             if rest.starts_with("\"") {
                 let q = index_from(rest, "\"", 1)
@@ -59,7 +64,18 @@ pub fn parse_cfg(text: str) -> Cfg {
     if field_value(text, "security_headers").starts_with("true") { c.security_headers = true }
     let hs = field_value(text, "hsts_max_age")
     if !hs.is_empty() { c.hsts_max_age = std.num.parse_u64(trim_both(hs.replace(",", "").replace("_", ""))) ?? 0 }
+    let bf = field_value(text, "build_format")
+    if bf.starts_with(".File") || bf.contains("BuildFormat.File") { c.build_format = 1 }
+    if bf.starts_with(".Preserve") || bf.contains("BuildFormat.Preserve") { c.build_format = 2 }
     c
+}
+
+test "one-line config values stop at the closing brace" {
+    assert parse_cfg("bloodstro.rt.Config { inline_limit: 4096 }").inline_limit == 4096
+    assert parse_cfg("Config { output: .Server }").server
+    assert parse_cfg("Config {\n  inline_limit: 12,\n  build_format: .File\n}").build_format == 1
+    assert parse_cfg("Config { build_format: .Preserve }").build_format == 2
+    assert parse_cfg("Config { }").build_format == 0
 }
 
 /// One entry of `src/pages`.

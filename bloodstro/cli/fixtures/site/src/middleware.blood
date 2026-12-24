@@ -3,6 +3,7 @@ namespace site.middleware
 pub fn before(mut ctx: bloodstro.rt.Ctx) -> Option<http.Response> {
     ctx.set_local("rid", "r${ctx.request_id % 1000 - ctx.request_id % 1000}")
     if ctx.path == "/blocked" { return .Some(http.Response.text(403, "blocked")) }
+    if ctx.path == "/mw-rewrite" { return .Some(ctx.rewrite("/blog/two")) }
     .None
 }
 

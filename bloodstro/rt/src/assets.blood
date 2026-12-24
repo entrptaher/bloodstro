@@ -17,6 +17,8 @@ pub struct Asset {
     pub has_gz: bool
     pub gz: Variant
     pub is_html: bool
+    /// A static redirect page written by the prerender (meta refresh); the router's redirect rule answers instead.
+    pub is_redirect: bool
 }
 
 /// Every file of a directory, in memory, keyed by URL path.
@@ -72,12 +74,20 @@ fn build_variant(url_path: str, move body: Vec<u8>, suffix: str, encoding: str, 
     Variant { body, headers, etag }
 }
 
+/// True when `body` starts like the page `meta_refresh_html` writes (also after minification).
+pub fn looks_like_redirect_page(body: [u8]) -> bool {
+    let n: u64 = if body.len() < 80 { body.len() } else { 80 }
+    let head = lower(std.text.from_utf8_lossy(body[0..n]))
+    head.contains("<title>redirecting to: ")
+}
+
 /// Builds an `Asset` from file bytes. `br` and `gz` are the precompressed bodies (empty when absent).
 pub fn Asset.build(url_path: str, move body: Vec<u8>, move br: Vec<u8>, move gz: Vec<u8>, modified: str) -> Asset {
     let is_html = ext_of(url_path) == "html" || ext_of(url_path) == "htm"
     let ct = mime_for_ext(ext_of(url_path))
     let has_br = !br.is_empty()
     let has_gz = !gz.is_empty()
+    let is_redirect = is_html && looks_like_redirect_page(body.view_of())
     Asset {
         path: url_path.clone(),
         content_type: ct,
@@ -87,6 +97,7 @@ pub fn Asset.build(url_path: str, move body: Vec<u8>, move br: Vec<u8>, move gz:
         has_gz,
         gz: build_variant(url_path, move gz, "gz", "gzip", is_html, modified),
         is_html,
+        is_redirect,
     }
 }
 
@@ -181,12 +192,14 @@ pub fn etag_matches(if_none_match: str, etag: str) -> bool {
 /// answers `304` when `if_none_match` matches. Headers are prebuilt, only the body is copied.
 pub fn Store.respond(s: Store, idx: u64, accept_encoding: str, if_none_match: str) -> http.Response {
     let .Some(a) = s.assets.get_view(idx) else { return http.Response.text(404, "Not Found") }
-    let use_br = a.has_br && header_has_token(accept_encoding, "br")
-    let use_gz = !use_br && a.has_gz && header_has_token(accept_encoding, "gzip")
-    if use_br {
+    // highest weight wins; equal weights prefer br, then gzip, then identity
+    let w_br: u64 = if a.has_br { coding_weight(accept_encoding, "br") } else { 0 }
+    let w_gz: u64 = if a.has_gz { coding_weight(accept_encoding, "gzip") } else { 0 }
+    let w_id = coding_weight(accept_encoding, "identity")
+    if w_br > 0 && w_br >= w_gz && w_br >= w_id {
         return variant_response(a, a.br, if_none_match)
     }
-    if use_gz {
+    if w_gz > 0 && w_gz >= w_id {
         return variant_response(a, a.gz, if_none_match)
     }
     variant_response(a, a.ident, if_none_match)
@@ -263,4 +276,16 @@ test "etag list matching" {
     assert etag_matches("\"a\", \"b\"", "\"b\"")
     assert etag_matches("*", "\"x\"")
     assert !etag_matches("\"a\"", "\"b\"")
+}
+
+test "store honours accept-encoding weights" {
+    let s = test_store()
+    let i = s.find("/about").unwrap_or(99)
+    assert s.respond(i, "gzip;q=1, br;q=0.5", "").headers.contains("Content-Encoding: gzip\r\n")
+    assert s.respond(i, "br;q=1, gzip;q=0.5", "").headers.contains("Content-Encoding: br\r\n")
+    assert s.respond(i, "*", "").headers.contains("Content-Encoding: br\r\n")
+    assert s.respond(i, "gzip;q=0.5, *;q=0.1", "").headers.contains("Content-Encoding: gzip\r\n")
+    assert !s.respond(i, "br;q=0, gzip;q=0, identity", "").headers.contains("Content-Encoding")
+    assert !s.respond(i, "identity;q=1, br;q=0.5", "").headers.contains("Content-Encoding")
+    assert !s.respond(i, "", "").headers.contains("Content-Encoding")
 }

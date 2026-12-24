@@ -142,8 +142,8 @@ for f in index.html about/index.html index.html.br index.html.gz; do
 done
 # html minifier (config compress_html, default on): comments and whitespace go, <pre> stays
 WSF=$(curl -s $B/ws)
-lacks "minify: comment removed" "$WSF" 'build comment'
-has "minify: whitespace trimmed" "$WSF" '<title>ws test</title></head><body><p>two spaces inside</p>'
+has "minify: comment kept (Astro keeps comments)" "$WSF" 'build comment'
+has "minify: whitespace trimmed" "$WSF" '<title>ws test</title></head><body><!-- build comment --><p>two spaces inside</p>'
 has "minify: text kept" "$WSF" 'two spaces inside'
 has "minify: pre untouched" "$WSF" '  keep   this
      as is'
@@ -176,6 +176,51 @@ if [ -n "$W" ]; then
   eq "shard count restored" "$([ $(pgrep -fc "dist/server --client .* --port $PORT") -gt 1 ] && echo many || echo one)" many
   eq "still serving after shard death" "$(for i in 1 2 3 4 5 6; do curl -s -o /dev/null -w '%{http_code}' $B/about; done)" 200200200200200200
 else ok "worker present" no "no --worker process found"; fi
+# redirects: 308 stays 308, slash form, non-GET answers 308 (Astro)
+eq "redirect 308 status" "$(status $B/perm)" 308
+has "redirect 308 location" "$(hdrs $B/perm)" "Location: /about"
+eq "redirect slash form" "$(status $B/old/)" 302
+eq "redirect POST is 308" "$(curl -s -o /dev/null -w '%{http_code}' -X POST $B/old)" 308
+# ctx.rewrite: URL unchanged, target route renders
+has "middleware rewrite serves target" "$(body /mw-rewrite)" "Post two"
+eq "middleware rewrite status" "$(status $B/mw-rewrite)" 200
+has "page rewrite serves target" "$(body /rw)" "<h1>About</h1>"
+lacks "page rewrite hides source" "$(body /rw)" "never shown"
+# static params with a space and non-ASCII
+has "param with space prerendered" "$(body /sp/hello%20world)" "S:hello world"
+has "param non-ASCII prerendered" "$(body /sp/caf%C3%A9)" "S:café"
+# 500 page for a failed render
+eq "failed render status 500" "$(status $B/fail)" 500
+has "failed render uses 500 page" "$(body /fail)" "Custom 500"
+# OPTIONS and Accept-Encoding weights
+eq "OPTIONS static file 204" "$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS $B/hello.txt)" 204
+has "OPTIONS Allow header" "$(curl -si -X OPTIONS $B/hello.txt)" "Allow: GET, HEAD, OPTIONS"
+has "q-values prefer gzip" "$(hdrs -H 'Accept-Encoding: gzip;q=1, br;q=0.5' $B/about)" "Content-Encoding: gzip"
+# a trap in a page (out-of-bounds index) ends one worker, never the process that owns the socket
+SUP=$(pgrep -f "^[^ ]*dist/server --client .* --port $PORT$" | head -1)
+curl -s -o /dev/null --max-time 5 $B/trap
+curl -s -o /dev/null --max-time 5 $B/trap
+sleep 0.5
+eq "trap: supervisor still alive" "$(kill -0 $SUP 2>/dev/null && echo alive || echo dead)" alive
+eq "trap: server still answers" "$(for i in 1 2 3 4; do curl -s -o /dev/null -w '%{http_code}' $B/about; done)" 200200200200
+# single worker: the port never refuses while the worker traps and is replaced
+P3=$((PORT + 7))
+(cd dist/client/.. && ./server --client client --port $P3 --shards 1 >/tmp/e2e-trap1.log 2>&1 &)
+for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:$P3/about && break; sleep 0.1; done
+SUP3=$(pgrep -f "^[^ ]*server --client client --port $P3 --shards 1$" | head -1)
+REFUSED=0; OK=0
+for k in $(seq 6); do
+  curl -s -o /dev/null --max-time 5 http://127.0.0.1:$P3/trap
+  for j in $(seq 15); do
+    c=$(curl -s -o /dev/null --max-time 5 -w '%{http_code}' http://127.0.0.1:$P3/about; echo -n "/$?")
+    case "$c" in 200/0) OK=$((OK+1));; *7) REFUSED=$((REFUSED+1));; esac
+    sleep 0.05
+  done
+done
+eq "trap --shards 1: no refused connection" "$REFUSED" 0
+eq "trap --shards 1: supervisor survived 6 traps" "$(kill -0 $SUP3 2>/dev/null && echo alive || echo dead)" alive
+eq "trap --shards 1: answers after traps" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$P3/about)" 200
+kill $SUP3 2>/dev/null
 # signals: killing the CLI stops its server child (#7)
 for SIG in TERM INT; do
   P2=$((4390 + $(echo $SIG | wc -c)))
@@ -240,6 +285,22 @@ for P in one two; do
 done
 unset BLOODSTRO_STORE
 rm -rf /tmp/e2e-new-one /tmp/e2e-new-two /tmp/e2e-two-store
+# build_format: file and preserve
+sed -i 's/trailing_slash: .Ignore/trailing_slash: .Ignore\n        build_format: .File/' $SD/bloodstro.config.blood
+rm -rf $SD/dist
+(cd $SD && "$BIN" build >/tmp/e2e-static-build6.log 2>&1)
+eq "build_format file: about.html" "$([ -e $SD/dist/about.html ] && [ ! -e $SD/dist/about/index.html ] && echo ok)" ok
+eq "build_format file: dynamic page" "$([ -e $SD/dist/blog/one.html ] && echo ok)" ok
+eq "build_format file: root stays index.html" "$([ -e $SD/dist/index.html ] && echo ok)" ok
+sed -i 's/build_format: .File/build_format: .Preserve/' $SD/bloodstro.config.blood
+rm -rf $SD/dist
+(cd $SD && "$BIN" build >/tmp/e2e-static-build7.log 2>&1)
+eq "build_format preserve: about.bstro is about.html" "$([ -e $SD/dist/about.html ] && echo ok)" ok
+eq "build_format preserve: list/index.bstro stays a directory page" "$([ -e $SD/dist/list/index.html ] && echo ok)" ok
+sed -i 's/build_format: .Preserve/build_format: .Directory/' $SD/bloodstro.config.blood
+rm -rf $SD/dist
+(cd $SD && "$BIN" build >/tmp/e2e-static-build8.log 2>&1)
+eq "build_format directory (default layout)" "$([ -e $SD/dist/about/index.html ] && [ ! -e $SD/dist/about.html ] && echo ok)" ok
 # no brotli executable: the extras encoder writes .br files that `brotli -d` accepts
 mkdir -p /tmp/e2e-nobrotli && printf '#!/bin/sh\nexit 127\n' > /tmp/e2e-nobrotli/brotli && chmod +x /tmp/e2e-nobrotli/brotli
 rm -rf $SD/dist

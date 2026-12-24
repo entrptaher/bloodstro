@@ -1,0 +1,5 @@
+---
+export prerender = false
+let t = std.sys.Fs.read_text("/nonexistent/bloodstro-fail")?
+---
+<p>{t}</p>

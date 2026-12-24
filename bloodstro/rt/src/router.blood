@@ -176,6 +176,15 @@ fn plan_methods(mut plan: Vec<Reg>, methods: u32, pattern: str, kind: u8, idx: u
     if methods & M_OPTIONS != 0 { plan.push(Reg { method: .Options, pattern: pattern.clone(), kind, idx }) }
 }
 
+/// A redirect rule answers every method; non-GET requests get 308 (see `Router.resolve`).
+fn plan_rule(mut plan: Vec<Reg>, pattern: str, idx: u32) {
+    plan.push(Reg { method: .Get, pattern: pattern.clone(), kind: REG_RULE, idx })
+    plan.push(Reg { method: .Post, pattern: pattern.clone(), kind: REG_RULE, idx })
+    plan.push(Reg { method: .Put, pattern: pattern.clone(), kind: REG_RULE, idx })
+    plan.push(Reg { method: .Delete, pattern: pattern.clone(), kind: REG_RULE, idx })
+    plan.push(Reg { method: .Patch, pattern: pattern.clone(), kind: REG_RULE, idx })
+}
+
 /// Builds the route table. Every route gets one registration per method; `[...rest]` also matches
 /// its bare prefix. Trailing slash variants follow the policy: `Ignore` serves both,
 /// `Never`/`Always` answer 308 on the other form.
@@ -237,12 +246,15 @@ pub fn Router.build(defs: Vec<RouteDef>, redirects: Vec<Redirect>, trailing: Tra
     for j in 0..rules.len() {
         let rule = rules[j]
         let idx = j.to_u32()
-        plan.push(Reg { method: .Get, pattern: rule.http_pattern.clone(), kind: REG_RULE, idx })
+        plan_rule(mut plan, rule.http_pattern.clone(), idx)
         if rule.from.contains("[...") {
             let star = last_index_of(rule.http_pattern, '*')
             if star is .Some(s) {
-                if s > 1 { plan.push(Reg { method: .Get, pattern: rule.http_pattern[0..s - 1].clone(), kind: REG_RULE, idx }) }
+                if s > 1 { plan_rule(mut plan, rule.http_pattern[0..s - 1].clone(), idx) }
             }
+        } else if rule.http_pattern.len() > 1 && !rule.http_pattern.ends_with("/") && ext_of(rule.http_pattern) == "" {
+            // `/old/` redirects like `/old`
+            plan_rule(mut plan, "${rule.http_pattern}/", idx)
         }
     }
     Router { routes, redirects: rules, trailing, plan }
@@ -288,7 +300,9 @@ pub fn Router.resolve(r: Router, req: http.Request) -> Resolved {
         let target = fill_pattern(rule.to, params)
         let q = raw_query(req)
         let loc = if q.is_empty() { target } else { "$target?$q" }
-        return .Answer { response: redirect_response(rule.status, loc) }
+        // Astro answers non-GET requests with 308 so the method and body survive the redirect
+        let status: u16 = if req.method() == .Get || req.method() == .Head { rule.status } else { 308 }
+        return .Answer { response: redirect_response(status, loc) }
     }
     if reg.kind == REG_SLASH {
         let p = raw_path(req)
@@ -298,6 +312,74 @@ pub fn Router.resolve(r: Router, req: http.Request) -> Resolved {
         return .Answer { response: redirect_response(308, loc) }
     }
     .Hit { idx: reg.idx.to_u64() }
+}
+
+fn split_segments(path: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for seg in path.split("/") {
+        if !seg.is_empty() { out.push(seg.clone()) }
+    }
+    out
+}
+
+/// Matches one pattern segment (`about`, `[slug]`, `[a].json`, `v-[n]`) against a path segment.
+fn match_segment(pat: str, seg: str, mut params: Vec<Param>) -> bool {
+    let open = find_opt(pat, "[")
+    let .Some(o) = open else { return pat == seg }
+    let close = find_from_opt(pat, "]", o)
+    let .Some(c) = close else { return false }
+    let prefix: str = pat[0..o].clone()
+    let suffix: str = pat[c + 1..pat.len()].clone()
+    if seg.len() <= prefix.len() + suffix.len() { return false }
+    if !seg.starts_with(prefix) || !seg.ends_with(suffix) { return false }
+    let name: str = pat[o + 1..c].clone()
+    params.push(Param { name, value: seg[prefix.len()..seg.len() - suffix.len()].clone() })
+    true
+}
+
+/// The route that serves GET `path` (used by `ctx.rewrite`): static segments beat parameters, parameters beat
+/// `[...rest]`, like the `http` router. Returns the route index and its parameters.
+pub fn Router.match_path(r: Router, path: str) -> Option<(u64, Vec<Param>)> {
+    let segs = split_segments(path)
+    let best: Option<(u64, Vec<Param>)> = .None
+    let best_score: u64 = 0
+    for i in 0..r.routes.len() {
+        let rt = r.routes[i]
+        if rt.def.methods & (M_GET | M_ALL) == 0 { continue }
+        let ps = split_segments(rt.def.pattern)
+        let params: Vec<Param> = []
+        let ok = true
+        let score: u64 = 1
+        let n = ps.len()
+        if rt.is_rest {
+            if segs.len() + 1 < n { continue }
+            for k in 0..n - 1 {
+                if !match_segment(ps[k].clone(), segs[k].clone(), mut params) { ok = false; break }
+                if !ps[k].contains("[") { score += 4 } else { score += 2 }
+            }
+            if ok {
+                let rest = std.bytes.Bytes.new()
+                for k in n - 1..segs.len() {
+                    if k > n - 1 { rest.push_byte('/') }
+                    rest.push_str(segs[k].clone())
+                }
+                let rname: str = rt.names[rt.names.len() - 1].clone()
+                params.push(Param { name: rname, value: rest.to_str() ?? "" })
+            }
+        } else {
+            if segs.len() != n { continue }
+            for k in 0..n {
+                if !match_segment(ps[k].clone(), segs[k].clone(), mut params) { ok = false; break }
+                if !ps[k].contains("[") { score += 4 } else { score += 2 }
+            }
+            score += 1000
+        }
+        if ok && score > best_score {
+            best_score = score
+            best = .Some((i, params))
+        }
+    }
+    best
 }
 
 /// A redirect response with a `Location` header and a tiny body.
@@ -445,4 +527,48 @@ test "trailing slash always redirects bare form" {
         assert http.call(.Get, "/").status == 200
         assert http.call(.Get, "/api/posts.json").status == 200
     }
+}
+
+test "redirect statuses: 308 stays 308, slash form, non-GET uses 308" {
+    let router = Router.build([RouteDef { pattern: "/new" }], [
+        Redirect { from: "/old", to: "/new", status: 308 },
+        Redirect { from: "/tmp", to: "/new", status: 302 },
+    ], .Ignore)
+    provide { TestApp(router) } {
+        let a = http.call(.Get, "/old")
+        assert a.status == 308
+        assert a.header("Location") is .Some("/new")
+        let b = http.call(.Get, "/old/")
+        assert b.status == 308
+        assert b.header("Location") is .Some("/new")
+        let c = http.call(.Get, "/tmp/?x=1")
+        assert c.status == 302
+        assert c.header("Location") is .Some("/new?x=1")
+        let p = http.call(.Post, "/tmp")
+        assert p.status == 308
+        assert p.header("Location") is .Some("/new")
+        assert http.call(.Delete, "/old/").status == 308
+        assert http.call(.Head, "/tmp").status == 302
+    }
+}
+
+fn idx_of(r: Router, path: str) -> u64 {
+    if r.match_path(path) is .Some(m) { m.0 } else { 999 }
+}
+
+test "match_path picks static over param over rest" {
+    let r = test_router(.Ignore)
+    assert idx_of(r, "/blog/hello") == 2
+    assert idx_of(r, "/blog/page/2") == 3
+    assert idx_of(r, "/docs/a/b") == 4
+    assert idx_of(r, "/docs") == 4
+    assert idx_of(r, "/about/") == 1
+    assert idx_of(r, "/") == 0
+    assert idx_of(r, "/nope") == 999
+    assert idx_of(r, "/api/echo") == 999
+    if r.match_path("/blog/hello") is .Some(m) {
+        assert m.1[0].name == "slug"
+        assert m.1[0].value == "hello"
+    }
+    if r.match_path("/docs/a/b") is .Some(m) { assert m.1[0].value == "a/b" }
 }

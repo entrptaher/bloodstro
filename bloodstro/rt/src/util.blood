@@ -270,3 +270,66 @@ test "accept-encoding tokens: q=0 refuses, star accepts the rest" {
     assert !header_has_token("*, br;q=0", "br")
     assert header_has_token("gzip;q=0.5, *;q=0.1", "br")
 }
+
+/// Weight (0..=1000, thousandths) of `q=` in a list member's parameters; 1000 when absent.
+fn q_weight(params: str) -> u64 {
+    let p = lower(params.replace(" ", ""))
+    let at = find_opt(p, "q=")
+    let .Some(i) = at else { return 1000 }
+    let v: str = p[i + 2..p.len()].clone()
+    let whole: u64 = 0
+    let frac: u64 = 0
+    let digits: u64 = 0
+    let seen_dot = false
+    for k in 0..v.len() {
+        let c = v.byte(k)
+        if c == '.' {
+            seen_dot = true
+            continue
+        }
+        if c < '0' || c > '9' { break }
+        let d = (c - '0').to_u64()
+        if !seen_dot {
+            whole = whole * 10 + d
+        } else if digits < 3 {
+            frac = frac * 10 + d
+            digits += 1
+        }
+    }
+    while digits < 3 {
+        frac = frac * 10
+        digits += 1
+    }
+    let w = whole * 1000 + frac
+    if w > 1000 { 1000 } else { w }
+}
+
+/// Quality weight (0 = refused or not offered, 1..=1000) the `Accept-Encoding` value `h` gives coding `token`.
+/// A listed coding uses its own weight, others fall back to `*`; `identity` is acceptable unless refused.
+pub fn coding_weight(h: str, token: str) -> u64 {
+    let star: Option<u64> = .None
+    for part in h.split(",") {
+        let p = part.trim()
+        if p.is_empty() { continue }
+        let semi = find_opt(p, ";")
+        let name: str = if semi is .Some(i) { p[0..i].trim().clone() } else { p.clone() }
+        let w: u64 = if semi is .Some(i) { q_weight(p[i + 1..p.len()].clone()) } else { 1000 }
+        if lower(name.clone()) == token { return w }
+        if name == "*" { star = .Some(w) }
+    }
+    if star is .Some(w) { return w }
+    if token == "identity" { 1000 } else { 0 }
+}
+
+test "coding weights" {
+    assert coding_weight("gzip;q=1.0, br;q=0.5", "br") == 500
+    assert coding_weight("gzip;q=1.0, br;q=0.5", "gzip") == 1000
+    assert coding_weight("gzip", "br") == 0
+    assert coding_weight("gzip", "identity") == 1000
+    assert coding_weight("*;q=0.1", "br") == 100
+    assert coding_weight("*;q=0", "identity") == 0
+    assert coding_weight("br;q=0.125", "br") == 125
+    assert coding_weight("br ; q = 0.7", "br") == 700
+    assert coding_weight("gzip, br;q=0", "br") == 0
+    assert coding_weight("", "identity") == 1000
+}

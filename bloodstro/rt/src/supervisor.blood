@@ -1,0 +1,60 @@
+namespace bloodstro.rt
+
+// The process that owns the listening socket never runs page, endpoint or middleware code.
+// Blood cannot catch a trap (for example an out-of-bounds index in a page), so a trap ends the
+// process it happens in. Pages therefore run in worker processes that the supervisor starts and
+// restarts; the supervisor only holds the socket, so connections keep queueing in the kernel while a
+// worker is replaced and the port never refuses a connection because of a page that crashed.
+
+/// True for the process started by the user (no `--worker`): it supervises and serves nothing itself.
+/// `--prerender` runs pages in this process and exits, so it is not a supervisor.
+pub fn is_supervisor(opts: RunOpts) -> bool {
+    !opts.prerender && opts.worker_of == 0 && opts.listen_fd < 0
+}
+
+/// Number of worker processes: `--shards N`, else one under `--dev`, else the CPU count (at most 8).
+pub fn worker_count(opts: RunOpts) -> u64 needs { std.sys.Fs } {
+    if opts.dev { return 1 }
+    if opts.shards > 0 { return opts.shards }
+    cpu_count()
+}
+
+/// Shell loop that keeps `n` workers alive: each runs this binary again with `--worker PID --listen-fd FD`
+/// and is started again 0.2 s after it exits (a trap, for example), until the supervisor PID is gone.
+const WORKER_LOOP: str = "P=$$PPID; exe=$$(readlink /proc/$$PPID/exe 2>/dev/null); n=$$1; shift; i=0; while [ $$i -lt $$n ]; do ( while kill -0 $$P 2>/dev/null; do \"$$exe\" \"$$@\" </dev/null; sleep 0.2; done ) </dev/null & i=$$((i+1)); done"
+
+/// Opens the listening socket, starts the workers and then only waits. Never returns normally.
+pub fn supervise(opts: RunOpts, host: str, port: u16, addr: u32) needs { std.sys.Net, std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.os.Libc } fails { std.sys.IoError } {
+    let l = http.listen_on(addr, port)?
+    defer { std.sys.Net.close(move l) ?? () }
+    let fd: i32 = l.borrow().raw_fd()
+    // sockets are close-on-exec; workers must inherit this one
+    let _ = try std.os.Libc.fcntl(fd, std.os.F_SETFD, 0)
+    let me = std.sys.Process.pid()
+    let sh: Vec<str> = ["-c", WORKER_LOOP, "sh", "${worker_count(opts)}"]
+    for a in std.os.args() { sh.push(a.clone()) }
+    sh.push("--worker")
+    sh.push("$me")
+    sh.push("--listen-fd")
+    sh.push("$fd")
+    let cmd = std.sys.command("/bin/sh")
+    for a in sh { std.sys.arg(mut cmd, a) }
+    // workers keep this process's stderr, so a trap message reaches the operator's log
+    cmd.stdout = std.sys.Stream.Inherit
+    cmd.stderr = std.sys.Stream.Inherit
+    let _ = std.sys.Process.run_status(cmd)?
+    std.sys.Stdio.eprintln("bloodstro listening on http://$host:$port")
+    while true {
+        std.time.sleep(std.time.Duration { ns: 1_000_000_000 })
+    }
+}
+
+/// The listening socket a worker received from its supervisor (`--listen-fd`).
+pub fn inherited_listener(opts: RunOpts) -> std.os.Fd {
+    std.os.from_raw(opts.listen_fd)
+}
+
+/// True once the process that started this worker is gone.
+pub fn parent_gone(parent: u64) -> bool needs { std.sys.Fs } {
+    parent != 0 && !(std.sys.Fs.exists("/proc/$parent") ?? true)
+}

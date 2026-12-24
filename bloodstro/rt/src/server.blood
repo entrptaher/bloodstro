@@ -40,6 +40,16 @@ fn has_extension(path: str) -> bool {
 /// bundles) and the dev reload channel. `None` means the router should handle the request.
 pub fn State.fast(st: State, req: http.Request) -> Option<http.Response> {
     let m = req.method()
+    if m == .Options && req.route_id == http.NO_ROUTE {
+        // a file or prerendered page answers OPTIONS itself (RFC 9110 9.3.7)
+        let base = st.cfg.base
+        let p = decoded_path(raw_path(req))
+        let lk: str = if base.is_empty() || base == "/" { p.clone() } else { strip_base(p, base) }
+        if st.store.find(lk) is .Some(i) {
+            if !st.store.assets[i].is_redirect { return .Some(options_response()) }
+        }
+        return .None
+    }
     if m != .Get && m != .Head { return .None }
     let raw = raw_path(req)
     if st.opts.dev && raw == "/_bs/dev" { return .Some(dev_events_response(st.opts.build_id)) }
@@ -48,6 +58,8 @@ pub fn State.fast(st: State, req: http.Request) -> Option<http.Response> {
     let lookup: str = if base.is_empty() || base == "/" { path.clone() } else { strip_base(path, base) }
     let .Some(idx) = st.store.find(lookup) else { return .None }
     let a = st.store.assets[idx]
+    // the meta-refresh page of a static redirect is for static hosts; here the redirect rule answers (with its status)
+    if a.is_redirect { return .None }
     // trailing slash policy applies to pages reached through extension-less URLs
     if a.is_html && !has_extension(lookup) && lookup != "/" {
         let slashed = lookup.ends_with("/")
@@ -67,6 +79,11 @@ pub fn State.fast(st: State, req: http.Request) -> Option<http.Response> {
     let ae = header_or(req, "accept-encoding")
     let inm = header_or(req, "if-none-match")
     .Some(st.store.respond(idx, ae, inm))
+}
+
+/// `204 No Content` with `Allow` for static files and prerendered pages.
+pub fn options_response() -> http.Response {
+    http.Response { status: 204, content_type: "", headers: "Allow: GET, HEAD, OPTIONS\r\n", body: .Empty }
 }
 
 /// `/docs/a` with base `/docs` is `/a`; paths outside the base are returned unchanged (and miss).
@@ -143,10 +160,48 @@ pub fn merge_late_headers(ctx: Ctx, sent: u64, move r: http.Response) -> http.Re
     http.Response { status: r.status, content_type: r.content_type.clone(), headers: "${r.headers}$late", body: r.body }
 }
 
+/// The route a rewritten request (`ctx.rewrite`) goes to; resets the context for it and sets its parameters.
+pub fn State.apply_rewrite(st: State, mut ctx: Ctx) -> u64 {
+    let target: str = ctx.rewrite_to.clone()
+    ctx.rewrite_to = ""
+    ctx.rewritten = true
+    ctx.redirect_to = ""
+    ctx.status = 200
+    ctx.head = if st.opts.dev { dev_head(st.opts.build_id) } else { "" }
+    ctx.head_done = false
+    ctx.params = []
+    let path: str = target.clone()
+    if find_opt(target, "?") is .Some(q) {
+        path = target[0..q].clone()
+        ctx.query = target[q + 1..target.len()].clone()
+    }
+    if st.router.match_path(join_base(st.cfg.base, path)) is .Some(m) {
+        ctx.params = m.1.clone()
+        return m.0
+    }
+    NO_ROUTE_IDX
+}
+
+/// Header lines of `lines` that start with one of `names` (case-sensitive, as the store writes them).
+fn keep_header_lines(lines: str, names: Vec<str>) -> str {
+    let out = std.bytes.Bytes.new()
+    for l in lines.split("\r\n") {
+        for n in names { if l.starts_with(n) { out.push_str(l); out.push_str("\r\n") } }
+    }
+    out.to_str() ?? ""
+}
+
 /// A 500 answer for a page that failed to render. The message is logged to stderr and shown only under `--dev`.
-pub fn server_error(msg: str) -> http.Response needs { std.sys.Stdio } {
+/// `src/pages/500.bstro` (written to `500.html` at build time, also for on-demand sites) is the body when present.
+pub fn State.server_error(st: State, ctx: Ctx, msg: str) -> http.Response needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("error: $msg")
-    http.Response { status: 500, content_type: "text/plain; charset=utf-8", headers: "", body: .Text("Internal Server Error") }
+    if st.store.find("/500.html") is .Some(i) {
+        let r = st.store.respond(i, ctx.header("accept-encoding") ?? "", "")
+        let h = "${keep_header_lines(r.headers, ["Content-Encoding:", "Vary:"])}Cache-Control: no-store\r\n"
+        return http.Response { status: 500, content_type: r.content_type.clone(), headers: h, body: r.body.clone() }
+    }
+    let body: str = if st.opts.dev { "Internal Server Error\n\n$msg" } else { "Internal Server Error" }
+    http.Response { status: 500, content_type: "text/plain; charset=utf-8", headers: "Cache-Control: no-store\r\n", body: .Text(body) }
 }
 
 pub fn plain_not_found() -> http.Response {

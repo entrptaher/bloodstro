@@ -14,7 +14,7 @@ pub fn out_file(p: str) -> str {
     let t = if p.starts_with("/") { p[1..p.len()].clone() } else { p.clone() }
     if t.is_empty() { return "index.html" }
     let t2: str = if t.ends_with("/") { t[0..t.len() - 1].clone() } else { t }
-    if t2 == "404" { return "404.html" }
+    if t2 == "404" || t2 == "500" { return "$t2.html" }
     if ext_of(t2) != "" { return t2 }
     "$t2/index.html"
 }
@@ -65,7 +65,8 @@ pub fn prerender_all(base: str, out_dir: str, paths: Vec<str>) -> u64 needs { ht
     let written: u64 = 0
     for p in paths {
         let target = join_base(base, p)
-        let r = http.call(.Get, target)
+        // param values such as `hello world` or `café` are request-line safe only when percent-encoded
+        let r = http.call(.Get, url_encode_path(target))
         let rel_url: str = p.clone()
         let is_404 = rel_url == "/404" || rel_url == "/404/"
         if r.status >= 300 && r.status < 400 {

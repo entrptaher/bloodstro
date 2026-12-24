@@ -25,6 +25,10 @@ pub struct Ctx {
     /// When non-empty the response is a redirect to this location.
     pub redirect_to: str = ""
     pub redirect_status: u16 = 302
+    /// When non-empty the request is served by the route for this path while the URL stays the same (`ctx.rewrite`).
+    pub rewrite_to: str = ""
+    /// True once a rewrite chose the route: a prerendered dynamic page then renders live instead of answering 404.
+    pub rewritten: bool = false
     /// Values middleware hands to pages (`Astro.locals`).
     pub locals: Vec<Param> = []
     /// Process-unique id for this request.
@@ -127,6 +131,14 @@ pub fn Ctx.redirect(mut c: Ctx, location: str, status: u16) {
     c.redirect_status = status
 }
 
+/// Serves `path` (for example `/404` or `/blog/a`) instead of this route, keeping the request URL.
+/// Middleware returns it (`return .Some(ctx.rewrite("/target"))`); a page may call it and stop rendering.
+/// The target route runs again, middleware included. Rewrites are followed up to 8 times.
+pub fn Ctx.rewrite(mut c: Ctx, path: str) -> http.Response {
+    c.rewrite_to = path.clone()
+    http.Response { status: 200, content_type: "", headers: "", body: .Empty }
+}
+
 pub fn Ctx.set_local(mut c: Ctx, name: str, value: str) {
     for i in 0..c.locals.len() {
         if c.locals[i].name == name {
@@ -190,6 +202,27 @@ pub fn StaticPath.of(name: str, value: str) -> StaticPath {
 pub fn StaticPath.with(move p: StaticPath, name: str, value: str) -> StaticPath {
     p.params.push(Param { name: name.clone(), value: value.clone() })
     p
+}
+
+/// Passes a value to the page of this path (`getStaticPaths` `props`); the page reads it with `ctx.prop(name)`.
+pub fn StaticPath.with_prop(move p: StaticPath, name: str, value: str) -> StaticPath {
+    p.params.push(Param { name: "__prop:$name", value: value.clone() })
+    p
+}
+
+/// Value set by `StaticPath.with_prop` for the current path, or `""`.
+pub fn Ctx.prop(c: Ctx, name: str) -> str {
+    c.local("__prop:$name")
+}
+
+test "static path props reach the context" {
+    let p = StaticPath.of("slug", "a").with_prop("title", "Alpha")
+    assert p.params.len() == 2
+    assert p.params[1].name == "__prop:title"
+    let c = Ctx.bare("/", "")
+    c.set_local("__prop:title", "Alpha")
+    assert c.prop("title") == "Alpha"
+    assert c.prop("none") == ""
 }
 
 test "context params locals and urls" {

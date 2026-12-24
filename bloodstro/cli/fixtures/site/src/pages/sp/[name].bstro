@@ -1,0 +1,9 @@
+---
+export prerender = true
+pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> {
+    let v: Vec<bloodstro.rt.StaticPath> = [bloodstro.rt.StaticPath.of("name", "hello world"), bloodstro.rt.StaticPath.of("name", "café")]
+    v
+}
+let name = ctx.param("name")
+---
+<p>S:{name}</p>

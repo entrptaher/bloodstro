@@ -14,7 +14,7 @@ pub fn minify_html_dir(dir: str) -> MinifyStats needs { std.sys.Fs } fails { std
         if !f.ends_with(".html") { continue }
         let full = std.path.join(dir, f)
         let text = try { std.sys.Fs.read_text(full.clone())? } catch { std.Malformed { .. } => continue, _ => ? }
-        let m = bloodstro.extras.minify.minify(text.clone())
+        let m = minify_keeping_comments(text.clone())
         st.files += 1
         st.before += text.len()
         if m.len() < text.len() {
@@ -27,7 +27,92 @@ pub fn minify_html_dir(dir: str) -> MinifyStats needs { std.sys.Fs } fails { std
     st
 }
 
+/// Minifies whitespace but keeps `<!-- c -->` comments: Astro keeps them in markdown and template output.
+pub fn minify_keeping_comments(html: str) -> str {
+    bloodstro.extras.minify.minify_with(html, bloodstro.extras.minify.Options { remove_comments: false })
+}
+
+test "minify keeps html comments" {
+    let m = minify_keeping_comments("<p>a</p>\n<!-- c -->\n<p>b</p>")
+    assert m.contains("<!-- c -->")
+}
+
 /// Brotli through the extras encoder, used when no `brotli` executable is installed.
 pub fn extras_brotli(bytes: [u8]) -> Vec<u8> {
     bloodstro.extras.compress.brotli(bytes)
+}
+
+/// True when URL path `path` (`/blog/one`) belongs to route `pattern` (`/blog/[slug]`, `/docs/[...rest]`).
+pub fn pattern_matches(pattern: str, path: str) -> bool {
+    let ps: Vec<str> = []
+    for s in pattern.split("/") { if !s.is_empty() { ps.push(s.clone()) } }
+    let xs: Vec<str> = []
+    for s in path.split("/") { if !s.is_empty() { xs.push(s.clone()) } }
+    for i in 0..ps.len() {
+        let p = ps[i].clone()
+        if p.starts_with("[...") { return xs.len() + 1 >= ps.len() }
+        if i >= xs.len() { return false }
+        if p.contains("[") {
+            let o = p.find("[") ?? 0
+            let c = p.find("]") ?? 0
+            let pre = sub(p, 0, o)
+            let suf = sub(p, c + 1, p.len())
+            let x = xs[i].clone()
+            if x.len() <= pre.len() + suf.len() || !x.starts_with(pre) || !x.ends_with(suf) { return false }
+        } else if p != xs[i] {
+            return false
+        }
+    }
+    ps.len() == xs.len()
+}
+
+/// Applies `build_format` to the prerendered pages under `dir`: 1 `file` turns `about/index.html` into
+/// `about.html`; 2 `preserve` does that only for pages whose source is not an `index` file. 0 `directory` keeps the layout.
+/// Returns the number of moved files.
+pub fn apply_build_format(dir: str, format: u8, pages: Vec<PageFile>) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
+    if format == 0 { return 0 }
+    let moved: u64 = 0
+    for f in list_files(dir)? {
+        if !f.ends_with("/index.html") { continue }
+        let url = "/${sub(f, 0, f.len() - 11)}"
+        let keep = false
+        if format == 2 {
+            for pg in pages {
+                if pg.kind != PK_ENDPOINT && pattern_matches(pg.pattern, url) {
+                    let base = pg.file
+                    let slash = last_slash(base)
+                    let name = sub(base, slash, base.len())
+                    if name.starts_with("index.") { keep = true }
+                    break
+                }
+            }
+        }
+        if keep { continue }
+        let from = std.path.join(dir, f)
+        let to = "${std.path.join(dir, sub(f, 0, f.len() - 11))}.html"
+        std.sys.Fs.rename(from.clone(), to)?
+        moved += 1
+        let parent = std.path.parent(from) ?? ""
+        if !parent.is_empty() && std.sys.Fs.list(parent.clone())?.len() == 0 { std.sys.Fs.remove(parent)? }
+    }
+    moved
+}
+
+fn last_slash(s: str) -> u64 {
+    let i = s.len()
+    while i > 0 {
+        if s.byte(i - 1) == '/' { return i }
+        i -= 1
+    }
+    0
+}
+
+test "pattern matching for build format" {
+    assert pattern_matches("/about", "/about")
+    assert pattern_matches("/blog/[slug]", "/blog/one")
+    assert !pattern_matches("/blog/[slug]", "/blog")
+    assert pattern_matches("/docs/[...rest]", "/docs/a/b")
+    assert pattern_matches("/docs/[...rest]", "/docs")
+    assert pattern_matches("/t/[a].json", "/t/x.json")
+    assert !pattern_matches("/about", "/about/x")
 }
