@@ -6,3 +6,4 @@
 - 09:16 db item 5: db_build 5/5 (private CLI + gen-uses-db patch, build runs bsdb prepare); items 4,5 ticked
 - 09:43 db items 6,7: db_sync 2/2, unit tests 21; sync wiring requested
 - 10:11 db: HEAD fixed (structs.blood was untracked in the items 6-7 commit); clean-export unit tests 21/21, db_query 2/2; Hrana client WIP kept outside the repo (~/.cache/bs-db/wip/hrana)
+- SCORE #19 (db perf, shared machine, 10k-row table, median of 5, `bash bloodstro/db/bench/run.sh`): bloodstro.db vs @astrojs/db client stack (libSQL+drizzle, same file, both WAL/synchronous=NORMAL). open 1046 vs 7969 us; point select 12.0 -> 6.4 us (vs 118.1; prepared-statement cache on builder queries); range 100 rows 60.7 vs 749 us; count where 198 vs 556 us (scan-bound); insert autocommit 23.7 -> 16.7 us (vs 98.9); insert 1000 in tx 8.6 -> 6.4 us/row (vs 45.8); peak RSS 9.4 vs 322.5 MB. Before the cache: count 216, point 12.0.

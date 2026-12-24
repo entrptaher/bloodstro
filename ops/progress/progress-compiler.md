@@ -23,3 +23,7 @@
 09:14 4fbdb20 content store as data; unit 454, e2e 212/213 (artifact), content_data/mdx/data pass; md edit blood build 80 ms
 09:48 7c6830b db packaging patch applied; db_query blocked by db-agent driver syntax error (reported)
 10:04 f1fed81 rt 04/05 + tailwind css_source applied; rt_fetch 4/4 rt_embed 9/9 build_tailwind 4/4
+10:32  framework island syntax + alpine; compiler_frameworks 4/4, compiler_template 35/35, unit 475; next: check --watch/--minimumFailingSeverity/--output json
+10:32 1de990a framework island syntax + alpine; compiler_frameworks 4/4, compiler_template 35/35, unit 475; next: check flags
+10:44 c1de3f5 check options; compiler_check 4/4 (needs build-agent main.blood wiring)
+10:54 2dd3ba7 import_raw/slots.render string bug fixed

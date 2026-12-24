@@ -38,3 +38,9 @@
 10:25 03163ae DB guestbook (demo_guestbook 4/4, CLI built from 7482e1a: HEAD's CLI does not build since 0d85eac, reported by build-agent)
 10:28 520a80b SCORE #16 (HTML-only part): 14+14 pages with audit problems -> 0 (demo_audit 3/3); real Lighthouse deferred to the visual phase (demo_lighthouse ready)
 10:28 9acb712 SCORE #18: 20/24 green rows -> 23/27 green rows, 99/103 checks (red: Styles #19 compiler, Live #20 content, cwd #22 compiler .md prerender)
+
+## 10:41 cca033d, 5ff847d
+- cca033d: /contact on bloodstro.rt.action_validated (82b28e6). demo_actions 10/10, #24 closed.
+- 5ff847d: /live?t=fail uses LiveLoad.thrown (c165d11) to match the twin's throwing loader. demo_live 6/6, #20 closed.
+- SCORE #18: parity 23/26 rows, 99/103 checks -> 24/26 rows, 100/103 checks (red: Styles #19, cwd #22, both compiler-agent).
+- Next: Tailwind + React client:only demo pages.

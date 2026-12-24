@@ -20,3 +20,4 @@
 08:52 90db765 embeddable handler (gen patch 05) | rt_embed 9/9 with patch, e2e 213 | next: ImageService trait
 09:02 b898fb0 ImageService | rt_image_service 4/4, unit 451 | round 5 rt done (embed waits on gen patch 05)
 09:12 82b28e6 #24 action_validated (all field errors like Zod) | rt_actions 21/21 vs Astro | #25 GAPS (language limit) | next: wait for gen patches 04/05
+10:35 8c417fa redirect pages + header parity | rt_redirect_pages 5/5, rt_headers 12/12 vs Astro; e2e 211/213 (2 old expectations, build-agent) | next: wait for gen 04/05/06, post 07

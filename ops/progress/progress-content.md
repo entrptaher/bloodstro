@@ -19,3 +19,4 @@
 09:56 94a92f3 AVIF [~] (unit test; page wiring needs compiler); next: sitemap auto-wiring
 10:06 9e37d81 sitemap write_sitemap [~]; round 5 content: all rows ticked or [~]
 10:29 c165d11 demo #20 live error prefix; proof ONLY=content_live 5/5 + content units 123/123; full test.sh blocked by HEAD cli duplicate Compiled (0d85eac, not mine)
+10:54 3685ce1 #22 md images build-time (patch for compiler); proof ONLY=content_images 9/9 with patch; test.sh 481+215
