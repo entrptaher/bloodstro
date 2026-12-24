@@ -33,6 +33,9 @@ ENV["PATH"] = os.path.expanduser("~/.blood/bin") + ":" + os.path.dirname(BIN) + 
 PROJ = os.environ.get("DOCS_PROJECT", os.path.expanduser("~/.cache/bloodstro-docs/project"))
 ENV["BLOODSTRO_STORE"] = os.environ.get("BLOODSTRO_STORE", os.path.expanduser("~/.cache/bloodstro-docs/store"))
 ENV["BLOODSTRO_HOME"] = FW
+# /tmp is a small shared tmpfs with a per-user quota here; keep all snippet temp files on disk
+ENV["TMPDIR"] = os.path.expanduser("~/.cache/bloodstro-docs/tmp")
+os.makedirs(ENV["TMPDIR"], exist_ok=True)
 SHIM = os.path.join(WORK, "bin"); os.makedirs(SHIM)
 os.symlink(BIN, os.path.join(SHIM, "bloodstro"))
 ENV["PATH"] = SHIM + ":" + ENV["PATH"]

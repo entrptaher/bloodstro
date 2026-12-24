@@ -65,7 +65,7 @@ http {
 }
 CONF
 nginx -c "$d/nginx.conf" -p "$d"
-trap 'kill $(cat "$d/nginx.pid")' EXIT
+trap 'kill $(cat "$d/nginx.pid"); rm -rf "$d"' EXIT
 sleep 0.3
 curl -sf http://127.0.0.1:4432/ | grep -q "Hello Bloodstro"
 css=$(curl -s http://127.0.0.1:4432/ | grep -o '/_bs/[0-9a-f]*\.css')
@@ -105,7 +105,7 @@ cp -r dist "$target/"
 cd "$target"
 ./dist/server --port 4433 --shards 1 >/dev/null 2>&1 &
 pid=$!
-trap 'kill $pid' EXIT
+trap 'kill $pid; rm -rf "$target"' EXIT
 for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:4433/ && break; sleep 0.1; done
 curl -s http://127.0.0.1:4433/ | grep -q "Hello Bloodstro"
 css=$(curl -s http://127.0.0.1:4433/ | grep -o '/_bs/[0-9a-f]*\.css')
