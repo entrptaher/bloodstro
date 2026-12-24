@@ -230,6 +230,8 @@ pub fn State.make_ctx(st: State, req: http.Request, idx: u64) -> Ctx needs { std
         log_level: st.log,
         csp: st.cfg.csp.clone(),
         secret: st.key.clone(),
+        origin_path: origin_pathname_of(decoded_path(raw_path(req)), st.cfg.trailing_slash, st.cfg.build_format),
+        route_pattern: st.route_pattern_of(idx),
         t0_ms: std.sys.Clock.now() / 1_000_000,
     }
 }
@@ -269,6 +271,26 @@ pub fn merge_late_headers(ctx: Ctx, sent: u64, move r: http.Response) -> http.Re
 }
 
 /// The route a rewritten request (`ctx.rewrite`) goes to; resets the context for it and sets its parameters.
+/// `setOriginPathname`: the request path with the trailing slash policy applied (`ignore` + `directory` appends one).
+pub fn origin_pathname_of(p: str, trailing: TrailingSlash, format: BuildFormat) -> str {
+    if p.is_empty() || p == "/" { return "/" }
+    let append = match trailing { .Always => true, .Never => false, .Ignore => format == .Directory }
+    if append { if p.ends_with("/") { p.clone() } else { "$p/" } } else { strip_trailing_slash(p) }
+}
+
+/// The user-facing pattern of route `idx` (base removed; `""` for internal routes and misses).
+pub fn State.route_pattern_of(st: State, idx: u64) -> str {
+    if idx >= st.router.routes.len() { return "" }
+    let p = st.router.routes[idx].def.pattern.clone()
+    if p.contains("[...__") { return "" }
+    let b = strip_trailing_slash(st.cfg.base)
+    if !b.is_empty() && p.starts_with(b) {
+        let rest: str = p[b.len()..p.len()].clone()
+        return if rest.is_empty() { "/" } else { rest }
+    }
+    p
+}
+
 pub fn State.apply_rewrite(st: State, mut ctx: Ctx) -> u64 {
     let target: str = ctx.rewrite_to.clone()
     ctx.rewrite_to = ""
@@ -283,10 +305,13 @@ pub fn State.apply_rewrite(st: State, mut ctx: Ctx) -> u64 {
         path = target[0..q].clone()
         ctx.query = target[q + 1..target.len()].clone()
     }
+    ctx.path = join_base(st.cfg.base, path)
     if st.router.match_path(join_base(st.cfg.base, path)) is .Some(m) {
         ctx.params = m.1.clone()
+        ctx.route_pattern = st.route_pattern_of(m.0)
         return m.0
     }
+    ctx.route_pattern = ""
     NO_ROUTE_IDX
 }
 
@@ -392,6 +417,13 @@ pub fn dev_events_response(build_id: str) -> http.Response {
         headers: "Cache-Control: no-cache\r\n",
         body: .Text("retry: 250\nevent: build\ndata: $build_id\n\n"),
     }
+}
+
+test "origin pathname follows setOriginPathname" {
+    assert origin_pathname_of("/a", .Ignore, .Directory) == "/a/"
+    assert origin_pathname_of("/a/", .Never, .Directory) == "/a"
+    assert origin_pathname_of("/a", .Ignore, .File) == "/a"
+    assert origin_pathname_of("/", .Never, .File) == "/"
 }
 
 test "strip base" {

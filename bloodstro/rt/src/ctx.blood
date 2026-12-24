@@ -83,6 +83,12 @@ pub struct Ctx {
     pub cache_hit: bool = false
     /// Site secret for sealing server island props (`State.key`).
     pub secret: str = ""
+    /// `Astro.originPathname`: the path the request came in with, before any rewrite.
+    pub origin_path: str = ""
+    /// `Astro.routePattern`: the pattern of the route that renders (`/blog/[slug]`), base not included.
+    pub route_pattern: str = ""
+    /// `Astro.response.statusText` (kept on the context; the status line uses the standard reason phrase).
+    pub status_text: str = ""
     /// True once the page wrote the server island helper script.
     pub si_helper: bool = false
 }
@@ -258,6 +264,37 @@ pub fn Ctx.client_address(c: Ctx) -> Option<str> {
 
 /// `Astro.currentLocale`: the locale of the request path (`""` when i18n is off).
 pub fn Ctx.current_locale(c: Ctx) -> str { c.locale.clone() }
+
+/// `Astro.generator`: `Bloodstro v<version>` (Astro: `Astro v7.5.3`).
+pub fn Ctx.generator(c: Ctx) -> str { "Bloodstro v0.1.0" }
+
+/// `Astro.originPathname`.
+pub fn Ctx.origin_pathname(c: Ctx) -> str { if c.origin_path.is_empty() { c.path.clone() } else { c.origin_path.clone() } }
+
+/// `Astro.cookies.has(name)`.
+pub fn Ctx.cookie_has(c: Ctx, name: str) -> bool { c.cookie(name) is .Some(_) }
+
+/// `Astro.cookies.get(name)?.json()`: the cookie value decoded as JSON into `T`.
+pub fn Ctx.cookie_json<T: std.Json>(c: Ctx, name: str) -> Option<T> {
+    let .Some(v) = c.cookie(name) else { return .None }
+    let r: Option<T> = try { .Some(std.json.decode<T>(v)?) } catch { _ => .None }
+    r
+}
+
+/// `Astro.cookies.get(name)?.number()` (`Number(value)`; `None` for a missing cookie or NaN).
+pub fn Ctx.cookie_number(c: Ctx, name: str) -> Option<f64> {
+    let .Some(v) = c.cookie(name) else { return .None }
+    let t = v.trim()
+    if t.is_empty() { return .Some(0.0) }
+    let r: Option<f64> = try { .Some(std.num.parse_f64(t)?) } catch { _ => .None }
+    r
+}
+
+/// `Astro.cookies.get(name)?.boolean()`: false for `false`, `0` and the empty string, true otherwise.
+pub fn Ctx.cookie_bool(c: Ctx, name: str) -> Option<bool> {
+    let .Some(v) = c.cookie(name) else { return .None }
+    .Some(!(v == "false" || v == "0" || v.is_empty()))
+}
 
 /// `Astro.preferredLocale`: best configured locale for the `Accept-Language` header.
 pub fn Ctx.preferred_locale(c: Ctx) -> Option<str> {
