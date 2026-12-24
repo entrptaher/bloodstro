@@ -563,6 +563,11 @@ pub fn main() -> u8 {
             let code = try { cmd_db(std.path.resolve(if r.is_empty() { "." } else { r })?, args)? } catch { _ => { std.sys.Stdio.eprintln("error: I/O failure"); 1 } }
             return code
         }
+        if cmd == "island-bundle" {
+            let r = opt_value(args, "--root")
+            let code = try { cmd_island_bundle(std.path.resolve(if r.is_empty() { "." } else { r })?, args)? } catch { _ => { std.sys.Stdio.eprintln("error: I/O failure"); 1 } }
+            return code
+        }
         // `bloodstro dev|preview stop|status|logs [dir]` (Astro 7.5.3 subcommands)
         if (cmd == "dev" || cmd == "preview") && args.len() >= 2 && (args[1] == "stop" || args[1] == "status" || args[1] == "logs") {
             let r = opt_value(args, "--root")

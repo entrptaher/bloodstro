@@ -1,0 +1,125 @@
+namespace bloodstro.cli
+
+// `client:only` UI framework components (Astro 7.5.3 @astrojs/react, preact, vue, solid-js renderers, client side):
+// a `.jsx/.tsx/.js/.ts` component imported by a page is bundled with its framework from the project's node_modules
+// by esbuild (`$ESBUILD`, else PATH), behind a generated entry whose default export mounts it:
+// `mount(element, props)`. The island loader (islands/assets, platform-agent) imports the bundle for
+// `<bloodstro-island client="only" framework="...">` and calls it. No server rendering (that needs a JS runtime; see
+// the optional node worker). Vue components are plain objects/`defineComponent` (no SFC: compiling .vue needs the
+// Vue compiler), Solid components must be precompiled (solid's JSX transform is a Babel plugin).
+
+pub struct Framework {
+    pub name: str
+    /// npm packages the bundle needs
+    pub packages: Vec<str>
+    /// esbuild flags for JSX
+    pub jsx: Vec<str>
+    /// body of the entry module after `import C from "<component>"`
+    pub mount: str
+}
+
+pub fn framework(name: str) -> Option<Framework> {
+    if name == "react" {
+        return .Some(Framework { name: "react", packages: ["react", "react-dom"], jsx: ["--jsx=automatic", "--jsx-import-source=react"],
+            mount: "import { createElement } from \"react\";\nimport { createRoot } from \"react-dom/client\";\nexport default function mount(el, props) { const r = createRoot(el); r.render(createElement(C, props)); return () => r.unmount(); }\n" })
+    }
+    if name == "preact" {
+        return .Some(Framework { name: "preact", packages: ["preact"], jsx: ["--jsx=automatic", "--jsx-import-source=preact"],
+            mount: "import { h, render } from \"preact\";\nexport default function mount(el, props) { render(h(C, props), el); return () => render(null, el); }\n" })
+    }
+    if name == "vue" {
+        return .Some(Framework { name: "vue", packages: ["vue"], jsx: [],
+            mount: "import { createApp } from \"vue\";\nexport default function mount(el, props) { const a = createApp(C, props); a.mount(el); return () => a.unmount(); }\n" })
+    }
+    if name == "solid" || name == "solid-js" {
+        return .Some(Framework { name: "solid-js", packages: ["solid-js"], jsx: [],
+            mount: "import { render } from \"solid-js/web\";\nexport default function mount(el, props) { return render(() => C(props), el); }\n" })
+    }
+    .None
+}
+
+/// The esbuild binary: `$ESBUILD`, else `esbuild` on PATH (same lookup as script bundling, jsbundle.blood).
+pub fn esbuild_binary(root: str) -> Option<str> needs { std.sys.Env, std.sys.Process } {
+    let cmd: str = if std.sys.Env.var("ESBUILD") is .Some(e) { e } else { "esbuild" }
+    let ok = try { exit_ok(run_cmd(cmd.clone(), ["--version"], root, false)?) } catch { _ => false }
+    if ok { .Some(cmd) } else { .None }
+}
+
+/// Bundles the component `rel` (project-relative) for `client:only="<fw>"`. Returns (file name under the asset dir,
+/// error). The name is `<Name>.<10 hex of the bundle>.js`, so an unchanged component keeps its URL.
+pub fn framework_bundle(root: str, rel: str, fw: str, name: str) -> (str, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let .Some(f) = framework(fw) else {
+        return ("", "client:only=\"$fw\" is not a supported framework: use react, preact, vue or solid")
+    }
+    let .Some(es) = esbuild_binary(root) else {
+        return ("", "client:only=\"$fw\" needs esbuild to bundle $rel, which was not found: install it (`npm i -g esbuild`) or point the ESBUILD environment variable at the binary")
+    }
+    let dir = cache_path(root, "fw")
+    let entry = std.path.join(dir.clone(), "${mangle(rel)}.${f.name}.entry.js")
+    let out = std.path.join(dir.clone(), "${mangle(rel)}.${f.name}.js")
+    let src = std.path.join(root, rel)
+    let text = "import C from ${blood_str(src)};\n${f.mount}"
+    let _ = try { ensure_parent(entry.clone())? } catch { _ => {} }
+    let _ = try { write_if_changed(entry.clone(), text)? } catch { _ => return ("", "cannot write $entry") }
+    let args: Vec<str> = [entry, "--bundle", "--format=esm", "--minify", "--target=es2020", "--log-level=error",
+        "--outfile=$out", "--define:process.env.NODE_ENV=\"production\""]
+    for j in f.jsx { args.push(j.clone()) }
+    if f.name == "vue" {
+        args.push("--define:__VUE_OPTIONS_API__=true")
+        args.push("--define:__VUE_PROD_DEVTOOLS__=false")
+        args.push("--define:__VUE_PROD_HYDRATION_MISMATCH_DETAILS__=false")
+    }
+    let o = try { run_cmd(es, args, root, false)? } catch { _ => return ("", "cannot run esbuild") }
+    if !exit_ok(o) {
+        let msg = o.stdout.trim()
+        let pk = f.packages.clone()
+        let hint = if msg.contains("Could not resolve") { "\n(install the framework in the project: `npm install ${join_words(pk)}`)" } else { "" }
+        return ("", "esbuild could not bundle $rel for client:only=\"$fw\":\n$msg$hint")
+    }
+    let bytes = try { std.sys.Fs.read(out)? } catch { _ => return ("", "esbuild wrote no bundle for $rel") }
+    let h = std.bytes.Bytes.new()
+    h.push_hex(std.hash.xxh64(bytes.view_of(), 0), 16, std.enc.Case.Lower)
+    let fname = "$name.${sub(h.to_str() ?? "", 0, 10)}.js"
+    let dst = std.path.join(asset_dir(root), fname.clone())
+    let _ = try { ensure_parent(dst.clone())? } catch { _ => {} }
+    let _ = try { write_bytes_if_changed(dst, bytes)? } catch { _ => return ("", "cannot write the bundle for $rel") }
+    (fname, "")
+}
+
+fn join_words(v: Vec<str>) -> str {
+    let b = std.bytes.Bytes.new()
+    for i in 0..v.len() {
+        if i > 0 { b.push_byte(' ') }
+        b.push_str(v[i])
+    }
+    b.to_str() ?? ""
+}
+
+/// `bloodstro island-bundle <component> --framework <fw> [--root dir]`: bundles one framework component and prints
+/// its asset file name (for the compiler's generated code and for testing the bundler alone).
+pub fn cmd_island_bundle(root: str, args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let fw = opt_value(args, "--framework")
+    if args.len() < 2 || fw.is_empty() {
+        std.sys.Stdio.eprintln("usage: bloodstro island-bundle <component file> --framework react|preact|vue|solid [--root dir]")
+        return 2
+    }
+    let rel = args[1].clone()
+    let stem = std.path.file_name(rel.clone()) ?? "Island"
+    let name = sub(stem, 0, index_from(stem, ".", 0))
+    let r = framework_bundle(root, rel, fw, name)
+    if !r.1.is_empty() {
+        std.sys.Stdio.eprintln("error: ${r.1}")
+        return 1
+    }
+    std.sys.Stdio.write_out(std.bytes.of_str("${r.0}\n"))?
+    0
+}
+
+test "framework entries" {
+    assert framework("react") is .Some(_)
+    assert framework("preact") is .Some(_)
+    assert framework("vue") is .Some(_)
+    assert framework("solid") is .Some(_)
+    assert framework("svelte") is .None
+    assert join_words(["react", "react-dom"]) == "react react-dom"
+}
