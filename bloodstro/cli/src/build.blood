@@ -144,21 +144,31 @@ pub fn run_blood_retry(gen_dir: str, args: Vec<str>) -> std.sys.Output needs { s
     o
 }
 
-/// Builds the site binary from the generated sources. Returns the path or prints the errors.
-pub fn build_binary(root: str, release: bool) -> Option<str> needs { std.sys.Process, std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+/// Result of building the site binary: the path, or the compiler output that explains the failure.
+pub struct BinaryBuild {
+    pub bin: Option<str>
+    pub errors: str
+}
+
+/// Builds the site binary from the generated sources and returns the errors as text instead of printing them.
+pub fn build_binary_report(root: str, release: bool) -> BinaryBuild needs { std.sys.Process, std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
     let gen_dir = std.path.join(root, ".bloodstro/gen")
-    if !ensure_lock(gen_dir)? { return .None }
+    if !ensure_lock(gen_dir)? { return BinaryBuild { bin: .None, errors: "blood pkg lock failed" } }
     let bin_dir = std.path.join(root, ".bloodstro/bin")
     std.sys.Fs.make_dir_all(bin_dir)?
     let bin = std.path.join(bin_dir, "site")
     let args: Vec<str> = ["build", "site.main", "-o", bin.clone()]
     if !release { args.push("--dev") }
     let o = run_blood_retry(gen_dir, args)?
-    if !exit_ok(o) {
-        std.sys.Stdio.eprintln(remap_output(gen_dir, o.stdout))
-        return .None
-    }
-    .Some(bin)
+    if !exit_ok(o) { return BinaryBuild { bin: .None, errors: remap_output(gen_dir, o.stdout) } }
+    BinaryBuild { bin: .Some(bin), errors: "" }
+}
+
+/// Builds the site binary from the generated sources. Returns the path or prints the errors.
+pub fn build_binary(root: str, release: bool) -> Option<str> needs { std.sys.Process, std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let r = build_binary_report(root, release)?
+    if r.bin is .None { std.sys.Stdio.eprintln(r.errors) }
+    r.bin
 }
 
 /// Type-checks the generated project (`bloodstro check`).

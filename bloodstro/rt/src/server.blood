@@ -38,7 +38,7 @@ fn has_extension(path: str) -> bool {
 
 /// Answers GET/HEAD requests from the asset store (static files, prerendered pages, fingerprinted
 /// bundles) and the dev reload channel. `None` means the router should handle the request.
-pub fn State.fast(st: State, req: http.Request) -> Option<http.Response> {
+pub fn State.fast(st: State, req: http.Request) -> Option<http.Response> needs { std.sys.Fs } {
     let m = req.method()
     if m == .Options && req.route_id == http.NO_ROUTE {
         // a file or prerendered page answers OPTIONS itself (RFC 9110 9.3.7)
@@ -53,6 +53,13 @@ pub fn State.fast(st: State, req: http.Request) -> Option<http.Response> {
     if m != .Get && m != .Head { return .None }
     let raw = raw_path(req)
     if st.opts.dev && raw == "/_bs/dev" { return .Some(dev_events_response(st.opts.build_id)) }
+    if st.opts.dev && !st.opts.dev_error.is_empty() && !raw.starts_with("/_bs/") && (!has_extension(raw) || raw.ends_with(".html")) {
+        // the last rebuild failed: pages show the compile error (the old build keeps serving everything else)
+        if std.sys.Fs.exists(st.opts.dev_error) ?? false {
+            let page = try { std.sys.Fs.read_text(st.opts.dev_error)? } catch { _ => "" }
+            if !page.is_empty() { return .Some(dev_error_response(page, st.opts.build_id)) }
+        }
+    }
     let path = decoded_path(raw)
     let base = st.cfg.base
     let lookup: str = if base.is_empty() || base == "/" { path.clone() } else { strip_base(path, base) }
@@ -123,6 +130,7 @@ pub fn State.make_ctx(st: State, req: http.Request, idx: u64) -> Ctx {
         prerender: st.opts.prerender,
         out_dir: if st.opts.prerender { st.opts.out.clone() } else { st.opts.client.clone() },
         head: if st.opts.dev { dev_head(st.opts.build_id) } else { "" },
+        minify: st.cfg.compress_html && !st.opts.dev && !st.opts.prerender,
     }
 }
 
@@ -216,7 +224,8 @@ pub fn finish_html(mut ctx: Ctx, move html: str) -> http.Response {
         return http.Response { status: r.status, content_type: r.content_type.clone(), headers: "${r.headers}${ctx.headers}", body: .Empty }
     }
     let doc: str = if !ctx.head_done && !ctx.head.is_empty() { "${ctx.head}$html" } else { html }
-    http.Response { status: ctx.status, content_type: "text/html; charset=utf-8", headers: ctx.headers.clone(), body: .Text(doc) }
+    let out: str = if ctx.minify { bloodstro.rt.minify.minify_with(doc, bloodstro.rt.minify.Options { remove_comments: false }) } else { doc }
+    http.Response { status: ctx.status, content_type: "text/html; charset=utf-8", headers: ctx.headers.clone(), body: .Text(out) }
 }
 
 /// Wraps an endpoint's response with headers/status set on the context (middleware adds headers there).
@@ -241,6 +250,17 @@ pub fn json_response<T: std.Json>(status: u16, v: T) -> http.Response {
 /// A text response with an explicit content type.
 pub fn text_response(status: u16, content_type: str, body: str) -> http.Response {
     http.Response { status, content_type: content_type.clone(), headers: "", body: .Text(body.clone()) }
+}
+
+/// The compile error page of `bloodstro dev` (status 500). `<!--bs-dev-head-->` in it becomes the reload script,
+/// so the page reloads itself once a build without errors replaces this server.
+pub fn dev_error_response(page: str, build_id: str) -> http.Response {
+    http.Response {
+        status: 500,
+        content_type: "text/html; charset=utf-8",
+        headers: "Cache-Control: no-store\r\n",
+        body: .Text(page.replace("<!--bs-dev-head-->", dev_head(build_id))),
+    }
 }
 
 /// The reload script and channel for `bloodstro dev`.
@@ -304,4 +324,14 @@ test "unplaced head is prepended" {
     c.head = "<style>x</style>"
     let r = finish_html(mut c, "<p>hi</p>")
     assert match r.body { .Text(t) => t == "<style>x</style><p>hi</p>", _ => false }
+}
+
+test "on-demand html is minified when asked" {
+    let c = Ctx.bare("/", "")
+    c.minify = true
+    let r = finish_html(mut c, "<p>\n  a   b\n</p>\n<!-- keep -->\n")
+    assert match r.body { .Text(t) => t.contains("<p>a b</p>") && t.contains("<!-- keep -->"), _ => false }
+    let d = Ctx.bare("/", "")
+    let r2 = finish_html(mut d, "<p>\n  a   b\n</p>")
+    assert match r2.body { .Text(t) => t.contains("a   b"), _ => false }
 }

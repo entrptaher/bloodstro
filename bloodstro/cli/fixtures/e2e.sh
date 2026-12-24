@@ -148,6 +148,8 @@ has "minify: text kept" "$WSF" 'two spaces inside'
 has "minify: pre untouched" "$WSF" '  keep   this
      as is'
 lacks "no router unless enabled" "$H" 'bs-router'
+# on-demand (SSR) html is minified too
+has "ssr html minified" "$(curl -s $B/ssrws)" '<p>ssr spaces</p>'
 # built-in components and security headers (config security_headers, hsts_max_age)
 X=$(curl -s $B/ext)
 has "<Code> block markup" "$X" '<pre class="bs-code bs-ln" data-language="rust"'
@@ -221,6 +223,13 @@ eq "trap --shards 1: no refused connection" "$REFUSED" 0
 eq "trap --shards 1: supervisor survived 6 traps" "$(kill -0 $SUP3 2>/dev/null && echo alive || echo dead)" alive
 eq "trap --shards 1: answers after traps" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$P3/about)" 200
 kill $SUP3 2>/dev/null
+# rebuild replaces dist/server while preview runs: a restarted worker is still the supervisor's build
+mv dist/server dist/server.moved
+W=$(pgrep -f "dist/server --client .* --port $PORT .*--worker" | head -1)
+kill -9 $W; sleep 1.5
+eq "worker restarted although the binary file was replaced" "$([ $(pgrep -fc -- "--port $PORT .*--worker") -gt 1 ] && echo many || echo few)" many
+eq "serving after binary replaced" "$(curl -s -o /dev/null -w '%{http_code}' $B/about)" 200
+mv dist/server.moved dist/server
 # signals: killing the CLI stops its server child (#7)
 for SIG in TERM INT; do
   P2=$((4390 + $(echo $SIG | wc -c)))
@@ -308,5 +317,55 @@ rm -rf $SD/dist
 has "extras brotli fallback: .br written" "$(ls $SD/dist/about 2>&1)" 'index.html.br'
 eq "extras brotli fallback: decodes" "$(/usr/bin/brotli -dc $SD/dist/index.html.br 2>&1 | cmp - $SD/dist/index.html && echo same)" same
 rm -rf $SD /tmp/e2e-nobrotli
+# starter template uses the Bloodstro design system
+rm -rf /tmp/e2e-starter; "$BIN" new /tmp/e2e-starter >/dev/null 2>&1
+eq "starter ships design css and fonts" "$([ -s /tmp/e2e-starter/public/design/components.css ] && [ -s /tmp/e2e-starter/public/design/fonts/bsmono-400.woff2 ] && echo ok)" ok
+has "starter page uses stamp and display heading" "$(cat /tmp/e2e-starter/src/pages/index.bstro)" 'class="bs-display"'
+has "starter layout links components.css" "$(cat /tmp/e2e-starter/src/layouts/Base.bstro)" '/design/components.css'
+# bloodstro dev: rebuilds swap workers on one socket, compile errors show as an overlay
+DD=/tmp/e2e-dev-site; PD=$((PORT + 8))
+rm -rf $DD /tmp/e2e-poll.txt; "$BIN" new $DD >/dev/null 2>&1
+(cd $DD && exec "$BIN" dev --port $PD >/tmp/e2e-dev.log 2>&1) &
+DEVCLI=$!
+waitfor() { # waitfor SECONDS 'shell test'
+  for i in $(seq $(( $1 * 5 ))); do eval "$2" && return 0; sleep 0.2; done; return 1; }
+waitfor 180 "[ \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PD/)\" = 200 ]"
+eq "dev: first build serves 200" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PD/)" 200
+has "dev: starter page rendered" "$(curl -s http://127.0.0.1:$PD/)" 'Hello Bloodstro'
+# poller: every request must connect (no refused, reset or timeout) through all rebuilds
+( while [ ! -e /tmp/e2e-poll.stop ]; do curl -s -o /dev/null --max-time 3 -w '%{http_code}' http://127.0.0.1:$PD/; echo " $?" ; sleep 0.02; done ) > /tmp/e2e-poll.txt 2>&1 &
+POLL=$!
+rm -f /tmp/e2e-poll.stop
+sed -i 's/Hello Bloodstro<\/h1>/Hello Rebuilt<\/h1>/' $DD/src/pages/index.bstro
+waitfor 180 "curl -s http://127.0.0.1:$PD/ | grep -q 'Hello Rebuilt'"
+has "dev: edit served after swap" "$(curl -s http://127.0.0.1:$PD/)" 'Hello Rebuilt'
+# compile error in a template: overlay names file:line, server stays up
+cp $DD/src/pages/index.bstro /tmp/e2e-index.good
+sed -i 's/<h2 class="bs-h">items<\/h2>/<h2 class="bs-h">items<\/h2><Nope \/>/' $DD/src/pages/index.bstro
+waitfor 180 "[ \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PD/)\" = 500 ]"
+OV=$(curl -s http://127.0.0.1:$PD/)
+eq "dev: compile error answers 500" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PD/)" 500
+has "dev: overlay names file and line" "$OV" 'src/pages/index.bstro:'
+has "dev: overlay shows the compiler message" "$OV" "unknown component"
+has "dev: overlay uses the Blood look (stamp, red token)" "$OV" 'class="bs-stamp">build failed'
+has "dev: overlay inlines the design tokens" "$OV" '--bs-red:    #dc1f3a'
+has "dev: overlay reloads itself" "$OV" 'EventSource'
+# a Blood type error maps back to the .bstro line
+cp /tmp/e2e-index.good $DD/src/pages/index.bstro
+sed -i 's/let items = \["one", "two", "three"\]/let items = ["one", "two", "three"]\nlet bad: u64 = "text"/' $DD/src/pages/index.bstro
+waitfor 180 "curl -s http://127.0.0.1:$PD/ | grep -q 'build failed'"
+has "dev: blood error mapped to the .bstro line" "$(curl -s http://127.0.0.1:$PD/)" 'src/pages/index.bstro:'
+# fix: normal page again
+cp /tmp/e2e-index.good $DD/src/pages/index.bstro
+waitfor 180 "[ \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PD/)\" = 200 ]"
+has "dev: fixed build serves the page again" "$(curl -s http://127.0.0.1:$PD/)" 'Hello Rebuilt'
+lacks "dev: overlay gone after the fix" "$(curl -s http://127.0.0.1:$PD/)" 'build failed'
+touch /tmp/e2e-poll.stop; sleep 0.3; kill $POLL 2>/dev/null; wait $POLL 2>/dev/null
+POLLS=$(grep -c . /tmp/e2e-poll.txt)
+eq "dev: poller made requests" "$([ $POLLS -gt 50 ] && echo many || echo "few:$POLLS")" many
+eq "dev: no refused or dropped connection across two swaps and two failed builds" "$(grep -vc ' 0$' /tmp/e2e-poll.txt)" 0
+kill -TERM $DEVCLI; sleep 1.5
+eq "dev: port released on SIGTERM" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PD/)" 000
+rm -rf $DD /tmp/e2e-starter /tmp/e2e-poll.stop /tmp/e2e-index.good
 echo "$N checks, $FAILS failed"
 [ $FAILS -eq 0 ]

@@ -3,6 +3,7 @@ Package {
     version: "0.1.0"
     entry: "bloodstro.cli.main"
     src: "src"
+    ffi: Ffi { symbols: ["fcntl"] }
     deps: [
         Dep { name: "bloodstro.content", source: .Path { path: "../content" } }
         Dep { name: "bloodstro.extras", source: .Path { path: "../extras" } }

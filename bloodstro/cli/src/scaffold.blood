@@ -1,7 +1,7 @@
 namespace bloodstro.cli
 
 /// `bloodstro new <dir>`: writes a small starter site.
-pub fn cmd_new(dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
+pub fn cmd_new(dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
     if std.sys.Fs.exists(std.path.join(dir, "src"))? {
         std.sys.Stdio.eprintln("$dir/src already exists")
         return 1
@@ -9,7 +9,9 @@ pub fn cmd_new(dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Proces
     write_if_changed(std.path.join(dir, "bloodstro.config.blood"), SCAFFOLD_CONFIG)?
     write_if_changed(std.path.join(dir, "src/layouts/Base.bstro"), SCAFFOLD_LAYOUT)?
     write_if_changed(std.path.join(dir, "src/pages/index.bstro"), SCAFFOLD_INDEX)?
-    write_if_changed(std.path.join(dir, "src/styles/global.css"), "body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 40rem }\n")?
+    write_if_changed(std.path.join(dir, "src/styles/global.css"), SCAFFOLD_CSS)?
+    // the Bloodstro look: design tokens, components and fonts, served from /design/
+    copy_tree(std.path.join(framework_home(), "cli/assets/design"), std.path.join(dir, "public/design"))?
     write_if_changed(std.path.join(dir, "public/robots.txt"), "User-agent: *\nAllow: /\n")?
     run_cmd("chmod", ["-R", "u+rwX,go+rX", dir.clone()], "", false)?
     std.sys.Stdio.eprintln("created $dir. Next: cd $dir && bloodstro dev")
@@ -23,14 +25,25 @@ pub fn config() -> bloodstro.rt.Config {
 }
 "#
 
+const SCAFFOLD_CSS: str = r#".start { max-width: 44rem; margin: 0 auto; padding: var(--bs-s4) var(--bs-s2); }
+.start h1 { margin: var(--bs-s2) 0; }
+.start ul { padding-left: var(--bs-s3); color: var(--bs-ink-2); }
+.start li::marker { color: var(--bs-red); }
+"#
+
 const SCAFFOLD_LAYOUT: str = r#"---
 import "../styles/global.css"
 struct Props { title: str }
 let { title } = props
 ---
 <html lang="en">
-  <head><meta charset="utf-8"><title>{title}</title></head>
-  <body><slot /></body>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>{title}</title>
+    <link rel="stylesheet" href="/design/components.css">
+  </head>
+  <body class="bs-page"><main class="start"><slot /></main></body>
 </html>
 "#
 
@@ -39,7 +52,11 @@ import Layout from "../layouts/Base.bstro"
 let items = ["one", "two", "three"]
 ---
 <Layout title="Hello Bloodstro">
-  <h1>Hello Bloodstro</h1>
+  <span class="bs-stamp">bloodstro</span>
+  <h1 class="bs-display">Hello Bloodstro</h1>
+  <p>edit <span class="bs-stamp">src/pages/index.bstro</span> and save. the page reloads.</p>
+  <h2 class="bs-h">items</h2>
   <ul>{items.map { i => <li>{i}</li> }}</ul>
+  <div class="bs-panel">$ bloodstro build</div>
 </Layout>
 "#

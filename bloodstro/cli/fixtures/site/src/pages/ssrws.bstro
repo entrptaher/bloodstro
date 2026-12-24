@@ -1,0 +1,9 @@
+---
+export prerender = false
+---
+<html><head><title>x</title></head>
+<body>
+  <p>
+    ssr    spaces
+  </p>
+</body></html>

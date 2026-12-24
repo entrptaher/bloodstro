@@ -89,6 +89,8 @@ pub struct RunOpts {
     pub listen_fd: i32 = -1
     /// `--dev-error FILE`: under `--dev`, the compile error page (`bloodstro dev`) answers every page request while this file exists.
     pub dev_error: str = ""
+    /// `--retire-file FILE`: a worker stops (after its current requests) once this file exists. `bloodstro dev` retires the old build this way.
+    pub retire_file: str = ""
 }
 
 /// Parses `--prerender --dev --static --port N --host H --client DIR --out DIR --build-id ID`.
@@ -124,6 +126,10 @@ pub fn RunOpts.parse(args: Vec<str>) -> RunOpts {
             },
             "--listen-fd" => {
                 o.listen_fd = (std.num.parse_u64(next) ?? 0).to_i32()
+                i += 1
+            },
+            "--retire-file" => {
+                o.retire_file = next
                 i += 1
             },
             "--dev-error" => {

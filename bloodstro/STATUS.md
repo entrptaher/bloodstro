@@ -40,8 +40,26 @@ Known missing / partial: route priority beyond static>dynamic>rest not separatel
 | [x] root `blood test` covers extras (package.lock relocked) | 198 pass | `cd bloodstro && blood test` |
 | [x] second project builds/checks in one store (check uses a per-project store) | works | e2e "second project *" |
 | [x] output files world-readable (`chmod -R u+rwX,go+rX`) | works | e2e "dist files not mode 0600" |
-| [x] shards are restarted when they die (workers supervised; a trap in the primary shard still ends the server) | partial | e2e "dead shard replaced" |
+| [x] shards are restarted when they die (superseded by the supervisor row below) | works | e2e "dead shard replaced" |
 | [x] `:global()` after descendant combinator, `define:vars` on script, Accept-Encoding `*` | works | css unit test, e2e "define:vars script value", util unit test |
 | [x] ABI 2 island exports (weight request) | works | e2e island checks |
 
-Known / not done: HTML minify applies to prerendered files only (SSR responses are not minified); `<Image>` only works in prerendered pages (variants are written at render time and the running server does not reload its asset store); a trap in an on-demand page kills that shard (Blood cannot catch traps), shards restart, the primary does not; redirect status 308 / trailing-slash redirect pages / POST to redirected path (conformance FAILURES.md) not done; store seeding from a prebuilt store was tried and gave no measured gain (removed).
+Known / not done: `<Image>` only works in prerendered pages (variants are written at render time and the running server does not reload its asset store); store seeding from a prebuilt store was tried and gave no measured gain (removed).
+
+## Update (runtime + build backlog)
+| feature | state | proof |
+|---|---|---|
+| [x] supervisor: the process the user starts owns the listening socket and runs no page code; workers (`--worker PID --listen-fd FD`) accept on the inherited socket and are restarted by a shell loop. A trap (out-of-bounds index in a page) ends one worker only | works. Limit: the request that traps gets a reset connection, not a 500 (Blood cannot catch traps) | e2e "trap: supervisor still alive", "trap --shards 1: no refused connection" (6 real traps in a page, 90 polls, supervisor pid alive) |
+| [x] worker restart after `bloodstro build` replaced `dist/server` | works (restart uses the supervisor's `/proc/PID/exe`) | e2e "worker restarted although the binary file was replaced" |
+| [x] redirects: 308 answers 308, `/old/` redirects, POST/PUT/DELETE/PATCH to a redirect answer 308 | works | e2e "redirect 308 *", "redirect slash form", "redirect POST is 308"; router unit test |
+| [x] `ctx.rewrite(path)` from middleware (`return .Some(ctx.rewrite("/x"))`) and pages; URL unchanged, target route and its params re-run, up to 8 hops | works | e2e "middleware rewrite *", "page rewrite *" |
+| [x] `build_format: .Directory | .File | .Preserve` | works (files are renamed after prerender) | e2e "build_format *" |
+| [x] static params with spaces / non-ASCII | works | e2e "param with space prerendered", "param non-ASCII prerendered" |
+| [x] `src/pages/500.bstro` (always written to `500.html`) answers failed renders with status 500 | works for render errors that are returned as errors | e2e "failed render *" |
+| [x] OPTIONS on static files/pages answers 204 with `Allow`; Accept-Encoding weights (q-values, `*`, identity) | works | e2e "OPTIONS *", "q-values prefer gzip"; unit tests |
+| [x] on-demand HTML minified (`compress_html`, comments kept like Astro; off under `--dev`); build minifier keeps comments | works. `rt/src/minify.blood` is a copy of `extras/src/minify.blood` (rt cannot depend on extras) | e2e "ssr html minified", "minify: comment kept" |
+| [x] getStaticPaths props (`StaticPath.with_prop`, `Ctx.prop`), one-line `Config { inline_limit: 4096 }` | works (unit tests; conformance not re-run) | rt + project unit tests |
+| [x] `bloodstro dev`: the CLI owns the socket, each successful build starts a new worker generation, the old one is retired after the new one is ready; a failed build keeps the old generation and every page answers 500 with an overlay (Blood look: design tokens, stamp, panel, fonts inlined) naming `file:line` | works. Limit: if the very first build fails there is no server yet (errors go to the terminal) | e2e "dev: *" (poller: 0 failed requests across two swaps and two failed builds) |
+| [x] `bloodstro new` starter uses design tokens, components and fonts (copied into `public/design/`, source `cli/assets/design`, refresh with `cli/scripts/sync-design.sh`) | works | e2e "starter *" |
+
+Not done / known: the HTML overlay is served for extension-less and `.html` paths only; the "hydrates in chromium" e2e check is flaky when the machine is loaded (passes alone).

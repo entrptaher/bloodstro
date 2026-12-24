@@ -16,11 +16,11 @@ commands:
   check [dir]     compile and type-check without building
 """
 
-fn ms_since(t0: u64) -> u64 needs { std.sys.Clock } {
+pub fn ms_since(t0: u64) -> u64 needs { std.sys.Clock } {
     (std.sys.Clock.now() - t0) / 1_000_000
 }
 
-fn show_errors(errors: Vec<CompileError>) needs { std.sys.Stdio } {
+pub fn show_errors(errors: Vec<CompileError>) needs { std.sys.Stdio } {
     for e in errors {
         std.sys.Stdio.eprintln(e.show_text())
     }
@@ -120,7 +120,7 @@ fn cmd_build(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, 
 }
 
 /// Generates the gen project including island assets.
-fn prepare(root: str, fw: str, dev: bool, output: str) -> GenResult needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+pub fn prepare(root: str, fw: str, dev: bool, output: str) -> GenResult needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
     let isl = build_islands(root, fw)?
     generate(root, fw, dev, isl, output)?
 }
@@ -135,117 +135,6 @@ fn cmd_check(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, 
     }
     if !check_generated(root)? { return 1 }
     std.sys.Stdio.eprintln("check passed: ${res.routes} routes, ${ms_since(t0)} ms")
-    0
-}
-
-fn log_path(root: str) -> str {
-    std.path.join(root, ".bloodstro/dev-server.log")
-}
-
-/// Starts `bin` in the background and returns its pid.
-fn spawn_server(root: str, bin: str, port: str, build_id: str) -> u64 needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
-    let client = std.path.join(root, ".bloodstro/assets")
-    let log = log_path(root)
-    let script = "cd '$root' && '$bin' --dev --port $port --build-id $build_id --client '$client' >> '$log' 2>&1 & echo $$!"
-    let o = run_cmd("/bin/sh", ["-c", script], root, false)?
-    std.num.parse_u64(o.stdout.trim()) ?? 0
-}
-
-/// Stops the dev server and waits until its pid is gone (so the port is free), escalating to SIGKILL.
-fn stop_server(pid: u64) needs { std.sys.Process, std.sys.Fs, std.sys.Clock } {
-    if pid == 0 { return }
-    std.sys.Process.kill(pid, 9) catch { _ => {} }
-    for _i in 0..100 {
-        let alive = std.sys.Fs.exists("/proc/$pid") ?? false
-        if !alive { return }
-        std.time.sleep(std.time.Duration { ns: 5_000_000 })
-    }
-}
-
-/// Cheap change detector: hashes names, sizes and modification times under the watched paths.
-fn tree_signature(root: str) -> u64 needs { std.sys.Fs } {
-    let h = std.hash.Fnv64.new()
-    for dir in ["src", "public", "islands"] {
-        let files = list_files(std.path.join(root, dir)) catch { _ => [] }
-        for f in files {
-            let full = std.path.join(std.path.join(root, dir), f)
-            let st = std.sys.Fs.stat(full) catch { _ => continue }
-            h.update(std.bytes.of_str(full))
-            h.update(std.bytes.of_str("${st.len}:${st.modified.ns}"))
-        }
-    }
-    let cfg = std.path.join(root, "bloodstro.config.blood")
-    if std.sys.Fs.exists(cfg) ?? false {
-        let st = std.sys.Fs.stat(cfg) catch { _ => return h.finish() }
-        h.update(std.bytes.of_str("cfg:${st.len}:${st.modified.ns}"))
-    }
-    h.finish()
-}
-
-/// Echoes new lines of the server log.
-fn pump_log(root: str, pos: u64) -> u64 needs { std.sys.Fs, std.sys.Stdio } {
-    let p = log_path(root)
-    let st = std.sys.Fs.stat(p) catch { _ => return pos }
-    if st.len <= pos { return st.len }
-    let bytes = std.sys.Fs.read(p) catch { _ => return pos }
-    let text = std.text.from_utf8_lossy(bytes.view_of()[pos..bytes.len()])
-    std.sys.Stdio.eprintln(text.trim())
-    st.len
-}
-
-/// `bloodstro dev`.
-fn cmd_dev(root: str, port: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
-    let w = std.sys.Signals.open([std.sys.Signal.Int, std.sys.Signal.Term, std.sys.Signal.Hup])?
-    let code = try { dev_loop(root, port, output, w)? } catch {
-        std.sys.IoError { path, .. } => {
-            std.sys.Stdio.eprintln("error: I/O failure at $path")
-            1
-        },
-        std.Malformed { .. } => {
-            std.sys.Stdio.eprintln("error: a file is not valid UTF-8")
-            1
-        },
-    }
-    w.close()?
-    code
-}
-
-fn dev_loop(root: str, port: str, output: str, w: std.sys.SignalWatcher) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
-    let fw = framework_home()
-    let port_text: str = if port.is_empty() { "4321" } else { port.clone() }
-    let sig: u64 = 0
-    let pid: u64 = 0
-    let build_no: u64 = 0
-    let logpos: u64 = 0
-    if std.sys.Fs.exists(log_path(root))? { std.sys.Fs.remove(log_path(root))? }
-    std.sys.Stdio.eprintln("bloodstro dev: watching $root (Ctrl-C to stop)")
-    let running = true
-    while running {
-        let now_sig = tree_signature(root)
-        if now_sig != sig {
-            let first = sig == 0
-            sig = now_sig
-            let t0 = std.sys.Clock.now()
-            let res = prepare(root, fw, true, output)?
-            if res.errors.len() > 0 {
-                show_errors(res.errors)
-            } else {
-                let built = build_binary(root, false)?
-                if built is .Some(bin) {
-                    copy_tree(std.path.join(root, "public"), std.path.join(root, ".bloodstro/assets"))?
-                    build_no += 1
-                    stop_server(pid)
-                    let id = "${std.sys.Clock.wall().ns.to_u64()}-$build_no"
-                    pid = spawn_server(root, bin, port_text, id)?
-                    std.sys.Stdio.eprintln("${if first { "started" } else { "rebuilt" }} in ${ms_since(t0)} ms: http://127.0.0.1:$port_text (pid $pid)")
-                }
-            }
-        }
-        logpos = pump_log(root, logpos)
-        // SIGINT/SIGTERM/SIGHUP stop the server child before this process leaves
-        if std.sys.Signals.wait(w, .Some(150_000_000u64))? is .Some(_) { running = false }
-    }
-    stop_server(pid)
     0
 }
 
@@ -338,7 +227,7 @@ fn supervise(root: str, bin: str, args: Vec<str>, w: std.sys.SignalWatcher) -> u
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.os.Libc } {
         let args = std.os.args()
         if args.is_empty() || args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
             std.sys.Stdio.eprintln(USAGE)

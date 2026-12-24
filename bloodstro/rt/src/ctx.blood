@@ -46,6 +46,8 @@ pub struct Ctx {
     /// Markup for `<head>` (stylesheet links, scripts, dev reload). Written by `head_here`.
     pub head: str = ""
     pub head_done: bool = false
+    /// Minify the HTML of on-demand pages (`compress_html`, off under `--dev` and `--prerender`: the build minifies files itself).
+    pub minify: bool = false
 }
 
 /// A context for tests and prerendering without a live request.

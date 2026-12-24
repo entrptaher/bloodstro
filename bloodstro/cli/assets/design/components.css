@@ -1,0 +1,55 @@
+/* Bloodstro components. Needs tokens.css and fonts/fonts.css. Reused by design-site, starter template, error overlay. */
+@import url("./tokens.css");
+@import url("./fonts/fonts.css");
+
+.bs-page { background: var(--bs-ground); color: var(--bs-ink); font: 400 var(--bs-fs)/var(--bs-lh) var(--bs-text); }
+.bs-page ::selection { background: var(--bs-red); color: var(--bs-ground); }
+
+/* ink filter: define once in the page, <svg width=0 height=0><filter id="bs-rough">...</filter></svg>, see design/README.md */
+/* STAMP: keyword in a red box, dark uppercase text, rough edge */
+.bs-stamp {
+  display: inline-block; padding: 0 .55em; margin: 0 .1em;
+  background: var(--bs-red); color: var(--bs-ground);
+  font: 500 .92em/1.45 var(--bs-head); letter-spacing: .06em; text-transform: uppercase;
+  clip-path: polygon(0 8%, 3% 0, 12% 6%, 40% 0, 70% 5%, 97% 0, 100% 10%, 98% 55%, 100% 92%, 90% 100%, 55% 94%, 20% 100%, 4% 96%, 0 85%, 1.5% 50%);
+}
+
+/* HEADINGS: uppercase, letter-spaced */
+.bs-h { font: 500 1.1rem/1.2 var(--bs-head); letter-spacing: .2em; text-transform: uppercase; color: var(--bs-ink); margin: 0 0 var(--bs-s2); }
+.bs-display { font: 400 clamp(2.4rem, 8vw, 4.5rem)/1 var(--bs-display); letter-spacing: .01em; text-transform: uppercase; color: var(--bs-red); }
+
+/* TABS: red underline on the active tab */
+.bs-tabs { display: flex; gap: var(--bs-s2); flex-wrap: wrap; }
+.bs-tab { font: 500 .85rem/1 var(--bs-head); letter-spacing: .14em; text-transform: uppercase; color: var(--bs-ink-3);
+  padding: 0 0 .55em; background: none; border: 0; border-bottom: 2px solid #333; cursor: pointer; }
+.bs-tab:hover { color: var(--bs-ink); }
+.bs-tab[aria-selected="true"], .bs-tab.is-active { color: var(--bs-ink); border-bottom: 3px solid var(--bs-red); }
+
+/* LINK: "GitHub ↗" in red. Add the arrow in markup or use .bs-link--out */
+.bs-link { color: var(--bs-red); text-decoration: none; }
+.bs-link:hover { color: var(--bs-red-hi); text-decoration: underline; text-underline-offset: .25em; }
+.bs-link--out::after { content: " \2197"; }
+
+/* PANEL: command / code box */
+.bs-panel { background: var(--bs-panel); padding: var(--bs-s2) var(--bs-s3) var(--bs-s2) calc(var(--bs-s2) * 1.4); overflow-x: auto; }
+.bs-panel code, .bs-panel pre { font: inherit; margin: 0; }
+
+/* BAR: hatched benchmark bar. width via --bs-v (0..1). .bs-bar--loss for the side that lost */
+.bs-bar { height: 10px; background: repeating-linear-gradient(-45deg, #0000, #0000 4px, #202020 4px 5px); }
+.bs-bar > i { display: block; height: 100%; width: calc(var(--bs-v, 1) * 100%); transform-origin: left; animation: bs-grow 1.1s cubic-bezier(.2,.7,.2,1) both;
+  background: repeating-linear-gradient(135deg, #0a0a0a38 0 1px, #0000 1px 3px), linear-gradient(90deg, #b8162e, var(--bs-red) 78%, #e8324c); }
+.bs-bar--loss > i { background: repeating-linear-gradient(-45deg, #454545, #454545 2px, #161616 2px 5px); }
+.bs-verdict { color: var(--bs-red); font-weight: 500; } .bs-verdict--loss { color: var(--bs-ink-2); }
+@keyframes bs-grow { from { transform: scaleX(0); } }
+
+/* LOCKUP: <span class="bs-lockup"><svg class="bs-drop">…</svg>BLOODSTRO</span> */
+.bs-lockup { display: inline-flex; align-items: center; gap: .18em; font: 400 3rem/1 var(--bs-display); color: var(--bs-red); text-transform: uppercase; letter-spacing: .015em; filter: url(#bs-ink); }
+.bs-lockup .bs-drop { height: .9em; width: auto; fill: currentColor; }
+
+/* DRIP divider: red strip with drips, pure CSS (no image) */
+.bs-drips { height: 44px; background:
+  linear-gradient(var(--bs-red), var(--bs-red)) 0 0 / 100% 5px no-repeat,
+  linear-gradient(90deg, #0000 calc(50% - 3px), var(--bs-red) calc(50% - 3px) calc(50% + 3px), #0000 calc(50% + 3px)) 0 0 / 90px 28px repeat-x,
+  radial-gradient(circle at 50% 28px, var(--bs-red) 5px, #0000 5.5px) 0 0 / 90px 44px repeat-x; }
+
+@media (prefers-reduced-motion: reduce) { .bs-bar > i { animation: none; } }

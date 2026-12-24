@@ -1,0 +1,19 @@
+/* Bloodstro design tokens, matched to blood-lang.org (Home.css). Seed file: agents may extend, never rename. */
+:root {
+  --bs-ground: #0a0a0a;   /* page background */
+  --bs-panel:  #141414;   /* code/command panels */
+  --bs-ink:    #f2f2f2;   /* primary text */
+  --bs-ink-2:  #a2a2a2;   /* secondary text */
+  --bs-ink-3:  #686868;   /* muted text, rules */
+  --bs-red:    #dc1f3a;   /* brand red: stamps, links, bars, tab underline */
+  --bs-red-hi: #f4475f;   /* hover */
+  --bs-s1: 8px; --bs-s2: 16px; --bs-s3: 32px; --bs-s4: 48px;
+  --bs-fs: clamp(15px, 14px + .1vw, 16px);
+  --bs-lh: 1.65;
+  --bs-text: "Open Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;   /* body */
+  --bs-head: "OpenMono Cond", "Open Mono", ui-monospace, monospace;           /* headings, tabs, letter-spaced caps */
+  --bs-display: "Anton", Impact, "Arial Narrow", sans-serif;                  /* logo lockup */
+}
+/* Look: lowercase body copy; keywords in red "stamps" (bg red, dark/black text, uppercase, rough ink edge);
+   UPPERCASE letter-spaced section heads; tabs with red underline on active; hatched red bars for benchmarks;
+   "name ↗" red links; subtle grain/ink texture; drop-shaped mark. */

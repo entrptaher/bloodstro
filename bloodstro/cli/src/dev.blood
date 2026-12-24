@@ -1,0 +1,248 @@
+namespace bloodstro.cli
+
+// `bloodstro dev`. This process owns the listening socket and runs the site binary as a worker
+// (`--worker PID --listen-fd FD`), one generation per successful build. A rebuild starts the new
+// generation on the same socket, waits until it reports ready, then retires the old one, so the port
+// never stops accepting. A failed build keeps the old generation serving and shows the error in the browser.
+
+fn log_path(root: str) -> str {
+    std.path.join(root, ".bloodstro/dev-server.log")
+}
+
+fn error_page_path(root: str) -> str {
+    std.path.join(root, ".bloodstro/dev-error.html")
+}
+
+/// One running copy of the site binary.
+struct Generation {
+    id: str
+    loop_pid: u64
+    pid_file: str
+    stop_file: str
+    bin: str
+}
+
+/// Cheap change detector: hashes names, sizes and modification times under the watched paths.
+fn tree_signature(root: str) -> u64 needs { std.sys.Fs } {
+    let h = std.hash.Fnv64.new()
+    for dir in ["src", "public", "islands"] {
+        let files = list_files(std.path.join(root, dir)) catch { _ => [] }
+        for f in files {
+            let full = std.path.join(std.path.join(root, dir), f)
+            let st = std.sys.Fs.stat(full) catch { _ => continue }
+            h.update(std.bytes.of_str(full))
+            h.update(std.bytes.of_str("${st.len}:${st.modified.ns}"))
+        }
+    }
+    let cfg = std.path.join(root, "bloodstro.config.blood")
+    if std.sys.Fs.exists(cfg) ?? false {
+        let st = std.sys.Fs.stat(cfg) catch { _ => return h.finish() }
+        h.update(std.bytes.of_str("cfg:${st.len}:${st.modified.ns}"))
+    }
+    h.finish()
+}
+
+/// Echoes new lines of the server log.
+fn pump_log(root: str, pos: u64) -> u64 needs { std.sys.Fs, std.sys.Stdio } {
+    let p = log_path(root)
+    let st = std.sys.Fs.stat(p) catch { _ => return pos }
+    if st.len <= pos { return st.len }
+    let bytes = std.sys.Fs.read(p) catch { _ => return pos }
+    let text = std.text.from_utf8_lossy(bytes.view_of()[pos..bytes.len()])
+    std.sys.Stdio.eprintln(text.trim())
+    st.len
+}
+
+fn pid_alive(pid: u64) -> bool needs { std.sys.Fs } {
+    pid != 0 && (std.sys.Fs.exists("/proc/$pid") ?? false)
+}
+
+fn read_pid(path: str) -> u64 needs { std.sys.Fs } {
+    std.num.parse_u64((std.sys.Fs.read_text(path) ?? "0").trim()) ?? 0
+}
+
+/// Starts the site binary (copied to its own file, so a later build cannot replace it) as a worker on `fd`.
+fn start_generation(root: str, built: str, port: str, id: str, fd: i32) -> Generation needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+    let bin = std.path.join(root, ".bloodstro/bin/site-$id")
+    std.sys.Fs.copy_file(built, bin.clone())?
+    let pid_file = std.path.join(root, ".bloodstro/gen-$id.pid")
+    let stop_file = std.path.join(root, ".bloodstro/gen-$id.stop")
+    let client = std.path.join(root, ".bloodstro/assets")
+    let me = std.sys.Process.pid()
+    let script = "cd '$root' && ( while kill -0 $me 2>/dev/null && [ ! -e '$stop_file' ]; do '$bin' --dev --port $port --build-id $id --client '$client' --dev-error '${error_page_path(root)}' --retire-file '$stop_file' --worker $me --listen-fd $fd </dev/null & echo $$! > '$pid_file'; wait $$!; [ -e '$stop_file' ] || sleep 0.2; done ) >> '${log_path(root)}' 2>&1 & echo $$!"
+    let o = run_cmd("/bin/sh", ["-c", script], root, false)?
+    Generation { id: id.clone(), loop_pid: std.num.parse_u64(o.stdout.trim()) ?? 0, pid_file, stop_file, bin }
+}
+
+/// Waits until the worker of `g` printed its ready line (the log is the channel), up to 60 s. False when it died first.
+fn wait_ready(root: str, g: Generation) -> bool needs { std.sys.Fs, std.sys.Clock } {
+    let marker = "bloodstro dev worker ready ${g.id}"
+    for _i in 0..1200 {
+        let text = try { std.sys.Fs.read_text(log_path(root))? } catch { _ => "" }
+        if text.contains(marker) { return true }
+        if !pid_alive(g.loop_pid) { return false }
+        std.time.sleep(std.time.Duration { ns: 50_000_000 })
+    }
+    false
+}
+
+/// Stops a generation: the worker finishes its requests and leaves (`--retire-file`), SIGKILL after 3 s.
+fn retire(g: Generation) needs { std.sys.Process, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    std.sys.Fs.write(g.stop_file.clone(), std.bytes.of_str("stop"))?
+    let worker = read_pid(g.pid_file)
+    for _i in 0..60 {
+        if !pid_alive(worker) { break }
+        std.time.sleep(std.time.Duration { ns: 50_000_000 })
+    }
+    if pid_alive(worker) { std.sys.Process.kill(worker, 9) catch { _ => {} } }
+    if pid_alive(g.loop_pid) { std.sys.Process.kill(g.loop_pid, 9) catch { _ => {} } }
+    if std.sys.Fs.exists(g.bin.clone()) ?? false { std.sys.Fs.remove(g.bin.clone()) catch { _ => {} } }
+    if std.sys.Fs.exists(g.stop_file.clone()) ?? false { std.sys.Fs.remove(g.stop_file.clone()) catch { _ => {} } }
+    if std.sys.Fs.exists(g.pid_file.clone()) ?? false { std.sys.Fs.remove(g.pid_file.clone()) catch { _ => {} } }
+}
+
+fn html_escape(s: str) -> str {
+    s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+}
+
+/// `src/pages/index.bstro:7` for the first `file:line` position in compiler output, else "".
+pub fn first_location(text: str) -> str {
+    for tok in text.replace("\n", " ").split(" ") {
+        for ext in [".bstro:", ".mdx:", ".md:", ".blood:"] {
+            let at = find_sub(tok, ext)
+            if at < tok.len() {
+                let e = at + ext.len()
+                let d = e
+                while d < tok.len() && is_digit(tok.byte(d)) { d += 1 }
+                if d > e { return sub(tok, 0, d) }
+            }
+        }
+    }
+    ""
+}
+
+fn find_sub(s: str, pat: str) -> u64 {
+    index_from(s, pat, 0)
+}
+
+fn read_design(dir: str, name: str) -> str needs { std.sys.Fs } {
+    try { std.sys.Fs.read_text(std.path.join(dir, name))? } catch { _ => "" }
+}
+
+fn data_uri(path: str) -> str needs { std.sys.Fs } {
+    let bytes = try { std.sys.Fs.read(path)? } catch { _ => return "" }
+    "data:font/woff2;base64,${std.enc.base64_str(bytes.view_of(), std.enc.Base64.Standard)}"
+}
+
+/// The design system as one inline stylesheet (fonts as data URIs), for pages that must work without any other request.
+pub fn design_css_inline(fw: str) -> str needs { std.sys.Fs } {
+    let d = std.path.join(fw, "cli/assets/design")
+    let fonts = read_design(d, "fonts/fonts.css")
+    for f in ["bsmono-400", "bsmono-500", "bsmono-600", "anton-400"] {
+        fonts = fonts.replace("url(./$f.woff2)", "url(${data_uri(std.path.join(d, "fonts/$f.woff2"))})")
+    }
+    let comps = read_design(d, "components.css").replace("@import url(\"./tokens.css\");", "").replace("@import url(\"./fonts/fonts.css\");", "")
+    "${read_design(d, "tokens.css")}\n$fonts\n$comps"
+}
+
+/// The browser page for a failed build: Blood look (design tokens, stamp, panel), file:line headline, the compiler output.
+pub fn error_overlay_html(fw: str, text: str) -> str needs { std.sys.Fs } {
+    let loc = first_location(text)
+    let head: str = if loc.is_empty() { "compile error" } else { loc }
+    "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>build failed: ${html_escape(head)}</title><style>${design_css_inline(fw)}
+.bs-ov{max-width:64rem;margin:0 auto;padding:var(--bs-s4) var(--bs-s2)}
+.bs-ov h1{margin:var(--bs-s2) 0;font-size:1.25rem;word-break:break-all}
+.bs-ov pre{margin:0;overflow:auto;white-space:pre-wrap;word-break:break-word;font:400 .85rem/1.6 var(--bs-text);color:var(--bs-ink)}
+.bs-ov .bs-panel{padding:var(--bs-s2);border-left:3px solid var(--bs-red)}
+.bs-ov p{color:var(--bs-ink-2)}
+</style><!--bs-dev-head--></head><body class=\"bs-page\"><main class=\"bs-ov\"><span class=\"bs-stamp\">build failed</span><h1 class=\"bs-h\">${html_escape(head)}</h1><div class=\"bs-panel\"><pre>${html_escape(text.trim())}</pre></div><p>The previous build keeps serving. Fix the file and save: this page reloads when the build succeeds.</p><div class=\"bs-drips\"></div></main></body></html>\n"
+}
+
+fn show_build_error(root: str, fw: str, text: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    write_if_changed(error_page_path(root), error_overlay_html(fw, text))?
+}
+
+/// `bloodstro dev`.
+pub fn cmd_dev(root: str, port: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.sys.Net, std.os.Libc } fails { std.sys.IoError } {
+    let w = std.sys.Signals.open([std.sys.Signal.Int, std.sys.Signal.Term, std.sys.Signal.Hup])?
+    let code = try { dev_loop(root, port, output, w)? } catch {
+        std.sys.IoError { path, .. } => {
+            std.sys.Stdio.eprintln("error: I/O failure at $path")
+            1
+        },
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("error: a file is not valid UTF-8")
+            1
+        },
+    }
+    w.close()?
+    code
+}
+
+/// Opens the listening socket for workers (they inherit it) and returns its descriptor number.
+fn open_listener(port: u16) -> i32 needs { std.sys.Net, std.os.Libc } fails { std.sys.IoError } {
+    let l = std.sys.Net.listen(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(0x7f000001), port), std.sys.ListenOptions {})?
+    let fd: i32 = l.borrow().raw_fd()
+    let _ = try std.os.Libc.fcntl(fd, std.os.F_SETFD, 0)
+    // kept open until this process exits
+    std.os.into_raw(l)
+}
+
+fn dev_loop(root: str, port: str, output: str, w: std.sys.SignalWatcher) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.sys.Net, std.os.Libc } fails { std.sys.IoError, std.Malformed } {
+    let fw = framework_home()
+    let port_text: str = if port.is_empty() { "4321" } else { port.clone() }
+    let sig: u64 = 0
+    let fd: i32 = -1
+    let current: Option<Generation> = .None
+    let build_no: u64 = 0
+    let logpos: u64 = 0
+    if std.sys.Fs.exists(log_path(root))? { std.sys.Fs.remove(log_path(root))? }
+    if std.sys.Fs.exists(error_page_path(root))? { std.sys.Fs.remove(error_page_path(root))? }
+    std.sys.Stdio.eprintln("bloodstro dev: watching $root (Ctrl-C to stop)")
+    let running = true
+    while running {
+        let now_sig = tree_signature(root)
+        if now_sig != sig {
+            let first = sig == 0
+            sig = now_sig
+            let t0 = std.sys.Clock.now()
+            let res = prepare(root, fw, true, output)?
+            if res.errors.len() > 0 {
+                show_errors(res.errors)
+                let text = std.bytes.Bytes.new()
+                for e in res.errors {
+                    text.push_str(e.show_text())
+                    text.push_byte('\n')
+                }
+                show_build_error(root, fw, text.to_str() ?? "")?
+            } else {
+                let built = build_binary_report(root, false)?
+                if built.bin is .Some(bin) {
+                    copy_tree(std.path.join(root, "public"), std.path.join(root, ".bloodstro/assets"))?
+                    build_no += 1
+                    let id = "${std.sys.Clock.wall().ns.to_u64()}-$build_no"
+                    if fd < 0 { fd = open_listener((std.num.parse_u64(port_text) ?? 4321).to_u16())? }
+                    let g = start_generation(root, bin, port_text, id, fd)?
+                    if wait_ready(root, g) {
+                        if std.sys.Fs.exists(error_page_path(root))? { std.sys.Fs.remove(error_page_path(root))? }
+                        if current is .Some(old) { retire(old)? }
+                        current = .Some(g)
+                        std.sys.Stdio.eprintln("${if first { "started" } else { "rebuilt" }} in ${ms_since(t0)} ms: http://127.0.0.1:$port_text")
+                    } else {
+                        logpos = pump_log(root, logpos)
+                        retire(g)?
+                        show_build_error(root, fw, "the new build did not start (see .bloodstro/dev-server.log)")?
+                    }
+                } else {
+                    std.sys.Stdio.eprintln(built.errors)
+                    show_build_error(root, fw, built.errors)?
+                }
+            }
+        }
+        logpos = pump_log(root, logpos)
+        // SIGINT/SIGTERM/SIGHUP stop the worker before this process leaves
+        if std.sys.Signals.wait(w, .Some(150_000_000u64))? is .Some(_) { running = false }
+    }
+    if current is .Some(g) { retire(g)? }
+    0
+}
