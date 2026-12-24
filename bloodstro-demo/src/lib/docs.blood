@@ -1,0 +1,202 @@
+namespace site.lib.docs
+
+// A Starlight-like docs theme: the `docs` collection (src/content/docs), sidebar groups, prev/next, a build-time search
+// index, and two Markdown source hooks for Starlight's `:::note` asides and a `::::tabs` / `:::tab[Label]` tab syntax.
+
+@derive(std.Json)
+pub struct DocFm {
+    title: str
+    description: str = ""
+    /// Sidebar group ("" = not in the sidebar, the docs home).
+    section: str = ""
+    order: u64 = 0
+}
+
+pub fn sections() -> Vec<str> { ["Start here", "Guides", "Reference"] }
+
+/// Starlight's aside types and their default titles.
+fn aside_title(kind: str) -> str {
+    match kind {
+        "note" => "Note",
+        "tip" => "Tip",
+        "caution" => "Caution",
+        "danger" => "Danger",
+        _ => "",
+    }
+}
+
+/// `:::note` / `:::tip[Custom title]` ... `:::` become Starlight's aside markup (an `aside` with a title and a content div);
+/// the Markdown between the fences stays Markdown (HTML blocks end at the blank lines this hook writes).
+pub fn asides(src: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let open: u64 = 0
+    for line in src.split("\n") {
+        let t = line.trim()
+        if t.starts_with(":::") && !t.starts_with("::::") && t.len() > 3 && !t.starts_with(":::tab") {
+            let rest = t[3..t.len()].clone()
+            let kind = if rest.contains("[") { rest.split("[")[0].clone() } else { rest.clone() }
+            let title0 = aside_title(kind)
+            if !title0.is_empty() {
+                let title = if rest.contains("[") { rest.split("[")[1].replace("]", "").clone() } else { title0 }
+                out.push_str("<aside aria-label=\"$title\" class=\"bs-aside bs-aside--$kind\"><p class=\"bs-aside__title\" aria-hidden=\"true\">$title</p><div class=\"bs-aside__content\">\n\n")
+                open += 1
+                continue
+            }
+        }
+        if t == ":::" && open > 0 {
+            out.push_str("\n</div></aside>\n")
+            open -= 1
+            continue
+        }
+        out.push_str(line)
+        out.push_str("\n")
+    }
+    out.to_str() ?? src.clone()
+}
+
+/// `::::tabs` with `:::tab[Label]` ... `:::` panels inside, closed by `::::`: a tablist of buttons and one panel per tab
+/// (the first selected), the markup Starlight's `<Tabs>` renders; the docs layout's script switches them.
+pub fn tabs(src: str) -> str {
+    let lines = src.split("\n")
+    let out = std.bytes.Bytes.new()
+    let group: u64 = 0
+    let i: u64 = 0
+    while i < lines.len() {
+        let t = lines[i].trim()
+        if t != "::::tabs" {
+            out.push_str(lines[i])
+            out.push_str("\n")
+            i += 1
+            continue
+        }
+        group += 1
+        // first pass over the group: the labels
+        let labels: Vec<str> = []
+        let j = i + 1
+        while j < lines.len() && lines[j].trim() != "::::" {
+            let u: str = lines[j].trim().clone()
+            if u.starts_with(":::tab[") {
+                let lab: str = u[7..u.len()].clone()
+                labels.push(lab.replace("]", ""))
+            }
+            j += 1
+        }
+        out.push_str("<div class=\"bs-tabs\" data-bs-tabs><div class=\"bs-tabs__list\" role=\"tablist\">")
+        for k in 0..labels.len() {
+            let sel = if k == 0 { "true" } else { "false" }
+            let tab_index = if k == 0 { "0" } else { "-1" }
+            out.push_str("<button type=\"button\" role=\"tab\" id=\"tab-$group-$k\" aria-controls=\"tab-panel-$group-$k\" aria-selected=\"$sel\" tabindex=\"$tab_index\">${labels[k]}</button>")
+        }
+        out.push_str("</div>\n")
+        let k: u64 = 0
+        i += 1
+        while i < lines.len() && lines[i].trim() != "::::" {
+            let u = lines[i].trim()
+            if u.starts_with(":::tab[") {
+                let hidden = if k == 0 { "" } else { " hidden" }
+                out.push_str("<div class=\"bs-tabs__panel\" role=\"tabpanel\" id=\"tab-panel-$group-$k\" aria-labelledby=\"tab-$group-$k\"$hidden>\n\n")
+                k += 1
+            } else if u == ":::" {
+                out.push_str("\n</div>\n")
+            } else {
+                out.push_str(lines[i])
+                out.push_str("\n")
+            }
+            i += 1
+        }
+        out.push_str("</div>\n")
+        i += 1
+    }
+    out.to_str() ?? src.clone()
+}
+
+/// Every docs page, sidebar order (section, then `order`, then id).
+pub fn all_docs() -> Vec<bloodstro.content.Entry<DocFm>> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
+    let loader = bloodstro.content.Loader.new()
+    loader.hooks = bloodstro.content.MarkdownHooks { source: [tabs, asides], salt: "docs-theme-1" }
+    // the hooks write HTML around Markdown; the docs are this repo's own trusted content
+    loader.opts.allow_html = true
+    let docs: Vec<bloodstro.content.Entry<DocFm>> = bloodstro.content.collection_with<DocFm>("src/content/docs", mut loader)?
+    docs.sort_by { a, b => sort_key(a).cmp(sort_key(b)) }
+    docs
+}
+
+fn section_rank(s: str) -> u64 {
+    let all = sections()
+    for i in 0..all.len() { if all[i] == s { return i + 1 } }
+    0
+}
+
+fn sort_key(e: bloodstro.content.Entry<DocFm>) -> str {
+    let r = section_rank(e.data.section)
+    let o = e.data.order
+    "${if r < 10 { "0" } else { "" }}$r-${if o < 10 { "0" } else { "" }}$o-${e.id}"
+}
+
+/// URL of a docs entry (`index` is the docs home).
+pub fn url_of(id: str) -> str { if id.is_empty() || id == "index" { "/docs" } else { "/docs/$id" } }
+
+/// Sidebar: (section, [(url, title)]) in sections() order; pages without a section are left out.
+pub fn sidebar(docs: Vec<bloodstro.content.Entry<DocFm>>) -> Vec<(str, Vec<(str, str)>)> {
+    let out: Vec<(str, Vec<(str, str)>)> = []
+    for s in sections() {
+        let items: Vec<(str, str)> = []
+        for d in docs { if d.data.section == s { items.push((url_of(d.id), d.data.title.clone())) } }
+        if items.len() > 0 { out.push((s.clone(), items)) }
+    }
+    out
+}
+
+/// Previous and next pages in sidebar order ("" when none).
+pub fn neighbors(docs: Vec<bloodstro.content.Entry<DocFm>>, id: str) -> ((str, str), (str, str)) {
+    let listed: Vec<(str, str)> = []
+    for d in docs { if !d.data.section.is_empty() { listed.push((url_of(d.id), d.data.title.clone())) } }
+    let me = url_of(id)
+    let prev: (str, str) = ("", "")
+    let next: (str, str) = ("", "")
+    for i in 0..listed.len() {
+        if listed[i].0 == me {
+            if i > 0 { prev = listed[i - 1].clone() }
+            if i + 1 < listed.len() { next = listed[i + 1].clone() }
+        }
+    }
+    if me == "/docs" && listed.len() > 0 { next = listed[0].clone() }
+    (prev, next)
+}
+
+fn json_str(s: str) -> str { std.json.encode(s) }
+
+/// The search index written at build time: one record per page with its headings (text and id).
+pub fn search_index(docs: Vec<bloodstro.content.Entry<DocFm>>) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("[")
+    let first = true
+    for d in docs {
+        if !first { out.push_str(",") }
+        first = false
+        out.push_str("{\"url\":${json_str(url_of(d.id))},\"title\":${json_str(d.data.title)},\"description\":${json_str(d.data.description)},\"headings\":[")
+        let hf = true
+        for h in d.headings {
+            if h.depth < 2 || h.depth > 3 { continue }
+            if !hf { out.push_str(",") }
+            hf = false
+            out.push_str("{\"text\":${json_str(h.text)},\"id\":${json_str(h.slug)}}")
+        }
+        out.push_str("]}")
+    }
+    out.push_str("]")
+    out.to_str() ?? "[]"
+}
+
+test "asides become Starlight's markup with Markdown inside" {
+    let h = asides(":::tip[Fast]\nUse **this**.\n:::\n")
+    assert h.contains("<aside aria-label=\"Fast\" class=\"bs-aside bs-aside--tip\">")
+    assert h.contains("\n\nUse **this**.\n\n</div></aside>")
+}
+
+test "tabs: a tablist and one panel per tab, the first selected" {
+    let h = tabs("::::tabs\n:::tab[A]\none\n:::\n:::tab[B]\ntwo\n:::\n::::\n")
+    assert h.contains("role=\"tablist\"")
+    assert h.contains("id=\"tab-1-0\" aria-controls=\"tab-panel-1-0\" aria-selected=\"true\"")
+    assert h.contains("id=\"tab-panel-1-1\" aria-labelledby=\"tab-1-1\" hidden>")
+}

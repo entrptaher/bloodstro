@@ -92,6 +92,7 @@ results and screenshot diffs (`scripts/parity/`).
 | `/fonts` | local font via the Fonts API (`render_family` / `<Font>`), preload | `demo_fonts` 3/3 |
 | `/slots` | function slot rendered per item with `slots.render(name, args)`, named slot as a string | `demo_slots` 2/2 |
 | `/styles`, `/styles/plain` | `scoped_style_strategy: .Attribute` (site-wide), `define:vars`, `.html` page | `demo_styles` 2/3 (#19) |
+| `/docs/*` | Starlight-like docs theme: `docs` collection, grouped sidebar, On this page, `:::note` asides and `::::tabs` via Markdown hooks, build-time `/docs/search.json` + search box. No Astro twin: installing Starlight would change the shared `node_modules`; checked against Starlight's documented behavior | `demo_docs` 6/6 |
 | server build from another cwd | every page equal to the run from the project dir; home/bench data via build-time `import_raw` | `demo_cwd` 1/3 (#22, #23) |
 | footer (every page) | typed public env `PUBLIC_EDITION` (set it in the build environment; default "first edition") | `demo_env` 1/1 |
 | `/live` (on demand) | live collection: loader per request, cache tags, errors as values | `demo_live` 5/6 (#20) |

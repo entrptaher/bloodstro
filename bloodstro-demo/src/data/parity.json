@@ -1,8 +1,8 @@
 {
- "generated": "2026-12-24 07:11 UTC",
+ "generated": "2026-12-24 07:26 UTC",
  "framework": "8d99ccc",
- "passed": 76,
- "total": 81,
+ "passed": 82,
+ "total": 87,
  "pages": [
   {
    "title": "View transitions",
@@ -157,6 +157,18 @@
    "check": "demo_sitemap",
    "passed": 3,
    "total": 3,
+   "failing": [],
+   "diff_permille": -1,
+   "diff": "n/a",
+   "ok": true
+  },
+  {
+   "title": "Docs theme",
+   "link": "/docs",
+   "feature": "Starlight-like: sidebar, TOC, asides, tabs, search (no twin)",
+   "check": "demo_docs",
+   "passed": 6,
+   "total": 6,
    "failing": [],
    "diff_permille": -1,
    "diff": "n/a",
