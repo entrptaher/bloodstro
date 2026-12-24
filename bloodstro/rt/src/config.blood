@@ -57,6 +57,9 @@ pub struct Config {
     pub build_format: BuildFormat = .Directory
     /// How scoped styles select their elements (Astro `scopedStyleStrategy`).
     pub scoped_style_strategy: ScopedStyleStrategy = .Where
+    /// Astro `server.headers`: response headers added by `bloodstro dev` and `bloodstro preview` (not by a production
+    /// `dist/server`), on static files and on-demand pages alike.
+    pub server_headers: Vec<(str, str)> = []
     /// Astro `prerenderConflictBehavior`: `"warn"`, `"error"` or `"ignore"` (read by the compiler).
     pub prerender_conflict_behavior: str = "warn"
     pub redirects: Vec<Redirect> = []

@@ -86,6 +86,21 @@ def suites():
           lambda s: (lambda r: (r.status == 200 and r.text == "got=100", r.text))(s.req("/api/post", method="POST", headers={"Content-Type": "application/json"}, data="x" * 100)))
     out.append(su2)
 
+    s5 = Site("rt-server-headers", FILES, output="server", config_extra='        server_headers: [("X-Dev-Header", "on"), ("Cache-Control", "no-store")]')
+    su5 = Suite(s5, "rt_server", "rt/src/server.blood server_header_lines, State.fast; rt/src/gate.blood seal")
+    SH = "docs.astro.build/en/reference/configuration-reference/#serverheaders"
+    def sh(path):
+        def f(s):
+            r = s.req(path)
+            return r.status == 200 and r.h("x-dev-header") == "on", "status %d x-dev-header %r" % (r.status, r.h("x-dev-header"))
+        return f
+    su5.t("server.headers on an on-demand page (preview)", SH, "X-Dev-Header: on", sh("/"))
+    su5.t("server.headers on a prerendered file (preview)", SH, "X-Dev-Header: on", sh("/static/"))
+    su5.t("server.headers on an endpoint (preview)", SH, "X-Dev-Header: on", sh("/api/who"))
+    su5.t("allowedHosts: a foreign Host gets 403 in preview (Vite's message)", "docs.astro.build/en/reference/configuration-reference/#serverallowedhosts",
+          "403 Blocked request", lambda s: (lambda r: (r.status == 403 and "Blocked request" in r.text, "%d %r" % (r.status, r.text[:80])))(s.req("/", headers={"Host": "evil.test"})))
+    out.append(su5)
+
     s3 = Site("rt-server-csp", FILES, output="server", config_extra="        csp: .Some(bloodstro.rt.security.Csp.strict())")
     su3 = Suite(s3, "rt_server", "rt/src/gate.blood, rt/src/server.blood")
 
