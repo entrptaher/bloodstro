@@ -111,4 +111,56 @@ def suites():
         a = attrs(tags[0])
         return (w, h) == (400, 300) and a.get("width") == "400" and a.get("height") == "300", "file %dx%d attrs %sx%s" % (w, h, a.get("width"), a.get("height"))
     su.t("md image: file dimensions equal the width/height attributes", "Astro: width/height of the emitted file", "400x300", dims)
-    return [su]
+
+    # <Picture> / <Image> with widths and no layout: no `sizes` attribute (Astro writes it only for a layout)
+    tw2 = Twin("cpic")
+    tw2.build({"assets/x.png": ""}, {})
+    open(os.path.join(tw2.dir, "src", "assets", "x.png"), "wb").write(png)
+    open(os.path.join(tw2.dir, "src", "pages", "p.astro"), "w").write("""---
+import { Picture, Image } from 'astro:assets';
+import x from '../assets/x.png';
+---
+<div id="pic"><Picture src={x} formats={['webp']} widths={[200, 400]} alt="a" /></div><div id="img"><Image src={x} widths={[200, 400]} alt="a" /></div>
+""")
+    subprocess.run(["node_modules/.bin/astro", "build"], cwd=tw2.dir, env=ENV, capture_output=True, text=True, timeout=300)
+    pp = os.path.join(tw2.dir, "dist", "p", "index.html")
+    ahtml = open(pp).read() if os.path.exists(pp) else ""
+    page2 = """---
+export prerender = true
+pub fn pic(out: str, base: str) -> str needs { std.sys.Fs } {
+    let op = bloodstro.extras.img.Optimizer { out_dir: "${out}/_bs/img", url_prefix: "${base}/_bs/img/", cache_dir: ".bloodstro/cache/img" }
+    let bytes: Vec<u8> = try { std.sys.Fs.read("src/assets/x.png")? } catch { _ => [] }
+    let o = bloodstro.extras.img.Options { alt: "a", widths: [200, 400] }
+    try { op.picture(bytes.view_of(), "x", o, [.Webp], .Png)?.0 } catch { _ => "error" }
+}
+pub fn one(out: str, base: str) -> str needs { std.sys.Fs } {
+    let op = bloodstro.extras.img.Optimizer { out_dir: "${out}/_bs/img", url_prefix: "${base}/_bs/img/", cache_dir: ".bloodstro/cache/img" }
+    let bytes: Vec<u8> = try { std.sys.Fs.read("src/assets/x.png")? } catch { _ => [] }
+    let o = bloodstro.extras.img.Options { alt: "a", widths: [200, 400], format: .Png }
+    try { op.img(bytes.view_of(), "x", o)?.0 } catch { _ => "error" }
+}
+let p = pic(ctx.out_dir.clone(), ctx.base.clone())
+let i = one(ctx.out_dir.clone(), ctx.base.clone())
+---
+<div id="pic" set:html={p}></div><div id="img" set:html={i}></div>
+"""
+    su2 = Suite(Site("content-pic", {"src/assets/x.png": png, "src/pages/p.bstro": page2, "src/lib/uses.blood": "// bloodstro.extras\n"}, output="static"), "content_images",
+                "extras/src/img.blood (sizes_of)")
+
+    def widths(t):
+        return sorted(set(re.findall(r"\s(\d+)w", t)))
+
+    def mkpic(div):
+        def fn(s):
+            r = s.get("/p")
+            m = re.search(r'<div id="%s">(.*?)</div>' % div, r.text, re.S)
+            m2 = re.search(r'<div id="%s">(.*?)</div>' % div, ahtml, re.S)
+            if not m or not m2:
+                return False, "missing block: ours=%s astro=%s" % (bool(m), bool(m2))
+            o, a = m.group(1), m2.group(1)
+            ok = ("sizes=" in o) == ("sizes=" in a) and widths(o) == widths(a) and len(re.findall(r"<source", o)) == len(re.findall(r"<source", a))
+            return ok, "ours sizes=%s widths=%s sources=%d; astro sizes=%s widths=%s sources=%d" % ("sizes=" in o, widths(o), len(re.findall(r"<source", o)), "sizes=" in a, widths(a), len(re.findall(r"<source", a)))
+        return fn
+    su2.t("Picture with widths and no layout writes no sizes attribute, same srcset widths and sources as Astro", "astro/dist/assets/internal.js: sizes only with a layout", "same", mkpic("pic"))
+    su2.t("Image with widths and no layout writes no sizes attribute, same srcset widths as Astro", "astro/dist/assets/internal.js: sizes only with a layout", "same", mkpic("img"))
+    return [su, su2]
