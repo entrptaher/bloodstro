@@ -279,6 +279,38 @@ class CliSuite:
           "info shows the store; dry run lists the deleted project's database and keeps it; prune removes it; a build prunes the moved project's; --max-size 1M trims LRU to empty; bad size exits 2",
           store_gc)
 
+        # static output + an on-demand page: Astro 7.5.3 fails the build (NoAdapterInstalled) and names the route
+        def static_on_demand():
+            sd = os.path.join(TMP, "build-cli-ondemand")
+            shutil.rmtree(sd, ignore_errors=True)
+            os.makedirs(os.path.join(sd, "src/pages/api"))
+            cfg = lambda out: ("namespace site.config\n\npub fn config() -> bloodstro.rt.Config {\n    bloodstro.rt.Config {\n"
+                               "        site: \"https://fixture.test\"\n        output: .%s\n    }\n}\n" % out)
+            open(os.path.join(sd, "bloodstro.config.blood"), "w").write(cfg("Static"))
+            open(os.path.join(sd, "src/pages/index.bstro"), "w").write("<p>static</p>\n")
+            open(os.path.join(sd, "src/pages/live.bstro"), "w").write("---\nexport prerender = false\n---\n<p>live</p>\n")
+            r = subprocess.run([BIN, "build"], cwd=sd, env=ENV, capture_output=True, text=True, timeout=900)
+            page_err = r.returncode != 0 and "src/pages/live.bstro" in r.stderr and "output: .Server" in r.stderr
+            no_dist = not os.path.exists(os.path.join(sd, "dist", "index.html"))
+            # an on-demand endpoint is refused the same way
+            os.remove(os.path.join(sd, "src/pages/live.bstro"))
+            open(os.path.join(sd, "src/pages/api/now.json.blood"), "w").write(
+                "namespace site.api_now\npub const prerender: bool = false\npub fn get(ctx: bloodstro.rt.Ctx) -> http.Response {\n"
+                "    http.Response.text(200, \"now\")\n}\n")
+            r2 = subprocess.run([BIN, "build"], cwd=sd, env=ENV, capture_output=True, text=True, timeout=900)
+            ep_err = r2.returncode != 0 and "now.json.blood" in r2.stderr
+            # with output: .Server the same project builds
+            open(os.path.join(sd, "bloodstro.config.blood"), "w").write(cfg("Server"))
+            r3 = subprocess.run([BIN, "build"], cwd=sd, env=ENV, capture_output=True, text=True, timeout=900)
+            srv_ok = r3.returncode == 0 and os.path.exists(os.path.join(sd, "dist", "server"))
+            ok = page_err and no_dist and ep_err and srv_ok
+            if ok:
+                shutil.rmtree(sd, ignore_errors=True)
+            return ok, "page: rc=%d %r; no dist=%s; endpoint: rc=%d %r; server build rc=%d" % (
+                r.returncode, r.stderr[-220:], no_dist, r2.returncode, r2.stderr[-160:], r3.returncode)
+        t("static output with an on-demand page or endpoint fails the build, naming it", "Astro 7.5.3 NoAdapterInstalled: `Cannot use server-rendered pages without an adapter`, build fails",
+          "non-zero exit, error names src/pages/live.bstro and says output: .Server, no dist written; same for an endpoint; output: .Server builds", static_on_demand)
+
         # --config: another config file for this run only
         def config_alt():
             with open(os.path.join(d, "alt.config.blood"), "w") as f:

@@ -4,9 +4,26 @@ set -u
 export PATH=$HOME/.blood/bin:$PATH
 HERE=$(cd "$(dirname "$0")" && pwd)
 # scratch dir: $E2E_TMP (kept, reused), else a fresh one removed at exit; two agents running e2e never share paths
-if [ -n "${E2E_TMP:-}" ]; then T=$E2E_TMP; mkdir -p "$T"; else T=$(mktemp -d "${TMPDIR:-/tmp}/e2e.XXXXXX"); RM_T=1; fi
+if [ -n "${E2E_TMP:-}" ]; then T=$E2E_TMP; mkdir -p "$T"; else mkdir -p "$HOME/.cache/bs-build"; T=$(mktemp -d "$HOME/.cache/bs-build/e2e.XXXXXX"); RM_T=1; fi
 BIN=${BLOODSTRO:-$HERE/../out/bloodstro}
-PORT=${PORT:-4430}
+# early exits remove a scratch dir we created (cleanup below replaces this trap)
+trap '[ -n "${RM_T:-}" ] && rm -rf "$T"' EXIT
+# PORT..PORT+9 are used. Unset: a free block chosen at random, so agents running this suite at once never collide
+# (set PORT to pin it, e.g. to your agent's range).
+if [ -z "${PORT:-}" ]; then
+  PORT=$(python3 -c '
+import random, socket
+for _ in range(200):
+    b = random.randrange(20000, 39990, 10)
+    try:
+        ss = [socket.socket() for _ in range(10)]
+        for i, s in enumerate(ss): s.bind(("127.0.0.1", b + i))
+        for s in ss: s.close()
+        print(b); break
+    except OSError:
+        for s in ss: s.close()
+')
+fi
 B=http://127.0.0.1:$PORT
 cd "$HERE/site" || exit 2
 if curl -s -o /dev/null $B/ ; then echo "FAIL port $PORT already in use"; exit 2; fi

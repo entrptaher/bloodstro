@@ -1,6 +1,6 @@
 # Bloodstro core status (rt, cli)
 
-Build the CLI: `bash cli/scripts/build.sh` (private workspace copy /tmp/bs-core-ws, excludes extras). Binary: cli/out/bloodstro.
+Build the CLI: `bash cli/scripts/build.sh` (private workspace copy `$BS_WS`, default ~/.cache/bs-build/core-ws, excludes extras). Binary: cli/out/bloodstro.
 Unit + e2e: `bash cli/scripts/test.sh` (blood test 143 pass in private ws; then e2e.sh, 70 checks).
 Proof for every row below: `bash cli/fixtures/e2e.sh` (exit non-zero on any failure) unless another command is given.
 
