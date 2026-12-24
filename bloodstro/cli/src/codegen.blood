@@ -53,6 +53,8 @@ struct Gen {
     used: Vec<str>
     islands: Vec<str>
     pre: u64
+    /// Names bound in the frontmatter (`let Tag = "h2"`), for dynamic tags.
+    locals: Vec<str>
 }
 
 fn line_starts(src: str) -> Vec<u64> {
@@ -203,6 +205,62 @@ fn is_int_literal(t: str) -> bool {
         if !is_digit(t.byte(i)) && !(i == 0 && t.byte(i) == '-' && t.len() > 1) { return false }
     }
     true
+}
+
+/// `1 + 1`, `2.5 * 4`, `(3 - 1)`: arithmetic over bare numbers only, which has no type from its slot.
+/// Gives the same text with each number suffixed (`1u64 + 1u64`), `i64` when it subtracts or negates, `f64` for decimals.
+fn typed_literals(t: str) -> Option<str> {
+    let c = t.trim()
+    if c.is_empty() { return .None }
+    let digits = false
+    let neg = false
+    for i in 0..c.len() {
+        let b = c.byte(i)
+        if is_digit(b) { digits = true } else if b == '-' { neg = true } else if !(b == '.' || b == ' ' || b == '+' || b == '*' || b == '/' || b == '%' || b == '(' || b == ')') { return .None }
+    }
+    if !digits { return .None }
+    let dec = c.contains(".")
+    let out = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < c.len() {
+        let b = c.byte(i)
+        if is_digit(b) {
+            let j = i
+            while j < c.len() && (is_digit(c.byte(j)) || c.byte(j) == '.') { j += 1 }
+            out.push_str(sub(c, i, j))
+            out.push_str(if dec { "f64" } else if neg { "i64" } else { "u64" })
+            i = j
+        } else {
+            out.push_byte(b)
+            i += 1
+        }
+    }
+    .Some(out.to_str() ?? c.clone())
+}
+
+/// Code text of a value expression, with bare numeric literals typed.
+fn typed_code(t: str) -> str {
+    if typed_literals(t) is .Some(x) { x } else { t.trim().clone() }
+}
+
+/// Names the frontmatter binds with `let` or `const`.
+fn frontmatter_names(front: Front) -> Vec<str> {
+    let out: Vec<str> = []
+    for st in front.stmts {
+        add_bound_name(st.text.trim(), mut out)
+    }
+    for it in front.items {
+        add_bound_name(it.text.trim(), mut out)
+    }
+    out
+}
+
+fn add_bound_name(t: str, mut out: Vec<str>) {
+    let rest: str = if t.starts_with("let ") { sub(t, 4, t.len()) } else if t.starts_with("const ") { sub(t, 6, t.len()) } else { return }
+    let r = rest.trim()
+    let i: u64 = 0
+    while i < r.len() && is_ident_char(r.byte(i)) { i += 1 }
+    if i > 0 { out.push(sub(r, 0, i)) }
 }
 
 /// A plain `"..."` literal with no interpolation, backslashes or quotes inside.
@@ -365,75 +423,160 @@ fn gen_class_attr(mut g: Gen, n: Node) fails { CompileError } {
     emit_line(mut g, "$cl.write(mut ${g.cur})", n.pos)
 }
 
-/// `class:list={["a", {b: flag}, cond && "x"]}` into ClassList calls.
+/// `class:list={["a", {b: flag}, cond && "x", ["nested", {c: flag}]]}` into ClassList calls.
 fn gen_class_list(mut g: Gen, cl: str, a: Attr) fails { CompileError } {
     let t = a.value.trim()
     // accept `[ ... ]`; a single expression is added as is
     let inner: str = if t.starts_with("[") && t.ends_with("]") { sub(t, 1, t.len() - 1) } else { t.clone() }
     let single: Vec<str> = [inner.clone()]
     let items: Vec<str> = if t.starts_with("[") { split_top(inner, ',') } else { single }
+    gen_class_items(mut g, cl, items, a.pos)?
+}
+
+fn gen_class_items(mut g: Gen, cl: str, items: Vec<str>, pos: u64) fails { CompileError } {
     for it in items {
         let x = it.trim()
         if x.is_empty() { continue }
-        if x.starts_with("{") && x.ends_with("}") {
+        if fully_wrapped(x, '[', ']') {
+            // clsx: nested arrays flatten
+            gen_class_items(mut g, cl, split_top(sub(x, 1, x.len() - 1), ','), pos)?
+        } else if x.starts_with("{") && x.ends_with("}") {
             // object form: { name: cond, "other-name": cond }
             let pairs = split_top(sub(x, 1, x.len() - 1), ',')
             for p in pairs {
                 let q = p.trim()
                 if q.is_empty() { continue }
                 let colon = find_top(q, ":", false)
-                let .Some(ci) = colon else { fail gerr(g, a.pos, "class:list object entries look like `{ name: condition }`") }
+                let .Some(ci) = colon else { fail gerr(g, pos, "class:list object entries look like `{ name: condition }`") }
                 let key = sub(q, 0, ci).trim()
                 let cond = sub(q, ci + 1, q.len()).trim()
                 let name: str = if key.starts_with("\"") { key.clone() } else { blood_str(key) }
-                emit_line(mut g, "$cl.add_if($name, $cond)", a.pos)
+                emit_line(mut g, "$cl.add_if($name, $cond)", pos)
             }
         } else if find_top(x, "&&", true) is .Some(ai) {
             let cond = sub(x, 0, ai).trim()
             let val = sub(x, ai + 2, x.len()).trim()
-            emit_line(mut g, "$cl.add_if($val, $cond)", a.pos)
+            emit_line(mut g, "$cl.add_if($val, $cond)", pos)
         } else {
-            emit_line(mut g, "$cl.add($x)", a.pos)
+            emit_line(mut g, "$cl.add($x)", pos)
         }
     }
 }
 
 fn is_special_attr(name: str) -> bool {
-    name == "class" || name == "class:list" || name == "set:html" || name == "set:text" || name == "is:global" || name == "is:inline" || name == "define:vars" || name == "slot"
+    name == "class" || name == "class:list" || name == "set:html" || name == "set:text" || name == "is:global" || name == "is:inline" || name == "is:raw" || name == "define:vars" || name == "slot"
 }
 
-fn gen_element(mut g: Gen, n: Node) fails { CompileError } {
-    let tag = n.tag.clone()
-    if tag == "style" || tag == "script" {
-        gen_raw_text_element(mut g, n)?
-        return
+/// Attributes that are present or absent (Astro's `htmlBooleanAttributes`): `true` writes the bare name, `false` nothing.
+fn is_bool_attr(name: str) -> bool {
+    match name {
+        "allowfullscreen" | "async" | "autofocus" | "autoplay" | "checked" | "controls" | "default" | "defer" | "disabled" | "disablepictureinpicture" | "disableremoteplayback" | "formnovalidate" | "hidden" | "inert" | "loop" | "nomodule" | "novalidate" | "open" | "playsinline" | "readonly" | "required" | "reversed" | "scoped" | "seamless" | "selected" | "itemscope" => true,
+        _ => false,
     }
-    raw(mut g, "<$tag", n.pos)
+}
+
+/// Astro's `htmlEnumAttributes`: `false` writes nothing, `true` writes `name="true"`.
+fn is_enum_attr(name: str) -> bool {
+    name == "contenteditable" || name == "draggable" || name == "spellcheck" || name == "value"
+}
+
+/// `camelCase` to `camel-case`; custom properties (`--x`) stay as written.
+fn kebab(key: str) -> str {
+    if key.starts_with("--") { return key.clone() }
+    let out = std.bytes.Bytes.new()
+    for i in 0..key.len() {
+        let c = key.byte(i)
+        if c >= 'A' && c <= 'Z' {
+            out.push_byte('-')
+            out.push_byte(c + 32)
+        } else {
+            out.push_byte(c)
+        }
+    }
+    out.to_str() ?? key.clone()
+}
+
+/// `style={{ color: c, fontSize: "1px" }}` as a `style="color:red;font-size:1px"` attribute.
+fn gen_style_object(mut g: Gen, a: Attr) fails { CompileError } {
+    let sb = fresh(mut g, "__st")
+    emit_line(mut g, "let $sb = std.bytes.Bytes.new()", a.pos)
+    let first = true
+    for p in parse_vars(g, a)? {
+        let key = p.0
+        let name: str = if key.starts_with("\"") && key.ends_with("\"") && key.len() >= 2 { sub(key, 1, key.len() - 1) } else { key.clone() }
+        let lead: str = if first { "" } else { ";" }
+        first = false
+        emit_line(mut g, "$sb.push_str(${blood_str("$lead${kebab(name)}:")})", a.pos)
+        emit_line(mut g, "$sb.push_str(bloodstro.rt.display(${typed_code(p.1)}))", a.pos)
+    }
+    emit_line(mut g, "bloodstro.rt.style_attr(mut ${g.cur}, $sb.to_str() ?? \"\")", a.pos)
+}
+
+/// The attributes of an element (and its `class`), after the tag name and before `>`.
+fn gen_attrs(mut g: Gen, n: Node) fails { CompileError } {
+    let tag = n.tag.clone()
     for a in n.attrs {
         if is_special_attr(a.name) { continue }
         if a.name.starts_with("client:") { fail gerr(g, a.pos, "`${a.name}` only applies to components, not `<$tag>`") }
+        if a.name == "..." {
+            // `{...pairs}`: every (name, value) pair becomes an attribute
+            let kv = fresh(mut g, "__kv")
+            emit_line(mut g, "for $kv in (${a.value}) {", a.pos)
+            g.depth += 1
+            emit_line(mut g, "bloodstro.rt.attr_dyn(mut ${g.cur}, $kv.0, $kv.1)", a.pos)
+            g.depth -= 1
+            emit_line(mut g, "}", a.pos)
+            continue
+        }
         if a.kind == A_STATIC {
             raw(mut g, " ${a.name}=\"${attr_text_value(a)}\"", a.pos)
         } else if a.kind == A_BOOL {
             raw(mut g, " ${a.name}", a.pos)
         } else {
             let v = a.value.trim()
+            let boolish = is_bool_attr(a.name)
             if v == "true" {
-                raw(mut g, " ${a.name}", a.pos)
+                if boolish { raw(mut g, " ${a.name}", a.pos) } else { raw(mut g, " ${a.name}=\"true\"", a.pos) }
             } else if v == "false" {
-                // omitted
+                if !boolish && !is_enum_attr(a.name) { raw(mut g, " ${a.name}=\"false\"", a.pos) }
             } else if is_int_literal(v) {
                 raw(mut g, " ${a.name}=\"$v\"", a.pos)
             } else if is_simple_string(v) {
                 raw(mut g, " ${a.name}=\"${html_escape_text(sub(v, 1, v.len() - 1))}\"", a.pos)
+            } else if a.name == "style" && v.starts_with("{") && v.ends_with("}") {
+                gen_style_object(mut g, a)?
+            } else if boolish {
+                emit_line(mut g, "bloodstro.rt.attr_dyn(mut ${g.cur}, ${blood_str(a.name)}, ${typed_code(v)})", a.pos)
             } else {
-                emit_line(mut g, "bloodstro.rt.attr_dyn(mut ${g.cur}, ${blood_str(a.name)}, $v)", a.pos)
+                // `false` and `true` keep their text on other attributes (`data-a="false"`); `None` is omitted
+                let f: str = if is_enum_attr(a.name) { "attr_enum" } else { "attr_val" }
+                emit_line(mut g, "site.bs_attrs.$f(mut ${g.cur}, ${blood_str(a.name)}, ${typed_code(v)})", a.pos)
             }
         }
     }
     gen_class_attr(mut g, n)?
+}
+
+fn gen_element(mut g: Gen, n: Node) fails { CompileError } {
+    gen_element_as(mut g, n, false)?
+}
+
+/// An element; `dynamic` when the tag is a frontmatter value (`let Tag = "h2"` then `<Tag>`).
+fn gen_element_as(mut g: Gen, n: Node, dynamic: bool) fails { CompileError } {
+    let tag = n.tag.clone()
+    if !dynamic && (tag == "style" || tag == "script") {
+        gen_raw_text_element(mut g, n)?
+        return
+    }
+    if dynamic {
+        raw(mut g, "<", n.pos)
+        emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, $tag)", n.pos)
+    } else {
+        raw(mut g, "<$tag", n.pos)
+    }
+    gen_attrs(mut g, n)?
     raw(mut g, ">", n.pos)
-    if is_void(tag) { return }
+    if !dynamic && is_void(tag) { return }
     if n.has_attr("set:html") {
         let a = n.attr("set:html").unwrap_or(Attr { name: "", kind: A_BOOL, value: "", pos: 0 })
         emit_line(mut g, "bloodstro.rt.emit_raw(mut ${g.cur}, ${attr_code(a)})", a.pos)
@@ -449,7 +592,13 @@ fn gen_element(mut g: Gen, n: Node) fails { CompileError } {
     if tag == "head" {
         emit_line(mut g, "bloodstro.rt.head_here(mut ctx, mut ${g.cur})", n.pos)
     }
-    raw(mut g, "</$tag>", n.pos)
+    if dynamic {
+        raw(mut g, "</", n.pos)
+        emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, $tag)", n.pos)
+        raw(mut g, ">", n.pos)
+    } else {
+        raw(mut g, "</$tag>", n.pos)
+    }
 }
 
 /// `{a: expr, b: expr}` (the inside of `define:vars={{...}}`) as `(name, code)` pairs.
@@ -496,7 +645,7 @@ fn gen_raw_text_element(mut g: Gen, n: Node) fails { CompileError } {
                 raw(mut g, "const ${v.0} = ", n.pos)
                 let jb = fresh(mut g, "__jv")
                 emit_line(mut g, "let $jb = bloodstro.rt.JsonObj.new()", a.pos)
-                emit_line(mut g, "$jb.put(${blood_str(v.0)}, ${v.1})", a.pos)
+                emit_line(mut g, "$jb.put(${blood_str(v.0)}, ${typed_code(v.1)})", a.pos)
                 emit_line(mut g, "bloodstro.rt.emit_json_member(mut ${g.cur}, ${blood_str(v.0)}, $jb.finish())", a.pos)
                 raw(mut g, ";", n.pos)
             }
@@ -507,7 +656,7 @@ fn gen_raw_text_element(mut g: Gen, n: Node) fails { CompileError } {
         raw(mut g, "<style>:root{", n.pos)
         for v in vars {
             raw(mut g, "--${v.0}:", n.pos)
-            emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, ${v.1})", a.pos)
+            emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, ${typed_code(v.1)})", a.pos)
             raw(mut g, ";", n.pos)
         }
         raw(mut g, "}</style>", n.pos)
@@ -588,6 +737,11 @@ fn gen_component(mut g: Gen, n: Node) fails { CompileError } {
     let alias = n.tag.clone()
     let imp = find_import(g, alias)
     let builtin = imp is .None && builtin_tags().contains(alias)
+    if imp is .None && !builtin && g.locals.contains(alias) {
+        // `let Tag = "h2"` in the frontmatter: `<Tag>` writes that element
+        gen_element_as(mut g, n, true)?
+        return
+    }
     let decl: ImportDecl = if imp is .Some(d) { d } else if builtin { ImportDecl { alias: alias.clone(), path: "$alias.bstro", pos: n.pos } } else {
         fail gerr(g, n.pos, "unknown component `<$alias>`: import it in the frontmatter, e.g. `import $alias from \"../components/$alias.bstro\"`")
     }
@@ -658,8 +812,36 @@ fn gen_component(mut g: Gen, n: Node) fails { CompileError } {
     let want_json = !directive.is_empty()
     if want_json { emit_line(mut g, "let $json = bloodstro.rt.JsonObj.new()", n.pos) }
     let cl_name = ""
+    // `{...props}`: the value is the starting `Props`; attributes written after it set single fields
+    let spread = ""
+    for k in 0..n.attrs.len() {
+        let a = n.attrs[k]
+        if a.name != "..." { continue }
+        if !spread.is_empty() { fail gerr(g, a.pos, "a component takes one `{...spread}`") }
+        if want_json { fail gerr(g, a.pos, "`{...spread}` is not supported on a component with a `client:*` directive; pass each prop by name") }
+        for j in 0..k {
+            let b = n.attrs[j]
+            if !b.name.starts_with("client:") && b.name != "slot" { fail gerr(g, b.pos, "attributes before `{...spread}` would be replaced by it; write the spread first") }
+        }
+        spread = "__pp${g.tmp + 1}"
+        g.tmp += 1
+        emit_line(mut g, "let $spread = ${auto_clone(a.value)}", a.pos)
+    }
     for a in n.attrs {
-        if a.name.starts_with("client:") || a.name == "slot" { continue }
+        if a.name.starts_with("client:") || a.name == "slot" || a.name == "..." || a.name == "is:raw" { continue }
+        if !spread.is_empty() {
+            if a.name == "class:list" {
+                let cl2 = fresh(mut g, "__cl")
+                emit_line(mut g, "let $cl2 = bloodstro.rt.ClassList.new()", a.pos)
+                gen_class_list(mut g, cl2, a)?
+                emit_line(mut g, "$spread.class = $cl2.text.clone()", a.pos)
+                continue
+            }
+            if a.name.contains(":") { fail gerr(g, a.pos, "directive `${a.name}` is not supported on components") }
+            let sv: str = if a.kind == A_STATIC { blood_str(a.value) } else if a.kind == A_BOOL { "true" } else { auto_clone(a.value) }
+            emit_line(mut g, "$spread.${field_name(a.name)} = $sv", a.pos)
+            continue
+        }
         if a.name == "class:list" {
             cl_name = fresh(mut g, "__cl")
             emit_line(mut g, "let $cl_name = bloodstro.rt.ClassList.new()", a.pos)
@@ -687,7 +869,7 @@ fn gen_component(mut g: Gen, n: Node) fails { CompileError } {
             }
         }
     }
-    let props = if first { "$ns.Props {}" } else { "$ns.Props { ${fields.to_str() ?? ""} }" }
+    let props = if !spread.is_empty() { spread.clone() } else if first { "$ns.Props {}" } else { "$ns.Props { ${fields.to_str() ?? ""} }" }
     if directive.is_empty() {
         emit_line(mut g, "$ns.render(mut ${g.cur}, mut ctx, $props, $slots)?", n.pos)
         return
@@ -731,7 +913,7 @@ fn gen_expr(mut g: Gen, n: Node) fails { CompileError } {
         } else if is_simple_string(t) {
             raw(mut g, html_escape_text(sub(t, 1, t.len() - 1)), n.pos)
         } else {
-            emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, $t)", n.pos)
+            emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, ${typed_code(t)})", n.pos)
         }
         return
     }
@@ -1034,7 +1216,7 @@ pub fn compile_component(file: str, src: str) -> Compiled fails { CompileError }
     let g = Gen {
         file: file.clone(), src: src.clone(), starts: line_starts(src), scope: "", imports: front.imports.clone(),
         raw: std.bytes.Bytes.new(), raw_pos: 0, cur: "out", lines: [], map: [], tmp: 0, depth: 0,
-        css_scoped: [], css_global: [], scripts: [], used: [], islands: [], pre: 0,
+        css_scoped: [], css_global: [], scripts: [], used: [], islands: [], pre: 0, locals: frontmatter_names(front),
     }
     let marks: Vec<u8> = []
     for n in nodes { collect_styles(n, mut marks) }

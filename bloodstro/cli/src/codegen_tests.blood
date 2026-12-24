@@ -24,3 +24,93 @@ test "prop expressions that name places are cloned" {
     assert auto_clone("42") == "42"
     assert auto_clone("true") == "true"
 }
+
+fn fm(body: str) -> str {
+    "---\n$body\n---\n"
+}
+
+test "spread on an element writes every pair" {
+    let b = compile_ok("${fm("let p = [(\"id\", \"x\")]")}<p {...p}>x</p>")
+    assert !b.contains("COMPILE ERROR")
+    assert b.contains("for __kv1 in (p) {")
+    assert b.contains("bloodstro.rt.attr_dyn(mut out, __kv1.0, __kv1.1)")
+}
+
+test "spread on a component starts the props, later attributes override" {
+    let b = compile_ok("---\nimport Card from \"../components/Card.bstro\"\nlet p = 1\n---\n<Card {...p} title=\"T\" />")
+    assert !b.contains("COMPILE ERROR")
+    assert b.contains("= p.clone()")
+    assert b.contains(".title = \"T\"")
+    assert b.contains(".render(mut out, mut ctx, __pp")
+    let bad = compile_ok("---\nimport Card from \"../components/Card.bstro\"\nlet p = 1\n---\n<Card title=\"T\" {...p} />")
+    assert bad == "COMPILE ERROR"
+}
+
+test "a frontmatter value as tag name writes that element" {
+    let b = compile_ok("${fm("let Tag = \"h2\"")}<Tag class=\"a\">x</Tag>")
+    assert !b.contains("COMPILE ERROR")
+    assert b.contains("bloodstro.rt.emit(mut out, Tag)")
+    assert b.contains("out.raw(\"<\")")
+    assert b.contains("out.raw(\" class=\\\"a\\\">x</\")")
+    let bad = compile_ok("<Nope>x</Nope>")
+    assert bad == "COMPILE ERROR"
+}
+
+test "shorthand attribute is name equals name" {
+    let b = compile_ok("${fm("let id = \"z\"")}<p {id}>x</p>")
+    assert !b.contains("COMPILE ERROR")
+    assert b.contains("site.bs_attrs.attr_val(mut out, \"id\", id)")
+}
+
+test "style object becomes a style attribute" {
+    let b = compile_ok("${fm("let c = \"red\"")}<p style={{ color: c, fontSize: \"1px\" }}>x</p>")
+    assert !b.contains("COMPILE ERROR")
+    assert b.contains("push_str(\"color:\")")
+    assert b.contains("push_str(\";font-size:\")")
+    assert b.contains("bloodstro.rt.style_attr(mut out, ")
+}
+
+test "is:raw leaves braces alone" {
+    let b = compile_ok("<div is:raw>{not an expr}</div>")
+    assert !b.contains("COMPILE ERROR")
+    assert b.contains("<div>{not an expr}</div>")
+    assert !b.contains("is:raw")
+}
+
+test "nested class:list arrays flatten" {
+    let b = compile_ok("${fm("let t = true")}<p class:list={[\"a\", [\"b\", [\"c\", {d: t}]]]}>x</p>")
+    assert !b.contains("COMPILE ERROR")
+    assert b.contains(".add(\"c\")")
+    assert b.contains(".add_if(\"d\", t)")
+    assert !b.contains(".add([")
+}
+
+test "bare numeric literals get a type" {
+    let b = compile_ok("<p>{1 + 1}</p>")
+    assert b.contains("emit(mut out, 1u64 + 1u64)")
+    let c = compile_ok("<script define:vars={{ n: 5 }}>console.log(n)</script>")
+    assert c.contains(".put(\"n\", 5u64)")
+    assert typed_literals("2.5 * 4") == .Some("2.5f64 * 4f64")
+    assert typed_literals("3 - 1") == .Some("3i64 - 1i64")
+    assert typed_literals("a + 1") == .None
+}
+
+test "false and true on attributes follow Astro" {
+    let b = compile_ok("<input data-a={false} data-t={true} disabled={true} hidden={false} draggable={false} aria-x={true}>")
+    assert b.contains("data-a=\\\"false\\\"")
+    assert b.contains("data-t=\\\"true\\\"")
+    assert b.contains(" disabled")
+    assert !b.contains("hidden")
+    assert !b.contains("draggable")
+    assert b.contains("aria-x=\\\"true\\\"")
+    let d = compile_ok("${fm("let f = false")}<p data-a={f} hidden={f} draggable={f}>x</p>")
+    assert d.contains("site.bs_attrs.attr_val(mut out, \"data-a\", f)")
+    assert d.contains("bloodstro.rt.attr_dyn(mut out, \"hidden\", f)")
+    assert d.contains("site.bs_attrs.attr_enum(mut out, \"draggable\", f)")
+}
+
+test "block comments in markup produce nothing" {
+    let b = compile_ok("<p>a</p>{/* c */}<p>b</p>")
+    assert !b.contains("COMPILE ERROR")
+    assert !b.contains("/*")
+}

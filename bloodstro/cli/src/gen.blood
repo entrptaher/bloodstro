@@ -145,6 +145,26 @@ fn page_pattern_with_base(base: str, pattern: str) -> str {
 }
 
 /// Compiles the project into `<root>/.bloodstro/gen`. Returns compile errors instead of failing.
+/// `site/bs_attrs.blood`: dynamic values on attributes that are not boolean HTML attributes.
+/// Astro writes `data-a={false}` as `data-a="false"` and `data-t={true}` as `data-t="true"`; `None` writes nothing.
+/// `attr_enum` is for enumerated attributes (`draggable`, `spellcheck`, ...): `false` writes nothing.
+pub fn attrs_source() -> str {
+    let s = std.bytes.Bytes.new()
+    s.push_str("namespace site.bs_attrs\n\n")
+    s.push_str("pub trait AttrVal {\n    fn write_val(v: Self, name: str, omit_false: bool, mut out: http.HtmlBuf)\n}\n")
+    s.push_str("impl AttrVal for bool {\n    fn write_val(v: bool, name: str, omit_false: bool, mut out: http.HtmlBuf) {\n")
+    s.push_str("        if v { bloodstro.rt.attr_str(mut out, name, \"true\") } else if !omit_false { bloodstro.rt.attr_str(mut out, name, \"false\") }\n    }\n}\n")
+    s.push_str("impl AttrVal for str {\n    fn write_val(v: str, name: str, omit_false: bool, mut out: http.HtmlBuf) { bloodstro.rt.attr_str(mut out, name, v) }\n}\n")
+    for t in ["u64", "u32", "i64", "i32", "f64"] {
+        s.push_str("impl AttrVal for $t {\n    fn write_val(v: $t, name: str, omit_false: bool, mut out: http.HtmlBuf) { bloodstro.rt.attr(mut out, name, v) }\n}\n")
+    }
+    s.push_str("impl<T: AttrVal> AttrVal for Option<T> {\n    fn write_val(v: Option<T>, name: str, omit_false: bool, mut out: http.HtmlBuf) {\n")
+    s.push_str("        if v is .Some(x) { AttrVal.write_val(x, name, omit_false, mut out) }\n    }\n}\n")
+    s.push_str("pub fn attr_val<T: AttrVal>(mut out: http.HtmlBuf, name: str, v: T) {\n    AttrVal.write_val(v, name, false, mut out)\n}\n")
+    s.push_str("pub fn attr_enum<T: AttrVal>(mut out: http.HtmlBuf, name: str, v: T) {\n    AttrVal.write_val(v, name, true, mut out)\n}\n")
+    s.to_str() ?? ""
+}
+
 pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, output: str) -> GenResult needs { std.sys.Fs } fails { std.sys.IoError } {
     let gen_dir = std.path.join(root, ".bloodstro/gen")
     let assets_dir = std.path.join(root, ".bloodstro/assets/_bs")
@@ -657,6 +677,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut m, "}")
     gen_files.push(("site/main.blood", m.to_str() ?? ""))
 
+    gen_files.push(("site/bs_attrs.blood", attrs_source()))
     if uses_builtins {
         uses_extras = true
         gen_files.push(("site/builtins_code.blood", builtin_code_source()))
