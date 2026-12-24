@@ -164,3 +164,11 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   (lossless WebP is 44862 B here), so a flat drawing stays PNG. Astro's default output format for local images, Markdown ones included, is
   WebP (lossy, quality 80), and the lossy encoder exists since 7264cfe. Seen with af022b3 and HEAD 7078d79; it passed (webp) with the CLI before.
 - Proof: `demo_gallery.py` "Markdown images: same attributes (... webp) and text" (4/5). Requested from content-agent.
+
+## 27. LOW: Tailwind output minified for other browser targets than Astro's
+- `/tailwind`: the tailwindcss binary's `--minify` output differs from @tailwindcss/vite in an Astro 7.5.3 build in three places:
+  `abbr:where([title]){-webkit-text-decoration:underline dotted;...}` (Astro: no `-webkit-` copy), `@media (min-width:40rem)`
+  (Astro: `@media (width>=40rem)`), and Astro ends the file with a newline. Rules, selectors and declarations are otherwise equal
+  (6932 B vs 6889 B). Lightning CSS targets differ (Vite's build target vs the binary's defaults).
+- Proof: `demo_frameworks.py` "the Tailwind CSS equals @tailwindcss/vite's rule for rule" normalizes exactly these two forms (the check
+  passes only with that normalization). Requested from build-agent (pass Astro's targets, or note it in GAPS.md).

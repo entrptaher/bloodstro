@@ -1,9 +1,9 @@
 {
- "generated": "2026-12-24 10:41 UTC",
- "framework": "1baf66d,7482e1a,af022b3+cli@7482e1a",
+ "generated": "2026-12-24 11:17 UTC",
+ "framework": "7078d79,af022b3+cli@7482e1a",
  "bound": "0.5%",
- "passed": 100,
- "total": 103,
+ "passed": 105,
+ "total": 109,
  "green": 24,
  "pages": [
   {
@@ -211,9 +211,11 @@
    "link": "/gallery",
    "feature": "<Picture>, Markdown images, get_image()",
    "check": "demo_gallery",
-   "passed": 5,
+   "passed": 4,
    "total": 5,
-   "failing": [],
+   "failing": [
+    "Markdown images: same attributes (alt, title, width, height, lazy, async, webp) and text"
+   ],
    "diff_full_permille": -1,
    "diff_mobile_permille": -1,
    "diff": "deferred",
@@ -221,8 +223,8 @@
    "twin": true,
    "server_only": false,
    "note": "",
-   "ok": true,
-   "why": ""
+   "ok": false,
+   "why": "checks fail"
   },
   {
    "title": "Sitemap index",
@@ -293,6 +295,24 @@
    "twin": true,
    "server_only": false,
    "note": "",
+   "ok": true,
+   "why": ""
+  },
+  {
+   "title": "React and Tailwind",
+   "link": "",
+   "feature": "client:only=\"react\" counter via esbuild; Tailwind CSS 4 via the tailwindcss binary",
+   "check": "demo_frameworks",
+   "passed": 6,
+   "total": 6,
+   "failing": [],
+   "diff_full_permille": -1,
+   "diff_mobile_permille": -1,
+   "diff": "deferred",
+   "diff_mobile": "deferred",
+   "twin": true,
+   "server_only": false,
+   "note": "separate build (bloodstro-demo/frameworks: needs node_modules and the tailwindcss binary); twin: astro-compare/frameworks-twin",
    "ok": true,
    "why": ""
   },

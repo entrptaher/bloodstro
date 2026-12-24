@@ -49,6 +49,8 @@ page("Back/Forward", "/about", "islands and the router after history navigation"
 page("Theme after navigation", "/about", "data-theme kept across client-router swaps", "demo_theme", [])
 page("HTML audits", "/", "Lighthouse's HTML-only audits on every page (no browser)", "demo_audit", [])
 page("Lighthouse", "/", "100 in all four categories, mobile and desktop, every page", "demo_lighthouse", [], visual_only=True)
+page("React and Tailwind", "", "client:only=\"react\" counter via esbuild; Tailwind CSS 4 via the tailwindcss binary", "demo_frameworks", [],
+     note="separate build (bloodstro-demo/frameworks: needs node_modules and the tailwindcss binary); twin: astro-compare/frameworks-twin")
 page("Docs theme", "/docs", "Starlight-like: sidebar, TOC, asides, tabs, search", "demo_docs", [], twin=False,
      note="no Astro twin; checked against Starlight's documented behavior")
 page("Cookies and CSP", "/cookies", "cookies, hashed Content-Security-Policy", "demo_cookies", ["cookies"], server_only=True)
