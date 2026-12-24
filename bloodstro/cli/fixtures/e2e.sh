@@ -365,6 +365,11 @@ cp $T/e2e-index.good $DD/src/pages/index.bstro
 waitfor 180 "[ \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PD/)\" = 200 ]"
 has "dev: fixed build serves the page again" "$(curl -s http://127.0.0.1:$PD/)" 'Hello Rebuilt'
 lacks "dev: overlay gone after the fix" "$(curl -s http://127.0.0.1:$PD/)" 'build failed'
+# an edit that generates the same sources (here: only the file time changes) restarts without `blood build`
+N0=$(grep -c '^rebuilt' $T/e2e-dev.log)
+touch $DD/src/pages/index.bstro
+waitfor 60 "[ \$(grep -c '^rebuilt' $T/e2e-dev.log) -gt $N0 ]"
+has "dev: unchanged generated sources skip blood build" "$(cat $T/e2e-dev.log)" 'blood build skipped'
 touch $T/e2e-poll.stop; sleep 0.3; kill $POLL 2>/dev/null; wait $POLL 2>/dev/null
 POLLS=$(grep -c . $T/e2e-poll.txt)
 eq "dev: poller made requests" "$([ $POLLS -gt 20 ] && echo many || echo "few:$POLLS")" many
