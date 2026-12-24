@@ -3,13 +3,16 @@ namespace site.sitemap
 pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Fs } {
     let posts = try { site.lib.posts.all_posts()? } catch { _ => return http.Response.text(500, "content error") }
     let pages = site.lib.posts.page_count(posts.len())
-    let urls: Vec<bloodstro.content.SitemapUrl> = []
+    // one <url> per line without indentation, the bytes of the twin's sitemap.xml.ts
+    let base = if ctx.site.ends_with("/") { ctx.site.clone() } else { "${ctx.site}/" }
     let paths: Vec<str> = ["/", "/about", "/blog", "/search"]
     for i in 2..pages + 1 { paths.push("/blog/page/$i") }
     for t in site.lib.posts.tag_counts(posts) { paths.push("/tags/${t.0}") }
-    for p in paths { urls.push(bloodstro.content.SitemapUrl { loc: p.clone() }) }
-    for p in posts { urls.push(bloodstro.content.SitemapUrl { loc: "/blog/${p.id}", lastmod: p.data.pubDate[0..10].clone() }) }
-    let site = bloodstro.content.Site { url: ctx.site.clone() }
-    let xml = try { bloodstro.content.sitemap(site, urls)? } catch { _ => return http.Response.text(500, "sitemap error") }
+    let out = std.bytes.Bytes.new()
+    out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n")
+    for p in paths { out.push_str("<url><loc>$base${p[1..p.len()]}</loc></url>\n") }
+    for p in posts { out.push_str("<url><loc>${base}blog/${p.id}</loc><lastmod>${p.data.pubDate[0..10]}</lastmod></url>\n") }
+    out.push_str("</urlset>\n")
+    let xml = out.to_str() ?? ""
     http.Response.text(200, xml).with_content_type("application/xml")
 }

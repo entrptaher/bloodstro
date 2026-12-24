@@ -115,7 +115,7 @@ def strategy_suites():
     return out
 
 
-# ---- CSS output form (REQUESTS 4f36e14 + lead's fix): modules two or more pages use merge into one core file ----
+# ---- CSS output form (compare referee, SCORE #9/#10): every page links ONE stylesheet holding only the rules that page can match ----
 BIG = "".join(".rule-%d{margin:%dpx}" % (i, i) for i in range(400)) + ".used-big{color:red}" + "".join(".unused-%d{padding:%dpx}" % (i, i) for i in range(200))
 A_CLASSES = " ".join("rule-%d" % i for i in range(0, 300))
 B_CLASSES = " ".join("rule-%d" % i for i in range(300, 400))
@@ -131,7 +131,7 @@ class CssForm:
                       "src/pages/a.bstro": '---\nimport L from "../layouts/L.bstro"\nimport "../styles/only-a.css"\n---\n<L><p class="used-big card only-a %s">a</p></L>\n' % A_CLASSES,
                       "src/pages/c.bstro": '<html><head><title>c</title></head><body><p>c</p></body></html>\n',
                       "src/pages/b.bstro": '---\nimport L from "../layouts/L.bstro"\n---\n<L><p class="%s">b</p></L>\n' % B_CLASSES}
-        self.site = Site("ccssform", self.files, output="static")
+        self.site = Site("ccssform", self.files, output="static", config_extra='        inline_stylesheets: "never"')
 
     def run(self):
         built = self.site.build()
@@ -141,17 +141,22 @@ class CssForm:
         def links(h):
             return re.findall(r'<link[^>]*rel="stylesheet"[^>]*href="([^"]+\.css)"', h)
         la, lb = links(ours.get("a", "")), links(ours.get("b", ""))
-        ok1 = built and len(la) == 1 and la == lb and len(re.findall(r"<style", ours["a"])) == 1 and "<style" not in ours["b"]
-        record("compiler_styles", "CSS output form: a page links at most the shared core file; its single-page module is inlined",
-               "docs.astro.build/en/reference/configuration-reference/#buildinlinestylesheets ('auto'); lead decision: modules of 2+ pages merge into the core, single-page modules inline",
-               "a and b link the same one core file; page a has one inline block (only-a.css), page b none",
-               ok1, "links a=%s b=%s style a=%d b=%d" % (la, lb, len(re.findall(r"<style", ours.get("a", ""))), len(re.findall(r"<style", ours.get("b", "")))), "", "cli/src/gen.blood, cssout.blood")
-        big = open(os.path.join(d, la[0].lstrip("/"))).read() if ok1 else ""
-        ok2 = ok1 and ".used-big" in big and ".rule-1{" in big and ".rule-350{" in big and ".unused-3{" not in big and ".card:hover" in big and ".never" not in big
-        record("compiler_styles", "the core file is pruned against the union of its pages' tokens",
-               "REQUESTS 4f36e14 (lead): union prune; design/tools/CSS_PRUNE.md (hover rules survive)", "rules either page matches are kept (.rule-1 .rule-350 .card:hover), unmatched ones gone (.unused-3 .never)",
-               ok2, "rule-1=%s rule-350=%s unused-3=%s never=%s" % (".rule-1{" in big, ".rule-350{" in big, ".unused-3{" in big, ".never" in big), "", "cli/src/cssout.blood")
-        a_inline = "".join(re.findall(r"<style>(.*?)</style>", ours.get("a", ""), re.S))
-        ok3 = built and ".only-a{" in a_inline and ".gone-a" not in a_inline and ".only-a" not in big
-        record("compiler_styles", "an inlined single-page module keeps only what its page can match", "design/tools/CSS_PRUNE.md (token presence)",
-               "page a inlines .only-a and drops .gone-a; the core file does not carry it", ok3, "a=%r" % a_inline[:120], "", "cli/src/cssout.blood")
+        ok1 = built and len(la) == 1 and len(lb) == 1 and la != lb and "<style" not in ours["a"] and "<style" not in ours["b"]
+        record("compiler_styles", "CSS output form: each page links exactly one stylesheet of its own, no inline block",
+               "compare referee (SCORE #9/#10): a page ships only the rules it can match; docs.astro.build/en/reference/configuration-reference/#buildinlinestylesheets ('never')",
+               "a and b each link one different .css file and carry no <style>",
+               ok1, "links a=%s b=%s style a=%d b=%d" % (la, lb, len(re.findall(r"<style", ours.get("a", ""))), len(re.findall(r"<style", ours.get("b", "")))), "", "cli/src/cssout.blood")
+        fa = open(os.path.join(d, la[0].lstrip("/"))).read() if ok1 else ""
+        fb = open(os.path.join(d, lb[0].lstrip("/"))).read() if ok1 else ""
+        ok2 = ok1 and ".used-big" in fa and ".rule-1{" in fa and ".rule-299{" in fa and ".rule-350{" not in fa and ".card:hover" in fa and ".unused-3{" not in fa and ".never" not in fa
+        ok2 = ok2 and ".rule-350{" in fb and ".rule-1{" not in fb and ".used-big" not in fb and ".only-a" not in fb
+        record("compiler_styles", "a page's stylesheet is pruned against that page alone",
+               "design/tools/CSS_PRUNE.md (token presence, per page); hover rules survive", "a keeps .rule-1 .rule-299 .card:hover .only-a, b keeps only .rule-350; .unused-3, .never, .gone-a gone everywhere",
+               ok2 and ".only-a{" in fa and ".gone-a" not in fa, "a: rule-1=%s rule-350=%s unused=%s; b: rule-350=%s rule-1=%s" % (".rule-1{" in fa, ".rule-350{" in fa, ".unused-3{" in fa, ".rule-350{" in fb, ".rule-1{" in fb), "", "cli/src/cssout.blood")
+        # pages with the same pruned text share one file; the inline limit still applies when the config asks for it
+        site2 = Site("ccssform2", self.files, output="static", config_extra='        inline_stylesheets: "always"')
+        built2 = site2.build()
+        h2 = open(os.path.join(site2.dir, "dist", "b", "index.html")).read() if built2 else ""
+        ok3 = built2 and len(re.findall(r"<style>", h2)) == 1 and "<link" not in h2.replace('<link rel="icon"', "") and ".rule-350{" in h2
+        record("compiler_styles", "inline_stylesheets always puts the page's pruned CSS in one <style>", "docs.astro.build/en/reference/configuration-reference/#buildinlinestylesheets ('always')",
+               "b has exactly one <style> with .rule-350 and no stylesheet link", ok3, "style=%d" % len(re.findall(r"<style>", h2)), "", "cli/src/cssout.blood")

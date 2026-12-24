@@ -1,10 +1,12 @@
 namespace bloodstro.cli
 
-// The build's CSS output pass (lead decision, REQUESTS 4f36e14), run on the prerendered output: every shared CSS module
-// file is pruned against the union of the tokens of the pages that link it (cli/src/cssprune.blood), renamed by its new
-// content hash, and inlined as `<style>` into those pages when the pruned module is under the inline limit (Astro
-// `inlineStylesheets: 'auto'`). Module `<style data-bs-css>` blocks (small modules the compiler inlined) are pruned per
-// page. Files that on-demand pages link (`<cacheDir>/css-keep.txt`) and pages with a CSP `<meta>` are left alone.
+// The build's CSS output pass, run on the prerendered output. Each page's stylesheets (gen's core file, its bundle and
+// its `<style data-bs-css>` blocks, in document order) are merged and pruned against that page's own tokens
+// (cli/src/cssprune.blood) into ONE stylesheet: `p.<hash>.css` (pages with the same pruned text share it) or, under the
+// inline limit, one `<style>` (Astro `inlineStylesheets`). So no page ships rules only other pages use (compare referee,
+// SCORE #9/#10: /blog, /search, /404 carried the whole union-pruned core). Pages with a CSP `<meta>` or a file that
+// on-demand pages link (`<cacheDir>/css-keep.txt`) take the older module form: each shared file pruned against the union
+// of the pages that link it, inlined when a single page links it and it is under the limit.
 
 pub struct CssOutStats {
     pub modules: u64
@@ -73,6 +75,38 @@ fn has_csp_meta(html: str) -> bool {
     html.contains("http-equiv=\"content-security-policy\"") || html.contains("http-equiv=\"Content-Security-Policy\"")
 }
 
+/// One page's stylesheet parts in document order: `(start, end, text)` of every `<link rel="stylesheet">` to a file under
+/// `assets_url` and every `<style data-bs-css>` block. A file that cannot be read gives `ok = false`.
+fn css_parts(dist: str, html: str, assets_url: str, assets_path: str, keep: Vec<str>) -> (Vec<(u64, u64, str)>, bool) needs { std.sys.Fs } {
+    let out: Vec<(u64, u64, str)> = []
+    let lk = "<link rel=\"stylesheet\" href=\""
+    let sk = "<style data-bs-css>"
+    let i: u64 = 0
+    while i < html.len() {
+        let a = index_from(html, lk, i)
+        let b = index_from(html, sk, i)
+        if a >= html.len() && b >= html.len() { break }
+        if b < a {
+            let e = index_from(html, "</style>", b + sk.len())
+            if e >= html.len() { return (out, false) }
+            out.push((b, e + 8, sub(html, b + sk.len(), e)))
+            i = e + 8
+        } else {
+            let s = a + lk.len()
+            let q = index_from(html, "\"", s)
+            let e = index_from(html, ">", q)
+            let h = sub(html, s, q)
+            i = if e < html.len() { e + 1 } else { html.len() }
+            if !(h.starts_with(assets_url) && h.ends_with(".css")) { continue }
+            let name = sub(h, assets_url.len(), h.len())
+            if keep.contains(name) { return (out, false) }
+            let css = try { std.sys.Fs.read_text(std.path.join(assets_path, name))? } catch { _ => return (out, false) }
+            out.push((a, i, css))
+        }
+    }
+    (out, true)
+}
+
 /// Prunes and places the CSS of the prerendered pages under `dist` (see the module comment). `assets_url` is the URL
 /// prefix of the assets directory (`/_bs/`), `assets_path` that directory on disk, `keep` file names not to touch.
 pub fn css_output_pass(dist: str, base: str, assets_url: str, assets_path: str, keep: Vec<str>, skip: Vec<str>, cfg: Cfg) -> CssOutStats needs { std.sys.Fs } fails { std.sys.IoError } {
@@ -88,10 +122,56 @@ pub fn css_output_pass(dist: str, base: str, assets_url: str, assets_path: str, 
         if h.contains("<link rel=\"stylesheet\"") || h.contains("<style data-bs-css>") { page_tokens(h, page_script_text(dist, h, base), mut t) }
         toks.push(t)
     }
-    // modules and the pages that link them
+    // Per-page form (SCORE #9/#10, compare referee): every page gets its own CSS, the page's stylesheets in document order
+    // pruned against that page's tokens, as ONE file (pages with the same pruned text share it) or, when the config
+    // inlines it, one `<style>`. No rule for another page's elements is shipped; the cost is that a shared module is no
+    // longer one cached file across pages. Pages with a CSP meta or a file on-demand pages link take the module pass below.
+    let new_texts: Vec<str> = texts.clone()
+    let own: Vec<bool> = []
+    for p in 0..pages.len() {
+        let h = texts[p].clone()
+        let done = false
+        if !has_csp_meta(h) && (h.contains("<link rel=\"stylesheet\" href=\"$assets_url") || h.contains("<style data-bs-css>")) {
+            let parts = css_parts(dist, h, assets_url, assets_path, keep)
+            if parts.1 && parts.0.len() > 0 {
+                let seen_txt: Vec<str> = []
+                let all = std.bytes.Bytes.new()
+                for pt in parts.0 { if !seen_txt.contains(pt.2) { seen_txt.push(pt.2.clone()); all.push_str(pt.2) } }
+                let css = all.to_str() ?? ""
+                let pruned = prune_css(css, toks[p])
+                st.modules += 1
+                st.before += css.len()
+                st.after += pruned.len()
+                let rep = ""
+                if !pruned.is_empty() {
+                    if css_inline(cfg, pruned.len()) {
+                        st.inlined += 1
+                        rep = "<style>$pruned</style>"
+                    } else {
+                        let fname = "p.${hash_hex(std.bytes.of_str(pruned).view_of())}.css"
+                        write_if_changed(std.path.join(assets_path, fname), pruned)?
+                        rep = "<link rel=\"stylesheet\" href=\"$assets_url$fname\">"
+                    }
+                }
+                let out = std.bytes.Bytes.with_capacity(h.len())
+                let at: u64 = 0
+                for k in 0..parts.0.len() {
+                    out.push_str(sub(h, at, parts.0[k].0))
+                    if k == 0 { out.push_str(rep) }
+                    at = parts.0[k].1
+                }
+                out.push_str(sub(h, at, h.len()))
+                new_texts[p] = out.to_str() ?? h
+                done = true
+            }
+        }
+        own.push(done)
+    }
+    // modules and the pages that link them (pages not handled above)
     let hrefs: Vec<str> = []
     let users: Vec<Vec<u64>> = []
     for p in 0..pages.len() {
+        if own[p] { continue }
         for h in link_hrefs(texts[p], assets_url) {
             let k = loop (j: u64 = 0) {
                 if j >= hrefs.len() { break j }
@@ -102,7 +182,6 @@ pub fn css_output_pass(dist: str, base: str, assets_url: str, assets_path: str, 
             users[k].push(p)
         }
     }
-    let new_texts: Vec<str> = texts.clone()
     for k in 0..hrefs.len() {
         let name = sub(hrefs[k], assets_url.len(), hrefs[k].len())
         if keep.contains(name) { continue }
@@ -133,6 +212,7 @@ pub fn css_output_pass(dist: str, base: str, assets_url: str, assets_path: str, 
     }
     // small modules the compiler inlined: prune them against their page
     for p in 0..pages.len() {
+        if own[p] { continue }
         let h = new_texts[p].clone()
         if !h.contains("<style data-bs-css>") { continue }
         if has_csp_meta(h) {
@@ -162,8 +242,9 @@ pub fn css_output_pass(dist: str, base: str, assets_url: str, assets_path: str, 
     // module files no page links any more
     let still: Vec<str> = []
     for p in 0..pages.len() { for h in link_hrefs(new_texts[p], assets_url) { still.push(sub(h, assets_url.len(), h.len())) } }
-    for k in 0..hrefs.len() {
-        let name = sub(hrefs[k], assets_url.len(), hrefs[k].len())
+    let was: Vec<str> = []
+    for p in 0..pages.len() { for h in link_hrefs(texts[p], assets_url) { let n = sub(h, assets_url.len(), h.len()); if !was.contains(n) { was.push(n) } } }
+    for name in was {
         if !still.contains(name) && !keep.contains(name) {
             let path = std.path.join(assets_path, name)
             if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? }
