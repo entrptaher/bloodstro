@@ -1,7 +1,11 @@
 """rt: render_to_string (Astro Container API renderToString): a component rendered by an endpoint through
 bloodstro.rt.render_to_string gives the same HTML as the same component with the same props and slot inside a page."""
-import re
+import os, re
 from lib import *
+
+# with rt/patches/08-codegen-stream.py applied, compiled components need bloodstro.rt.Stream like every page
+_CG = os.path.join(os.environ.get("BLOODSTRO_HOME", os.path.join(HERE, "..")), "cli", "src", "codegen.blood")
+STREAM = ", bloodstro.rt.Stream" if os.path.exists(_CG) and "head_here_streamed" in open(_CG).read() else ""
 
 DOC = "docs.astro.build/en/reference/container-reference/#rendertostring"
 
@@ -22,7 +26,7 @@ EP = """namespace site.api.card
 
 pub const prerender: bool = false
 
-pub fn get(mut ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random, bloodstro.rt.Stream } {
+pub fn get(mut ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random%s } {
     let c = bloodstro.rt.container_ctx()
     let slots = bloodstro.rt.Slots.new()
     slots.put("default", "<em>slot</em>")
@@ -33,7 +37,7 @@ pub fn get(mut ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Clock, st
     } catch { _ => "render failed" }
     http.Response { status: 200, content_type: "text/html; charset=utf-8", headers: "", body: .Text(html) }
 }
-"""
+""".replace("%s", STREAM)
 
 
 def suites():

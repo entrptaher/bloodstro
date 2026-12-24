@@ -16,7 +16,9 @@ pub fn is_supervisor(opts: RunOpts) -> bool {
 pub fn worker_count(opts: RunOpts) -> u64 needs { std.sys.Fs } {
     if opts.dev || opts.single { return 1 }
     if opts.shards > 0 { return opts.shards }
-    cpu_count()
+    // the CPUs this process may run on (taskset, cgroup cpusets), not every CPU of the machine
+    let n = bloodstro.rt.fastpath.affinity_cpus()
+    if n > 0 { n } else { cpu_count() }
 }
 
 /// Shell loop that keeps `n` workers alive: each runs this binary again with `--worker PID --listen-fd FD`

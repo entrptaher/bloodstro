@@ -30,8 +30,12 @@ pub struct State {
 /// Builds the state: routes from the compiler, assets from `opts.client` (empty while prerendering
 /// or when the directory does not exist).
 pub fn State.init(cfg: Config, given: RunOpts, defs: Vec<RouteDef>, heads: Vec<str>) -> State needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Random, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
-    let opts = given.with_default_client()
-    let store = if opts.prerender { Store.empty() } else { Store.load_in(opts.client, cfg.build_assets)? }
+    // `bloodstro build --compile`: the client directory is appended to this executable (embed.blood)
+    let emb: Option<Store> = if given.prerender || given.dev { .None } else { embedded_store() }
+    let g = given.clone()
+    if emb is .Some(_) && cfg.output == .Static { g.static_only = true }
+    let opts = g.with_default_client()
+    let store = if opts.prerender { Store.empty() } else if emb is .Some(es) { es.clone() } else { Store.load_in(opts.client, cfg.build_assets)? }
     let router = Router.build(defs, cfg.redirects.clone(), cfg.trailing_slash)
     let started = std.sys.Clock.wall().ns.to_u64()
     let env = load_env(cfg, opts)
@@ -91,7 +95,7 @@ pub fn load_env(cfg: Config, opts: RunOpts) -> bloodstro.rt.env.Env needs { std.
     }
     if opts.dev { return env.clone() }
     // production server: public values as frozen by the build
-    let frozen: Option<str> = try { .Some(std.sys.Fs.read_text(env_file(opts.client))?) } catch { _ => .None }
+    let frozen: Option<str> = if embedded_extra("env.json") is .Some(e) { .Some(e) } else { try { .Some(std.sys.Fs.read_text(env_file(opts.client))?) } catch { _ => .None } }
     let public_late: bool = true
     let out: bloodstro.rt.env.Env = env.clone()
     if frozen is .Some(t) {
@@ -457,7 +461,7 @@ pub fn finish_html(mut ctx: Ctx, move html: str) -> http.Response {
         return http.Response { status: r.status, content_type: r.content_type.clone(), headers: "${r.headers}${ctx.headers}", body: .Empty }
     }
     let doc: str = if !ctx.head_done && !ctx.head.is_empty() { "${ctx.head}$html" } else { html }
-    let out: str = if ctx.minify { bloodstro.rt.minify.minify_with(doc, bloodstro.rt.minify.Options { remove_comments: false }) } else { doc }
+    let out: str = if ctx.minify { bloodstro.rt.fastpath.minify_fast(doc, false) } else { doc }
     if ctx.csp is .Some(c) {
         // hashes cover the exact bytes of every inline script and style of the final page
         let pol = c.clone()
@@ -492,11 +496,17 @@ pub fn State.streams(st: State, req: http.Request) -> bool {
 
 /// Writes the head fragment (stylesheets, scripts, dev reload) where `</head>` is. The compiler calls it
 /// right before every literal `</head>` in a template.
-/// On a streaming server the response head and the document so far leave here (`stream_flush`).
-pub fn head_here(mut ctx: Ctx, mut out: http.HtmlBuf) needs { Stream } {
+pub fn head_here(mut ctx: Ctx, mut out: http.HtmlBuf) {
     if ctx.head_done { return }
     ctx.head_done = true
     if !ctx.head.is_empty() { out.raw(ctx.head) }
+}
+
+/// `head_here` on a streaming server: the response head and the document so far leave here (`stream_flush`). The
+/// compiler calls this one once rt/patches/08-codegen-stream.py is applied (render functions then need `Stream`).
+pub fn head_here_streamed(mut ctx: Ctx, mut out: http.HtmlBuf) needs { Stream } {
+    if ctx.head_done { return }
+    head_here(mut ctx, mut out)
     stream_flush(mut ctx, mut out)
 }
 
@@ -595,10 +605,8 @@ test "head fragment is written once at the head" {
     c.head = "<link rel=\"stylesheet\" href=\"/_bs/a.css\">"
     let b = http.HtmlBuf.new()
     b.raw("<head>")
-    provide { Stream.Off } {
-        head_here(mut c, mut b)
-        head_here(mut c, mut b)
-    }
+    head_here(mut c, mut b)
+    head_here(mut c, mut b)
     b.raw("</head>")
     assert b.finish().as_str() == "<head><link rel=\"stylesheet\" href=\"/_bs/a.css\"></head>"
     assert c.head_done

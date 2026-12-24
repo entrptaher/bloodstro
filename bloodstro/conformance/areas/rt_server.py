@@ -160,6 +160,13 @@ def suites():
                 os.killpg(p.pid, signal.SIGKILL)
             except Exception:
                 pass
+        # the workers may still drain on port_env after the supervisor exits: the next check must not reach them
+        for _ in range(100):
+            try:
+                socket.create_connection(("127.0.0.1", port_env), timeout=0.2).close()
+                time.sleep(0.1)
+            except OSError:
+                break
 
     def env_port(s):
         p, _ = spawn(s, {"PORT": str(port_env), "HOST": "127.0.0.1"}, ["--shards", "1"])

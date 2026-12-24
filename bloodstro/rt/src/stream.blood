@@ -291,7 +291,7 @@ fn response_text_of(r: http.Response) -> str {
 pub fn stream_flush(mut ctx: Ctx, mut out: http.HtmlBuf) needs { Stream } {
     if !Stream.live() || !may_stream(ctx) { return }
     let part: str = std.mem.replace<http.HtmlBuf>(mut out, http.HtmlBuf.with_capacity(16384)).finish().into_str()
-    let doc: str = if ctx.minify { bloodstro.rt.minify.minify_with(part, bloodstro.rt.minify.Options { remove_comments: false }) } else { part }
+    let doc: str = if ctx.minify { bloodstro.rt.fastpath.minify_fast(part, false) } else { part }
     ctx.streamed = true
     Stream.send_head(ctx.status, stream_headers(ctx), doc)
 }
@@ -432,7 +432,7 @@ test "a page streams only when nothing needs its whole document" {
     assert !may_stream(r)
 }
 
-test "head_here sends the head and the document so far, the rest follows the render" {
+test "head_here_streamed sends the head and the document so far, the rest follows the render" {
     provide { Stream.Live } {
         let id: u64 = 5
         Stream.begin(id, true, "X-Late: 1\r\n")
@@ -441,7 +441,7 @@ test "head_here sends the head and the document so far, the rest follows the ren
         c.head = "<link rel=\"stylesheet\" href=\"/a.css\">"
         let b = http.HtmlBuf.new()
         b.raw("<html><head><title>t</title>")
-        head_here(mut c, mut b)
+        head_here_streamed(mut c, mut b)
         assert c.streamed
         b.raw("</head><body>slow</body></html>")
         match Stream.wait_reply(id) {
@@ -470,7 +470,7 @@ test "head_here sends the head and the document so far, the rest follows the ren
         let d = Ctx.bare("/b", "")
         let b2 = http.HtmlBuf.new()
         b2.raw("<head>")
-        head_here(mut d, mut b2)
+        head_here_streamed(mut d, mut b2)
         assert !d.streamed
         assert !Stream.end(id2, http.Response.text(200, "whole"))
         // the `Finished` of page 5 is skipped
@@ -486,7 +486,7 @@ test "a page done within the grace window is answered whole with its final heade
         let c = Ctx.bare("/", "")
         let b = http.HtmlBuf.new()
         b.raw("<html><head>")
-        head_here(mut c, mut b)
+        head_here_streamed(mut c, mut b)
         b.raw("</head><body>quick</body></html>")
         assert Stream.wait_reply(id) is .Some(.Head { .. })
         let res = finish_html(mut c, b.finish().into_str())
@@ -511,7 +511,7 @@ test "a streamed page whose status changes after its head aborts" {
         let c = Ctx.bare("/", "")
         let b = http.HtmlBuf.new()
         b.raw("<head>")
-        head_here(mut c, mut b)
+        head_here_streamed(mut c, mut b)
         let _ = Stream.wait_reply(id)
         assert Stream.take(id) is .Wait(_)
         assert Stream.end(id, http.Response.text(500, "boom"))
@@ -522,7 +522,7 @@ test "a streamed page whose status changes after its head aborts" {
         let d = Ctx.bare("/", "")
         let b2 = http.HtmlBuf.new()
         b2.raw("<head>")
-        head_here(mut d, mut b2)
+        head_here_streamed(mut d, mut b2)
         let _ = Stream.wait_reply(id2)
         assert Stream.end(id2, http.Response.text(500, "boom"))
         match Stream.take_whole(id2) {
