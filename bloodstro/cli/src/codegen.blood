@@ -507,11 +507,6 @@ fn is_bool_attr(name: str) -> bool {
     }
 }
 
-/// Astro's `htmlEnumAttributes`: `false` writes nothing, `true` writes `name="true"`.
-fn is_enum_attr(name: str) -> bool {
-    name == "contenteditable" || name == "draggable" || name == "spellcheck" || name == "value"
-}
-
 /// `camelCase` to `camel-case`; custom properties (`--x`) stay as written.
 fn kebab(key: str) -> str {
     if key.starts_with("--") { return key.clone() }
@@ -603,7 +598,7 @@ fn gen_attrs(mut g: Gen, n: Node) fails { CompileError } {
             if v == "true" {
                 if boolish { raw(mut g, " ${a.name}", a.pos) } else { raw(mut g, " ${a.name}=\"true\"", a.pos) }
             } else if v == "false" {
-                if !boolish && !is_enum_attr(a.name) { raw(mut g, " ${a.name}=\"false\"", a.pos) }
+                if !boolish { raw(mut g, " ${a.name}=\"false\"", a.pos) }
             } else if is_int_literal(v) {
                 raw(mut g, " ${a.name}=\"$v\"", a.pos)
             } else if is_simple_string(v) {
@@ -614,7 +609,7 @@ fn gen_attrs(mut g: Gen, n: Node) fails { CompileError } {
                 emit_line(mut g, "bloodstro.rt.attr_dyn(mut ${g.cur}, ${blood_str(a.name)}, ${typed_code(v)})", a.pos)
             } else {
                 // `false` and `true` keep their text on other attributes (`data-a="false"`); `None` is omitted
-                let f: str = if is_enum_attr(a.name) { "attr_enum" } else { "attr_val" }
+                let f = "attr_val"
                 emit_line(mut g, "site.bs_attrs.$f(mut ${g.cur}, ${blood_str(a.name)}, ${typed_code(v)})", a.pos)
             }
         }
@@ -869,7 +864,9 @@ fn gen_raw_text_element(mut g: Gen, n: Node) fails { CompileError } {
         let a = n.attr("define:vars").unwrap_or(Attr { name: "", kind: A_BOOL, value: "", pos: 0 })
         let vars = parse_vars(g, a)?
         if tag == "script" {
-            raw(mut g, "<script>", n.pos)
+            raw(mut g, "<script", n.pos)
+            gen_attrs(mut g, n)?
+            raw(mut g, ">", n.pos)
             for v in vars {
                 raw(mut g, "const ${v.0} = ", n.pos)
                 let jb = fresh(mut g, "__jv")
@@ -902,7 +899,9 @@ fn gen_raw_text_element(mut g: Gen, n: Node) fails { CompileError } {
     }
     // script
     if inline {
-        raw(mut g, "<script>$body</script>", n.pos)
+        raw(mut g, "<script", n.pos)
+        gen_attrs(mut g, n)?
+        raw(mut g, ">$body</script>", n.pos)
     } else if !n.has_attr("define:vars") {
         g.scripts.push(body)
         let lang: str = if n.attr("lang") is .Some(a) { a.value.clone() } else { "" }

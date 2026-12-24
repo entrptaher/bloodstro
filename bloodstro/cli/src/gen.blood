@@ -251,7 +251,7 @@ fn seg_split_lines(pattern: str, not_found: str) -> Vec<str> {
 /// Compiles the project into `<root>/.bloodstro/gen`. Returns compile errors instead of failing.
 /// `site/bs_attrs.blood`: dynamic values on attributes that are not boolean HTML attributes.
 /// Astro writes `data-a={false}` as `data-a="false"` and `data-t={true}` as `data-t="true"`; `None` writes nothing.
-/// `attr_enum` is for enumerated attributes (`draggable`, `spellcheck`, ...): `false` writes nothing.
+/// Enumerated attributes (`draggable`, `spellcheck`, ...) write `false` too, like every attribute that is not a boolean one.
 /// Everything the site's `bs_attrs` package can hold (tests).
 pub fn attrs_source() -> str { attrs_source_with(true, true) }
 
@@ -348,7 +348,6 @@ pub fn attrs_source_with(with_slots: bool, with_strs: bool) -> str {
     s.push_str("    }\n")
     s.push_str("}\n")
     s.push_str("pub fn attr_val<T: AttrVal>(mut out: http.HtmlBuf, name: str, v: T) {\n    AttrVal.write_val(v, name, false, mut out)\n}\n")
-    s.push_str("pub fn attr_enum<T: AttrVal>(mut out: http.HtmlBuf, name: str, v: T) {\n    AttrVal.write_val(v, name, true, mut out)\n}\n")
     s.to_str() ?? ""
 }
 

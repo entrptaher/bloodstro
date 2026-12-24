@@ -101,12 +101,12 @@ test "false and true on attributes follow Astro" {
     assert b.contains("data-t=\\\"true\\\"")
     assert b.contains(" disabled")
     assert !b.contains("hidden")
-    assert !b.contains("draggable")
+    assert b.contains("draggable=\\\"false\\\"")
     assert b.contains("aria-x=\\\"true\\\"")
     let d = compile_ok("${fm("let f = false")}<p data-a={f} hidden={f} draggable={f}>x</p>")
     assert d.contains("site.bs_attrs.attr_val(mut out, \"data-a\", f)")
     assert d.contains("bloodstro.rt.attr_dyn(mut out, \"hidden\", f)")
-    assert d.contains("site.bs_attrs.attr_enum(mut out, \"draggable\", f)")
+    assert d.contains("site.bs_attrs.attr_val(mut out, \"draggable\", f)")
 }
 
 test "block comments in markup produce nothing" {
