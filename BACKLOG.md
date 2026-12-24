@@ -15,16 +15,16 @@ Mark `[x]` with the commit hash when done. Owners per RESUME.md table (updated b
 - [x] MDX `{/* comment */}` renders nothing (fa69507; mdx mdx_comment)
 - [x] MDX heading with expression `# {fm_title}` gets the slug of the rendered value (edebec8; unit test codegen_tests "heading id with an expression"; `# {fm_title}` with title "T & U" builds `<h1 id="t--u">T &amp; U</h1>`)
 - [x] `[lang]-[version]` multiple params in one segment (03aa969; mixed segments route as one param and are split in r_<n>; unit test gen.blood "segments with text"; preview: /v/en-1.0 -> `L:en V:1.0`, /v/de-2-beta -> `L:de V:2-beta`, /v/x -> 404; no conformance check exists)
-- [~] getStaticPaths `props` reach the page (0ad648d compiler side: r_<n> copies the matching path's `__prop:*` params into ctx. Blocked on rt: Blood refuses methods on `bloodstro.rt.StaticPath`/`Ctx` declared outside the rt package, so `StaticPath.with_prop` + `Ctx.prop` must go in rt/src/ctx.blood: requested [to:core-runtime] in REQUESTS.md with the code. Verified with those two fns patched into a generated _fw/rt: /pr/a -> `T:Alpha`, /pr/b -> `T:Beta`. Conformance static-paths props still fails until rt lands)
-- [~] `inline_limit` on one line with closing brace parsed (bug is in cli/src/project.blood `field_value`, owned by core-runtime; fix + unit test posted [to:core-runtime] in REQUESTS.md)
+- [x] getStaticPaths `props` reach the page (0ad648d compiler side: r_<n> copies the matching path's `__prop:*` params into ctx. Blocked on rt: Blood refuses methods on `bloodstro.rt.StaticPath`/`Ctx` declared outside the rt package, so `StaticPath.with_prop` + `Ctx.prop` must go in rt/src/ctx.blood: requested [to:core-runtime] in REQUESTS.md with the code. Verified with those two fns patched into a generated _fw/rt: /pr/a -> `T:Alpha`, /pr/b -> `T:Beta`. Conformance static-paths props still fails until rt lands) (rt side 501ce0e: StaticPath.with_prop, Ctx.prop, unit-tested; conformance not re-run)
+- [x] `inline_limit` on one line with closing brace parsed (bug is in cli/src/project.blood `field_value`, owned by core-runtime; fix + unit test posted [to:core-runtime] in REQUESTS.md) (501ce0e, unit test)
 
 ## runtime + build (owner: core-runtime; files: bloodstro/rt/src/*, bloodstro/cli/src/{main,build,project,scaffold,islands,util}.blood)
-- [ ] redirects: 308 answers 308 (not shadowed by redirect html); `/old/` trailing slash redirects; POST to redirected path -> 308 like Astro
-- [ ] `ctx.rewrite(path)` (middleware and pages), URL unchanged, re-runs route
-- [ ] `build.format` file | directory | preserve
-- [ ] static param values with spaces / non-ASCII (`hello world`, `café`) prerender and serve, params decoded
-- [ ] 500 error page (`src/pages/500.bstro`) for failed renders; trap in primary shard must not end the server (supervisor process that never runs user code)
-- [ ] OPTIONS on static pages -> 204 with Allow; Accept-Encoding q-values honoured
+- [x] redirects: 308 answers 308 (not shadowed by redirect html); `/old/` trailing slash redirects; POST to redirected path -> 308 like Astro (501ce0e)
+- [x] `ctx.rewrite(path)` (middleware and pages), URL unchanged, re-runs route (501ce0e)
+- [x] `build.format` file | directory | preserve (501ce0e)
+- [x] static param values with spaces / non-ASCII (`hello world`, `café`) prerender and serve, params decoded (501ce0e)
+- [x] 500 error page (`src/pages/500.bstro`) for failed renders; trap in primary shard must not end the server (supervisor process that never runs user code) (501ce0e) (limit: the request that traps gets a reset connection, not a 500; Blood cannot catch traps)
+- [x] OPTIONS on static pages -> 204 with Allow; Accept-Encoding q-values honoured (501ce0e)
 - [ ] dev: compile error shown in the browser as an overlay (Blood look) with file:line, server stays up; dev does not refuse connections during rebuild (keep old server until new is ready, then swap)
 - [ ] HTML minify also for SSR responses (config `compress_html`)
 - [ ] `bloodstro preview` after rebuild: no stale worker processes
@@ -33,7 +33,7 @@ Mark `[x]` with the commit hash when done. Owners per RESUME.md table (updated b
 ## content + islands (owner: content-islands; files: bloodstro/content/*, bloodstro/islands/*, bloodstro-demo/src/islands/*)
 - [x] markdown raw `<script>`/HTML passthrough matches Astro (respecting `allow_html`; demo/Astro parity) (f7840eb, 54f5be2)
 - [x] two-space hard break `a  \nb` -> `<br>`; backslash break without extra space (already correct in content; conformance hr_break passes, 54f5be2)
-- [ ] `<!-- c -->` in markdown matches Astro (NOT done: minifier drops comments, request posted in REQUESTS.md)
+- [x] `<!-- c -->` in markdown matches Astro (NOT done: minifier drops comments, request posted in REQUESTS.md) (501ce0e: post.blood keeps comments; e2e "minify: comment kept")
 - [x] smartypants closing apostrophe at end of text -> ’ (f7840eb)
 - [x] `{x}` in a plain `.md` page is literal text (only MDX evaluates expressions) (f7840eb)
 - [x] island API: `focus`, clipboard write, global keydown listener, window scroll; then in the demo AND the Astro twin (identical UI text): copy buttons on code blocks and install command, `/` focuses search (f7f092d ops, e834736 demo+twin)
