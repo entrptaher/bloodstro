@@ -213,6 +213,11 @@ pub fn Router.build(defs: Vec<RouteDef>, redirects: Vec<Redirect>, trailing: Tra
         })
     }
     let plan: Vec<Reg> = []
+    // `/r/[...rest]` also answers the bare `/r`, unless a page of its own owns that path (static wins, like Astro)
+    let statics_of: Vec<str> = []
+    for k in 0..routes.len() {
+        if !routes[k].is_rest { statics_of.push(routes[k].http_pattern.clone()) }
+    }
     for i in 0..routes.len() {
         let rt = routes[i]
         let idx = i.to_u32()
@@ -223,7 +228,7 @@ pub fn Router.build(defs: Vec<RouteDef>, redirects: Vec<Redirect>, trailing: Tra
             if star is .Some(s) {
                 if s > 1 {
                     let prefix: str = hp[0..s - 1].clone()
-                    plan_methods(mut plan, rt.def.methods, prefix, REG_ROUTE, idx)
+                    if !bloodstro.rt.xutil.contains_str(statics_of, prefix) && !bloodstro.rt.xutil.contains_str(statics_of, "$prefix/") { plan_methods(mut plan, rt.def.methods, prefix, REG_ROUTE, idx) }
                 }
             }
             continue
@@ -487,6 +492,15 @@ test "router resolves static dynamic rest and params" {
         assert body_of(http.call(.Get, "/docs/a/b/c")) == "hit 4 rest=a/b/c"
         assert body_of(http.call(.Get, "/docs")) == "hit 4 rest="
         assert body_of(http.call(.Get, "/api/posts.json")) == "hit 5"
+    }
+}
+
+test "a page at a rest route's bare prefix owns that path (Astro: static wins)" {
+    let r = Router.build([RouteDef { pattern: "/r" }, RouteDef { pattern: "/r/[...rest]" }], [], .Ignore)
+    provide { TestApp(r) } {
+        assert body_of(http.call(.Get, "/r")) == "hit 0"
+        assert body_of(http.call(.Get, "/r/")) == "hit 0"
+        assert body_of(http.call(.Get, "/r/a/b")) == "hit 1 rest=a/b"
     }
 }
 

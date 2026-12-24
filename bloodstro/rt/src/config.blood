@@ -26,6 +26,17 @@ pub enum BuildFormat {
     Preserve
 }
 
+/// `scopedStyleStrategy` in Astro: how component styles are scoped (read by the compiler from the config text).
+@derive(Copy, Eq)
+pub enum ScopedStyleStrategy {
+    /// `:where(.bs-x)` (default)
+    Where
+    /// `.bs-x`
+    Class
+    /// an attribute selector
+    Attribute
+}
+
 /// A redirect rule. `from` and `to` use route syntax (`/posts/[slug]`, `/docs/[...rest]`).
 pub struct Redirect {
     pub from: str
@@ -44,6 +55,8 @@ pub struct Config {
     pub trailing_slash: TrailingSlash = .Ignore
     /// How prerendered pages are written (Astro `build.format`). Applied by the CLI after prerendering.
     pub build_format: BuildFormat = .Directory
+    /// How scoped styles select their elements (Astro `scopedStyleStrategy`).
+    pub scoped_style_strategy: ScopedStyleStrategy = .Where
     pub redirects: Vec<Redirect> = []
     pub port: u16 = 4321
     pub host: str = "127.0.0.1"
