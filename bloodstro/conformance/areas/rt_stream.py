@@ -2,9 +2,9 @@
 component that waits 500 ms: Astro sends the response head and the document before that component right away and the
 rest when the wait ends. Measured on a raw socket: time to the first body chunk, time to the last, and whether the
 first chunk already holds the <head> and not the slow part (Bloodstro's first chunk ends at </head>, after a 10 ms
-grace window in which a quick page is answered whole). The layout case (the slow component inside a layout's slot)
-is listed separately: Astro renders slots lazily, so the layout's <head> leaves first; Bloodstro renders slot bodies
-before the layout (GAPS.md "rt (streaming SSR)")."""
+grace window in which a quick page is answered whole). The layout case (the slow component inside a layout's slot):
+Astro renders slots lazily, so the layout's <head> leaves first; Bloodstro defers such slot bodies until the layout
+returned (Slots.start_lazy)."""
 import os, re, socket, time
 from lib import *
 import rt_headers
