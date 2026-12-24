@@ -74,6 +74,8 @@ struct Gen {
     tanim: str
     custom: Vec<str>
     deferred: Vec<str>
+    /// `define:vars` of scoped `<style>` tags: custom properties written as a `style` attribute on every element.
+    dvars: Vec<(str, str)>
 }
 
 fn line_starts(src: str) -> Vec<u64> {
@@ -576,6 +578,7 @@ fn gen_attrs(mut g: Gen, n: Node) fails { CompileError } {
             emit_line(mut g, "}", a.pos)
             continue
         }
+        if a.name == "style" && g.dvars.len() > 0 && takes_vars(tag) { continue }
         if a.kind == A_STATIC && a.name == "id" && is_heading_tag(tag) && a.value.contains("{") && a.value.contains("}") {
             // MDX heading `# {title}` is `<h1 id="{title}">`: the id is the slug of the rendered text
             emit_line(mut g, "bloodstro.rt.attr_str(mut ${g.cur}, \"id\", bloodstro.content.heading_slug(${interpolated(a.value)}))", a.pos)
@@ -606,6 +609,49 @@ fn gen_attrs(mut g: Gen, n: Node) fails { CompileError } {
         }
     }
     gen_class_attr(mut g, n)?
+    if g.dvars.len() > 0 && takes_vars(tag) { gen_style_with_vars(mut g, n)? }
+}
+
+/// Elements that carry `define:vars` custom properties (everything but the document head's content).
+fn takes_vars(tag: str) -> bool {
+    !(tag == "head" || tag == "title" || tag == "meta" || tag == "link" || tag == "base" || tag == "script" || tag == "style")
+}
+
+/// The `style` attribute of an element in a template with `<style define:vars>`: the element's own style, then
+/// `--name: value;` for every variable (Astro: `margin:0; --c: red;`, after an object style `color:blue;--c: red;`).
+fn gen_style_with_vars(mut g: Gen, n: Node) fails { CompileError } {
+    let sb = fresh(mut g, "__sv")
+    emit_line(mut g, "let $sb = std.bytes.Bytes.new()", n.pos)
+    let sep = ""
+    if n.attr("style") is .Some(a) {
+        if a.kind == A_STATIC {
+            emit_line(mut g, "$sb.push_str(${blood_str(a.value)})", a.pos)
+            sep = "; "
+        } else if a.kind == A_EXPR && a.value.trim().starts_with("{") && a.value.trim().ends_with("}") {
+            let first = true
+            for p in parse_vars(g, a)? {
+                let key = p.0
+                let name: str = if key.starts_with("\"") && key.ends_with("\"") && key.len() >= 2 { sub(key, 1, key.len() - 1) } else { key.clone() }
+                let lead: str = if first { "" } else { ";" }
+                first = false
+                emit_line(mut g, "$sb.push_str(${blood_str("$lead${kebab(name)}:")})", a.pos)
+                emit_line(mut g, "$sb.push_str(bloodstro.rt.display(${typed_code(p.1)}))", a.pos)
+            }
+            sep = ";"
+        } else {
+            emit_line(mut g, "$sb.push_str(bloodstro.rt.display(${typed_code(a.value)}))", a.pos)
+            sep = "; "
+        }
+    }
+    let first_var = true
+    for v in g.dvars {
+        let lead: str = if first_var { sep.clone() } else { "" }
+        first_var = false
+        emit_line(mut g, "$sb.push_str(${blood_str("$lead--${v.0}: ")})", n.pos)
+        emit_line(mut g, "$sb.push_str(bloodstro.rt.display(${typed_code(v.1)}))", n.pos)
+        emit_line(mut g, "$sb.push_str(\";\")", n.pos)
+    }
+    emit_line(mut g, "bloodstro.rt.style_attr(mut ${g.cur}, $sb.to_str() ?? \"\")", n.pos)
 }
 
 fn gen_element(mut g: Gen, n: Node) fails { CompileError } {
@@ -785,7 +831,7 @@ fn gen_raw_text_element(mut g: Gen, n: Node) fails { CompileError } {
         raw(mut g, "></script>", n.pos)
         return
     }
-    if n.has_attr("define:vars") {
+    if n.has_attr("define:vars") && (tag == "script" || inline || n.has_attr("is:global")) {
         let a = n.attr("define:vars").unwrap_or(Attr { name: "", kind: A_BOOL, value: "", pos: 0 })
         let vars = parse_vars(g, a)?
         if tag == "script" {
@@ -1499,6 +1545,19 @@ pub fn scope_class(file: str) -> str {
     "bs-${hash8(file)}"
 }
 
+/// `<style define:vars={{ c: color }}>`: Astro writes the variables as `style="--c: red;"` on every element of the
+/// template instead of a `:root` rule. Inline and global styles keep the `:root` form.
+fn collect_define_vars(mut g: Gen, n: Node) fails { CompileError } {
+    if n.kind == N_ELEM && n.tag == "style" && n.has_attr("define:vars") && !n.has_attr("is:global") && !n.has_attr("is:inline") {
+        let a = n.attr("define:vars").unwrap_or(Attr { name: "", kind: A_BOOL, value: "", pos: 0 })
+        for v in parse_vars(g, a)? {
+            let key: str = if v.0.starts_with("\"") && v.0.ends_with("\"") && v.0.len() >= 2 { sub(v.0, 1, v.0.len() - 1) } else { v.0.clone() }
+            g.dvars.push((key, v.1.clone()))
+        }
+    }
+    for c in n.children { collect_define_vars(mut g, c)? }
+}
+
 fn collect_styles(n: Node, mut found: Vec<u8>) {
     // found[0] = has scoped style
     if n.kind == N_ELEM && n.tag == "style" && !n.has_attr("is:global") && !n.has_attr("is:inline") {
@@ -1537,11 +1596,12 @@ pub fn compile_component(file: str, src: str) -> Compiled fails { CompileError }
     let g = Gen {
         file: file.clone(), src: src.clone(), starts: line_starts(src), scope: "", imports: front.imports.clone(),
         raw: std.bytes.Bytes.new(), raw_pos: 0, cur: "out", lines: [], map: [], tmp: 0, depth: 0,
-        css_scoped: [], css_global: [], scripts: [], script_ts: [], used: [], islands: [], pre: 0, locals: frontmatter_names(front), tcount: 0, tstyle: false, tid: "", tname: "", tdyn: "", tvar: "", tanim: "", custom: [], deferred: [],
+        css_scoped: [], css_global: [], scripts: [], script_ts: [], used: [], islands: [], pre: 0, locals: frontmatter_names(front), tcount: 0, tstyle: false, tid: "", tname: "", tdyn: "", tvar: "", tanim: "", custom: [], deferred: [], dvars: [],
     }
     let marks: Vec<u8> = []
     for n in nodes { collect_styles(n, mut marks) }
     if marks.len() > 0 { g.scope = scope_class(file) }
+    for n in nodes { collect_define_vars(mut g, n)? }
     // header
     emit_nl(mut g, "namespace $ns", 0)
     emit_nl(mut g, "", 0)
