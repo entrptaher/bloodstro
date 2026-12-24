@@ -21,13 +21,13 @@ First re-verify each row: some were fixed in round 1 (spread, dynamic tags, rewr
 - [ ] server islands runtime (`/_server-islands/*` endpoint rendering a component with encrypted props)
 
 ## compiler (owner: compiler-agent; files: bloodstro/cli/src/{parse,codegen,gen,css,front,ast}.blood + unit tests, conformance/areas/compiler_*.py)
-- [ ] ternary `?:` and other expression forms Astro templates allow (Blood `if` expression already works; add `a ? b : c` sugar)
+- [x] ternary `?:` and other expression forms Astro templates allow (Blood `if` expression already works; add `a ? b : c` sugar) (f894f7b)
 - [ ] `slots.render(name, args)` and slots with function children
-- [ ] `transition:name`, `transition:animate`, `transition:persist` directives wired to extras router
-- [ ] client directive options: `client:visible={{rootMargin}}`, `client:idle={{timeout}}`, `client:only` fallback slot, custom client directives via config
+- [x] `transition:name`, `transition:animate`, `transition:persist` directives wired to extras router (741d03f)
+- [x] client directive options: `client:visible={{rootMargin}}`, `client:idle={{timeout}}`, `client:only` fallback slot, custom client directives via config (741d03f)
 - [ ] `server:defer` server islands codegen (fallback slot, props encryption) with rt-agent's endpoint
 - [ ] script bundling: resolve relative `import` in hoisted scripts, bundle + minify per page, code-split shared chunks (shell out to esbuild only if a pure-Blood path is impractical; record the decision), TypeScript in `<script lang="ts">` via the same path
-- [ ] full route priority rules (segment count, prerendered before on-demand, endpoints before pages) with tests
+- [x] full route priority rules (segment count, prerendered before on-demand, endpoints before pages) with tests (15f03bc)
 - [ ] `import.meta.glob`-style helper and `?raw`/`?url` asset imports equivalents in frontmatter
 
 ## content (owner: content-agent; files: bloodstro/content/**, bloodstro/extras/src/{img,code}*.blood, conformance/areas/content_*.py)
