@@ -18,6 +18,8 @@ pub struct MarkdownOptions {
     /// Highlight style: `THEME_CLASSES` (default, `tok-*` classes), `THEME_CSS_VARIABLES`
     /// (Astro's `css-variables` markup) or a named theme (`theme_id("github-dark")`).
     pub theme: u8 = 0
+    /// Astro's `shikiConfig.wrap` (adds `white-space: pre-wrap; word-wrap: break-word;` to `astro-code` blocks).
+    pub wrap: bool = false
 }
 
 pub fn MarkdownOptions.default() -> MarkdownOptions {
@@ -527,7 +529,7 @@ priv fn pp_code_block(html: [u8], i: u64, to: u64, mut st: Pp) -> u64 {
         let raw = std.text.from_utf8_slice(html[open_end..close]) ?? ""
         let code = decode_entities(raw)
         if code.ends_with("\n") { code = code[0..code.len() - 1].clone() }
-        st.out.push_str(code_open(lang, st.opts.theme))
+        st.out.push_str(code_open_wrap(lang, st.opts.theme, st.opts.wrap))
         highlight_themed_into(mut st.out, code, lang, st.opts.theme)
         st.out.push_str("</code></pre>")
     }

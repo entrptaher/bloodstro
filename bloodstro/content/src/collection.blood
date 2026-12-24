@@ -160,7 +160,7 @@ priv fn opts_key(o: MarkdownOptions) -> str {
     k.push(if o.footnotes { "f" } else { "-" })
     k.push(if o.external_links { "e" } else { "-" })
     k.push(if o.allow_html { "a" } else { "-" })
-    k.push("t${o.theme}")
+    k.push("t${o.theme}${if o.wrap { "w" } else { "" }}")
     k
 }
 

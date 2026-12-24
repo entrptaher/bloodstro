@@ -68,4 +68,25 @@ def suites():
         su.t("highlight: %s code text equals Astro's" % k, "Shiki wraps lines in span.line; text content is the source",
              "same text content as Astro", mk(k))
         su.t("highlight: %s is tokenized" % k, "Shiki colors tokens of the %s grammar" % k, "at least 2 tok-* spans, data-language=%s" % k, mkcls(k))
-    return [su]
+
+    # shikiConfig.wrap: the <pre> style of themed blocks (rendered from a page with explicit options)
+    tw2 = Twin("hlwrap")
+    tw2.build({"../astro.config.mjs": "export default { devToolbar: { enabled: false }, markdown: { shikiConfig: { wrap: true, theme: 'github-dark' } } }\n"},
+              {"w": (".md", "```js\nconst a = 1\n```\n")})
+    page = """---
+export prerender = true
+let sl = bloodstro.content.Slugger.new()
+let r = bloodstro.content.render_markdown_shared("```js\\nconst a = 1\\n```\\n", bloodstro.content.MarkdownOptions { theme: bloodstro.content.theme_id("github-dark") ?? 0, wrap: true }, mut sl)
+---
+<div id="o" set:html={r.html}></div>
+"""
+    su2 = Suite(Site("content-hlwrap", {"src/pages/w.bstro": page}, output="static"), "content_highlight", SUSPECT)
+
+    def wrap(s):
+        t = s.get("/w").text
+        a = re.search(r"<pre[^>]*>", t)
+        b = re.search(r"<pre[^>]*>", tw2.pages.get("w") or "")
+        return bool(a and b and a.group(0) == b.group(0)), "ours=%s astro=%s" % (a and a.group(0), b and b.group(0))
+    su2.t("highlight: shikiConfig.wrap adds Astro's pre-wrap style to the <pre>", "docs.astro.build/en/reference/configuration-reference/#markdownshikiconfig (wrap)",
+          "same <pre> tag as Astro", wrap)
+    return [su, su2]

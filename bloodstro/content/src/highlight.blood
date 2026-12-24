@@ -407,17 +407,24 @@ pub fn highlight_into(mut out: std.bytes.Bytes, code: str, lang: str) {
 
 /// Open tag of a highlighted block in a style (`<pre ...><code>`).
 pub fn code_open(lang: str, theme: u8) -> str {
+    code_open_wrap(lang, theme, false)
+}
+
+/// `code_open` with Astro's `shikiConfig.wrap`: `wrap` adds ` white-space: pre-wrap; word-wrap: break-word;` to the
+/// inline style of `astro-code` blocks (the class-based style ignores it; wrap it in CSS instead).
+pub fn code_open_wrap(lang: str, theme: u8, wrap: bool) -> str {
+    let w = if wrap { " white-space: pre-wrap; word-wrap: break-word;" } else { "" }
     let l = escape_html(lang)
     let dl = if lang.len() > 0 { " data-language=\"$l\"" } else { "" }
     if theme == THEME_CLASSES {
         return "<pre class=\"bs-code\"$dl tabindex=\"0\"><code>"
     }
     if theme == THEME_CSS_VARIABLES {
-        return "<pre class=\"astro-code css-variables\" style=\"background-color:var(--astro-code-background);color:var(--astro-code-foreground); overflow-x: auto;\" tabindex=\"0\"$dl><code>"
+        return "<pre class=\"astro-code css-variables\" style=\"background-color:var(--astro-code-background);color:var(--astro-code-foreground); overflow-x: auto;$w\" tabindex=\"0\"$dl><code>"
     }
     let p = palette(theme)
     let nm = theme_name(theme)
-    "<pre class=\"astro-code $nm\" style=\"background-color:${p.bg};color:${p.fg}; overflow-x: auto;\" tabindex=\"0\"$dl><code>"
+    "<pre class=\"astro-code $nm\" style=\"background-color:${p.bg};color:${p.fg}; overflow-x: auto;$w\" tabindex=\"0\"$dl><code>"
 }
 
 /// Highlight `code` and return the full `<pre>` block in a style.
