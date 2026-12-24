@@ -2,6 +2,9 @@
 // instance per island; the only import is env.bs_flush(ptr, len), a batch of DOM ops (client/ops.blood).
 // Left out for size, kept in bloodstro-islands.full.js: unmount/rehydrate, bloodstro:* events, error
 // reporting through events, missing-node warnings, StorageEvent-safe try/catch around localStorage reads.
+// The manifest lives in a <script id="bs-islands"> of the page head. A client router can drop or replace it on history
+// navigation, so every read merges what it finds into one remembered manifest.
+const R = {}, mf = () => { try { Object.assign(R, JSON.parse(document.getElementById("bs-islands")?.textContent || "{}")) } catch { } return R };
 const D = new TextDecoder, E = new TextEncoder, M = {}, cp = t => navigator.clipboard?.writeText(t).catch(() => 0);
 customElements.define("bloodstro-island", class extends HTMLElement {
   static observedAttributes = ["props"];
@@ -12,7 +15,7 @@ customElements.define("bloodstro-island", class extends HTMLElement {
     else if (t == "visible") { const o = new IntersectionObserver(e => e.some(i => i.isIntersecting) && (o.disconnect(), go()), { rootMargin: op.rootMargin }); o.observe(this) }
     else if (t == "media") matchMedia(q).matches ? go() : matchMedia(q).addEventListener("change", go, { once: 1 });
     else if (t == "load" || t == "only" || t == "invalid") go();
-    else import(JSON.parse(document.getElementById("bs-islands").textContent)["client:" + t]).then(m => m.default(go, op, this), e => console.error(e));
+    else import(mf()["client:" + t]).then(m => m.default(go, op, this), e => console.error(e));
   }
   async h() {
     const el = this, only = el.getAttribute("client") == "only", hs = new Map([[0, el], [1, document.documentElement], [2, document.body]]);
@@ -55,7 +58,7 @@ customElements.define("bloodstro-island", class extends HTMLElement {
       ["ww", (ms, t) => setTimeout(() => send(t, ""), ms)],
     ];
     try {
-      u ||= JSON.parse(document.getElementById("bs-islands").textContent)[el.getAttribute("component")];
+      u ||= mf()[el.getAttribute("component")];
       [u, k = ""] = u.split("#"); // one wasm module holds every island: `file.wasm#<n>` picks bs_mount<n>/bs_event<n>
       const mod = await (M[u] ||= fetch(u).then(r => r.arrayBuffer()).then(WebAssembly.compile));
       x = (await WebAssembly.instantiate(mod, { env: { bs_flush: (p, l) => {

@@ -2,7 +2,8 @@
 // islands. Every island is its own wasm instance; the whole import surface is env.bs_flush, which
 // runs a batch of DOM operations (format: islands/client/ops.blood, design: islands/README.md).
 const D = new TextDecoder(), E = new TextEncoder(), mods = {}, C = "bloodstro:", NONE = 4294967295;
-const manifest = () => { try { return JSON.parse(document.getElementById("bs-islands").textContent) } catch { return {} } };
+// A client router can drop or replace <script id="bs-islands"> on history navigation: remember what was read.
+const known = {}, manifest = () => { try { Object.assign(known, JSON.parse(document.getElementById("bs-islands")?.textContent || "{}")) } catch { } return known };
 const emit = (el, n, detail) => el.dispatchEvent(new CustomEvent(C + n, { bubbles: 1, detail }));
 const fail = (el, e) => (console.error(C, el.getAttribute("component"), e), emit(el, "error", e));
 const compile = async u => {
@@ -117,7 +118,7 @@ class Island extends HTMLElement {
       m.matches ? go() : m.addEventListener("change", go, { once: true });
     } else if (t != "invalid") {
       // custom directive: src/directives/<name>.js exports default (start, options, element)
-      import(JSON.parse(document.getElementById("bs-islands").textContent)["client:" + t]).then(m => m.default(go, op, this), e => console.error(e));
+      import(manifest()["client:" + t]).then(m => m.default(go, op, this), e => console.error(e));
     }
   }
   disconnectedCallback() { this.unmount() }

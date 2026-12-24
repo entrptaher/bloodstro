@@ -343,6 +343,26 @@ def two_islands_of_one_component_are_independent(browser):
 
 
 @scenario
+def islands_remount_after_a_router_drops_the_manifest(browser):
+    """A client router that restores a page from history can leave the page without <script id=bs-islands>; the
+    islands of the restored body must still hydrate (the loader remembers the manifest it has read)."""
+    page = browser.new_page()
+    w = Watch(page)
+    page.goto(BASE + "/islands")
+    hydrated(page, "#only bloodstro-island")
+    page.evaluate("""() => {
+      document.getElementById('bs-islands').remove();
+      const copy = document.querySelector('#only bloodstro-island').cloneNode(true);
+      copy.removeAttribute('hydrated'); copy.id = 'restored'; copy.setAttribute('props', '{"start":10}');
+      document.body.append(copy);
+    }""")
+    hydrated(page, "#restored")
+    page.click("#restored [data-bs=inc]")
+    assert page.inner_text("#restored [data-bs=count]") == "11"
+    assert not w.errors, w.errors
+
+
+@scenario
 def broken_module_url_reports_error_and_keeps_server_html(browser):
     page = browser.new_page()
     w = Watch(page)

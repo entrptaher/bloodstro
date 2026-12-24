@@ -65,6 +65,10 @@ class IslandApiSuite:
         rec("Search takes focus on `/` and does not type it", "a keydown listener on the document with preventDefault, then element.focus()",
             "the search field is the active element and stays empty", out.get("focused") == "q" and out.get("typed") == "",
             json.dumps({k: out.get(k) for k in ("focused", "typed")}))
+        rec("islands mount again after /about -> /blog -> Back", "Astro islands survive history navigation (client router restores the page)",
+            "the Counter hydrates after Back, + increments the count by one, the theme button clicks, no console errors",
+            out.get("back_after") is not None and out.get("back_before") is not None and int(out["back_after"]) == int(out["back_before"]) + 1 and out.get("back_errors") == [],
+            json.dumps({k: out.get(k) for k in ("back_before", "back_after", "back_errors")})[:600])
 
 
 def suites():
