@@ -38,6 +38,8 @@ pub struct Compiled {
     pub custom_directives: Vec<str>
     /// Some element has `transition:name` or `transition:animate`: the page needs `TRANSITION_KEYFRAMES`.
     pub transitions: bool
+    /// Aliases of components used with `server:defer`.
+    pub deferred: Vec<str>
 }
 
 struct Gen {
@@ -71,6 +73,7 @@ struct Gen {
     tvar: str
     tanim: str
     custom: Vec<str>
+    deferred: Vec<str>
 }
 
 fn line_starts(src: str) -> Vec<u64> {
@@ -905,6 +908,11 @@ fn gen_component(mut g: Gen, n: Node) fails { CompileError } {
         fail gerr(g, n.pos, "unknown component `<$alias>`: import it in the frontmatter, e.g. `import $alias from \"../components/$alias.bstro\"`")
     }
     if !builtin && !g.used.contains(alias) { g.used.push(alias.clone()) }
+    if n.has_attr("server:defer") {
+        if builtin { fail gerr(g, n.pos, "`server:defer` applies to your own components, not to `<$alias>`") }
+        gen_server_defer(mut g, n, alias)?
+        return
+    }
     let ns = if builtin { builtin_ns(alias) } else { namespace_of_import(g.file, decl.path) }
     // directive
     let directive = ""
@@ -1105,6 +1113,63 @@ fn gen_component(mut g: Gen, n: Node) fails { CompileError } {
         emit_line(mut g, "bloodstro.islands.$call(mut ${g.cur}, ${blood_str(island_name)}, ${blood_str(directive)}, $json.finish(), $html$extra)", dir_pos)
     }
     emit_line(mut g, "bloodstro.islands.close(mut ${g.cur})", n.pos)
+}
+
+/// `<C server:defer a="x" n={n}><p slot="fallback">...</p></C>`: the page writes the fallback and a script that fetches the
+/// component from `/_server-islands/C` (rt `server_island`). The props travel sealed inside the URL; they are flat JSON:
+/// strings, numbers, booleans.
+fn gen_server_defer(mut g: Gen, n: Node, alias: str) fails { CompileError } {
+    for a in n.attrs {
+        if a.name.starts_with("client:") { fail gerr(g, a.pos, "`server:defer` and `${a.name}` cannot be combined: a server island renders on the server only") }
+        if a.name == "..." { fail gerr(g, a.pos, "`{...spread}` is not supported with `server:defer`: props are sent as flat JSON, pass each prop by name") }
+        if a.name.contains(":") && a.name != "server:defer" && !a.name.starts_with("transition:") { fail gerr(g, a.pos, "directive `${a.name}` is not supported on a `server:defer` component") }
+    }
+    if !g.deferred.contains(alias) { g.deferred.push(alias.clone()) }
+    flush(mut g)
+    let json = fresh(mut g, "__sj")
+    emit_line(mut g, "let $json = bloodstro.rt.JsonObj.new()", n.pos)
+    for a in n.attrs {
+        if a.name.contains(":") || a.name == "slot" { continue }
+        let key = blood_str(field_name(a.name))
+        if a.kind == A_STATIC {
+            emit_line(mut g, "$json.put($key, ${blood_str(a.value)})", a.pos)
+        } else if a.kind == A_BOOL {
+            emit_line(mut g, "$json.put($key, true)", a.pos)
+        } else if is_int_literal(a.value.trim()) {
+            emit_line(mut g, "$json.put_raw($key, ${blood_str(a.value.trim())})", a.pos)
+        } else {
+            emit_line(mut g, "$json.put($key, ${attr_code(a)})", a.pos)
+        }
+    }
+    let fb = "\"\""
+    let fbuf = fresh(mut g, "__fb")
+    let saved = g.cur.clone()
+    let any_fb = false
+    for c in n.children {
+        let sl: str = if c.kind != N_TEXT && c.kind != N_EXPR && c.attr("slot") is .Some(sa) { sa.value.clone() } else { "" }
+        if sl == "fallback" { any_fb = true } else if c.kind != N_TEXT || !c.text.trim().is_empty() {
+            fail gerr(g, c.pos, "a `server:defer` component takes only `slot=\"fallback\"` content (the component itself is rendered by a separate request)")
+        }
+    }
+    if any_fb {
+        emit_line(mut g, "let $fbuf = http.HtmlBuf.new()", n.pos)
+        g.cur = fbuf.clone()
+        for c in n.children {
+            if c.kind == N_TEXT || c.kind == N_EXPR { continue }
+            let stripped = c.clone()
+            let kept: Vec<Attr> = []
+            for a in c.attrs {
+                if a.name != "slot" { kept.push(a.clone()) }
+            }
+            stripped.attrs = kept
+            gen_node(mut g, stripped)?
+        }
+        flush(mut g)
+        g.cur = saved
+        emit_line(mut g, "let ${fbuf}_s = $fbuf.finish().into_str()", n.pos)
+        fb = "${fbuf}_s"
+    }
+    emit_line(mut g, "bloodstro.rt.server_island(mut ${g.cur}, mut ctx, ${blood_str(alias)}, $json.finish(), $fb)", n.pos)
 }
 
 /// A slot written as a function, `{(a, b) => <p>{a}{b}</p>}`: the parameter names and the markup body.
@@ -1472,7 +1537,7 @@ pub fn compile_component(file: str, src: str) -> Compiled fails { CompileError }
     let g = Gen {
         file: file.clone(), src: src.clone(), starts: line_starts(src), scope: "", imports: front.imports.clone(),
         raw: std.bytes.Bytes.new(), raw_pos: 0, cur: "out", lines: [], map: [], tmp: 0, depth: 0,
-        css_scoped: [], css_global: [], scripts: [], script_ts: [], used: [], islands: [], pre: 0, locals: frontmatter_names(front), tcount: 0, tstyle: false, tid: "", tname: "", tdyn: "", tvar: "", tanim: "", custom: [],
+        css_scoped: [], css_global: [], scripts: [], script_ts: [], used: [], islands: [], pre: 0, locals: frontmatter_names(front), tcount: 0, tstyle: false, tid: "", tname: "", tdyn: "", tvar: "", tanim: "", custom: [], deferred: [],
     }
     let marks: Vec<u8> = []
     for n in nodes { collect_styles(n, mut marks) }
@@ -1528,6 +1593,6 @@ pub fn compile_component(file: str, src: str) -> Compiled fails { CompileError }
         file: file.clone(), ns, blood: std.text.join(g.lines, "\n"), map: g.map.clone(),
         css: css.to_str() ?? "", global_css: gcss.to_str() ?? "", scripts: g.scripts.clone(), script_ts: g.script_ts.clone(),
         imports: front.imports.clone(), used: g.used.clone(), islands: g.islands.clone(),
-        is_document: doc, prerender: front.prerender, has_static_paths: has_paths, paths_fail, custom_directives: g.custom.clone(), transitions: g.tstyle,
+        is_document: doc, prerender: front.prerender, has_static_paths: has_paths, paths_fail, custom_directives: g.custom.clone(), transitions: g.tstyle, deferred: g.deferred.clone(),
     }
 }

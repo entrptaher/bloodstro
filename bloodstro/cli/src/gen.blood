@@ -399,6 +399,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
                 },
             }
             if uses_builtin(r.bstro) { uses_builtins = true }
+            if r.bstro.contains("bloodstro.extras") { uses_extras = true }
             units.push(Unit { file: file.clone(), compiled: c })
             pages.push(PageFile { file: file.clone(), pattern: route_pattern(sub(rel, 6, rel.len())), kind: if rel.ends_with(".mdx") { PK_MDX } else { PK_MD } })
         } else if rel.ends_with(".blood") {
@@ -439,10 +440,57 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     }
     if errors.len() > 0 { return GenResult { errors, cfg, routes: 0, pages, assets: [], changed: false } }
 
+    // server islands (`server:defer`): the components the endpoint can render, by name
+    let defer_names: Vec<str> = []
+    let defer_ns: Vec<str> = []
+    let defer_files: Vec<str> = []
+    for u in units {
+        for alias in u.compiled.deferred {
+            for imp in u.compiled.imports {
+                if imp.alias != alias { continue }
+                let target = import_target(u.file, imp.path)
+                let at = loop (j: u64 = 0) {
+                    if j >= defer_names.len() { break j }
+                    if defer_names[j] == alias { break j }
+                    continue(j + 1)
+                }
+                if at >= defer_names.len() {
+                    defer_names.push(alias.clone())
+                    defer_ns.push(ns_for(target))
+                    defer_files.push(target.clone())
+                } else if defer_files[at] != target {
+                    errors.push(CompileError { file: u.file.clone(), line: 1, col: 1, message: "two different components are used with `server:defer` as `<$alias>` (${defer_files[at]} and $target): server islands are addressed by name, rename one of them" })
+                }
+            }
+        }
+    }
+    let has_deferred = defer_names.len() > 0
+    if has_deferred && !cfg.server {
+        // output static: every page that holds a server island must be on-demand
+        for pg in pages {
+            if pg.kind == PK_ENDPOINT { continue }
+            let pidx = find_unit(units, pg.file).unwrap_or(0)
+            let pseen: Set<u64> = Set.new()
+            let pcss: Vec<str> = []
+            let pjs: Vec<(str, str, bool)> = []
+            let pisl: Vec<str> = []
+            closure(units, pidx, mut pseen, mut pcss, mut pjs, mut pisl)
+            let holds = false
+            for sidx in pseen.items_view() { if units[sidx].compiled.deferred.len() > 0 { holds = true } }
+            if holds && (units[pidx].compiled.prerender ?? true) {
+                errors.push(CompileError { file: pg.file.clone(), line: 1, col: 1, message: "`server:defer` needs a page rendered on demand: set `output: .Server` or add `export prerender = false` to this page" })
+            }
+        }
+    }
     // component sources
     for u in units {
         let name = "site/c/${mangle(sub(ns_for(u.file), 7, ns_for(u.file).len()))}.blood"
-        gen_files.push((name.clone(), "${header_comment()}${redirect_collection_calls(u.compiled.blood)}\n"))
+        let ctext = u.compiled.blood.clone()
+        if defer_files.contains(u.file) {
+            // the props of a server island are decoded from JSON
+            ctext = ctext.replace("pub struct Props", "@derive(std.Json) pub struct Props")
+        }
+        gen_files.push((name.clone(), "${header_comment()}${redirect_collection_calls(ctext)}\n"))
         maps.push((name, u.file.clone(), u.compiled.map.clone()))
     }
     // user Blood code
@@ -770,6 +818,14 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "")
     // handle + dispatch
     out_line(mut r, "pub fn handle(st: bloodstro.rt.State, mut req: http.Request) -> http.Response $NEEDS {")
+    if has_deferred {
+        out_line(mut r, "    if st.server_island_path(req) {")
+        out_line(mut r, "        match st.open_server_island(req) {")
+        out_line(mut r, "            .Some(call) => return st.finish_server_island(render_server_island(st, req, call)),")
+        out_line(mut r, "            .None => return http.Response.status(400),")
+        out_line(mut r, "        }")
+        out_line(mut r, "    }")
+    }
     out_line(mut r, "    let resolved = st.router.resolve(req)")
     out_line(mut r, "    match resolved { .Answer { response } => { if response.status != 308 { return response.clone() } }, _ => {} }")
     out_line(mut r, "    if st.fast(req) is .Some(r) { return r }")
@@ -780,6 +836,29 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "    }")
     out_line(mut r, "}")
     out_line(mut r, "")
+    if has_deferred {
+        out_line(mut r, "fn render_server_island(st: bloodstro.rt.State, req: http.Request, call: bloodstro.rt.ServerIslandCall) -> http.Response $NEEDS {")
+        out_line(mut r, "    let ctx = st.make_ctx(req, bloodstro.rt.NO_ROUTE_IDX)")
+        out_line(mut r, "    let out = http.HtmlBuf.with_capacity(4096)")
+        for k in 0..defer_names.len() {
+            out_line(mut r, "    if call.name == ${blood_str(defer_names[k])} {")
+            out_line(mut r, "        let props: ${defer_ns[k]}.Props = try { std.json.decode<${defer_ns[k]}.Props>(call.props_json)? } catch { _ => return http.Response.status(400) }")
+            out_line(mut r, "        try {")
+            out_line(mut r, "            ${defer_ns[k]}.render(mut out, mut ctx, props, bloodstro.rt.Slots.new())?")
+            out_line(mut r, "        } catch {")
+            out_line(mut r, "            std.sys.IoError { .. } => return st.server_error(ctx, \"I/O error while rendering server island ${defer_names[k]}\"),")
+            out_line(mut r, "            bloodstro.content.ContentError { path, line, message, .. } => return st.server_error(ctx, \"content error in $$path:$$line: $$message\"),")
+            out_line(mut r, "            std.NotFound { .. } => return st.server_error(ctx, \"not found while rendering server island ${defer_names[k]}\"),")
+            out_line(mut r, "            std.Malformed { .. } => return st.server_error(ctx, \"malformed data while rendering server island ${defer_names[k]}\"),")
+            out_line(mut r, "            std.json.Bad { .. } => return st.server_error(ctx, \"bad JSON while rendering server island ${defer_names[k]}\"),")
+            out_line(mut r, "        }")
+            out_line(mut r, "        return bloodstro.rt.server_island_response(out.finish().into_str())")
+            out_line(mut r, "    }")
+        }
+        out_line(mut r, "    http.Response.status(404)")
+        out_line(mut r, "}")
+        out_line(mut r, "")
+    }
     out_line(mut r, "fn dispatch(st: bloodstro.rt.State, req: http.Request, idx: u64) -> http.Response $NEEDS {")
     out_line(mut r, "    let ctx = st.make_ctx(req, idx)")
     out_line(mut r, "    let res = dispatch_ctx(st, req, idx, mut ctx)")

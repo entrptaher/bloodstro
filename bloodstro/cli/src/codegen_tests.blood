@@ -145,3 +145,23 @@ test "if with && in the condition is not read as cond && markup" {
     assert !b.contains("COMPILE ERROR")
     assert b.contains("if a && b {")
 }
+
+test "server:defer writes a server island with flat JSON props and the fallback slot" {
+    let src = "---\nimport Card from \"../components/Card.bstro\"\nlet n: u64 = 3\n---\n<Card server:defer title=\"x\" n={n} on><p slot=\"fallback\">wait</p></Card>"
+    let c = try { compile_component("src/pages/t.bstro", src)? } catch { _ => return assert false }
+    assert c.deferred == ["Card"]
+    assert c.blood.contains("bloodstro.rt.server_island(mut out, mut ctx, \"Card\"")
+    assert c.blood.contains("put(\"title\", \"x\")")
+    assert c.blood.contains("put(\"n\", n)")
+    assert c.blood.contains("put(\"on\", true)")
+    assert !c.blood.contains("Card.render")
+}
+
+test "server:defer rejects spreads, client directives and default slot content" {
+    let a = compile_ok("---\nimport Card from \"../components/Card.bstro\"\nlet p = 1\n---\n<Card server:defer {...p} />")
+    assert a == "COMPILE ERROR"
+    let b = compile_ok("---\nimport Card from \"../components/Card.bstro\"\n---\n<Card server:defer client:load />")
+    assert b == "COMPILE ERROR"
+    let c = compile_ok("---\nimport Card from \"../components/Card.bstro\"\n---\n<Card server:defer><p>x</p></Card>")
+    assert c == "COMPILE ERROR"
+}
