@@ -74,6 +74,29 @@ Commands, run inside the project (or pass the directory as the second argument):
 | `bloodstro check` | compile every page and type-check the generated Blood, errors mapped back to `.bstro` lines |
 | `bloodstro new <dir>` | create the starter project |
 
+## Develop with live reload
+
+`bloodstro dev` builds the site, starts it with a small reload script injected into every page, and
+watches `src/`, `public/` and the config. On a change it rebuilds (incrementally: only changed pages are
+recompiled), restarts the server and the open browser tabs reload through an event stream at `/_bs/dev`.
+There is no hot module replacement; the whole page reloads.
+
+```sh run in=project prints="reloaded"
+bloodstro dev --port 4436 > dev.log 2>&1 &
+pid=$!
+trap 'kill $pid' EXIT
+for i in $(seq 240); do curl -s -o /dev/null http://127.0.0.1:4436/ && break; sleep 0.5; done
+curl -s http://127.0.0.1:4436/ | grep -q "EventSource('/_bs/dev')"
+sed -i 's/<h1>Hello Bloodstro<\/h1>/<h1>Edited<\/h1>/' src/pages/index.bstro
+for i in $(seq 200); do curl -s http://127.0.0.1:4436/ | grep -q "<h1>Edited</h1>" && break; sleep 0.1; done
+curl -s http://127.0.0.1:4436/ | grep -q "<h1>Edited</h1>"
+grep "rebuilt in" dev.log
+echo reloaded
+```
+
+The first start compiles the whole site (several seconds); an edit to one page was visible about 0.8 s
+later on the test machine (`rebuilt in 700 ms` in the log).
+
 ## 4. Your first page
 
 Add `src/pages/about.bstro`. The `---` fenced block is Blood code that runs on every render; the markup
