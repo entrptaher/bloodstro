@@ -76,6 +76,11 @@ fn method_mask(text: str) -> u32 {
     m
 }
 
+fn subset_has_file(pages: Vec<PageFile>, file: str) -> bool {
+    for pg in pages { if pg.file == file { return true } }
+    false
+}
+
 fn find_unit(units: Vec<Unit>, file: str) -> Option<u64> {
     for i in 0..units.len() {
         if units[i].file == file { return .Some(i) }
@@ -813,6 +818,33 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     // ordered matching: the dynamic routes share one catch-all route that tries them in priority order
     let ordered = false
     for pg in pages { if has_mixed_segment(pg.pattern) { ordered = true } }
+    // dev first generation (`.bloodstro/dev-subset`): only the listed routes and the components they import are compiled
+    let subset: Vec<str> = []
+    if dev && std.sys.Fs.exists(cache_path(root, "dev-subset"))? {
+        let sub_text = try { std.sys.Fs.read_text(cache_path(root, "dev-subset"))? } catch { std.Malformed { .. } => "", _ => ? }
+        for l in sub_text.split("\n") { if !l.trim().is_empty() { subset.push(l.trim().clone()) } }
+    }
+    if subset.len() > 0 {
+        let sub_pages: Vec<PageFile> = []
+        for pg in pages { if subset.contains(pg.pattern) { sub_pages.push(pg.clone()) } }
+        pages = sub_pages
+        let need: Set<u64> = Set.new()
+        for pg in pages {
+            if pg.kind == PK_ENDPOINT { continue }
+            if find_unit(units, pg.file) is .Some(ui0) {
+                let c0: Vec<str> = []
+                let j0: Vec<(str, str, bool)> = []
+                let i0: Vec<str> = []
+                closure(units, ui0, mut need, mut c0, mut j0, mut i0)
+            }
+        }
+        let sub_units: Vec<Unit> = []
+        for ui in 0..units.len() { if need.contains(ui) { sub_units.push(units[ui].clone()) } }
+        units = sub_units
+        let sub_html: Vec<(str, str)> = []
+        for h in html_pages { if subset_has_file(pages, h.0) { sub_html.push(h.clone()) } }
+        html_pages = sub_html
+    }
     // imports must resolve
     for u in units {
         for imp in u.compiled.imports {
@@ -1601,7 +1633,9 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "}")
     out_line(mut r, "")
     out_line(mut r, "fn miss(st: bloodstro.rt.State, req: http.Request, mut ctx: bloodstro.rt.Ctx) -> http.Response $NEEDS {")
-    if not_found_page >= 0 {
+    if subset.len() > 0 {
+        out_line(mut r, "    http.Response { status: 503, content_type: \"text/html; charset=utf-8\", headers: \"Retry-After: 1\\r\\nCache-Control: no-store\\r\\n\", body: .Text(\"<!doctype html><meta charset=\\\"utf-8\\\"><meta http-equiv=\\\"refresh\\\" content=\\\"1\\\"><title>Building</title><p>Building the rest of the site. This page reloads when it is ready.</p>\") }")
+    } else if not_found_page >= 0 {
         out_line(mut r, "    if st.router.routes.len() > 0 && http.unmatched_response(req) is .Some(a) {")
         out_line(mut r, "        if a.status == 405 { return a }")
         out_line(mut r, "    }")
