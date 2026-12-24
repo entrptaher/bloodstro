@@ -92,3 +92,4 @@ that references immutable shared bytes (e.g. `Body.Shared(SharedBytes)` with a n
 range) and a vectored send in the io_uring reactor so prebuilt head + body go out without the tx copy. Measured locally: doubling
 the clone moves CSS/woff2 req/s within run-to-run noise (1 worker 61-63k / 83-89k, 3 workers 112-120k / 127-153k), i.e. removing it
 alone is below the 8% bar for vendoring a patched pkg/http (7.5 MB, 74k lines), so it stays an upstream ask.
+- [build/compress] `compress_html: false` (Astro `compressHTML: false`): template text is still compressed like the default "jsx" (codegen compress_text runs at generation, before the config is known); Astro writes it raw. `compressHTML: true` ("html" mode: runs collapsed to one space, newlines kept) is not offered; Bloodstro's bool maps to Astro's default "jsx" (97c99cf, conformance build_compress).
