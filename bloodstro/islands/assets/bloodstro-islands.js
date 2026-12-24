@@ -19,7 +19,7 @@ customElements.define("bloodstro-island", class extends HTMLElement {
   }
   async h() {
     const el = this, only = el.getAttribute("client") == "only", hs = new Map([[0, el], [1, document.documentElement], [2, document.body]]);
-    let x, H, v, m, o, k = "", u = el.getAttribute("component-url");
+    let x, H, v, m, o, u = el.getAttribute("component-url");
     el.p = () => 0;
     if (el.hasAttribute("framework")) { // React/Preact/Vue/Solid bundle (cli fwbundle): default(el, props) mounts and returns the unmount function
       try {
@@ -28,11 +28,6 @@ customElements.define("bloodstro-island", class extends HTMLElement {
       } catch (e) { console.error(e) }
       return;
     }
-    const put = (s, f) => {
-      const b = E.encode(s), n = b.length, p = x.blood_alloc(n || 1, 16) >>> 0;
-      new Uint8Array(x.memory.buffer).set(b, p);
-      try { return f(p, n) } finally { x.blood_free(p, n || 1) }
-    };
     // ABI 3: the island keeps no state, so every event sends the whole history (mode, props, then token/payload records)
     const lg = [], P = E.encode(el.getAttribute("props") || "{}"), send = (t, s) => {
       lg.push([t, E.encode(s)]);
@@ -41,7 +36,7 @@ customElements.define("bloodstro-island", class extends HTMLElement {
       const p = x.blood_alloc(n, 16) >>> 0, d = new DataView(x.memory.buffer, p, n), b = new Uint8Array(x.memory.buffer, p, n);
       d.setUint32(0, +only, 1); d.setUint32(4, P.length, 1); b.set(P, 8);
       for (const [t, r] of lg) { d.setUint32(i, t, 1); d.setUint32(i + 4, r.length, 1); b.set(r, i + 8); i += 8 + r.length }
-      try { x["bs_event" + k](H, lg.length, p, n) } finally { x.blood_free(p, n) }
+      try { x.bs_event(H, lg.length, p, n) } finally { x.blood_free(p, n) }
     }, later = (t, s) => queueMicrotask(() => send(t, s));
     const w = () => (o += 4, v.getUint32(o - 4, 1)), n = () => hs.get(w()), s = () => { const l = w(); return D.decode(m.subarray(o, o += l)) };
     const ops = [0,
@@ -75,7 +70,6 @@ customElements.define("bloodstro-island", class extends HTMLElement {
     ];
     try {
       u ||= mf()[el.getAttribute("component")];
-      [u, k = ""] = u.split("#"); // one wasm module holds every island: `file.wasm#<n>` picks bs_mount<n>/bs_event<n>
       const mod = await (M[u] ||= fetch(u).then(r => r.arrayBuffer()).then(WebAssembly.compile));
       x = (await WebAssembly.instantiate(mod, { env: { bs_flush: (p, l) => {
         v = new DataView(x.memory.buffer, p >>>= 0, l >>>= 0); m = new Uint8Array(x.memory.buffer, p, l); o = 0;
@@ -83,7 +77,10 @@ customElements.define("bloodstro-island", class extends HTMLElement {
       } } })).exports;
       x.__wasm_call_ctors?.();
       only && el.replaceChildren();
-      H = put(D.decode(P), (p, l) => x["bs_mount" + k](p, l, +only));
+      const q = x.blood_alloc(P.length + 1, 16) >>> 0;
+      new Uint8Array(x.memory.buffer).set(P, q);
+      H = x.bs_mount(q, P.length, +only);
+      x.blood_free(q, P.length + 1);
       el.p = send;
       el.setAttribute("hydrated", "");
     } catch (e) { console.error(e) }
