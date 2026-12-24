@@ -8,10 +8,13 @@ measurement, built only from measured data:
 A row without a measurement says "not measured"; nothing is typed by hand. Writes score.json into each given compare data dir
 and, with --lead, /home/ubuntu/dev/_work/score.json.
 usage: score.py --data DIR [--out DIR ...] [--lead]   (DIR holds manifest.json and weight.json; default out = DIR)"""
-import argparse, json, re, statistics, subprocess, sys
+import argparse, json, os, re, statistics, subprocess, sys
 from pathlib import Path
 
+# the repo (a copy of this script in an exported tree, e.g. demo_compare's workspace, still reads git from the repo)
 DEV = Path(__file__).resolve().parents[3]
+if not (DEV / ".git").exists():
+    DEV = Path(os.environ.get("BS_DEV", "/home/ubuntu/dev"))
 
 
 def git(*a):
