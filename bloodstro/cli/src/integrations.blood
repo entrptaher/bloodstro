@@ -136,6 +136,7 @@ pub fn script_markup(scripts: Vec<(str, str)>, base: str) -> (str, str) {
         if sc.0 == "before-hydration" { before.push_str("<script>${script_safe(sc.1.clone())}</script>") }
         else if sc.0 == "src" { modules.push_str("<script type=\"module\" src=\"$base${sc.1}\"></script>") }
         else if sc.0 == "page" { modules.push_str("<script type=\"module\">${script_safe(sc.1.clone())}</script>") }
+        else if sc.0 == "page-ssr" { }
         else { inline.push_str("<script>${script_safe(sc.1.clone())}</script>") }
     }
     modules.push_str(inline.to_str() ?? "")
@@ -435,8 +436,39 @@ fn write_injected(root: str, r: HookResult) -> Vec<str> needs { std.sys.Fs, std.
     }
     let have: Vec<str> = try { list_files(std.path.join(dir.clone(), "src"))? } catch { _ => [] }
     for f in have { if !want.contains(f) { std.sys.Fs.remove(std.path.join(dir.clone(), "src/$f"))? } }
-    for sc in r.scripts { if sc.0 == "page-ssr" { errors.push("injectScript('page-ssr') is not supported: Bloodstro pages have no per-page server module (use 'page')") } }
-    let m = script_markup(r.scripts.clone(), load_cfg(root).base.clone())
+    // page-ssr: Astro imports it in every page's server module; integrations use it to import stylesheets on every page
+    // (`import "./styles/x.css"`, paths relative to the project root, or `/node_modules/...`). Each imported stylesheet
+    // is linked from every page head; other statements have no server-side module to run in (Blood pages).
+    let ssr_links = std.bytes.Bytes.new()
+    let cfg2 = load_cfg(root)
+    let adir = asset_dir(root)
+    for sc in r.scripts {
+        if sc.0 != "page-ssr" { continue }
+        for line in sc.1.replace(";", "\n").split("\n") {
+            let t = line.trim()
+            if t.is_empty() { continue }
+            let q = if t.starts_with("import \"") { sub(t, 8, t.len()) } else if t.starts_with("import '") { sub(t, 8, t.len()) } else { "" }
+            let e1 = index_from(q, "\"", 0)
+            let e2 = index_from(q, "'", 0)
+            let e = if e1 < e2 { e1 } else { e2 }
+            let spec = sub(q, 0, e)
+            if spec.is_empty() || !spec.ends_with(".css") {
+                errors.push("injectScript('page-ssr'): only stylesheet imports run on the server side in Bloodstro (`import \"<file>.css\"`), got `$t`")
+                continue
+            }
+            let file = std.path.join(root, if spec.starts_with("./") { sub(spec, 2, spec.len()) } else if spec.starts_with("/") { sub(spec, 1, spec.len()) } else { "node_modules/$spec" })
+            let css = try { std.sys.Fs.read_text(file.clone())? } catch { _ => { errors.push("injectScript('page-ssr'): cannot read ${spec}"); continue } }
+            let h = std.bytes.Bytes.new()
+            h.push_hex(std.hash.xxh64(css.clone(), 0), 16, std.enc.Case.Lower)
+            let fname = "ssr.${sub(h.to_str() ?? "x", 0, 10)}.css"
+            std.sys.Fs.make_dir_all(adir.clone())?
+            write_if_changed(std.path.join(adir.clone(), fname.clone()), css)?
+            let pre = if cfg2.assets_prefix.is_empty() { cfg2.base.clone() } else { cfg2.assets_prefix.clone() }
+            ssr_links.push_str("<link rel=\"stylesheet\" href=\"$pre/${cfg2.build_assets}/$fname\">")
+        }
+    }
+    let m0 = script_markup(r.scripts.clone(), load_cfg(root).base.clone())
+    let m = (m0.0.clone(), "${ssr_links.to_str() ?? ""}${m0.1}")
     write_or_remove(std.path.join(dir.clone(), "before.html"), m.0)?
     // the same scripts as one module, for the islands loader (pages with islands only, before the first hydration)
     let bjs = std.bytes.Bytes.new()

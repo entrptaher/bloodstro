@@ -264,15 +264,19 @@ pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {
 
         def page_ssr():
             d = os.path.join(TMP, "be-blood-ssr")
-            write_files(d, {"bloodstro.config.blood": EXT_CFG.replace("ext", "ssr"), "src/pages/index.bstro": "<p>x</p>\n",
-                            "integrations/ssr.blood": "namespace site.integrations.ssr\n\npub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {\n    api.inject_script(.PageSsr, \"x\")\n}\n"})
+            write_files(d, {"bloodstro.config.blood": EXT_CFG.replace("ext", "ssr"), "src/pages/index.bstro": "<html><head><title>T</title></head><body><p>x</p></body></html>\n",
+                            "integrations/ssr.css": "p { color: tomato }\n",
+                            "integrations/ssr.blood": "namespace site.integrations.ssr\n\npub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {\n    api.inject_script(.PageSsr, \"import \\\"./integrations/ssr.css\\\";\")\n}\n"})
             r = subprocess.run([BIN, "build"], cwd=d, env=ENV, capture_output=True, text=True, timeout=900)
-            ok = r.returncode != 0 and "page-ssr" in (r.stdout + r.stderr)
+            h = read(d, "dist/index.html") or ""
+            m = re.search(r'<link rel="stylesheet" href="(/_bs/ssr\.[0-9a-f]+\.css)">', h)
+            css = read(d, "dist" + m.group(1)) if m else ""
+            ok = r.returncode == 0 and m is not None and "tomato" in (css or "") and "import" not in h
             if ok:
                 shutil.rmtree(d, ignore_errors=True)
-            return ok, "rc=%d %s" % (r.returncode, tail(r.stdout + r.stderr, 300))
-        t("hooks: inject_script page-ssr is refused with a message", "`injectScript('page-ssr', ...)` runs a module in every page's frontmatter",
-          "non-zero exit naming page-ssr (Bloodstro pages have no per-page server module, GAPS.md)", page_ssr)
+            return ok, "rc=%d link=%s css=%r %s" % (r.returncode, bool(m), (css or "")[:40], tail(r.stdout + r.stderr, 300))
+        t("hooks: inject_script page-ssr stylesheet imports reach every page", "`injectScript('page-ssr', 'import \"./x.css\"')`: Astro imports it in every page; integrations use it for global stylesheets",
+          "the page links the imported stylesheet; the import statement is not shipped to the browser", page_ssr)
 
         def toolbar():
             if xr.returncode != 0:
