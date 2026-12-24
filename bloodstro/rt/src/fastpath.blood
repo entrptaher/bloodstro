@@ -20,35 +20,83 @@ fn eq_lit(s: str, a: u64, lit: str) -> bool {
     true
 }
 
+/// The first `n` (at most 8) bytes of `s` at `a`, ASCII-lowercased, little-endian in a u64 (byte 0 in the low byte).
+fn pack_lc(s: str, a: u64, n: u64) -> u64 {
+    let v: u64 = 0
+    let k: u64 = 0
+    while k < n {
+        v = v | (lc(s.byte(a + k)).to_u64() << (8 * k))
+        k += 1
+    }
+    v
+}
+
 /// True when the tag name `s[a..a + n]` is one of the block-level names of the minifier (case-insensitive).
+/// Names of up to 8 bytes compare as one packed u64 (`pack_lc`; the literals are those names packed, generated
+/// by bench/perf-scripts/gen_block_table.py); the two longer names compare byte by byte.
 fn is_block_at(s: str, a: u64, n: u64) -> bool {
-    if n == 1 { return eq_lit(s, a, "p") }
-    if n == 2 {
-        return eq_lit(s, a, "ul") || eq_lit(s, a, "ol") || eq_lit(s, a, "li") || eq_lit(s, a, "dl") || eq_lit(s, a, "dt") || eq_lit(s, a, "dd") ||
-            eq_lit(s, a, "h1") || eq_lit(s, a, "h2") || eq_lit(s, a, "h3") || eq_lit(s, a, "h4") || eq_lit(s, a, "h5") || eq_lit(s, a, "h6") ||
-            eq_lit(s, a, "tr") || eq_lit(s, a, "td") || eq_lit(s, a, "th") || eq_lit(s, a, "hr") || eq_lit(s, a, "br")
+    if n == 0 || n > 10 { return false }
+    if n > 8 { return n == 10 && (eq_lit(s, a, "figcaption") || eq_lit(s, a, "blockquote")) }
+    match pack_lc(s, a, n) {
+        0x65707974636f6421 => true, // !doctype
+        0x73736572646461 => true, // address
+        0x656c6369747261 => true, // article
+        0x6564697361 => true, // aside
+        0x65736162 => true, // base
+        0x79646f62 => true, // body
+        0x7262 => true, // br
+        0x6e6f6974706163 => true, // caption
+        0x6c6f63 => true, // col
+        0x70756f72676c6f63 => true, // colgroup
+        0x7473696c61746164 => true, // datalist
+        0x6464 => true, // dd
+        0x736c6961746564 => true, // details
+        0x676f6c616964 => true, // dialog
+        0x766964 => true, // div
+        0x6c64 => true, // dl
+        0x7464 => true, // dt
+        0x746573646c656966 => true, // fieldset
+        0x657275676966 => true, // figure
+        0x7265746f6f66 => true, // footer
+        0x6d726f66 => true, // form
+        0x3168 => true, // h1
+        0x3268 => true, // h2
+        0x3368 => true, // h3
+        0x3468 => true, // h4
+        0x3568 => true, // h5
+        0x3668 => true, // h6
+        0x64616568 => true, // head
+        0x726564616568 => true, // header
+        0x70756f726768 => true, // hgroup
+        0x7268 => true, // hr
+        0x6c6d7468 => true, // html
+        0x646e6567656c => true, // legend
+        0x696c => true, // li
+        0x6b6e696c => true, // link
+        0x6e69616d => true, // main
+        0x756e656d => true, // menu
+        0x6174656d => true, // meta
+        0x76616e => true, // nav
+        0x7470697263736f6e => true, // noscript
+        0x6c6f => true, // ol
+        0x70756f726774706f => true, // optgroup
+        0x6e6f6974706f => true, // option
+        0x70 => true, // p
+        0x657270 => true, // pre
+        0x6e6f6974636573 => true, // section
+        0x7972616d6d7573 => true, // summary
+        0x656c626174 => true, // table
+        0x79646f6274 => true, // tbody
+        0x6474 => true, // td
+        0x6574616c706d6574 => true, // template
+        0x746f6f6674 => true, // tfoot
+        0x6874 => true, // th
+        0x6461656874 => true, // thead
+        0x656c746974 => true, // title
+        0x7274 => true, // tr
+        0x6c75 => true, // ul
+        _ => false,
     }
-    if n == 3 { return eq_lit(s, a, "div") || eq_lit(s, a, "nav") || eq_lit(s, a, "col") || eq_lit(s, a, "pre") }
-    if n == 4 {
-        return eq_lit(s, a, "html") || eq_lit(s, a, "head") || eq_lit(s, a, "body") || eq_lit(s, a, "meta") || eq_lit(s, a, "link") ||
-            eq_lit(s, a, "base") || eq_lit(s, a, "main") || eq_lit(s, a, "form") || eq_lit(s, a, "menu")
-    }
-    if n == 5 {
-        return eq_lit(s, a, "title") || eq_lit(s, a, "aside") || eq_lit(s, a, "table") || eq_lit(s, a, "tbody") || eq_lit(s, a, "thead") || eq_lit(s, a, "tfoot")
-    }
-    if n == 6 {
-        return eq_lit(s, a, "header") || eq_lit(s, a, "footer") || eq_lit(s, a, "figure") || eq_lit(s, a, "legend") || eq_lit(s, a, "dialog") ||
-            eq_lit(s, a, "option") || eq_lit(s, a, "hgroup")
-    }
-    if n == 7 {
-        return eq_lit(s, a, "section") || eq_lit(s, a, "article") || eq_lit(s, a, "address") || eq_lit(s, a, "caption") || eq_lit(s, a, "details") || eq_lit(s, a, "summary")
-    }
-    if n == 8 {
-        return eq_lit(s, a, "noscript") || eq_lit(s, a, "template") || eq_lit(s, a, "colgroup") || eq_lit(s, a, "fieldset") || eq_lit(s, a, "optgroup") ||
-            eq_lit(s, a, "datalist") || eq_lit(s, a, "!doctype")
-    }
-    if n == 10 { return eq_lit(s, a, "figcaption") || eq_lit(s, a, "blockquote") }
-    false
 }
 
 fn name_is(s: str, a: u64, n: u64, lit: str) -> bool { n == lit.len() && eq_lit(s, a, lit) }

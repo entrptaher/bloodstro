@@ -1,0 +1,143 @@
+namespace bloodstro.rt.fastpath
+
+// The build-time content store as netstrings instead of JSON. Profiled on the demo's SSR `/` (perf, one worker):
+// `site.content_store.collection` was 42% of the request, 26 points of it `std.json.decode` unescaping the
+// rendered HTML of every entry (quotes and newlines are escapes in JSON). A netstring (`<len>:<bytes>,`) is
+// copied, never unescaped. The file stays valid UTF-8 text (the lengths are decimal), so it travels through
+// every `str` path the JSON file used (`read_text`, the `--compile` archive extras).
+//
+// Layout: `BSCS1\n`, then per entry the fields of `StoredEntry` in declaration order, each a netstring; numbers
+// are decimal text; `headings` is a count netstring followed by depth, slug and text netstrings per heading.
+
+pub const STORE_MAGIC: str = "BSCS1\n"
+
+pub struct StoredEntry {
+    pub dir: str
+    pub id: str
+    pub path: str
+    pub json: str
+    pub yaml: str
+    pub html: str
+    pub bstro: str
+    /// (depth, slug, text) per heading.
+    pub headings: Vec<(u64, str, str)>
+    pub raw: str
+    pub mtime: u64
+    pub size: u64
+    pub date: str
+    pub words: u64
+    pub minutes: u64
+    pub excerpt: str
+    pub kind: str
+}
+
+/// Appends `s` as a netstring.
+pub fn ns_push(mut b: std.bytes.Bytes, s: str) {
+    b.push_str("${s.len()}:")
+    b.push_str(s)
+    b.push_byte(',')
+}
+
+pub fn ns_push_u64(mut b: std.bytes.Bytes, v: u64) { ns_push(mut b, "$v") }
+
+/// Appends one entry.
+pub fn store_push_entry(mut b: std.bytes.Bytes, e: StoredEntry) {
+    ns_push(mut b, e.dir)
+    ns_push(mut b, e.id)
+    ns_push(mut b, e.path)
+    ns_push(mut b, e.json)
+    ns_push(mut b, e.yaml)
+    ns_push(mut b, e.html)
+    ns_push(mut b, e.bstro)
+    ns_push_u64(mut b, e.headings.len())
+    for h in e.headings {
+        ns_push_u64(mut b, h.0)
+        ns_push(mut b, h.1)
+        ns_push(mut b, h.2)
+    }
+    ns_push(mut b, e.raw)
+    ns_push_u64(mut b, e.mtime)
+    ns_push_u64(mut b, e.size)
+    ns_push(mut b, e.date)
+    ns_push_u64(mut b, e.words)
+    ns_push_u64(mut b, e.minutes)
+    ns_push(mut b, e.excerpt)
+    ns_push(mut b, e.kind)
+}
+
+/// The whole file for `entries`.
+pub fn store_encode(entries: Vec<StoredEntry>) -> str {
+    let b = std.bytes.Bytes.with_capacity(65536)
+    b.push_str(STORE_MAGIC)
+    for e in entries { store_push_entry(mut b, e) }
+    b.to_str() ?? ""
+}
+
+struct NsCur {
+    pub pos: u64
+    pub bad: bool
+}
+
+/// Next netstring of `t` at `c.pos`; sets `c.bad` (and returns "") on malformed input.
+fn ns_next(t: str, mut c: NsCur) -> str {
+    if c.bad { return "" }
+    let n = t.len()
+    let i = c.pos
+    let len: u64 = 0
+    let digits: u64 = 0
+    while i < n && t.byte(i) >= '0' && t.byte(i) <= '9' && digits < 12 {
+        len = len * 10 + (t.byte(i) - '0').to_u64()
+        i += 1
+        digits += 1
+    }
+    if digits == 0 || i >= n || t.byte(i) != ':' { c.bad = true; return "" }
+    let start = i + 1
+    if len > n - start || start + len >= n || t.byte(start + len) != ',' { c.bad = true; return "" }
+    c.pos = start + len + 1
+    t[start..start + len].clone()
+}
+
+fn ns_next_u64(t: str, mut c: NsCur) -> u64 {
+    let s = ns_next(t, mut c)
+    if c.bad { return 0 }
+    let v: Option<u64> = try { .Some(std.num.parse_u64(s)?) } catch { _ => .None }
+    if v is .Some(x) { return x }
+    c.bad = true
+    0
+}
+
+/// Entries of a store file; `None` when `t` is not one (wrong magic or a malformed field).
+pub fn store_decode(t: str) -> Option<Vec<StoredEntry>> {
+    if !t.starts_with(STORE_MAGIC) { return .None }
+    let c = NsCur { pos: STORE_MAGIC.len(), bad: false }
+    let out: Vec<StoredEntry> = []
+    while c.pos < t.len() {
+        let dir = ns_next(t, mut c)
+        let id = ns_next(t, mut c)
+        let path = ns_next(t, mut c)
+        let json = ns_next(t, mut c)
+        let yaml = ns_next(t, mut c)
+        let html = ns_next(t, mut c)
+        let bstro = ns_next(t, mut c)
+        let nh = ns_next_u64(t, mut c)
+        if c.bad || nh > t.len() { return .None }
+        let headings: Vec<(u64, str, str)> = []
+        for _ in 0..nh {
+            let d = ns_next_u64(t, mut c)
+            let slug = ns_next(t, mut c)
+            let text = ns_next(t, mut c)
+            headings.push((d, slug, text))
+        }
+        let raw = ns_next(t, mut c)
+        let mtime = ns_next_u64(t, mut c)
+        let size = ns_next_u64(t, mut c)
+        let date = ns_next(t, mut c)
+        let words = ns_next_u64(t, mut c)
+        let minutes = ns_next_u64(t, mut c)
+        let excerpt = ns_next(t, mut c)
+        let kind = ns_next(t, mut c)
+        if c.bad { return .None }
+        out.push(StoredEntry { dir, id, path, json, yaml, html, bstro, headings, raw, mtime, size, date, words, minutes, excerpt, kind })
+    }
+    .Some(out)
+}

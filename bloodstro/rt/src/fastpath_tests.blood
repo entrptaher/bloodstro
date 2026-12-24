@@ -72,3 +72,61 @@ test "cpu lists count their members" {
     assert count_cpu_list("3-1") == 0
     assert count_cpu_list("x") == 0
 }
+
+test "packed block-name test matches the minifier's list, any case" {
+    let blocks: Vec<str> = [
+        "html", "head", "body", "title", "meta", "link", "base", "noscript", "template",
+        "div", "p", "ul", "ol", "li", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6",
+        "section", "article", "header", "footer", "nav", "main", "aside", "address", "hgroup",
+        "table", "caption", "colgroup", "col", "thead", "tbody", "tfoot", "tr", "td", "th",
+        "form", "fieldset", "legend", "figure", "figcaption", "blockquote", "pre", "hr", "br",
+        "details", "summary", "dialog", "menu", "option", "optgroup", "datalist", "!doctype",
+    ]
+    for b in blocks {
+        assert is_block_at(b, 0, b.len())
+        let ub = std.bytes.Bytes.new()
+        for k in 0..b.len() { let c = b.byte(k); ub.push_byte(if c >= 'a' && c <= 'z' { c - 32 } else { c }) }
+        let up = ub.to_str() ?? ""
+        assert is_block_at(up, 0, up.len())
+        let wrapped = "<$b class=x>"
+        assert is_block_at(wrapped, 1, b.len())
+    }
+    for n in ["span", "a", "b", "i", "img", "custom-el", "script", "style", "textarea", "divx", "di", "h7", "tables", "figcaptio", "blockquotes", "", "!doctypes"] {
+        assert !is_block_at(n, 0, n.len())
+    }
+}
+
+fn sample_entry(k: u64) -> StoredEntry {
+    StoredEntry {
+        dir: "src/content/blog", id: "post-$k", path: "src/content/blog/post-$k.md", json: "{\"title\":\"T $k\",\"tags\":[\"a\",\"b\"]}",
+        yaml: "title: T $k\ntags: [a, b]\n", html: "<p class=\"x\">caf\u{e9} \"quoted\" 12:34, commas,\nnew lines</p>", bstro: "",
+        headings: [(2u64, "intro", "Intro: one, two"), (3u64, "deep", "Deep 5:")], raw: "body $k\n\n```js\na,b:1\n```\n", mtime: 1700000000123456789u64 + k,
+        size: 900 + k, date: "2024-01-0$k", words: 120 + k, minutes: 1, excerpt: "", kind: if k % 2 == 0 { "md" } else { "mdx" },
+    }
+}
+
+fn same_entry(a: StoredEntry, b: StoredEntry) -> bool {
+    a.dir == b.dir && a.id == b.id && a.path == b.path && a.json == b.json && a.yaml == b.yaml && a.html == b.html && a.bstro == b.bstro &&
+        a.raw == b.raw && a.mtime == b.mtime && a.size == b.size && a.date == b.date && a.words == b.words && a.minutes == b.minutes &&
+        a.excerpt == b.excerpt && a.kind == b.kind && a.headings.len() == b.headings.len() &&
+        (for i in 0..a.headings.len() { if a.headings[i].0 != b.headings[i].0 || a.headings[i].1 != b.headings[i].1 || a.headings[i].2 != b.headings[i].2 { break false } } else { true })
+}
+
+test "content store netstrings round-trip every field" {
+    let es: Vec<StoredEntry> = [sample_entry(1), sample_entry(2), sample_entry(3)]
+    let t = store_encode(es)
+    assert t.starts_with(STORE_MAGIC)
+    let back = store_decode(t).unwrap_or([])
+    assert back.len() == 3
+    for i in 0..3 { assert same_entry(es[i], back[i]) }
+    assert store_decode(STORE_MAGIC).unwrap_or([sample_entry(9)]).len() == 0
+}
+
+test "malformed content stores are refused" {
+    let t = store_encode([sample_entry(1)])
+    assert store_decode("{\"entries\":[]}").is_none()
+    assert store_decode(t[0..t.len() - 3].clone()).is_none()
+    assert store_decode("${STORE_MAGIC}5:abc,").is_none()
+    assert store_decode("${STORE_MAGIC}x:abc,").is_none()
+    assert store_decode("${STORE_MAGIC}99999999999999:a,").is_none()
+}
