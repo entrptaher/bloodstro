@@ -37,6 +37,18 @@ pub fn db_prepare(root: str) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Proc
     if !has_db(root) { return 0 }
     let .Some(bin) = bsdb_path() else { return 1 }
     let o = try { run_cmd(bin, ["prepare", "--root", root.clone()], root, false)? } catch { _ => { std.sys.Stdio.eprintln("error: cannot run bsdb"); return 1 } }
+    if exit_ok(o) { return db_structs(root) }
+    std.sys.Stdio.eprintln(o.stdout.trim())
+    let c = exit_code(o)
+    if c == 0 { 1 } else { c }
+}
+
+/// `bsdb structs --root <root>`: writes `<root>/.bloodstro/db/rows.blood` (namespace db.rows, one `@derive(sql.Row)`
+/// struct per table) when the project has a database. 0 when there is nothing to do or it worked.
+pub fn db_structs(root: str) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+    if !has_db(root) { return 0 }
+    let .Some(bin) = bsdb_path() else { return 1 }
+    let o = try { run_cmd(bin, ["structs", "--root", root.clone()], root, false)? } catch { _ => { std.sys.Stdio.eprintln("error: cannot run bsdb"); return 1 } }
     if exit_ok(o) { return 0 }
     std.sys.Stdio.eprintln(o.stdout.trim())
     let c = exit_code(o)

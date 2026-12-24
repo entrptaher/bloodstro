@@ -53,6 +53,8 @@ status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 has() { case "$2" in *"$3"*) ok "$1" ok;; *) ok "$1" no "missing '$3' in: ${2:0:300}";; esac; }
 lacks() { case "$2" in *"$3"*) ok "$1" no "unexpected '$3'";; *) ok "$1" ok;; esac; }
 eq() { if [ "$2" = "$3" ]; then ok "$1" ok; else ok "$1" no "got '$2' want '$3'"; fi; }
+# the content store is data the server reads at start (compiler 4fbdb20): it ships next to dist/server
+eq "content store next to dist/server" "$([ -s dist/server.content.json ] && echo yes || echo no)" yes
 
 H=$(body /)
 has "index: escape" "$H" "<li>a&lt;b</li><li>c&amp;d</li>"

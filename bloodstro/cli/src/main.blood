@@ -275,6 +275,9 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str) -> u8 needs { st
     let t_comp = ms_since(t3b)
     if res.cfg.server {
         std.sys.Fs.copy_file(binary, std.path.join(dist, res.cfg.server_entry))?
+        // the content store is data the server reads at start (gen.blood): ship it next to the binary
+        let cs = cache_path(root, "content-store.json")
+        if std.sys.Fs.exists(cs.clone())? { std.sys.Fs.copy_file(cs, std.path.join(dist, "${res.cfg.server_entry}.content.json"))? }
     }
     // files written by the toolchain are mode 0600; web servers running as another user need to read them
     write_deploy_files(root, if res.cfg.server { std.path.join(dist.clone(), "client") } else { dist.clone() })?
@@ -370,6 +373,9 @@ pub fn prepare(root: str, fw: str, dev: bool, output: str) -> GenResult needs { 
 fn cmd_sync(root: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env, std.sys.Clock } fails { std.sys.IoError, std.Malformed } {
     let t0 = std.sys.Clock.now()
     auto_prune()
+    // Astro DB: row types for db/config.blood tables (as `astro sync` writes them), no reseeding
+    let dbs = db_structs(root)
+    if dbs != 0 { return dbs }
     let res = prepare(root, framework_home(), false, output)?
     if res.errors.len() > 0 {
         show_errors(res.errors)
