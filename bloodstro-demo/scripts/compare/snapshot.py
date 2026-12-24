@@ -417,7 +417,26 @@ def weights_of(pages, bs_dist, as_dist):
             requests_total=sum(r[side]["requests"] for r in both), requests_median=med([r[side]["requests"] for r in both]) if both else 0)
     bs_more = [r["route"] for r in both if script_of(r["bs"])["br"] > script_of(r["astro"])["br"]]
     bs_less = [r["route"] for r in both if script_of(r["bs"])["br"] < script_of(r["astro"])["br"]]
-    return dict(method=("Per page: the HTML document as delivered, plus every same-origin stylesheet, script (module imports followed) and wasm module it loads. "
+    def folder(d):
+        """The static output folder without the /compare section itself (its pages and the assets only they load)."""
+        if not d:
+            return None
+        root = Path(d)
+        allf = [f for f in root.rglob("*") if f.is_file()]
+        ref = lambda fs: {u.decode() for f in fs for u in re.findall(rb'(?:href|src)="(/[^"#?]+)"', f.read_bytes())}
+        cmp_html = [f for f in allf if f.suffix == ".html" and f.relative_to(root).parts[0] == "compare"]
+        other_html = [f for f in allf if f.suffix == ".html" and f not in cmp_html]
+        only = ref(cmp_html) - ref(other_html)
+        def skip(f):
+            rel = f.relative_to(root)
+            base = "/" + str(rel.with_suffix("") if f.suffix in (".br", ".gz") else rel)
+            return rel.parts[0] == "compare" or base in only
+        files = [f for f in allf if not skip(f)]
+        pre = [f for f in files if f.suffix in (".br", ".gz")]
+        return dict(bytes=sum(f.stat().st_size for f in files), files=len(files),
+                    bytes_no_precompressed=sum(f.stat().st_size for f in files if f not in pre), files_no_precompressed=len(files) - len(pre))
+    dist = dict(bs=folder(bs_dist), astro=folder(as_dist)) if bs_dist and as_dist else None
+    return dict(dist=dist, method=("Per page: the HTML document as delivered, plus every same-origin stylesheet, script (module imports followed) and wasm module it loads. "
                         "Raw is the byte count of the file, gzip is gzip -9 and brotli is brotli quality 11 of those bytes, per file, summed. Fonts, images and the "
                         "/favicon requests are not counted. Inline <script> and <style> bytes are part of the HTML figure; script compared between the builds is external JS plus wasm plus inline script, brotli. Wasm modules are counted when the page lists them in its island manifest, although the browser fetches them only when the island hydrates."),
                 pages=rows, summary=summary, bs_more_script=bs_more, bs_less_script=bs_less,
@@ -765,6 +784,16 @@ def main():
         for sid, t in snap.files.items():
             (o / "files" / sid).write_text(t, encoding="utf-8")
         (o / "manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=False) + "\n", encoding="utf-8")
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("bs_compare_score", HERE / "score.py")
+    score = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(score)
+    sc = json.dumps(score.build(outs[0]), indent=1) + "\n"
+    for o in outs:
+        (o / "score.json").write_text(sc, encoding="utf-8")
+    if outs[0].resolve() == (DEV / "bloodstro-demo/src/data/compare").resolve():
+        (DEV / "_work").mkdir(exist_ok=True)
+        (DEV / "_work/score.json").write_text(sc, encoding="utf-8")
     print(f"snapshot: {len(pages)} pages, {len(snap.files)} files, {len(proj)} project pairs -> " + ", ".join(str(o) for o in outs))
 
 

@@ -42,6 +42,18 @@ def env():
     return e
 
 
+_prev_cleanup = lib._cleanup
+
+
+def _keep_compare_ws(site, area, names):
+    """lib deletes a fixture dir after a passing run; this workspace is reused between runs (RESUME.md), so keep it."""
+    if not site.dir.startswith(WS + os.sep):
+        _prev_cleanup(site, area, names)
+
+
+lib._cleanup = _keep_compare_ws
+
+
 class Twins(lib.Site):
     """Both projects synced into a reused workspace and built (static). No server."""
 
@@ -193,11 +205,11 @@ def suites():
     def every_page(site):
         want = [snapshot.slug_of(p["link"]) for p in snapshot.pages_of(snapshot.Path(site.src_demo))]
         miss = []
-        for slug in want + ["", "project", "tree", "weight"]:
+        for slug in want + ["", "project", "tree", "weight", "score"]:
             for side, dist in (("bloodstro", site.bs_dist), ("astro", site.astro_dist)):
                 if not os.path.isfile(page_file(dist, slug)):
                     miss.append("%s:/compare/%s" % (side, slug))
-            if slug and slug not in ("tree", "weight") and not os.path.isfile(os.path.join(D(), DATA, "pages", slug + ".json")):
+            if slug and slug not in ("tree", "weight", "score") and not os.path.isfile(os.path.join(D(), DATA, "pages", slug + ".json")):
                 miss.append("snapshot:%s.json" % slug)
         return not miss, "%d showcase pages + index, project, tree, weight; missing: %s" % (len(want), miss[:10])
     su.t("every showcase page has a compare page in both twins (and the index, project, tree and weight pages)", DOC, "none missing", every_page)
@@ -269,8 +281,8 @@ def suites():
             return dict(top, pages=rows)
         if k == "weight.json":
             return v if label == "weights" else None
-        if k == "history.json":
-            return None  # append-only; checked by its own test
+        if k in ("history.json", "score.json"):
+            return None  # history is append-only, score also reads bench/parity at HEAD; both have their own test
         return v if label == "source" else None
 
     def same_as_fresh(site, label):
@@ -302,6 +314,23 @@ def suites():
             len(pts), last_ok, known, view_ok, twin_same)
     su.t("weight history: last point equals the current weights, every point names a real commit, chart data regenerates (both twins)", DOC, "consistent", history)
 
+    def score(site):
+        _sp = importlib.util.spec_from_file_location("bs_compare_score_chk", D() + "/scripts/compare/score.py")
+        sm = importlib.util.module_from_spec(_sp)
+        _sp.loader.exec_module(sm)
+        got = json.loads(read(os.path.join(D(), DATA, "score.json")))
+        again = sm.build(snapshot.Path(D()) / DATA)
+        board = [r[0] for r in sm.scoreboard_rows()]
+        mine = {r["n"]: r for r in got["rows"]}
+        redo = {r["n"]: r for r in again["rows"]}
+        weight_rows = [n for n in (7, 8, 9, 10, 11) if mine.get(n) != redo.get(n)]
+        stamps_ok = all(r["stamp"] == sm.STAMP[r["winner"]] for r in got["rows"])
+        twins = read(os.path.join(D(), DATA, "score.json")) == read(os.path.join(T(), DATA, "score.json"))
+        rows_ok = sorted(mine) == sorted(board)
+        return not weight_rows and stamps_ok and twins and rows_ok, "%d rows (scoreboard %d); weight rows recomputed differ: %s; stamps ok %s; twins equal %s; counts %s" % (
+            len(mine), len(board), weight_rows, stamps_ok, twins, got["counts"])
+    su.t("scoreboard: one row per SCOREBOARD.md row, the measured rows 7-11 recompute from the committed snapshot, stamps follow the winner, twins equal", DOC, "consistent", score)
+
     def code_shown(site):
         bad, n = [], 0
         for slug, e in entries(D()).items():
@@ -318,7 +347,7 @@ def suites():
 
     def same_text(site):
         bad = []
-        slugs = [""] + list(entries(D())) + ["tree", "weight"]
+        slugs = [""] + list(entries(D())) + ["tree", "weight", "score"]
         for slug in slugs:
             a, b = page_file(site.bs_dist, slug), page_file(site.astro_dist, slug)
             if not (os.path.isfile(a) and os.path.isfile(b)) or main_text(read(a)) != main_text(read(b)):
