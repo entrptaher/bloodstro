@@ -5,3 +5,4 @@
 - 08:53 db item 4 PostgreSQL: db_pg 6/6 (private PG18 via ~/.cache/bs-db/pg.sh, stopped after)
 - 09:16 db item 5: db_build 5/5 (private CLI + gen-uses-db patch, build runs bsdb prepare); items 4,5 ticked
 - 09:43 db items 6,7: db_sync 2/2, unit tests 21; sync wiring requested
+- 10:11 db: HEAD fixed (structs.blood was untracked in the items 6-7 commit); clean-export unit tests 21/21, db_query 2/2; Hrana client WIP kept outside the repo (~/.cache/bs-db/wip/hrana)
