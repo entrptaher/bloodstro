@@ -54,6 +54,8 @@ ITEMS = [
     it("component_fallback", '<Box title="Y"></Box>', fa=IA, fb=IB),
     it("data_attrs", '<div data-a="1" data-b={b} data-c={n}>x</div>', fa="const b = 'q'; const n = 0;", fb='let b = "q"\nlet n: u64 = 0'),
     it("expression_in_text", "<p>a {x} b {y}</p>", fa="const x = 1; const y = 'z';", fb='let x: u64 = 1\nlet y = "z"'),
+    it("alpine_attrs", "<div x-data=\"{ open: false }\"><button @click=\"open = !open\" :class=\"open && 'on'\" x-on:keyup.enter=\"go()\">t</button><p x-show=\"open\" x-cloak>x</p></div>",
+       cite="docs.astro.build/en/guides/integrations-guide/alpinejs: Alpine attributes are written in templates as is"),
     it("map_nested", "<ul>{rows.map(r => <li>{r.map(c => <b>{c}</b>)}</li>)}</ul>", "<ul>{rows.map { r => <li>{r.map { c => <b>{c}</b> }}</li> }}</ul>",
        fa="const rows = [['a','b'],['c']];", fb='let rows: Vec<Vec<str>> = [["a", "b"], ["c"]]'),
 ]

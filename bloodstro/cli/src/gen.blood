@@ -258,6 +258,51 @@ fn seg_split_lines(pattern: str, not_found: str) -> Vec<str> {
 /// `site/bs_attrs.blood`: dynamic values on attributes that are not boolean HTML attributes.
 /// Astro writes `data-a={false}` as `data-a="false"` and `data-t={true}` as `data-t="true"`; `None` writes nothing.
 /// Enumerated attributes (`draggable`, `spellcheck`, ...) write `false` too, like every attribute that is not a boolean one.
+/// Which framework a `.tsx/.jsx/.js/.ts` component is written for, from its imports (react is the JSX default).
+pub fn detect_framework(text: str) -> str {
+    if text.contains("from \"preact") || text.contains("from 'preact") { return "preact" }
+    if text.contains("from \"solid-js") || text.contains("from 'solid-js") { return "solid" }
+    if text.contains("from \"vue\"") || text.contains("from 'vue'") { return "vue" }
+    "react"
+}
+
+/// Replaces `@@BSFW:<file>@@` (framework) and `@@BSURL:<file>|<fw>|<name>@@` (client bundle URL) in generated text.
+fn resolve_fw_markers(root: str, abase_dir: str, unit: str, text: str, mut errors: Vec<CompileError>, mut assets: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+    if !text.contains("@@BS") { return text.clone() }
+    let out = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < text.len() {
+        let at = index_from(text, "@@BS", i)
+        if at >= text.len() { out.push_str(sub(text, i, text.len())); break }
+        out.push_str(sub(text, i, at))
+        let end = index_from(text, "@@", at + 4)
+        if end >= text.len() { out.push_str(sub(text, at, text.len())); break }
+        let body = sub(text, at + 4, end)
+        i = end + 2
+        if body.starts_with("FW:") {
+            let file = sub(body, 3, body.len())
+            let src = try { std.sys.Fs.read_text(phys(root, file))? } catch { std.Malformed { .. } => "", _ => ? }
+            out.push_str(detect_framework(src))
+            continue
+        }
+        if body.starts_with("URL:") {
+            let parts = sub(body, 4, body.len()).split("|")
+            if parts.len() < 3 { continue }
+            let fwr: str = if parts[1] == "auto" { detect_framework(try { std.sys.Fs.read_text(phys(root, parts[0]))? } catch { std.Malformed { .. } => "", _ => ? }) } else { parts[1].clone() }
+            let r = framework_bundle(root, parts[0], fwr, parts[2])
+            if !r.1.is_empty() {
+                errors.push(CompileError { file: unit.clone(), line: 1, col: 1, message: "`<${parts[2]}>` (${parts[0]}): ${r.1}" })
+                continue
+            }
+            if !assets.contains(r.0) { assets.push(r.0.clone()) }
+            out.push_str("$abase_dir/${r.0}")
+            continue
+        }
+        out.push_str("@@BS$body@@")
+    }
+    out.to_str() ?? text.clone()
+}
+
 /// A strings file: every chunk as `<byte length>:<bytes>`.
 pub fn strings_file(chunks: Vec<str>) -> str {
     let b = std.bytes.Bytes.new()
@@ -422,6 +467,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     // the db package (and sql, sql.sqlite) join the site build only when a file mentions it
     let uses_db = false
     let imported_assets: Vec<str> = []
+    let asset_names_early: Vec<str> = []
     for rel in files {
         let file = "src/$rel"
         let full = phys(root, file)
@@ -557,6 +603,17 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             }
         }
     }
+    // framework islands: framework from the component's imports, client bundle built now (pages rendered on demand
+    // need the URL; on prerendered pages the build's SSR pass keeps it and adds server markup)
+    for ui in 0..units.len() {
+        if !units[ui].compiled.fw_islands { continue }
+        let rs = resolve_fw_markers(root, abase_dir, units[ui].file, units[ui].compiled.blood, mut errors, mut asset_names_early)?
+        units[ui].compiled.blood = rs
+        let ss: Vec<str> = []
+        for s in units[ui].compiled.strings { ss.push(resolve_fw_markers(root, abase_dir, units[ui].file, s, mut errors, mut asset_names_early)?) }
+        units[ui].compiled.strings = ss
+    }
+    if errors.len() > 0 { return GenResult { errors, cfg, routes: 0, pages, assets: [], changed: false } }
     // component sources
     for u in units {
         let name = "site/c/${mangle(sub(ns_for(u.file), 7, ns_for(u.file).len()))}.blood"
@@ -642,6 +699,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     std.sys.Fs.make_dir_all(assets_dir)?
     let asset_names: Vec<str> = []
     for a in imported_assets { asset_names.push(a.clone()) }
+    for a in asset_names_early { if !asset_names.contains(a) { asset_names.push(a.clone()) } }
     let heads: Vec<str> = []
     let island_names: Vec<str> = []
     let base = cfg.base.clone()
@@ -1326,4 +1384,11 @@ test "optional bs_attrs helpers are left out when unused" {
     assert full.contains("slot_render") && full.contains("pub fn strs(")
     // budget: the always-present part of the package stays small (every generated line costs compile time)
     assert lean.split("\n").len() < 110
+}
+
+test "framework detection from imports" {
+    assert detect_framework("import { useState } from \"preact/hooks\"") == "preact"
+    assert detect_framework("import { createSignal } from \"solid-js\"") == "solid"
+    assert detect_framework("import { h } from 'vue'") == "vue"
+    assert detect_framework("export default function C() { return <b/> }") == "react"
 }

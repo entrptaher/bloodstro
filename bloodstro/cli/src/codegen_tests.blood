@@ -177,3 +177,27 @@ test "dev builds read static markup from the strings file, so text edits keep th
     assert p.blood.contains("out.raw(\"<h1>Hello</h1>\")")
     assert strings_file(["ab", "", "é"]) == "2:ab0:2:é"
 }
+
+test "framework components become island placeholders the build fills" {
+    let src = "---\nimport Counter from \"../components/Counter.tsx\"\nlet n: u64 = 3\n---\n<Counter client:only=\"react\" start={n} label=\"x\" />"
+    let c = try { compile_component("src/pages/t.bstro", src)? } catch { _ => return assert false }
+    assert c.fw_islands
+    assert c.blood.contains("<bloodstro-island client=\\\"only\\\" framework=\\\"react\\\" component=\\\"Counter\\\" data-bs-ssr=\\\"src/components/Counter.tsx\\\" component-url=\\\"@@BSURL:src/components/Counter.tsx|react|Counter@@\\\" props=\\\"")
+    assert c.blood.contains("put(\"start\", n)")
+    assert c.blood.contains("put(\"label\", \"x\")")
+    let l = try { compile_component("src/pages/t.bstro", "---\nimport P from \"../components/P.jsx\"\n---\n<P client:load />")? } catch { _ => return assert false }
+    assert l.blood.contains("framework=\\\"@@BSFW:src/components/P.jsx@@\\\"")
+    assert l.blood.contains("@@BSURL:src/components/P.jsx|auto|P@@")
+    assert compile_ok("---\nimport V from \"../components/V.vue\"\n---\n<V client:load />") == "COMPILE ERROR"
+    assert compile_ok("---\nimport P from \"../components/P.jsx\"\n---\n<P />") == "COMPILE ERROR"
+    assert compile_ok("---\nimport P from \"../components/P.jsx\"\n---\n<P client:only=\"angular\" />") == "COMPILE ERROR"
+}
+
+test "Alpine attributes pass through unchanged" {
+    let b = compile_ok("<div x-data=\"{ open: false }\"><button @click=\"open = !open\" :class=\"open && 'on'\" x-on:keyup.enter=\"go()\">t</button><p x-show=\"open\" x-cloak>x</p></div>")
+    assert b.contains("x-data=\\\"{ open: false }\\\"")
+    assert b.contains("@click=\\\"open = !open\\\"")
+    assert b.contains(":class=\\\"open &amp;&amp; 'on'\\\"") || b.contains(":class=\\\"open && 'on'\\\"")
+    assert b.contains("x-on:keyup.enter=\\\"go()\\\"")
+    assert b.contains(" x-cloak")
+}
