@@ -11,6 +11,8 @@ pub fn config() -> bloodstro.rt.Config {
             locales: [bloodstro.rt.i18n.Locale { path: "en", codes: ["en"] }, bloodstro.rt.i18n.Locale { path: "fr", codes: ["fr"] }]
             fallback: [bloodstro.rt.i18n.Fallback { locale: "fr", to: "en" }]
         }
+        // sessions for /session; "file" because the server runs one process per core
+        session: bloodstro.rt.SessionConfig { enabled: true, driver: "file" }
         redirects: [bloodstro.rt.Redirect { from: "/posts/[slug]", to: "/blog/[slug]" }]
     }
 }

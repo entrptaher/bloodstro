@@ -20,6 +20,7 @@ export default defineConfig({
     hooks: { 'astro:config:setup': ({ injectRoute }) => {
       injectRoute({ pattern: '/cookies', entrypoint: './src/ondemand/cookies.astro', prerender: false });
       injectRoute({ pattern: '/island', entrypoint: './src/ondemand/island.astro', prerender: false });
+      injectRoute({ pattern: '/session', entrypoint: './src/ondemand/session.astro', prerender: false });
     } },
   }] : [])],
   // CSP for the server build only (Bloodstro's /cookies sets its policy per page): same base directives as Csp.strict()
