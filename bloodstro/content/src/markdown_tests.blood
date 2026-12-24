@@ -197,3 +197,22 @@ test "markdown hooks: custom heading ids stay unique" {
     assert r.html.contains("<h1 id=\"x-1\">B</h1>")
 }
 priv fn hook_const(text: str, depth: u64) -> str { "x" }
+
+test "shiki transformers: notation diff/highlight and meta highlight like @shikijs/transformers" {
+    let o = MarkdownOptions { notation_diff: true, notation_highlight: true, meta_highlight: true }
+    let r = render_markdown("```js {1,3}\nconst a = 1 // [!code ++]\nconst b = 2 // [!code --]\nconst c = 3\nconst d = 4 // [!code highlight]\n```\n", o)
+    assert r.html.contains("<pre class=\"astro-code github-dark has-diff has-highlighted\"")
+    assert r.html.contains("<span class=\"line highlighted diff add\">")
+    assert r.html.contains("<span class=\"line diff remove\">")
+    assert !r.html.contains("[!code")
+    let plain = render_markdown("```js\nconst a = 1 // [!code ++]\n```\n", MarkdownOptions.default())
+    assert plain.html.contains("[!code ++]")
+}
+
+test "excludeLangs leaves the block as plain pre/code (default: math)" {
+    let r = render_markdown("```mermaid\ngraph TD\n```\n\n```math\nx^2\n```\n", MarkdownOptions { exclude_langs: "math,mermaid" })
+    assert r.html.contains("<pre><code class=\"language-mermaid\">graph TD\n</code></pre>")
+    assert r.html.contains("<pre><code class=\"language-math\">x^2\n</code></pre>")
+    let d = render_markdown("```math\nx\n```\n", MarkdownOptions.default())
+    assert d.html.contains("<pre><code class=\"language-math\">")
+}

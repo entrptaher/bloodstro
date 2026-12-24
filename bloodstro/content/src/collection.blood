@@ -168,7 +168,7 @@ priv fn opts_key(o: MarkdownOptions) -> str {
     k.push(if o.footnotes { "f" } else { "-" })
     k.push(if o.external_links { "e" } else { "-" })
     k.push(if o.allow_html { "a" } else { "-" })
-    k.push("t${o.theme}${if o.wrap { "w" } else { "" }}")
+    k.push("t${o.theme}${if o.wrap { "w" } else { "" }}${if o.notation_diff { "D" } else { "" }}${if o.notation_highlight { "H" } else { "" }}${if o.meta_highlight { "M" } else { "" }}x${o.exclude_langs}")
     k
 }
 

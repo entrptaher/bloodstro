@@ -5,7 +5,6 @@ namespace bloodstro.content
 
 /// Rendering switches. Defaults follow Astro (`smartypants`, GFM, heading ids, highlighting)
 /// except `allow_html` (Astro passes raw HTML through; Bloodstro escapes it unless asked).
-@derive(Copy)
 pub struct MarkdownOptions {
     pub smartypants: bool = true
     pub highlight: bool = true
@@ -21,6 +20,15 @@ pub struct MarkdownOptions {
     pub theme: u8 = 2
     /// Astro's `shikiConfig.wrap` (adds `white-space: pre-wrap; word-wrap: break-word;` to `astro-code` blocks).
     pub wrap: bool = false
+    /// Shiki transformers from `@shikijs/transformers` (Astro `shikiConfig.transformers`):
+    /// `transformerNotationDiff` (`// [!code ++]` / `// [!code --]`), `transformerNotationHighlight`
+    /// (`// [!code highlight]`) and `transformerMetaHighlight` (```` ```js {1,3-4} ````).
+    pub notation_diff: bool = false
+    pub notation_highlight: bool = false
+    pub meta_highlight: bool = false
+    /// `syntaxHighlight.excludeLangs`: comma-separated languages left as `<pre><code class="language-x">` (Astro
+    /// default `math`).
+    pub exclude_langs: str = "math"
 }
 
 pub fn MarkdownOptions.default() -> MarkdownOptions {
@@ -326,12 +334,15 @@ priv struct Pp {
     in_word: bool
     excerpt: str
     got_excerpt: bool
+    /// Fence meta strings (after the language) in document order, and the next block's index.
+    metas: Vec<str>
+    block_no: u64
 }
 
 priv fn Pp.new(opts: MarkdownOptions, cap: u64) -> Pp {
     Pp {
         out: std.bytes.Bytes.with_capacity(cap),
-        opts,
+        opts: opts.clone(),
         prev: 0,
         slugger: Slugger.new(),
         headings: [],
@@ -339,6 +350,8 @@ priv fn Pp.new(opts: MarkdownOptions, cap: u64) -> Pp {
         in_word: false,
         excerpt: "",
         got_excerpt: false,
+        metas: [],
+        block_no: 0,
     }
 }
 
@@ -524,15 +537,24 @@ priv fn pp_code_block(html: [u8], i: u64, to: u64, mut st: Pp) -> u64 {
     let cls = attr_value(tag, "class")
     let lang = if cls.starts_with("language-") { cls[9..cls.len()].clone() } else { "" }
     let end = if close + 13 <= to { close + 13 } else { to }
-    if !st.opts.highlight {
+    let excluded = false
+    if !lang.is_empty() { for x in st.opts.exclude_langs.split(",") { if x.trim() == lang { excluded = true } } }
+    if !st.opts.highlight || excluded {
         push_unquoted(mut st.out, html[i..end])
     } else {
         let raw = std.text.from_utf8_slice(html[open_end..close]) ?? ""
         let code = decode_entities(raw)
         if code.ends_with("\n") { code = code[0..code.len() - 1].clone() }
-        st.out.push_str(code_open_wrap(lang, st.opts.theme, st.opts.wrap))
-        highlight_themed_into(mut st.out, code, lang, st.opts.theme)
-        st.out.push_str("</code></pre>")
+        let meta = if st.block_no < st.metas.len() { st.metas[st.block_no].clone() } else { "" }
+        st.block_no += 1
+        if st.opts.notation_diff || st.opts.notation_highlight || st.opts.meta_highlight {
+            let tr = apply_transformers(code, lang, meta, st.opts)
+            st.out.push_str(tr)
+        } else {
+            st.out.push_str(code_open_wrap(lang, st.opts.theme, st.opts.wrap))
+            highlight_themed_into(mut st.out, code, lang, st.opts.theme)
+            st.out.push_str("</code></pre>")
+        }
     }
     // code counts toward reading time
     let w = count_words(std.text.from_utf8_slice(html[open_end..close]) ?? "")
@@ -767,6 +789,7 @@ pub fn render_markdown_shared(src: str, opts: MarkdownOptions, mut slugger: Slug
     let raw = if opts.allow_html { untag_filter(raw0) } else { raw0 }
     let hb: [u8] = raw
     let st = Pp.new(opts, raw.len() + raw.len() / 2 + 64)
+    if opts.meta_highlight { st.metas = fence_metas(pre.body) }
     st.slugger = std.mem.replace(mut slugger, Slugger.new())
     pp_range(hb, 0, hb.len(), mut st)
     slugger = std.mem.replace(mut st.slugger, Slugger.new())
@@ -774,7 +797,7 @@ pub fn render_markdown_shared(src: str, opts: MarkdownOptions, mut slugger: Slug
     let headings = std.mem.take(mut st.headings)
     let excerpt = st.excerpt.clone()
     if pre.defs.len() > 0 {
-        let inner_opts = MarkdownOptions { footnotes: false, heading_ids: false, ..opts }
+        let inner_opts = MarkdownOptions { footnotes: false, heading_ids: false, ..opts.clone() }
         headings.push(Heading { depth: 2, slug: "footnote-label", text: "Footnotes" })
         st.out.push_str("<section data-footnotes class=\"footnotes\"><h2 class=\"sr-only\" id=\"footnote-label\">Footnotes</h2>\n<ol>\n")
         let num: u64 = 0
@@ -963,4 +986,138 @@ pub fn json_set(obj_json: str, key: str, value_json: str) -> str {
     }
     out.push_byte('}')
     bytes_to_str(move out)
+}
+
+// ---------------------------------------------------------------------------
+// Shiki transformers (@shikijs/transformers): notation diff / highlight, meta highlight
+// ---------------------------------------------------------------------------
+
+/// The meta of every fenced code block (text after the language on the opening fence), in order.
+priv fn fence_metas(src: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let open: u8 = 0
+    let open_len: u64 = 0
+    for line in src.split("\n") {
+        let t = line.trim_start()
+        if line.len() - t.len() > 3 { continue }
+        let tb: [u8] = t
+        let c: u8 = if tb.len() > 0 { tb[0] } else { 0 }
+        if c != '`' && c != '~' { continue }
+        let n: u64 = 0
+        while n < tb.len() && tb[n] == c { n += 1 }
+        if n < 3 { continue }
+        if open == 0 {
+            open = c
+            open_len = n
+            let info = t[n..t.len()].trim().clone()
+            let ib: [u8] = info
+            let k: u64 = 0
+            while k < ib.len() && ib[k] != ' ' && ib[k] != '\t' { k += 1 }
+            out.push(info[k..info.len()].trim().clone())
+        } else if c == open && n >= open_len && t[n..t.len()].trim().is_empty() {
+            open = 0
+        }
+    }
+    out
+}
+
+/// Line numbers (1-based) of `{1,3-4}` in a fence meta.
+priv fn meta_lines(meta: str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let mb: [u8] = meta
+    let o = find_bytes(mb, 0, "{")
+    let .Some(a) = o else { return out }
+    let e = find_bytes(mb, a, "}") ?? mb.len()
+    let inner = meta[a + 1..e].clone()
+    for part in inner.split(",") {
+        let p = part.trim().clone()
+        let pb: [u8] = p
+        let dash = find_bytes(pb, 0, "-")
+        let lo = std.num.parse_u64(if dash is .Some(d) { p[0..d].trim().clone() } else { p.clone() }) ?? 0
+        let hi = if dash is .Some(d) { std.num.parse_u64(p[d + 1..p.len()].trim().clone()) ?? lo } else { lo }
+        if lo == 0 { continue }
+        let k = lo
+        while k <= hi { out.push(k); k += 1 }
+    }
+    out
+}
+
+/// A trailing `[!code xxx]` notation comment on `line`: (line without it, notation) or `.None`.
+priv fn notation_of(line: str) -> Option<(str, str)> {
+    let b: [u8] = line
+    let at = find_bytes(b, 0, "[!code ") ?? b.len()
+    if at >= b.len() { return .None }
+    let e = find_bytes(b, at, "]") ?? b.len()
+    if e >= b.len() { return .None }
+    let what = line[at + 7..e].trim().clone()
+    // the comment opener before the notation, and an optional closer after it
+    let before = line[0..at].trim_end().clone()
+    let after = line[e + 1..line.len()].trim().clone()
+    let opener = ""
+    for op in ["//", "#", "--", "/*", "<!--", ";"] { if before.ends_with(op) { opener = op.clone() } }
+    if opener.is_empty() { return .None }
+    if !(after.is_empty() || after == "*/" || after == "-->") { return .None }
+    let code = before[0..before.len() - opener.len()].trim_end().clone()
+    .Some((code, what))
+}
+
+/// Highlight `code` like Shiki with the enabled transformers: notation comments are removed and their lines get
+/// `diff add` / `diff remove` / `highlighted`; meta lines get `highlighted` first; the `<pre>` gets `has-diff` /
+/// `has-highlighted` like the transformers' `pre` hooks.
+priv fn apply_transformers(code: str, lang: str, meta: str, opts: MarkdownOptions) -> str {
+    let lines = code.split("\n")
+    let clean: Vec<str> = []
+    let extra: Vec<str> = []
+    let has_diff = false
+    let has_hl = false
+    let metas = if opts.meta_highlight { meta_lines(meta) } else { [] }
+    for i in 0..lines.len() {
+        let l = lines[i].clone()
+        let cls: str = ""
+        for m in metas { if m == i + 1 { cls = " highlighted" } }
+        let n = notation_of(l)
+        if n is .Some(x) {
+            if opts.notation_diff && (x.1 == "++" || x.1 == "--") {
+                cls.push(if x.1 == "++" { " diff add" } else { " diff remove" })
+                has_diff = true
+                l = x.0.clone()
+            } else if opts.notation_highlight && (x.1 == "highlight" || x.1 == "hl") {
+                if !cls.contains("highlighted") { cls.push(" highlighted") }
+                has_hl = true
+                l = x.0.clone()
+            }
+        }
+        clean.push(l)
+        extra.push(cls)
+    }
+    let body = std.bytes.Bytes.with_capacity(code.len() * 4)
+    highlight_themed_into(mut body, std.text.join(clean, "\n"), lang, opts.theme)
+    let html = bytes_to_str(move body)
+    // add the classes to the k-th `<span class="line">`
+    let out = std.bytes.Bytes.with_capacity(html.len() + 64)
+    let hb: [u8] = html
+    let at: u64 = 0
+    let k: u64 = 0
+    let marker = "<span class=\"line\">"
+    while at < hb.len() {
+        let f = find_bytes(hb, at, marker)
+        let .Some(p) = f else { break }
+        out.push_bytes(hb[at..p])
+        let c = if k < extra.len() { extra[k].clone() } else { "" }
+        out.push_str("<span class=\"line${c}\">")
+        at = p + marker.len()
+        k += 1
+    }
+    out.push_bytes(hb[at..hb.len()])
+    let pre_cls: str = ""
+    if has_diff { pre_cls.push(" has-diff") }
+    if has_hl { pre_cls.push(" has-highlighted") }
+    let open = code_open_wrap(lang, opts.theme, opts.wrap)
+    let open2 = if pre_cls.is_empty() { open } else {
+        let ob: [u8] = open
+        let q = find_bytes(ob, 0, "class=\"") ?? 0
+        let qe = find_bytes(ob, q + 7, "\"") ?? 0
+        "${open[0..qe]}${pre_cls}${open[qe..open.len()]}"
+    }
+    "${open2}${bytes_to_str(move out)}</code></pre>"
 }

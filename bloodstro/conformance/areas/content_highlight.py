@@ -112,4 +112,48 @@ let r = bloodstro.content.render_markdown_shared("```js\\nconst a = 1\\n```\\n",
         return bool(a and b and a.group(0) == b.group(0)), "ours=%s astro=%s" % (a and a.group(0), b and b.group(0))
     su2.t("highlight: shikiConfig.wrap adds Astro's pre-wrap style to the <pre>", "docs.astro.build/en/reference/configuration-reference/#markdownshikiconfig (wrap)",
           "same <pre> tag as Astro", wrap)
-    return [su, su2]
+
+    # @shikijs/transformers: notation diff / highlight and meta highlight, against a recorded Astro build
+    gold = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "goldens", "shiki-transformers.html")).read()
+    src = "```js {1,3}\\nconst a = 1 // [!code ++]\\nconst b = 2 // [!code --]\\nconst c = 3\\nconst d = 4 // [!code highlight]\\n```\\n"
+    page3 = """---
+export prerender = true
+let sl = bloodstro.content.Slugger.new()
+let r = bloodstro.content.render_markdown_shared("@SRC@", bloodstro.content.MarkdownOptions { notation_diff: true, notation_highlight: true, meta_highlight: true }, mut sl)
+---
+<div id="o" set:html={r.html}></div>
+""".replace("@SRC@", src)
+    su3 = Suite(Site("content-hltr", {"src/pages/t.bstro": page3}, output="static"), "content_highlight", SUSPECT)
+
+    def tr(s):
+        t = s.get("/t").text
+        m = re.search(r"(<pre.*?</pre>)", t, re.S)
+        g = re.search(r"(<pre.*?</pre>)", gold, re.S)
+        def shape(h):
+            import html as H
+            return (re.search(r"<pre[^>]*>", h).group(0), re.findall(r'<span class="(line[^"]*)">', h), H.unescape(re.sub(r"<[^>]+>", "", h)))
+        o = shape(m.group(1)) if m else None
+        # token colors come from our lexer, not TextMate grammars (GAPS); pre tag, line classes and text must match
+        return o is not None and o == shape(g.group(1)), "ours=%s\ngold=%s" % (o, shape(g.group(1)))
+    su3.t("highlight: transformerNotationDiff/NotationHighlight/MetaHighlight give Shiki's line and pre classes", "@shikijs/transformers", "identical <pre> to Astro's", tr)
+
+    # syntaxHighlight.excludeLangs (default ['math'])
+    tw4 = Twin("hlex")
+    tw4.build({"../astro.config.mjs": "export default { devToolbar: { enabled: false }, markdown: { syntaxHighlight: { type: 'shiki', excludeLangs: ['mermaid', 'math'] } } }\n"},
+              {"x": (".md", "```mermaid\ngraph TD\n```\n\n```math\nx^2\n```\n")})
+    page4 = """---
+export prerender = true
+let sl = bloodstro.content.Slugger.new()
+let r = bloodstro.content.render_markdown_shared("```mermaid\\ngraph TD\\n```\\n\\n```math\\nx^2\\n```\\n", bloodstro.content.MarkdownOptions { exclude_langs: "mermaid,math" }, mut sl)
+---
+<div id="o" set:html={r.html}></div>
+"""
+    su4 = Suite(Site("content-hlex", {"src/pages/x.bstro": page4}, output="static"), "content_highlight", SUSPECT)
+
+    def ex(s):
+        t = s.get("/x").text
+        o = re.findall(r"<pre>.*?</pre>", t, re.S)
+        a = re.findall(r"<pre>.*?</pre>", tw4.pages.get("x") or "", re.S)
+        return o == a and len(a) == 2, "ours=%s astro=%s" % (o, a)
+    su4.t("highlight: excludeLangs blocks stay plain <pre><code class=language-x>", "docs.astro.build/en/reference/configuration-reference/#markdownsyntaxhighlight", "same blocks as Astro", ex)
+    return [su, su2, su3, su4]
