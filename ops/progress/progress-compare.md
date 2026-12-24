@@ -13,3 +13,6 @@ Check: `cd bloodstro/conformance/areas && BLOODSTRO=/home/ubuntu/dev/bloodstro/c
 | L3 server build (on-demand pages) weights | todo | waits for rt/perf work (lead) |
 | L4 check tolerant of other agents' edits | done (233fd8d, 0e35973) | source_commit + weights_commit; demo_compare 8/8 at 0e35973 |
 | screenshots | deferred | visual phase (lead) |
+| referee: /compare/score + _work/score.json | done (257a3a9, 8fdc959, 87653c1; data 5e618ee) | score.py: 19 SCOREBOARD rows from weight.json/manifest (7-11, measured at 79737e6), bench/results at HEAD (earlier run 2026-12-23 until final.json exists; final.json paths as in bench/export.py), parity.json and PARITY_PLAN.md at HEAD. Now: Bloodstro 8, Astro 5 (7 script, 8 requests, 11 static folder, 12 cold build, 13 build RAM), split 1 (15 dev), tie 1 (16 Lighthouse perf of / only), not yet 2 (17, 18), not measured 2 (3, 19). demo_compare 9/9 |
+| tilde review (_work/tilde-review.md) | nothing to do | section '### compare-agent / design-agent' lists nothing; no [~] plan line is compare-agent's (grep PARITY_PLAN.md) |
+| demo_compare 3/7 report | fixed (7ce0dbb, 32cd04d) | stale 09:39 result of the old check; CLI pinned for weights; 9/9 with BLOODSTRO=bs-demo CLI and _demo imported |

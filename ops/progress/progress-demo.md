@@ -35,3 +35,6 @@
 09:49 b024d57 #18 closed (demo endpoint double-encoded JSON); all areas rerun without a browser; parity 91/96, red: Styles #19, Live #20, Actions #24, cwd #22; browser-only rows hidden until the visual phase
 09:51 9706c2c Compare nav link + snapshot in build.sh (snapshot --check 0)
 09:59 a9e79fe SCORE #18: Actions row 9/10 -> 10/10 (demo-side Zod-shaped multi-field errors)
+10:25 03163ae DB guestbook (demo_guestbook 4/4, CLI built from 7482e1a: HEAD's CLI does not build since 0d85eac, reported by build-agent)
+10:28 520a80b SCORE #16 (HTML-only part): 14+14 pages with audit problems -> 0 (demo_audit 3/3); real Lighthouse deferred to the visual phase (demo_lighthouse ready)
+10:28 9acb712 SCORE #18: 20/24 green rows -> 23/27 green rows, 99/103 checks (red: Styles #19 compiler, Live #20 content, cwd #22 compiler .md prerender)
