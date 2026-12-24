@@ -43,15 +43,15 @@ pub fn http_date(t: std.time.Timestamp) -> str {
     try { b.to_str()? } catch { std.Malformed { .. } => "" }
 }
 
-/// Cache policy for a file: fingerprinted files under `/_bs/` are immutable for a year.
+/// Cache policy for a file: fingerprinted files under `/_bs/` are immutable for a year, everything else `max-age=0`.
 pub fn cache_control_for(url_path: str, is_html: bool) -> str { cache_control_in(url_path, is_html, "_bs") }
 
 /// `cache_control_for` with the fingerprinted directory named by `Config.build_assets` (Astro `build.assets`).
 pub fn cache_control_in(url_path: str, is_html: bool, assets_dir: str) -> str {
     let d = if assets_dir.is_empty() { "_bs" } else { assets_dir.clone() }
     if url_path.starts_with("/$d/") || url_path.contains("/$d/") { return "public, max-age=31536000, immutable" }
-    if is_html { return "public, max-age=0, must-revalidate" }
-    "public, max-age=3600"
+    // @astrojs/node serves every other file with `public, max-age=0` (pages and public files alike)
+    "public, max-age=0"
 }
 
 fn build_variant(url_path: str, move body: Vec<u8>, suffix: str, encoding: str, is_html: bool, modified: str, assets_dir: str) -> Variant {
@@ -258,7 +258,7 @@ test "store negotiates br gzip identity" {
     assert r3.body.len() == 14
     assert r3.content_type == "text/html; charset=utf-8"
     assert r3.headers.contains("Last-Modified: Mon, 01 Jan 2024 00:00:00 GMT")
-    assert r3.headers.contains("Cache-Control: public, max-age=0, must-revalidate")
+    assert r3.headers.contains("Cache-Control: public, max-age=0\r\n")
 }
 
 test "store conditional requests answer 304" {
@@ -279,7 +279,7 @@ test "store conditional requests answer 304" {
 test "fingerprinted assets are immutable" {
     let s = test_store()
     assert cache_control_in("/assets/x.css", false, "assets") == "public, max-age=31536000, immutable"
-    assert cache_control_in("/_bs/x.css", false, "assets") == "public, max-age=3600"
+    assert cache_control_in("/_bs/x.css", false, "assets") == "public, max-age=0"
     let i = s.find("/_bs/abc.css").unwrap_or(99)
     let r = s.respond(i, "", "")
     assert r.headers.contains("Cache-Control: public, max-age=31536000, immutable")

@@ -69,16 +69,18 @@ pub fn fingerprint(bytes: [u8]) -> str {
 }
 
 /// Media type for a file extension (without the dot, lowercase).
+/// Content type of a static file by extension, as @astrojs/node's static server (`send` + mime-db) sends it:
+/// `charset=utf-8` on text types and JSON, none on XML feeds, manifests and binary types.
 pub fn mime_for_ext(ext: str) -> str {
     match ext {
         "html" | "htm" => "text/html; charset=utf-8",
         "css" => "text/css; charset=utf-8",
         "js" | "mjs" => "text/javascript; charset=utf-8",
         "json" | "map" => "application/json; charset=utf-8",
-        "webmanifest" => "application/manifest+json; charset=utf-8",
-        "xml" => "application/xml; charset=utf-8",
-        "rss" => "application/rss+xml; charset=utf-8",
-        "atom" => "application/atom+xml; charset=utf-8",
+        "webmanifest" => "application/manifest+json",
+        "xml" => "application/xml",
+        "rss" => "application/rss+xml",
+        "atom" => "application/atom+xml",
         "txt" => "text/plain; charset=utf-8",
         "md" => "text/markdown; charset=utf-8",
         "csv" => "text/csv; charset=utf-8",
