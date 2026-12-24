@@ -71,6 +71,26 @@ blood (the first 1.3 s with a full re-stage, then about 0.7 s each) plus 0.17 s 
 BLOOD_JOBS=1 do not change it. A cold seeded demo build is therefore about 4 s CPU for the site, 4.2 s for the
 islands and 1 s for the rest (9.2 s total, 3.4-4.4 s wall).
 
+### What incremental staging would win (ceiling, measured without patching blood)
+
+`~/.cache/bs-build/ceil.sh` (blood 0.0.19, BLOOD_JOBS=1, the perf demo's generated workspace, one database, each case
+after the previous one, `blood --self-profile-json build site.main` under `/usr/bin/time`; 2026-12-24):
+
+| case | `fallback` | stage | emit | process peak RSS | CPU |
+|---|---|---|---|---|---|
+| same project again | none | - | - | 226 MB | 1.3 s |
+| one string literal edited in a page | none | +32 MB | +525 MB | 700 MB | 3.9 s |
+| one `pub fn` appended to an existing page file | `pending_decl` | +315 MB (full) | +85 MB | 438 MB | 3.3 s |
+| one new file with one plain `pub fn` | `layout_changed` | +316 MB (full) | +79 MB | 437 MB | 3.3 s |
+
+The seeded cold compile peaks at 704 MB (stage +315 MB kept until `release_for_emit`, dispatch +242 MB, close
++113 MB). A compile with no fallback at all still peaks at 700 MB once it has page code to emit, in `emit`. So a
+blood patch that staged added declarations incrementally would save the 1.6 s `fallback_full_stage` CPU but at
+most about 20 MB of the cold peak. I did not build a patched blood: the compiler is 1.49M lines and this ceiling
+already shows the patch cannot reach the 450 MB target. The memory floor is emit: for a one-literal edit it grows
+by 525 MB, far more than the changed shard, and `emit_build_fn_shards` (`compiler/emit/shard/plan.blood:406`)
+receives the whole closed program (`ClosedBundle`). That is the ask in GAPS.md.
+
 ## Dev text edits: static markup in a strings file (compiler-agent)
 
 In `bloodstro dev` the compiler writes each unit's static markup to `<cacheDir>/strings/<unit>.txt` (outside the Blood
