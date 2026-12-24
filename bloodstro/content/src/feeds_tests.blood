@@ -180,3 +180,24 @@ test "canonical urls follow @astrojs/rss util.js" {
     assert rss_canonical_url("https://example.com", false, "") == "https://example.com"
     assert rss_canonical_url("https://example.com", true, "") == "https://example.com/"
 }
+
+test "pages_to_rss_items reads page frontmatter and urls" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsrssglob")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let root = t.path()
+        try {
+            std.sys.Fs.make_dir_all(std.path.join(root, "blog"))?
+            std.sys.write_text(std.path.join(root, "blog/a.md"), "---\ntitle: A\npubDate: 2024-03-05\ncategories: [x]\n---\nbody\n")?
+            std.sys.write_text(std.path.join(root, "blog/index.md"), "---\ndescription: Index\n---\n")?
+        } catch { _ => assert false }
+        let items = pages_to_rss_items(root, "blog")?
+        assert items.len() == 2
+        assert items[0].link == "/blog/a"
+        assert items[0].categories == ["x"]
+        assert items[1].link == "/blog"
+        try { std.sys.write_text(std.path.join(root, "blog/bad.md"), "---\nx: 1\n---\n")? } catch { _ => assert false }
+        let e = try { pages_to_rss_items(root, "blog")?; "ok" } catch { e => e.format() }
+        assert e.contains("At least title or description must be provided.")
+    }
+}

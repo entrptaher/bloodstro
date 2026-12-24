@@ -1,0 +1,149 @@
+/// HTML sanitiser with `sanitize-html`'s defaults (the library Astro's RSS recipe uses for `content`): only allowed
+/// tags survive (other tags are dropped, their text kept), `script`, `style`, `textarea`, `option` and `noscript`
+/// lose their content, only `a[href|name|target]` and `img[src|srcset|alt|title|width|height|loading]` keep
+/// attributes, URLs with a scheme other than http, https, ftp, mailto, tel are removed, comments are removed.
+namespace bloodstro.content
+
+pub struct SanitizeOptions {
+    /// Allowed tag names (lower case). Empty = `sanitize-html`'s default list.
+    pub tags: Vec<str> = []
+    /// Add `img` to the default list (the Astro RSS recipe does this).
+    pub allow_img: bool = true
+}
+
+priv fn san_default_tags() -> Vec<str> {
+    ["address", "article", "aside", "footer", "header", "h1", "h2", "h3", "h4", "h5", "h6", "hgroup", "main", "nav", "section", "blockquote", "dd", "div", "dl", "dt", "figcaption", "figure", "hr", "li", "menu", "ol", "p", "pre", "ul", "a", "abbr", "b", "bdi", "bdo", "br", "cite", "code", "data", "dfn", "em", "i", "kbd", "mark", "q", "rb", "rp", "rt", "rtc", "ruby", "s", "samp", "small", "span", "strong", "sub", "sup", "time", "u", "var", "wbr", "caption", "col", "colgroup", "table", "tbody", "td", "tfoot", "th", "thead", "tr"]
+}
+
+priv fn san_self_closing(n: str) -> bool {
+    n == "img" || n == "br" || n == "hr" || n == "area" || n == "base" || n == "basefont" || n == "input" || n == "link" || n == "meta" || n == "col"
+}
+
+priv fn san_non_text(n: str) -> bool { n == "script" || n == "style" || n == "textarea" || n == "option" || n == "noscript" }
+
+priv fn san_attr_ok(tag: str, a: str) -> bool {
+    if tag == "a" { return a == "href" || a == "name" || a == "target" }
+    if tag == "img" { return a == "src" || a == "srcset" || a == "alt" || a == "title" || a == "width" || a == "height" || a == "loading" }
+    false
+}
+
+priv fn san_url_attr(a: str) -> bool { a == "href" || a == "src" || a == "cite" || a == "action" || a == "formaction" || a == "data" || a == "poster" || a == "background" || a == "longdesc" || a == "usemap" }
+
+/// sanitize-html's `naughtyHref`: control chars and spaces removed, then a `scheme:` must be allowed.
+priv fn san_url_ok(v: str) -> bool {
+    let b: [u8] = v
+    let clean: Vec<u8> = []
+    for c in b { if c > 32 && c != 127 { clean.push(std.text.ascii_lower(c)) } }
+    let s = std.text.from_utf8(clean) ?? ""
+    if s.starts_with("//") { return true }
+    let sb: [u8] = s
+    let i: u64 = 0
+    while i < sb.len() && ((sb[i] >= 'a' && sb[i] <= 'z') || (i > 0 && ((sb[i] >= '0' && sb[i] <= '9') || sb[i] == '+' || sb[i] == '-' || sb[i] == '.'))) { i += 1 }
+    if i == 0 || i >= sb.len() || sb[i] != ':' { return true }
+    let scheme = s[0..i].clone()
+    scheme == "http" || scheme == "https" || scheme == "ftp" || scheme == "mailto" || scheme == "tel"
+}
+
+priv fn san_decode(s: str) -> str { decode_entities(s) }
+
+priv fn san_esc_text(s: str) -> str { s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") }
+priv fn san_esc_attr(s: str) -> str { s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;") }
+
+/// Sanitise `html` like `sanitize-html(html, { allowedTags: defaults.allowedTags.concat(['img']) })`.
+pub fn sanitize_html(html: str, o: SanitizeOptions) -> str {
+    let allowed = if o.tags.is_empty() { san_default_tags() } else { o.tags.clone() }
+    if o.allow_img && o.tags.is_empty() { allowed.push("img") }
+    let b: [u8] = html
+    let n = b.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let text_start: u64 = 0
+    let i: u64 = 0
+    while i < n {
+        if b[i] != '<' { i += 1; continue }
+        // flush text
+        if i > text_start { out.push_str(san_esc_text(san_decode(html[text_start..i].clone()))) }
+        if i + 3 < n && b[i + 1] == '!' && b[i + 2] == '-' && b[i + 3] == '-' {
+            let e = find_bytes(b, i + 4, "-->")
+            i = if e is .Some(z) { z + 3 } else { n }
+            text_start = i
+            continue
+        }
+        let close = i + 1 < n && b[i + 1] == '/'
+        let ns = if close { i + 2 } else { i + 1 }
+        let ne = ns
+        while ne < n && ((b[ne] >= 'a' && b[ne] <= 'z') || (b[ne] >= 'A' && b[ne] <= 'Z') || (b[ne] >= '0' && b[ne] <= '9') || b[ne] == '-' || b[ne] == ':') { ne += 1 }
+        if ne == ns {
+            // not a tag: `<` as text
+            out.push_str("&lt;")
+            i += 1
+            text_start = i
+            continue
+        }
+        let name = std.text.ascii_lower_str(html[ns..ne].clone())
+        // end of tag, respecting quotes
+        let j = ne
+        let q: u8 = 0
+        while j < n {
+            if q != 0 { if b[j] == q { q = 0 } } else if b[j] == '"' || b[j] == '\'' { q = b[j] } else if b[j] == '>' { break }
+            j += 1
+        }
+        let tag_end = if j < n { j + 1 } else { n }
+        if !close && san_non_text(name) {
+            let endtag = "</$name"
+            let lower = std.text.ascii_lower_str(html[tag_end..n].clone())
+            let e = find_bytes(lower, 0, endtag)
+            let stop = if e is .Some(z) { tag_end + z } else { n }
+            let gt = find_bytes(b, stop, ">")
+            i = if e is .Some(_) { (gt ?? (n - 1)) + 1 } else { n }
+            text_start = i
+            continue
+        }
+        let ok = false
+        for t in allowed { if t == name { ok = true } }
+        if ok {
+            if close {
+                if !san_self_closing(name) { out.push_str("</$name>") }
+            } else {
+                out.push_str("<$name")
+                // attributes
+                let k = ne
+                let end = if j < n { j } else { n }
+                while k < end {
+                    while k < end && (b[k] == ' ' || b[k] == '\n' || b[k] == '\t' || b[k] == '\r' || b[k] == '/') { k += 1 }
+                    let as_ = k
+                    while k < end && b[k] != '=' && b[k] != ' ' && b[k] != '\n' && b[k] != '\t' && b[k] != '/' && b[k] != '>' { k += 1 }
+                    if k == as_ { break }
+                    let an = std.text.ascii_lower_str(html[as_..k].clone())
+                    let val: Option<str> = .None
+                    while k < end && (b[k] == ' ' || b[k] == '\t' || b[k] == '\n') { k += 1 }
+                    if k < end && b[k] == '=' {
+                        k += 1
+                        while k < end && (b[k] == ' ' || b[k] == '\t' || b[k] == '\n') { k += 1 }
+                        if k < end && (b[k] == '"' || b[k] == '\'') {
+                            let qq = b[k]
+                            let vs = k + 1
+                            k = vs
+                            while k < end && b[k] != qq { k += 1 }
+                            val = .Some(html[vs..k].clone())
+                            k += 1
+                        } else {
+                            let vs = k
+                            while k < end && b[k] != ' ' && b[k] != '\t' && b[k] != '\n' && b[k] != '>' { k += 1 }
+                            val = .Some(html[vs..k].clone())
+                        }
+                    }
+                    if san_attr_ok(name, an) {
+                        let v = san_decode(val ?? "")
+                        if san_url_attr(an) && !san_url_ok(v) { continue }
+                        out.push_str(" $an=\"${san_esc_attr(v)}\"")
+                    }
+                }
+                out.push_str(if san_self_closing(name) { " />" } else { ">" })
+            }
+        }
+        i = tag_end
+        text_start = i
+    }
+    if n > text_start { out.push_str(san_esc_text(san_decode(html[text_start..n].clone()))) }
+    out.to_str() ?? ""
+}

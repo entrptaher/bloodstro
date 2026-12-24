@@ -660,3 +660,31 @@ pub fn astro_rss(o: RssOptions, items: Vec<RssFeedItem>) -> str fails { ContentE
     out.push("</channel></rss>")
     out
 }
+
+/// `pagesGlobToRssItems(import.meta.glob('./blog/*.md'))`: one item per Markdown/MDX page under `pages_dir/sub`
+/// (`sub` "" = all), with `title`, `description`, `pubDate`, `author`, `categories` from the frontmatter and
+/// `link` the page URL (`/blog/a`). A page with neither title nor description fails like Astro.
+pub fn pages_to_rss_items(pages_dir: str, sub: str) -> Vec<RssFeedItem> needs { std.sys.Fs } fails { ContentError } {
+    let dir = if sub.is_empty() { pages_dir.clone() } else { std.path.join(pages_dir, sub) }
+    let out: Vec<RssFeedItem> = []
+    for rel in list_content_files(dir)? {
+        if !(rel.ends_with(".md") || rel.ends_with(".mdx")) { continue }
+        let path = std.path.join(dir, rel)
+        let src = try { std.sys.Fs.read_text(path)? } catch { _ => fail ContentError { path: path.clone(), message: "cannot read file" } }
+        let sp = split_frontmatter(path, src)?
+        let json = yaml_to_json(path, sp.yaml, 2)?
+        let title = json_str(json, "title")
+        let desc = json_str(json, "description")
+        if title.is_empty() && desc.is_empty() {
+            fail ContentError { path: path.clone(), message: "[RSS] ${path} has invalid or missing frontmatter.\nFix the following properties:\nAt least title or description must be provided." }
+        }
+        let stem = rel[0..rel.len() - (if rel.ends_with(".mdx") { 4 } else { 3 })].clone()
+        let route = if sub.is_empty() { stem } else { "${sub}/${stem}" }
+        if route == "index" { route = "" } else if route.ends_with("/index") { route = route[0..route.len() - 6].clone() }
+        let cats: Vec<str> = []
+        let cv = try { std.json.Value.parse(json)?.get("categories")? } catch { _ => std.json.Value.parse("[]") ?? std.json.Value.from_u64(0) }
+        if cv.is_array() { for k in 0..cv.len() { if (try { cv.at(k)?.as_str() } catch { _ => .None }) is .Some(c) { cats.push(c) } } }
+        out.push(RssFeedItem { title, description: desc, link: "/${route}", pub_date: json_str(json, "pubDate"), author: json_str(json, "author"), categories: cats })
+    }
+    out
+}

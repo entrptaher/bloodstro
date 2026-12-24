@@ -46,10 +46,51 @@ let fb = b()
 """
 
 
+ASTRO_C = """import rss, { pagesGlobToRssItems } from '@astrojs/rss';
+export async function GET() {
+  const items = await pagesGlobToRssItems(import.meta.glob('./blog/*.md'));
+  items.sort((a, b) => a.link < b.link ? -1 : 1);
+  return rss({ title: 'G', description: 'D', site: 'https://example.com', stylesheet: '/rss/styles.xsl', items });
+}
+"""
+BLOG = {"blog/a.md": "---\ntitle: A\npubDate: 2024-03-05\ndescription: first\n---\nbody\n",
+        "blog/b.md": "---\ntitle: B & co\npubDate: 2024-03-06T10:00:00Z\n---\nbody\n"}
+SANITIZED = '<p>Hi <b>bold</b> <a>j</a></p>'
+CONTENT_HTML = '<p>Hi <script>alert(1)</script><b onclick="x()">bold</b> <a href="javascript:x">j</a></p>'
+ASTRO_D = """import rss from '@astrojs/rss';
+export async function GET() {
+  // SANITIZED = sanitizeHtml(CONTENT_HTML, { allowedTags: sanitizeHtml.defaults.allowedTags.concat(['img']) }) from
+  // sanitize-html 2.x (not installed in astro-compare; recorded here, see goldens/sanitize-gen.mjs)
+  return rss({ title: 'S', description: 'D', site: 'https://example.com', items: [{ title: 'P', link: '/p', content: %r }] });
+}
+""" % SANITIZED
+PAGE_C = """---
+export prerender = true
+pub fn c() -> str needs { std.sys.Fs } {
+    let items: Vec<bloodstro.content.RssFeedItem> = try { bloodstro.content.pages_to_rss_items("src/pages", "blog")? } catch { _ => [] }
+    let o = bloodstro.content.RssOptions { title: "G", description: "D", site: "https://example.com", stylesheet: "/rss/styles.xsl" }
+    try { bloodstro.content.astro_rss(o, items)? } catch { _ => "error" }
+}
+pub fn d() -> str {
+    let html = bloodstro.content.sanitize_html("@HTML@", bloodstro.content.SanitizeOptions {})
+    let o = bloodstro.content.RssOptions { title: "S", description: "D", site: "https://example.com" }
+    try { bloodstro.content.astro_rss(o, [bloodstro.content.RssFeedItem { title: "P", link: "/p", content: html }])? } catch { _ => "error" }
+}
+let fc = c()
+let fd = d()
+---
+<pre id="c">{fc}</pre><pre id="d">{fd}</pre>
+""".replace("@HTML@", CONTENT_HTML.replace('"', '\\"'))
+
+
 def suites():
     tw = Twin("crss")
     tw.build({}, {})
-    for n, src in (("a", ASTRO_A), ("b", ASTRO_B)):
+    for rel, txt in BLOG.items():
+        p = os.path.join(tw.dir, "src", "pages", rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        open(p, "w").write(txt)
+    for n, src in (("a", ASTRO_A), ("b", ASTRO_B), ("c", ASTRO_C), ("d", ASTRO_D)):
         open(os.path.join(tw.dir, "src", "pages", "rss-%s.xml.js" % n), "w").write(src)
     open(os.path.join(tw.dir, "astro.config.mjs"), "w").write("export default { devToolbar: { enabled: false } }\n")
     r = subprocess.run(["node_modules/.bin/astro", "build"], cwd=tw.dir, env=ENV, capture_output=True, text=True, timeout=300)
@@ -58,6 +99,9 @@ def suites():
         p = os.path.join(tw.dir, "dist", "rss-%s.xml" % n)
         return open(p).read() if os.path.exists(p) else None
     su = Suite(Site("content-rss", {"src/pages/rss.bstro": PAGE}, output="static"), "content_rss", SUSPECT)
+    files_c = {"src/pages/rssc.bstro": PAGE_C}
+    files_c.update({"src/pages/" + k: v for k, v in BLOG.items()})
+    su_c = Suite(Site("content-rss-c", files_c, output="static"), "content_rss", SUSPECT)
 
     def part(n):
         def fn(s):
@@ -70,5 +114,17 @@ def suites():
             return ours == theirs, "ours=%s\nastro=%s" % (ours, theirs)
         return fn
     su.t("rss: stylesheet, customData, xmlns, content, categories, comments, source, enclosure, canonical links equal @astrojs/rss", "@astrojs/rss getRssString", "identical bytes", part("a"))
+    def part2(n):
+        def fn(s):
+            t = s.get("/rssc").text
+            m = re.search(r'<pre id="%s">(.*?)</pre>' % n, t, re.S)
+            ours = H.unescape(m.group(1)) if m else None
+            theirs = rd(n)
+            if theirs is None:
+                return False, "Astro twin has no rss-%s.xml: %s" % (n, tail(r.stdout + r.stderr, 500))
+            return ours == theirs, "ours=%s\nastro=%s" % (ours, theirs)
+        return fn
+    su_c.t("rss: pagesGlobToRssItems items and XSL stylesheet equal @astrojs/rss", "@astrojs/rss pagesGlobToRssItems", "identical bytes", part2("c"))
+    su_c.t("rss: content sanitised like sanitize-html (script removed) equals @astrojs/rss + sanitize-html", "docs.astro.build/en/recipes/rss/#including-full-post-content", "identical bytes; no <script>", part2("d"))
     su.t("rss: trailingSlash false, index.html links, css stylesheet, description-only item equal @astrojs/rss", "@astrojs/rss getRssString", "identical bytes", part("b"))
-    return [su]
+    return [su, su_c]

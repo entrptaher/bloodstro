@@ -1,0 +1,33 @@
+namespace bloodstro.content
+
+test "sanitize golden 0 equals sanitize-html" {
+    assert sanitize_html("<p>Hi <script>alert(1)</script><b onclick=\"x()\">bold</b></p>", SanitizeOptions {}) == "<p>Hi <b>bold</b></p>"
+}
+
+test "sanitize golden 1 equals sanitize-html" {
+    assert sanitize_html("<img src=\"/a.png\" alt=\"A\" onerror=\"x\"><img src=\"javascript:alert(1)\">", SanitizeOptions {}) == "<img src=\"/a.png\" alt=\"A\" /><img />"
+}
+
+test "sanitize golden 2 equals sanitize-html" {
+    assert sanitize_html("<a href=\"javascript:evil()\">j</a> <a href=\"https://e.com\" target=\"_blank\" rel=\"x\" class=\"c\">ok</a> <a href=\"/rel\">r</a>", SanitizeOptions {}) == "<a>j</a> <a href=\"https://e.com\" target=\"_blank\">ok</a> <a href=\"/rel\">r</a>"
+}
+
+test "sanitize golden 3 equals sanitize-html" {
+    assert sanitize_html("<style>p{}</style><div class=\"x\" id=\"y\">d<iframe src=\"x\"></iframe><custom>kept text</custom></div>", SanitizeOptions {}) == "<div>dkept text</div>"
+}
+
+test "sanitize golden 4 equals sanitize-html" {
+    assert sanitize_html("<table><tr><td>1</td></tr></table><textarea>gone</textarea><br/><hr>", SanitizeOptions {}) == "<table><tr><td>1</td></tr></table><br /><hr />"
+}
+
+test "sanitize golden 5 equals sanitize-html" {
+    assert sanitize_html("<p>a &amp; b &lt;c&gt; \"q\" 's'</p><pre><code class=\"language-js\">x &lt; 1</code></pre>", SanitizeOptions {}) == "<p>a &amp; b &lt;c&gt; \"q\" 's'</p><pre><code>x &lt; 1</code></pre>"
+}
+
+test "sanitize golden 6 equals sanitize-html" {
+    assert sanitize_html("<A HREF=\"HTTPS://X.COM\">Up</A><svg><circle/></svg><h2 id=\"t\">T</h2>", SanitizeOptions {}) == "<a href=\"HTTPS://X.COM\">Up</a><h2>T</h2>"
+}
+
+test "sanitize golden 7 equals sanitize-html" {
+    assert sanitize_html("<a href=\"  JaVaScRiPt:x\">sp</a><a href=\"data:text/html,1\">d</a><a href=\"mailto:a@b\">m</a><a href=\"//cdn\">pr</a>", SanitizeOptions {}) == "<a>sp</a><a>d</a><a href=\"mailto:a@b\">m</a><a href=\"//cdn\">pr</a>"
+}
