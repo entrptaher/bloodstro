@@ -18,7 +18,8 @@ _port_lock = threading.Lock()
 
 def next_port():
     with _port_lock:
-        return next(_ports)
+        # 4440-4459 is this agent's range; at most JOBS+2 sites run at once, so cycling never collides
+        return 4440 + (next(_ports) - 4440) % 20
 
 
 RESULTS = []          # dicts
@@ -160,10 +161,12 @@ class Site:
             cmd.append("-L")
         for k, v in (headers or {}).items():
             cmd += ["-H", "%s: %s" % (k, v)]
+        stdin = None
         if data is not None:
-            cmd += ["--data-binary", data]
+            cmd += ["--data-binary", "@-"]
+            stdin = data.encode() if isinstance(data, str) else data
         cmd.append(self.url + path)
-        r = subprocess.run(cmd, capture_output=True, timeout=60)
+        r = subprocess.run(cmd, capture_output=True, timeout=60, input=stdin)
         if not r.stdout:
             return Resp(0, {}, b"", "curl exit %d" % r.returncode)
         # skip 100-continue / proxy preludes
@@ -316,7 +319,7 @@ class _Canon(HTMLParser):
                     continue
                 v = " ".join(toks)
             res.append('%s="%s"' % (k, v))
-        return " ".join(res)
+        return " ".join(sorted(res))
 
     def handle_starttag(self, tag, attrs):
         a = self._attrs(attrs)
