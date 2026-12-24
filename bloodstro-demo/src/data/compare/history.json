@@ -1,0 +1,89 @@
+{
+ "points": [
+  {
+   "date": "2026-12-24T08:35:21Z",
+   "commit": "dbeeb9b",
+   "bs": {
+    "script_median_br": 7928,
+    "script_total_br": 174896,
+    "total_median_br": 19541,
+    "wasm_total_br": 107414,
+    "requests_median": 5,
+    "requests_total": 98,
+    "pages": 18
+   },
+   "astro": {
+    "script_median_br": 5560,
+    "script_total_br": 101720,
+    "total_median_br": 17058,
+    "wasm_total_br": 0,
+    "requests_median": 3,
+    "requests_total": 56,
+    "pages": 18
+   }
+  },
+  {
+   "date": "2026-12-24T08:40:06Z",
+   "commit": "b9035c5",
+   "bs": {
+    "script_median_br": 7928,
+    "script_total_br": 174896,
+    "total_median_br": 19609,
+    "wasm_total_br": 107414,
+    "requests_median": 5,
+    "requests_total": 98,
+    "pages": 18
+   },
+   "astro": {
+    "script_median_br": 5560,
+    "script_total_br": 101720,
+    "total_median_br": 17173,
+    "wasm_total_br": 0,
+    "requests_median": 3,
+    "requests_total": 56,
+    "pages": 18
+   }
+  }
+ ],
+ "width": 600,
+ "height": 160,
+ "bs_line": "44,11 588,11",
+ "astro_line": "44,48 588,48",
+ "ticks": [
+  {
+   "y": 136,
+   "label": "0 KB"
+  },
+  {
+   "y": 104,
+   "label": "2 KB"
+  },
+  {
+   "y": 73,
+   "label": "4 KB"
+  },
+  {
+   "y": 42,
+   "label": "6 KB"
+  },
+  {
+   "y": 10,
+   "label": "8 KB"
+  }
+ ],
+ "dots": [
+  {
+   "x": 44,
+   "bs_y": 11,
+   "astro_y": 48,
+   "label": "12-24 08:35"
+  },
+  {
+   "x": 588,
+   "bs_y": 11,
+   "astro_y": 48,
+   "label": "12-24 08:40"
+  }
+ ],
+ "top_kb": 8
+}

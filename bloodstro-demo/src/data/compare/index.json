@@ -14,8 +14,8 @@
    "astro_files": 5,
    "astro_lines": 112,
    "weighed": true,
-   "bs_br": 31639,
-   "astro_br": 19735,
+   "bs_br": 31659,
+   "astro_br": 19773,
    "bs_script_br": 17715,
    "astro_script_br": 5868
   },
@@ -434,24 +434,6 @@
    "astro_script_br": 0
   },
   {
-   "slug": "contact",
-   "route": "/contact",
-   "title": "Actions",
-   "feature": "form action: validation, progressive enhancement",
-   "twin": true,
-   "server_only": true,
-   "pairs": 1,
-   "bs_files": 1,
-   "bs_lines": 46,
-   "astro_files": 1,
-   "astro_lines": 45,
-   "weighed": false,
-   "bs_br": 0,
-   "astro_br": 0,
-   "bs_script_br": 0,
-   "astro_script_br": 0
-  },
-  {
    "slug": "cache",
    "route": "/cache",
    "title": "Route cache",
@@ -477,7 +459,7 @@
   "code_files": 77,
   "code_loc": 2485,
   "content_files": 36,
-  "content_loc": 1450,
+  "content_loc": 1326,
   "asset_files": 14,
   "files": 127
  },
@@ -485,7 +467,7 @@
   "code_files": 65,
   "code_loc": 1725,
   "content_files": 29,
-  "content_loc": 1285,
+  "content_loc": 1161,
   "asset_files": 14,
   "files": 108
  }

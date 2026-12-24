@@ -19,7 +19,7 @@
     "code_files": 65,
     "code_loc": 2214,
     "content_files": 35,
-    "content_loc": 1447,
+    "content_loc": 1323,
     "asset_files": 4,
     "files": 104
    },
@@ -173,7 +173,7 @@
     "code_files": 0,
     "code_loc": 0,
     "content_files": 10,
-    "content_loc": 754,
+    "content_loc": 630,
     "asset_files": 0,
     "files": 10
    },
@@ -517,17 +517,6 @@
     "content_loc": 35,
     "asset_files": 0,
     "files": 1
-   },
-   {
-    "depth": 2,
-    "name": "cache/",
-    "kind": "dir",
-    "code_files": 0,
-    "code_loc": 0,
-    "content_files": 0,
-    "content_loc": 0,
-    "asset_files": 0,
-    "files": 0
    },
    {
     "depth": 2,
@@ -1337,7 +1326,7 @@
    "code_files": 77,
    "code_loc": 2485,
    "content_files": 36,
-   "content_loc": 1450,
+   "content_loc": 1326,
    "asset_files": 14,
    "files": 127
   }
@@ -1384,7 +1373,7 @@
     "code_files": 64,
     "code_loc": 1648,
     "content_files": 27,
-    "content_loc": 1259,
+    "content_loc": 1135,
     "asset_files": 4,
     "files": 95
    },
@@ -1593,7 +1582,7 @@
     "code_files": 0,
     "code_loc": 0,
     "content_files": 9,
-    "content_loc": 736,
+    "content_loc": 612,
     "asset_files": 0,
     "files": 9
    },
@@ -2471,7 +2460,7 @@
    "code_files": 65,
    "code_loc": 1725,
    "content_files": 29,
-   "content_loc": 1285,
+   "content_loc": 1161,
    "asset_files": 14,
    "files": 108
   }

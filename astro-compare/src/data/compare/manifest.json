@@ -1767,45 +1767,6 @@
    "uses_shared": []
   },
   {
-   "route": "/contact",
-   "slug": "contact",
-   "title": "Actions",
-   "check": "demo_actions",
-   "feature": "form action: validation, progressive enhancement",
-   "twin": true,
-   "server_only": true,
-   "bs_page": "ondemand/pages/contact.bstro",
-   "astro_page": "src/ondemand/contact.astro",
-   "pairs": [
-    {
-     "name": "contact",
-     "kind": "page",
-     "bs": [
-      {
-       "path": "ondemand/pages/contact.bstro",
-       "snap": "bs__ondemand_pages_contact.bstro.txt",
-       "lines": 46,
-       "bytes": 2697,
-       "lang": "bstro",
-       "lang_shiki": "astro"
-      }
-     ],
-     "astro": [
-      {
-       "path": "src/ondemand/contact.astro",
-       "snap": "astro__src_ondemand_contact.astro.txt",
-       "lines": 45,
-       "bytes": 2503,
-       "lang": "astro",
-       "lang_shiki": "astro"
-      }
-     ],
-     "note": "Bloodstro 46 lines, Astro 45 lines (+1 for Bloodstro). 72% of the non-blank lines are the same after trimming. Frontmatter: 8 lines of Blood against 7 lines of TypeScript. Browser script inside the file: Bloodstro 23 lines, Astro 23 lines."
-    }
-   ],
-   "uses_shared": []
-  },
-  {
    "route": "/cache",
    "slug": "cache",
    "title": "Route cache",
@@ -2182,7 +2143,7 @@
      "code_files": 65,
      "code_loc": 2214,
      "content_files": 35,
-     "content_loc": 1447,
+     "content_loc": 1323,
      "asset_files": 4,
      "files": 104
     },
@@ -2336,7 +2297,7 @@
      "code_files": 0,
      "code_loc": 0,
      "content_files": 10,
-     "content_loc": 754,
+     "content_loc": 630,
      "asset_files": 0,
      "files": 10
     },
@@ -2680,17 +2641,6 @@
      "content_loc": 35,
      "asset_files": 0,
      "files": 1
-    },
-    {
-     "depth": 2,
-     "name": "cache/",
-     "kind": "dir",
-     "code_files": 0,
-     "code_loc": 0,
-     "content_files": 0,
-     "content_loc": 0,
-     "asset_files": 0,
-     "files": 0
     },
     {
      "depth": 2,
@@ -3500,7 +3450,7 @@
     "code_files": 77,
     "code_loc": 2485,
     "content_files": 36,
-    "content_loc": 1450,
+    "content_loc": 1326,
     "asset_files": 14,
     "files": 127
    }
@@ -3547,7 +3497,7 @@
      "code_files": 64,
      "code_loc": 1648,
      "content_files": 27,
-     "content_loc": 1259,
+     "content_loc": 1135,
      "asset_files": 4,
      "files": 95
     },
@@ -3756,7 +3706,7 @@
      "code_files": 0,
      "code_loc": 0,
      "content_files": 9,
-     "content_loc": 736,
+     "content_loc": 612,
      "asset_files": 0,
      "files": 9
     },
@@ -4634,7 +4584,7 @@
     "code_files": 65,
     "code_loc": 1725,
     "content_files": 29,
-    "content_loc": 1285,
+    "content_loc": 1161,
     "asset_files": 14,
     "files": 108
    }
@@ -4652,9 +4602,9 @@
     "bs": {
      "present": true,
      "html": {
-      "raw": 23641,
-      "gzip": 5845,
-      "br": 4843
+      "raw": 23281,
+      "gzip": 5884,
+      "br": 4863
      },
      "css": {
       "raw": 45370,
@@ -4672,9 +4622,9 @@
       "br": 13997
      },
      "total": {
-      "raw": 107197,
-      "gzip": 36039,
-      "br": 31639
+      "raw": 106837,
+      "gzip": 36078,
+      "br": 31659
      },
      "requests": 7,
      "inline_css": {
@@ -4735,9 +4685,9 @@
     "astro": {
      "present": true,
      "html": {
-      "raw": 24669,
-      "gzip": 6239,
-      "br": 5150
+      "raw": 24264,
+      "gzip": 6276,
+      "br": 5188
      },
      "css": {
       "raw": 44891,
@@ -4755,9 +4705,9 @@
       "br": 0
      },
      "total": {
-      "raw": 86884,
-      "gzip": 22971,
-      "br": 19735
+      "raw": 86479,
+      "gzip": 23008,
+      "br": 19773
      },
      "requests": 3,
      "inline_css": {
@@ -7755,101 +7705,6 @@
     }
    },
    {
-    "route": "/contact",
-    "slug": "contact",
-    "title": "Actions",
-    "server_only": true,
-    "twin": true,
-    "bs": {
-     "present": false,
-     "html": {
-      "raw": 0,
-      "gzip": 0,
-      "br": 0
-     },
-     "css": {
-      "raw": 0,
-      "gzip": 0,
-      "br": 0
-     },
-     "js": {
-      "raw": 0,
-      "gzip": 0,
-      "br": 0
-     },
-     "wasm": {
-      "raw": 0,
-      "gzip": 0,
-      "br": 0
-     },
-     "total": {
-      "raw": 0,
-      "gzip": 0,
-      "br": 0
-     },
-     "requests": 0,
-     "inline_css": {
-      "raw": 0,
-      "gzip": 0,
-      "br": 0
-     },
-     "inline_js": {
-      "raw": 0,
-      "gzip": 0,
-      "br": 0
-     },
-     "files": {
-      "css": [],
-      "js": [],
-      "wasm": []
-     }
-    },
-    "astro": {
-     "present": false,
-     "html": {
-      "raw": 0,
-      "gzip": 0,
-      "br": 0
-     },
-     "css": {
-      "raw": 0,
-      "gzip": 0,
-      "br": 0
-     },
-     "js": {
-      "raw": 0,
-      "gzip": 0,
-      "br": 0
-     },
-     "wasm": {
-      "raw": 0,
-      "gzip": 0,
-      "br": 0
-     },
-     "total": {
-      "raw": 0,
-      "gzip": 0,
-      "br": 0
-     },
-     "requests": 0,
-     "inline_css": {
-      "raw": 0,
-      "gzip": 0,
-      "br": 0
-     },
-     "inline_js": {
-      "raw": 0,
-      "gzip": 0,
-      "br": 0
-     },
-     "files": {
-      "css": [],
-      "js": [],
-      "wasm": []
-     }
-    }
-   },
-   {
     "route": "/cache",
     "slug": "cache",
     "title": "Route cache",
@@ -7949,9 +7804,9 @@
    "bs": {
     "pages": 18,
     "total": {
-     "raw": 1378382,
-     "gzip": 443703,
-     "br": 385815
+     "raw": 1378022,
+     "gzip": 443742,
+     "br": 385835
     },
     "median": {
      "raw": 72145,
@@ -7979,9 +7834,9 @@
      "br": 4210
     },
     "html_total": {
-     "raw": 179085,
-     "gzip": 57821,
-     "br": 47252
+     "raw": 178725,
+     "gzip": 57860,
+     "br": 47272
     },
     "css_total": {
      "raw": 817513,
@@ -8004,9 +7859,9 @@
    "astro": {
     "pages": 18,
     "total": {
-     "raw": 1322826,
-     "gzip": 363401,
-     "br": 313025
+     "raw": 1322421,
+     "gzip": 363438,
+     "br": 313063
     },
     "median": {
      "raw": 71296,
@@ -8034,9 +7889,9 @@
      "br": 0
     },
     "html_total": {
-     "raw": 202004,
-     "gzip": 61776,
-     "br": 50132
+     "raw": 201599,
+     "gzip": 61813,
+     "br": 50170
     },
     "css_total": {
      "raw": 808990,

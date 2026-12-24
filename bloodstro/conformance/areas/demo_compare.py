@@ -2,7 +2,8 @@
 both project trees and the shipped weight of every page, all read from bloodstro-demo/src/data/compare/** (and its copy in
 astro-compare/src/data/compare/**), which bloodstro-demo/scripts/compare/snapshot.py writes.
 
-This check builds the REAL demo and the REAL twin (static) in ~/.cache/bs-compare/conf/, then
+This check exports the COMMITTED demo and twin (`git archive HEAD`, so other agents' uncommitted edits do not count), builds
+both (static) in ~/.cache/bs-compare/conf/, then
   * every showcase page has a compare page in both builds,
   * every file the snapshot lists exists in the repo and the snapshot holds its current text (no stale copy), in both twins,
   * a fresh snapshot of the repo plus the two fresh builds equals the committed one, weights included (re-measured),
@@ -48,10 +49,16 @@ class Twins(lib.Site):
     def build(self):
         os.makedirs(self.dir, exist_ok=True)
         os.makedirs(self.astro, exist_ok=True)
-        subprocess.run(["rsync", "-a", "--delete", "--exclude", "dist", "--exclude", ".bloodstro", "--exclude", ".ssr", "--exclude", "ondemand",
-                        DEMO + "/", self.dir + "/"], check=True)
-        subprocess.run(["rsync", "-a", "--delete", "--exclude", "dist*", "--exclude", "node_modules", "--exclude", ".astro",
-                        TWIN + "/", self.astro + "/"], check=True)
+        exp = os.path.join(WS, "export.tmp")
+        shutil.rmtree(exp, ignore_errors=True)
+        os.makedirs(exp)
+        subprocess.run("git -C %s archive HEAD bloodstro-demo astro-compare | tar -x -C %s" % (DEV, exp), shell=True, check=True)
+        self.head = subprocess.run(["git", "-C", DEV, "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True).stdout.strip()
+        subprocess.run(["rsync", "-a", "-c", "--delete", "--exclude", "dist", "--exclude", ".bloodstro", "--exclude", ".ssr",
+                        exp + "/bloodstro-demo/", self.dir + "/"], check=True)
+        subprocess.run(["rsync", "-a", "-c", "--delete", "--exclude", "dist*", "--exclude", "node_modules", "--exclude", ".astro",
+                        exp + "/astro-compare/", self.astro + "/"], check=True)
+        shutil.rmtree(exp, ignore_errors=True)
         nm = os.path.join(self.astro, "node_modules")
         if not os.path.exists(nm):
             os.symlink(TWIN + "/node_modules", nm)
@@ -128,26 +135,28 @@ def tree_files(root):
 
 def suites():
     s = Twins()
+    D = lambda: s.dir      # committed demo (exported)
+    T = lambda: s.astro    # committed twin (exported)
     su = Suite(s, "demo_compare", "bloodstro-demo/scripts/compare/snapshot.py, src/pages/compare/**, astro-compare/src/pages/compare/**")
 
     def every_page(site):
-        want = [snapshot.slug_of(p["link"]) for p in snapshot.pages_of(snapshot.Path(DEMO))]
+        want = [snapshot.slug_of(p["link"]) for p in snapshot.pages_of(snapshot.Path(D()))]
         miss = []
         for slug in want + ["", "project", "tree", "weight"]:
             for side, dist in (("bloodstro", site.bs_dist), ("astro", site.astro_dist)):
                 if not os.path.isfile(page_file(dist, slug)):
                     miss.append("%s:/compare/%s" % (side, slug))
-            if slug and slug not in ("tree", "weight") and not os.path.isfile(os.path.join(DEMO, DATA, "pages", slug + ".json")):
+            if slug and slug not in ("tree", "weight") and not os.path.isfile(os.path.join(D(), DATA, "pages", slug + ".json")):
                 miss.append("snapshot:%s.json" % slug)
         return not miss, "%d showcase pages + index, project, tree, weight; missing: %s" % (len(want), miss[:10])
     su.t("every showcase page has a compare page in both twins (and the index, project, tree and weight pages)", DOC, "none missing", every_page)
 
     def files_current(site):
         bad, n = [], 0
-        for root in (DEMO, TWIN):
+        for root in (D(), T()):
             for slug, e in entries(root).items():
                 for pr in e["pairs"]:
-                    for side, proj in (("bs", DEMO), ("astro", TWIN)):
+                    for side, proj in (("bs", D()), ("astro", T())):
                         for f in pr[side]:
                             n += 1
                             p = os.path.join(proj, f["path"])
@@ -171,7 +180,8 @@ def suites():
         if "dir" not in fresh:
             out = os.path.join(WS, "fresh")
             shutil.rmtree(out, ignore_errors=True)
-            r = subprocess.run(["python3", DEMO + "/scripts/compare/snapshot.py", "--out", out, "--bs-dist", site.bs_dist, "--astro-dist", site.astro_dist],
+            r = subprocess.run(["python3", D() + "/scripts/compare/snapshot.py", "--bs", D(), "--astro", T(), "--out", out,
+                                "--bs-dist", site.bs_dist, "--astro-dist", site.astro_dist],
                                capture_output=True, text=True, timeout=600)
             fresh["dir"] = out
             fresh["log"] = r.stdout + r.stderr
@@ -197,13 +207,15 @@ def suites():
             return rows if label == "weights" else dict(v, pages=rows)
         if k == "weight.json":
             return v if label == "weights" else None
+        if k == "history.json":
+            return None  # append-only; checked by its own test
         return v if label == "source" else None
 
     def same_as_fresh(site, label):
         out = regen(site)
         new = tree_files(out)
         diffs = []
-        for root in (DEMO, TWIN):
+        for root in (D(), T()):
             old = tree_files(os.path.join(root, DATA))
             for k in sorted(set(new) | set(old)):
                 if part(k, old.get(k), label) != part(k, new.get(k), label):
@@ -216,9 +228,21 @@ def suites():
     su.t("shipped weights equal a re-measure of the fresh builds (weight.json, page entries, index and manifest, both twins)", DOC, "equal",
          lambda site: same_as_fresh(site, "weights"))
 
+    def history(site):
+        h = json.loads(read(os.path.join(D(), DATA, "history.json")))
+        pts = h["points"]
+        cur = snapshot.history_point(json.loads(read(os.path.join(D(), DATA, "manifest.json")))["weights"], "", "")
+        twin_same = read(os.path.join(D(), DATA, "history.json")) == read(os.path.join(T(), DATA, "history.json"))
+        last_ok = bool(pts) and snapshot.same_measure(pts[-1], cur)
+        known = all(subprocess.run(["git", "-C", DEV, "cat-file", "-e", p["commit"] + "^{commit}"], capture_output=True).returncode == 0 for p in pts)
+        view_ok = snapshot.history_view(pts) == h
+        return twin_same and last_ok and known and view_ok, "%d points, last equals current weights: %s, commits exist: %s, chart regenerates: %s, twins equal: %s" % (
+            len(pts), last_ok, known, view_ok, twin_same)
+    su.t("weight history: last point equals the current weights, every point names a real commit, chart data regenerates (both twins)", DOC, "consistent", history)
+
     def code_shown(site):
         bad, n = [], 0
-        for slug, e in entries(DEMO).items():
+        for slug, e in entries(D()).items():
             want = [f["text"][:-1] if f["text"].endswith("\n") else f["text"] for pr in e["pairs"] for side in ("bs", "astro") for f in pr[side]]
             for side, dist in (("bloodstro", site.bs_dist), ("astro", site.astro_dist)):
                 p = page_file(dist, slug)
@@ -232,7 +256,7 @@ def suites():
 
     def same_text(site):
         bad = []
-        slugs = [""] + list(entries(DEMO)) + ["tree", "weight"]
+        slugs = [""] + list(entries(D())) + ["tree", "weight"]
         for slug in slugs:
             a, b = page_file(site.bs_dist, slug), page_file(site.astro_dist, slug)
             if not (os.path.isfile(a) and os.path.isfile(b)) or main_text(read(a)) != main_text(read(b)):

@@ -1,6 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
 import w from '../../data/compare/weight.json';
+import hist from '../../data/compare/history.json';
 const kb = (n: number) => (n < 1000 ? `${n} B` : (() => { const t = Math.floor((n * 10 + 500) / 1000); return `${Math.floor(t / 10)}.${t % 10} KB`; })());
 const three = (s: any) => `${kb(s.raw)} / ${kb(s.gzip)} / ${kb(s.br)}`;
 const div = (a: number, b: number) => Math.floor(a / b);
@@ -22,6 +23,20 @@ const types = ['html', 'css', 'js', 'wasm', 'total'];
   <p class="cmp-crumb"><a href="/compare">Compare</a> / Shipped weight</p>
   <h1>Shipped weight</h1>
   <p class="lede">What a visitor downloads for each page of the static builds of both twins, measured from the built output. {w.more.length} of {rows.length} pages ship more script (JS, wasm and inline scripts, brotli) with Bloodstro than with Astro; {w.less.length} ship less.</p>
+  <h2>Script and requests per page</h2>
+  <div class="bench cmp-bars cmp-chart">
+    <div class="cmp-head"><span>script, brotli</span><span>requests</span></div>
+    {rows.map((r) => <div class="row"><span class="k"><a href={`/compare/${r.slug}`}>{r.title}</a></span><span class="cmp-c"><span class={r.bs_script_pct < 4 ? 'bar bs sh' : 'bar bs'}><b>Bloodstro</b><span class="trk"><i style={`--w:${r.bs_script_pct}%`}></i></span><span class="v">{kb(r.bs_script.br)}</span></span><span class="bar as"><b>Astro</b><span class="trk"><i style={`--w:${r.astro_script_pct}%`}></i></span><span class="v">{kb(r.astro_script.br)}</span></span></span><span class="cmp-c"><span class={r.bs_req_pct < 4 ? 'bar bs sh' : 'bar bs'}><b>Bloodstro</b><span class="trk"><i style={`--w:${r.bs_req_pct}%`}></i></span><span class="v">{r.bs.requests}</span></span><span class="bar as"><b>Astro</b><span class="trk"><i style={`--w:${r.astro_req_pct}%`}></i></span><span class="v">{r.astro.requests}</span></span></span></div>)}
+  </div>
+  <p class="cmp-note">Script is external JS, wasm and inline scripts, brotli; the red bars are Bloodstro, the grey ones Astro. Both scales start at zero and end at the largest value of any page.</p>
+  <h2>History</h2>
+  <p class="cmp-note">Script of the median page (brotli) at each measurement that changed the numbers, oldest first. Smaller islands show as a lower red line.</p>
+  <figure class="cmp-hist"><svg viewBox={`0 0 ${hist.width} ${hist.height}`} role="img" aria-label="Median page script over time, Bloodstro and Astro">{hist.ticks.map((t) => <g><line x1="44" x2={`${hist.width - 12}`} y1={`${t.y}`} y2={`${t.y}`} class="hl-grid"></line><text x="38" y={`${t.y + 4}`} class="hl-tick">{t.label}</text></g>)}<polyline points={hist.astro_line} class="hl-as"></polyline><polyline points={hist.bs_line} class="hl-bs"></polyline>{hist.dots.map((d) => <g><circle cx={`${d.x}`} cy={`${d.astro_y}`} r="3" class="hl-as-d"></circle><circle cx={`${d.x}`} cy={`${d.bs_y}`} r="3.5" class="hl-bs-d"></circle></g>)}</svg></figure>
+  <table class="parity cmp-hist-t">
+    <thead><tr><th>Measured</th><th>Commit</th><th>Bloodstro median script</th><th>Astro median script</th><th>Bloodstro wasm, all pages</th><th>requests (median)</th></tr></thead>
+    <tbody>{hist.points.map((p) => <tr><td>{p.date}</td><td><code>{p.commit}</code></td><td>{kb(p.bs.script_median_br)}</td><td>{kb(p.astro.script_median_br)}</td><td>{kb(p.bs.wasm_total_br)}</td><td>{p.bs.requests_median} vs {p.astro.requests_median}</td></tr>)}</tbody>
+  </table>
+  <h2>Totals</h2>
   <div class="cmp-sum">
     <table class="parity">
       <thead><tr><th>{sb.pages} pages</th><th>Bloodstro raw / gzip / brotli</th><th>Astro raw / gzip / brotli</th></tr></thead>
@@ -66,4 +81,20 @@ const types = ['html', 'css', 'js', 'wasm', 'total'];
   .cmp-bars .k a{color:var(--ink)}
   .cmp-note{color:var(--ink2);font-size:.85rem}
   .cmp-skip+.cmp-skip::before{content:", "}
+  .cmp-chart{gap:.7rem}
+  .cmp-chart .row{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:2rem;row-gap:.1rem}
+  .cmp-chart .k{grid-column:1/-1}
+  .cmp-c{display:grid;gap:.1rem;min-width:0}
+  .cmp-chart .bar{grid-template-columns:5.6rem 1fr 3.6rem;gap:.6rem;line-height:1.2rem}
+  .cmp-head{display:grid;grid-template-columns:1fr 1fr;column-gap:2rem;font-size:.72rem;text-transform:uppercase;letter-spacing:.16em;color:var(--ink2)}
+  @media (max-width:40rem){.cmp-chart .row,.cmp-head{grid-template-columns:minmax(0,1fr)}.cmp-head span+span{display:none}}
+  .cmp-hist{margin:1rem 0}
+  .cmp-hist svg{width:100%;height:auto;display:block}
+  .hl-grid{stroke:var(--track);stroke-width:1}
+  .hl-tick{fill:var(--ink2);font-size:10px;text-anchor:end}
+  .hl-bs{fill:none;stroke:var(--red);stroke-width:3}
+  .hl-as{fill:none;stroke:var(--grey);stroke-width:2}
+  .hl-bs-d{fill:var(--red)}
+  .hl-as-d{fill:var(--ink2)}
+  .cmp-hist-t td{font-variant-numeric:tabular-nums;white-space:nowrap}
 </style>
