@@ -115,6 +115,19 @@ pub fn ensure_lock(gen_dir: str) -> bool needs { std.sys.Process, std.sys.Fs, st
     true
 }
 
+/// Runs `blood` in the shared store. Another build holding the store at the same moment makes blood
+/// fail with "superseded by a newer owner"; that is transient, so the command is retried a few times.
+pub fn run_blood_retry(gen_dir: str, args: Vec<str>) -> std.sys.Output needs { std.sys.Process, std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+    let o = run_cmd("blood", blood_args(gen_dir, args.clone()), gen_dir, false)?
+    let tries: u32 = 0
+    while !exit_ok(o) && tries < 8 && (remap_output(gen_dir, o.stdout).contains("superseded by a newer owner")) {
+        tries += 1
+        run_cmd("sleep", ["2"], gen_dir, false)?
+        o = run_cmd("blood", blood_args(gen_dir, args.clone()), gen_dir, false)?
+    }
+    o
+}
+
 /// Builds the site binary from the generated sources. Returns the path or prints the errors.
 pub fn build_binary(root: str, release: bool) -> Option<str> needs { std.sys.Process, std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
     let gen_dir = std.path.join(root, ".bloodstro/gen")
@@ -124,7 +137,7 @@ pub fn build_binary(root: str, release: bool) -> Option<str> needs { std.sys.Pro
     let bin = std.path.join(bin_dir, "site")
     let args: Vec<str> = ["build", "site.main", "-o", bin.clone()]
     if !release { args.push("--dev") }
-    let o = run_cmd("blood", blood_args(gen_dir, args), gen_dir, false)?
+    let o = run_blood_retry(gen_dir, args)?
     if !exit_ok(o) {
         std.sys.Stdio.eprintln(remap_output(gen_dir, o.stdout))
         return .None
