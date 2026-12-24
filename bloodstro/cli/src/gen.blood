@@ -306,6 +306,7 @@ pub fn attrs_source() -> str {
     s.push_str("                if d == '&' { out.push_str(\"&amp;\") } else if d == '<' { out.push_str(\"&lt;\") } else if d == '>' { out.push_str(\"&gt;\") } else if d == '\"' { out.push_str(\"&quot;\") } else if d == '\\'' { out.push_str(\"&#39;\") } else { out.push_byte(d) }\n            }\n        }\n")
     s.push_str("    }\n")
     s.push_str("    out.to_str() ?? body\n}\n")
+    s.push_str("/// `import_glob(...)` results: a list literal as a `Vec<str>`.\npub fn strs(move xs: Vec<str>) -> Vec<str> { xs }\n")
     s.push_str("/// A view transition name as a CSS identifier (Astro's `reEncode`): other characters become `_xx`, `_` becomes `__`.\n")
     s.push_str("pub fn vt_ident(v: str) -> str {\n")
     s.push_str("    let out = std.bytes.Bytes.new()\n")
@@ -365,11 +366,13 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     // extras (image, brotli, highlighter wrappers) join the site build only when something calls them
     let uses_extras = cfg.security_headers
     let uses_builtins = false
+    let imported_assets: Vec<str> = []
     for rel in files {
         let file = "src/$rel"
         let full = std.path.join(root, file)
         if rel.ends_with(".bstro") {
-            let text = try { std.sys.Fs.read_text(full)? } catch { std.Malformed { .. } => "", _ => ? }
+            let text0 = try { std.sys.Fs.read_text(full)? } catch { std.Malformed { .. } => "", _ => ? }
+            let text = resolve_asset_imports(root, cfg.base, assets_dir, files, file, text0, mut imported_assets, mut errors)?
             let c = try { compile_component(file, text)? } catch {
                 e => {
                     errors.push(e)
@@ -489,6 +492,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     // assets per page
     std.sys.Fs.make_dir_all(assets_dir)?
     let asset_names: Vec<str> = []
+    for a in imported_assets { asset_names.push(a.clone()) }
     let heads: Vec<str> = []
     let island_names: Vec<str> = []
     let base = cfg.base.clone()
