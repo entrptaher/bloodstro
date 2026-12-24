@@ -3,7 +3,6 @@
 # Regenerates src/data/compare/** of both twins from real builds of the COMMITTED tree (git archive HEAD of the demo, the twin
 # AND the framework, used through BLOODSTRO_HOME), so other agents' in-progress edits never end up in the snapshot:
 #   1. export HEAD of bloodstro-demo and astro-compare into WS (default ~/.cache/bs-compare), synced into WS/demo and WS/astro;
-#      compare-agent's own files (src/pages/compare, scripts/compare) are overlaid from the working tree so they build before commit,
 #   2. snapshot the sources (weights kept), build both twins (static),
 #   3. measure both dists, write the snapshot again with the new weights and a history point (HEAD commit + date) when they changed.
 # Output goes to the repo's src/data/compare (both twins) and to the workspace copies.
@@ -21,10 +20,8 @@ rm -rf "$WS/export.tmp" && mkdir -p "$WS/export.tmp"
 git -C "$DEV" archive HEAD bloodstro-demo astro-compare bloodstro | tar -x -C "$WS/export.tmp"
 COMMIT=$(git -C "$DEV" rev-parse --short=7 HEAD)
 DATE=$(git -C "$DEV" show -s --format=%cI HEAD)
-for d in src/pages/compare scripts/compare; do
-  [ -d "$DEMO/$d" ] && rsync -a --delete "$DEMO/$d/" "$WS/export.tmp/bloodstro-demo/$d/"
-done
-rsync -a --delete "$DEV/astro-compare/src/pages/compare/" "$WS/export.tmp/astro-compare/src/pages/compare/"
+# no overlay from the working tree: the build is exactly HEAD (other agents' uncommitted edits, even to the compare pages,
+# never reach the measurement); this script and snapshot.py run from the working tree
 rsync -a -c --delete --exclude dist --exclude .bloodstro --exclude .ssr "$WS/export.tmp/bloodstro-demo/" "$WS/demo/"
 rsync -a -c --delete --exclude 'dist*' --exclude node_modules --exclude .astro "$WS/export.tmp/astro-compare/" "$WS/astro/"
 mkdir -p "$WS/fw"
