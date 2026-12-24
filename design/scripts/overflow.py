@@ -1,4 +1,6 @@
 # usage: overflow.py <step> [width] -> scrollWidth per page on both twins (servers on 4480/4481), mobile shots to _work/shots/design-<page>-<step>-m[-astro].png
+import os as _os, sys as _sys
+if _os.environ.get("BS_VISUAL") != "1": _sys.exit("browser check: runs only with BS_VISUAL=1 (lead's visual phase)")
 import sys
 from playwright.sync_api import sync_playwright
 step=sys.argv[1]; W=int(sys.argv[2]) if len(sys.argv)>2 else 390

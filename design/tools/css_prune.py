@@ -8,7 +8,7 @@ presence, no structural matching): pseudo-classes/elements are ignored, :not(...
 are ignored, :root/html/body/* always pass. @media/@supports recurse; @keyframes are kept when a kept rule names them;
 @font-face is kept when a kept rule uses its family (or always, with --keep-fonts).
 
-usage: css_prune.py <dist> [--write <outdir>] [--apply]   prints brotli bytes per page before/after (median, max).
+usage: css_prune.py <dist> [--write <outdir>] [--apply] | <dist> --modules [--inline-max 4096]   prints brotli bytes per page before/after (median, max).
 --apply rewrites the dist in place: each page links one pruned stylesheet /_pruned/<page>.css (for screenshot checks)."""
 import sys, os, re, glob, statistics, brotli
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -113,4 +113,35 @@ def main():
         if wr:
             p = os.path.join(wr, os.path.relpath(f, dist) + ".css"); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w").write(pr)
     print(f"{len(before)} pages  brotli per page: before median {statistics.median(before)/1024:.1f} KB max {max(before)/1024:.1f}  ->  after median {statistics.median(after)/1024:.1f} KB max {max(after)/1024:.1f}")
-main()
+def modules(dist, inline_max):
+    """The lead's chosen form (REQUESTS 4f36e14): every shared stylesheet is pruned against the union of the tokens of the
+    pages that link it; a pruned module under inline_max bytes is inlined into those pages, the rest stay files."""
+    users, toks_of = {}, {}
+    for f in glob.glob(os.path.join(dist, "**", "*.html"), recursive=True):
+        html = open(f, encoding="utf8", errors="ignore").read()
+        hrefs = re.findall(r'<link[^>]+rel="?stylesheet"?[^>]*href="([^"]+)"', html)
+        if not hrefs: continue
+        toks_of[f] = page_tokens(dist, html)
+        for h in hrefs: users.setdefault(h.split("?")[0], []).append(f)
+    out, page_bytes = {}, {}
+    for h, pages in sorted(users.items()):
+        p = os.path.join(dist, h.lstrip("/"))
+        if not os.path.exists(p): continue
+        css = open(p, encoding="utf8").read(); nodes, _ = parse(css)
+        toks = set().union(*(toks_of[x] for x in pages))
+        kept = []; collect(nodes, toks, kept)
+        used = " ".join(kept) + " " + " ".join(re.findall(r"--[\w-]+:[^;}]*", css))
+        pr = emit(nodes, toks, used, False)
+        br0, br1 = len(brotli.compress(css.encode(), quality=11)), len(brotli.compress(pr.encode(), quality=11))
+        inline = len(pr.encode()) < inline_max
+        out[h] = (len(css), len(pr), br0, br1, len(pages), inline)
+        for x in pages: page_bytes.setdefault(x, [0, 0]); page_bytes[x][0] += br0; page_bytes[x][1] += br1
+    for h, (r0, r1, b0, b1, n, inl) in out.items():
+        print(f"{h:40s} {n:3d} pages  raw {r0:6d} -> {r1:6d}  br {b0:5d} -> {b1:5d}  {'inline' if inl else 'file'}")
+    v0 = sorted(a for a, b in page_bytes.values()); v1 = sorted(b for a, b in page_bytes.values())
+    print(f"per page (sum of brotli module sizes): median {statistics.median(v0)/1024:.1f} -> {statistics.median(v1)/1024:.1f} KB, max {max(v0)/1024:.1f} -> {max(v1)/1024:.1f} KB; files per page median {statistics.median(sum(1 for h in out if x in users[h] and not out[h][5]) for x in page_bytes)}")
+
+if "--modules" in sys.argv:
+    modules(sys.argv[1], int(sys.argv[sys.argv.index("--inline-max") + 1]) if "--inline-max" in sys.argv else 4096)
+else:
+    main()

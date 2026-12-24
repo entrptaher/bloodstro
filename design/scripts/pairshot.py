@@ -1,4 +1,6 @@
 # usage: pairshot.py <step> <bs-base> <astro-base> <w> <path>...  reduced motion, full page; prints pixel diff per path
+import os as _os, sys as _sys
+if _os.environ.get("BS_VISUAL") != "1": _sys.exit("browser check: runs only with BS_VISUAL=1 (lead's visual phase)")
 import sys, subprocess
 from playwright.sync_api import sync_playwright
 step, A, B, W = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]); out = "/home/ubuntu/dev/_work/shots/"

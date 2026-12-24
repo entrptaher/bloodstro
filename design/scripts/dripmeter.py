@@ -1,4 +1,6 @@
 # capture half (Playwright venv); analysis: dripstats.py. usage: dripmeter.py <name> <url> [selector-to-scroll] [w h]: 40 frames, 250 ms apart -> drop events + _work/shots/design-<name>.webp
+import os as _os, sys as _sys
+if _os.environ.get("BS_VISUAL") != "1": _sys.exit("browser check: runs only with BS_VISUAL=1 (lead's visual phase)")
 import sys, subprocess, os, shutil
 from playwright.sync_api import sync_playwright
 name, url = sys.argv[1], sys.argv[2]; sel = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] != "-" else None

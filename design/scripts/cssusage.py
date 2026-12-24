@@ -1,4 +1,6 @@
 # usage: cssusage.py <base-url> <out.json> [extra paths]: per page, the selectors (media|selector) that match, either theme.
+import os as _os, sys as _sys
+if _os.environ.get("BS_VISUAL") != "1": _sys.exit("browser check: runs only with BS_VISUAL=1 (lead's visual phase)")
 import sys, json, re, urllib.request
 from playwright.sync_api import sync_playwright
 base, out = sys.argv[1].rstrip("/"), sys.argv[2]

@@ -1,4 +1,6 @@
 # light-theme screenshots of home/showcase/post/404 + bench, both twins (4480/4481) -> _work/shots/design-*-light*.png
+import os as _os, sys as _sys
+if _os.environ.get("BS_VISUAL") != "1": _sys.exit("browser check: runs only with BS_VISUAL=1 (lead's visual phase)")
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
     b=p.chromium.launch()

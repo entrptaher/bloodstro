@@ -31,6 +31,7 @@ serve-ssr)
 stop-ssr)
   for pid in $(ss -ltnp | grep -E ':448[23]\b' | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u); do kill $pid 2>/dev/null; done ;;
 shot)
+  [ "$BS_VISUAL" = 1 ] || { echo "browser check: runs only with BS_VISUAL=1 (lead's visual phase)" >&2; exit 1; }
   step=$2; shift 2
   (cd demo && exec setsid $FW preview --port 4480 >/dev/null 2>&1) &
   (cd astro/dist-static && exec setsid python3 -m http.server 4481 >/dev/null 2>&1) &

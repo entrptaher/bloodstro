@@ -1,4 +1,6 @@
 # usage: scrollrec.py <url> <out.webp> [selector-to-stop-at]: 1280x800 frames while scrolling from top to the target, then 3 s idle
+import os as _os, sys as _sys
+if _os.environ.get("BS_VISUAL") != "1": _sys.exit("browser check: runs only with BS_VISUAL=1 (lead's visual phase)")
 import sys, os, shutil, subprocess
 from playwright.sync_api import sync_playwright
 url, out = sys.argv[1], sys.argv[2]; sel = sys.argv[3] if len(sys.argv) > 3 else ".bench"

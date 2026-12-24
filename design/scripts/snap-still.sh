@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # usage: snap.sh <url-or-file> <out-name> [WxH]   -> _work/shots/<out-name>.webp (low priority, one chrome at a time)
+[ "$BS_VISUAL" = 1 ] || { echo "browser check: runs only with BS_VISUAL=1 (lead's visual phase)" >&2; exit 1; }
 set -e
 CH=/home/ubuntu/.cache/ms-playwright/chromium_headless_shell-1260/chrome-headless-shell-linux64/chrome-headless-shell
 OUT=/home/ubuntu/dev/_work/shots; SZ=${3:-1280,900}
