@@ -1,4 +1,6 @@
 ---
+import '../../styles/home.css';
+import '../../styles/demo.css';
 import Base from '../../layouts/Base.astro';
 import ix from '../../data/compare/index.json';
 const kb = (n: number) => (n < 1000 ? `${n} B` : (() => { const t = Math.floor((n * 10 + 500) / 1000); return `${Math.floor(t / 10)}.${t % 10} KB`; })());

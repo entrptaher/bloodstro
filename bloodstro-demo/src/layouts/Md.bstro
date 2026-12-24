@@ -1,4 +1,5 @@
 ---
+import "../styles/post.css"
 import Base from "./Base.bstro"
 struct Props { frontmatter_json: str = "", title: str = "", description: str = "" }
 let { title, description } = props

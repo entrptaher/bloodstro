@@ -1,4 +1,5 @@
 ---
+import "../../styles/demo.css"
 // reads src/data/compare/pages/*.json (written by scripts/compare/snapshot.py) while rendering: prerendered in every output
 export prerender = true
 import Base from "../../layouts/Base.bstro"

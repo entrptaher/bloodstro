@@ -1,4 +1,5 @@
 ---
+import "../../styles/demo.css"
 import Base from "../../layouts/Base.bstro"
 let posts = site.lib.posts.take(site.lib.posts.all_posts()?, 4)
 ---

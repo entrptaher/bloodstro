@@ -1,4 +1,7 @@
 ---
+import "../../styles/home.css"
+import "../../styles/bench.css"
+import "../../styles/demo.css"
 import Base from "../../layouts/Base.bstro"
 @derive(std.Json)
 pub struct S { raw: u64, gzip: u64, br: u64 }

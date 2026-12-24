@@ -1,4 +1,5 @@
 ---
+import '../styles/showcase.css';
 import Base from '../layouts/Base.astro';
 import par from '../data/parity.json';
 const rows = par.pages.map((r) => [r, (r.server_only && Astro.isPrerendered) || !r.twin ? '' : r.link, !r.twin ? 'no twin' : r.server_only ? 'server build' : 'twin']);

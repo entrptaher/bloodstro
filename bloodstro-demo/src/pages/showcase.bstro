@@ -1,4 +1,5 @@
 ---
+import "../styles/showcase.css"
 import Base from "../layouts/Base.bstro"
 let par = site.lib.posts.parity_of(import_raw("../data/parity.json"))
 let rows = site.lib.posts.parity_rows(par.clone(), ctx.prerender)
