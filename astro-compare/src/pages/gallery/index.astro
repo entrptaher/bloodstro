@@ -1,0 +1,14 @@
+---
+import { Picture } from 'astro:assets';
+import Base from '../../layouts/Base.astro';
+import arterial from '../../assets/gallery/arterial.png';
+import spatter from '../../assets/gallery/spatter.png';
+import drip from '../../assets/gallery/drip.png';
+---
+<Base title="Gallery" description="Optimized pictures: WebP sources, PNG fallback, two widths, sizes from the files.">
+  <h1>Gallery</h1>
+  <p class="lede">Each picture is a 960 &times; 640 PNG in <code>src/assets</code>. The build writes WebP and PNG files at two widths and a <code>&lt;picture&gt;</code> with width and height, so nothing jumps while it loads. The <a href="/gallery/notes">Markdown notes</a> use the same files.</p>
+  <figure class="shot"><Picture src={arterial} alt="Large red drops on black" widths={[480, 960]} formats={['webp']} fallbackFormat="png" /><figcaption>Arterial</figcaption></figure>
+  <figure class="shot"><Picture src={spatter} alt="Fine red spatter on black" widths={[480, 960]} formats={['webp']} fallbackFormat="png" /><figcaption>Spatter</figcaption></figure>
+  <figure class="shot"><Picture src={drip} alt="Red drips running down from a top bar" widths={[480, 960]} formats={['webp']} fallbackFormat="png" /><figcaption>Drip</figcaption></figure>
+</Base>

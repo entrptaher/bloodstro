@@ -244,3 +244,6 @@ pre.bs-code .line{display:inline-block;min-width:100%}
 .greet{margin:1.5rem 0;padding:1.1rem 1.1rem;background:var(--panel);border-left:3px solid var(--red)}
 .greet p{margin:0}
 .greet-wait{color:var(--ink2);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--red) 14%,transparent) 0 2px,transparent 2px 8px),var(--panel)}
+.shot{margin:1.5rem 0;background:var(--panel);border-left:3px solid var(--red)}
+.shot img,.prose img{display:block;width:100%;height:auto}
+.shot figcaption{padding:.6rem 1.1rem;color:var(--ink2);font:600 .75rem/1.2 var(--text);text-transform:uppercase;letter-spacing:.14em}

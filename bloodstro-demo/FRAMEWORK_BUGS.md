@@ -87,3 +87,9 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   `/fr/about?x=1` -> `302 Location: /about` (Astro: `/about?x=1`); `/en/hello` -> `404` without `Location` (Astro 7.5.3: `404` with `Location: /hello`).
   `/fr/about` -> `302 /about`, `/fr/nope`, `/fr`, `/hello`, `/fr/hello` are equal. rt's `rt_i18n.py` uses on-demand pages only, where both work.
 - Seen with the shared `cli/out/bloodstro` of 03:51; a CLI built from HEAD passes `demo_i18n.py` 4/4.
+
+## 17. `<Picture>` / `<Image>` write a `sizes` attribute without an image layout
+- `<Picture src=... widths={[480, 960]} formats="webp" fallback="png" />` writes `sizes="(max-width: 960px) 100vw, 960px"` on the `<source>` and
+  `<img>`. Astro 7.5.3 writes `sizes` only for `layout: "constrained" | "full-width"` (getSizesAttribute); with plain `widths` it has none.
+  Everything else of the picture is equal (`demo_gallery.py`: types, srcset widths, fallback, alt, width/height, lazy/async; 12 files served at their widths).
+- Requested from content-agent (low priority: the browser result is the same for full-width images).
