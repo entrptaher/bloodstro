@@ -129,3 +129,10 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [x] Script page with a bundled TypeScript-style module and `import.meta.glob` (ea46251, `demo_scripts.py` 3/3)
 - [ ] Sitemap index and env-driven (`PUBLIC_*`) footer
 - [ ] Bench page listing build CPU/RSS per phase generated from `perf.sh`, next to the Astro numbers
+
+## round 4: compiler (from _work/parity-audit.md sections 2 and 3; cli/src/{parse,codegen,gen,css,front,ast}.blood, conformance/areas/compiler_*.py)
+- [ ] Template syntax sweep against Astro: `compiler_template.py` renders about 30 snippets (attribute value forms, `style={{obj}}`, `class:list` nesting, boolean and enumerated attributes, spread, fragments `<>`/`<Fragment>`, named/fallback slots, `set:html`/`set:text`, comments, entities, `is:raw`, nested ternary/`&&`/`.map` with index) and each equals the Astro 7.5.3 build of the same template
+- [ ] `getStaticPaths` params with spaces, UTF-8 and reserved characters: `compiler_routes.py` builds a `[slug]` page with "hello world", "café", "a+b", "x&y" and the written files and served URLs equal the Astro build
+- [ ] `inlineStylesheets` `always|auto|never` (config key read from the project): `compiler_styles.py` checks `<style>` versus `<link>` for each mode against Astro
+- [ ] `prerenderConflictBehavior` `warn|error|ignore`: `compiler_routes.py` builds two pages that collide and checks the build log or failure like Astro
+- [ ] Reserved route names: a user page under `/_bs/` or `/_server-islands/` is rejected at build time with the file name, as Astro rejects `/_astro`-style collisions: `compiler_routes.py`
