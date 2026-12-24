@@ -20,6 +20,9 @@ the copy here, so this directory is the only source. Heavy commands go through `
 | `blood-build.sh` | builds the blood compiler from `~/.cache/bs-build/blood-src` (a copy of `_ref/blood`) with a memory watchdog; not completed (see BUILD_PERF.md) |
 | `flaky5.sh` | 5 consecutive test.sh runs under load |
 | `devbench.py` | dev start and CSS edit latency, Bloodstro vs Astro dev |
+| `round5.sh` | tree + both rt patches, CLI build, unit tests, e2e, `perf.sh devstart` with `seed-tree` |
+| `restart-ab.sh` | dev restart timing, CLI with dev.blood at HEAD vs the tree (`PROD=1`: a production build before each) |
+| `devprof.sh` | `--self-profile` of the dev site compile on a fresh copy of a seed database |
 | `gcdbg.py` | the store-GC sequence of `build_cli`, printing each condition |
 
 External tools the checks expect: `~/.cache/bs-build/bin/tailwindcss` (standalone v4.3.5) and
@@ -28,8 +31,11 @@ directory), plus the Astro twins `~/.cache/bs-build/astro-tw` and `astro-fw` (no
 
 ## Open items (build-agent, 2026-12-24)
 
-- rt-agent: apply `cli/scripts/patches/rt-sitemap.py` (REQUESTS). Until then a config with `sitemap:` does not compile.
-  Then run `ONLY=build_sitemap` on HEAD.
+- rt-agent: apply `cli/scripts/patches/rt-sitemap.py` and `rt-precompress.py` (REQUESTS). Until then a config with
+  `sitemap:` or `precompress:` does not compile. Then run `ONLY=build_sitemap` and e2e on HEAD.
+- SCOREBOARD #15 dev start (cold 14.3-15.1 s vs Astro 3.29 s): needs on-demand routes from compiler-agent (REQUESTS
+  "DEV START"); then wire a two-step first start in dev.blood. Measure with `perf.sh devstart` and a fresh seed.
+- When perf-03 is applied: `--compile` always precompresses (`|| !compile_to.is_empty()` in cmd_build).
 - compiler-agent: the gen.blood half of `islands/patches/platform-page-modules.py`; then re-measure the island CPU share
   (tilde-review item 2, 2.80 s against the 2 s target) with `perf-wrap.sh cold`.
 - perf-03 (`--compile`) waits on rt-agent's perf-02.
