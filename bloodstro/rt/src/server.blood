@@ -206,6 +206,10 @@ fn State.fast_inner(st: State, req: http.Request) -> Option<http.Response> needs
     let path = decoded_path(raw)
     let base = st.cfg.base
     let lookup: str = if base.is_empty() || base == "/" { path.clone() } else { strip_base(path, base) }
+    // dev: built assets come from disk on every request, so a rebuilt CSS or JS bundle is served without a worker restart
+    if st.opts.dev && is_built_asset(lookup, st.cfg.build_assets) {
+        if dev_asset_response(st.opts.client, lookup) is .Some(r) { return .Some(r) }
+    }
     let .Some(idx) = st.store.find(lookup) else { return .None }
     let a = st.store.assets[idx]
     // the meta-refresh page of a static redirect is for static hosts; here the redirect rule answers (with its status)
@@ -229,6 +233,46 @@ fn State.fast_inner(st: State, req: http.Request) -> Option<http.Response> needs
     let ae = header_or(req, "accept-encoding")
     let inm = header_or(req, "if-none-match")
     .Some(st.store.respond(idx, ae, inm))
+}
+
+/// Whether `path` names a file of the build's asset directories (`/_bs/`, `/<build_assets>/`), without `..` segments.
+pub fn is_built_asset(path: str, assets_dir: str) -> bool {
+    if path.contains("/../") || path.ends_with("/..") { return false }
+    path.starts_with("/_bs/") || (!assets_dir.is_empty() && path.starts_with("/$assets_dir/"))
+}
+
+/// The file `path` under `root` read now, as `bloodstro dev` serves built assets (`Cache-Control: no-cache`); `None`
+/// when it is missing.
+pub fn dev_asset_response(root: str, path: str) -> Option<http.Response> needs { std.sys.Fs } {
+    let full = path_join(root, path[1..path.len()].clone())
+    if !(std.sys.Fs.exists(full) ?? false) { return .None }
+    let body: Vec<u8> = try { std.sys.Fs.read(full)? } catch { _ => return .None }
+    .Some(http.Response { status: 200, content_type: mime_for_ext(ext_of(path)), headers: "Cache-Control: no-cache\r\n", body: .Bytes(body) })
+}
+
+test "dev serves built assets from disk as they are now" {
+    assert is_built_asset("/_bs/a.css", "_astro")
+    assert is_built_asset("/_astro/a.css", "_astro")
+    assert !is_built_asset("/_bs/../.bs-key", "")
+    assert !is_built_asset("/about", "_bs")
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsdev")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let dir = path_join(t.path(), "_bs")
+        std.sys.Fs.make_dir_all(dir)?
+        std.sys.Fs.write(path_join(dir, "a.css"), std.bytes.of_str("p{}"))?
+        match dev_asset_response(t.path(), "/_bs/a.css") {
+            .Some(r) => { assert r.content_type == "text/css; charset=utf-8"; assert r.headers.contains("no-cache") },
+            .None => assert false,
+        }
+        // a rewrite shows on the next request
+        std.sys.Fs.write(path_join(dir, "a.css"), std.bytes.of_str("p{color:red}"))?
+        match dev_asset_response(t.path(), "/_bs/a.css") {
+            .Some(r) => assert r.body is .Bytes(_),
+            .None => assert false,
+        }
+        assert dev_asset_response(t.path(), "/_bs/missing.css") is .None
+    }
 }
 
 /// `204 No Content` with `Allow` for static files and prerendered pages.
