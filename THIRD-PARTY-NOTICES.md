@@ -97,3 +97,13 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 `bloodstro/extras/src/imgwebp.blood` is an original Blood implementation that follows the algorithms of libwebp's lossy encoder: the forward and inverse DCT/WHT with their fixed-point constants, the quantizer tables, intra 16x16/4x4/chroma mode decision by rate-distortion cost, the default token probabilities and update flags, the loop-filter level choice, and trellis quantization. No libwebp source file is copied.
 - Source: https://chromium.googlesource.com/webm/libwebp
 - Copyright (c) 2010, Google Inc. All rights reserved. BSD 3-Clause License (https://github.com/webmproject/libwebp/blob/main/COPYING)
+
+## Tailwind CSS (standalone CLI) — MIT
+`bloodstro/cli/src/tailwind.blood` runs the standalone `tailwindcss` binary (v4, the version of the Astro twin's `@tailwindcss/vite`) as an external tool; no Tailwind source is copied or bundled. `cssprune.blood` keeps the output of its `theme`, `base` (preflight) and `properties` layers whole, as Astro ships them.
+- Source: https://github.com/tailwindlabs/tailwindcss
+- Copyright (c) Tailwind Labs, Inc. MIT License (https://github.com/tailwindlabs/tailwindcss/blob/main/LICENSE)
+
+## Lightning CSS (CLI) — MPL-2.0
+`bloodstro/cli/src/tailwind.blood` runs the `lightningcss` command (npm `lightningcss-cli`) as an external tool for the same minify pass Vite applies; no Lightning CSS source is copied or bundled.
+- Source: https://github.com/parcel-bundler/lightningcss
+- Copyright (c) Parcel contributors. MPL-2.0 (https://github.com/parcel-bundler/lightningcss/blob/master/LICENSE)
