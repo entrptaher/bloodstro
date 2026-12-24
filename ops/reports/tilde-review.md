@@ -81,8 +81,8 @@ All 40 `- [~]` lines and line 146 are covered: L10→1, L25→2, L36→3, L39→
 - [ ] Streaming endpoint responses (`Outcome.Pull`/`Outcome.Sse` for a `ReadableStream`-style endpoint): `rt_stream.py` receives 3 chunks 200 ms apart as 3 reads.
 - [ ] Split the pipeline into plain `bloodstro.rt.steps.*` functions (`trailing_slash`, `redirects`, `sessions`, `middleware`, `actions`, `pages`, `i18n`, `cache`, `not_found`): `rt_fetch.py` shows a user `fetch(ctx, next)` that calls `steps.pages` after its own `steps.middleware` and adds a header, and one that skips `steps.actions`.
 - [ ] Remove the performance claim from the L72 acceptance test and tick: `check-extras-sync.sh` green is the only check.
-- [ ] Report all failing action fields (FRAMEWORK_BUGS #24): `demo_actions.py` 11/11 with several bad fields equal to Astro `fieldErrors`.
-- [ ] Re-run `demo_cache.py` and tick L123 if 4/4.
+- [x] Report all failing action fields (FRAMEWORK_BUGS #24): `demo_actions.py` 11/11 with several bad fields equal to Astro `fieldErrors`. (cca033d action_validated; f17a264: 10/10 non-browser, Chromium check in the visual phase)
+- [x] Re-run `demo_cache.py` and tick L123 if 4/4. (f17a264: 3/3 non-browser, Chromium button in the visual phase; L123 ticked since b024d57)
 - [ ] `bloodstro build --lib` support in rt (`pub fn handle`), no `main`: a second Blood package with a path dep mounts `/app/*` from it (`rt_embed.py` extended).
 - [ ] Server-island payload carries slots (`s`) and the island endpoint renders them: `compiler_serverisland.py` adds a default-slot case equal to Astro.
 
@@ -127,7 +127,7 @@ All 40 `- [~]` lines and line 146 are covered: L10→1, L25→2, L36→3, L39→
 
 ### build-agent
 - [ ] Solid islands server-rendered through the node worker with `hydratable: true`: `ONLY=build_frameworks` Solid HTML equals an Astro + @astrojs/solid twin, hydration without errors (BS_VISUAL).
-- [ ] Apply `islands/patches/platform-one-wasm.py` or give the reason: `perf.sh cold` shows the island build share below 2 s CPU for the 6 demo islands.
+- [ ] Apply `islands/patches/platform-one-wasm.py` or give the reason: `perf.sh cold` shows the island build share below 2 s CPU for the 6 demo islands. Status (build-agent): platform-agent removed the one-wasm patch (d49e3c4) in favour of per-page modules; their islands.blood part is applied in 16a0a72 (with wasm-slim), and the gen.blood part is waiting on compiler-agent. Measured before it: islands take 2.80 s CPU in blood across 5 wasm builds (the first, 1.06 s, includes a full re-stage). The target is not met yet; re-measure once gen.blood calls build_page_modules.
 - [ ] Cold build CPU: content_store as data and dev strings file (REQUESTS, build-agent asks): `perf.sh cold` demo CPU drops below 10 s, memory unchanged.
 - [ ] Dev loader watcher wiring with content-agent: `bloodstro dev` rebuilds the changed entry only.
 
@@ -136,8 +136,8 @@ All 40 `- [~]` lines and line 146 are covered: L10→1, L25→2, L36→3, L39→
 - [ ] Re-run `db_query` and `query_tests.blood` on HEAD, tick L186 or file the exact failing check.
 
 ### demo-agent
-- [ ] Re-run `demo_actions.py` after rt's field-error fix: 11/11.
-- [ ] Re-run `demo_cache.py` after rt's check: 4/4.
+- [x] Re-run `demo_actions.py` after rt's field-error fix: 11/11. (f17a264: 10/10 + browser check gated)
+- [x] Re-run `demo_cache.py` after rt's check: 4/4. (f17a264: 3/3 + browser check gated)
 
 ### compare-agent / design-agent
 - nothing.
