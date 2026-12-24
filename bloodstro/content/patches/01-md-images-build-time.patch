@@ -1,0 +1,22 @@
+--- a/bloodstro/cli/src/gen.blood
++++ b/bloodstro/cli/src/gen.blood
+@@ -499,12 +499,18 @@
+             pages.push(PageFile { file: file.clone(), pattern: route_pattern(sub(rel, 6, rel.len() - 5)), kind: PK_BSTRO })
+         } else if (rel.ends_with(".md") || rel.ends_with(".mdx")) && rel.starts_with("pages/") && !is_private_path(sub(rel, 6, rel.len())) {
+             let text = try { std.sys.Fs.read_text(full)? } catch { std.Malformed { .. } => "", _ => ? }
+-            let r = try { bloodstro.content.mdx_compile(file, text, mdx_options())? } catch {
++            let r0 = try { bloodstro.content.mdx_compile(file, text, mdx_options())? } catch {
+                 bloodstro.content.ContentError { path, line, message, .. } => {
+                     errors.push(CompileError { file: path, line, col: 1, message })
+                     continue
+                 },
+             }
++            // Markdown images are optimized now, at build time (Astro does the same), not at request time
++            let r = if r0.bstro.contains("bloodstro.extras.imgmd.page_img(") {
++                let res = bloodstro.extras.imgmd.resolve_page_images(r0.bstro, root, std.path.join(assets_dir, "img"), "$abase_dir/img/")
++                for w in res.1.warnings { errors.push(CompileError { file: file.clone(), line: 0, col: 0, message: w.clone() }) }
++                bloodstro.content.MdxResult { bstro: res.0.clone(), ..r0 }
++            } else { r0 }
+             let c = try { compile_component_dev(file, r.bstro, style_strategy, dev)? } catch {
+                 e => {
+                     errors.push(e)

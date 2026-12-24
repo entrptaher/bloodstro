@@ -235,6 +235,21 @@ fn rewrite_one(attrs: Vec<Attr>, src: str, full: str, op: bloodstro.extras.img.O
     .Some(out)
 }
 
+/// `a/b/../c` -> `a/c` without touching the file system (a missing middle directory would make the OS fail).
+fn lexical_path(p: str) -> str {
+    let parts: Vec<str> = []
+    for seg in p.split("/") {
+        if seg == "." || (seg.is_empty() && parts.len() > 0) { continue }
+        if seg == ".." && parts.len() > 0 && parts[parts.len() - 1] != ".." && !parts[parts.len() - 1].is_empty() {
+            try { parts.pop()? } catch { _ => "" }
+            continue
+        }
+        parts.push(seg.clone())
+    }
+    let r = std.text.join(parts, "/")
+    if p.starts_with("/") && !r.starts_with("/") { "/$r" } else { r }
+}
+
 /// Rewrite the local images in `html`. `base_dir` is the directory of the file the text came from; relative
 /// `src` values resolve against it. Output files go to `op.out_dir` (served under `op.url_prefix`).
 pub fn optimize_html_images(html: str, base_dir: str, op: bloodstro.extras.img.Optimizer, mo: Options) -> (str, Report) needs { std.sys.Fs } {
@@ -276,7 +291,7 @@ pub fn optimize_html_images(html: str, base_dir: str, op: bloodstro.extras.img.O
             continue
         }
         let path = strip_query(src)
-        let full = std.path.join(base_dir, path)
+        let full = lexical_path(std.path.join(base_dir, path))
         let rewritten = rewrite_one(attrs, src, full, op, mo, mut rep)
         out.push_bytes(b[copied..a])
         if rewritten is .Some(r) {
@@ -298,4 +313,55 @@ pub fn optimize_html_images(html: str, base_dir: str, op: bloodstro.extras.img.O
 pub fn page_img(out_dir: str, base: str, dir: str, tag: str) -> str needs { std.sys.Fs } {
     let op = bloodstro.extras.img.Optimizer { out_dir: "${out_dir}/_bs/img", url_prefix: "${base}/_bs/img/", cache_dir: ".bloodstro/cache/img" }
     optimize_html_images(tag, dir, op, Options {}).0
+}
+
+fn blood_lit_html(t: str) -> str {
+    let q = t.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "&#36;").replace("\n", " ")
+    "\"${q}\""
+}
+
+/// Unescape a Blood string literal body written by `bloodstro.content` (`\\`, `\"`).
+fn unlit(s: str) -> str {
+    let b: [u8] = s
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i < b.len() {
+        if b[i] == '\\' && i + 1 < b.len() { out.push(b[i + 1]); i += 2; continue }
+        out.push(b[i])
+        i += 1
+    }
+    std.text.from_utf8(out) ?? s.clone()
+}
+
+/// Build-time form of `page_img` (Astro optimizes Markdown images while building, so the server never reads `src/`):
+/// every `<Fragment set:html={bloodstro.extras.imgmd.page_img(ctx.out_dir, ctx.base, "<dir>", "<img ...>")} />` in a
+/// compiled `.md` page becomes a static `<Fragment set:html={"<optimized img>"} />`. `root` is the project root (the
+/// `<dir>` values are relative to it), images are written to `out_dir` and linked as `url_prefix<name>`.
+pub fn resolve_page_images(bstro: str, root: str, out_dir: str, url_prefix: str) -> (str, Report) needs { std.sys.Fs } {
+    let rep = Report { rewritten: 0, files: [], warnings: [] }
+    let head = "<Fragment set:html={bloodstro.extras.imgmd.page_img(ctx.out_dir, ctx.base, \""
+    let b: [u8] = bstro
+    let out = std.bytes.Bytes.with_capacity(b.len())
+    let at: u64 = 0
+    let op = bloodstro.extras.img.Optimizer { out_dir: out_dir.clone(), url_prefix: url_prefix.clone(), cache_dir: std.path.join(root, ".bloodstro/cache/img") }
+    while at < b.len() {
+        let f = bloodstro.content.find_bytes(b, at, head)
+        let .Some(s) = f else { break }
+        let ds = s + head.len()
+        // `<dir>", "<tag>")} />`
+        let de = bloodstro.content.find_bytes(b, ds, "\", \"") ?? b.len()
+        let te = bloodstro.content.find_bytes(b, de + 4, "\")} />") ?? b.len()
+        if te >= b.len() { break }
+        let dir = unlit(bstro[ds..de].clone())
+        let tag = unlit(bstro[de + 4..te].clone())
+        let r = optimize_html_images(tag, std.path.join(root, dir), op, Options {})
+        for x in r.1.files { rep.files.push(x.clone()) }
+        for x in r.1.warnings { rep.warnings.push(x.clone()) }
+        rep.rewritten += r.1.rewritten
+        out.push_bytes(b[at..s])
+        out.push_str("<Fragment set:html={${blood_lit_html(r.0)}} />")
+        at = te + 6
+    }
+    out.push_bytes(b[at..b.len()])
+    (out.to_str() ?? bstro.clone(), rep)
 }

@@ -242,4 +242,19 @@ let l = one(ctx.out_dir.clone(), ctx.base.clone(), "src/assets/n.png", .Webp, 10
         ok = a.status == 200 and info == b"VP8 " and dec.size == (400, 300) and len(a.body) < len(b.body)
         return ok, "chunk=%r size=%s lossy=%d lossless=%d dwebp=%s" % (info, dec.size, len(a.body), len(b.body), d and d.returncode)
     su3.t("format webp at quality 60 is lossy VP8, decodes with libwebp (dwebp), smaller than lossless", "sharp webp() is lossy by default", "VP8 chunk, 400x300, smaller", webp)
-    return [su, su2, su3]
+
+
+    # server output: .md images resolved at build time (Astro bundles them); the page still has them with src/ gone
+    su5 = Suite(Site("content-mdimg-server", {"src/assets/x.png": png, "src/pages/m.md": MD}, output="server"), "content_images",
+                "cli/src/gen.blood (.md branch), extras/src/imgmd.blood resolve_page_images")
+
+    def server_md(s):
+        shutil.rmtree(os.path.join(s.dir, "src", "assets"), ignore_errors=True)
+        r = s.get("/m")
+        tags = re.findall(r"<img\b[^>]*>", r.text)
+        a = attrs(tags[0]) if tags else {}
+        f = s.get(a.get("src", "/missing"))
+        ok = r.status == 200 and a.get("src", "").startswith("/_bs/img/") and a.get("width") == "400" and f.status == 200 and f.headers.get("content-type", "").startswith("image/")
+        return ok, "status %d img %s file %d" % (r.status, a, f.status)
+    su5.t("server output: .md image optimized at build time, served with src/assets removed", "Astro bundles Markdown images at build", "img /_bs/img, 400 wide, file 200", server_md)
+    return [su, su2, su3, su5]
