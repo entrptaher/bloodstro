@@ -54,11 +54,14 @@ def suites():
             r = s.req(path, method=method, headers=hdrs, data=data)
             return r.status == want, "status %d body %r" % (r.status, r.text[:80])
         return f
-    base = "http://127.0.0.1:%d" % s.port
+    # @astrojs/node builds the request URL with localhost:<port> unless security.allowedDomains trusts the Host
+    base = "http://localhost:%d" % s.port
     su.t("cross-origin form POST (Origin differs) answers 403", SEC, "403 Cross-site POST form submissions are forbidden",
          origin(dict(FORM, Origin="http://evil.test"), 403))
     su.t("403 body names the method", SEC, "body text", lambda s: (lambda r: (r.status == 403 and r.text == "Cross-site POST form submissions are forbidden", r.text))(s.req("/api/post", method="POST", headers=dict(FORM, Origin="http://evil.test"), data="a=1")))
-    su.t("same-origin form POST is accepted", SEC, "200", origin(dict(FORM, Origin=base), 200))
+    su.t("same-origin form POST is accepted (Origin equals the request URL origin, http://localhost:<port>)", SEC, "200", origin(dict(FORM, Origin=base), 200))
+    su.t("Origin from the Host header alone (127.0.0.1) is not the URL origin without allowedDomains: 403", SEC + " + astro/dist/core/app/node.js createRequest", "403",
+         origin(dict(FORM, Origin="http://127.0.0.1:%d" % s.port), 403))
     su.t("form POST without Origin is accepted (Astro compares only when Origin is present)", SEC, "200", origin(FORM, 200))
     su.t("Sec-Fetch-Site: cross-site is refused even with a matching Origin", SEC, "403", origin(dict(FORM, **{"Sec-Fetch-Site": "cross-site", "Origin": base}), 403))
     su.t("Sec-Fetch-Site: same-origin wins over a foreign Origin", SEC, "200", origin(dict(FORM, **{"Sec-Fetch-Site": "same-origin", "Origin": "http://evil.test"}), 200))

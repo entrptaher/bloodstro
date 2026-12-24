@@ -43,7 +43,8 @@ export default defineConfig({
   outDir: ssr ? './dist-ssr' : './dist-static',
   trailingSlash: 'never',
   build: { format: 'directory', inlineStylesheets: 'never' },
-  markdown: { shikiConfig: { theme: 'css-variables' }, processor: satteri({ mdastPlugins: [bleed], hastPlugins: [wounds] }) },
+  // Shiki's default theme (github-dark), as Bloodstro's default highlighting
+  markdown: { processor: satteri({ mdastPlugins: [bleed], hastPlugins: [wounds] }) },
   integrations: [mdx(), sitemap({ i18n: { defaultLocale: 'en', locales: { en: 'en-US', fr: 'fr-FR' } } }), ...(ssr ? [{
     // on-demand demo pages exist only in the server build (the static twin has no adapter)
     name: 'demo-ondemand',

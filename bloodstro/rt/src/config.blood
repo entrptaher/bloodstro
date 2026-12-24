@@ -57,6 +57,9 @@ pub struct Config {
     pub build_format: BuildFormat = .Directory
     /// How scoped styles select their elements (Astro `scopedStyleStrategy`).
     pub scoped_style_strategy: ScopedStyleStrategy = .Where
+    /// Astro `security.allowedDomains`: hosts whose `X-Forwarded-Host/Proto/Port` headers are trusted for
+    /// `ctx.url_origin()` and the origin check. Empty: forwarded headers are never trusted.
+    pub allowed_domains: Vec<AllowedDomain> = []
     /// Astro `server.headers`: response headers added by `bloodstro dev` and `bloodstro preview` (not by a production
     /// `dist/server`), on static files and on-demand pages alike.
     pub server_headers: Vec<(str, str)> = []

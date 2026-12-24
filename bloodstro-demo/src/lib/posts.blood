@@ -12,10 +12,9 @@ pub struct Fm {
 
 /// All posts, newest first, ties by id.
 pub fn all_posts() -> Vec<bloodstro.content.Entry<Fm>> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
-    // Astro twin: markdown.shikiConfig.theme = 'css-variables' (same markup, colors from the --astro-code-* variables in global.css)
-    let loader = bloodstro.content.Loader.new()
-    loader.opts.theme = bloodstro.content.THEME_CSS_VARIABLES
-    let posts: Vec<bloodstro.content.Entry<Fm>> = bloodstro.content.collection_with<Fm>("src/content/blog", mut loader)?
+    // default options, like the Astro twin (Shiki github-dark). `collection()` is what the build snapshots into server output;
+    // a custom Loader would be read from src/ per request there (FRAMEWORK_BUGS #22)
+    let posts: Vec<bloodstro.content.Entry<Fm>> = bloodstro.content.collection<Fm>("src/content/blog")?
     bloodstro.content.sort_by_date(mut posts, true)
     posts
 }

@@ -1,0 +1,209 @@
+namespace bloodstro.rt
+
+// `security.allowedDomains`, a port of Astro 7.5.3 astro/dist/core/app/validate-headers.js and the matchOrigin helpers
+// of @astrojs/internal-helpers/remote.js. Forwarded headers (`X-Forwarded-Proto/Host/Port/For`) are trusted only when
+// they match an allowed domain; without `allowed_domains` they are never trusted.
+
+/// One `allowedDomains` entry: `{ protocol, hostname, port }`; empty fields match anything (`hostname` may start with
+/// `*.` for one subdomain level or `**.` for any depth; an empty `protocol` matches http and https).
+pub struct AllowedDomain {
+    pub protocol: str = ""
+    pub hostname: str = ""
+    pub port: str = ""
+}
+
+/// What `validate_forwarded` accepted (empty fields: not accepted).
+pub struct Forwarded {
+    pub protocol: str = ""
+    pub host: str = ""
+    pub port: str = ""
+}
+
+/// `getFirstForwardedValue`.
+pub fn first_forwarded(v: str) -> str { v.split(",")[0].trim().clone() }
+
+fn is_host_char(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'
+}
+
+/// `parseHost`: `name(.name)*(:port)?` with a lower-case hostname, else `None`. Returns (host, hostname, port).
+fn parse_host(h: str) -> Option<(str, str, str)> {
+    if h.is_empty() { return .None }
+    let colon: Option<u64> = .None
+    for i in 0..h.len() { if h.byte(i) == ':' && colon is .None { colon = .Some(i) } }
+    let name: str = match colon { .Some(c) => h[0..c].clone(), .None => h.clone() }
+    let port: str = match colon { .Some(c) => h[c + 1..h.len()].clone(), .None => "" }
+    if name.is_empty() { return .None }
+    for label in name.split(".") {
+        if label.is_empty() { return .None }
+        for i in 0..label.len() { if !is_host_char(label.byte(i)) { return .None } }
+    }
+    if colon is .Some(_) {
+        if port.is_empty() || port.len() > 5 { return .None }
+        for i in 0..port.len() { if port.byte(i) < '0' || port.byte(i) > '9' { return .None } }
+    }
+    // the URL parser lower-cases the hostname; Astro rejects a host that changes
+    if lower(name) != name { return .None }
+    .Some((h.clone(), name, port))
+}
+
+fn default_port(protocol: str) -> str {
+    if protocol == "http" { return "80" }
+    if protocol == "https" { return "443" }
+    ""
+}
+
+/// `matchHostname(url, hostname, true)`.
+pub fn match_hostname(host: str, pattern: str) -> bool {
+    if pattern.is_empty() { return true }
+    if !pattern.starts_with("*") { return pattern == host }
+    if pattern.starts_with("**.") {
+        let sliced: str = pattern[2..pattern.len()].clone()
+        return sliced != host && host.ends_with(sliced)
+    }
+    if pattern.starts_with("*.") {
+        let sliced: str = pattern[1..pattern.len()].clone()
+        if !host.ends_with(sliced) { return false }
+        if host.len() + 1 < sliced.len() { return false }
+        let sub: str = host[0..host.len() - sliced.len() + 1].clone()
+        if !sub.ends_with(".") { return false }
+        let label: str = sub[0..sub.len() - 1].clone()
+        return !label.contains(".")
+    }
+    false
+}
+
+/// `matchOrigin`: protocol, hostname and port of a request against one entry.
+fn match_entry(e: AllowedDomain, protocol: str, hostname: str, port: str) -> bool {
+    let p = lower(protocol)
+    let proto_ok = if e.protocol.is_empty() { p == "http" || p == "https" } else { lower(e.protocol) == p }
+    let used_port = if port.is_empty() { default_port(p) } else { port.clone() }
+    let port_ok = e.port.is_empty() || e.port == used_port
+    proto_ok && match_hostname(hostname, e.hostname) && port_ok
+}
+
+fn matches_any(allowed: Vec<AllowedDomain>, protocol: str, hostname: str, host_port: str, forwarded_port: Option<str>) -> bool {
+    for e in allowed {
+        let ok = match forwarded_port {
+            // a forwarded port must be listed explicitly
+            .Some(fp) => !e.port.is_empty() && match_entry(e, protocol, hostname, fp),
+            .None => match_entry(e, protocol, hostname, host_port),
+        }
+        if ok { return true }
+    }
+    false
+}
+
+fn is_protocol(s: str) -> bool {
+    if s.is_empty() { return false }
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        let letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+        let other = (c >= '0' && c <= '9') || c == '+' || c == '.' || c == '-'
+        if !letter && !(i > 0 && other) { return false }
+    }
+    true
+}
+
+/// `validateForwardedHeaders(proto, host, port, allowedDomains, fallback)`.
+pub fn validate_forwarded(fwd_proto: str, fwd_host: str, fwd_port: str, allowed: Vec<AllowedDomain>, fallback_protocol: str, fallback_host: str) -> Forwarded {
+    if allowed.len() == 0 { return Forwarded {} }
+    let protocol: str = if is_protocol(fwd_proto) { lower(fwd_proto) } else { "" }
+    let port: str = if !fwd_port.is_empty() && fwd_port.len() <= 5 && all_digits(fwd_port) { fwd_port.clone() } else { "" }
+    let protocols: Vec<str> = if protocol.is_empty() { [fallback_protocol.clone()] } else { [protocol.clone(), fallback_protocol.clone()] }
+    let res = Forwarded {}
+    if parse_host(fwd_host) is .Some(ph) {
+        for cand in protocols {
+            let hit_port = !port.is_empty() && matches_any(allowed, cand, ph.1, ph.2, .Some(port.clone()))
+            let hit = hit_port || matches_any(allowed, cand, ph.1, ph.2, .None)
+            if hit {
+                res.host = ph.0.clone()
+                if !protocol.is_empty() && cand == protocol { res.protocol = protocol.clone() }
+                if hit_port { res.port = port.clone() }
+                return res
+            }
+        }
+    }
+    if parse_host(fallback_host) is .Some(fh) {
+        for cand in protocols {
+            let hit_port = !port.is_empty() && matches_any(allowed, cand, fh.1, fh.2, .Some(port.clone()))
+            let hit = hit_port || matches_any(allowed, cand, fh.1, fh.2, .None)
+            if hit {
+                if !protocol.is_empty() && cand == protocol { res.protocol = protocol.clone() }
+                if hit_port { res.port = port.clone() }
+                return res
+            }
+        }
+    }
+    res
+}
+
+fn all_digits(s: str) -> bool {
+    for i in 0..s.len() { if s.byte(i) < '0' || s.byte(i) > '9' { return false } }
+    true
+}
+
+/// `validateHost(host, protocol, allowedDomains)`.
+pub fn validate_host(host: str, protocol: str, allowed: Vec<AllowedDomain>) -> Option<str> {
+    if allowed.len() == 0 { return .None }
+    let .Some(ph) = parse_host(host) else { return .None }
+    if matches_any(allowed, protocol, ph.1, ph.2, .None) { .Some(ph.0.clone()) } else { .None }
+}
+
+fn host_with_port(hostname: str, port: str, protocol: str) -> str {
+    if port.is_empty() || port == default_port(protocol) { return hostname.clone() }
+    "$hostname:$port"
+}
+
+/// The request URL of a context as @astrojs/node builds it (`createRequest`): the protocol and host come from
+/// `X-Forwarded-*` or the `Host` header only when they match `allowed_domains`; otherwise the host is
+/// `localhost:<server port>`, so a spoofed header cannot change the origin. `X-Forwarded-For` is trusted for the client
+/// address once the host was validated.
+pub fn apply_forwarded(mut c: Ctx, allowed: Vec<AllowedDomain>, server_port: u16) {
+    let v = validate_forwarded(first_forwarded(c.header("x-forwarded-proto") ?? ""), first_forwarded(c.header("x-forwarded-host") ?? ""),
+        first_forwarded(c.header("x-forwarded-port") ?? ""), allowed, "http", c.host.clone())
+    let protocol: str = if v.protocol.is_empty() { "http" } else { v.protocol.clone() }
+    let vh = validate_host(c.host, protocol, allowed)
+    let host_name: str = ""
+    let port: str = v.port.clone()
+    if !v.host.is_empty() {
+        let p = parse_host(v.host) ?? (v.host.clone(), v.host.clone(), "")
+        host_name = p.1.clone()
+        if port.is_empty() { port = p.2.clone() }
+    } else if vh is .Some(h) {
+        let p = parse_host(h) ?? (h.clone(), h.clone(), "")
+        host_name = p.1.clone()
+        if port.is_empty() { port = p.2.clone() }
+    } else {
+        host_name = "localhost"
+        if port.is_empty() && server_port != 0 { port = "$server_port" }
+    }
+    c.url_host = host_with_port(host_name, port, protocol)
+    c.url_protocol = protocol.clone()
+    c.proxy_trusted = !v.host.is_empty() || vh is .Some(_)
+}
+
+/// `Astro.url.origin`: `<protocol>://<host>` of the request (forwarded values only through `allowed_domains`).
+pub fn Ctx.url_origin(c: Ctx) -> str {
+    let host = if c.url_host.is_empty() { c.host.clone() } else { c.url_host.clone() }
+    "${c.url_protocol}://$host"
+}
+
+test "allowed domains follow validateForwardedHeaders" {
+    let a: Vec<AllowedDomain> = [AllowedDomain { hostname: "example.com", protocol: "https" }]
+    let r = validate_forwarded("https", "example.com", "", a, "http", "localhost:4321")
+    assert r.host == "example.com" && r.protocol == "https"
+    let evil = validate_forwarded("https", "evil.test", "", a, "http", "localhost:4321")
+    assert evil.host.is_empty() && evil.protocol.is_empty()
+    let none = validate_forwarded("https", "example.com", "", [], "http", "x")
+    assert none.host.is_empty()
+    let w: Vec<AllowedDomain> = [AllowedDomain { hostname: "*.example.com" }]
+    assert match_hostname("a.example.com", "*.example.com") && !match_hostname("a.b.example.com", "*.example.com")
+    assert match_hostname("a.b.example.com", "**.example.com") && !match_hostname("example.com", "**.example.com")
+    let p = validate_forwarded("http", "a.example.com", "8080", w, "http", "x")
+    assert p.host == "a.example.com" && p.port.is_empty()
+    let wp: Vec<AllowedDomain> = [AllowedDomain { hostname: "example.com", port: "8443" }]
+    let q = validate_forwarded("https", "example.com", "8443", wp, "http", "x")
+    assert q.host == "example.com" && q.port == "8443" && q.protocol == "https"
+    assert parse_host("Example.com") is .None && parse_host("a..b") is .None && parse_host("a.b:99999x") is .None
+}

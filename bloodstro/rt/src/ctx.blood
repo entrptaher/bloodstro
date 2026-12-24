@@ -83,6 +83,11 @@ pub struct Ctx {
     pub cache_hit: bool = false
     /// Site secret for sealing server island props (`State.key`).
     pub secret: str = ""
+    /// Protocol and host of `ctx.url_origin()` (`Astro.url`); `url_host` empty means the `Host` header.
+    pub url_protocol: str = "http"
+    pub url_host: str = ""
+    /// True when the Host or X-Forwarded-Host header matched `allowed_domains` (then X-Forwarded-For is trusted).
+    pub proxy_trusted: bool = false
     /// `Astro.originPathname`: the path the request came in with, before any rewrite.
     pub origin_path: str = ""
     /// `Astro.routePattern`: the pattern of the route that renders (`/blog/[slug]`), base not included.
@@ -250,6 +255,13 @@ pub fn Ctx.delete_cookie(mut c: Ctx, name: str, path: str) -> bool {
 /// `Astro.clientAddress`. Blood's HTTP server does not expose the peer socket address, so the value comes from
 /// `X-Forwarded-For` (first entry) or `X-Real-IP`, and only when `trust_proxy` is on in the config. `None` otherwise.
 pub fn Ctx.client_address(c: Ctx) -> Option<str> {
+    if c.proxy_trusted {
+        // @astrojs/node: X-Forwarded-For once the host matched security.allowedDomains
+        if c.header("x-forwarded-for") is .Some(v) {
+            let first = v.split(",")[0].trim()
+            if !first.is_empty() { return .Some(first.clone()) }
+        }
+    }
     if !c.trust_proxy { return .None }
     if c.header("x-forwarded-for") is .Some(v) {
         let first = v.split(",")[0].trim()
@@ -264,6 +276,36 @@ pub fn Ctx.client_address(c: Ctx) -> Option<str> {
 
 /// `Astro.currentLocale`: the locale of the request path (`""` when i18n is off).
 pub fn Ctx.current_locale(c: Ctx) -> str { c.locale.clone() }
+
+/// `Astro.csp.insertDirective("img-src https://img.example")`: adds sources to a directive of this page's policy
+/// (no effect without `Config.csp`).
+pub fn Ctx.csp_insert_directive(mut c: Ctx, directive: str) {
+    let .Some(p) = c.csp else { return }
+    let parts = bloodstro.rt.xutil.split_nonempty(directive.trim(), " ")
+    if parts.len() == 0 { return }
+    let pol = p.clone()
+    if parts.len() == 1 {
+        // a directive without sources (`upgrade-insecure-requests`)
+        let n = lower(parts[0])
+        let have = false
+        for x in pol.names { if x == n { have = true } }
+        if !have {
+            pol.names.push(n)
+            pol.sources.push([])
+        }
+    }
+    for k in 1..parts.len() { pol.add(parts[0], parts[k]) }
+    c.csp = .Some(pol)
+}
+
+/// `Astro.csp.insertScriptResource(src)`.
+pub fn Ctx.csp_insert_script_resource(mut c: Ctx, src: str) { c.csp_insert_directive("script-src $src") }
+/// `Astro.csp.insertStyleResource(src)`.
+pub fn Ctx.csp_insert_style_resource(mut c: Ctx, src: str) { c.csp_insert_directive("style-src $src") }
+/// `Astro.csp.insertScriptHash("sha256-...")`.
+pub fn Ctx.csp_insert_script_hash(mut c: Ctx, hash: str) { c.csp_insert_directive("script-src '$hash'") }
+/// `Astro.csp.insertStyleHash("sha256-...")`.
+pub fn Ctx.csp_insert_style_hash(mut c: Ctx, hash: str) { c.csp_insert_directive("style-src '$hash'") }
 
 /// `Astro.generator`: `Bloodstro v<version>` (Astro: `Astro v7.5.3`).
 pub fn Ctx.generator(c: Ctx) -> str { "Bloodstro v0.1.0" }

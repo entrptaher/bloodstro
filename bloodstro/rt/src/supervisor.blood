@@ -93,6 +93,8 @@ pub fn listen_target(mut opts: RunOpts, cfg: Config) -> (str, u16, u32) needs { 
         if n > 0 && n < 65536 { port = n.to_u16() }
     }
     if opts.port != 0 { port = opts.port }
+    // the request URL of a context uses the listening port (`localhost:<port>` for an untrusted Host)
+    opts.port = port
     let host: str = cfg.host.clone()
     if std.sys.Env.var("HOST") is .Some(h) { if !h.trim().is_empty() { host = h.trim().clone() } }
     if !opts.host.is_empty() { host = opts.host.clone() }

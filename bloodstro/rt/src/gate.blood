@@ -141,21 +141,19 @@ fn is_form_content_type(ct: str) -> bool {
 /// (form-like or missing content type) is refused when `Sec-Fetch-Site` says cross-site, or, without that header,
 /// when `Origin` is not the origin the request was addressed to (`http://` or `https://` plus the `Host` header).
 pub fn forbidden_cross_origin(c: Ctx) -> bool {
-    cross_origin_forbidden(c.method.clone(), c.header("content-type") ?? "", c.header("sec-fetch-site") ?? "", c.header("origin") ?? "", c.host.clone(), c.site.clone())
+    origin_forbidden(c.method.clone(), c.header("content-type") ?? "", c.header("sec-fetch-site") ?? "", c.header("origin") ?? "", c.url_origin())
 }
 
-/// `forbidden_cross_origin` on plain values (`""` for an absent header).
-pub fn cross_origin_forbidden(method: str, content_type: str, sec_fetch_site: str, origin: str, host: str, site: str) -> bool {
+/// Astro's `isForbiddenCrossOriginRequest` on plain values: `url_origin` is the request URL's origin (see
+/// `apply_forwarded`; `http://localhost:<port>` unless `allowed_domains` trusts the host).
+pub fn origin_forbidden(method: str, content_type: str, sec_fetch_site: str, origin: str, url_origin: str) -> bool {
     if method == "GET" || method == "HEAD" || method == "OPTIONS" { return false }
     if !content_type.is_empty() && !is_form_content_type(content_type) { return false }
     let v = lower(sec_fetch_site.trim())
     if v == "same-origin" || v == "none" { return false }
     if !v.is_empty() { return true }
     if origin.is_empty() { return false }
-    if origin == "http://$host" || origin == "https://$host" { return false }
-    // a site behind a proxy may be addressed by its configured origin
-    if !site.is_empty() && origin == strip_trailing_slash(site) { return false }
-    true
+    origin != url_origin
 }
 
 // ---------------------------------------------------------------- session drivers
@@ -629,20 +627,21 @@ test "cache key drops tracking params and sorts" {
     assert cache_key("/a", "utm_x=1&fbclid=2") == "/a"
 }
 
-test "origin check follows astro" {
+test "origin check follows isForbiddenCrossOriginRequest" {
     let form = "application/x-www-form-urlencoded"
-    assert !cross_origin_forbidden("GET", form, "cross-site", "https://evil.test", "ex.com", "")
-    assert cross_origin_forbidden("POST", form, "", "https://evil.test", "ex.com", "")
-    assert !cross_origin_forbidden("POST", form, "", "http://ex.com", "ex.com", "")
-    assert !cross_origin_forbidden("POST", form, "", "https://ex.com", "ex.com", "")
-    assert !cross_origin_forbidden("POST", form, "", "", "ex.com", "")
-    assert cross_origin_forbidden("POST", form, "cross-site", "http://ex.com", "ex.com", "")
-    assert cross_origin_forbidden("POST", "", "same-site", "", "ex.com", "")
-    assert !cross_origin_forbidden("POST", form, "same-origin", "https://evil.test", "ex.com", "")
-    assert !cross_origin_forbidden("POST", "application/json", "cross-site", "https://evil.test", "ex.com", "")
-    assert cross_origin_forbidden("DELETE", "text/plain", "", "https://evil.test", "ex.com", "")
-    assert !cross_origin_forbidden("POST", form, "", "https://www.ex.com", "internal:4321", "https://www.ex.com/")
-    assert cross_origin_forbidden("POST", "multipart/form-data; boundary=x", "", "null", "ex.com", "")
+    let o = "http://localhost:4321"
+    assert !origin_forbidden("GET", form, "cross-site", "https://evil.test", o)
+    assert origin_forbidden("POST", form, "", "https://evil.test", o)
+    assert !origin_forbidden("POST", form, "", "http://localhost:4321", o)
+    // the Host header alone is not trusted: 127.0.0.1 is not the request URL's origin
+    assert origin_forbidden("POST", form, "", "http://127.0.0.1:4321", o)
+    assert !origin_forbidden("POST", form, "", "", o)
+    assert origin_forbidden("POST", form, "cross-site", o, o)
+    assert origin_forbidden("POST", "", "same-site", "", o)
+    assert !origin_forbidden("POST", form, "same-origin", "https://evil.test", o)
+    assert !origin_forbidden("POST", "application/json", "cross-site", "https://evil.test", o)
+    assert origin_forbidden("DELETE", "text/plain", "", "https://evil.test", o)
+    assert origin_forbidden("POST", "multipart/form-data; boundary=x", "", "null", o)
 }
 
 test "log levels" {
