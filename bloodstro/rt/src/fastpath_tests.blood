@@ -130,3 +130,48 @@ test "malformed content stores are refused" {
     assert store_decode("${STORE_MAGIC}x:abc,").is_none()
     assert store_decode("${STORE_MAGIC}99999999999999:a,").is_none()
 }
+
+test "content cache: empty until put, filters by collection, handle 0 and junk are misses" {
+    let h = std.hot.box_new_shared<CachedStore>(CachedStore { loaded: false, entries: [] })
+    let hs = "$h"
+    assert cache_get(hs, "src/content/a").is_none()
+    let a1 = sample_entry(1)
+    a1.dir = "src/content/a"
+    let b1 = sample_entry(2)
+    b1.dir = "src/content/b"
+    let a2 = sample_entry(3)
+    a2.dir = "src/content/a"
+    cache_put(hs, [a1.clone(), b1.clone(), a2.clone()])
+    let got = cache_get(hs, "src/content/a").unwrap_or([])
+    assert got.len() == 2
+    assert same_entry(got[0], a1)
+    assert same_entry(got[1], a2)
+    assert cache_get(hs, "src/content/b").unwrap_or([]).len() == 1
+    assert cache_get(hs, "src/content/none").unwrap_or([sample_entry(9)]).len() == 0
+    // a second put replaces, junk and 0 never panic
+    cache_put(hs, [b1.clone()])
+    assert cache_get(hs, "src/content/a").unwrap_or([sample_entry(9)]).len() == 0
+    assert cache_get("0", "x").is_none()
+    assert cache_get("junk", "x").is_none()
+    cache_put("junk", [a1.clone()])
+    std.hot.box_drop<CachedStore>(h)
+}
+
+test "content cache layer answers the pseudo path and forwards the rest" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bscf")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let f = std.path.join(t.path(), "a.txt")
+        std.sys.Fs.write(f, std.bytes.of_str("hello"))?
+        provide { ContentFs(77) } {
+            assert std.sys.Fs.read_text(HOT_STORE_PATH)? == "77"
+            assert std.sys.Fs.read_text(f)? == "hello"
+        }
+        provide { ContentFs(0) } {
+            // no cache: the pseudo path does not exist, like any missing file
+            let r: Option<str> = try { .Some(std.sys.Fs.read_text(HOT_STORE_PATH)?) } catch { _ => .None }
+            assert r.is_none()
+            assert std.sys.Fs.read_text(f)? == "hello"
+        }
+    }
+}

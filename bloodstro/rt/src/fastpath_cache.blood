@@ -1,0 +1,68 @@
+namespace bloodstro.rt.fastpath
+
+// Per-process cache of the decoded content store (perf-agent). Every `site.content_store.collection` call used to read
+// the store file and decode its netstrings; on the demo's SSR `/` that was the largest cost left after zero-runtime
+// minify. Blood has no globals and `collection` must keep `needs { std.sys.Fs }` (user code like `all_posts() needs
+// { std.sys.Fs }` calls it), so the handle travels through the one capability the call already has:
+//
+//   * `main` provides `ContentFs(content_box(opts))`, a layer over the host `std.sys.Fs` that answers
+//     `read_text("bs-hot://content-store")` with the box handle as decimal text and forwards everything else.
+//   * `collection` asks for that path first. When the layer answers it asks `cache_get`; on a miss it reads and decodes
+//     the file as before and hands the decoded entries to `cache_put`. With no layer (tests, other hosts) the path does
+//     not exist, `collection` behaves exactly as before.
+//   * The box is shared and leased exclusively. A request that finds it busy (two render tasks at once) takes the file
+//     path, so the answer never differs, only the cost.
+//   * `content_box` answers 0 for `dev` and `prerender`: dev rewrites the store on every edit and must never see a stale copy.
+
+/// The pseudo path `collection` reads to learn the cache handle.
+pub const HOT_STORE_PATH: str = "bs-hot://content-store"
+
+/// What the box holds: `loaded` is false until the first `collection` call decoded the store.
+pub struct CachedStore {
+    pub loaded: bool
+    pub entries: Vec<StoredEntry>
+}
+
+/// A new empty cache box for this process, or 0 where the store must be read every time (dev, prerender).
+pub fn content_box(opts: bloodstro.rt.RunOpts) -> u64 {
+    if opts.dev || opts.prerender { return 0 }
+    std.hot.box_new_shared<CachedStore>(CachedStore { loaded: false, entries: [] })
+}
+
+/// Answers the cache handle for `HOT_STORE_PATH` when `handle` is not 0; every other call goes to the host `std.sys.Fs`.
+pub layer bloodstro.rt.fastpath.ContentFs(handle: u64): std.sys.Fs needs { std.sys.Fs } {
+    fn read_text(path: str) -> str fails { std.sys.IoError, std.Malformed } {
+        if handle != 0 && path == HOT_STORE_PATH { return "$handle" }
+        std.sys.Fs.read_text(path)?
+    }
+    ..
+}
+
+fn handle_of(h: str) -> u64 {
+    let v: Option<u64> = try { .Some(std.num.parse_u64(h)?) } catch { _ => .None }
+    v.unwrap_or(0)
+}
+
+/// Copies of the cached entries of collection `key`, or `None` when the cache is empty, busy or `h` is no handle.
+pub fn cache_get(h: str, key: str) -> Option<Vec<StoredEntry>> {
+    let raw = handle_of(h)
+    if raw == 0 { return .None }
+    let r: Option<Option<Vec<StoredEntry>>> = std.hot.try_with_box<CachedStore, Option<Vec<StoredEntry>>>(raw, { s =>
+        if s.loaded {
+            let out: Vec<StoredEntry> = []
+            for e in s.entries { if e.dir == key { out.push(e.clone()) } }
+            .Some(out)
+        } else { .None }
+    })
+    r.unwrap_or(.None)
+}
+
+/// Stores the decoded entries of the whole store (all collections). A busy box keeps what it has.
+pub fn cache_put(h: str, entries: Vec<StoredEntry>) {
+    let raw = handle_of(h)
+    if raw == 0 { return }
+    let _ = std.hot.try_with_box_mut<CachedStore, ()>(raw, { mut s =>
+        s.entries = entries.clone()
+        s.loaded = true
+    })
+}

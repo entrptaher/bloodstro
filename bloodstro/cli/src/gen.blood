@@ -1656,7 +1656,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut m, "      }")
     out_line(mut m, "    } else {")
     // pages run on a render task: a worker may not reach libc getenv, so the server reads the environment snapshot
-    out_line(mut m, "      provide { std.sys.Env = std.sys.Env.Snapshot } {")
+    out_line(mut m, "      provide { std.sys.Env = std.sys.Env.Snapshot, bloodstro.rt.fastpath.ContentFs(bloodstro.rt.fastpath.content_box(opts)) } {")
     out_line(mut m, "      provide { SiteSvc(st), bloodstro.rt.Stream.Live } {")
     out_line(mut m, "            let l = bloodstro.rt.inherited_listener(opts)")
     out_line(mut m, "            if opts.dev { std.sys.Stdio.eprintln(\"bloodstro dev worker ready $${opts.build_id}\") }")
