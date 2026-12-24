@@ -81,7 +81,7 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [x] `.html` pages: `compiler_routes.py` serves `src/pages/x.html` verbatim (cfd3ba5; compiler_routes 13/13 incl. html_page_verbatim vs an Astro build)
 - [ ] Island props with `Date`, `Map`, `Set`, `URL`, `BigInt`, and named slots into client islands: `_islands_browser.py` checks values round-trip
 - [ ] Template access to `ctx.generator/route_pattern/origin_pathname` and public env: compile test with a missing/secret name gives a `.bstro` line-mapped error
-- [~] `transition:animate` custom objects (`slide`, `initial`, `none`) and `transition:persist-props`: `compiler_transition.py` compares CSS/attrs with Astro (HASH; fade/slide with `duration` match Astro, compiler_transition 16/16; arbitrary animation objects and persist-props not supported, see GAPS.md)
+- [~] `transition:animate` custom objects (`slide`, `initial`, `none`) and `transition:persist-props`: `compiler_transition.py` compares CSS/attrs with Astro (5a4d94c; fade/slide with `duration` match Astro, compiler_transition 16/16; arbitrary animation objects and persist-props not supported, see GAPS.md)
 - [ ] `<Debug>`, `<ResponsiveImage>`, `<ResponsivePicture>`, `<Font>` tags registered as built-ins: `compiler_expr.py` renders each
 - [ ] Compile-time: report `blood` check time per generated unit and emit fewer, smaller units: unit test pins generated line count for the demo within a budget (lead sets the number from `perf.sh`)
 
