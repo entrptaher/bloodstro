@@ -22,3 +22,4 @@ A gap is closed only by a test that passes. No skipping, no "known gap" notes. U
 | 16 | dev.blood must write/clear the dev-subset marker (REQUESTS 385089e) or #15 dev start does not change | build | dev start measured at first 200 on `/` |
 | 17 | generated code 251 KB vs 120 KB budget (50 KB page text, 20 KB head strings, rest render code) | compiler | demo generated code size reduced further; budget revisited with numbers |
 | 18 | compare snapshot not regenerated after CSS fix (#8/#10/#11 unmeasured through build.sh) | compare | compare/build.sh run at the new HEAD, weights committed |
+| 19 | e2e "dev: no refused or dropped connection across two swaps and two failed builds" got 1 wanted 0 once under load (find the race in dev swap, fix) | build | 10 consecutive e2e dev runs pass, 3 under load |
