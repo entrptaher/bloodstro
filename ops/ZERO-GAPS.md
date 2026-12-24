@@ -16,3 +16,5 @@ A gap is closed only by a test that passes. No skipping, no "known gap" notes. U
 | 10 | Browser-only checks (compiler_islands, compiler_transition, router re-run, theme toggle, CopyCode, hover/light theme) never run | lead | BS_VISUAL=1 run, all pass |
 | 11 | #13 build RAM, #15 dev start, #12 cold build | build, compiler | scoreboard rows beat Astro |
 | 12 | Full conformance and e2e at HEAD, no skips | lead | conformance/RESULTS.md all pass |
+| 13 | e2e "router asset is extras bs-router.min.js: got 'differ'" (introduced by router merge; e2e 216/217) | platform | e2e 217/217 |
+| 14 | rt_cache "tag invalidation" failed once under load (flake or race: find the cause, fix it) | rt | rt_cache 20/20 in 10 consecutive runs, including one under load |
