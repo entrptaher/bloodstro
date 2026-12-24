@@ -259,6 +259,19 @@ fn ternary_cond_start(prefix: str) -> u64 {
 
 /// `slots.render("name")` and `slots.render("name", [args])` (Astro.slots.render) call the generated
 /// `site.bs_attrs.slot_render(slots, name, args)`; a call without arguments gets an empty list.
+/// Whether byte `at` of `code` is inside a `"..."` string literal (backslash escapes honoured).
+fn in_string_at(code: str, at: u64) -> bool {
+    let inside = false
+    let i: u64 = 0
+    while i < at {
+        let c = code.byte(i)
+        if inside && c == '\\' { i += 2; continue }
+        if c == '"' { inside = !inside }
+        i += 1
+    }
+    inside
+}
+
 pub fn rewrite_slots_render(code: str) -> str {
     let pat = "slots.render("
     if !code.contains(pat) { return code.clone() }
@@ -266,7 +279,7 @@ pub fn rewrite_slots_render(code: str) -> str {
     let i: u64 = 0
     while i < code.len() {
         let at = index_from(code, pat, i)
-        let before_ok = at < code.len() && (at == 0 || !(is_ident_char(code.byte(at - 1)) || code.byte(at - 1) == '.'))
+        let before_ok = at < code.len() && (at == 0 || !(is_ident_char(code.byte(at - 1)) || code.byte(at - 1) == '.')) && !in_string_at(code, at)
         if at >= code.len() { out.push_str(sub(code, i, code.len())); break }
         if !before_ok {
             out.push_str(sub(code, i, at + pat.len()))
@@ -782,4 +795,5 @@ test "slots.render is routed to the generated helper" {
     assert rewrite_slots_render("f(myslots.render(1))") == "f(myslots.render(1))"
     assert rewrite_slots_render("slots.render(n(\"a\", 1))") == "site.bs_attrs.slot_render(slots, n(\"a\", 1), [])"
     assert rewrite_slots_render("x") == "x"
+    assert rewrite_slots_render("let t = \"slots.render(\\\"a\\\", [])\"") == "let t = \"slots.render(\\\"a\\\", [])\""
 }
