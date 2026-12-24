@@ -66,7 +66,7 @@ with sync_playwright() as p:
     page.click("[role=tab] >> nth=2")
     check("bench: third tab selected", page.get_attribute("[role=tab] >> nth=2", "aria-selected") == "true" and page.get_attribute("[role=tab] >> nth=0", "aria-selected") == "false")
     check("bench: one panel shown, the memory one", page.locator(".panel.on").count() == 1 and "server idle" in page.inner_text(".panel.on").lower())
-    check("bench: panel has hatched bars", page.locator(".panel.on .bar").count() == 6)
+    check("bench: panel has solid bars (two per row)", page.locator(".panel.on .bar").count() == 6)
     # copy buttons: install command on the home page, code blocks on a post
     page.goto(base + "/")
     page.wait_for_selector("bloodstro-island[component=CopyCode][hydrated]", timeout=10000)
