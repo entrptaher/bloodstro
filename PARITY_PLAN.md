@@ -49,3 +49,78 @@ First re-verify each row: some were fixed in round 1 (spread, dynamic tags, rewr
 ## after all (owner: lead)
 - [ ] refresh bloodstro/docs/guides/parity.md from the code (verified), docs/check.sh, conformance full run
 - [ ] benchmark on an idle machine, regenerate charts/screenshots, push
+
+# Parity round 3 (from _work/parity-audit.md, lead-approved; start after your round-2 items are ticked or [~])
+Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (owns bloodstro-demo/** and astro-compare/src/**).
+
+
+## round 3: rt (rt/**, extras wiring, conformance/areas/rt_*.py)
+- [ ] Middleware `next()`, `sequence()`, response replacement: `rt_middleware.py` runs three chained handlers and compares header order and short-circuit body with the same chain on Astro
+- [ ] Actions `/_actions/<name>`: `rt_actions.py` posts JSON and form data to an input-validated action, checks 200 result, 400 `ActionInputError` with field errors, and a form POST without JS redirecting back with the result in `ctx.action_result()`
+- [ ] Streaming SSR: `rt_stream.py` reads the first chunk of a page whose body awaits 500 ms and gets `<head>` in under 100 ms
+- [ ] Conformance for existing i18n code: `rt_i18n.py` diffs `prefixDefaultLocale`, `fallback` (redirect and rewrite), `redirectToDefaultLocale`, `getRelativeLocaleUrl`, `getPathByLocale`, `getLocaleByPath` against an Astro build of the same config
+- [ ] Conformance for sessions: `rt_session.py` sets, reads, regenerates and destroys a session across requests with the memory and file drivers, and a tampered cookie id gets a new session
+- [ ] Conformance for route cache: `rt_cache.py` checks `HIT`/`STALE`/`MISS` with `maxAge`, `swr`, tag invalidation and disabled-in-dev
+- [ ] Server islands endpoint: `rt_server_islands.py` fetches `/_server-islands/<Name>` with encrypted props and gets the component HTML; tampered props give 400
+- [ ] `ctx.generator`, `origin_pathname`, `route_pattern`, `status_text`, `cookies.has`, typed cookie reads: `rt_ctx.py` prints each for a dynamic route and equals the Astro values
+- [ ] `security.allowedDomains` and `ctx.csp.insert_script_src/style_src/directive`: `rt_security.py` ignores a spoofed `X-Forwarded-Host` and shows the inserted directive in the CSP header
+- [ ] `render_to_string(component, props)` (Container API): unit test output equals the built page's HTML for the same component
+- [ ] Public env for templates (`astro:env/client` equivalent): `PUBLIC_*` fields readable in `.bstro`, secret fields rejected at compile time (with compiler), validated at start with a clear error
+- [ ] `src/fetch.blood` advanced-routing hook with `pages`, `middleware`, `actions` handlers: `rt_fetch.py` shows a user handler wrapping the page handler adds a header
+- [ ] Dev `server.headers`, `allowedHosts`: `rt_server.py` checks the header on static and on-demand responses and a 403 for a foreign Host
+- [ ] Client router `navigate()`, `bs:*` event docs, programmatic `prefetch(url, {eagerness})`: browser test navigates and prefetches once per hover
+- [ ] Remove the duplicate `rt/src/x_*.blood` copies of `extras/src/*` (or generate one from the other): `bloodstro/cli/scripts/perf.sh cold` shows lower CPU/RSS and a diff check proves a single source
+
+## round 3: compiler (cli/src/{parse,codegen,gen,css,front,ast}.blood, conformance/areas/compiler_*.py)
+- [ ] `server:defer` codegen with fallback slot calling `rt.server_island`: `compiler_islands.py` renders the placeholder, the loader script and the fallback HTML, matching Astro's `<server-island>` shape
+- [ ] Script bundling with relative imports and TS: `compiler_scripts.py` builds a page whose `<script>` imports `./x.ts` and a shared module used by two pages, and checks one hashed shared chunk plus minified output
+- [ ] `import.meta.glob`-style helper and `?raw`/`?url`/`?inline` imports: `compiler_assets.py` reads a glob of 3 files and a raw import, equal to Astro
+- [ ] `slots.render(name, args)` and function-child slots: `compiler_expr.py` renders a callback slot with args
+- [ ] `scopedStyleStrategy` `attribute|class|where` (config read from project): `compiler_styles.py` compares selectors with Astro for each
+- [ ] `define:vars` on `<style>` scoped to the element, as Astro does: `styles.py` fixture
+- [ ] `.html` pages: `compiler_routes.py` serves `src/pages/x.html` verbatim
+- [ ] Island props with `Date`, `Map`, `Set`, `URL`, `BigInt`, and named slots into client islands: `_islands_browser.py` checks values round-trip
+- [ ] Template access to `ctx.generator/route_pattern/origin_pathname` and public env: compile test with a missing/secret name gives a `.bstro` line-mapped error
+- [ ] `transition:animate` custom objects (`slide`, `initial`, `none`) and `transition:persist-props`: `compiler_transition.py` compares CSS/attrs with Astro
+- [ ] `<Debug>`, `<ResponsiveImage>`, `<ResponsivePicture>`, `<Font>` tags registered as built-ins: `compiler_expr.py` renders each
+- [ ] Compile-time: report `blood` check time per generated unit and emit fewer, smaller units: unit test pins generated line count for the demo within a budget (lead sets the number from `perf.sh`)
+
+## round 3: content (content/**, extras/src/{img,code}*, conformance/areas/content_*.py)
+- [ ] Commit and test the data loaders (JSON/YAML/TOML, `file()`, custom loaders, `reference()`, `image()`): `content_data.py` shows each loader result equals the Astro content layer for the same fixture
+- [ ] `getEntries`, filter-callback `getCollection`, `Entry.collection/digest/file_path`, `remarkPluginFrontmatter`: `content_data.py` equality check
+- [ ] Sitemap index (`sitemap-index.xml`, `sitemap-0.xml`) with `filter`, `lastmod`, i18n alternates: output diff against `@astrojs/sitemap` is empty
+- [ ] MDX `components` overrides in `<Content/>`: `content_mdx.py` renders custom `h1`/`a`
+- [ ] Remark/rehype-style hooks as Blood functions over the md AST, configured in config: `content_markdown.py` adds an external-link attribute and a custom heading id
+- [ ] Shiki-compatible output: `wrap`, line highlight and `[!code ++]` transformers, `excludeLangs`; `content_highlight.py` fixtures
+- [ ] `get_image()` function, `noop` service, `inferSize`, `layout` with CSS: `content_images.py` shape equality with Astro's `getImage` result
+- [ ] On-demand `/_bs/image` with remote allowlist: `content_images.py` fetches a resized image and a disallowed host gives 403
+- [ ] Fonts API (local and downloaded, preload, fallback metrics): `content_fonts.py` checks `@font-face`, preload link and `size-adjust` fallback
+- [ ] Live collections: `content_live.py` fetches entries at request time with cache hints
+- [ ] RSS options (`stylesheet`, `customData`, `trailingSlash`, `content`): diff against `@astrojs/rss`
+
+## round 3: build (cli/src/{main,build,project,scaffold,islands,util,post}.blood, scripts, fixtures, workspace.blood, conformance/areas/build_*.py)
+- [ ] Cold build under 5 s CPU and 450 MB peak RSS on the demo: `scripts/perf.sh cold` prints both numbers and a check fails above budget; keep the seed
+- [ ] Warm one-page rebuild under 0.5 s: `perf.sh edit`
+- [ ] CLI flags `--host`, `--open`, `--config`, `--root`, `--mode`, `--logLevel`, `build --force`: `build_cli.py` checks each
+- [ ] `add`, `info`, `sync`, `create-key`: `build_cli.py` runs each in a scratch project
+- [ ] Real config evaluation (replace text scan in `project.blood parse_cfg`): unit tests with braces and comments in values
+- [ ] Config keys `srcDir`, `publicDir`, `outDir`, `cacheDir`, `build.assets`, `assetsPrefix`, `serverEntry`, `inlineStylesheets`: `build_config.py` fixtures
+- [ ] Integration hooks (`config:setup`, `config:done`, `server:setup`, `build:start`, `build:done`, `routes:resolved`, `injectRoute`, `injectScript`, `addMiddleware`): `build_integrations.py` loads a Blood module that injects a route and a script
+- [ ] Dev HMR for CSS and island re-mount: `dev.py` checks no page reload on a CSS edit
+- [ ] `_headers`/`_redirects` emit, Dockerfile and systemd unit generators: `build_deploy.py` parses output and builds the image if docker is present
+- [ ] Island client API `focus`, clipboard write, keydown/scroll listeners (islands/client): browser test in demo `CopyCode`
+- [ ] Refresh `docs/guides/parity.md` rows for the features above with proofs (lead task)
+
+## round 3: demo (bloodstro-demo/, shown next to astro-compare)
+- [ ] Server-island page (user-specific greeting with `server:defer` and a fallback) beside the Astro twin; both pages return equal static shell HTML
+- [ ] Actions page: contact form with validation and progressive enhancement; same inputs produce the same error text
+- [ ] i18n section `/en`, `/fr` with fallback and a language switcher using `locale_url`
+- [ ] Sessions page (visit counter) and route-cache page (`/api/time.json` with `swr`), with `X-Cache` visible
+- [ ] Middleware chain with `sequence` (request id, auth gate, timing header)
+- [ ] Data collections page (JSON authors + YAML tags with `reference()`), and a TOML-config page
+- [ ] Image gallery page using `<Picture>` with markdown images and `get_image()`
+- [ ] Fonts page with a local font via the Fonts API and preload
+- [ ] View-transition showcase (`transition:name`, `persist`, `animate`) between list and detail
+- [ ] Script page with a bundled TypeScript-style module and `import.meta.glob`
+- [ ] Sitemap index and env-driven (`PUBLIC_*`) footer
+- [ ] Bench page listing build CPU/RSS per phase generated from `perf.sh`, next to the Astro numbers

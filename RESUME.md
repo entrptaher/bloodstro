@@ -5,12 +5,17 @@
   On start, READ it first and continue from it. Do not redo finished items.
 - Before starting servers, pick a port unique to your agent (given in your prompt) and kill only your own processes by PID.
   Never `pkill -f` a pattern that could match other agents' processes or your own shell.
+- DISK I/O (the host hit 75% I/O pressure; /tmp is a RAM tmpfs that was 79% full of old agent workspaces):
+  * Never put workspaces, stores, snapshots or e2e dirs in /tmp. Use ONE persistent dir per agent: ~/.cache/bs-<agent>/ (set E2E_TMP, XDG_CACHE_HOME, BS_WS etc. under it).
+  * Reuse that workspace and its Blood store between runs. Do not `cp -a`/`rm -rf` a whole repo snapshot or store per test run; sync only changed files (`rsync -a --delete <src> <dst>` of your owned dirs).
+  * Run the narrowest check that proves your step (one unit-test package, one conformance area via ONLY=). Run the full test.sh only right before a commit, under the flock.
+  * Delete your own scratch outputs at the end of each step; never touch other agents' dirs.
 - Transient Blood store error "source was superseded by a newer owner" = another agent building; retry after a few seconds.
 - PATH: `export PATH=$HOME/.blood/bin:$PATH`. Plan: /home/ubuntu/dev/CONTRACT.md. Gaps: append to bloodstro/GAPS.md.
 - Nothing faked; every claim has a proving command.
 
 - Git identity is set in repo config (Md. Abu Taher). Never pass --author or change git config.
-- CPU: `nice -n 10` for builds, at most ONE blood build at a time per agent. No benchmarks (lead runs them at the end on an idle machine).
+- CPU/RAM (6 cores, 11 GB, no swap; all agents were SIGTERMed at load 53): wrap EVERY blood build/test/e2e/conformance command in the machine-wide lock: `flock /tmp/bloodstro-build.lock nice -n 10 <cmd>`, and set `BLOOD_JOBS=2` for it. Release it between steps (no long shells holding it). Never leave background servers/builds running after a step. No benchmarks (lead runs them at the end on an idle machine).
 
 ## Agents and ownership (parity round 2; see PARITY_PLAN.md for the exact file lists)
 | agent | owns | progress | ports |
@@ -18,6 +23,7 @@
 | rt-agent | bloodstro/rt/**, extras wiring into rt, conformance/areas/rt_*.py | PARITY_PLAN.md runtime | 4400-4409 |
 | compiler-agent | bloodstro/cli/src/{parse,codegen,gen,css,front,ast}.blood + tests, conformance/areas/compiler_*.py | PARITY_PLAN.md compiler | 4410-4419 |
 | content-agent | bloodstro/content/**, extras/src/{img,code}*, conformance/areas/content_*.py | PARITY_PLAN.md content | 4420-4429 |
+| demo-agent | bloodstro-demo/**, astro-compare/src/** (the Astro twin), conformance/areas/demo_*.py | PARITY_PLAN.md round 3 demo | 4440-4449 |
 | build-agent | cli/src/{main,build,project,scaffold,islands,util,post}.blood, cli/scripts, cli/fixtures, workspace.blood, package.lock, STATUS.md, conformance/areas/build_*.py | PARITY_PLAN.md build | 4430-4439 |
 
 Cross-agent requests: append to /home/ubuntu/dev/REQUESTS.md as `- [to:<agent>] [from:<agent>] <request>`; read it at start and between steps; mark handled lines `DONE:`.
