@@ -190,3 +190,18 @@ site-search{display:block}
 .vt-pad{display:block;margin:2rem 0;color:var(--ink2);font-size:.85rem}
 .vt-pad input{display:block;width:100%;margin-top:.4rem;padding:.7rem .9rem;font:400 1rem/1.4 var(--text);color:var(--ink);background:var(--panel);border:0;border-left:3px solid var(--red);border-radius:0}
 .vt-pad input:focus-visible{outline:2px solid var(--red-hi);outline-offset:2px}
+pre.bs-code{background:var(--bs-code-bg);color:var(--bs-code-fg);overflow:auto;line-height:1.5;tab-size:2}
+pre.bs-code code{background:none;padding:0}
+pre.bs-code .line{display:inline-block;min-width:100%}
+.tok-keyword,.tok-heading{color:var(--bs-keyword)}
+.tok-string{color:var(--bs-string)}
+.tok-comment{color:var(--bs-comment);font-style:italic}
+.tok-number,.tok-constant{color:var(--bs-number)}
+.tok-type,.tok-tag{color:var(--bs-type)}
+.tok-function,.tok-attr{color:var(--bs-function)}
+.tok-property,.tok-variable,.tok-key,.tok-parameter{color:var(--bs-variable)}
+.tok-operator,.tok-punctuation{color:var(--bs-punct)}
+.tok-link{color:var(--link);text-decoration:underline}
+.tok-addition{color:var(--bs-type)}
+.tok-deletion{color:var(--bs-keyword)}
+.tok-info{color:var(--bs-info)}
