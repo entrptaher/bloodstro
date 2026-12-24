@@ -77,6 +77,8 @@ pub struct Ctx {
     /// Cache entries to drop when the response is sealed (`ctx.cache_invalidate_tag` / `_path`).
     pub cache_drop_tags: Vec<str> = []
     pub cache_drop_paths: Vec<str> = []
+    /// A stale cached copy of this GET: the server renders fresh to refresh the cache and answers with the copy.
+    pub cache_stale: Option<http.Response> = .None
     /// Site secret for sealing server island props (`State.key`).
     pub secret: str = ""
     /// True once the page wrote the server island helper script.
@@ -301,21 +303,23 @@ pub fn Ctx.env_int(c: Ctx, name: str) -> Option<i64> { c.env.get_int(name) }
 pub fn Ctx.env_num(c: Ctx, name: str) -> Option<f64> { c.env.get_num(name) }
 pub fn Ctx.env_bool(c: Ctx, name: str) -> Option<bool> { c.env.get_bool(name) }
 
-/// `Astro.cache.set`: caches the response of this on-demand route (`max_age` seconds fresh, `swr` seconds
-/// stale-while-revalidate) in the server's route cache and tells browsers/CDNs through `Cache-Control`.
+/// `Astro.cache.set({ maxAge, swr })`: caches the response of this on-demand route in the server's route cache
+/// (`max_age` seconds fresh, then `swr` seconds served stale). Overrides a matching `Config.cache.rules` entry.
 pub fn Ctx.cache_set(mut c: Ctx, max_age: u64, swr: u64) {
     c.cache_max_age = .Some(max_age)
     c.cache_swr = swr
     c.cache_off = false
 }
 
-/// Adds invalidation tags (`ctx.cache_tag("products")`).
-pub fn Ctx.cache_tag(mut c: Ctx, tag: str) { c.cache_tags.push(tag.clone()) }
+/// Adds an invalidation tag (`Astro.cache.set({ tags: ["products"] })`; tags accumulate).
+pub fn Ctx.cache_tag(mut c: Ctx, tag: str) { if !bloodstro.rt.xutil.contains_str(c.cache_tags, tag) { c.cache_tags.push(tag.clone()) } }
 
 /// `Astro.cache.set(false)`: this response is never cached.
 pub fn Ctx.cache_disable(mut c: Ctx) {
     c.cache_off = true
     c.cache_max_age = .None
+    c.cache_swr = 0
+    c.cache_tags = []
 }
 
 /// Stores a JSON-encoded value in `locals` (`Astro.locals` with a type): read back with `local_json<T>`.

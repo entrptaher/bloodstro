@@ -13,8 +13,13 @@ pub struct MemSession {
 
 /// One cached response of the route cache.
 pub struct CacheEntry {
+    /// `host + path + normalized query` (Astro `getCacheKey`).
     pub key: str
+    /// `path + normalized query` (what `cache_invalidate_path` compares).
     pub path: str
+    /// Request header names the response varies on (lower case) and the values they had.
+    pub vary: Vec<str> = []
+    pub vary_values: Vec<str> = []
     pub status: u16
     pub content_type: str
     pub headers: str
@@ -119,9 +124,10 @@ pub fn Ctx.log_info(c: Ctx, msg: str) needs { std.sys.Stdio, std.sys.Clock } { c
 pub fn Ctx.log_warn(c: Ctx, msg: str) needs { std.sys.Stdio, std.sys.Clock } { c.log(.Warn, msg) }
 pub fn Ctx.log_error(c: Ctx, msg: str) needs { std.sys.Stdio, std.sys.Clock } { c.log(.Error, msg) }
 
-/// One process only: the memory session driver keeps sessions in the worker, so a second worker would not know them.
+/// One process only: the memory session driver and the route cache live in the worker, so a second worker would not
+/// know a session, and a cache invalidation would reach one worker only (Astro's memory provider is one process too).
 pub fn needs_single_worker(cfg: Config) -> bool {
-    cfg.session.enabled && cfg.session.driver != "file"
+    (cfg.session.enabled && cfg.session.driver != "file") || cfg.cache.enabled
 }
 
 // ---------------------------------------------------------------- origin check (security.checkOrigin)
@@ -289,26 +295,59 @@ pub fn State.save_session(st: State, mut ctx: Ctx) needs { std.sys.Fs, std.sys.C
 }
 
 // ---------------------------------------------------------------- route cache
+// A port of Astro 7.5.3's memory cache provider (astro/dist/core/cache/memory-provider.js) and `Astro.cache`
+// (runtime/cache.js): route rules seed the options, the page overrides them, GET responses with `maxAge > 0` are kept
+// in an LRU map keyed by host, path and normalized query (and the request headers named by `Vary`).
+// Astro revalidates a stale entry in the background; Blood handlers are synchronous, so the request that finds a stale
+// entry renders the page to refresh the cache and is answered with the stale copy (`STALE`). Responses and cache
+// state match Astro; that one request takes as long as a render.
 
+/// Astro's `DEFAULT_EXCLUDED_PARAMS` (`utm_*` is a glob).
 fn is_tracking_param(k: str) -> bool {
     let l = lower(k)
-    l.starts_with("utm_") || l == "fbclid" || l == "gclid" || l == "gbraid" || l == "wbraid" || l == "dclid" || l == "msclkid"
-        || l == "twclid" || l == "mc_cid" || l == "mc_eid" || l == "_ga" || l == "_gl" || l == "yclid" || l == "ref"
+    if l.starts_with("utm_") { return true }
+    let names: Vec<str> = ["fbclid", "gclid", "gbraid", "wbraid", "dclid", "msclkid", "twclid", "li_fat_id", "mc_cid", "mc_eid",
+        "_ga", "_gl", "_hsenc", "_hsmi", "_ke", "oly_anon_id", "oly_enc_id", "rb_clickid", "s_cid", "vero_id", "wickedid",
+        "yclid", "__s", "ref"]
+    for n in names { if l == n { return true } }
+    false
 }
 
-/// Cache key of a request: the path plus the query without tracking parameters, sorted by name (Astro's default).
+/// `path` plus the query without tracking parameters, stably sorted by name (`buildQueryString`).
 pub fn cache_key(path: str, query: str) -> str {
     if query.is_empty() { return path.clone() }
     let pairs: Vec<(str, str)> = try { http.parse_query_pairs(query)? } catch { _ => [] }
-    let names: Vec<str> = []
-    for p in pairs { if !is_tracking_param(p.0.clone()) { names.push("${p.0}=${p.1}") } }
-    names.sort()
-    if names.len() == 0 { return path.clone() }
-    "$path?${std.text.join(names, "&")}"
+    let kept: Vec<(str, str)> = []
+    for p in pairs { if !is_tracking_param(p.0.clone()) { kept.push((p.0.clone(), p.1.clone())) } }
+    // stable insertion sort by key, as URLSearchParams.sort
+    for a in 1..kept.len() {
+        let b = a
+        while b > 0 && kept[b - 1].0 > kept[b].0 {
+            let t = kept[b - 1].clone()
+            kept[b - 1] = kept[b].clone()
+            kept[b] = t
+            b -= 1
+        }
+    }
+    if kept.len() == 0 { return path.clone() }
+    let parts: Vec<str> = []
+    for p in kept { parts.push("${url_encode_component(p.0)}=${url_encode_component(p.1)}") }
+    "$path?${std.text.join(parts, "&")}"
 }
 
-fn tags_header(tags: Vec<str>) -> str {
-    std.text.join(tags, ",")
+fn url_encode_component(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let hex = "0123456789ABCDEF"
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        let plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '*'
+        if plain { out.push_byte(c) } else if c == ' ' { out.push_byte('+') } else {
+            out.push_byte('%')
+            out.push_byte(hex.byte((c >> 4).to_u64()))
+            out.push_byte(hex.byte((c & 15).to_u64()))
+        }
+    }
+    out.to_str() ?? ""
 }
 
 fn header_pairs_have(headers: str, name: str) -> bool {
@@ -318,37 +357,63 @@ fn header_pairs_have(headers: str, name: str) -> bool {
     false
 }
 
-/// Cache rule index for `path` (rule patterns use route syntax).
+/// Cache rule for `path`: the first matching `Config.cache.rules` pattern in route priority order.
 fn rule_for(st: State, path: str) -> Option<u64> {
     if st.cfg.cache.rules.len() == 0 { return .None }
     if st.rule_router.match_path(path) is .Some(m) { return .Some(m.0) }
     .None
 }
 
-fn cache_hit_response(e: CacheEntry, state: str, age: u64) -> http.Response {
-    let h = "${e.headers}X-Astro-Cache: $state\r\nAge: $age\r\n"
-    http.Response { status: e.status, content_type: e.content_type.clone(), headers: h, body: .Text(e.body.clone()) }
+/// Seeds `ctx` with the matching route rule (`provideCache`); the page's `ctx.cache_set` then overrides it.
+fn State.cache_seed(st: State, mut c: Ctx) {
+    if !st.cache_active() { return }
+    if rule_for(st, c.path.clone()) is .Some(i) {
+        let rule = st.cfg.cache.rules[i]
+        if rule.max_age > 0 || rule.swr > 0 { c.cache_max_age = .Some(rule.max_age) }
+        c.cache_swr = rule.swr
+        for t in rule.tags { if !bloodstro.rt.xutil.contains_str(c.cache_tags, t) { c.cache_tags.push(t.clone()) } }
+    }
 }
 
-/// Fresh or stale cached response for this GET, or `None`. A stale entry is served once and then dropped, so the
-/// next request renders again (Blood handlers are synchronous, there is no background revalidation).
-pub fn State.cache_lookup(st: State, c: Ctx) -> Option<http.Response> needs { std.sys.Clock } {
-    if !st.cfg.cache.enabled || st.opts.dev || st.opts.prerender { return .None }
-    if c.method != "GET" { return .None }
-    let key = cache_key(c.path.clone(), c.query.clone())
-    let now = now_secs()
-    std.hot.with_box_mut<Vec<CacheEntry>, Option<http.Response>>(st.cache, { mut all =>
+/// The cache works on a production server only (Astro uses a no-op cache in dev; prerendering has no requests).
+fn State.cache_active(st: State) -> bool {
+    st.cfg.cache.enabled && !st.opts.dev && !st.opts.prerender
+}
+
+fn full_key(c: Ctx) -> str {
+    "${lower(c.host)}${cache_key(c.path.clone(), c.query.clone())}"
+}
+
+fn vary_matches(e: CacheEntry, c: Ctx) -> bool {
+    for k in 0..e.vary.len() {
+        if (c.header(e.vary[k]) ?? "") != e.vary_values[k] { return false }
+    }
+    true
+}
+
+fn cache_hit_response(e: CacheEntry, state: str) -> http.Response {
+    http.Response { status: e.status, content_type: e.content_type.clone(), headers: "${e.headers}X-Astro-Cache: $state\r\n", body: .Text(e.body.clone()) }
+}
+
+/// Fresh (`HIT`) cached response for this GET, or `None` (`memoryProvider.onRequest`). A stale entry is put in
+/// `ctx.cache_stale` and `None` returned, so the page renders and `seal` refreshes the entry.
+pub fn State.cache_lookup(st: State, mut c: Ctx) -> Option<http.Response> needs { std.sys.Clock } {
+    if !st.cache_active() || c.method != "GET" { return .None }
+    let key = full_key(c)
+    let now_ms = std.sys.Clock.wall().ns.to_u64() / 1_000_000
+    let res = std.hot.with_box_mut<Vec<CacheEntry>, (Option<http.Response>, Option<http.Response>)>(st.cache, { mut all =>
         let found: Option<http.Response> = .None
+        let stale: Option<http.Response> = .None
         let drop_idx: Option<u64> = .None
         for i in 0..all.len() {
-            if all[i].key != key { continue }
-            let age = now - all[i].stored
-            if age <= all[i].max_age {
-                all[i].used = now
-                found = .Some(cache_hit_response(all[i].clone(), "HIT", age))
-            } else if age <= all[i].max_age + all[i].swr {
-                found = .Some(cache_hit_response(all[i].clone(), "STALE", age))
-                drop_idx = .Some(i)
+            if found is .Some(_) || stale is .Some(_) || all[i].key != key || !vary_matches(all[i], c) { continue }
+            // ages in ms, compared as Astro does: fresh while age <= maxAge, stale while age <= maxAge + swr
+            let age = now_ms - all[i].stored
+            if age <= all[i].max_age * 1000 {
+                all[i].used = now_ms
+                found = .Some(cache_hit_response(all[i].clone(), "HIT"))
+            } else if age <= (all[i].max_age + all[i].swr) * 1000 {
+                stale = .Some(cache_hit_response(all[i].clone(), "STALE"))
             } else {
                 drop_idx = .Some(i)
             }
@@ -358,8 +423,10 @@ pub fn State.cache_lookup(st: State, c: Ctx) -> Option<http.Response> needs { st
             for i in 0..all.len() { if i != d { kept.push(all[i].clone()) } }
             all = kept
         }
-        found
+        (found, stale)
     })
+    if res.1 is .Some(r) { c.cache_stale = .Some(r.clone()) }
+    res.0.clone()
 }
 
 fn tags_overlap(a: Vec<str>, b: Vec<str>) -> bool {
@@ -367,36 +434,51 @@ fn tags_overlap(a: Vec<str>, b: Vec<str>) -> bool {
     false
 }
 
-/// Stores the finished response when the page or a rule asked for caching.
-fn State.cache_store(st: State, c: Ctx, r: http.Response) needs { std.sys.Clock } {
-    if !st.cfg.cache.enabled || st.opts.dev || st.opts.prerender || c.cache_off { return }
-    if c.method != "GET" || r.status != 200 || c.cookies.outgoing.len() > 0 { return }
-    if header_pairs_have(r.headers.clone(), "Set-Cookie") { return }
-    let vary = r.header("Vary") ?? ""
-    if lower(vary).contains("cookie") || vary.trim() == "*" { return }
-    let max_age: u64 = 0
-    let swr: u64 = c.cache_swr
-    let tags: Vec<str> = c.cache_tags.clone()
-    if c.cache_max_age is .Some(m) {
-        max_age = m
-    } else if rule_for(st, c.path.clone()) is .Some(i) {
-        let rule = st.cfg.cache.rules[i]
-        max_age = rule.max_age
-        swr = rule.swr
-        for t in rule.tags { tags.push(t.clone()) }
+/// Header names of `Vary` (lower case, `set-cookie` ignored); `None` when the response must not be cached
+/// (`Vary: Cookie` or `Vary: *`).
+fn vary_of(r: http.Response) -> Option<Vec<str>> {
+    let v = r.header("Vary") ?? ""
+    let out: Vec<str> = []
+    for part in v.split(",") {
+        let n = lower(part.trim())
+        if n == "cookie" || n == "*" { return .None }
+        if !n.is_empty() && n != "set-cookie" { out.push(n) }
     }
-    if max_age == 0 { return }
-    let body: str = match r.body { .Text(t) => t.clone(), _ => return }
-    let now = now_secs()
-    let key = cache_key(c.path.clone(), c.query.clone())
-    let cap = st.cfg.cache.max_entries
-    let entry = CacheEntry { key: key.clone(), path: c.path.clone(), status: r.status, content_type: r.content_type.clone(), headers: r.headers.clone(), body, stored: now, max_age, swr, tags, used: now }
+    .Some(out)
+}
+
+/// Stores the finished response when its cache options ask for it. True when stored (the response then says `MISS`).
+fn State.cache_store(st: State, c: Ctx, r: http.Response) -> bool needs { std.sys.Clock, std.sys.Stdio } {
+    if !st.cache_active() || c.cache_off || c.method != "GET" { return false }
+    let max_age: u64 = c.cache_max_age ?? 0
+    if max_age == 0 { return false }
+    let body: str = match r.body { .Text(t) => t.clone(), .Empty => "", _ => return false }
+    // an empty 404/500 is about to be replaced by the error page (isErrorPageReroute)
+    if (r.status == 404 || r.status == 500) && body.is_empty() {
+        st.cache_remove_key(full_key(c))
+        return false
+    }
+    if c.cookies.outgoing.len() > 0 || header_pairs_have(r.headers.clone(), "Set-Cookie") {
+        c.log_warn("Skipping cache for ${c.path} because response includes Set-Cookie.")
+        return false
+    }
+    let .Some(vary) = vary_of(r) else {
+        st.cache_remove_key(full_key(c))
+        c.log_warn("Skipping cache for ${c.path} because response includes Vary: ${r.header("Vary") ?? ""}.")
+        return false
+    }
+    let vals: Vec<str> = []
+    for h in vary { vals.push(c.header(h) ?? "") }
+    let now_ms = std.sys.Clock.wall().ns.to_u64() / 1_000_000
+    let key = full_key(c)
+    let cap: u64 = if st.cfg.cache.max_entries == 0 { 1000 } else { st.cfg.cache.max_entries }
+    let entry = CacheEntry { key: key.clone(), path: cache_key(c.path.clone(), c.query.clone()), vary: vary.clone(), vary_values: vals.clone(), status: r.status, content_type: r.content_type.clone(), headers: r.headers.clone(), body, stored: now_ms, max_age, swr: c.cache_swr, tags: c.cache_tags.clone(), used: now_ms }
     std.hot.with_box_mut<Vec<CacheEntry>, ()>(st.cache, { mut all =>
         let kept: Vec<CacheEntry> = []
-        for e in all { if e.key != key { kept.push(e.clone()) } }
+        for e in all { if !(e.key == key && e.vary_values == vals) { kept.push(e.clone()) } }
         kept.push(entry.clone())
         // least recently used leaves first
-        while cap > 0 && kept.len() > cap {
+        while kept.len() > cap {
             let oldest: u64 = 0
             for i in 0..kept.len() { if kept[i].used < kept[oldest].used { oldest = i } }
             let rest: Vec<CacheEntry> = []
@@ -405,9 +487,19 @@ fn State.cache_store(st: State, c: Ctx, r: http.Response) needs { std.sys.Clock 
         }
         all = kept
     })
+    true
 }
 
-/// Drops entries carrying one of `tags` or stored for one of `paths` (`ctx.cache_invalidate_*`).
+fn State.cache_remove_key(st: State, key: str) {
+    std.hot.with_box_mut<Vec<CacheEntry>, ()>(st.cache, { mut all =>
+        let kept: Vec<CacheEntry> = []
+        for e in all { if e.key != key { kept.push(e.clone()) } }
+        all = kept
+    })
+}
+
+/// Drops entries carrying one of `tags` or stored for one of `paths` (`Astro.cache.invalidate`; a path matches the
+/// path plus normalized query of an entry exactly).
 fn State.cache_drop(st: State, tags: Vec<str>, paths: Vec<str>) {
     if tags.len() == 0 && paths.len() == 0 { return }
     std.hot.with_box_mut<Vec<CacheEntry>, ()>(st.cache, { mut all =>
@@ -421,8 +513,9 @@ fn State.cache_drop(st: State, tags: Vec<str>, paths: Vec<str>) {
     })
 }
 
-/// `ctx.cache_invalidate_tag("products")`: drops cached responses tagged `products` when this response is sent.
+/// `Astro.cache.invalidate({ tags: ["products"] })`: drops cached responses tagged `products` (when this response is sent).
 pub fn Ctx.cache_invalidate_tag(mut c: Ctx, tag: str) { c.cache_drop_tags.push(tag.clone()) }
+/// `Astro.cache.invalidate({ path: "/products" })`.
 pub fn Ctx.cache_invalidate_path(mut c: Ctx, path: str) { c.cache_drop_paths.push(path.clone()) }
 
 // ---------------------------------------------------------------- gate and seal
@@ -465,7 +558,8 @@ pub fn State.gate(st: State, mut ctx: Ctx, idx: u64) -> Option<http.Response> ne
             }
         }
     }
-    st.cache_lookup(ctx)
+    st.cache_seed(mut ctx)
+    st.cache_lookup(mut ctx)
 }
 
 /// The i18n config with the site's base, trailing slash policy and build format filled in.
@@ -495,11 +589,12 @@ pub fn State.seal(st: State, mut ctx: Ctx, move res: http.Response) -> http.Resp
         extra.push_str("\r\n")
     }
     let out = if extra.len() > 0 { add_headers(res, extra.to_str() ?? "") } else { res }
-    if ctx.cache_max_age is .Some(_) || st.cfg.cache.enabled {
-        st.cache_store(ctx, out.clone())
-        if ctx.cache_max_age is .Some(_) && !ctx.cache_off && out.status == 200 {
-            out = add_headers(out, "X-Astro-Cache: MISS\r\n")
-        }
+    let stored = st.cache_store(ctx, out.clone())
+    if ctx.cache_stale is .Some(old) {
+        // the fresh render refreshed the cache; the client gets the stale copy, as from Astro's background revalidation
+        out = old.clone()
+    } else if stored {
+        out = add_headers(out, "X-Astro-Cache: MISS\r\n")
     }
     // dev prints one line per request at the info level; a production server only does under `--verbose`
     if log_enabled(st.log, .Info) && (st.opts.dev || log_enabled(st.log, .Debug)) {
@@ -513,6 +608,7 @@ pub fn State.seal(st: State, mut ctx: Ctx, move res: http.Response) -> http.Resp
 test "cache key drops tracking params and sorts" {
     assert cache_key("/a", "") == "/a"
     assert cache_key("/a", "b=2&a=1&utm_source=x") == "/a?a=1&b=2"
+    assert cache_key("/a", "b=2&a=z&a=y&UTM_x=1&li_fat_id=3&q=a b") == "/a?a=z&a=y&b=2&q=a+b"
     assert cache_key("/a", "utm_x=1&fbclid=2") == "/a"
 }
 

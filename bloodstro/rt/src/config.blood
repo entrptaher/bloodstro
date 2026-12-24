@@ -121,7 +121,7 @@ pub struct CacheConfig {
     pub enabled: bool = false
     pub rules: Vec<CacheRule> = []
     /// Most entries kept (least recently used leaves first).
-    pub max_entries: u64 = 500
+    pub max_entries: u64 = 1000
 }
 
 /// `logger` of Astro: levels and whether the dev server prints one line per request.
