@@ -33,7 +33,7 @@ class SSE:
         while not self.stop:
             try:
                 sock = socket.create_connection(("127.0.0.1", self.port), timeout=2)
-                sock.sendall(b"GET /_bs/dev HTTP/1.1\r\nHost: x\r\nAccept: text/event-stream\r\n\r\n")
+                sock.sendall(("GET /_bs/dev HTTP/1.1\r\nHost: localhost:%d\r\nAccept: text/event-stream\r\n\r\n" % self.port).encode())
             except OSError:
                 time.sleep(0.1)
                 continue
