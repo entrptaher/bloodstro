@@ -122,7 +122,7 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [~] i18n section `/en`, `/fr` with fallback and a language switcher using `locale_url` (04a75a2, `demo_i18n.py` 3/4: default locale unprefixed at `/hello`, `/fr/hello`; fallback works; query/Location detail is FRAMEWORK_BUGS #16, rt-agent)
 - [ ] Sessions page (visit counter) and route-cache page (`/api/time.json` with `swr`), with `X-Cache` visible
 - [ ] Middleware chain with `sequence` (request id, auth gate, timing header)
-- [ ] Data collections page (JSON authors + YAML tags with `reference()`), and a TOML-config page
+- [x] Data collections page (JSON authors + YAML tags with `reference()`), and a TOML-config page (7d264d0, `/data`, `demo_data.py` 3/3; TOML palette on the same page)
 - [ ] Image gallery page using `<Picture>` with markdown images and `get_image()`
 - [ ] Fonts page with a local font via the Fonts API and preload
 - [x] View-transition showcase (`transition:name`, `persist`, `animate`) between list and detail (54c89e7, `demo_transitions.py` 6/6)
