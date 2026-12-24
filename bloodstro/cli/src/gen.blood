@@ -1824,7 +1824,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut m, "      provide { SiteApp(st), bloodstro.rt.Stream.Off } {")
     for w in route_warnings { out_line(mut m, "            std.sys.Stdio.eprintln(${blood_str("warning: $w")})") }
     out_line(mut m, "            let paths = site.routes.prerender_paths(cfg)?")
-    out_line(mut m, "            let n = bloodstro.rt.prerender_all(cfg.base, opts.out, paths)?")
+    out_line(mut m, "            let n = bloodstro.rt.prerender_all_with(cfg, opts.out, paths)?")
     out_line(mut m, "            std.sys.Stdio.eprintln(\"prerendered $$n files into $${opts.out}\")")
     out_line(mut m, "      }")
     out_line(mut m, "    } else {")
