@@ -7,9 +7,10 @@ Project snippets (any LANG with file=PATH): written into a temp project made by 
 grouped by group=NAME (default: one project per snippet). Then, per group:
   default            `bloodstro check` must succeed
   build              `bloodstro build` must succeed
-  fails="TEXT"       `bloodstro check` must FAIL and its output must contain TEXT
+  fails="TEXT"       `bloodstro check` (with `build`: `bloodstro build`) must FAIL, output containing TEXT
   an `expect` fence  `bloodstro build` + the expectations below (group=NAME or the preceding group)
 `expect` fence format (blank line between entries):
+    EXISTS dist/_bs/*.wasm          a glob that must match
     FILE dist/index.html            then lines  contains: TEXT | lacks: TEXT
     GET /path                       then lines  status: N | header: Name: value | contains: TEXT | lacks: TEXT
 Shell snippets (sh): `sh run` executes with bash -e in an empty temp dir, `sh run in=project`
@@ -114,6 +115,9 @@ def check_expect(body, root, errs):
         for e in entries:
             ls = [l for l in e.strip().split("\n")]
             head = ls[0].strip()
+            if head.startswith("EXISTS "):
+                if not glob.glob(os.path.join(root, head[7:].strip())): errs.append("no file matches " + head[7:])
+                continue
             if head.startswith("FILE "):
                 p = os.path.join(root, head[5:].strip())
                 if not os.path.exists(p):
@@ -176,8 +180,9 @@ def run_group(name, blocks):
             os.makedirs(os.path.dirname(p), exist_ok=True)
             open(p, "w", encoding="utf-8").write(b["body"])
     if fails:
-        rc, out = retry_store([BIN, "check"], root)
-        if rc == 0: return False, "expected `bloodstro check` to fail but it passed"
+        verb = "build" if build else "check"
+        rc, out = retry_store([BIN, verb], root)
+        if rc == 0: return False, "expected `bloodstro %s` to fail but it passed" % verb
         for f in fails:
             if f not in out: errs.append("failure output lacks %r:\n%s" % (f, out[-600:]))
     elif build:
