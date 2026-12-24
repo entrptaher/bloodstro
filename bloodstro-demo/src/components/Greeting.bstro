@@ -1,0 +1,9 @@
+---
+struct Props { place: str }
+let { place } = props
+let visits = std.num.parse_u64(ctx.cookie("bs_visits") ?? "0") ?? 0
+---
+<div class="greet">
+  {visits == 0 && <p><strong>Welcome to {place}.</strong> No cookie yet: open <a href="/cookies">the cookie page</a> and come back.</p>}
+  {visits > 0 && <p><strong>Welcome back to {place}.</strong> This browser has counted {visits} {if visits == 1 { "visit" } else { "visits" }}.</p>}
+</div>

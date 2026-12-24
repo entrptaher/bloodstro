@@ -17,7 +17,10 @@ export default defineConfig({
   integrations: [mdx(), ...(ssr ? [{
     // on-demand demo pages exist only in the server build (the static twin has no adapter)
     name: 'demo-ondemand',
-    hooks: { 'astro:config:setup': ({ injectRoute }) => injectRoute({ pattern: '/cookies', entrypoint: './src/ondemand/cookies.astro', prerender: false }) },
+    hooks: { 'astro:config:setup': ({ injectRoute }) => {
+      injectRoute({ pattern: '/cookies', entrypoint: './src/ondemand/cookies.astro', prerender: false });
+      injectRoute({ pattern: '/island', entrypoint: './src/ondemand/island.astro', prerender: false });
+    } },
   }] : [])],
   // CSP for the server build only (Bloodstro's /cookies sets its policy per page): same base directives as Csp.strict()
   security: ssr ? { csp: { directives: ["default-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "img-src 'self' data:"],
