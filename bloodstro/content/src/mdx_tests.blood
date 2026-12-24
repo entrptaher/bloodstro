@@ -127,3 +127,16 @@ test "plain .md: relative images go through page_img, remote and absolute ones s
     assert r.bstro.contains("<img src=\"/p.png\"")
     assert !(r.bstro.contains("page_img(ctx.out_dir, ctx.base, \"src/pages/blog\", \"<img src=\\\"https"))
 }
+
+test "component overrides rename exact element tags only" {
+    let src = "<h1 id=\"t\">Hi <a href=\"/x\">l</a> <abbr>q</abbr></h1><script>if (a<b) { x('<h1>') }</script><p>k</p>"
+    let r = apply_component_overrides(src, [("h1", "MyH1"), ("a", "MyLink")])
+    assert r == "<MyH1 id=\"t\">Hi <MyLink href=\"/x\">l</MyLink> <abbr>q</abbr></MyH1><script>if (a<b) { x('<h1>') }</script><p>k</p>"
+}
+
+test "export const components maps html elements to components in the compiled page" {
+    let r = mdx_compile("p.mdx", "import H1 from '../H1.bstro'\nexport const components = { h1: H1, a: MyLink }\n\n# Title\n\n[x](/y)\n", MarkdownOptions.default())?
+    assert r.bstro.contains("<H1 id=\"title\">Title</H1>")
+    assert r.bstro.contains("<MyLink href=\"/y\">x</MyLink>")
+    assert !r.bstro.contains("let components")
+}

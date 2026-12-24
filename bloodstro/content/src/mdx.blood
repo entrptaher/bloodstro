@@ -440,6 +440,7 @@ pub fn mdx_compile(path: str, src: str, opts: MarkdownOptions) -> MdxResult fail
     let lines = sp.body.split("\n")
     let imports: Vec<str> = []
     let exports: Vec<str> = []
+    let comp_map: Vec<(str, str)> = []
     let body = std.bytes.Bytes.with_capacity(src.len() * 2)
     let buf: Vec<str> = []
     let headings: Vec<Heading> = []
@@ -485,7 +486,13 @@ pub fn mdx_compile(path: str, src: str, opts: MarkdownOptions) -> MdxResult fail
             li += 1
         } else if depth == 0 && buf_blank(buf) && t.starts_with("export ") {
             let stmt = t.replace("export const ", "let ").replace("export let ", "let ")
-            exports.push(if stmt.ends_with(";") { stmt[0..stmt.len() - 1].clone() } else { stmt })
+            let clean = if stmt.ends_with(";") { stmt[0..stmt.len() - 1].clone() } else { stmt.clone() }
+            if clean.starts_with("let components") && comp_map_of(clean).len() > 0 {
+                // `export const components = { h1: MyH1 }` maps HTML elements to components (Astro MDX)
+                for pr in comp_map_of(clean) { comp_map.push((pr.0.clone(), pr.1.clone())) }
+            } else {
+                exports.push(clean)
+            }
             li += 1
         } else if indent < 4 && starts_component(t, 0) {
             // block-level JSX: gather the whole tag (it may span lines)
@@ -577,7 +584,12 @@ pub fn mdx_compile(path: str, src: str, opts: MarkdownOptions) -> MdxResult fail
         if fm_has_key(sp.yaml, "description") { out.push_str(" description={fm_description}") }
         out.push_str(">\n")
     }
-    out.push_bytes(body.view_of())
+    if comp_map.len() > 0 {
+        let bt = bytes_to_str(move body)
+        out.push_str(apply_component_overrides(bt, comp_map))
+    } else {
+        out.push_bytes(body.view_of())
+    }
     if layout.len() > 0 { out.push_str("</MdLayout>\n") }
     let minutes: u64 = if words < 200 { 1 } else { (words + 199) / 200 }
     MdxResult { bstro: bytes_to_str(move out), headings, frontmatter_json: json, layout, words, reading_minutes: minutes }
@@ -591,4 +603,66 @@ priv fn blood_quote(s: str) -> str {
 pub fn mdx_to_bstro(src: str) -> str fails { ContentError } {
     let r = mdx_compile("<mdx>", src, MarkdownOptions.default())?
     r.bstro
+}
+
+/// Astro's `<Content components={{ h1: MyH1, a: MyLink }} />`: rewrite the plain HTML elements of a compiled
+/// MDX/markdown `.bstro` text to components. `map` is `(tag, component name)`; `imports` are the import lines the
+/// components need (put them in the frontmatter). Text inside `<script>`/`<style>` and attribute values are untouched,
+/// only element tags named exactly `tag` are renamed (`<a href>` and `</a>`, not `<abbr>`).
+pub fn apply_component_overrides(bstro: str, map: Vec<(str, str)>) -> str {
+    let b: [u8] = bstro
+    let n = b.len()
+    let out = std.bytes.Bytes.with_capacity(n + 64)
+    let i: u64 = 0
+    while i < n {
+        if b[i] != '<' { out.push_byte(b[i]); i += 1; continue }
+        let close = i + 1 < n && b[i + 1] == '/'
+        let ns = if close { i + 2 } else { i + 1 }
+        let ne = ns
+        while ne < n && ((b[ne] >= 'a' && b[ne] <= 'z') || (b[ne] >= 'A' && b[ne] <= 'Z') || (b[ne] >= '0' && b[ne] <= '9') || b[ne] == '-') { ne += 1 }
+        let name = bstro[ns..ne].clone()
+        let boundary = ne >= n || b[ne] == ' ' || b[ne] == '>' || b[ne] == '/' || b[ne] == '\n' || b[ne] == '\t'
+        let to: str = ""
+        if boundary && !name.is_empty() { for m in map { if m.0 == name { to = m.1.clone() } } }
+        // raw script/style bodies are copied as they are
+        if boundary && (name == "script" || name == "style") && !close {
+            let endtag = "</$name>"
+            let e = find_bytes(b, ne, endtag)
+            let stop = if e is .Some(z) { z + endtag.len() } else { n }
+            out.push_bytes(b[i..stop])
+            i = stop
+            continue
+        }
+        if to.is_empty() {
+            out.push_byte('<')
+            i += 1
+        } else {
+            out.push_byte('<')
+            if close { out.push_byte('/') }
+            out.push_str(to)
+            i = ne
+        }
+    }
+    bytes_to_str(move out)
+}
+
+/// `let components = { h1: MyH1, a: MyLink }` -> `[(h1, MyH1), (a, MyLink)]` (identifiers only; empty when the text is
+/// not that shape).
+priv fn comp_map_of(stmt: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let o = find_bytes(stmt, 0, "{") ?? 0
+    let c = find_bytes(stmt, o, "}") ?? 0
+    if c <= o { return out }
+    let inner = stmt[o + 1..c].clone()
+    for part in inner.split(",") {
+        let kv = part.trim()
+        if kv.is_empty() { continue }
+        let colon = find_bytes(kv, 0, ":") ?? 0
+        if colon == 0 { return [] }
+        let k = kv[0..colon].trim().clone()
+        let v = kv[colon + 1..kv.len()].trim().clone()
+        if k.is_empty() || v.is_empty() { return [] }
+        out.push((k, v))
+    }
+    out
 }
