@@ -257,6 +257,23 @@ pub fn attrs_source() -> str {
     s.push_str("    if rest.is_empty() { return [] }\n")
     s.push_str("    out.push(rest)\n")
     s.push_str("    out\n}\n")
+    // getStaticPaths props: `StaticPath.with_prop` (rt) stores them as params named `__prop:<name>`;
+    // r_<n> copies the matching path's props into ctx locals, where `Ctx.prop` (rt) reads them
+    s.push_str("/// Finds the static path whose params equal the request's and copies its props into `ctx`.\n")
+    s.push_str("pub fn apply_static_props(mut ctx: bloodstro.rt.Ctx, paths: Vec<bloodstro.rt.StaticPath>) {\n")
+    s.push_str("    for sp in paths {\n")
+    s.push_str("        let ok = true\n")
+    s.push_str("        for pr in sp.params {\n")
+    s.push_str("            if !pr.name.starts_with(\"__prop:\") && ctx.param(pr.name) != pr.value { ok = false }\n")
+    s.push_str("        }\n")
+    s.push_str("        if ok {\n")
+    s.push_str("            for pr in sp.params {\n")
+    s.push_str("                if pr.name.starts_with(\"__prop:\") { ctx.set_local(pr.name, pr.value) }\n")
+    s.push_str("            }\n")
+    s.push_str("            return\n")
+    s.push_str("        }\n")
+    s.push_str("    }\n")
+    s.push_str("}\n")
     s.push_str("pub fn attr_val<T: AttrVal>(mut out: http.HtmlBuf, name: str, v: T) {\n    AttrVal.write_val(v, name, false, mut out)\n}\n")
     s.push_str("pub fn attr_enum<T: AttrVal>(mut out: http.HtmlBuf, name: str, v: T) {\n    AttrVal.write_val(v, name, true, mut out)\n}\n")
     s.to_str() ?? ""
@@ -681,6 +698,10 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         }
         out_line(mut r, "    let out = http.HtmlBuf.with_capacity(16384)")
         out_line(mut r, "    try {")
+        if units[ui].compiled.has_static_paths && (units[ui].compiled.prerender ?? !cfg.server) {
+            let q = if units[ui].compiled.paths_fail { "?" } else { "" }
+            out_line(mut r, "        site.bs_attrs.apply_static_props(mut ctx, $ns.get_static_paths()$q)")
+        }
         out_line(mut r, "        $ns.render(mut out, mut ctx, $ns.Props {}, bloodstro.rt.Slots.new())?")
         out_line(mut r, "        bloodstro.rt.finish_html(mut ctx, out.finish().into_str())")
         out_line(mut r, "    } catch {")
@@ -851,4 +872,10 @@ test "segments with text and several parameters are routed as one parameter" {
     assert l[0].contains("split_seg(ctx.param(\"__s2\"), [\"\", \"-\", \"\"])")
     assert l[2].contains("ctx.set_param(\"lang\", sg2[0].clone())")
     assert seg_plans("/a/[b]/c").len() == 0
+}
+
+test "static path props are copied from the matching path" {
+    let a = attrs_source()
+    assert a.contains("pub fn apply_static_props(")
+    assert a.contains("pr.name.starts_with(\"__prop:\")")
 }
