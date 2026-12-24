@@ -16,11 +16,11 @@
     {
      "path": "src/pages/gallery/index.bstro",
      "snap": "bs__src_pages_gallery_index.bstro.txt",
-     "lines": 24,
-     "bytes": 2325,
+     "lines": 22,
+     "bytes": 2124,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nimport \"../../styles/demo.css\"\n// reads project files (data, images, fonts) while rendering: built once even in server output, so the server needs\n// no source tree (FRAMEWORK_BUGS #22)\nexport prerender = true\nimport Base from \"../../layouts/Base.bstro\"\n// get_image(): the optimized file and attributes, for markup the page writes itself (Astro's getImage)\nlet op = bloodstro.extras.img.Optimizer { out_dir: \"${ctx.out_dir}/_bs/img\", url_prefix: \"${ctx.base}/_bs/img/\", cache_dir: \".bloodstro/cache/img\" }\nlet drip_png = std.sys.Fs.read(\"src/assets/gallery/drip.png\")?\n// a page cannot propagate bloodstro.extras.img.Error (FRAMEWORK_BUGS #21); an empty result shows up in demo_gallery\nlet thumb = try { op.get_image(drip_png.view_of(), \"drip\", bloodstro.extras.img.Options { width: .Some(320), format: .Webp })? } catch {\n    _ => bloodstro.extras.img.ImageResult { src: \"\", srcset: \"\", width: 0, height: 0, format: .Auto, attributes: [], variants: [] }\n}\n---\n<Base title=\"Gallery\" description=\"Optimized pictures: WebP sources, PNG fallback, two widths, sizes from the files.\">\n  <h1>Gallery</h1>\n  <p class=\"lede\">Each picture is a 960 &times; 640 PNG in <code>src/assets</code>. The build writes WebP and PNG files at two widths and a <code>&lt;picture&gt;</code> with width and height, so nothing jumps while it loads. The <a href=\"/gallery/notes\">Markdown notes</a> use the same files.</p>\n  <figure class=\"shot\"><Picture src=\"src/assets/gallery/arterial.png\" alt=\"Large red drops on black\" widths={[480, 960]} formats=\"webp\" fallback=\"png\" /><figcaption>Arterial</figcaption></figure>\n  <figure class=\"shot\"><Picture src=\"src/assets/gallery/spatter.png\" alt=\"Fine red spatter on black\" widths={[480, 960]} formats=\"webp\" fallback=\"png\" /><figcaption>Spatter</figcaption></figure>\n  <figure class=\"shot\"><Picture src=\"src/assets/gallery/drip.png\" alt=\"Red drips running down from a top bar\" widths={[480, 960]} formats=\"webp\" fallback=\"png\" /><figcaption>Drip</figcaption></figure>\n  <h2>Thumbnail from get_image()</h2>\n  <p>The page asks for the drip picture at 320 px in WebP and writes the tag itself.</p>\n  <p class=\"thumb\"><img src={thumb.src} width={\"${thumb.width}\"} height={\"${thumb.height}\"} alt=\"Drip, small\" loading=\"lazy\" decoding=\"async\" /> <code>{thumb.width}&times;{thumb.height}</code></p>\n</Base>\n"
+     "text": "---\nimport \"../../styles/demo.css\"\n// reads project files (data, images, fonts) while rendering: built once even in server output, so the server needs\n// no source tree (FRAMEWORK_BUGS #22)\nexport prerender = true\nimport Base from \"../../layouts/Base.bstro\"\n// get_image(): the optimized file and attributes, for markup the page writes itself (Astro's getImage)\nlet op = bloodstro.extras.img.Optimizer { out_dir: \"${ctx.out_dir}/_bs/img\", url_prefix: \"${ctx.base}/_bs/img/\", cache_dir: \".bloodstro/cache/img\" }\nlet drip_png = std.sys.Fs.read(\"src/assets/gallery/drip.png\")?\n// a failing get_image fails the build, as getImage does in Astro\nlet thumb = op.get_image(drip_png.view_of(), \"drip\", bloodstro.extras.img.Options { width: .Some(320), format: .Webp })?\n---\n<Base title=\"Gallery\" description=\"Optimized pictures: WebP sources, PNG fallback, two widths, sizes from the files.\">\n  <h1>Gallery</h1>\n  <p class=\"lede\">Each picture is a 960 &times; 640 PNG in <code>src/assets</code>. The build writes WebP and PNG files at two widths and a <code>&lt;picture&gt;</code> with width and height, so nothing jumps while it loads. The <a href=\"/gallery/notes\">Markdown notes</a> use the same files.</p>\n  <figure class=\"shot\"><Picture src=\"src/assets/gallery/arterial.png\" alt=\"Large red drops on black\" widths={[480, 960]} formats=\"webp\" fallback=\"png\" /><figcaption>Arterial</figcaption></figure>\n  <figure class=\"shot\"><Picture src=\"src/assets/gallery/spatter.png\" alt=\"Fine red spatter on black\" widths={[480, 960]} formats=\"webp\" fallback=\"png\" /><figcaption>Spatter</figcaption></figure>\n  <figure class=\"shot\"><Picture src=\"src/assets/gallery/drip.png\" alt=\"Red drips running down from a top bar\" widths={[480, 960]} formats=\"webp\" fallback=\"png\" /><figcaption>Drip</figcaption></figure>\n  <h2>Thumbnail from get_image()</h2>\n  <p>The page asks for the drip picture at 320 px in WebP and writes the tag itself.</p>\n  <p class=\"thumb\"><img src={thumb.src} width={\"${thumb.width}\"} height={\"${thumb.height}\"} alt=\"Drip, small\" loading=\"lazy\" decoding=\"async\" /> <code>{thumb.width}&times;{thumb.height}</code></p>\n</Base>\n"
     }
    ],
    "astro": [
@@ -34,7 +34,7 @@
      "text": "---\nimport '../../styles/demo.css';\nimport { Picture, getImage } from 'astro:assets';\nimport Base from '../../layouts/Base.astro';\nimport arterial from '../../assets/gallery/arterial.png';\nimport spatter from '../../assets/gallery/spatter.png';\nimport drip from '../../assets/gallery/drip.png';\n// getImage(): the optimized file and attributes, for markup the page writes itself\nconst thumb = await getImage({ src: drip, width: 320, format: 'webp' });\n---\n<Base title=\"Gallery\" description=\"Optimized pictures: WebP sources, PNG fallback, two widths, sizes from the files.\">\n  <h1>Gallery</h1>\n  <p class=\"lede\">Each picture is a 960 &times; 640 PNG in <code>src/assets</code>. The build writes WebP and PNG files at two widths and a <code>&lt;picture&gt;</code> with width and height, so nothing jumps while it loads. The <a href=\"/gallery/notes\">Markdown notes</a> use the same files.</p>\n  <figure class=\"shot\"><Picture src={arterial} alt=\"Large red drops on black\" widths={[480, 960]} formats={['webp']} fallbackFormat=\"png\" /><figcaption>Arterial</figcaption></figure>\n  <figure class=\"shot\"><Picture src={spatter} alt=\"Fine red spatter on black\" widths={[480, 960]} formats={['webp']} fallbackFormat=\"png\" /><figcaption>Spatter</figcaption></figure>\n  <figure class=\"shot\"><Picture src={drip} alt=\"Red drips running down from a top bar\" widths={[480, 960]} formats={['webp']} fallbackFormat=\"png\" /><figcaption>Drip</figcaption></figure>\n  <h2>Thumbnail from get_image()</h2>\n  <p>The page asks for the drip picture at 320 px in WebP and writes the tag itself.</p>\n  <p class=\"thumb\"><img src={thumb.src} width={String(thumb.attributes.width)} height={String(thumb.attributes.height)} alt=\"Drip, small\" loading=\"lazy\" decoding=\"async\" /> <code>{thumb.attributes.width}&times;{thumb.attributes.height}</code></p>\n</Base>\n"
     }
    ],
-   "note": "Bloodstro 24 lines, Astro 20 lines (+4 for Bloodstro). 33% of the non-blank lines are the same after trimming. Frontmatter: 12 lines of Blood against 8 lines of TypeScript."
+   "note": "Bloodstro 22 lines, Astro 20 lines (+2 for Bloodstro). 36% of the non-blank lines are the same after trimming. Frontmatter: 10 lines of Blood against 8 lines of TypeScript."
   },
   {
    "name": "demo",
@@ -67,8 +67,6 @@
  "uses_shared": [
   "src/components/Footer.bstro",
   "src/components/Header.bstro",
-  "src/islands/ThemeToggle.bstro",
-  "src/islands/ThemeToggle.island.blood",
   "src/layouts/Base.bstro",
   "src/lib/posts.blood",
   "src/styles/global.css"
@@ -77,53 +75,53 @@
   "bs": {
    "present": true,
    "html": {
-    "raw": 10297,
-    "gzip": 3335,
-    "br": 2762
+    "raw": 10594,
+    "gzip": 3407,
+    "br": 2803
    },
    "css": {
-    "raw": 23213,
-    "gzip": 5955,
-    "br": 5306
+    "raw": 23314,
+    "gzip": 5979,
+    "br": 5346
    },
    "js": {
-    "raw": 9109,
-    "gzip": 4228,
-    "br": 3687
+    "raw": 4759,
+    "gzip": 2184,
+    "br": 1893
    },
    "wasm": {
-    "raw": 3620,
-    "gzip": 2047,
-    "br": 1900
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
    },
    "total": {
-    "raw": 46239,
-    "gzip": 15565,
-    "br": 13655
+    "raw": 38667,
+    "gzip": 11570,
+    "br": 10042
    },
-   "requests": 5,
+   "requests": 3,
    "inline_css": {
     "raw": 0,
     "gzip": 20,
     "br": 1
    },
    "inline_js": {
-    "raw": 398,
-    "gzip": 259,
-    "br": 193
+    "raw": 829,
+    "gzip": 402,
+    "br": 310
    }
   },
   "astro": {
    "present": true,
    "html": {
-    "raw": 10497,
-    "gzip": 3434,
-    "br": 2824
+    "raw": 10588,
+    "gzip": 3438,
+    "br": 2818
    },
    "css": {
-    "raw": 23110,
-    "gzip": 6664,
-    "br": 5875
+    "raw": 23209,
+    "gzip": 6688,
+    "br": 5904
    },
    "js": {
     "raw": 17324,
@@ -136,9 +134,9 @@
     "br": 0
    },
    "total": {
-    "raw": 50931,
-    "gzip": 15986,
-    "br": 13959
+    "raw": 51121,
+    "gzip": 16014,
+    "br": 13982
    },
    "requests": 4,
    "inline_css": {

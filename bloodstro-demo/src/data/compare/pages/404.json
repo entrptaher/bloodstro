@@ -67,8 +67,6 @@
  "uses_shared": [
   "src/components/Footer.bstro",
   "src/components/Header.bstro",
-  "src/islands/ThemeToggle.bstro",
-  "src/islands/ThemeToggle.island.blood",
   "src/layouts/Base.bstro",
   "src/lib/posts.blood",
   "src/styles/global.css"
@@ -77,53 +75,53 @@
   "bs": {
    "present": true,
    "html": {
-    "raw": 9518,
-    "gzip": 3035,
-    "br": 2470
+    "raw": 9815,
+    "gzip": 3112,
+    "br": 2501
    },
    "css": {
-    "raw": 16370,
-    "gzip": 4700,
-    "br": 4167
+    "raw": 16471,
+    "gzip": 4723,
+    "br": 4189
    },
    "js": {
-    "raw": 9109,
-    "gzip": 4228,
-    "br": 3687
+    "raw": 4759,
+    "gzip": 2184,
+    "br": 1893
    },
    "wasm": {
-    "raw": 3620,
-    "gzip": 2047,
-    "br": 1900
+    "raw": 0,
+    "gzip": 0,
+    "br": 0
    },
    "total": {
-    "raw": 38617,
-    "gzip": 14010,
-    "br": 12224
+    "raw": 31045,
+    "gzip": 10019,
+    "br": 8583
    },
-   "requests": 5,
+   "requests": 3,
    "inline_css": {
     "raw": 0,
     "gzip": 20,
     "br": 1
    },
    "inline_js": {
-    "raw": 398,
-    "gzip": 259,
-    "br": 193
+    "raw": 829,
+    "gzip": 402,
+    "br": 310
    }
   },
   "astro": {
    "present": true,
    "html": {
-    "raw": 9779,
-    "gzip": 3160,
-    "br": 2544
+    "raw": 9870,
+    "gzip": 3164,
+    "br": 2545
    },
    "css": {
-    "raw": 16237,
-    "gzip": 5005,
-    "br": 4417
+    "raw": 16336,
+    "gzip": 5029,
+    "br": 4446
    },
    "js": {
     "raw": 17324,
@@ -136,9 +134,9 @@
     "br": 0
    },
    "total": {
-    "raw": 43340,
-    "gzip": 14053,
-    "br": 12221
+    "raw": 43530,
+    "gzip": 14081,
+    "br": 12251
    },
    "requests": 4,
    "inline_css": {

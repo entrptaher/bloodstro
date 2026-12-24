@@ -116,10 +116,10 @@
      "path": "src/islands/CopyCode.island.blood",
      "snap": "bs__src_islands_CopyCode.island.blood.txt",
      "lines": 66,
-     "bytes": 2137,
+     "bytes": 2246,
      "lang": "blood",
      "lang_shiki": "rust",
-     "text": "namespace copy_code\n\nconst COUNT: u32 = 1\nconst COPY: u32 = 100\nconst RESET: u32 = 10000\nconst MAX: u32 = 60\n\n/// Adds a \"Copy\" button to every `<pre>` under the island (code blocks of an article, an install\n/// command). The server renders only the blocks (see CopyCode.bstro: the island is a wrapper around\n/// its slot); the buttons are created here. Clicking copies the block's `<code>` text and the label\n/// reads \"Copied\" for 1.5 s.\npub struct CopyCode {\n    codes: Vec<bsclient.Node>\n    btns: Vec<bsclient.Node>\n}\n\npriv fn parse_u32(b: [u8]) -> u32 {\n    let v: u32 = 0\n    let i: u64 = 0\n    while i < b.len() && b[i] >= '0' && b[i] <= '9' {\n        v = v * 10 + (b[i] - '0').to_u32()\n        i += 1\n    }\n    v\n}\n\nimpl bsclient.Island for CopyCode {\n    fn init(props: [u8]) -> Self {\n        CopyCode { codes: [], btns: [] }\n    }\n\n    fn view(mut isl: Self, mut ctx: bsclient.Ctx) {\n        ctx.count(bsclient.root(), \"pre\", COUNT)\n    }\n\n    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: [u8]) {\n        if token == COUNT {\n            let n = parse_u32(payload)\n            if n > MAX { n = MAX }\n            let i: u32 = 0\n            while i < n {\n                let pre = ctx.query(bsclient.root(), \"pre\", i)\n                let btn = ctx.create(\"button\")\n                ctx.set_attr(btn, \"type\", \"button\")\n                ctx.set_attr(btn, \"class\", \"copy\")\n                ctx.set_attr(btn, \"aria-label\", \"Copy code\")\n                ctx.set_text(btn, \"Copy\")\n                ctx.append(pre, btn)\n                ctx.on(btn, \"click\", COPY + i)\n                isl.codes.push(ctx.query(pre, \"code\", 0))\n                isl.btns.push(btn)\n                i += 1\n            }\n        } else if token >= RESET {\n            ctx.set_text(isl.btns[(token - RESET).to_u64()], \"Copy\")\n        } else if token >= COPY {\n            let i = token - COPY\n            ctx.clipboard_node(isl.codes[i.to_u64()])\n            ctx.set_text(isl.btns[i.to_u64()], \"Copied\")\n            ctx.after(1500, RESET + i)\n        }\n    }\n\n    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: [u8]) {\n    }\n}\n"
+     "text": "namespace copy_code\n\nconst COUNT: u32 = 1\nconst COPY: u32 = 100\nconst RESET: u32 = 10000\nconst MAX: u32 = 60\n\n/// Adds a \"Copy\" button to every `<pre>` under the island (code blocks of an article, an install\n/// command). The server renders only the blocks (see CopyCode.bstro: the island is a wrapper around\n/// its slot); the buttons are created here. Clicking copies the block's `<code>` text and the label\n/// reads \"Copied\" for 1.5 s.\npub struct CopyCode {\n    /// node id of the first block's `<pre>`; block i uses base + 3i (pre), + 1 (button), + 2 (code)\n    base: u32\n}\n\npriv fn parse_u32(b: [u8]) -> u32 {\n    let v: u32 = 0\n    let i: u64 = 0\n    while i < b.len() && b[i] >= '0' && b[i] <= '9' {\n        v = v * 10 + (b[i] - '0').to_u32()\n        i += 1\n    }\n    v\n}\n\nimpl bsclient.Island for CopyCode {\n    fn init(props: [u8]) -> Self {\n        CopyCode { base: 0 }\n    }\n\n    fn view(mut isl: Self, mut ctx: bsclient.Ctx) {\n        ctx.count(bsclient.root(), \"pre\", COUNT)\n    }\n\n    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: [u8]) {\n        if token == COUNT {\n            let n = parse_u32(payload)\n            if n > MAX { n = MAX }\n            let i: u32 = 0\n            while i < n {\n                let pre = ctx.query(bsclient.root(), \"pre\", i)\n                if i == 0 { isl.base = pre.raw() }\n                let btn = ctx.create(\"button\")\n                ctx.set_attr(btn, \"type\", \"button\")\n                ctx.set_attr(btn, \"class\", \"copy\")\n                ctx.set_attr(btn, \"aria-label\", \"Copy code\")\n                ctx.set_text(btn, \"Copy\")\n                ctx.append(pre, btn)\n                ctx.on(btn, \"click\", COPY + i)\n                let _code = ctx.query(pre, \"code\", 0)\n                i += 1\n            }\n        } else if token >= RESET {\n            ctx.set_text(bsclient.Node.of(isl.base + 3 * (token - RESET) + 1), \"Copy\")\n        } else if token >= COPY {\n            let i = token - COPY\n            ctx.clipboard_node(bsclient.Node.of(isl.base + 3 * i + 2))\n            ctx.set_text(bsclient.Node.of(isl.base + 3 * i + 1), \"Copied\")\n            ctx.after(1500, RESET + i)\n        }\n    }\n\n    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: [u8]) {\n    }\n}\n"
     }
    ],
    "astro": [
@@ -247,8 +247,6 @@
  "uses_shared": [
   "src/components/Footer.bstro",
   "src/components/Header.bstro",
-  "src/islands/ThemeToggle.bstro",
-  "src/islands/ThemeToggle.island.blood",
   "src/layouts/Base.bstro",
   "src/lib/posts.blood",
   "src/styles/global.css"
@@ -257,53 +255,53 @@
   "bs": {
    "present": true,
    "html": {
-    "raw": 25006,
-    "gzip": 6059,
-    "br": 5054
+    "raw": 25916,
+    "gzip": 6313,
+    "br": 5233
    },
    "css": {
-    "raw": 28735,
-    "gzip": 7018,
-    "br": 5937
+    "raw": 28836,
+    "gzip": 7039,
+    "br": 5925
    },
    "js": {
-    "raw": 9109,
-    "gzip": 4228,
-    "br": 3687
+    "raw": 9281,
+    "gzip": 4310,
+    "br": 3759
    },
    "wasm": {
-    "raw": 13931,
-    "gzip": 7661,
-    "br": 7067
+    "raw": 6551,
+    "gzip": 3595,
+    "br": 3253
    },
    "total": {
-    "raw": 76781,
-    "gzip": 24966,
-    "br": 21745
+    "raw": 70584,
+    "gzip": 21257,
+    "br": 18170
    },
-   "requests": 7,
+   "requests": 6,
    "inline_css": {
     "raw": 0,
     "gzip": 20,
     "br": 1
    },
    "inline_js": {
-    "raw": 398,
-    "gzip": 259,
-    "br": 193
+    "raw": 829,
+    "gzip": 402,
+    "br": 310
    }
   },
   "astro": {
    "present": true,
    "html": {
-    "raw": 26134,
-    "gzip": 6507,
-    "br": 5397
+    "raw": 26700,
+    "gzip": 6630,
+    "br": 5494
    },
    "css": {
-    "raw": 26686,
-    "gzip": 8422,
-    "br": 7131
+    "raw": 26785,
+    "gzip": 8446,
+    "br": 7160
    },
    "js": {
     "raw": 17324,
@@ -316,9 +314,9 @@
     "br": 0
    },
    "total": {
-    "raw": 70144,
-    "gzip": 20817,
-    "br": 17788
+    "raw": 70809,
+    "gzip": 20964,
+    "br": 17914
    },
    "requests": 6,
    "inline_css": {

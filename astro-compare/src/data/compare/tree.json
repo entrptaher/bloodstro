@@ -17,11 +17,11 @@
     "name": "src/",
     "kind": "dir",
     "code_files": 74,
-    "code_loc": 2335,
-    "content_files": 35,
-    "content_loc": 1371,
+    "code_loc": 2348,
+    "content_files": 36,
+    "content_loc": 1481,
     "asset_files": 4,
-    "files": 113
+    "files": 114
    },
    {
     "depth": 1,
@@ -29,17 +29,17 @@
     "kind": "dir",
     "code_files": 0,
     "code_loc": 0,
-    "content_files": 1,
-    "content_loc": 2,
+    "content_files": 2,
+    "content_loc": 97,
     "asset_files": 4,
-    "files": 5
+    "files": 6
    },
    {
     "depth": 1,
     "name": "components/",
     "kind": "dir",
     "code_files": 10,
-    "code_loc": 112,
+    "code_loc": 124,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -94,7 +94,7 @@
     "name": "Header.bstro",
     "kind": "file",
     "code_files": 1,
-    "code_loc": 13,
+    "code_loc": 25,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -173,7 +173,7 @@
     "code_files": 0,
     "code_loc": 0,
     "content_files": 10,
-    "content_loc": 678,
+    "content_loc": 693,
     "asset_files": 0,
     "files": 10
    },
@@ -325,7 +325,7 @@
     "name": "layouts/",
     "kind": "dir",
     "code_files": 4,
-    "code_loc": 155,
+    "code_loc": 156,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -336,7 +336,7 @@
     "name": "Base.bstro",
     "kind": "file",
     "code_files": 1,
-    "code_loc": 54,
+    "code_loc": 55,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -578,7 +578,7 @@
     "name": "gallery/",
     "kind": "dir",
     "code_files": 1,
-    "code_loc": 24,
+    "code_loc": 22,
     "content_files": 1,
     "content_loc": 13,
     "asset_files": 0,
@@ -589,7 +589,7 @@
     "name": "index.bstro",
     "kind": "file",
     "code_files": 1,
-    "code_loc": 24,
+    "code_loc": 22,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -842,7 +842,7 @@
     "name": "directives.bstro",
     "kind": "file",
     "code_files": 1,
-    "code_loc": 17,
+    "code_loc": 19,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -1393,10 +1393,10 @@
     "kind": "dir",
     "code_files": 0,
     "code_loc": 0,
-    "content_files": 0,
-    "content_loc": 0,
+    "content_files": 2,
+    "content_loc": 186,
     "asset_files": 10,
-    "files": 10
+    "files": 12
    },
    {
     "depth": 1,
@@ -1404,10 +1404,10 @@
     "kind": "dir",
     "code_files": 0,
     "code_loc": 0,
-    "content_files": 0,
-    "content_loc": 0,
+    "content_files": 2,
+    "content_loc": 186,
     "asset_files": 3,
-    "files": 3
+    "files": 5
    },
    {
     "depth": 1,
@@ -1489,11 +1489,11 @@
   ],
   "total": {
    "code_files": 90,
-   "code_loc": 2697,
-   "content_files": 36,
-   "content_loc": 1374,
+   "code_loc": 2710,
+   "content_files": 39,
+   "content_loc": 1670,
    "asset_files": 14,
-   "files": 140
+   "files": 143
   }
  },
  "astro": {
@@ -1536,11 +1536,11 @@
     "name": "src/",
     "kind": "dir",
     "code_files": 73,
-    "code_loc": 1771,
-    "content_files": 27,
-    "content_loc": 1183,
+    "code_loc": 1774,
+    "content_files": 28,
+    "content_loc": 1293,
     "asset_files": 4,
-    "files": 104
+    "files": 105
    },
    {
     "depth": 1,
@@ -1548,10 +1548,10 @@
     "kind": "dir",
     "code_files": 0,
     "code_loc": 0,
-    "content_files": 1,
-    "content_loc": 2,
+    "content_files": 2,
+    "content_loc": 97,
     "asset_files": 4,
-    "files": 5
+    "files": 6
    },
    {
     "depth": 1,
@@ -1747,7 +1747,7 @@
     "code_files": 0,
     "code_loc": 0,
     "content_files": 9,
-    "content_loc": 660,
+    "content_loc": 675,
     "asset_files": 0,
     "files": 9
    },
@@ -1756,7 +1756,7 @@
     "name": "layouts/",
     "kind": "dir",
     "code_files": 2,
-    "code_loc": 57,
+    "code_loc": 58,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -1767,7 +1767,7 @@
     "name": "Base.astro",
     "kind": "file",
     "code_files": 1,
-    "code_loc": 51,
+    "code_loc": 52,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -1954,7 +1954,7 @@
     "name": "pages/",
     "kind": "dir",
     "code_files": 30,
-    "code_loc": 509,
+    "code_loc": 511,
     "content_files": 3,
     "content_loc": 48,
     "asset_files": 0,
@@ -2328,7 +2328,7 @@
     "name": "directives.astro",
     "kind": "file",
     "code_files": 1,
-    "code_loc": 17,
+    "code_loc": 19,
     "content_files": 0,
     "content_loc": 0,
     "asset_files": 0,
@@ -2626,10 +2626,10 @@
     "kind": "dir",
     "code_files": 0,
     "code_loc": 0,
-    "content_files": 0,
-    "content_loc": 0,
+    "content_files": 2,
+    "content_loc": 186,
     "asset_files": 10,
-    "files": 10
+    "files": 12
    },
    {
     "depth": 1,
@@ -2637,10 +2637,10 @@
     "kind": "dir",
     "code_files": 0,
     "code_loc": 0,
-    "content_files": 0,
-    "content_loc": 0,
+    "content_files": 2,
+    "content_loc": 186,
     "asset_files": 3,
-    "files": 3
+    "files": 5
    },
    {
     "depth": 1,
@@ -2722,11 +2722,11 @@
   ],
   "total": {
    "code_files": 74,
-   "code_loc": 1848,
-   "content_files": 29,
-   "content_loc": 1209,
+   "code_loc": 1851,
+   "content_files": 32,
+   "content_loc": 1505,
    "asset_files": 14,
-   "files": 117
+   "files": 120
   }
  }
 }

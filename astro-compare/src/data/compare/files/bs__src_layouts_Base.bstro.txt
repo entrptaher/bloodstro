@@ -22,6 +22,7 @@ let full_title = if title == "Field Notes" { title.clone() } else { "$title | Fi
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
     <link rel="preload" href="/fonts/bsmono-400.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/bsmono-600.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />

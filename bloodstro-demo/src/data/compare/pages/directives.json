@@ -16,25 +16,25 @@
     {
      "path": "src/pages/directives.bstro",
      "snap": "bs__src_pages_directives.bstro.txt",
-     "lines": 17,
-     "bytes": 1719,
+     "lines": 19,
+     "bytes": 2032,
      "lang": "bstro",
      "lang_shiki": "astro",
-     "text": "---\nimport \"../styles/demo.css\"\nimport Base from \"../layouts/Base.bstro\"\nimport Counter from \"../islands/Counter.bstro\"\n---\n<Base title=\"Client directives\" description=\"When an island wakes up: load, idle, visible, hover and only.\">\n  <h1>Client directives</h1>\n  <p class=\"lede\">Every counter below is the same island. Only the directive differs, so the page shows when each one starts. Hover the fourth, scroll for the last two.</p>\n  <section class=\"dir\" id=\"d-load\"><h2><code>client:load</code></h2><p>Starts as soon as the page loads.</p><Counter client:load start={1} /></section>\n  <section class=\"dir\" id=\"d-idle\"><h2><code>client:idle</code></h2><p>Starts when the browser is idle, at the latest after 500 ms.</p><Counter client:idle={{ timeout: 500 }} start={2} /></section>\n  <section class=\"dir\" id=\"d-hover\"><h2><code>client:hover</code></h2><p>A custom directive: starts on the first pointer enter, after 20 ms.</p><Counter client:hover={{ delay: 20 }} start={3} /></section>\n  <section class=\"dir\" id=\"d-only\"><h2><code>client:only</code></h2><p>Rendered in the browser only. The server sends the fallback.</p><Counter client:only start={4}><p slot=\"fallback\">Loading counter</p></Counter></section>\n  <div class=\"dir-gap\" aria-hidden=\"true\">scroll &darr;</div>\n  <section class=\"dir\" id=\"d-margin\"><h2><code>client:visible</code> with a margin</h2><p>Starts 4000 px before it scrolls into view.</p><Counter client:visible={{ rootMargin: \"4000px\" }} start={5} /></section>\n  <div class=\"dir-gap\" aria-hidden=\"true\">scroll &darr;</div>\n  <section class=\"dir\" id=\"d-visible\"><h2><code>client:visible</code></h2><p>Starts when it scrolls into view.</p><Counter client:visible start={6} /></section>\n</Base>\n"
+     "text": "---\nimport \"../styles/demo.css\"\nimport Base from \"../layouts/Base.bstro\"\nimport Counter from \"../islands/Counter.bstro\"\nimport ThemeToggle from \"../islands/ThemeToggle.bstro\"\n---\n<Base title=\"Client directives\" description=\"When an island wakes up: load, idle, visible, hover and only.\">\n  <h1>Client directives</h1>\n  <p class=\"lede\">Every counter below is the same island. Only the directive differs, so the page shows when each one starts. Hover the fourth, scroll for the last two.</p>\n  <section class=\"dir\" id=\"d-load\"><h2><code>client:load</code></h2><p>Starts as soon as the page loads.</p><Counter client:load start={1} /></section>\n  <section class=\"dir\" id=\"d-idle\"><h2><code>client:idle</code></h2><p>Starts when the browser is idle, at the latest after 500 ms.</p><Counter client:idle={{ timeout: 500 }} start={2} /></section>\n  <section class=\"dir\" id=\"d-hover\"><h2><code>client:hover</code></h2><p>A custom directive: starts on the first pointer enter, after 20 ms.</p><Counter client:hover={{ delay: 20 }} start={3} /></section>\n  <section class=\"dir\" id=\"d-only\"><h2><code>client:only</code></h2><p>Rendered in the browser only. The server sends the fallback.</p><Counter client:only start={4}><p slot=\"fallback\">Loading counter</p></Counter></section>\n  <section class=\"dir\" id=\"d-theme\"><h2>A second island: the theme toggle</h2><p>The theme toggle as an island with <code>client:load</code>. It flips the theme like the header button, which is a small inline script.</p><ThemeToggle client:load /></section>\n  <div class=\"dir-gap\" aria-hidden=\"true\">scroll &darr;</div>\n  <section class=\"dir\" id=\"d-margin\"><h2><code>client:visible</code> with a margin</h2><p>Starts 4000 px before it scrolls into view.</p><Counter client:visible={{ rootMargin: \"4000px\" }} start={5} /></section>\n  <div class=\"dir-gap\" aria-hidden=\"true\">scroll &darr;</div>\n  <section class=\"dir\" id=\"d-visible\"><h2><code>client:visible</code></h2><p>Starts when it scrolls into view.</p><Counter client:visible start={6} /></section>\n</Base>\n"
     }
    ],
    "astro": [
     {
      "path": "src/pages/directives.astro",
      "snap": "astro__src_pages_directives.astro.txt",
-     "lines": 17,
-     "bytes": 1779,
+     "lines": 19,
+     "bytes": 2084,
      "lang": "astro",
      "lang_shiki": "astro",
-     "text": "---\nimport '../styles/demo.css';\nimport Base from '../layouts/Base.astro';\nimport DirCounter from '../components/DirCounter.astro';\n---\n<Base title=\"Client directives\" description=\"When an island wakes up: load, idle, visible, hover and only.\">\n  <h1>Client directives</h1>\n  <p class=\"lede\">Every counter below is the same island. Only the directive differs, so the page shows when each one starts. Hover the fourth, scroll for the last two.</p>\n  <section class=\"dir\" id=\"d-load\"><h2><code>client:load</code></h2><p>Starts as soon as the page loads.</p><DirCounter client=\"load\" start={1} /></section>\n  <section class=\"dir\" id=\"d-idle\"><h2><code>client:idle</code></h2><p>Starts when the browser is idle, at the latest after 500 ms.</p><DirCounter client=\"idle\" opts={{ timeout: 500 }} start={2} /></section>\n  <section class=\"dir\" id=\"d-hover\"><h2><code>client:hover</code></h2><p>A custom directive: starts on the first pointer enter, after 20 ms.</p><DirCounter client=\"hover\" opts={{ delay: 20 }} start={3} /></section>\n  <section class=\"dir\" id=\"d-only\"><h2><code>client:only</code></h2><p>Rendered in the browser only. The server sends the fallback.</p><DirCounter client=\"only\" start={4}><p slot=\"fallback\">Loading counter</p></DirCounter></section>\n  <div class=\"dir-gap\" aria-hidden=\"true\">scroll &darr;</div>\n  <section class=\"dir\" id=\"d-margin\"><h2><code>client:visible</code> with a margin</h2><p>Starts 4000 px before it scrolls into view.</p><DirCounter client=\"visible\" opts={{ rootMargin: '4000px' }} start={5} /></section>\n  <div class=\"dir-gap\" aria-hidden=\"true\">scroll &darr;</div>\n  <section class=\"dir\" id=\"d-visible\"><h2><code>client:visible</code></h2><p>Starts when it scrolls into view.</p><DirCounter client=\"visible\" start={6} /></section>\n</Base>\n"
+     "text": "---\nimport '../styles/demo.css';\nimport Base from '../layouts/Base.astro';\nimport DirCounter from '../components/DirCounter.astro';\nimport ThemeToggle from '../components/ThemeToggle.astro';\n---\n<Base title=\"Client directives\" description=\"When an island wakes up: load, idle, visible, hover and only.\">\n  <h1>Client directives</h1>\n  <p class=\"lede\">Every counter below is the same island. Only the directive differs, so the page shows when each one starts. Hover the fourth, scroll for the last two.</p>\n  <section class=\"dir\" id=\"d-load\"><h2><code>client:load</code></h2><p>Starts as soon as the page loads.</p><DirCounter client=\"load\" start={1} /></section>\n  <section class=\"dir\" id=\"d-idle\"><h2><code>client:idle</code></h2><p>Starts when the browser is idle, at the latest after 500 ms.</p><DirCounter client=\"idle\" opts={{ timeout: 500 }} start={2} /></section>\n  <section class=\"dir\" id=\"d-hover\"><h2><code>client:hover</code></h2><p>A custom directive: starts on the first pointer enter, after 20 ms.</p><DirCounter client=\"hover\" opts={{ delay: 20 }} start={3} /></section>\n  <section class=\"dir\" id=\"d-only\"><h2><code>client:only</code></h2><p>Rendered in the browser only. The server sends the fallback.</p><DirCounter client=\"only\" start={4}><p slot=\"fallback\">Loading counter</p></DirCounter></section>\n  <section class=\"dir\" id=\"d-theme\"><h2>A second island: the theme toggle</h2><p>The theme toggle as an island with <code>client:load</code>. It flips the theme like the header button, which is a small inline script.</p><ThemeToggle /></section>\n  <div class=\"dir-gap\" aria-hidden=\"true\">scroll &darr;</div>\n  <section class=\"dir\" id=\"d-margin\"><h2><code>client:visible</code> with a margin</h2><p>Starts 4000 px before it scrolls into view.</p><DirCounter client=\"visible\" opts={{ rootMargin: '4000px' }} start={5} /></section>\n  <div class=\"dir-gap\" aria-hidden=\"true\">scroll &darr;</div>\n  <section class=\"dir\" id=\"d-visible\"><h2><code>client:visible</code></h2><p>Starts when it scrolls into view.</p><DirCounter client=\"visible\" start={6} /></section>\n</Base>\n"
     }
    ],
-   "note": "Bloodstro 17 lines, Astro 17 lines (0 for Bloodstro). 47% of the non-blank lines are the same after trimming. Frontmatter: 3 lines of Blood against 3 lines of TypeScript."
+   "note": "Bloodstro 19 lines, Astro 19 lines (0 for Bloodstro). 42% of the non-blank lines are the same after trimming. Frontmatter: 4 lines of Blood against 4 lines of TypeScript."
   },
   {
    "name": "hover",
@@ -107,6 +107,32 @@
    "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
   },
   {
+   "name": "ThemeToggle",
+   "kind": "island",
+   "bs": [
+    {
+     "path": "src/islands/ThemeToggle.bstro",
+     "snap": "bs__src_islands_ThemeToggle.bstro.txt",
+     "lines": 1,
+     "bytes": 77,
+     "lang": "bstro",
+     "lang_shiki": "astro",
+     "text": "<button type=\"button\" aria-label=\"Toggle theme\" data-bs=\"btn\">Theme</button>\n"
+    },
+    {
+     "path": "src/islands/ThemeToggle.island.blood",
+     "snap": "bs__src_islands_ThemeToggle.island.blood.txt",
+     "lines": 41,
+     "bytes": 1362,
+     "lang": "blood",
+     "lang_shiki": "rust",
+     "text": "namespace theme_toggle\n\nconst TOGGLE: u32 = 1\nconst SAVED: u32 = 2\n\n/// Server markup this island adopts:\n///   <button type=\"button\" aria-label=\"Toggle theme\" data-bs=\"btn\">Theme</button>\n/// Toggles `data-theme` on <html> and remembers it in localStorage under `theme`.\npub struct ThemeToggle {\n    dark: bool\n}\n\nimpl bsclient.Island for ThemeToggle {\n    fn init(props: [u8]) -> Self {\n        // no data-theme means the default Blood theme, which is dark\n        ThemeToggle { dark: true }\n    }\n\n    fn view(mut isl: Self, mut ctx: bsclient.Ctx) {\n        let btn = ctx.el(bsclient.root(), \"button\", \"btn\")\n        ctx.static_attr(btn, \"type\", \"button\")\n        ctx.static_attr(btn, \"aria-label\", \"Toggle theme\")\n        ctx.static_text(btn, \"Theme\")\n        ctx.on(btn, \"click\", TOGGLE)\n        ctx.storage_get(\"theme\", SAVED, 0)\n    }\n\n    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: [u8]) {\n        if token == SAVED {\n            isl.dark = !(payload.len() == 5 && payload[0] == 'l')\n        } else if token == TOGGLE {\n            isl.dark = !isl.dark\n            let t: [u8] = if isl.dark { \"dark\" } else { \"light\" }\n            ctx.storage_set(\"theme\", t)\n            ctx.set_attr(bsclient.document_element(), \"data-theme\", t)\n        }\n    }\n\n    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: [u8]) {\n    }\n}\n"
+    }
+   ],
+   "astro": [],
+   "note": "Astro twin: no counterpart file (the page has no twin or the feature is not part of the twin)."
+  },
+  {
    "name": "DirCounter",
    "kind": "component",
    "bs": [],
@@ -127,8 +153,6 @@
  "uses_shared": [
   "src/components/Footer.bstro",
   "src/components/Header.bstro",
-  "src/islands/ThemeToggle.bstro",
-  "src/islands/ThemeToggle.island.blood",
   "src/layouts/Base.bstro",
   "src/lib/posts.blood",
   "src/styles/global.css"
@@ -137,29 +161,29 @@
   "bs": {
    "present": true,
    "html": {
-    "raw": 11195,
-    "gzip": 3283,
-    "br": 2676
+    "raw": 12067,
+    "gzip": 3546,
+    "br": 2886
    },
    "css": {
-    "raw": 31478,
-    "gzip": 6070,
-    "br": 5309
+    "raw": 31579,
+    "gzip": 6094,
+    "br": 5353
    },
    "js": {
-    "raw": 9109,
-    "gzip": 4228,
-    "br": 3687
+    "raw": 9281,
+    "gzip": 4310,
+    "br": 3759
    },
    "wasm": {
-    "raw": 8892,
-    "gzip": 5043,
-    "br": 4645
+    "raw": 7003,
+    "gzip": 4012,
+    "br": 3702
    },
    "total": {
-    "raw": 60674,
-    "gzip": 18624,
-    "br": 16317
+    "raw": 59930,
+    "gzip": 17962,
+    "br": 15700
    },
    "requests": 7,
    "inline_css": {
@@ -168,22 +192,22 @@
     "br": 1
    },
    "inline_js": {
-    "raw": 398,
-    "gzip": 259,
-    "br": 193
+    "raw": 829,
+    "gzip": 402,
+    "br": 310
    }
   },
   "astro": {
    "present": true,
    "html": {
-    "raw": 12288,
-    "gzip": 3768,
-    "br": 3087
+    "raw": 12698,
+    "gzip": 3857,
+    "br": 3155
    },
    "css": {
-    "raw": 23110,
-    "gzip": 6664,
-    "br": 5875
+    "raw": 23209,
+    "gzip": 6688,
+    "br": 5904
    },
    "js": {
     "raw": 17324,
@@ -196,9 +220,9 @@
     "br": 0
    },
    "total": {
-    "raw": 52722,
-    "gzip": 16320,
-    "br": 14222
+    "raw": 53231,
+    "gzip": 16433,
+    "br": 14319
    },
    "requests": 4,
    "inline_css": {

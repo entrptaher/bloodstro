@@ -1,9 +1,9 @@
 {
  "astro_version": "7.5.3",
- "source_commit": "6a8b28b",
- "source_date": "2026-12-24T11:10:08Z",
- "weights_commit": "6a8b28b",
- "weights_date": "2026-12-24T11:10:08Z",
+ "source_commit": "291c7d1",
+ "source_date": "2026-12-24T13:14:46Z",
+ "weights_commit": "291c7d1",
+ "weights_date": "2026-12-24T13:14:46Z",
  "pages": [
   {
    "slug": "home",
@@ -18,9 +18,9 @@
    "astro_files": 8,
    "astro_lines": 353,
    "weighed": true,
-   "bs_br": 21745,
-   "astro_br": 17788,
-   "bs_script_br": 10947,
+   "bs_br": 18170,
+   "astro_br": 17914,
+   "bs_script_br": 7322,
    "astro_script_br": 5868
   },
   {
@@ -36,9 +36,9 @@
    "astro_files": 3,
    "astro_lines": 130,
    "weighed": true,
-   "bs_br": 15896,
-   "astro_br": 13736,
-   "bs_script_br": 8359,
+   "bs_br": 13819,
+   "astro_br": 13775,
+   "bs_script_br": 6242,
    "astro_script_br": 5699
   },
   {
@@ -54,9 +54,9 @@
    "astro_files": 4,
    "astro_lines": 79,
    "weighed": true,
-   "bs_br": 12573,
-   "astro_br": 12638,
-   "bs_script_br": 5780,
+   "bs_br": 8933,
+   "astro_br": 12648,
+   "bs_script_br": 2203,
    "astro_script_br": 5560
   },
   {
@@ -72,9 +72,9 @@
    "astro_files": 5,
    "astro_lines": 158,
    "weighed": true,
-   "bs_br": 17188,
-   "astro_br": 14363,
-   "bs_script_br": 8917,
+   "bs_br": 14005,
+   "astro_br": 14405,
+   "bs_script_br": 5747,
    "astro_script_br": 5752
   },
   {
@@ -90,9 +90,9 @@
    "astro_files": 3,
    "astro_lines": 62,
    "weighed": true,
-   "bs_br": 16327,
-   "astro_br": 12460,
-   "bs_script_br": 10008,
+   "bs_br": 14627,
+   "astro_br": 12528,
+   "bs_script_br": 8304,
    "astro_script_br": 5887
   },
   {
@@ -108,9 +108,9 @@
    "astro_files": 2,
    "astro_lines": 19,
    "weighed": true,
-   "bs_br": 12224,
-   "astro_br": 12221,
-   "bs_script_br": 5780,
+   "bs_br": 8583,
+   "astro_br": 12251,
+   "bs_script_br": 2203,
    "astro_script_br": 5560
   },
   {
@@ -126,9 +126,9 @@
    "astro_files": 3,
    "astro_lines": 121,
    "weighed": true,
-   "bs_br": 13936,
-   "astro_br": 14691,
-   "bs_script_br": 5780,
+   "bs_br": 10309,
+   "astro_br": 14758,
+   "bs_script_br": 2203,
    "astro_script_br": 5560
   },
   {
@@ -138,15 +138,15 @@
    "feature": "load, idle, visible with options, custom directive, client:only",
    "twin": true,
    "server_only": false,
-   "pairs": 5,
-   "bs_files": 5,
-   "bs_lines": 159,
+   "pairs": 6,
+   "bs_files": 7,
+   "bs_lines": 203,
    "astro_files": 3,
-   "astro_lines": 152,
+   "astro_lines": 154,
    "weighed": true,
-   "bs_br": 16317,
-   "astro_br": 14222,
-   "bs_script_br": 8525,
+   "bs_br": 15700,
+   "astro_br": 14319,
+   "bs_script_br": 7771,
    "astro_script_br": 5952
   },
   {
@@ -162,9 +162,9 @@
    "astro_files": 7,
    "astro_lines": 159,
    "weighed": true,
-   "bs_br": 13310,
-   "astro_br": 13635,
-   "bs_script_br": 5780,
+   "bs_br": 9704,
+   "astro_br": 13657,
+   "bs_script_br": 2203,
    "astro_script_br": 5560
   },
   {
@@ -180,9 +180,9 @@
    "astro_files": 2,
    "astro_lines": 119,
    "weighed": true,
-   "bs_br": 13402,
-   "astro_br": 13708,
-   "bs_script_br": 5780,
+   "bs_br": 9778,
+   "astro_br": 13748,
+   "bs_script_br": 2203,
    "astro_script_br": 5560
   },
   {
@@ -198,9 +198,9 @@
    "astro_files": 3,
    "astro_lines": 116,
    "weighed": true,
-   "bs_br": 13321,
-   "astro_br": 13642,
-   "bs_script_br": 5780,
+   "bs_br": 9702,
+   "astro_br": 13673,
+   "bs_script_br": 2203,
    "astro_script_br": 5560
   },
   {
@@ -216,9 +216,9 @@
    "astro_files": 3,
    "astro_lines": 143,
    "weighed": true,
-   "bs_br": 13973,
-   "astro_br": 14003,
-   "bs_script_br": 6338,
+   "bs_br": 10352,
+   "astro_br": 14038,
+   "bs_script_br": 2761,
    "astro_script_br": 5842
   },
   {
@@ -234,9 +234,9 @@
    "astro_files": 2,
    "astro_lines": 114,
    "weighed": true,
-   "bs_br": 13585,
-   "astro_br": 13909,
-   "bs_script_br": 5780,
+   "bs_br": 9971,
+   "astro_br": 13929,
+   "bs_script_br": 2203,
    "astro_script_br": 5560
   },
   {
@@ -252,9 +252,9 @@
    "astro_files": 1,
    "astro_lines": 24,
    "weighed": true,
-   "bs_br": 14128,
-   "astro_br": 12947,
-   "bs_script_br": 5780,
+   "bs_br": 10508,
+   "astro_br": 12976,
+   "bs_script_br": 2203,
    "astro_script_br": 5560
   },
   {
@@ -270,9 +270,9 @@
    "astro_files": 2,
    "astro_lines": 101,
    "weighed": true,
-   "bs_br": 13411,
-   "astro_br": 13740,
-   "bs_script_br": 5780,
+   "bs_br": 9808,
+   "astro_br": 13771,
+   "bs_script_br": 2203,
    "astro_script_br": 5560
   },
   {
@@ -288,9 +288,9 @@
    "astro_files": 3,
    "astro_lines": 116,
    "weighed": true,
-   "bs_br": 13299,
-   "astro_br": 13630,
-   "bs_script_br": 5780,
+   "bs_br": 9689,
+   "astro_br": 13661,
+   "bs_script_br": 2203,
    "astro_script_br": 5560
   },
   {
@@ -306,9 +306,9 @@
    "astro_files": 3,
    "astro_lines": 114,
    "weighed": true,
-   "bs_br": 13402,
-   "astro_br": 13838,
-   "bs_script_br": 5780,
+   "bs_br": 9782,
+   "astro_br": 13873,
+   "bs_script_br": 2203,
    "astro_script_br": 5560
   },
   {
@@ -320,13 +320,13 @@
    "server_only": false,
    "pairs": 2,
    "bs_files": 2,
-   "bs_lines": 113,
+   "bs_lines": 111,
    "astro_files": 2,
    "astro_lines": 109,
    "weighed": true,
-   "bs_br": 13655,
-   "astro_br": 13959,
-   "bs_script_br": 5780,
+   "bs_br": 10042,
+   "astro_br": 13982,
+   "bs_script_br": 2203,
    "astro_script_br": 5560
   },
   {
@@ -348,6 +348,24 @@
    "astro_script_br": 0
   },
   {
+   "slug": "",
+   "route": "",
+   "title": "React and Tailwind",
+   "feature": "client:only=\"react\" counter via esbuild; Tailwind CSS 4 via the tailwindcss binary",
+   "twin": true,
+   "server_only": false,
+   "pairs": 8,
+   "bs_files": 10,
+   "bs_lines": 436,
+   "astro_files": 8,
+   "astro_lines": 353,
+   "weighed": true,
+   "bs_br": 18170,
+   "astro_br": 17914,
+   "bs_script_br": 7322,
+   "astro_script_br": 5868
+  },
+  {
    "slug": "docs",
    "route": "/docs",
    "title": "Docs theme",
@@ -360,9 +378,9 @@
    "astro_files": 0,
    "astro_lines": 0,
    "weighed": false,
-   "bs_br": 14518,
+   "bs_br": 10896,
    "astro_br": 0,
-   "bs_script_br": 6429,
+   "bs_script_br": 2852,
    "astro_script_br": 0
   },
   {
@@ -510,23 +528,23 @@
    "astro_script_br": 0
   }
  ],
- "project_pairs": 11,
- "project_bs_lines": 975,
- "project_astro_lines": 404,
+ "project_pairs": 10,
+ "project_bs_lines": 946,
+ "project_astro_lines": 388,
  "bs_total": {
   "code_files": 90,
-  "code_loc": 2697,
-  "content_files": 36,
-  "content_loc": 1374,
+  "code_loc": 2710,
+  "content_files": 39,
+  "content_loc": 1670,
   "asset_files": 14,
-  "files": 140
+  "files": 143
  },
  "astro_total": {
   "code_files": 74,
-  "code_loc": 1848,
-  "content_files": 29,
-  "content_loc": 1209,
+  "code_loc": 1851,
+  "content_files": 32,
+  "content_loc": 1505,
   "asset_files": 14,
-  "files": 117
+  "files": 120
  }
 }
