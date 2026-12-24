@@ -9,7 +9,7 @@ First re-verify each row: some were fixed in round 1 (spread, dynamic tags, rewr
 ## runtime (owner: rt-agent; files: bloodstro/rt/**, bloodstro/extras/** (wiring into rt), conformance/areas/rt_*.py)
 - [ ] streaming SSR: flush head before slow work; chunked responses; streaming endpoint responses
 - [ ] middleware `next()`, `sequence()`, response body replacement, typed `locals`
-- [ ] sessions (`ctx.session` get/set/delete/regenerate/destroy; memory + file driver; signed cookie id)
+- [x] (cf6f430; rt_session 18/18) sessions (`ctx.session` get/set/delete/regenerate/destroy; memory + file driver; signed cookie id)
 - [ ] actions (`/_actions/*`, typed input via @derive(std.Json), form + JSON, errors, `ctx.call_action`) incl. progressive-enhancement form posts
 - [x] (11122c6; rt_server 23/23) security: `checkOrigin` for cross-origin form POSTs (default on, like Astro), max body size option, CSP wiring from extras
 - [ ] i18n routing wired (config locales/defaultLocale/prefixDefaultLocale/fallback, `ctx.current_locale`, `ctx.preferred_locale(s)`, locale URL helpers, fallback rewrite)
@@ -59,7 +59,7 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [ ] Actions `/_actions/<name>`: `rt_actions.py` posts JSON and form data to an input-validated action, checks 200 result, 400 `ActionInputError` with field errors, and a form POST without JS redirecting back with the result in `ctx.action_result()`
 - [ ] Streaming SSR: `rt_stream.py` reads the first chunk of a page whose body awaits 500 ms and gets `<head>` in under 100 ms
 - [ ] Conformance for existing i18n code: `rt_i18n.py` diffs `prefixDefaultLocale`, `fallback` (redirect and rewrite), `redirectToDefaultLocale`, `getRelativeLocaleUrl`, `getPathByLocale`, `getLocaleByPath` against an Astro build of the same config
-- [ ] Conformance for sessions: `rt_session.py` sets, reads, regenerates and destroys a session across requests with the memory and file drivers, and a tampered cookie id gets a new session
+- [x] (cf6f430; rt_session 18/18) Conformance for sessions: `rt_session.py` sets, reads, regenerates and destroys a session across requests with the memory and file drivers, and a tampered cookie id gets a new session
 - [ ] Conformance for route cache: `rt_cache.py` checks `HIT`/`STALE`/`MISS` with `maxAge`, `swr`, tag invalidation and disabled-in-dev
 - [ ] Server islands endpoint: `rt_server_islands.py` fetches `/_server-islands/<Name>` with encrypted props and gets the component HTML; tampered props give 400
 - [ ] `ctx.generator`, `origin_pathname`, `route_pattern`, `status_text`, `cookies.has`, typed cookie reads: `rt_ctx.py` prints each for a dynamic route and equals the Astro values
