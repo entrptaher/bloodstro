@@ -86,8 +86,13 @@ const SQL_ERROR_ARMS: str = "sql.Error.Connection | sql.Error.Busy | sql.Error.T
 /// `sql.Error`, which generated catches answer (route: 500, prerender: build failure). User Blood files are left alone.
 pub fn extend_db(text: str) -> str {
     let t = text.replace("std.sys.Random }", "std.sys.Random, sql.Db }")
+    // generated rows end in `bloodstro.rt.Stream` since rt streaming (codegen NEEDS)
+    t = t.replace("bloodstro.rt.Stream }", "bloodstro.rt.Stream, sql.Db }")
     t = t.replace("std.json.Bad }", "sql.Error, std.json.Bad }")
     t = t.replace("    provide { SiteApp(st) } {", "    provide { sql.sqlite.Open(bloodstro.db.db_file(), readers: 4), SiteApp(st) } {")
+    // since rt streaming: prerender runs under SiteApp + Stream.Off, the server under SiteSvc + Stream.Live (render task)
+    t = t.replace("      provide { SiteApp(st), bloodstro.rt.Stream.Off } {", "      provide { sql.sqlite.Open(bloodstro.db.db_file(), readers: 4), SiteApp(st), bloodstro.rt.Stream.Off } {")
+    t = t.replace("      provide { SiteSvc(st), bloodstro.rt.Stream.Live } {", "      provide { sql.sqlite.Open(bloodstro.db.db_file(), readers: 4), SiteSvc(st), bloodstro.rt.Stream.Live } {")
     // sessions with driver "sql": loaded before the gate (middleware sees them), saved before the response is sealed
     t = t.replace("    if st.gate(mut ctx, idx) is .Some(answer) { return answer }", "    site.db_session.load(st, mut ctx)\n    if st.gate(mut ctx, idx) is .Some(answer) { return answer }")
     t = t.replace("    st.seal(mut ctx, res)", "    site.db_session.save(st, mut ctx)\n    st.seal(mut ctx, res)")
