@@ -48,6 +48,8 @@ pub struct HookResult {
     pub apps: Vec<(str, str, str)>
     /// (key, value source) of `update_config`
     pub config: Vec<(str, str)>
+    /// (path relative to src, text) of `add_source_file`
+    pub files: Vec<(str, str)> = []
     pub logs: Vec<str>
     pub errors: Vec<str>
 }
@@ -91,6 +93,8 @@ pub fn parse_hook_output(out: str) -> HookResult {
             r.directives.push((f[1].clone(), f[2].clone()))
         } else if kind == "toolbar" && f.len() >= 4 {
             r.apps.push((f[1].clone(), f[2].clone(), f[3].clone()))
+        } else if kind == "file" && f.len() >= 3 {
+            r.files.push((f[1].clone(), f[2].clone()))
         } else if kind == "config" && f.len() >= 3 {
             r.config.push((f[1].clone(), f[2].clone()))
         } else if kind == "watch" && f.len() >= 2 {
@@ -414,6 +418,13 @@ fn write_injected(root: str, r: HookResult) -> Vec<str> needs { std.sys.Fs, std.
         let mc = std.path.join(dir.clone(), "middleware.chain")
         if std.sys.Fs.exists(mc.clone())? { std.sys.Fs.remove(mc)? }
     }
+    for sf in r.files {
+        let rel = sf.0.clone()
+        if rel.starts_with("/") || rel.contains("..") { errors.push("add_source_file: ${rel} must be a path inside src"); continue }
+        if own.contains(rel.clone()) { std.sys.Stdio.eprintln("  [integration] src/$rel is a file of the project; the generated one is ignored"); continue }
+        want.push(rel.clone())
+        write_if_changed(std.path.join(dir.clone(), "src/$rel"), sf.1.clone())?
+    }
     for d in r.directives {
         let entry_path = std.path.join(root, d.1.clone())
         if !std.sys.Fs.exists(entry_path.clone())? { errors.push("addClientDirective(${d.0}): entrypoint ${d.1} does not exist"); continue }
@@ -567,7 +578,7 @@ pub fn integrations_setup(root: str, fw: str, dev: bool) -> Vec<str> needs { std
     for x in tbs { if x.1.ends_with("bs-toolbar.js") { all.push(x.clone()) } }
     for x in r.scripts.clone() { all.push(x.clone()) }
     for x in tbs { if !x.1.ends_with("bs-toolbar.js") { all.push(x.clone()) } }
-    let merged = HookResult { routes: r.routes.clone(), scripts: all, middleware: r.middleware.clone(), watch: r.watch.clone(), directives: r.directives.clone(), apps: r.apps.clone(), config: r.config.clone(), logs: [], errors: [] }
+    let merged = HookResult { routes: r.routes.clone(), scripts: all, middleware: r.middleware.clone(), watch: r.watch.clone(), directives: r.directives.clone(), apps: r.apps.clone(), config: r.config.clone(), files: r.files.clone(), logs: [], errors: [] }
     for e in write_injected(root, merged)? { errs.push("integration (config:setup): $e") }
     if !errs.is_empty() { return errs }
     if !r.config.is_empty() {

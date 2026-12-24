@@ -154,6 +154,12 @@ pub fn IntegrationApi.update_config(mut api: IntegrationApi, key: str, value: st
     integration_line(mut api, ["config", key.clone(), value.clone()])
 }
 
+/// A file under `src/` that the build sees as part of the project (`styles/tailwind.out.css`, say), written by an
+/// integration: pages import it like any other source file. Project files of the same name win.
+pub fn IntegrationApi.add_source_file(mut api: IntegrationApi, rel: str, text: str) {
+    integration_line(mut api, ["file", rel.clone(), text.clone()])
+}
+
 /// Astro `addMiddleware({ entrypoint, order })`: `entrypoint` is a `.blood` file with `before` and/or `after`
 /// (`order` is `pre` or `post`).
 pub fn IntegrationApi.add_middleware(mut api: IntegrationApi, entrypoint: str, order: str) {

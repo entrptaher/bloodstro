@@ -322,6 +322,16 @@ pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response {
 }
 """
 
+const RECIPE_TAILWIND: str = """
+namespace site.integrations.tailwind
+
+// Tailwind CSS (Astro: @tailwindcss/vite). Compiles src/styles/tailwind.css with the Tailwind CLI into
+// src/styles/tailwind.out.css; import that from your layout: `import "../styles/tailwind.out.css"`.
+pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    bloodstro.islands.tailwind_setup(mut api, "src/styles/tailwind.css", "styles/tailwind.out.css")?
+}
+"""
+
 const RECIPE_ALPINE: str = """
 namespace site.integrations.alpine
 
@@ -364,6 +374,9 @@ fn recipe_files(name: str) -> Vec<(str, str)> {
     if name == "sitemap" {
         return [("integrations/sitemap.blood", RECIPE_SITEMAP), ("integrations/sitemap_index_route.blood", sitemap_route("sitemap_index_route", "sitemap-index.xml")),
                 ("integrations/sitemap_0_route.blood", sitemap_route("sitemap_0_route", "sitemap-0.xml"))]
+    }
+    if name == "tailwind" {
+        return [("integrations/tailwind.blood", RECIPE_TAILWIND), ("src/styles/tailwind.css", "@import \"tailwindcss\";\n")]
     }
     if name == "alpine" || name == "alpinejs" {
         return [("integrations/alpine.blood", RECIPE_ALPINE)]
@@ -441,8 +454,8 @@ pub fn cmd_add(root: str, name: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } f
         std.sys.Stdio.eprintln("$name is built in: nothing to install (${if name == "mdx" { "write src/pages/*.mdx" } else { "call bloodstro.content.rss from an endpoint" }})")
         return 0
     }
-    if name == "tailwind" || name == "markdoc" {
-        std.sys.Stdio.eprintln("error: $name is not supported by Bloodstro (${if name == "tailwind" { "no Tailwind CSS compiler without Node; write plain CSS or run tailwindcss yourself into src/styles" } else { "no Markdoc renderer; use .md or .mdx" }})")
+    if name == "markdoc" {
+        std.sys.Stdio.eprintln("error: markdoc is not supported by Bloodstro (no Markdoc renderer; use .md or .mdx)")
         return 1
     }
     if name == "netlify" || name == "vercel" || name == "cloudflare" {
@@ -489,6 +502,7 @@ pub fn cmd_add(root: str, name: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } f
     }
     write_if_changed(cfg_path, t)?
     std.sys.Stdio.eprintln("added $ns to `integrations` in the config")
+    if name == "tailwind" { std.sys.Stdio.eprintln("next: `npm i -D tailwindcss @tailwindcss/cli` (or set TAILWINDCSS to the standalone binary) and import \"../styles/tailwind.out.css\" in your layout") }
     0
 }
 

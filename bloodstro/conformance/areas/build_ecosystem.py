@@ -239,7 +239,7 @@ pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {
                      "integrations/ping.js": "export default (start, options, element) => { element.setAttribute('data-pinged', '1'); start() }\n",
                      "integrations/hello_app.js": "const reg = () => window.bsToolbar.addApp({ id: 'hello', name: 'Hello', render(panel) { panel.textContent = 'hello from an integration' } });\nwindow.bsToolbar ? reg() : window.addEventListener('bs:toolbar-ready', reg);\n",
                      "src/pages/index.bstro": EXT_PAGE, "src/islands/Counter.bstro": open(DEMO_ISL + "Counter.bstro").read(),
-                     "src/islands/Counter.island.blood": open(DEMO_ISL + "Counter.island.blood").read()}
+                     "src/islands/Counter.island.blood": open(DEMO_ISL + "Counter.island.blood").read(), "src/styles/demo.css": ""}
         xd = os.path.join(TMP, "be-blood-ext")
         write_files(xd, ext_files)
         xr = None
@@ -310,6 +310,61 @@ pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {
           "buttons inspect/audit/settings/hello, the Counter island hydrated in Inspect, an `images without an alt` audit row, the app panel text, no console errors", toolbar)
         if os.path.exists(xd) and all(r["ok"] for r in RESULTS if r["area"] == AREA and r["name"].startswith(("hooks:", "dev toolbar"))):
             shutil.rmtree(xd, ignore_errors=True)
+
+        # ---- Tailwind (Astro 7: @tailwindcss/vite; Bloodstro: the Tailwind CLI from the project's node_modules)
+        def tailwind():
+            tw_nm = os.path.expanduser("~/.cache/bs-platform/tw/node_modules")
+            if not os.path.exists(os.path.join(tw_nm, "tailwindcss")):
+                os.makedirs(os.path.dirname(tw_nm), exist_ok=True)
+                open(os.path.join(os.path.dirname(tw_nm), "package.json"), "w").write('{"name":"tw","private":true,"type":"module"}')
+                subprocess.run(["npm", "install", "@tailwindcss/cli@4", "tailwindcss@4", "@tailwindcss/vite@4", "--no-audit", "--no-fund"], cwd=os.path.dirname(tw_nm), capture_output=True, timeout=600)
+            # Astro twin: astro-compare's node_modules plus the Tailwind packages
+            anm = os.path.join(TMP, "be-tw-nm", "node_modules")
+            if not os.path.exists(anm):
+                os.makedirs(anm)
+                for base in (ASTRO_DIR + "/node_modules", tw_nm):
+                    for e in os.listdir(base):
+                        if e.startswith("@"):
+                            os.makedirs(os.path.join(anm, e), exist_ok=True)
+                            for f in os.listdir(os.path.join(base, e)):
+                                if not os.path.exists(os.path.join(anm, e, f)):
+                                    os.symlink(os.path.join(base, e, f), os.path.join(anm, e, f))
+                        elif not os.path.exists(os.path.join(anm, e)):
+                            os.symlink(os.path.join(base, e), os.path.join(anm, e))
+            page = '<html><head><title>T</title></head><body><p class="p-4 text-red-500">x</p></body></html>\n'
+            ad = os.path.join(TMP, "be-astro-tw")
+            write_files(ad, {"package.json": '{"name":"twin","type":"module"}',
+                             "astro.config.mjs": "import tailwindcss from '@tailwindcss/vite';\nexport default { devToolbar: { enabled: false }, build: { inlineStylesheets: 'never' }, vite: { plugins: [tailwindcss()] } };\n",
+                             "src/styles/global.css": '@import "tailwindcss";\n',
+                             "src/pages/index.astro": '---\nimport "../styles/global.css";\n---\n' + page})
+            os.symlink(anm, os.path.join(ad, "node_modules"))
+            ar = subprocess.run(["node_modules/.bin/astro", "build"], cwd=ad, env=ENV, capture_output=True, text=True, timeout=300)
+            bd = os.path.join(TMP, "be-blood-tw")
+            write_files(bd, {"bloodstro.config.blood": BLOOD_CONFIG.replace("site.integrations.partytown", "site.integrations.tailwind"), "src/pages/index.bstro": '---\nimport "../styles/tailwind.out.css"\n---\n' + page})
+            os.symlink(tw_nm, os.path.join(bd, "node_modules"))
+            ra = subprocess.run([BIN, "add", "tailwind"], cwd=bd, env=ENV, capture_output=True, text=True, timeout=120)
+            br = subprocess.run([BIN, "build"], cwd=bd, env=ENV, capture_output=True, text=True, timeout=900)
+
+            def css_of(dist, html):
+                css = "".join(re.findall(r"<style[^>]*>(.*?)</style>", html, re.S))
+                for href in re.findall(r'<link rel="stylesheet" href="([^"]+)"', html):
+                    css += read(dist, href.lstrip("/")) or ""
+                return css
+
+            def rule(css, cls):
+                m = re.search(r"\." + re.escape(cls) + r"\{([^}]*)\}", css)
+                return m.group(1) if m else None
+            acss = css_of(os.path.join(ad, "dist"), read(ad, "dist/index.html") or "")
+            bcss = css_of(os.path.join(bd, "dist"), read(bd, "dist/index.html") or "")
+            ra_ok = ra.returncode == 0 and os.path.exists(os.path.join(bd, "integrations/tailwind.blood"))
+            same = [(c, rule(acss, c), rule(bcss, c)) for c in ("p-4", "text-red-500")]
+            ok = ar.returncode == 0 and br.returncode == 0 and ra_ok and all(a and a == b for _, a, b in same)
+            if ok:
+                shutil.rmtree(ad, ignore_errors=True)
+                shutil.rmtree(bd, ignore_errors=True)
+            return ok, "add rc=%d astro rc=%d ours rc=%d rules=%r %s %s" % (ra.returncode, ar.returncode, br.returncode, same, tail(ar.stderr, 150), tail(br.stdout + br.stderr, 300))
+        t("tailwind: add tailwind, build, and the used utilities equal Astro's @tailwindcss/vite output", "`astro add tailwind`: @tailwindcss/vite compiles `@import \"tailwindcss\"` with the classes the pages use",
+          "the .p-4 and .text-red-500 rules equal the Astro build's", tailwind)
 
         if all(r["ok"] for r in RESULTS if r["area"] == AREA and r["name"] in names):
             for dd in (ad, bd):
