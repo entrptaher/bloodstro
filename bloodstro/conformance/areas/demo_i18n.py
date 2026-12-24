@@ -9,7 +9,7 @@ from demo_cookies import SsrDemo, SsrTwin
 
 DOC = "docs.astro.build/en/guides/internationalization/"
 ROUTING_PATHS = ["/fr/about", "/fr/hello", "/hello", "/fr/nope", "/fr"]
-# prerendered pages in server output: FRAMEWORK_BUGS #16 (query dropped on the fallback redirect, no Location on the default-prefix 404)
+# prerendered pages in server output (FRAMEWORK_BUGS #16, fixed in HEAD)
 DETAIL_PATHS = ["/fr/about?x=1", "/en/hello"]
 
 

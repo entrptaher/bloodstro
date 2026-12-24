@@ -65,12 +65,12 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   `index`, `/r/a/b` from `[...rest]` (a rest param may be empty, but a static route has priority).
 - Repro: a project with only `index.bstro`, `r/index.bstro`, `r/[...rest].bstro` (get_static_paths `rest=x/y`): `bloodstro build`
   prints `prerender failed for / (500)`; `.bloodstro/bin/site --port N` logs `route conflict`. Without `r/index` it builds.
-- Demo workaround: `/routes` has no `routes/[...rest]` (only `routes/docs/[...rest]`, which has no `docs/index`). Requested from compiler-agent.
+- Still fails with a CLI built from HEAD (re-checked). Demo workaround: `/routes` has no `routes/[...rest]` (only `routes/docs/[...rest]`, which has no `docs/index`). Requested from compiler-agent.
 
-## 13. Bare first page of `[...page]` gets `ctx.path` with a trailing slash
+## 13. FIXED in HEAD (stale shared CLI): bare first page of `[...page]` gets `ctx.path` with a trailing slash
 - `src/pages/paginate/[...page].bstro` with `paginate_data_paths`: the page written to `paginate/index.html` sees `ctx.path == "/paginate/"`,
   so `<link rel="canonical">` is `https://fieldnotes.example/paginate/` although `trailing_slash: .Never`. Astro: `/paginate`.
-- Proof: `demo_paginate.py` "bare first page: canonical URL" (fails; the other 4 checks pass). Requested from rt-agent.
+- Seen with the shared `cli/out/bloodstro` of 03:51; a CLI built from HEAD gives `/paginate` (`demo_paginate.py` 5/5).
 
 ## 14. Static output silently drops `export prerender = false` pages
 - With `output: .Static`, `src/pages/cookies.bstro` (`export prerender = false`) builds without a message and `dist/` has no
@@ -82,8 +82,8 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
 - Bloodstro hashes every inline script of the final page, so the layout's `<script is:inline>` theme snippet runs under the policy.
   Astro 7.5.3 `security.csp` leaves `is:inline` scripts out of `script-src` and Chromium blocks the snippet (`demo_cookies.py` checks both).
 
-## 16. i18n on prerendered pages in server output: fallback redirect drops the query, default-prefix 404 has no Location
+## 16. FIXED in HEAD (stale shared CLI): i18n on prerendered pages in server output: fallback redirect drops the query, default-prefix 404 has no Location
 - Demo in `output: .Server` (pages prerendered), i18n `en` (no prefix) + `fr`, fallback `fr -> en`:
   `/fr/about?x=1` -> `302 Location: /about` (Astro: `/about?x=1`); `/en/hello` -> `404` without `Location` (Astro 7.5.3: `404` with `Location: /hello`).
   `/fr/about` -> `302 /about`, `/fr/nope`, `/fr`, `/hello`, `/fr/hello` are equal. rt's `rt_i18n.py` uses on-demand pages only, where both work.
-- Proof: `demo_i18n.py` "server routing details" (fails; the other 3 pass). Requested from rt-agent.
+- Seen with the shared `cli/out/bloodstro` of 03:51; a CLI built from HEAD passes `demo_i18n.py` 4/4.

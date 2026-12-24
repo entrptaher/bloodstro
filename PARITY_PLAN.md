@@ -119,7 +119,7 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 ## round 3: demo (bloodstro-demo/, shown next to astro-compare)
 - [ ] Server-island page (user-specific greeting with `server:defer` and a fallback) beside the Astro twin; both pages return equal static shell HTML
 - [ ] Actions page: contact form with validation and progressive enhancement; same inputs produce the same error text
-- [~] i18n section `/en`, `/fr` with fallback and a language switcher using `locale_url` (04a75a2, `demo_i18n.py` 3/4: default locale unprefixed at `/hello`, `/fr/hello`; fallback works; query/Location detail is FRAMEWORK_BUGS #16, rt-agent)
+- [x] i18n section `/en`, `/fr` with fallback and a language switcher using `locale_url` (04a75a2, `demo_i18n.py` 4/4 with a CLI built from HEAD; default locale unprefixed: `/hello`, `/fr/hello`, fallback fr->en)
 - [ ] Sessions page (visit counter) and route-cache page (`/api/time.json` with `swr`), with `X-Cache` visible
 - [ ] Middleware chain with `sequence` (request id, auth gate, timing header)
 - [x] Data collections page (JSON authors + YAML tags with `reference()`), and a TOML-config page (7d264d0, `/data`, `demo_data.py` 3/3; TOML palette on the same page)

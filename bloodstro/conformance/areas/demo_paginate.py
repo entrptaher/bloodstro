@@ -43,7 +43,7 @@ def suites():
         got = _demo.head_fields(r.text)[2]
         return got == want, "ours=%r astro=%r (ctx.path of the bare [...page] route)" % (got, want)
     su.t("bare first page: canonical URL (ctx.path) has no trailing slash", DOC + "; trailingSlash: never", "https://fieldnotes.example/paginate",
-         canonical, suspect="FRAMEWORK_BUGS #13: rest param empty -> ctx.path ends in '/' (cli prerender / rt ctx.path)")
+         canonical)
     return [su]
 
 
