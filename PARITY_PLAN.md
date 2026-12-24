@@ -123,11 +123,11 @@ Same rules as round 2. Owners as in RESUME.md; demo items belong to demo-agent (
 - [~] Sessions page (visit counter) and route-cache page (`/api/time.json` with `swr`), with `X-Cache` visible (sessions: 920cda1, `/session`, `demo_session.py` 4/4; route cache: 721b57e, `/cache`, `demo_cache.py` 1/4, X-Astro-Cache headers pile up on HIT: FRAMEWORK_BUGS #18, rt-agent)
 - [ ] Middleware chain with `sequence` (request id, auth gate, timing header)
 - [x] Data collections page (JSON authors + YAML tags with `reference()`), and a TOML-config page (7d264d0, `/data`, `demo_data.py` 3/3; TOML palette on the same page)
-- [~] Image gallery page using `<Picture>` with markdown images and `get_image()` (66d5833, `/gallery`, `/gallery/notes`, `demo_gallery.py` 3/4; `get_image()` waits for content-agent, extra `sizes` attr FRAMEWORK_BUGS #17)
+- [x] Image gallery page using `<Picture>` with markdown images and `get_image()` (f65f8ef, `/gallery`, `/gallery/notes`, `demo_gallery.py` 5/5)
 - [ ] Fonts page with a local font via the Fonts API and preload
 - [x] View-transition showcase (`transition:name`, `persist`, `animate`) between list and detail (54c89e7, `demo_transitions.py` 6/6)
 - [x] Script page with a bundled TypeScript-style module and `import.meta.glob` (ea46251, `demo_scripts.py` 3/3)
-- [~] Sitemap index and env-driven (`PUBLIC_*`) footer (footer: f5a93ba, `demo_env.py` 1/1, `PUBLIC_EDITION` typed field on both; sitemap index waits for content-agent)
+- [x] Sitemap index and env-driven (`PUBLIC_*`) footer (footer: f5a93ba, `demo_env.py` 1/1; sitemap: f65f8ef, `demo_sitemap.py` 3/3 byte-equal to @astrojs/sitemap)
 - [ ] Bench page listing build CPU/RSS per phase generated from `perf.sh`, next to the Astro numbers
 
 ## round 4: compiler (from _work/parity-audit.md sections 2 and 3; cli/src/{parse,codegen,gen,css,front,ast}.blood, conformance/areas/compiler_*.py)
