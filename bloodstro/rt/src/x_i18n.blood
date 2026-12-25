@@ -34,6 +34,8 @@ pub struct I18n {
     /// `fallbackType: "rewrite"` (serve fallback content under the original URL) instead of `"redirect"`.
     pub fallback_rewrite: bool = false
     pub domains: Vec<Domain> = []
+    /// `i18n.routing: 'manual'`: automatic gate i18n routing is off; user middleware wires `astro:i18n` `middleware()`.
+    pub routing_manual: bool = false
     /// Site base path (`""` or `/docs`).
     pub base: str = ""
     /// `trailingSlash`: `"ignore"`, `"always"` or `"never"`.
@@ -259,12 +261,31 @@ pub fn I18n.url(i: I18n, locale: str, path: str) -> Option<str> {
     i.relative_url(locale, path, UrlOptions {})
 }
 
+/// `toCodes`: first code of each locale (Astro `locales` entries always have at least one code; falls back to `path`).
+pub fn to_codes(locales: Vec<Locale>) -> Vec<str> {
+    let out: Vec<str> = []
+    for l in locales { out.push(if l.codes.len() > 0 { l.codes[0].clone() } else { l.path.clone() }) }
+    out
+}
+
+/// `toPaths`: URL path segment of each locale.
+pub fn to_paths(locales: Vec<Locale>) -> Vec<str> {
+    let out: Vec<str> = []
+    for l in locales { out.push(l.path.clone()) }
+    out
+}
+
 /// `getAbsoluteLocaleUrl(locale, path)`: the domain origin when `domains` names the locale, else `site`.
 pub fn I18n.absolute_url(i: I18n, locale: str, path: str, site: str) -> Option<str> {
+    i.absolute_url_build(locale, path, site, true)
+}
+
+/// `getAbsoluteLocaleUrl` with Astro's `isBuild` (`import.meta.env.PROD`): `domains` apply only in build output.
+pub fn I18n.absolute_url_build(i: I18n, locale: str, path: str, site: str, is_build: bool) -> Option<str> {
     let .Some(rel) = i.relative_url(locale, path, UrlOptions {}) else { return .None }
     let url: str = ""
     let dom: Option<str> = .None
-    for d in i.domains { if d.locale == locale { dom = .Some(d.origin.clone()) } }
+    if is_build { for d in i.domains { if d.locale == locale { dom = .Some(d.origin.clone()) } } }
     if dom is .Some(origin) {
         url = join_two(origin, replace_first(rel, "/$locale", ""))
     } else if rel == "/" {
@@ -441,6 +462,71 @@ pub fn I18n.fallback_for(i: I18n, path: str) -> FallbackAction {
     let joined = std.text.join(out, "/")
     let p = if joined.is_empty() { "/" } else { joined }
     if i.fallback_rewrite { .Rewrite { to: p } } else { .Redirect { to: p } }
+}
+
+/// `toRoutingStrategy(i18n.routing, i18n.domains)` (`astro/dist/core/app/common.js`).
+pub fn I18n.strategy(i: I18n) -> str {
+    if i.routing_manual { return "manual" }
+    let dom = i.domains.len() > 0
+    if i.prefix_default_locale {
+        if i.redirect_to_default_locale { return if dom { "domains-prefix-always" } else { "pathname-prefix-always" } }
+        return if dom { "domains-prefix-always-no-redirect" } else { "pathname-prefix-always-no-redirect" }
+    }
+    if dom { "domains-prefix-other-locales" } else { "pathname-prefix-other-locales" }
+}
+
+priv fn host_without_port(host: str) -> str {
+    let h = bloodstro.rt.xutil.lower(host)
+    if h.starts_with("[") {
+        if h.contains("]") {
+            let at = h.find("]") ?? 0
+            return h[0..at + 1].clone()
+        }
+        return h.clone()
+    }
+    if h.contains(":") {
+        let at = h.find(":") ?? 0
+        return h[0..at].clone()
+    }
+    h.clone()
+}
+
+/// `computePathnameFromDomain` (`astro/dist/core/i18n/domain.js`): when a `domains-*` strategy is active and `Host`
+/// matches a configured domain origin (same protocol and host, Host port ignored, no userinfo), returns the locale
+/// prefixed pathname (`/<locale><base-stripped path>` with trailing-slash policy), else `""`.
+pub fn I18n.domain_pathname(i: I18n, host: str, protocol: str, path: str) -> str {
+    let s = i.strategy()
+    if s != "domains-prefix-always" && s != "domains-prefix-other-locales" && s != "domains-prefix-always-no-redirect" {
+        return ""
+    }
+    if host.is_empty() || host.contains("@") { return "" }
+    let proto = bloodstro.rt.xutil.lower(protocol)
+    let want_host = host_without_port(host)
+    for d in i.domains {
+        let o = bloodstro.rt.xutil.lower(d.origin)
+        if !o.contains("://") { continue }
+        let sp = o.find("://") ?? 0
+        let dproto = o[0..sp].clone()
+        let rest = o[sp + 3..o.len()].clone()
+        let slash_at = rest.find("/") ?? rest.len()
+        let dhost = host_without_port(rest[0..slash_at].clone())
+        if dproto == proto && dhost == want_host {
+            let loc = normalize_locale(d.locale)
+            let req_path = i.strip_base(path)
+            let out: str = if req_path == "/" { "/$loc/" } else { "/$loc$req_path" }
+            if i.trailing_slash == "always" {
+                return append_slash(out)
+            }
+            if i.trailing_slash == "never" {
+                return remove_trailing_slash(out)
+            }
+            if path.ends_with("/") {
+                return append_slash(out)
+            }
+            return out
+        }
+    }
+    ""
 }
 
 /// `I18nRouter.match` for a page request (`is_asset`: not a page, or an error page / server island path).

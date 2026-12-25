@@ -1,0 +1,342 @@
+namespace bloodstro.rt.logger
+
+// Astro logger model (`astro/logger/{json,node,compose,console}`, `astro/dist/core/logger/{core,public,utils,load}.js`).
+// A destination `write` returns the writes it would emit so pure callers can compare/inspect them; `Logger.emit`
+// writes them to the process streams (`info`/`stdout` -> stdout, `error`/`stderr` -> stderr). `ts` is the `HH:MM:SS`
+// timestamp passed to `getEventPrefix`; `custom` handles `LogDest.Custom` tags (user destinations).
+
+pub struct LogEvent {
+    pub label: str
+    pub level: str
+    pub message: str
+    pub new_line: bool = true
+}
+
+pub struct LogWrite {
+    pub sink: str
+    pub text: str
+}
+
+pub enum LogDest {
+    Json { level: str, pretty: bool }
+    Console { level: str }
+    Node { level: str }
+    Compose { parts: Vec<LogDest> }
+    Custom { tag: str }
+}
+
+pub fn level_num(l: str) -> Option<u64> {
+    match l {
+        "debug" => .Some(20),
+        "info" => .Some(30),
+        "warn" => .Some(40),
+        "error" => .Some(50),
+        "silent" => .Some(90),
+        _ => .None,
+    }
+}
+
+/// `matchesLevel(messageLevel, configuredLevel)` from `astro/logger` (`public.js`).
+pub fn matches_level(message_level: str, configured_level: str) -> bool {
+    match level_num(message_level) {
+        .Some(m) => match level_num(configured_level) { .Some(c) => m >= c, .None => false },
+        .None => false,
+    }
+}
+
+/// `isLogLevelEnabled(configuredLogLevel, level)` (`core.js`): note the configured level is first.
+pub fn is_log_level_enabled(configured_log_level: str, level: str) -> bool {
+    match level_num(configured_log_level) {
+        .Some(c) => match level_num(level) { .Some(m) => c <= m, .None => false },
+        .None => false,
+    }
+}
+
+fn is_err_stream_level(level: str) -> bool {
+    level_num(level) is .Some(n) && n >= 50
+}
+
+/// `SGR_REGEX` (`\x1b\[[0-9;]*m`) removal used by the JSON logger.
+pub fn strip_sgr(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == 27u8 && i + 1 < s.len() && s.byte(i + 1) == '[' {
+            let j: u64 = i + 2
+            while j < s.len() && ((s.byte(j) >= '0' && s.byte(j) <= '9') || s.byte(j) == ';') { j += 1 }
+            if j < s.len() && s.byte(j) == 'm' { i = j + 1; continue }
+        }
+        out.push_byte(c)
+        i += 1
+    }
+    out.to_str() ?? ""
+}
+
+/// `getEventPrefix` from `logger/core.js` in its plain (no-color) form; `label` empty is falsy in JS.
+pub fn get_event_prefix(level: str, label: str, timestamp: str) -> str {
+    let base = if level == "error" { "${timestamp} [ERROR]" } else if level == "warn" { "${timestamp} [WARN]" } else { timestamp.clone() }
+    if !label.is_empty() { return "${base} [${label}]" }
+    base
+}
+
+fn one_write(sink: str, text: str) -> Vec<LogWrite> {
+    let v: Vec<LogWrite> = []
+    v.push(LogWrite { sink: sink.clone(), text: text.clone() })
+    v
+}
+
+fn write_json(ev: LogEvent, level: str, pretty: bool) -> Vec<LogWrite> {
+    if !matches_level(ev.level, level) { return [] }
+    let msg = strip_sgr(ev.message)
+    let ml = bloodstro.rt.json_str(msg)
+    let lb = bloodstro.rt.json_str(ev.label)
+    let lv = bloodstro.rt.json_str(ev.level)
+    let payload = if pretty {
+        "{\n  \"message\": ${ml},\n  \"label\": ${lb},\n  \"level\": ${lv}\n}"
+    } else {
+        "{\"message\":${ml},\"label\":${lb},\"level\":${lv}}"
+    }
+    one_write(if is_err_stream_level(ev.level) { "error" } else { "info" }, payload)
+}
+
+fn write_console(ev: LogEvent, level: str, ts: str) -> Vec<LogWrite> {
+    if !matches_level(ev.level, level) { return [] }
+    let text = if ev.label == "SKIP_FORMAT" { ev.message.clone() } else { "${get_event_prefix(ev.level, ev.label, ts)} ${ev.message}" }
+    one_write(if is_err_stream_level(ev.level) { "error" } else { "info" }, text)
+}
+
+fn write_node(ev: LogEvent, level: str, ts: str) -> Vec<LogWrite> {
+    if !matches_level(ev.level, level) { return [] }
+    let trail = if ev.new_line { "\n" } else { "" }
+    let body = if ev.label == "SKIP_FORMAT" { ev.message.clone() } else { "${get_event_prefix(ev.level, ev.label, ts)} ${ev.message}" }
+    body.push(trail)
+    one_write(if is_err_stream_level(ev.level) { "stderr" } else { "stdout" }, body)
+}
+
+pub fn write_dest(d: LogDest, ev: LogEvent, ts: str, custom: (str, LogEvent) -> Vec<LogWrite>) -> Vec<LogWrite> {
+    match d {
+        LogDest.Json { level, pretty } => write_json(ev, level.clone(), pretty),
+        LogDest.Console { level } => write_console(ev, level.clone(), ts),
+        LogDest.Node { level } => write_node(ev, level.clone(), ts),
+        LogDest.Compose { parts } => {
+            let out: Vec<LogWrite> = []
+            for p in parts {
+                for w in write_dest(p, ev, ts, custom) { out.push(w.clone()) }
+            }
+            out
+        },
+        LogDest.Custom { tag } => custom(tag.clone(), ev),
+    }
+}
+
+pub fn LogDest.write_at(d: LogDest, ev: LogEvent, ts: str, custom: (str, LogEvent) -> Vec<LogWrite>) -> Vec<LogWrite> {
+    write_dest(d, ev, ts, custom)
+}
+
+fn dest_hook(d: LogDest, which: str, hook: (str, str) -> Vec<str>) -> Vec<str> {
+    match d {
+        LogDest.Compose { parts } => {
+            let out: Vec<str> = []
+            for p in parts { for s in dest_hook(p, which, hook) { out.push(s.clone()) } }
+            out
+        },
+        LogDest.Custom { tag } => hook(which.clone(), tag.clone()),
+        _ => [],
+    }
+}
+
+/// `compose.flush()`: calls `flush` on children that have it (built-ins do not; custom ones decide in `hook`).
+pub fn flush_dest(d: LogDest, hook: (str, str) -> Vec<str>) -> Vec<str> { dest_hook(d, "flush", hook) }
+
+/// `compose.close()`: calls `close` on children that have it.
+pub fn close_dest(d: LogDest, hook: (str, str) -> Vec<str>) -> Vec<str> { dest_hook(d, "close", hook) }
+
+pub fn LogDest.flush(d: LogDest, hook: (str, str) -> Vec<str>) -> Vec<str> { flush_dest(d, hook) }
+pub fn LogDest.close(d: LogDest, hook: (str, str) -> Vec<str>) -> Vec<str> { close_dest(d, hook) }
+
+/// `AstroLogger` (`logger/core.js`): filters by `level` (`is_log_level_enabled`) before calling `destination.write`.
+pub struct Logger {
+    pub level: str = "info"
+    pub dest: LogDest
+}
+
+pub fn Logger.log(l: Logger, level: str, label: str, message: str, new_line: bool, ts: str, custom: (str, LogEvent) -> Vec<LogWrite>) -> Vec<LogWrite> {
+    if !is_log_level_enabled(l.level, level) { return [] }
+    write_dest(l.dest.clone(), LogEvent { label: label.clone(), level: level.clone(), message: message.clone(), new_line: new_line }, ts, custom)
+}
+
+pub fn Logger.info(l: Logger, label: str, message: str, new_line: bool, ts: str, custom: (str, LogEvent) -> Vec<LogWrite>) -> Vec<LogWrite> {
+    l.log("info", label, message, new_line, ts, custom)
+}
+
+pub fn Logger.warn(l: Logger, label: str, message: str, new_line: bool, ts: str, custom: (str, LogEvent) -> Vec<LogWrite>) -> Vec<LogWrite> {
+    l.log("warn", label, message, new_line, ts, custom)
+}
+
+pub fn Logger.error(l: Logger, label: str, message: str, new_line: bool, ts: str, custom: (str, LogEvent) -> Vec<LogWrite>) -> Vec<LogWrite> {
+    l.log("error", label, message, new_line, ts, custom)
+}
+
+/// `AstroLogger.debug` goes through the global `_astroGlobalDebug` hook only (never `destination.write`).
+pub fn Logger.debug(l: Logger, label: str, message: str) -> Vec<LogWrite> { [] }
+
+pub fn Logger.level(l: Logger) -> str { l.level.clone() }
+
+pub fn Logger.flush(l: Logger, hook: (str, str) -> Vec<str>) -> Vec<str> { flush_dest(l.dest.clone(), hook) }
+
+pub fn Logger.close(l: Logger, hook: (str, str) -> Vec<str>) -> Vec<str> { close_dest(l.dest.clone(), hook) }
+
+pub fn Logger.fork_integration_logger(l: Logger, label: str) -> IntegrationLogger {
+    IntegrationLogger { level: l.level.clone(), label: label.clone(), dest: l.dest.clone() }
+}
+
+/// `AstroIntegrationLogger` (`logger/core.js`): fixed label, `newLine` defaults to `true`.
+pub struct IntegrationLogger {
+    pub level: str
+    pub label: str
+    pub dest: LogDest
+}
+
+pub fn IntegrationLogger.log(l: IntegrationLogger, level: str, message: str, ts: str, custom: (str, LogEvent) -> Vec<LogWrite>) -> Vec<LogWrite> {
+    if !is_log_level_enabled(l.level, level) { return [] }
+    write_dest(l.dest.clone(), LogEvent { label: l.label.clone(), level: level.clone(), message: message.clone(), new_line: true }, ts, custom)
+}
+
+pub fn IntegrationLogger.info(l: IntegrationLogger, message: str, ts: str, custom: (str, LogEvent) -> Vec<LogWrite>) -> Vec<LogWrite> {
+    l.log("info", message, ts, custom)
+}
+
+pub fn IntegrationLogger.warn(l: IntegrationLogger, message: str, ts: str, custom: (str, LogEvent) -> Vec<LogWrite>) -> Vec<LogWrite> {
+    l.log("warn", message, ts, custom)
+}
+
+pub fn IntegrationLogger.error(l: IntegrationLogger, message: str, ts: str, custom: (str, LogEvent) -> Vec<LogWrite>) -> Vec<LogWrite> {
+    l.log("error", message, ts, custom)
+}
+
+pub fn IntegrationLogger.fork(l: IntegrationLogger, label: str) -> IntegrationLogger {
+    IntegrationLogger { level: l.level.clone(), label: label.clone(), dest: l.dest.clone() }
+}
+
+/// Emit writes on real process streams (`info`/`stdout` to stdout, `error`/`stderr` to stderr).
+pub fn emit_writes(writes: Vec<LogWrite>) needs { std.sys.Stdio } {
+    for w in writes {
+        if w.sink == "error" || w.sink == "stderr" {
+            std.sys.Stdio.write_err_bytes(std.bytes.of_str(w.text.clone()))
+        } else {
+            std.sys.Stdio.write_out(std.bytes.of_str(w.text.clone()))
+        }
+    }
+}
+
+/// `logger.config` model: `config_json` is the JSON of `config` ("" = `config` undefined); for
+/// `astro/logger/compose`, `loggers` holds the nested `config.loggers` entries. `is_url` models a `URL` entrypoint.
+pub struct LoggerConfig {
+    pub entrypoint: str = ""
+    pub is_url: bool = false
+    pub config_json: str = ""
+    pub loggers: Vec<LoggerConfig> = []
+}
+
+fn path_resolve(base: str, rel: str) -> str {
+    let joined = if base.ends_with("/") { "${base}${rel}" } else { "${base}/${rel}" }
+    let parts: Vec<str> = []
+    for seg in joined.split("/") {
+        if seg.is_empty() || seg == "." { continue }
+        if seg == ".." {
+            if parts.len() > 0 { let _ = parts.pop() ?? "" }
+            continue
+        }
+        parts.push(seg.clone())
+    }
+    "/${std.text.join(parts, "/")}"
+}
+
+fn strip_file_scheme(s: str) -> str {
+    if s.starts_with("file://") { return s[7..s.len()].clone() }
+    s.clone()
+}
+
+/// `normalizeEntrypoint` (`core/entrypoint.js`): `URL` -> file path, `./` or `../` -> resolved against `root`, else untouched.
+pub fn normalize_entrypoint(entrypoint: str, is_url: bool, root: str) -> str {
+    if is_url { return strip_file_scheme(entrypoint) }
+    if entrypoint.starts_with("./") || entrypoint.starts_with("../") { return path_resolve(root, entrypoint) }
+    entrypoint.clone()
+}
+
+fn normalize_logger_json_inner(cfg: LoggerConfig, root: str) -> str {
+    let ep = normalize_entrypoint(cfg.entrypoint, cfg.is_url, root)
+    if ep == "astro/logger/compose" {
+        let items: Vec<str> = []
+        for c in cfg.loggers { items.push(normalize_logger_json_inner(c, root)) }
+        return "{\"entrypoint\":${bloodstro.rt.json_str(ep)},\"loggers\":[${std.text.join(items, ",")}]}"
+    }
+    if cfg.config_json.is_empty() {
+        return "{\"entrypoint\":${bloodstro.rt.json_str(ep)}}"
+    }
+    "{\"entrypoint\":${bloodstro.rt.json_str(ep)},\"config\":${cfg.config_json}}"
+}
+
+/// `JSON.stringify(normalizeLoggerConfig(config, root))` (`logger/utils.js`).
+pub fn normalize_logger_json(cfg: LoggerConfig, root: str) -> str {
+    normalize_logger_json_inner(cfg, root)
+}
+
+pub struct LogLoadError {
+    pub name: str
+    pub message: str
+}
+
+pub fn unable_to_load_logger_error(entrypoint: str) -> LogLoadError {
+    LogLoadError { name: "UnableToLoadLogger", message: "Couldn't load the logger at given path \"${entrypoint}\"." }
+}
+
+fn json_cfg_str(config_json: str, key: str, def: str) -> str {
+    if config_json.is_empty() { return def.clone() }
+    let v: std.json.Value = try { std.json.Value.parse(config_json)? } catch { _ => std.json.Value.Null }
+    let lv: std.json.Value = try { v.get(key)? } catch { _ => std.json.Value.Null }
+    match lv { std.json.Value.Str { value } => value, _ => def.clone() }
+}
+
+fn json_cfg_bool(config_json: str, key: str, def: bool) -> bool {
+    if config_json.is_empty() { return def }
+    let v: std.json.Value = try { std.json.Value.parse(config_json)? } catch { _ => std.json.Value.Null }
+    let bv: std.json.Value = try { v.get(key)? } catch { _ => std.json.Value.Null }
+    match bv { std.json.Value.Bool { value } => value, _ => def }
+}
+
+fn load_dest_inner(cfg: LoggerConfig, root: str, custom_load: (str, str) -> Result<LogDest, str>) -> Result<LogDest, str> {
+    let ep = normalize_entrypoint(cfg.entrypoint, cfg.is_url, root)
+    if ep == "astro/logger/json" {
+        return .Ok(LogDest.Json { level: json_cfg_str(cfg.config_json, "level", "info"), pretty: json_cfg_bool(cfg.config_json, "pretty", false) })
+    }
+    if ep == "astro/logger/console" {
+        return .Ok(LogDest.Console { level: json_cfg_str(cfg.config_json, "level", "info") })
+    }
+    if ep == "astro/logger/node" {
+        return .Ok(LogDest.Node { level: json_cfg_str(cfg.config_json, "level", "info") })
+    }
+    if ep == "astro/logger/compose" {
+        let parts: Vec<LogDest> = []
+        for child in cfg.loggers {
+            match load_dest_inner(child, root, custom_load) {
+                .Ok(d) => parts.push(d),
+                .Err(_) => return .Err("astro/logger/compose"),
+            }
+        }
+        return .Ok(LogDest.Compose { parts: parts })
+    }
+    custom_load(ep, cfg.config_json)
+}
+
+/// `loadLoggerDestination` (`logger/load.js`): loads built-in or user custom entrypoint destinations;
+/// `compose` recursively loads `config.loggers` and passes destinations (not configs) to `compose(...)`.
+/// Any load failure is wrapped in `UnableToLoadLogger` with the outer normalized entrypoint path.
+pub fn load_logger_destination(cfg: LoggerConfig, root: str, custom_load: (str, str) -> Result<LogDest, str>) -> Result<LogDest, LogLoadError> {
+    let outer = normalize_entrypoint(cfg.entrypoint, cfg.is_url, root)
+    match load_dest_inner(cfg, root, custom_load) {
+        .Ok(d) => .Ok(d),
+        .Err(_) => .Err(unable_to_load_logger_error(outer)),
+    }
+}

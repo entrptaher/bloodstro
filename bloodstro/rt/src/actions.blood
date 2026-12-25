@@ -385,8 +385,9 @@ fn decode_parts<I: std.Json>(value: std.json.Value, form: Option<Vec<(str, str)>
 fn read_input(ctx: Ctx, accept: Accept) -> Result<(std.json.Value, Option<Vec<(str, str)>>), ActionResult> {
     let ct = content_type_of(ctx)
     let body = ctx.body_text()
-    if body.len() > ACTION_BODY_LIMIT {
-        return .Err(error_result(ActionError.new("CONTENT_TOO_LARGE", "Request body exceeds $ACTION_BODY_LIMIT bytes")))
+    let limit = body_limit_or_default(ctx.action_body_limit)
+    if body.len() > limit {
+        return .Err(error_result(ActionError.new("CONTENT_TOO_LARGE", "Request body exceeds $limit bytes")))
     }
     let is_form = ct == "application/x-www-form-urlencoded" || ct == "multipart/form-data"
     let is_json = ct == "application/json"
@@ -475,25 +476,227 @@ fn result_response(r: ActionResult) -> http.Response {
     http.Response { status: r.status, content_type: r.content_type.clone(), headers: "", body: .Text(r.body.clone()) }
 }
 
+/// `shouldAppendForwardSlash` (`astro/dist/core/build/util.js`).
+pub fn should_append_forward_slash(trailing_slash: str, build_format: str) -> bool {
+    match trailing_slash {
+        "always" => true,
+        "never" => false,
+        _ => build_format == "directory",
+    }
+}
+
+/// JavaScript `encodeURIComponent` (UTF-8 bytes, uppercase hex).
+pub fn encode_uri_component(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let hex = "0123456789ABCDEF"
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        let keep = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+            || c == '-' || c == '_' || c == '.' || c == '!' || c == '~' || c == '*' || c == '\'' || c == '(' || c == ')'
+        if keep { out.push_byte(c) } else {
+            out.push_byte('%')
+            out.push_byte(hex.byte((c >> 4).to_u64()))
+            out.push_byte(hex.byte((c & 15).to_u64()))
+        }
+    }
+    out.to_str() ?? ""
+}
+
+/// `encodeActionPathKey`: `encodeURIComponent` with `.` as `%2E` so a literal dot key is not read as a nested path.
+pub fn encode_action_path_key(key: str) -> str {
+    return encode_uri_component(key).replace(".", "%2E")
+}
+
+/// `getActionQueryString` (`actions.name.toString()`).
+pub fn action_query_string(name: str) -> str {
+    "?_action=${url_encode_query(name)}"
+}
+
+fn hex_byte_or(c: u8) -> u8 { if c == 0 { 0 } else { hex_val(c) } }
+
+fn is_hex_byte(c: u8) -> bool {
+    (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+}
+
+/// Strict `decodeURIComponent`: `None` on a bad `%` escape or invalid UTF-8.
+fn strict_uri_decode(s: str) -> Option<str> {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == '%' {
+            if i + 2 >= s.len() { return .None }
+            let h1 = s.byte(i + 1)
+            let h2 = s.byte(i + 2)
+            if !is_hex_byte(h1) || !is_hex_byte(h2) { return .None }
+            out.push_byte(hex_byte_or(h1) * 16 + hex_byte_or(h2))
+            i += 3
+        } else {
+            out.push_byte(c)
+            i += 1
+        }
+    }
+    try { .Some(out.to_str()?) } catch { _ => .None }
+}
+
+fn forbidden_action_key(k: str) -> bool {
+    k == "__proto__" || k == "constructor" || k == "prototype"
+}
+
+/// `getAction`'s canonical path rule: `path.split('.').map(decodeURIComponent)` must re-encode with
+/// `encodeActionPathKey` to `path` and no segment may be a forbidden prototype key. Returns the decoded
+/// dot-joined action name (`None` -> `ActionNotFoundError`).
+pub fn action_name_canonical(path: str) -> Option<str> {
+    let decoded: Vec<str> = []
+    let seg = std.bytes.Bytes.new()
+    for i in 0..path.len() + 1 {
+        let c: u8 = if i < path.len() { path.byte(i) } else { 0 }
+        if i == path.len() || c == '.' {
+            let raw = seg.to_str() ?? ""
+            let .Some(d) = strict_uri_decode(raw) else { return .None }
+            if forbidden_action_key(d) || encode_action_path_key(d) != raw { return .None }
+            decoded.push(d)
+            seg = std.bytes.Bytes.new()
+        } else {
+            seg.push_byte(c)
+        }
+    }
+    .Some(std.text.join(decoded, "."))
+}
+
+fn last_actions_index(path: str) -> Option<u64> {
+    let needle = "/_actions/"
+    if path.len() < needle.len() { return .None }
+    let found: Option<u64> = .None
+    for i in 0..(path.len() - needle.len() + 1) {
+        if path[i..i + needle.len()] == needle { found = .Some(i) }
+    }
+    found
+}
+
+fn strip_one_trailing_slash(s: str) -> str {
+    if s.ends_with("/") && s.len() > 0 { return s[0..s.len() - 1].clone() }
+    s.clone()
+}
+
+fn url_search_get(input: str, key: str) -> Option<str> {
+    let q = if input.starts_with("?") { input[1..input.len()].clone() } else { input.clone() }
+    for part in q.split("&") {
+        if part.is_empty() { continue }
+        let eq: Option<u64> = try { .Some(part.find("=")?) } catch { _ => .None }
+        let (k, v) = match eq {
+            .Some(idx) => (part[0..idx].clone(), part[idx + 1..part.len()].clone()),
+            .None => (part.clone(), ""),
+        }
+        let kd = k.replace("+", " ")
+        let vd = v.replace("+", " ")
+        if (strict_uri_decode(kd) ?? "") == key {
+            return .Some(strict_uri_decode(vd) ?? "")
+        }
+    }
+    .None
+}
+
+/// `getActionPathFromString` (`astro/dist/actions/runtime/client.js`): `baseUrl` minus one trailing slash,
+/// `/_actions/`, the `_action` query param of `path`, plus `/` when `shouldAppendTrailingSlash`.
+pub fn get_action_path_from_string(base_url: str, should_append_trailing_slash: bool, path: str) -> str {
+    let base = strip_one_trailing_slash(base_url)
+    let val = url_search_get(path, "_action") ?? "null"
+    let out = "${base}/_actions/${val}"
+    if should_append_trailing_slash && !out.ends_with("/") { out.push("/") }
+    out
+}
+
+/// What `getActionContext(ctx).action` carries: `calledFrom` (`"rpc"` or `"form"`) and `name` (raw spelling from
+/// the client path for RPC, query value for form; trailing `/` removed iff `shouldAppendForwardSlash`).
+pub struct ActionContext {
+    pub has_action: bool = false
+    pub called_from: str = ""
+    pub name: str = ""
+}
+
+/// `getActionContext` for `Ctx` (`astro/dist/actions/runtime/server.js`). `action` is `None` outside `POST`, or
+/// once a result is already stashed (`locals._actionPayload`, modelled by a non-empty `ctx.action_name`).
+/// `trailing_slash` / `build_format` are the site config strings (`"always"`/`"ignore"`/`"never"`, `"directory"`/`"file"`/`"preserve"`).
+pub fn Ctx.get_action_context(c: Ctx, trailing_slash: str, build_format: str) -> ActionContext {
+    if c.method != "POST" || !c.action_name.is_empty() { return ActionContext {} }
+    let raw_p = if c.req is .Some(rq) { raw_path(rq) } else { c.path.clone() }
+    let from = ""
+    let name = ""
+    if last_actions_index(raw_p) is .Some(pos) {
+        from = "rpc"
+        name = raw_p[pos + 10..raw_p.len()].clone()
+    } else if c.query_param("_action") is .Some(q) && !q.is_empty() {
+        from = "form"
+        name = q
+    } else {
+        return ActionContext {}
+    }
+    if should_append_forward_slash(trailing_slash, build_format) { name = strip_one_trailing_slash(name) }
+    ActionContext { has_action: true, called_from: from, name: name }
+}
+
+/// `getActionContext().setActionResult(name, serialized)`: stashes the result so `ctx.action_result` on the page
+/// and any later `handle_action` / `get_action_context` see it instead of running the action again.
+pub fn Ctx.set_action_result(mut c: Ctx, name: str, r: ActionResult) {
+    c.action_name = name.clone()
+    c.action_ok = r.kind != "error"
+    c.action_json = if r.kind == "error" { r.body.clone() } else { r.data_json.clone() }
+    if r.kind == "error" { c.status = r.status }
+}
+
+/// `isActionError` (`astro/dist/actions/runtime/client.js`): object with `type == "AstroActionError"`.
+pub fn is_action_error_value(v: std.json.Value) -> bool {
+    match obj_get(v, "type") {
+        .Some(std.json.Value.Str { value }) => value == "AstroActionError",
+        _ => false,
+    }
+}
+
+/// `isInputError`: object with `type == "AstroActionInputError"` and an array `issues`.
+pub fn is_input_error_value(v: std.json.Value) -> bool {
+    let t: str = match obj_get(v, "type") { .Some(std.json.Value.Str { value }) => value.clone(), _ => "" }
+    if t != "AstroActionInputError" { return false }
+    match obj_get(v, "issues") { .Some(std.json.Value.List { .. }) => true, _ => false }
+}
+
+/// Server-side `.orThrow()` on an action result: `.Ok(data)` (`None` for an empty action) or `.Err(ActionError)`.
+pub fn ActionResult.or_throw(r: ActionResult) -> Result<Option<std.json.Value>, ActionError> {
+    if r.error is .Some(e) { return .Err(e) }
+    if r.kind == "empty" || r.data_json.is_empty() { return .Ok(.None) }
+    .Ok(.Some(parse_or_null(r.data_json)))
+}
+
 /// Actions in the request (`handleAction`): `POST <base>/_actions/<name>` answers with the serialized result; a POST
 /// with `?_action=<name>` runs the action, keeps the result for `ctx.action_result`, and lets the page render (`None`).
 /// `server` is the site's `site.actions.server`.
 pub fn State.handle_action(st: State, mut ctx: Ctx, server: (mut Ctx, str) -> ActionResult) -> Option<http.Response> {
     let rel = strip_base(ctx.path, st.cfg.base)
+    let ts = match st.cfg.trailing_slash { .Ignore => "ignore", .Always => "always", .Never => "never" }
+    let fmt = match st.cfg.build_format { .Directory => "directory", .File => "file", .Preserve => "preserve" }
     if rel.starts_with("/_actions/") || rel == "/_actions" {
         if ctx.method != "POST" { return .Some(http.Response.text(404, "Not found")) }
-        let name: str = if rel.len() > 10 { rel[10..rel.len()].clone() } else { "" }
-        let r = server(mut ctx, name)
-        return .Some(result_response(r))
+        let raw_p = if ctx.req is .Some(rq) { raw_path(rq) } else { ctx.path.clone() }
+        let raw_name: str = if rel.len() > 10 { rel[10..rel.len()].clone() } else { "" }
+        if last_actions_index(raw_p) is .Some(pos) { raw_name = raw_p[pos + 10..raw_p.len()].clone() }
+        if should_append_forward_slash(ts, fmt) { raw_name = strip_one_trailing_slash(raw_name) }
+        match action_name_canonical(raw_name) {
+            .Some(name) => {
+                let r = server(mut ctx, name)
+                return .Some(result_response(r))
+            },
+            .None => return .Some(result_response(action_not_found())),
+        }
     }
-    if ctx.method != "POST" || ctx.prerender { return .None }
-    let .Some(name) = ctx.query_param("_action") else { return .None }
-    let r = server(mut ctx, name)
-    ctx.action_name = name.clone()
-    ctx.action_ok = r.kind != "error"
-    ctx.action_json = if r.kind == "error" { r.body.clone() } else { r.data_json.clone() }
-    // the page renders with the error's status (Astro)
-    if r.kind == "error" { ctx.status = r.status }
+    if ctx.method != "POST" || ctx.prerender || !ctx.action_name.is_empty() { return .None }
+    let .Some(raw_qname) = ctx.query_param("_action") else { return .None }
+    if raw_qname.is_empty() { return .None }
+    let qname = if should_append_forward_slash(ts, fmt) { strip_one_trailing_slash(raw_qname) } else { raw_qname }
+    let r = match action_name_canonical(qname) {
+        .Some(name) => server(mut ctx, name),
+        .None => action_not_found(),
+    }
+    ctx.set_action_result(qname, r)
     .None
 }
 

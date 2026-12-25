@@ -354,6 +354,8 @@ pub fn State.make_ctx(st: State, req: http.Request, idx: u64) -> Ctx needs { std
         t0_ms: std.sys.Clock.now() / 1_000_000,
         t0_ns: std.sys.Clock.now(),
         route_idx: idx,
+        action_body_limit: body_limit_or_default(st.cfg.action_body_size_limit),
+        si_prefix: server_island_prefix(st.cfg.server_islands_route_prefix),
     }
     apply_forwarded(mut c, st.cfg.allowed_domains, st.opts.port)
     c
@@ -408,7 +410,7 @@ pub fn State.server_header_lines(st: State) -> str {
 pub fn origin_pathname_of(p: str, trailing: TrailingSlash, format: BuildFormat) -> str {
     if p.is_empty() || p == "/" { return "/" }
     let append = match trailing { .Always => true, .Never => false, .Ignore => format == .Directory }
-    if append { if p.ends_with("/") { p.clone() } else { "$p/" } } else { strip_trailing_slash(p) }
+    if append { if p.ends_with("/") { p.clone() } else { "$p/" } } else if p.ends_with("/") { p[0..p.len() - 1].clone() } else { p.clone() }
 }
 
 /// The user-facing pattern of route `idx` (base removed; `""` for internal routes and misses).

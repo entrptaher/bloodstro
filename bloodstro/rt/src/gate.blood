@@ -36,10 +36,13 @@ pub struct CacheEntry {
 
 /// The site secret: `BLOODSTRO_KEY`, else `Config.secret_key`, else `<client dir>/../.bs-key` (created on first start
 /// of a server; never created while prerendering or serving with `--static`, so it cannot end up in a public directory).
-pub fn load_key(cfg: Config, opts: RunOpts) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Random } {
+pub fn load_key(cfg: Config, opts: RunOpts) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Random, std.sys.Stdio, std.sys.Process } {
     if std.sys.Env.var("BLOODSTRO_KEY") is .Some(k) { if !k.is_empty() { return k.clone() } }
     if !cfg.secret_key.is_empty() { return cfg.secret_key.clone() }
-    if opts.prerender || opts.static_only { return "ephemeral-${random_hex(16)}" }
+    if opts.prerender || opts.static_only {
+        let .Some(h) = random_hex(16) else { return key_unavailable() }
+        return "ephemeral-$h"
+    }
     let dir = path_join(opts.client.clone(), "..")
     let file = path_join(dir.clone(), ".bs-key")
     // every worker process runs this at start: an exclusive lock makes the first one create the key and the rest
@@ -54,7 +57,14 @@ pub fn load_key(cfg: Config, opts: RunOpts) -> str needs { std.sys.Fs, std.sys.E
         },
         .None => read_or_create_key(file),
     }
-    key
+    match key { .Some(k) => k, .None => key_unavailable() }
+}
+
+/// A server that cannot get random bytes for its key must not start with a guessable one.
+fn key_unavailable() -> str needs { std.sys.Stdio, std.sys.Process } {
+    std.sys.Stdio.eprintln("error: cannot create the site key: the system random source failed (set BLOODSTRO_KEY to give one)")
+    std.sys.Process.exit(1)
+    ""
 }
 
 /// Creates `<client dir>/../.bs-key` unless `BLOODSTRO_KEY` is set (the supervisor calls it before it starts
@@ -65,12 +75,12 @@ pub fn prepare_key_file(opts: RunOpts) needs { std.sys.Fs, std.sys.Env, std.sys.
     let _ = read_or_create_key(path_join(path_join(opts.client.clone(), ".."), ".bs-key"))
 }
 
-fn read_or_create_key(file: str) -> str needs { std.sys.Fs, std.sys.Random } {
+fn read_or_create_key(file: str) -> Option<str> needs { std.sys.Fs, std.sys.Random } {
     let have: Option<str> = try { .Some(std.sys.Fs.read_text(file.clone())?) } catch { _ => .None }
-    if have is .Some(t) { if t.trim().len() >= 32 { return t.trim().clone() } }
-    let fresh = random_hex(32)
+    if have is .Some(t) { if t.trim().len() >= 32 { return .Some(t.trim().clone()) } }
+    let .Some(fresh) = random_hex(32) else { return .None }
     let _ = try { std.sys.Fs.write_atomic(file, fresh.clone())? } catch { _ => () }
-    fresh
+    .Some(fresh)
 }
 
 /// `--verbose` / `--silent` win over `BLOODSTRO_LOG` (`debug|info|warn|error|silent`), which wins over `Config.log_level`.
@@ -185,6 +195,42 @@ fn session_file(st: State, id: str) -> str {
     path_join(st.cfg.session.dir.clone(), "$id.json")
 }
 
+/// Seconds between expired-session sweeps of the session directory (shared by all workers through the marker file).
+const SESSION_SWEEP_SECS: u64 = 600
+const SESSION_SWEEP_MARKER: str = ".bs-sweep"
+
+fn secs_of(t: std.time.Timestamp) -> u64 { t.ns.to_u64() / 1_000_000_000 }
+
+/// Deletes `<id>.json` files in `dir` whose last write plus `ttl` seconds is before `now`; returns how many. Only
+/// regular files named like a session file are touched (the marker and anything else stay). A session file is
+/// rewritten with `exp = write time + ttl` on every save, so file time + ttl is its expiry.
+pub fn sweep_session_dir(dir: str, ttl: u64, now: u64) -> u64 needs { std.sys.Fs } {
+    let removed: u64 = 0
+    let entries: Vec<std.sys.DirEntry> = try { std.sys.Fs.list(dir.clone())? } catch { _ => [] }
+    for e in entries {
+        if e.kind != .File || !e.name.ends_with(".json") { continue }
+        if !is_session_id(e.name[0..e.name.len() - 5].clone()) { continue }
+        let f = path_join(dir.clone(), e.name.clone())
+        let m: Option<u64> = try { .Some(secs_of(std.sys.Fs.stat(f.clone())?.modified)) } catch { _ => .None }
+        let .Some(mt) = m else { continue }
+        if mt + ttl < now {
+            let ok = try { std.sys.Fs.remove(f)?; true } catch { _ => false }
+            if ok { removed = removed + 1 }
+        }
+    }
+    removed
+}
+
+/// Sweeps the session directory at most once per `SESSION_SWEEP_SECS` across all workers: the marker file's time says
+/// when the last sweep started. Returns how many files were removed (0 when not due).
+pub fn sweep_sessions_if_due(dir: str, ttl: u64, now: u64) -> u64 needs { std.sys.Fs } {
+    let marker = path_join(dir.clone(), SESSION_SWEEP_MARKER)
+    let last: Option<u64> = try { .Some(secs_of(std.sys.Fs.stat(marker.clone())?.modified)) } catch { _ => .None }
+    if last is .Some(t) { if t + SESSION_SWEEP_SECS > now { return 0 } }
+    let _ = try { std.sys.Fs.write_atomic(marker, "$now")? } catch { _ => () }
+    sweep_session_dir(dir, ttl, now)
+}
+
 /// Session data for `id`, or `None` when unknown or expired.
 pub fn State.session_read(st: State, id: str) -> Option<Vec<Param>> needs { std.sys.Fs, std.sys.Clock } {
     if !is_session_id(id) { return .None }
@@ -224,7 +270,8 @@ pub fn State.session_write(st: State, id: str, data: Vec<Param>) needs { std.sys
         for p in data { keys.push(p.name.clone()); vals.push(p.value.clone()) }
         let txt = std.json.encode(SessFile { exp, keys, vals })
         let dir = st.cfg.session.dir.clone()
-        let _ = try { std.sys.Fs.make_dir_all(dir)?; std.sys.Fs.write_atomic(session_file(st, id), txt.clone())? } catch { _ => () }
+        let _ = try { std.sys.Fs.make_dir_all(dir.clone())?; std.sys.Fs.write_atomic(session_file(st, id), txt.clone())? } catch { _ => () }
+        let _ = sweep_sessions_if_due(dir, st.cfg.session.ttl_seconds, now)
         return
     }
     std.hot.with_box_mut<Vec<MemSession>, ()>(st.sessions, { mut all =>
@@ -289,7 +336,13 @@ pub fn State.save_session(st: State, mut ctx: Ctx) needs { std.sys.Fs, std.sys.C
     let id = s.id.clone()
     if id.is_empty() || s.regenerate_id {
         if !id.is_empty() { st.session_remove(id.clone()) }
-        id = random_hex(16)
+        match random_hex(16) {
+            .Some(h) => id = h,
+            .None => {
+                ctx.random_error = "cannot create a session id: the system random source failed"
+                return
+            },
+        }
     }
     st.session_write(id.clone(), s.data.clone())
     ctx.session.id = id.clone()
@@ -614,8 +667,9 @@ pub fn Ctx.cache_invalidate_path(mut c: Ctx, path: str) { c.cache_drop_paths.pus
 
 // ---------------------------------------------------------------- gate and seal
 
-fn is_asset_path(path: str, assets_dir: str) -> bool {
-    path.starts_with("/_bs/") || (!assets_dir.is_empty() && path.starts_with("/$assets_dir/")) || path.starts_with("/_actions") || path.starts_with("/_server-islands") || ext_of(path) != ""
+fn is_asset_path(path: str, assets_dir: str, si_prefix: str) -> bool {
+    let si_root = strip_trailing_slash(server_island_prefix(si_prefix))
+    path.starts_with("/_bs/") || (!assets_dir.is_empty() && path.starts_with("/$assets_dir/")) || path.starts_with("/_actions") || path.starts_with(si_root) || ext_of(path) != ""
 }
 
 /// What happens before the middleware: origin check, i18n routing (locale of the request, default-locale redirect,
@@ -627,27 +681,43 @@ pub fn State.gate(st: State, mut ctx: Ctx, idx: u64) -> Option<http.Response> ne
         return .Some(http.Response.text(403, "Cross-site ${ctx.method} form submissions are forbidden"))
     }
     if !st.cfg.i18n.default_locale.is_empty() {
+        ctx.page_route = idx == NO_ROUTE_IDX || (idx < st.router.routes.len() && st.router.routes[idx].def.kind == 0)
         let i = st.i18n_config()
         let path = ctx.path.clone()
-        ctx.locale = i.current_locale(path.clone())
-        // Astro post-processes page responses only (not endpoints, error pages or server islands)
-        let is_page = idx == NO_ROUTE_IDX || (idx < st.router.routes.len() && st.router.routes[idx].def.kind == 0)
-        if is_page && !is_asset_path(strip_base_path(path.clone(), st.cfg.base.clone()), st.cfg.build_assets.clone()) && !ctx.rewritten {
-            match i.route_check(path.clone(), false) {
-                .Redirect { to, status } => return .Some(redirect_response(status, to)),
-                .NotFound { location } => {
-                    let r = st.not_found_ctx(ctx)
-                    if location.is_empty() { return .Some(r) }
-                    return .Some(add_headers(r, "Location: $location\r\n"))
-                },
-                .Pass => {},
+        if i.routing_manual {
+            // `strategy === 'manual'`: `getI18n` returns null, so only middleware() finalizes responses.
+            ctx.locale = i.current_locale(path)
+        } else if i.domains.len() > 0 {
+            // `domains-*`: computePathnameFromDomain maps a matching Host to /<locale><path> before route matching;
+            // `finalizeI18n`'s localeHasntDomain skips strategy redirects/404s on domain-mapped paths.
+            let dp = i.domain_pathname(ctx.host.clone(), ctx.url_protocol.clone(), path.clone())
+            if dp.is_empty() {
+                ctx.locale = i.current_locale(path)
+            } else {
+                ctx.locale = i.current_locale(dp.clone())
+                ctx.rewrite_to = i.strip_base(dp)
             }
-            if idx == NO_ROUTE_IDX {
-                let q: str = if ctx.query.is_empty() { "" } else { "?${ctx.query}" }
-                match i.fallback_for(path) {
-                    .Redirect { to } => return .Some(redirect_response(302, "$to$q")),
-                    .Rewrite { to } => ctx.rewrite_to = to.clone(),
-                    .None => {},
+        } else {
+            ctx.locale = i.current_locale(path.clone())
+            // Astro post-processes page responses only (not endpoints, error pages or server islands)
+            let is_page = idx == NO_ROUTE_IDX || (idx < st.router.routes.len() && st.router.routes[idx].def.kind == 0)
+            if is_page && !is_asset_path(strip_base_path(path.clone(), st.cfg.base.clone()), st.cfg.build_assets.clone(), st.cfg.server_islands_route_prefix) && !ctx.rewritten {
+                match i.route_check(path.clone(), false) {
+                    .Redirect { to, status } => return .Some(redirect_response(status, to)),
+                    .NotFound { location } => {
+                        let r = st.not_found_ctx(ctx)
+                        if location.is_empty() { return .Some(r) }
+                        return .Some(add_headers(r, "Location: $location\r\n"))
+                    },
+                    .Pass => {},
+                }
+                if idx == NO_ROUTE_IDX {
+                    let q: str = if ctx.query.is_empty() { "" } else { "?${ctx.query}" }
+                    match i.fallback_for(path) {
+                        .Redirect { to } => return .Some(redirect_response(302, "$to$q")),
+                        .Rewrite { to } => ctx.rewrite_to = to.clone(),
+                        .None => {},
+                    }
                 }
             }
         }
@@ -676,7 +746,14 @@ fn strip_base_path(path: str, base: str) -> str {
 /// The last step of every dispatched request: saves the session, queues cookies, stores the response in the route
 /// cache, sends `Set-Cookie` headers and writes the request log line.
 pub fn State.seal(st: State, mut ctx: Ctx, move res: http.Response) -> http.Response needs { std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Stdio } {
+    if !ctx.random_error.is_empty() {
+        // fail closed: no response built on a failed random source leaves (no cookie, no sealed token)
+        return st.server_error(ctx, ctx.random_error.clone())
+    }
     st.save_session(mut ctx)
+    if !ctx.random_error.is_empty() {
+        return st.server_error(ctx, ctx.random_error.clone())
+    }
     if ctx.method == "GET" && ctx.t0_ns != 0 && ctx.route_idx < st.router.routes.len() && st.router.routes[ctx.route_idx].def.kind == 0 {
         st.note_render_time(ctx.route_idx, std.sys.Clock.now() - ctx.t0_ns)
     }

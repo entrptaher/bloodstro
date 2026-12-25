@@ -1,0 +1,79 @@
+namespace bloodstro.rt
+
+// Pure parts of `astro:middleware` (`createContext`, `trySerializeLocals`) and `getOriginPathname` /
+// `setOriginPathname` from `astro/dist/core/routing/rewrite.js`.
+
+/// Result of `setOriginPathname`: `""` becomes `/`, root keeps `/`, otherwise the trailing slash policy applies.
+pub fn set_origin_pathname(pathname: str, trailing: TrailingSlash, format: BuildFormat) -> str {
+    origin_pathname_of(pathname, trailing, format)
+}
+
+/// `getOriginPathname`: the stored (already normalized) pathname when `setOriginPathname` ran, else the raw URL pathname.
+pub fn get_origin_pathname(raw_url_pathname: str, stored: Option<str>) -> str {
+    match stored { .Some(s) => s.clone(), .None => raw_url_pathname.clone() }
+}
+
+/// `trySerializeLocals`: JSON values serialize like `JSON.stringify`; `.None` (`undefined`) gives Astro's exact error.
+pub fn try_serialize_locals(v: Option<std.json.Value>) -> Result<str, str> {
+    match v {
+        .None => .Err("The passed value can't be serialized."),
+        .Some(j) => .Ok(std.json.encode(j)),
+    }
+}
+
+/// Raw pathname of an absolute URL (`https://ex.test/a%20b?x=1` -> `/a%20b`), as `new URL(url).pathname`.
+pub fn url_pathname_of(url: str) -> str {
+    let start: u64 = 0
+    let found: Option<u64> = try { .Some(url.find("://")?) } catch { _ => .None }
+    if found is .Some(at) { start = at + 3 }
+    let rest = url[start..url.len()]
+    if !rest.contains("/") { return "/" }
+    let slash: u64 = rest.find("/") ?? 0
+    let path: str = rest[slash..rest.len()].clone()
+    for sep in ["?", "#"] {
+        if path.contains(sep) {
+            let cut = path.find(sep) ?? 0
+            path = path[0..cut].clone()
+        }
+    }
+    path.clone()
+}
+
+/// Fields computed by `astro:middleware` `createContext` (`preferredLocale`/`currentLocale` `""` means `undefined`).
+pub struct MwContextFields {
+    pub url_path: str
+    pub origin_pathname: str
+    pub get_origin_pathname: str
+    pub current_locale: str
+    pub preferred_locale: str
+    pub preferred_locale_list: Vec<str>
+    pub route_pattern: str = ""
+    pub is_prerendered: bool = false
+}
+
+/// `createContext({ request: new Request(url, { headers }), userDefinedLocales, defaultLocale, ... })` computed fields.
+pub fn create_context_fields(url: str, accept_language: str, user_defined_locales: Vec<i18n.Locale>, default_locale: str) -> MwContextFields {
+    let raw_path = url_pathname_of(url)
+    let i = i18n.I18n { default_locale: default_locale.clone(), locales: user_defined_locales.clone() }
+    MwContextFields {
+        url_path: raw_path.clone(),
+        origin_pathname: raw_path.clone(),
+        get_origin_pathname: raw_path.clone(),
+        current_locale: i.current_locale(raw_path.clone()),
+        preferred_locale: i.preferred_locale(accept_language) ?? "",
+        preferred_locale_list: i.preferred_locales(accept_language),
+    }
+}
+
+test "mw_context origin pathname and locals serialization" {
+    assert set_origin_pathname("", .Always, .Directory) == "/"
+    assert set_origin_pathname("/", .Never, .File) == "/"
+    assert set_origin_pathname("/a/b/", .Ignore, .Directory) == "/a/b/"
+    assert set_origin_pathname("/a/b", .Ignore, .File) == "/a/b"
+    assert set_origin_pathname("/a/b", .Always, .Directory) == "/a/b/"
+    assert get_origin_pathname("/a%20b", .None) == "/a%20b"
+    assert get_origin_pathname("/a%20b", .Some("/other")) == "/other"
+    assert url_pathname_of("https://ex.test/a%20b?x=1#f") == "/a%20b"
+    assert url_pathname_of("https://ex.test") == "/"
+    assert try_serialize_locals(.None) is .Err("The passed value can't be serialized.")
+}

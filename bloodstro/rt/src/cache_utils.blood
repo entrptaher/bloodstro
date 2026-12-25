@@ -1,0 +1,277 @@
+namespace bloodstro.rt.cacheutil
+
+// Astro `astro/cache/provider-utils` (`astro/dist/core/cache/provider-utils.js`), `cache/utils.js`,
+// `cache/runtime/utils.js` (`defaultSetHeaders`), `cache/runtime/cache.js` (`AstroCache` merging and header
+// application), and the pluggable `CacheProvider` interface (`cache/types.d.ts`).
+
+pub fn path_tag(path: str) -> str { "astro-path:${path}" }
+
+pub struct CacheControlOptions {
+    pub max_age: Option<u64> = .None
+    pub swr: Option<u64> = .None
+}
+
+pub fn build_cache_control_directives(options: CacheControlOptions, extra: Vec<str>) -> Option<str> {
+    let directives: Vec<str> = []
+    for e in extra { directives.push(e.clone()) }
+    if options.max_age is .Some(m) { directives.push("max-age=${m}") }
+    if options.swr is .Some(s) { directives.push("stale-while-revalidate=${s}") }
+    if directives.len() > 0 { return .Some(std.text.join(directives, ", ")) }
+    .None
+}
+
+/// `setConditionalHeaders` header pairs in the order Astro sets them (`Last-Modified` from epoch ms -> UTC string,
+/// `ETag` only when non-empty). Header names lowercased as `new Headers()` stores them.
+pub fn conditional_headers(last_modified_ms: Option<u64>, etag: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    if last_modified_ms is .Some(ms) {
+        let date = bloodstro.rt.http_date(std.time.Timestamp { ns: ms.to_i64() * 1000000i64 })
+        out.push(("last-modified", date))
+    }
+    if !etag.is_empty() { out.push(("etag", etag.clone())) }
+    out
+}
+
+pub enum TagsInput {
+    None
+    One(str)
+    Many(Vec<str>)
+}
+
+pub fn normalize_tags(tags: TagsInput) -> Vec<str> {
+    match tags {
+        TagsInput.None => [],
+        TagsInput.One(t) => if t.is_empty() { [] } else { [t.clone()] },
+        TagsInput.Many(ts) => {
+            let out: Vec<str> = []
+            for t in ts { out.push(t.clone()) }
+            out
+        },
+    }
+}
+
+pub fn collect_invalidation_tags(tags: TagsInput, path: str) -> Vec<str> {
+    let out = normalize_tags(tags)
+    if !path.is_empty() { out.push(path_tag(path)) }
+    out
+}
+
+/// `Headers.set` on a lowercased pair list: replaces first case-insensitive match, else appends.
+fn list_set(list: Vec<(str, str)>, key: str, value: str) -> Vec<(str, str)> {
+    let lk = key.lower()
+    let out: Vec<(str, str)> = []
+    let done: bool = false
+    for kv in list {
+        if kv.0.lower() == lk && !done {
+            out.push((lk.clone(), value.clone()))
+            done = true
+        } else {
+            out.push((kv.0.clone(), kv.1.clone()))
+        }
+    }
+    if !done { out.push((lk, value.clone())) }
+    out
+}
+
+pub fn list_header_get(list: Vec<(str, str)>, key: str) -> Option<str> {
+    let lk = key.lower()
+    for kv in list { if kv.0.lower() == lk { return .Some(kv.1.clone()) } }
+    .None
+}
+
+pub struct CacheOptionsInput {
+    pub max_age: Option<u64> = .None
+    pub swr: Option<u64> = .None
+    pub tags: Vec<str> = []
+    pub last_modified_ms: Option<u64> = .None
+    pub etag: str = ""
+}
+
+/// `defaultSetHeaders` (`cache/runtime/utils.js`): returns lowercased header pairs.
+pub fn default_set_headers(options: CacheOptionsInput) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let directives: Vec<str> = []
+    if options.max_age is .Some(m) { directives.push("max-age=${m}") }
+    if options.swr is .Some(s) { directives.push("stale-while-revalidate=${s}") }
+    if directives.len() > 0 { out.push(("cdn-cache-control", std.text.join(directives, ", "))) }
+    if options.tags.len() > 0 { out.push(("cache-tag", std.text.join(options.tags, ", "))) }
+    let ch = conditional_headers(options.last_modified_ms, options.etag.clone())
+    for kv in ch { out.push(kv.clone()) }
+    out
+}
+
+pub struct ProviderResp {
+    pub headers: Vec<(str, str)> = []
+    pub body: str = ""
+}
+
+/// Pluggable cache provider (`cache/types.d.ts` `CacheProvider`) as pure data: whether `setHeaders` is supplied
+/// and whether `onRequest` is supplied. Custom behavior is passed as inline closures to `apply_cache_headers` and `handle_cache`.
+pub struct CacheProvider {
+    pub name: str
+    pub has_set_headers: bool = false
+    pub has_on_request: bool = false
+}
+
+pub fn CacheProvider.set_headers_for(p: CacheProvider, options: CacheOptionsInput, custom: (CacheOptionsInput) -> Vec<(str, str)>) -> Vec<(str, str)> {
+    if p.has_set_headers { return custom(options) }
+    default_set_headers(options)
+}
+
+/// `getCacheProvider` (`cache/provider.js`): `None` when no provider is configured; otherwise constructs the provider
+/// (with `has_set_headers` / `has_on_request` capabilities supplied by the caller).
+pub fn get_cache_provider(has_provider: bool, name: str, has_set_headers: bool, has_on_request: bool) -> Option<CacheProvider> {
+    if !has_provider { return .None }
+    .Some(CacheProvider { name: name, has_set_headers: has_set_headers, has_on_request: has_on_request })
+}
+
+/// `AstroCache` (`cache/runtime/cache.js`) option accumulation.
+pub struct AstroCacheState {
+    pub max_age: Option<u64> = .None
+    pub swr: Option<u64> = .None
+    pub etag: Option<str> = .None
+    pub last_modified_ms: Option<u64> = .None
+    pub tags: Vec<str> = []
+    pub disabled: bool = false
+}
+
+/// `AstroCache.set`: `max_age`/`swr`/`etag` `None` = undefined key (not merged); `disable` is `set(false)`.
+/// `tags` accumulate (deduped like JS `Set`). `lastModified` most recent wins.
+pub fn AstroCacheState.cache_set(st: AstroCacheState, disable: bool, max_age: Option<u64>, swr: Option<u64>, etag: str, has_etag: bool, last_modified_ms: Option<u64>, tags: Vec<str>) -> AstroCacheState {
+    let out = st.clone()
+    if disable {
+        out.disabled = true
+        out.tags = []
+        out.max_age = .None
+        out.swr = .None
+        out.etag = .None
+        out.last_modified_ms = .None
+        return out
+    }
+    out.disabled = false
+    if max_age is .Some(_) { out.max_age = max_age }
+    if swr is .Some(_) { out.swr = swr }
+    if has_etag { out.etag = .Some(etag.clone()) }
+    if last_modified_ms is .Some(lm) {
+        out.last_modified_ms = match out.last_modified_ms {
+            .Some(prev) => .Some(if lm > prev { lm } else { prev }),
+            .None => .Some(lm),
+        }
+    }
+    for t in tags { if !bloodstro.rt.xutil.contains_str(out.tags, t) { out.tags.push(t.clone()) } }
+    out
+}
+
+/// `AstroCache.set` when input is a `LiveDataEntry` (`isLiveDataEntry`): `#disabled` resets to false first,
+/// and a missing `cacheHint` returns without touching accumulated options/tags.
+pub fn AstroCacheState.cache_set_live(st: AstroCacheState, has_hint: bool, last_modified_ms: Option<u64>, tags: Vec<str>) -> AstroCacheState {
+    let base = st.clone()
+    base.disabled = false
+    if !has_hint { return base }
+    base.cache_set(false, .None, .None, "", false, last_modified_ms, tags)
+}
+
+/// `isCacheActive` (`runtime/cache.js` `[IS_ACTIVE]`).
+pub fn is_cache_active(st: AstroCacheState) -> bool {
+    !st.disabled && (st.max_age is .Some(_) || st.tags.len() > 0)
+}
+
+/// `AstroCache` (`runtime/cache.js`) `provider.setHeaders(opts, req) ?? defaultSetHeaders(opts)` (or `defaultSetHeaders`
+/// when `provider` is `None`) followed by `applyCacheHeaders`'s `Cache-Control: no-cache` rule. Header names lowercased.
+pub fn apply_cache_headers(cache: AstroCacheState, provider: Option<CacheProvider>, initial: Vec<(str, str)>, set_headers: (CacheOptionsInput) -> Vec<(str, str)>) -> Vec<(str, str)> {
+    if cache.disabled { return initial.clone() }
+    let tags_only: bool = cache.tags.len() > 0
+    if cache.max_age is .None && !tags_only { return initial.clone() }
+    let opts = CacheOptionsInput { max_age: cache.max_age, swr: cache.swr, tags: cache.tags.clone(), last_modified_ms: cache.last_modified_ms, etag: cache.etag.clone().unwrap_or("") }
+    let hdrs: Vec<(str, str)> = match provider {
+        .Some(p) => p.set_headers_for(opts, set_headers),
+        .None => default_set_headers(opts),
+    }
+    let out = initial.clone()
+    for kv in hdrs { out = list_set(out, kv.0, kv.1) }
+    let has_cc = list_header_get(out, "cache-control") is .Some(_)
+    let has_exp = list_header_get(out, "expires") is .Some(_)
+    let has_lm = list_header_get(out, "last-modified") is .Some(_)
+    let has_etag = list_header_get(out, "etag") is .Some(_)
+    if !has_cc && !has_exp && (has_lm || has_etag) { out = list_set(out, "cache-control", "no-cache") }
+    out
+}
+
+fn strip_header(list: Vec<(str, str)>, key: str) -> Vec<(str, str)> {
+    let lk = key.lower()
+    let out: Vec<(str, str)> = []
+    for kv in list { if kv.0.lower() != lk { out.push((kv.0.clone(), kv.1.clone())) } }
+    out
+}
+
+/// `handleCache` (`cache/handler.js`) pure model. `provider` `None` = `manifest.cacheProvider` falsy (`next()` untouched).
+/// With `has_on_request`, inner `next` output gets `apply_cache_headers` inside `next`, then `on_request` runs, and finally
+/// `CDN-Cache-Control` and `Cache-Tag` are deleted. Without `on_request`, `apply_cache_headers` runs on `next` output.
+pub fn handle_cache(cache: AstroCacheState, provider: Option<CacheProvider>, req_path: str, inner_headers: Vec<(str, str)>, inner_body: str, set_headers: (CacheOptionsInput) -> Vec<(str, str)>, on_request: (str, Vec<(str, str)>, str) -> ProviderResp) -> ProviderResp {
+    match provider {
+        .None => ProviderResp { headers: inner_headers.clone(), body: inner_body.clone() },
+        .Some(p) => {
+            if p.has_on_request {
+                let inner_hdrs = apply_cache_headers(cache, .Some(p.clone()), inner_headers.clone(), set_headers)
+                let resp = on_request(req_path.clone(), inner_hdrs, inner_body.clone())
+                let cleaned = strip_header(strip_header(resp.headers, "cdn-cache-control"), "cache-tag")
+                return ProviderResp { headers: cleaned, body: resp.body }
+            }
+            ProviderResp { headers: apply_cache_headers(cache, .Some(p.clone()), inner_headers.clone(), set_headers), body: inner_body.clone() }
+        },
+    }
+}
+
+/// `AstroCache.invalidate(input)` (`runtime/cache.js`): without a provider fails `CacheNotEnabled`; otherwise calls
+/// `provider.invalidate` via the `inv` closure `(path, normalized_tags) -> count`.
+pub fn cache_invalidate(provider: Option<CacheProvider>, tags: TagsInput, path: str, inv: (str, Vec<str>) -> u64) -> Result<u64, str> {
+    match provider {
+        .None => .Err("CacheNotEnabled"),
+        .Some(p) => .Ok(inv(path, normalize_tags(tags))),
+    }
+}
+
+/// `normalizeCacheProviderConfig` JSON (`cache/utils.js`): key order `name`, `entrypoint`, `config`, undefined omitted.
+pub fn normalize_cache_provider_json(entrypoint: str, name: Option<str>, config_json: str) -> str {
+    let fields: Vec<str> = []
+    if name is .Some(n) { fields.push("\"name\":${bloodstro.rt.json_str(n)}") }
+    fields.push("\"entrypoint\":${bloodstro.rt.json_str(entrypoint)}")
+    if !config_json.is_empty() { fields.push("\"config\":${config_json}") }
+    "{${std.text.join(fields, ",")}}"
+}
+
+/// `normalizeRouteRuleCacheOptions` JSON: `"null"` for undefined, else `{maxAge, swr, tags}` with undefined omitted.
+pub fn normalize_route_rule_cache_json(max_age: Option<u64>, swr: Option<u64>, tags: Vec<str>, has_tags: bool) -> str {
+    if max_age is .None && swr is .None && !has_tags { return "null" }
+    let fields: Vec<str> = []
+    if max_age is .Some(m) { fields.push("\"maxAge\":${m}") }
+    if swr is .Some(s) { fields.push("\"swr\":${s}") }
+    if has_tags {
+        let q: Vec<str> = []
+        for t in tags { q.push(bloodstro.rt.json_str(t)) }
+        fields.push("\"tags\":[${std.text.join(q, ",")}]")
+    }
+    "{${std.text.join(fields, ",")}}"
+}
+
+/// `extractCacheRoutesFromRouteRules` JSON. `rules` holds `(pattern, normalize_route_rule_cache_json output)`;
+/// `"null"` entries are skipped. Returns `""` for JS `undefined` (empty result).
+pub fn extract_cache_routes_json(rules: Vec<(str, str)>) -> str {
+    let fields: Vec<str> = []
+    for kv in rules {
+        if kv.1 == "null" { continue }
+        fields.push("${bloodstro.rt.json_str(kv.0)}:${kv.1}")
+    }
+    if fields.len() == 0 { return "" }
+    "{${std.text.join(fields, ",")}}"
+}
+
+/// `cacheConfigToManifest` JSON: `""` when `!has_provider`, else `{provider, options?, routes?}`.
+pub fn cache_config_to_manifest_json(has_provider: bool, entrypoint: str, config_json: str, routes_json: str) -> str {
+    if !has_provider { return "" }
+    let mut_fields: Vec<str> = []
+    mut_fields.push("\"provider\":${bloodstro.rt.json_str(entrypoint)}")
+    if !config_json.is_empty() { mut_fields.push("\"options\":${config_json}") }
+    if !routes_json.is_empty() { mut_fields.push("\"routes\":${routes_json}") }
+    "{${std.text.join(mut_fields, ",")}}"
+}

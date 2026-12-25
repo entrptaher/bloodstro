@@ -17,6 +17,15 @@ struct SiBody {
 }
 
 const SI_SEGMENT: str = "/_server-islands/"
+
+/// `serverIslands.routePrefix` normalized to a leading and trailing `/` (empty falls back to `/_server-islands/`).
+pub fn server_island_prefix(p: str) -> str {
+    let s = if p.is_empty() { SI_SEGMENT } else { p.clone() }
+    if !s.starts_with("/") { s = "/$s" }
+    if !s.ends_with("/") { s = "$s/" }
+    s
+}
+
 /// Longer URLs are sent as a POST body (proxies and browsers cap URL length).
 const SI_MAX_URL: u64 = 2000
 
@@ -38,9 +47,16 @@ const SI_HELPER: str = "<script>window.__bsSI=function(s,u,p){fetch(u,p?{method:
 /// Writes a server island: the fallback between start marker and script; the script fetches the component and swaps
 /// it in. `props_json` is a flat JSON object (see the compiler). The helper script is written once per page.
 pub fn server_island(mut out: http.HtmlBuf, mut ctx: Ctx, name: str, props_json: str, fallback_html: str) needs { std.sys.Random } {
-    let token = seal_text(ctx.secret.clone(), si_purpose(name), props_json)
+    let token: str = match seal_text(ctx.secret.clone(), si_purpose(name), props_json) {
+        .Some(t) => t,
+        .None => {
+            ctx.random_error = "cannot seal the props of server island $name: the system random source failed"
+            return
+        },
+    }
     let base = strip_trailing_slash(ctx.base.clone())
-    let url = "$base${SI_SEGMENT}$name"
+    let seg = server_island_prefix(ctx.si_prefix)
+    let url = "$base${seg}$name"
     out.raw("<!--[if astro]>server-island-start<![endif]-->")
     out.raw(fallback_html)
     if !ctx.si_helper {
@@ -70,13 +86,15 @@ fn last_segment(url: str) -> str {
 /// True when the request path is below `<base>/_server-islands/`.
 pub fn State.server_island_path(st: State, req: http.Request) -> bool {
     let base = strip_trailing_slash(st.cfg.base.clone())
-    raw_path(req).starts_with("$base${SI_SEGMENT}")
+    let seg = server_island_prefix(st.cfg.server_islands_route_prefix)
+    raw_path(req).starts_with("$base$seg")
 }
 
 /// Name and (decrypted) props of the island the request asks for; `None` for a bad name, method, token or key.
 pub fn State.open_server_island(st: State, req: http.Request) -> Option<ServerIslandCall> {
     let base = strip_trailing_slash(st.cfg.base.clone())
-    let prefix = "$base${SI_SEGMENT}"
+    let seg = server_island_prefix(st.cfg.server_islands_route_prefix)
+    let prefix = "$base$seg"
     let path = raw_path(req)
     if !path.starts_with(prefix) { return .None }
     let name: str = path[prefix.len()..path.len()].clone()
@@ -92,6 +110,7 @@ pub fn State.open_server_island(st: State, req: http.Request) -> Option<ServerIs
         },
         .Post => {
             let raw: [u8] = req.body_bytes()
+            if raw.len() > body_limit_or_default(st.cfg.server_island_body_size_limit) { return .None }
             let txt: str = std.text.from_utf8_slice(raw) ?? ""
             let b: Option<SiBody> = try { .Some(std.json.decode<SiBody>(txt)?) } catch { _ => .None }
             let .Some(body) = b else { return .None }
@@ -101,6 +120,16 @@ pub fn State.open_server_island(st: State, req: http.Request) -> Option<ServerIs
     }
     let .Some(props) = open_text(st.key.clone(), si_purpose(name.clone()), token) else { return .None }
     .Some(ServerIslandCall { name, props_json: props })
+}
+
+/// Status for a refused server island request: 413 when the POST body exceeds `serverIslandBodySizeLimit` (Astro
+/// `getRequestData`), else 400.
+pub fn State.server_island_error(st: State, req: http.Request) -> http.Response {
+    let big = match req.method() {
+        .Post => req.body_bytes().len() > body_limit_or_default(st.cfg.server_island_body_size_limit),
+        _ => false,
+    }
+    http.Response.status(if big { 413 } else { 400 })
 }
 
 /// The answer to a server island request: markup only, never cached or indexed.
@@ -116,6 +145,13 @@ pub fn server_island_response(html: str) -> http.Response {
 /// Last step for a server island response. Security headers are added around `handle` by the generated main, so this
 /// leaves the response as it is.
 pub fn State.finish_server_island(st: State, move res: http.Response) -> http.Response { res }
+
+test "server island route prefix normalization" {
+    assert server_island_prefix("") == "/_server-islands/"
+    assert server_island_prefix("/_islands/") == "/_islands/"
+    assert server_island_prefix("app1/_internal-islands") == "/app1/_internal-islands/"
+    assert server_island_prefix("/app1/_internal-islands") == "/app1/_internal-islands/"
+}
 
 test "island names" {
     assert is_ident_name("Counter") && is_ident_name("my-card_2")

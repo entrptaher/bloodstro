@@ -36,12 +36,21 @@ pub fn b64url_decode(text: str) -> Option<Vec<u8>> {
     r
 }
 
+/// `n` random bytes, or `None` when the system random source fails or returns too few. Callers must not substitute
+/// anything: a fixed or short value breaks nonces (ChaCha20-Poly1305) and session ids.
+pub fn random_bytes_checked(n: u64) -> Option<Vec<u8>> needs { std.sys.Random } {
+    let v: Option<Vec<u8>> = try { .Some(std.sys.Random.bytes(n)?) } catch { _ => .None }
+    match v { .Some(b) => if b.len() == n { .Some(b) } else { .None }, .None => .None }
+}
+
 /// Encrypts `plain` (ChaCha20-Poly1305, random 12-byte nonce) for `purpose`; the result is URL-safe text.
-pub fn seal_text(secret: str, purpose: str, plain: str) -> str needs { std.sys.Random } {
-    let nonce_v: Vec<u8> = try { std.sys.Random.bytes(12)? } catch { _ => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1] }
+/// `None` when the random source fails or sealing fails: nothing is sealed with a fallback nonce.
+pub fn seal_text(secret: str, purpose: str, plain: str) -> Option<str> needs { std.sys.Random } {
+    let .Some(nonce_v) = random_bytes_checked(12) else { return .None }
     let nonce: [u8; 12] = [0; 12]
     for i in 0..12 { nonce[i] = nonce_v[i] }
-    seal_with_nonce(secret, purpose, nonce, plain)
+    let t = seal_with_nonce(secret, purpose, nonce, plain)
+    if t.is_empty() { .None } else { .Some(t) }
 }
 
 /// `seal_text` with a caller-chosen nonce (never reuse a nonce for one key outside tests).
@@ -68,10 +77,10 @@ pub fn open_text(secret: str, purpose: str, sealed: str) -> Option<str> {
     t
 }
 
-/// Random lower-case hex id of `n` bytes.
-pub fn random_hex(n: u64) -> str needs { std.sys.Random } {
-    let v: Vec<u8> = try { std.sys.Random.bytes(n)? } catch { _ => [] }
-    to_hex(v.view_of())
+/// Random lower-case hex id of `n` bytes; `None` when the random source fails (never an empty or fixed id).
+pub fn random_hex(n: u64) -> Option<str> needs { std.sys.Random } {
+    let .Some(v) = random_bytes_checked(n) else { return .None }
+    .Some(to_hex(v.view_of()))
 }
 
 test "signed values detect tampering" {
@@ -101,4 +110,39 @@ test "b64url round trip" {
     let back = b64url_decode(t)
     assert back is .Some(_)
     if back is .Some(x) { assert x.len() == 10 && x[9] == 65 }
+}
+
+pub layer FailingRandom: std.sys.Random {
+    fn bytes(_n: u64) -> Vec<u8> fails { std.os.Errno } {
+        fail std.os.Errno { code: std.os.EIO }
+    }
+}
+
+pub layer ShortRandom8: std.sys.Random {
+    fn bytes(_n: u64) -> Vec<u8> fails { std.os.Errno } { Vec.filled<u8>(8, 0xabu8) }
+}
+
+test "a failing random source seals nothing and makes no id" {
+    provide { FailingRandom } {
+        assert seal_text("k", "p", "hello") is .None
+        assert random_hex(16) is .None
+        assert random_bytes_checked(12) is .None
+    }
+    provide { ShortRandom8 } {
+        assert seal_text("k", "p", "hello") is .None
+        assert random_hex(16) is .None
+        assert random_bytes_checked(8) is .Some(_)
+    }
+}
+
+test "a working random source seals and makes ids" {
+    provide { std.sys.Random.Live } {
+        let t = seal_text("k", "p", "hello")
+        assert t is .Some(_)
+        if t is .Some(x) { assert open_text("k", "p", x) is .Some("hello") }
+        let a = random_hex(16)
+        let b = random_hex(16)
+        assert a is .Some(_) && a != b
+        if a is .Some(h) { assert h.len() == 32 }
+    }
 }

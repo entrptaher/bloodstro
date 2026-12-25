@@ -118,3 +118,28 @@ test "router follows I18nRouter.match" {
     c.redirect_to_default_locale = false
     assert c.route_check("/", false) == Routing.Pass
 }
+
+test "routing strategies and domain pathname mapping" {
+    let mut_c = I18n { default_locale: "en", locales: [Locale { path: "en", codes: ["en"] }, Locale { path: "fr", codes: ["fr"] }], routing_manual: true }
+    assert mut_c.strategy() == "manual"
+    assert mut_c.domain_pathname("fr.example.test", "http", "/") == ""
+    let d = I18n {
+        default_locale: "en",
+        locales: [Locale { path: "en", codes: ["en"] }, Locale { path: "fr", codes: ["fr"] }],
+        domains: [Domain { locale: "fr", origin: "http://fr.example.test" }],
+        prefix_default_locale: true,
+        redirect_to_default_locale: true,
+    }
+    assert d.strategy() == "domains-prefix-always"
+    assert d.domain_pathname("fr.example.test", "http", "/") == "/fr/"
+    assert d.domain_pathname("fr.example.test:8080", "http", "/about") == "/fr/about"
+    assert d.domain_pathname("fr.example.test", "https", "/about") == ""
+    assert d.domain_pathname("user@fr.example.test", "http", "/about") == ""
+    assert d.domain_pathname("unknown.example.test", "http", "/about") == ""
+    d.trailing_slash = "never"
+    assert d.domain_pathname("fr.example.test", "http", "/") == "/fr"
+    assert d.domain_pathname("fr.example.test", "http", "/about/") == "/fr/about"
+    let d2 = I18n { default_locale: "en", locales: d.locales.clone(), domains: d.domains.clone() }
+    assert d2.strategy() == "domains-prefix-other-locales"
+    assert d2.domain_pathname("FR.EXAMPLE.TEST", "http", "/about/") == "/fr/about/"
+}

@@ -1873,7 +1873,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         out_line(mut r, "    if st.server_island_path(req) {")
         out_line(mut r, "        match st.open_server_island(req) {")
         out_line(mut r, "            .Some(call) => return st.finish_server_island(render_server_island(st, req, call)),")
-        out_line(mut r, "            .None => return http.Response.status(400),")
+        out_line(mut r, "            .None => return st.server_island_error(req),")
         out_line(mut r, "        }")
         out_line(mut r, "    }")
     }

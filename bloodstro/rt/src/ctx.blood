@@ -100,10 +100,18 @@ pub struct Ctx {
     pub origin_path: str = ""
     /// `Astro.routePattern`: the pattern of the route that renders (`/blog/[slug]`), base not included.
     pub route_pattern: str = ""
+    /// True when the current route is a page (or a miss) rather than an endpoint; set by `State.gate`.
+    pub page_route: bool = true
     /// `Astro.response.statusText` (kept on the context; the status line uses the standard reason phrase).
     pub status_text: str = ""
     /// True once the page wrote the server island helper script.
     pub si_helper: bool = false
+    /// Normalized `serverIslands.routePrefix` (leading and trailing `/`) for server island URLs.
+    pub si_prefix: str = "/_server-islands/"
+    /// Set when the random source failed during this request (seal, session id); `State.seal` then answers 500.
+    pub random_error: str = ""
+    /// `security.actionBodySizeLimit` for `read_input` (set from `Config` by `State.make_ctx`).
+    pub action_body_limit: u64 = 1048576
 }
 
 /// Per-request session state (`Astro.session`). The server loads it before the page runs when the request carries
@@ -385,6 +393,15 @@ pub fn Ctx.locale_absolute_urls(c: Ctx, path: str) -> Vec<str> {
     let i = c.i18n.clone()
     i.absolute_url_list(path, c.site)
 }
+
+/// `astro:i18n` `pathHasLocale(path)`.
+pub fn Ctx.path_has_locale(c: Ctx, path: str) -> bool { c.i18n.path_has_locale(path) }
+
+/// `toCodes` for the configured locales (`astro:i18n` `toCodes` via `astro:i18n` `locales` or i18n module `toCodes`).
+pub fn Ctx.locale_codes(c: Ctx) -> Vec<str> { bloodstro.rt.i18n.to_codes(c.i18n.locales) }
+
+/// `toPaths` for the configured locales.
+pub fn Ctx.locale_paths(c: Ctx) -> Vec<str> { bloodstro.rt.i18n.to_paths(c.i18n.locales) }
 
 /// Value of `astro:env` string/enum variable `name` (server context; secrets included).
 pub fn Ctx.env_str(c: Ctx, name: str) -> Option<str> { c.env.get_str(name) }
