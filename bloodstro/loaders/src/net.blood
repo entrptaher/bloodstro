@@ -51,6 +51,10 @@ pub fn fetch_remote(url: str, cfg: bloodstro.extras.imgsvc.ImageConfig, max_byte
     provide { http.DnsLookup, http.ClientFetch(fetch_config()) } { bloodstro.loaders.images.fetch_remote(url, cfg, max_bytes)? }
 }
 
+pub fn remote_source(url: str, cfg: bloodstro.extras.imgsvc.ImageConfig) -> (Vec<u8>, u32, u32, str) needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random } fails { bloodstro.loaders.images.RemoteError } {
+    provide { http.DnsLookup, http.ClientFetch(fetch_config()) } { bloodstro.loaders.images.remote_source(url, cfg)? }
+}
+
 /// The on-demand endpoint: `respond_with_fetch` checks the allowlist first (403) and fetches only a listed URL.
 pub fn respond(query: str, cfg: bloodstro.extras.imgsvc.ImageConfig) -> bloodstro.extras.imgsvc.Reply needs { std.sys.Fs, std.sys.Process, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random } {
     provide { http.DnsLookup, http.ClientFetch(fetch_config()) } { bloodstro.loaders.images.respond_with_fetch(query, cfg) }
