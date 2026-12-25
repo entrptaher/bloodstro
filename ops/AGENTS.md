@@ -1,0 +1,31 @@
+# Agent roster (lead keeps this current)
+
+Machine: 16 cores, 32 GB. bsrun has 6 slots, BLOOD_JOBS=2, BLOOD_CACHE_MAX_GB=40. Every agent: private CONF_RUN_ID, private BLOODSTRO_STORE, own ports, pathspec commits, `git push origin master:main` after each verified step.
+
+## Streams
+
+| Stream | Goal | Gap |
+|---|---|---|
+| A. Parity 100/100 | every PARITY_PLAN.md row [x] with an Astro-checked test | #46 |
+| B. Bench | Bun 1.5 AOT variants, tuned-Astro track, final.sh both tracks | #44, #45 |
+| C. Quality | independent review of recent commits, parity-claim audit | #47, #48 |
+| D. Release | docs from code, visual-phase readiness (Playwright installed, BS_VISUAL dry run of one area) | #49, #50 |
+
+## Agents
+
+| Agent | Stream | Rows / scope | Ports | CONF_PORT_OFFSET |
+|---|---|---|---|---|
+| rt | A | PARITY 10, 60, 68, 69, 72, 83, 169 | 4400-4409 | 0 |
+| compiler | A | PARITY 25, 75, 78, 84, 85, 86, 136, 138 | 4410-4419 | 3000 |
+| content | A | PARITY 36, 39, 40, 93, 95, 96, 97, 158, 159, 160, 164 | 4420-4429 | 6000 |
+| build | A | PARITY 43, 102, 103, 105, 131; #32 patched-blood feasibility | 4430-4439 | 9000 |
+| demo | A | PARITY 180; twin pages for every feature | 4440-4449 | 6000/9000 |
+| platform | A | PARITY 45, 47, 82, 144, 145, 146, 149, 165 | 4450-4459 | 0/3000 |
+| perf | B | A6 Bun AOT, tuned Astro, final.sh tracks | 4500-4529 | n/a |
+| review-runtime | C | review rt/, db/, extras/, security | read-only + tests | 0 |
+| review-build | C | review cli/ (gen, codegen, css*, islands, build, dev) | read-only + tests | 3000 |
+| parity-audit | C | verify every [x] row has a real Astro-compared test | read-only + tests | 6000 |
+| docs | D | docs/guides/parity.md and README from code (PARITY 50, 107) | none | n/a |
+| visual-prep | D | Playwright + Chromium in islands/.venv; BS_VISUAL=1 on one area only | 4480-4489 | 9000 |
+
+Lead only: idle-machine bench/final.sh, full conformance, SCOREBOARD, user reports.
