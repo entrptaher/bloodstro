@@ -383,7 +383,7 @@ has "prefetch script in head" "$AB" '<script type="module" src="/_bs/bs-prefetch
 eq "router asset written" "$([ -s $SD/dist$RJ ] && echo yes || echo no)" yes
 eq "prefetch asset written" "$([ -s $SD/dist$PJ ] && echo yes || echo no)" yes
 eq "router present exactly once on the page" "$(router_count "$AB")" 1
-eq "router once on every page with view transitions" "$(for h in $(grep -l 'name="view-transition"' $(find $SD/dist -name index.html)); do c=$(router_count "$(cat $h)"); [ "$c" = 1 ] || echo "$h=$c"; done | head -3 | tr '\n' ' ')" ""
+eq "router once on every page with view transitions" "$(find $SD/dist -name index.html | while IFS= read -r h; do grep -q 'name="view-transition"' "$h" || continue; c=$(router_count "$(cat "$h")"); [ "$c" = 1 ] || echo "$h=$c"; done | head -3 | tr '\n' ' ')" ""
 # the router bytes inside the file are exactly the extras bs-router.min.js in the once-only guard (gen.blood router_bytes)
 eq "router asset holds extras bs-router.min.js in the once-only guard" "$(python3 -c 'import sys;f=open(sys.argv[1],"rb").read();r=open(sys.argv[2],"rb").read();print("same" if f.count(r)==1 else "differ")' "$SD/dist$RJ" $T/e2e-router-expected.js)" same
 # the checker itself must be strong: none and two copies are rejected

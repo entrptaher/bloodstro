@@ -110,6 +110,65 @@ fn css_parts(dist: str, html: str, assets_url: str, assets_path: str, keep: Vec<
     (out, true)
 }
 
+/// A page without islands whose head links the router and ONE small plain script (no imports) as two files, and
+/// two or more stylesheets, would need one request more than the same page without the script (HTML, shared file, own
+/// file, router = 4). Its router and script are then written as ONE file (`bs-page.<hash>.js`: router, then the script)
+/// and linked in place of the router; pages that share a script share the file. With one stylesheet the page is at 4
+/// already and keeps the router file all pages share (no router copy per script).
+fn merge_router_script(h: str, assets_url: str, assets_path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    if h.contains("id=\"bs-islands\"") { return h.clone() }
+    let css_n: u64 = 0
+    let c: u64 = 0
+    while c < h.len() {
+        let at = index_from(h, "<link rel=\"stylesheet\"", c)
+        if at >= h.len() { break }
+        css_n += 1
+        c = at + 1
+    }
+    if css_n < 2 { return h.clone() }
+    let rpre = "<script type=\"module\" src=\"${assets_url}bs-router."
+    let ri = index_from(h, rpre, 0)
+    if ri >= h.len() { return h.clone() }
+    let rq = index_from(h, "\"", ri + rpre.len())
+    let rend = index_from(h, "</script>", ri)
+    if rend >= h.len() { return h.clone() }
+    let rtag = sub(h, ri, rend + 9)
+    let rname = "bs-router.${sub(h, ri + rpre.len(), rq)}"
+    let spre = "<script type=\"module\" src=\"$assets_url"
+    let stag = ""
+    let sname = ""
+    let n: u64 = 0
+    let at: u64 = 0
+    while at < h.len() {
+        let i = index_from(h, spre, at)
+        if i >= h.len() { break }
+        let q = index_from(h, "\"", i + spre.len())
+        let e = index_from(h, "</script>", i)
+        if q >= h.len() || e >= h.len() { return h.clone() }
+        let nm = sub(h, i + spre.len(), q)
+        if !nm.starts_with("bs-") && sub(h, q, e + 9) == "\"></script>" {
+            n += 1
+            stag = sub(h, i, e + 9)
+            sname = nm.clone()
+        }
+        at = e + 9
+    }
+    if n != 1 { return h.clone() }
+    let rb = try { std.sys.Fs.read(std.path.join(assets_path, rname))? } catch { _ => return h.clone() }
+    let sb = try { std.sys.Fs.read(std.path.join(assets_path, sname.clone()))? } catch { _ => return h.clone() }
+    if sb.len() > 4096 { return h.clone() }
+    let stext = try { std.sys.Fs.read_text(std.path.join(assets_path, sname.clone()))? } catch { _ => return h.clone() }
+    if stext.contains("import") { return h.clone() }
+    let cb = std.bytes.Bytes.new()
+    cb.push_bytes(rb.view_of())
+    cb.push_str("\n")
+    cb.push_str(stext)
+    cb.push_str("\n")
+    let cname = "bs-page.${hash_hex(cb.view_of())}.js"
+    write_bytes_if_changed(std.path.join(assets_path, cname.clone()), cb.view_of().to_vec())?
+    h.replace(stag, "").replace(rtag, "<script type=\"module\" src=\"$assets_url$cname\"></script>")
+}
+
 /// Prunes and places the CSS of the prerendered pages under `dist` (see the module comment). `assets_url` is the URL
 /// prefix of the assets directory (`/_bs/`), `assets_path` that directory on disk, `keep` file names not to touch.
 pub fn css_output_pass(dist: str, base: str, assets_url: str, assets_path: str, keep: Vec<str>, skip: Vec<str>, cfg: Cfg) -> CssOutStats needs { std.sys.Fs } fails { std.sys.IoError } {
@@ -192,20 +251,29 @@ pub fn css_output_pass(dist: str, base: str, assets_url: str, assets_path: str, 
         write_if_changed(std.path.join(assets_path, fname), split.shared)?
         shared_link = "<link rel=\"stylesheet\" href=\"$assets_url$fname\">"
     }
-    // A page with islands loads its wasm module as one more request. Such a page links ONE stylesheet (the shared file's
-    // rules followed by its group's own rules) so that the module does not make it need more requests than a page with
-    // the shared file, its own file and one script (4 with the HTML); the bytes it downloads are the same. Pages of a group
-    // without islands keep the two-file form.
+    // A page with islands loads its wasm module as one more request, so next to a page of its cluster (the groups that
+    // share one own file) without islands it would need one request more: the shared file, the own file, the script and
+    // the module are 5 where the sibling needs 4 with the HTML. When a cluster has both kinds of pages every page of it
+    // links ONE file, the shared file's rules followed by the own rules (the bytes a page downloads are the same, the own
+    // file is never written, a plain page needs one request less). A cluster of island pages only has no sibling to match
+    // and keeps the shared file plus its own file: the one-file copy would repeat the shared rules for nothing.
     let isl_page: Vec<bool> = []
     for p in 0..pages.len() { isl_page.push(own[p] && texts[p].contains("id=\"bs-islands\"")) }
-    let g_plain: Vec<bool> = []
-    let g_isl: Vec<bool> = []
+    let cl_key: Vec<str> = []
+    let cl_plain: Vec<bool> = []
+    let cl_isl: Vec<bool> = []
+    let g_cl: Vec<u64> = []
     for g in 0..gtexts.len() {
-        let pl = false
-        let il = false
-        for p in gpages[g] { if isl_page[p] { il = true } else { pl = true } }
-        g_plain.push(pl)
-        g_isl.push(il)
+        if ginline[g] { g_cl.push(0); continue }
+        let ot = split.own[fslot[g]].clone()
+        let k = loop (j: u64 = 0) {
+            if j >= cl_key.len() { break j }
+            if cl_key[j] == ot { break j }
+            continue(j + 1)
+        }
+        if k >= cl_key.len() { cl_key.push(ot.clone()); cl_plain.push(false); cl_isl.push(false) }
+        for p in gpages[g] { if isl_page[p] { cl_isl[k] = true } else { cl_plain[k] = true } }
+        g_cl.push(k)
     }
     let greps: Vec<str> = []
     let gone: Vec<str> = []
@@ -218,15 +286,13 @@ pub fn css_output_pass(dist: str, base: str, assets_url: str, assets_path: str, 
         let ot = split.own[fslot[g]].clone()
         let r = std.bytes.Bytes.new()
         r.push_str(shared_link)
-        // an island-only group whose pages all take the one-file form below needs no own file
-        let one_ok = g_isl[g] && !shared_link.is_empty() && !ot.is_empty()
-        if !ot.is_empty() && (g_plain[g] || !one_ok) {
+        let one_ok = cl_isl[g_cl[g]] && cl_plain[g_cl[g]] && !shared_link.is_empty() && !ot.is_empty()
+        if !ot.is_empty() && !one_ok {
             let fname = "p.${hash_hex(std.bytes.of_str(ot).view_of())}.css"
             write_if_changed(std.path.join(assets_path, fname), ot)?
             r.push_str("<link rel=\"stylesheet\" href=\"$assets_url$fname\">")
         }
         greps.push(r.to_str() ?? "")
-        // the one-file form of the group's island pages
         if one_ok {
             let both = "${split.shared}${ot}"
             let fname = "p.${hash_hex(std.bytes.of_str(both).view_of())}.css"
@@ -243,7 +309,7 @@ pub fn css_output_pass(dist: str, base: str, assets_url: str, assets_path: str, 
         let out = std.bytes.Bytes.with_capacity(h.len())
         let at: u64 = 0
         let rep = greps[pgroup[p]].clone()
-        if isl_page[p] && !gone[pgroup[p]].is_empty() { rep = gone[pgroup[p]].clone() }
+        if !gone[pgroup[p]].is_empty() { rep = gone[pgroup[p]].clone() }
         for k in 0..parts.len() {
             out.push_str(sub(h, at, parts[k].0))
             if k == 0 { out.push_str(rep) }
@@ -321,6 +387,7 @@ pub fn css_output_pass(dist: str, base: str, assets_url: str, assets_path: str, 
         }
         new_texts[p] = out.to_str() ?? h
     }
+    for p in 0..pages.len() { new_texts[p] = merge_router_script(new_texts[p].clone(), assets_url, assets_path)? }
     for p in 0..pages.len() {
         if new_texts[p] != texts[p] { std.sys.Fs.write(std.path.join(dist, pages[p]), std.bytes.of_str(new_texts[p]))? }
     }
