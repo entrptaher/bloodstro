@@ -19,6 +19,9 @@ with sync_playwright() as p:
     res["same_node"] = pg.evaluate("document.getElementById('q') === window.__e")
     res["value_kept"] = pg.evaluate("document.getElementById('q').value")
     res["no_reload"] = pg.evaluate("window.__full === true")
+    # Astro swapBodyElement: a kept element takes the new page's `props` unless it has transition:persist-props
+    res["props_copied"] = pg.evaluate("document.getElementById('pp').getAttribute('props')")
+    res["props_kept"] = pg.evaluate("document.getElementById('pk').getAttribute('props')")
     pg.go_back()
     pg.wait_for_function("location.pathname == '/a'")
     pg.wait_for_timeout(500)

@@ -89,7 +89,11 @@ async function go(url, o = {}) {
     html.setAttribute("data-bs-direction", o.pop && idx < from_i ? "back" : "forward")
     for (const p of q("[data-bs-persist]")) {
       const t = q("[data-bs-persist]", doc.body).find((x) => x.dataset.bsPersist == p.dataset.bsPersist)
-      if (t) t.replaceWith(p)
+      if (t) {
+        // Astro swapBodyElement: a kept island takes the new page's props (and re-renders) unless it has transition:persist-props
+        if (p.hasAttribute("props") && !p.hasAttribute("data-bs-persist-props") && p.getAttribute("props") != t.getAttribute("props")) p.setAttribute("props", t.getAttribute("props"))
+        t.replaceWith(p)
+      }
     }
     D.body.replaceWith(doc.body)
     for (const s of q("script", D.body)) if (exe(s) && fresh(s)) { ran.add(key(s)); s.replaceWith(live(s)) }

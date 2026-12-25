@@ -29,6 +29,7 @@ FILES = {
     "src/islands/Counter.island.blood": read("Counter.island.blood"),
     "src/directives/hover.js": HOVER_JS,
     "src/pages/opts.bstro": page('<Counter client:visible={{ rootMargin: "300px" }} start={1} /><Counter client:idle={{ timeout: 500 }} /><Counter client:load transition:persist="ctr" /><Counter client:load transition:persist />'),
+    "src/pages/pprops.bstro": page('<Counter client:load transition:persist="a" transition:persist-props /><Counter client:load transition:persist="b" transition:persist-props="false" /><Counter client:only transition:persist="c" transition:persist-props="true"><p slot="fallback">fb</p></Counter><Counter client:load transition:persist-props={true} />'),
     "src/pages/only.bstro": page('<Counter client:only><p slot="fallback">Loading counter</p></Counter>'),
     "src/pages/only_plain.bstro": page('<Counter client:only />'),
     "src/pages/custom.bstro": page('<Counter client:hover={{ delay: 5 }} start={7} />'),
@@ -65,6 +66,20 @@ def suites():
         return st == 200 and "ctr" in ids and len(ids) == 2 and ids[0] != ids[1], repr(ids)
     su.t("transition:persist on an island", "docs.astro.build/en/guides/view-transitions/#maintaining-state: transition:persist keeps the island",
          "data-bs-persist=\"ctr\" and a stable generated id", persist)
+
+    def persist_props(site):
+        import re
+        st, h = body("/pprops")
+        tags = re.findall(r"<bloodstro-island[^>]*>", h)
+        want = [' data-bs-persist="a"', ' data-bs-persist="b"', ' data-bs-persist="c"']
+        okp = len(tags) == 4 and all(w in t for w, t in zip(want, tags))
+        okv = (tags and re.search(r' data-bs-persist-props(?=[ >])', tags[0]) and ' data-bs-persist-props="false"' in tags[1]
+               and ' data-bs-persist-props="true"' in tags[2] and ' data-bs-persist-props="true"' in tags[3])
+        # the attribute sits on the island element (Astro copies data-astro-transition-persist-props onto <astro-island>) and the markup after it is intact
+        okm = "Loading" not in h and "fb</p>" in h and h.count("</bloodstro-island>") == 4 and all(t.endswith(">") and " ssr" in t or 'client="only"' in t for t in tags)
+        return st == 200 and okp and bool(okv) and okm, repr(tags)
+    su.t("transition:persist-props on an island", "astro 7.5.3 runtime/server/hydration.js transitionDirectivesToCopyOnIsland: data-astro-transition-persist-props is copied onto the island element",
+         "data-bs-persist-props (flag, \"false\", \"true\") on each <bloodstro-island>, markup unchanged", persist_props)
 
     def only_fb(site):
         st, h = body("/only")

@@ -827,8 +827,11 @@ fn gen_transition_pre(mut g: Gen, n: Node) fails { CompileError } {
         } else if a.kind == A_EXPR && animate_call(av) is .Some(ac) {
             animate = ac
         } else {
-            fail gerr(g, a.pos, "transition:animate takes \"fade\", \"slide\", \"none\", \"initial\", or `fade({ duration: \"0.3s\" })` / `slide({ duration: 300 })`")
+            fail gerr(g, a.pos, "transition:animate takes \"fade\", \"slide\", \"none\", \"initial\", `fade({ duration: \"0.3s\" })` / `slide({ duration: 300 })` or an animation object `{ forwards: { old: { name: \"x\" }, new: { name: \"y\" } } }`")
         }
+        } else if a.kind == A_EXPR && av.starts_with("{") {
+            // `{{ forwards: { old: { name: "x", duration: "0.4s" }, new: {...} }, backwards: {...} }}`: Astro's custom animation object
+            animate = av.clone()
     }
     g.tanim = animate.clone()
     if name is .None && anim is .None { return }
@@ -870,24 +873,50 @@ fn gen_transition_pre(mut g: Gen, n: Node) fails { CompileError } {
     emit_line(mut g, "${g.cur}.raw(\"<style>${joined}</style>\")", n.pos)
 }
 
-/// Inside the tag: `data-bs-ts` and `data-bs-persist`.
+/// Inside the tag: `data-bs-persist`, `data-bs-ts` and `data-bs-persist-props` (Astro writes them in this order).
 fn gen_transition(mut g: Gen, n: Node) fails { CompileError } {
     let name = n.attr("transition:name")
     let anim = n.attr("transition:animate")
     let pers = n.attr("transition:persist")
-    if name is .None && anim is .None && pers is .None { return }
+    let pprops = n.attr("transition:persist-props")
+    if name is .None && anim is .None && pers is .None && pprops is .None { return }
     if pers is .Some(p) {
-        let v: str = if p.kind == A_STATIC && !p.value.is_empty() { p.value.clone() } else { "bs-p${g.tid}" }
-        raw(mut g, " data-bs-persist=\"${html_escape_text(v)}\"", p.pos)
+        if p.kind == A_STATIC && !p.value.is_empty() {
+            raw(mut g, " data-bs-persist=\"${html_escape_text(p.value)}\"", p.pos)
+        } else if name is .Some(nm) {
+            // Astro: the persist id is the transition name when there is one
+            if nm.kind == A_STATIC {
+                raw(mut g, " data-bs-persist=\"${html_escape_text(nm.value)}\"", p.pos)
+            } else {
+                raw(mut g, " data-bs-persist=\"", p.pos)
+                emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, ${typed_code(nm.value.trim())})", p.pos)
+                raw(mut g, "\"", p.pos)
+            }
+        } else {
+            raw(mut g, " data-bs-persist=\"bs-p${g.tid}\"", p.pos)
+        }
     }
-    if name is .None && anim is .None { return }
-    if g.tvar.is_empty() {
-        raw(mut g, " data-bs-ts=\"bs-t${g.tid}\"", n.pos)
-        return
+    if !(name is .None && anim is .None) {
+        if g.tvar.is_empty() {
+            raw(mut g, " data-bs-ts=\"bs-t${g.tid}\"", n.pos)
+        } else {
+            raw(mut g, " data-bs-ts=\"bs-t${g.tid}-", n.pos)
+            emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, ${g.tvar})", n.pos)
+            raw(mut g, "\"", n.pos)
+        }
     }
-    raw(mut g, " data-bs-ts=\"bs-t${g.tid}-", n.pos)
-    emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, ${g.tvar})", n.pos)
-    raw(mut g, "\"", n.pos)
+    // `transition:persist-props` (a flag, or `="false"` / `={expr}`): the router keeps an island's old props instead of copying the new page's
+    if pprops is .Some(pp) {
+        if pp.kind == A_BOOL {
+            raw(mut g, " data-bs-persist-props", pp.pos)
+        } else if pp.kind == A_STATIC {
+            raw(mut g, " data-bs-persist-props=\"${html_escape_text(pp.value)}\"", pp.pos)
+        } else {
+            raw(mut g, " data-bs-persist-props=\"", pp.pos)
+            emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, ${typed_code(pp.value.trim())})", pp.pos)
+            raw(mut g, "\"", pp.pos)
+        }
+    }
 }
 
 /// `{a: expr, b: expr}` (the inside of `define:vars={{...}}`) as `(name, code)` pairs.
@@ -1045,6 +1074,31 @@ pub fn import_target(file: str, path: str) -> str {
 fn gen_component(mut g: Gen, n: Node) fails { CompileError } {
     let alias = n.tag.clone()
     let imp = find_import(g, alias)
+/// Opens `<bloodstro-island>`. With `transition:persist-props` the attribute is added to the element's opening tag (the
+/// island helper writes the tag and the server markup in one call, so the tag is rendered alone and the markup follows).
+fn gen_island_open(mut g: Gen, call: str, island_name: str, directive: str, json: str, html: str, extra: str, pprops: Option<Attr>, pos: u64) fails { CompileError } {
+    let .Some(pp) = pprops else {
+        emit_line(mut g, "bloodstro.islands.$call(mut ${g.cur}, ${blood_str(island_name)}, ${blood_str(directive)}, $json, $html$extra)", pos)
+        return
+    }
+    let ob = fresh(mut g, "__io")
+    emit_line(mut g, "let $ob = http.HtmlBuf.new()", pos)
+    emit_line(mut g, "bloodstro.islands.$call(mut $ob, ${blood_str(island_name)}, ${blood_str(directive)}, $json, \"\"$extra)", pos)
+    emit_line(mut g, "let ${ob}_s = $ob.finish().into_str()", pos)
+    emit_line(mut g, "${g.cur}.raw(${ob}_s[0..${ob}_s.len() - 1].clone())", pos)
+    if pp.kind == A_BOOL {
+        raw(mut g, " data-bs-persist-props", pp.pos)
+    } else if pp.kind == A_STATIC {
+        raw(mut g, " data-bs-persist-props=\"${html_escape_text(pp.value)}\"", pp.pos)
+    } else {
+        raw(mut g, " data-bs-persist-props=\"", pp.pos)
+        emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, ${typed_code(pp.value.trim())})", pp.pos)
+        raw(mut g, "\"", pp.pos)
+    }
+    raw(mut g, ">", pos)
+    emit_line(mut g, "${g.cur}.raw($html.clone())", pos)
+}
+
     let builtin = imp is .None && builtin_tags().contains(alias)
     if imp is .None && !builtin && g.locals.contains(alias) {
         // `let Tag = "h2"` in the frontmatter: `<Tag>` writes that element
@@ -1119,6 +1173,7 @@ fn gen_component(mut g: Gen, n: Node) fails { CompileError } {
     let island_name = stem_of(decl.path)
     if !directive.is_empty() && !g.islands.contains(island_name) { g.islands.push(island_name.clone()) }
     flush(mut g)
+    let pprops: Option<Attr> = n.attr("transition:persist-props")
     // slots
     let slots = fresh(mut g, "__sl")
     let named: Vec<str> = []
@@ -1289,12 +1344,12 @@ fn gen_component(mut g: Gen, n: Node) fails { CompileError } {
             emit_line(mut g, "let ${fbuf}_s = $fbuf.finish().into_str()", n.pos)
             fb = "${fbuf}_s"
         }
-        emit_line(mut g, "bloodstro.islands.$call(mut ${g.cur}, ${blood_str(island_name)}, ${blood_str(directive)}, $json.finish(), $fb$extra)", dir_pos)
+        gen_island_open(mut g, call, island_name, directive, "$json.finish()", fb, extra, pprops, dir_pos)?
     } else {
         emit_line(mut g, "let $ib = http.HtmlBuf.new()", n.pos)
         emit_line(mut g, "$ns.render(mut $ib, mut ctx, $props, $slots)?", n.pos)
         emit_line(mut g, "let $html = $ib.finish().into_str()", n.pos)
-        emit_line(mut g, "bloodstro.islands.$call(mut ${g.cur}, ${blood_str(island_name)}, ${blood_str(directive)}, $json.finish(), $html$extra)", dir_pos)
+        gen_island_open(mut g, call, island_name, directive, "$json.finish()", html, extra, pprops, dir_pos)?
     }
     emit_line(mut g, "bloodstro.islands.close(mut ${g.cur})", n.pos)
 }

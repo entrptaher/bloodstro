@@ -63,6 +63,7 @@ fn repeat_list(x: str, names: str) -> str {
 /// The `<style>` text for one element. `scope` is the value of its `data-bs-ts` attribute, `name` its
 /// `view-transition-name` (already an identifier), `animate` is `fade` (the default), `slide`, `none` or `initial`.
 pub fn transition_css(scope: str, name: str, animate: str) -> str fails { CompileError } {
+    if animate.trim().starts_with("{") { return transition_css_obj(scope, name, animate)? }
     let out = std.bytes.Bytes.new()
     out.push_str(rule("[data-bs-ts=\"$scope\"]", "view-transition-name:$name"))
     let a: str = if animate.is_empty() { "fade" } else { animate.clone() }
@@ -92,8 +93,160 @@ pub fn transition_css(scope: str, name: str, animate: str) -> str fails { Compil
         out.push_str(rule(old_s, "animation:none;opacity:0;mix-blend-mode:normal"))
         out.push_str(rule(new_s, "animation:none;mix-blend-mode:normal"))
         out.push_str(rule("::view-transition-group($name)", "animation:none"))
-    } else if a != "initial" || !dur.is_empty() {
-        fail CompileError { file: "", line: 0, col: 0, message: "unknown transition:animate `$a` (use fade, slide, none or initial)" }
+    }
+    // any other name (`initial`, or one Astro does not know) adds only the `view-transition-name` rule, as in Astro's renderTransition
+    out.to_str() ?? ""
+}
+
+fn terr(msg: str) -> CompileError {
+    CompileError { file: "", line: 0, col: 0, message: msg.clone() }
+}
+
+/// Index of the first `:` outside quotes and brackets, or `s.len()`.
+fn first_colon(s: str) -> u64 {
+    let depth: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == '"' {
+            i += 1
+            while i < s.len() && s.byte(i) != '"' {
+                if s.byte(i) == '\\' { i += 1 }
+                i += 1
+            }
+        } else if c == '(' || c == '[' || c == '{' {
+            depth += 1
+        } else if c == ')' || c == ']' || c == '}' {
+            if depth > 0 { depth -= 1 }
+        } else if c == ':' && depth == 0 {
+            return i
+        }
+        i += 1
+    }
+    s.len()
+}
+
+fn unquote(s: str) -> str {
+    let t = s.trim()
+    if t.len() >= 2 && t.byte(0) == '"' && t.byte(t.len() - 1) == '"' { return sub(t, 1, t.len() - 1) }
+    t.clone()
+}
+
+/// `{ key: value, ... }` as (key, value text) pairs; keys may be quoted.
+fn obj_entries(s: str) -> Vec<(str, str)> fails { CompileError } {
+    let t = s.trim()
+    if t.len() < 2 || t.byte(0) != '{' || t.byte(t.len() - 1) != '}' { fail terr("transition:animate: expected an object like `{ forwards: { old: { name: \"x\" }, new: { name: \"y\" } } }`, got `$t`") }
+    let out: Vec<(str, str)> = []
+    for p in split_top(sub(t, 1, t.len() - 1), ',') {
+        let q = p.trim()
+        if q.is_empty() { continue }
+        let ci = first_colon(q)
+        if ci >= q.len() { fail terr("transition:animate: `$q` is not `key: value`") }
+        out.push((unquote(sub(q, 0, ci)), sub(q, ci + 1, q.len()).trim().clone()))
+    }
+    out
+}
+
+fn is_number_text(v: str) -> bool {
+    if v.is_empty() { return false }
+    for i in 0..v.len() {
+        let c = v.byte(i)
+        if !((c >= '0' && c <= '9') || c == '.' || (c == '-' && i == 0)) { return false }
+    }
+    true
+}
+
+fn is_zero_text(v: str) -> bool {
+    for i in 0..v.len() {
+        let c = v.byte(i)
+        if c != '0' && c != '.' { return false }
+    }
+    true
+}
+
+/// A literal animation value (`"0.5s"` or `250`) as CSS text; `""` when JavaScript would consider it falsy (empty, 0).
+fn anim_leaf(key: str, v: str, time: bool) -> str fails { CompileError } {
+    let t = v.trim()
+    if t.len() >= 2 && t.byte(0) == '"' && t.byte(t.len() - 1) == '"' {
+        let inner = sub(t, 1, t.len() - 1)
+        if inner.contains("$") || inner.contains("\\") { fail terr("transition:animate: `$key` takes a plain string literal") }
+        return escape_css_value(inner)
+    }
+    if is_number_text(t) {
+        if is_zero_text(t) { return "" }
+        return if time { "${t}ms" } else { t.clone() }
+    }
+    fail terr("transition:animate: `$key` must be a string or number literal in a template, got `$t`")
+}
+
+/// Astro's `escapeCSSValue`: `;`, `{` and `}` cannot end the declaration.
+fn escape_css_value(v: str) -> str {
+    v.replace(";", "\\3B ").replace("{", "\\7B ").replace("}", "\\7D ")
+}
+
+/// `stringifyAnimations`: the declarations of one or several animations. A property appears in the order it is first
+/// seen; each animation's value is added to its list (`animation-name: a, b`).
+fn anim_decl(anims: Vec<str>) -> str fails { CompileError } {
+    let props: Vec<str> = []
+    let vals: Vec<Vec<str>> = []
+    for an in anims {
+        let es = obj_entries(an)?
+        // Astro's order of checks: duration, easing, direction, delay, fillMode, then name (always)
+        for key in ["duration", "easing", "direction", "delay", "fillMode", "name"] {
+            let found = false
+            let raw = ""
+            for e in es {
+                if e.0 == key { found = true; raw = e.1.clone() }
+            }
+            if !found {
+                if key == "name" { fail terr("transition:animate: an animation needs a `name`") }
+                continue
+            }
+            let v = anim_leaf(key, raw, key == "duration")?
+            if v.is_empty() && key != "name" { continue }
+            let prop: str = if key == "easing" { "animation-timing-function" } else if key == "fillMode" { "animation-fill-mode" } else { "animation-$key" }
+            let at = loop (j: u64 = 0) {
+                if j >= props.len() { break j }
+                if props[j] == prop { break j }
+                continue(j + 1)
+            }
+            if at >= props.len() {
+                props.push(prop.clone())
+                vals.push([v.clone()])
+            } else {
+                vals[at].push(v.clone())
+            }
+        }
+    }
+    let out = std.bytes.Bytes.new()
+    for k in 0..props.len() {
+        if k > 0 { out.push_str(";") }
+        out.push_str("${props[k]}:${std.text.join(vals[k].clone(), ", ")}")
+    }
+    out.to_str() ?? ""
+}
+
+/// `transition:animate={{ forwards: { old: {..}, new: {..} }, backwards: {..} }}`: Astro's `TransitionDirectionalAnimations`
+/// (`addPairs`): per direction and image (`old`, `new`, `group`, ...) one animation or a list of them. `forwards` is the
+/// default direction, `backwards` runs when the user goes back, any other key is a custom direction.
+pub fn transition_css_obj(scope: str, name: str, obj: str) -> str fails { CompileError } {
+    let out = std.bytes.Bytes.new()
+    out.push_str(rule("[data-bs-ts=\"$scope\"]", "view-transition-name:$name"))
+    for d in obj_entries(obj)? {
+        let dname = d.0.replace("\"", "")
+        let prefix: str = if d.0 == "forwards" { "" } else if d.0 == "backwards" { "[data-bs-direction=back]" } else { "[data-bs-direction=\"$dname\"]" }
+        for im in obj_entries(d.1)? {
+            let anims: Vec<str> = []
+            let v = im.1.trim()
+            if v.starts_with("[") && v.ends_with("]") {
+                for p in split_top(sub(v, 1, v.len() - 1), ',') {
+                    if !p.trim().is_empty() { anims.push(p.trim().clone()) }
+                }
+            } else {
+                anims.push(v.clone())
+            }
+            out.push_str(rule("$prefix::view-transition-${im.0}($name)", anim_decl(anims)?))
+        }
     }
     out.to_str() ?? ""
 }
@@ -125,8 +278,22 @@ test "none and initial and unknown animations" {
     assert n.contains("::view-transition-group(x){animation:none}")
     let i = try { transition_css("s", "x", "initial")? } catch { _ => "ERR" }
     assert i == "[data-bs-ts=\"s\"]{view-transition-name:x}"
+    // an animation name Astro does not know writes only the view-transition-name rule (renderTransition)
     let e = try { transition_css("s", "x", "bounce")? } catch { err => err.message }
-    assert e.contains("unknown transition:animate")
+    assert e == "[data-bs-ts=\"s\"]{view-transition-name:x}"
+}
+
+test "custom animation objects" {
+    let c = try { transition_css("s", "x", "{ forwards: { old: { name: \"a\", duration: \"0.5s\", easing: \"ease-in\" }, new: [{ name: \"b\", duration: 250 }, { name: \"c\", delay: \"1s\", fillMode: \"both\" }] }, backwards: { old: { name: \"d\" } }, \"my dir\": { group: { name: \"g\", direction: \"reverse\" } } }")? } catch { err => err.message }
+    assert c.starts_with("[data-bs-ts=\"s\"]{view-transition-name:x}")
+    assert c.contains("::view-transition-old(x){animation-duration:0.5s;animation-timing-function:ease-in;animation-name:a}")
+    assert c.contains("::view-transition-new(x){animation-duration:250ms;animation-name:b, c;animation-delay:1s;animation-fill-mode:both}")
+    assert c.contains("[data-bs-direction=back]::view-transition-old(x){animation-name:d}")
+    assert c.contains("[data-bs-direction=\"my dir\"]::view-transition-group(x){animation-direction:reverse;animation-name:g}")
+    let e = try { transition_css("s", "x", "{ forwards: { old: { duration: 1 } } }")? } catch { err => err.message }
+    assert e.contains("needs a `name`")
+    let z = try { transition_css("s", "x", "{ forwards: { old: { name: \"a;b\", duration: 0 } } }")? } catch { err => err.message }
+    assert z.contains("animation-name:a\\3B b}") && !z.contains("duration")
 }
 
 test "fade and slide take a duration like Astro's fade({ duration })" {
