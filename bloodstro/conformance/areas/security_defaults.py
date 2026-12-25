@@ -139,7 +139,7 @@ def suites():
 
     def redir(s0):
         rb = s0.get("/go")
-        ra = su.twin.get("/go") if getattr(su, "tw_ok", False) else None
+        ra = su.twin.req("/go") if getattr(su, "tw_ok", False) else None
         ok = rb.status in (301, 302, 307, 308) and s0.alive()
         return ok, "BS [%d] location=%r {%s} || ASTRO [%s] location=%r {%s}" % (
             rb.status, rb.h("location"), hdr_summary(rb),
@@ -159,7 +159,7 @@ def suites():
     def cookies_row(s0):
         rb = s0.get("/ssr")
         cb = set_cookies(rb)
-        ca = set_cookies(su.twin.get("/ssr")) if getattr(su, "tw_ok", False) else []
+        ca = set_cookies(su.twin.req("/ssr")) if getattr(su, "tw_ok", False) else []
         flagged = [c for c in cb if c.lower().startswith("sid=")]
         plain = [c for c in cb if c.lower().startswith("plain=")]
         ok = (rb.status == 200 and len(flagged) == 1 and "httponly" in flagged[0].lower()
@@ -224,7 +224,7 @@ def suites():
         img = s0.get("/_image?href=/p.png&w=10")
         tw_h, tw_meta = "", False
         if getattr(su_hard, "tw_ok", False):
-            ta = su_hard.twin.get("/")
+            ta = su_hard.twin.req("/")
             tw_h = ta.h("content-security-policy")[:180]
             tw_meta = "content-security-policy" in ta.text.lower()
         ok = (r.status == 200 and has_meta and api.status == 200 and "EP-OK" in api.text and img.status == 200 and s0.alive())

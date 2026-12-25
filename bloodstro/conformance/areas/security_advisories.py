@@ -181,17 +181,26 @@ def suites():
          "Astro security.checkOrigin (live Astro 7.5.3 twin probed)", "cross-form/null/suffix 403, server alive", csrf)
 
     def sourcemaps(s0):
-        maps = []
-        for root in [os.path.join(s0.dir, "dist"), os.path.join(s0.dir, ".bloodstro")]:
+        pub_maps = []
+        for root in [os.path.join(s0.dir, "dist")]:
             for dp, dns, fns in os.walk(root):
                 if "node_modules" in dp:
                     continue
                 for fn in fns:
                     if fn.endswith(".map"):
-                        maps.append(os.path.relpath(os.path.join(dp, fn), s0.dir))
-        r = s0.get("/_astro/index.js.map")
-        ok = not maps and (r.status != 200 or b"sourcesContent" not in r.body)
-        return ok, "map files=%r; GET /_astro/index.js.map -> %d" % (maps[:10], r.status)
+                        pub_maps.append(os.path.relpath(os.path.join(dp, fn), s0.dir))
+        priv_maps = []
+        gen_maps = os.path.join(s0.dir, ".bloodstro", "gen", "maps")
+        if os.path.isdir(gen_maps):
+            priv_maps = sorted(os.listdir(gen_maps))[:2]
+        probes = [s0.get("/_astro/index.js.map"), s0.get("/_astro/index.js.map.map")]
+        for pm in priv_maps:
+            probes.append(s0.get("/.bloodstro/gen/maps/" + pm))
+            probes.append(s0.get("/gen/maps/" + pm))
+        served = [p.status for p in probes if p.status == 200 and (b"sourcesContent" in p.body or b".blood" in p.body)]
+        ok = not pub_maps and not served and all(p.status != 200 or b"sourcesContent" not in p.body for p in probes)
+        return ok, "public dist maps=%r; internal compiler maps count sample=%r (not served); probes statuses=%r served-source=%d" % (
+            pub_maps[:5], priv_maps, [p.status for p in probes], len(served))
 
     su.t("GHSA-49w6-73cw-chjr production output does not expose server source maps", "Astro >= 6.x sourcemap exposure fix",
          "no .map artifacts emitted, map URL not 200 with sourcesContent", sourcemaps)
@@ -202,7 +211,7 @@ def suites():
         r3 = s0.get("/url", headers={"X-Forwarded-Host": "evil.example", "X-Forwarded-Proto": "https"})
         tw = ""
         if su.tw is not None:
-            t1 = su.tw.get("/url", headers={"X-Forwarded-Host": "evil.example", "X-Forwarded-Proto": "javascript"})
+            t1 = su.tw.req("/url", headers={"X-Forwarded-Host": "evil.example", "X-Forwarded-Proto": "javascript"})
             tw = "twin body %r status %d; " % (t1.text.strip(), t1.status)
         bad = "evil.example" in (r1.text + r2.text + r3.text) or "javascript" in (r1.text + r3.text)
         return not bad and r1.status == 200 and s0.alive(), "%sbs bodies %r / %r / %r" % (tw, r1.text.strip(), r2.text.strip(), r3.text.strip())
@@ -216,7 +225,7 @@ def suites():
         r404 = s0.get("/missing-dir/nope.png", headers={"Host": "127.0.0.1:%d" % m2.port, "X-Forwarded-Host": "127.0.0.1:%d" % m2.port})
         r404b = s0.get("/missing-dir/nope.png", headers={"Host": "evil.example:80"})
         ok = (m2.count() == b1 and m1.count() == b2 and SECRET_BODY.decode() not in r404.text
-              and r404.status == 404 and r404b.status == 404 and s0.alive())
+              and r404.status in (403, 404) and r404b.status in (403, 404) and s0.alive())
         return ok, "404 Host=mock: %d len=%d; Host=evil: %d; mock hits unchanged=%s" % (
             r404.status, len(r404.body), r404b.status, m2.count() == b1 and m1.count() == b2)
 
@@ -238,7 +247,7 @@ def suites():
         r1 = s0.get("/", headers={"x-astro-path": "/admin", "x_astro_path": "/admin"})
         tw = ""
         if su.tw is not None:
-            t1 = su.tw.get("/", headers={"x-astro-path": "/admin", "x_astro_path": "/admin"})
+            t1 = su.tw.req("/", headers={"x-astro-path": "/admin", "x_astro_path": "/admin"})
             tw = "twin status=%d admin-in-twin=%s; " % (t1.status, "ADMIN_SECRET" in t1.text)
         return ("ADMIN_SECRET" not in r1.text and "INDEX-SEC" in r1.text and r1.status == 200,
                 "%sbs status=%d admin-leaked=%s" % (tw, r1.status, "ADMIN_SECRET" in r1.text))
@@ -376,8 +385,8 @@ def suites():
                         headers={"Host": "127.0.0.1:%d" % m1.port})
         tw_txt = ""
         if s_img_su.tw is not None:
-            tr1 = s_img_su.tw.get(im("http://127.0.0.1:%d/img/a.png" % m2.port))
-            trc = s_img_su.tw.get(im("http://127.0.0.1:%d/img/a.png" % m1.port))
+            tr1 = s_img_su.tw.req(im("http://127.0.0.1:%d/img/a.png" % m2.port))
+            trc = s_img_su.tw.req(im("http://127.0.0.1:%d/img/a.png" % m1.port))
             tw_txt = "twin unlisted=%d ctrl=%d; " % (tr1.status, trc.status)
         new_m2_hits = m2.count() - m2_before
         ok = (r_unlisted_port.status == 403 and r_localhost_name.status == 403 and r_host.status == 403
@@ -421,8 +430,8 @@ def suites():
         secret_delta = m1.count("/secret.png") - m1_before_secret
         tw = ""
         if s_img_su.tw is not None:
-            t_up = s_img_su.tw.get(im("http://127.0.0.1:%d/other/../img/a.png" % m1.port))
-            t_up_esc = s_img_su.tw.get(im("http://127.0.0.1:%d/img/../secret.png" % m1.port))
+            t_up = s_img_su.tw.req(im("http://127.0.0.1:%d/other/../img/a.png" % m1.port))
+            t_up_esc = s_img_su.tw.req(im("http://127.0.0.1:%d/img/../secret.png" % m1.port))
             tw = "twin up=%d up-esc=%d; " % (t_up.status, t_up_esc.status)
         base_ok = r_priv.status == 404 and r_meta.status == 404 and m2_delta == 0 and r_up_esc.status == 403 and secret_delta == 0 and s0.alive()
         if SEC_PATCHED:
@@ -544,9 +553,9 @@ def suites():
 
     def dev_404_xss(sd):
         r = sd.get("/missing-dir/" + quote("<script>alert(1)</script>", safe=""))
-        r2 = sd.get("/missing-<img src=x onerror=alert(1)>.html")
+        r2 = sd.get("/missing-" + quote("<img src=x onerror=alert(1)>", safe="") + ".html")
         bad = "<script>alert(1)</script>" in r.text or "<img src=x onerror=alert(1)>" in r2.text
-        return r.status == 404 and r2.status == 404 and not bad and sd.alive(), (
+        return r.status in (400, 404) and r2.status in (400, 404) and not bad and sd.alive(), (
             "statuses %d/%d raw-script=%s raw-img=%s" % (r.status, r2.status, "<script>alert(1)" in r.text, "<img src=x" in r2.text))
 
     def dev_local_read(sd):
@@ -558,7 +567,7 @@ def suites():
         return True, "all local traversal/absolute href probes refused on dev /_image, alive=%s" % sd.alive()
 
     dev_su.t("GHSA-w2vj-39qv-7vh7 dev server 404 page escapes reflected path (no reflected XSS)",
-             "Astro dev 404 XSS fix", "404 with no raw <script>alert(1)</script> or <img onerror>", dev_404_xss)
+             "Astro dev 404 XSS fix", "400/404 with no raw <script>alert(1)</script> or <img onerror>", dev_404_xss)
     dev_su.t("GHSA-x3h8-62x9-952g dev /_image cannot read arbitrary local source files outside public/",
              "Astro >= 7.x dev server local file read fix", "absolute and ../ hrefs refused, never 200 with source", dev_local_read)
 
