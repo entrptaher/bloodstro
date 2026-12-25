@@ -30,7 +30,7 @@ if [ -z "${TARGET:-}" ]; then
   TARGET=$(python3 - "$EDITF" <<'PY'
 import re, sys
 for line in open(sys.argv[1]):
-    for m in re.findall(r'"([^"]{10,60})"', line):
+    for m in re.findall(r'"([A-Za-z][A-Za-z0-9]{2,}(?: [A-Za-z0-9]{2,}){1,6})"', line):
         print(m)
         raise SystemExit
 PY
@@ -48,9 +48,7 @@ prof() {
   python3 - "$C" "$lbl" "$rc" <<'PY'
 import sys, os, json, re
 c, lbl, rc = sys.argv[1], sys.argv[2], sys.argv[3]
-out = open(os.path.join(c, lbl + ".json")).read()
-fb = re.findall(r'"fallback"\s*:\s*"([a-z_]+)"', out)
-print("  rc=%s fallbacks=%s" % (rc, sorted(set(fb)) or ["none-report"]))
+print("  rc=%s" % rc)
 log = open(os.path.join(c, lbl + ".log")).read()
 i = log.find('{"profile"')
 if i >= 0:
@@ -80,8 +78,8 @@ import sys
 p = sys.argv[1]
 s = open(p).read()
 t = __import__("os").environ["TARGET"]
-assert s.count(t) >= 1
-open(p, "w").write(s.replace(t, t + "!", 1))
+assert s.count('"' + t + '"') >= 1
+open(p, "w").write(s.replace('"' + t + '"', '"' + t + '!"', 1))
 PY
 prof body
 
