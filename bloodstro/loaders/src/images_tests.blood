@@ -29,3 +29,43 @@ test "remote: allowed host fetched and resized, others 403, upstream error 404, 
         }
     }
 }
+
+fn rredirect(path: str, loc: str, status: u16) needs { http.ClientStubCtrl } {
+    let h = http.ClientHeaders.new()
+    h.set("Location", loc) ?? ()
+    http.ClientStubCtrl.add_route(http.StubRoute.ok(http.Method.Get, http.StubMatch.Exact { path: path.clone() }, status, h, []))
+}
+
+test "remote: allowlisted relative and absolute redirects followed; unlisted redirect targets never fetched" {
+    provide { std.sys.Host } {
+        let p = rpng(64, 48)
+        provide { http.Client.Stub(.empty()) } {
+            rredirect("/r0", "/dir/r1", 302)
+            rredirect("/dir/r1", "../r2", 307)
+            rredirect("/r2", "https://images.example.com/a.png", 301)
+            http.ClientStubCtrl.on_bytes(http.Method.Get, http.StubMatch.Exact { path: "/a.png" }, 200, p.clone())
+            rredirect("/to-evil", "https://evil.test/a.png", 302)
+            rredirect("/to-other-port", "http://images.example.com:9/a.png", 303)
+            rredirect("/loop", "/loop", 308)
+            http.ClientStubCtrl.on_get("/no-loc", 302, "")
+            let c = bloodstro.extras.imgsvc.ImageConfig { remote_patterns: [bloodstro.extras.imgsvc.RemotePattern { hostname: "images.example.com", port: "443" }] }
+            let sz = infer_remote_size("https://images.example.com/r0", c)?
+            assert sz.0 == 64 && sz.1 == 48 && sz.2 == "png"
+            let rs = remote_source("https://images.example.com/r0", c)?
+            assert rs.1 == 64 && rs.2 == 48 && rs.0.len() > 24
+
+            let e1 = try { infer_remote_size("https://images.example.com/to-evil", c)?; "ok" } catch { e => e.message }
+            assert e1.contains("is not allowed")
+            let e2 = try { infer_remote_size("https://images.example.com/to-other-port", c)?; "ok" } catch { e => e.message }
+            assert e2.contains("is not allowed")
+            let e3 = try { infer_remote_size("https://images.example.com/loop", c)?; "ok" } catch { e => e.message }
+            assert e3.contains("maximum redirect depth")
+            let e4 = try { infer_remote_size("https://images.example.com/no-loc", c)?; "ok" } catch { e => e.message }
+            assert e4.contains("missing Location")
+
+            assert respond_with_fetch("href=https%3A%2F%2Fimages.example.com%2Fto-evil&w=60&f=png", c).status == 404
+            assert respond_with_fetch("href=https%3A%2F%2Fimages.example.com%2Floop&w=60&f=png", c).status == 404
+            assert respond_with_fetch("href=https%3A%2F%2Fimages.example.com%2Fr0&w=32&f=png", c).status == 200
+        }
+    }
+}
