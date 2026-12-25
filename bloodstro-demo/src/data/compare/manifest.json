@@ -1,10 +1,10 @@
 {
  "astro_version": "7.5.3",
- "source_commit": "10a275e",
- "source_date": "2026-12-25T10:58:20Z",
- "weights_commit": "10a275e",
- "weights_date": "2026-12-25T10:58:20Z",
- "weights_cli": "10a275e",
+ "source_commit": "750c5ff",
+ "source_date": "2026-12-25T12:42:45Z",
+ "weights_commit": "750c5ff",
+ "weights_date": "2026-12-25T12:42:45Z",
+ "weights_cli": "750c5ff",
  "pages": [
   {
    "route": "/",
@@ -9436,7 +9436,7 @@
    "/gallery",
    "/docs"
   ],
-  "bs_dist": "/data/home/.cache/bs-leadmerge/compare-ws/demo/dist",
-  "astro_dist": "/data/home/.cache/bs-leadmerge/compare-ws/astro/dist-static"
+  "bs_dist": "/data/home/.cache/bs-lead/compare-ws/demo/dist",
+  "astro_dist": "/data/home/.cache/bs-lead/compare-ws/astro/dist-static"
  }
 }

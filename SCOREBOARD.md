@@ -24,6 +24,6 @@ Status note (2026-12-25, lead): the final idle-machine benchmark and the Bun 1.5
 | 14 | warm one-page edit rebuild | 2.24 s (12-23) | 0.87 s (12-23) | < 0.5 s and below Astro | compiler + build |
 | 15 | dev server start / HMR CSS swap | 3.29 s / 0.53 s (12-23) | 11.81 s / 0.003 s (12-23) | beat Astro on both | build |
 | 16 | Lighthouse perf / a11y / best practices / SEO | 100 (12-23) | 100 (12-23) | 100 on all, every page | design + demo |
-| 17 | feature parity rows (`PARITY_PLAN.md`) | definition | 145 ticked / 11 [~] / 5 open of 161 (HEAD 12-25) | 100% proven rows (or user-approved N/A), [~] and [ ] at zero | all owners + lead |
+| 17 | feature parity rows (`PARITY_PLAN.md`) | definition | 146 ticked / 10 [~] / 5 open of 161 (HEAD 12-25) | 100% proven rows (or user-approved N/A), [~] and [ ] at zero | all owners + lead |
 | 18 | demo parity checks | definition | 111/111 checks, 27/27 rows green (score.json 12-24) | keep 100% on HEAD | demo + all owners |
 | 19 | integrations ecosystem (`integrations-audit.md`) | definition | audit in `_work/integrations-audit.md`; platform agent verifying | every feasible integration shipped and tested | platform + content |
