@@ -35,3 +35,78 @@ test "cache_file_stamp changes when a file is rewritten in place with the same l
         assert cache_file_stamp(file.clone()) == 0
     }
 }
+
+fn sweep_ns(s: u64) -> std.time.Timestamp { std.time.Timestamp { ns: (s * 1_000_000_000).to_i64() } }
+
+test "the session sweep removes expired session files only" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bssweep")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let dir = t.path()
+        let old_id = "0123456789abcdef0123456789abcdef"
+        let new_id = "fedcba9876543210fedcba9876543210"
+        let old_f = path_join(dir.clone(), "$old_id.json")
+        let new_f = path_join(dir.clone(), "$new_id.json")
+        let other = path_join(dir.clone(), "notes.json")
+        let odd = path_join(dir.clone(), "short.json")
+        let subdir = path_join(dir.clone(), "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json")
+        for f in [old_f.clone(), new_f.clone(), other.clone(), odd.clone()] { std.sys.Fs.write(f, std.bytes.of_str("{}"))? }
+        std.sys.Fs.make_dir_all(subdir.clone())?
+        let now: u64 = 1_800_000_000
+        std.sys.Fs.set_times(old_f.clone(), .Omit, .At { value: sweep_ns(now - 7200) })?
+        std.sys.Fs.set_times(new_f.clone(), .Omit, .At { value: sweep_ns(now - 10) })?
+        std.sys.Fs.set_times(other.clone(), .Omit, .At { value: sweep_ns(now - 7200) })?
+        std.sys.Fs.set_times(odd.clone(), .Omit, .At { value: sweep_ns(now - 7200) })?
+        std.sys.Fs.set_times(subdir.clone(), .Omit, .At { value: sweep_ns(now - 7200) })?
+        assert sweep_session_dir(dir.clone(), 3600, now) == 1
+        assert !std.sys.Fs.exists(old_f.clone())?
+        assert std.sys.Fs.exists(new_f.clone())?
+        assert std.sys.Fs.exists(other.clone())?
+        assert std.sys.Fs.exists(odd.clone())?
+        assert std.sys.Fs.exists(subdir.clone())?
+    }
+}
+
+test "the session sweep runs at most once per interval" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bssweep2")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let dir = t.path()
+        let a = path_join(dir.clone(), "0123456789abcdef0123456789abcdef.json")
+        let b = path_join(dir.clone(), "fedcba9876543210fedcba9876543210.json")
+        std.sys.Fs.write(a.clone(), std.bytes.of_str("{}"))?
+        let now: u64 = std.sys.Clock.wall().ns.to_u64() / 1_000_000_000
+        std.sys.Fs.set_times(a.clone(), .Omit, .At { value: sweep_ns(now - 7200) })?
+        assert sweep_sessions_if_due(dir.clone(), 3600, now) == 1
+        std.sys.Fs.write(b.clone(), std.bytes.of_str("{}"))?
+        std.sys.Fs.set_times(b.clone(), .Omit, .At { value: sweep_ns(now - 7200) })?
+        assert sweep_sessions_if_due(dir.clone(), 3600, now + 60) == 0
+        assert std.sys.Fs.exists(b.clone())?
+        assert sweep_sessions_if_due(dir.clone(), 3600, now + 700) == 1
+        assert !std.sys.Fs.exists(b.clone())?
+        assert std.sys.Fs.exists(path_join(dir.clone(), ".bs-sweep"))?
+    }
+}
+
+test "a failed session id random source fails closed with 500 and no session file or cookie" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsrngfail")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let sdir = path_join(t.path(), "sessions")
+        let cfg = Config {
+            session: SessionConfig { enabled: true, driver: "file", dir: sdir.clone(), ttl_seconds: 3600 },
+            secret_key: "0123456789abcdef0123456789abcdef",
+        }
+        let opts = RunOpts { client: path_join(t.path(), "client"), client_set: true }
+        let st = State.init(cfg, opts, [], [])?
+        let ctx = Ctx.bare("/login", "")
+        ctx.session.enabled = true
+        ctx.session.set("user", "alice")
+        let res = provide { FailingRandom } { st.seal(mut ctx, http.Response.status(200)) }
+        assert res.status == 500
+        assert st.session_read("0123456789abcdef0123456789abcdef") is .None
+        let files: Vec<std.sys.DirEntry> = try { std.sys.Fs.list(sdir)? } catch { _ => [] }
+        assert files.len() == 0
+        assert ctx.cookies.headers().is_empty()
+    }
+}

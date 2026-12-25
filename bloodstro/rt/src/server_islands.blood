@@ -38,7 +38,13 @@ const SI_HELPER: str = "<script>window.__bsSI=function(s,u,p){fetch(u,p?{method:
 /// Writes a server island: the fallback between start marker and script; the script fetches the component and swaps
 /// it in. `props_json` is a flat JSON object (see the compiler). The helper script is written once per page.
 pub fn server_island(mut out: http.HtmlBuf, mut ctx: Ctx, name: str, props_json: str, fallback_html: str) needs { std.sys.Random } {
-    let token = seal_text(ctx.secret.clone(), si_purpose(name), props_json)
+    let token: str = match seal_text(ctx.secret.clone(), si_purpose(name), props_json) {
+        .Some(t) => t,
+        .None => {
+            ctx.random_error = "cannot seal the props of server island $name: the system random source failed"
+            return
+        },
+    }
     let base = strip_trailing_slash(ctx.base.clone())
     let url = "$base${SI_SEGMENT}$name"
     out.raw("<!--[if astro]>server-island-start<![endif]-->")
