@@ -50,6 +50,45 @@ class CheckSuite:
             return r.returncode == 0 and j["errors"] == 0 and j["diagnostics"] == [], "rc=%d %s" % (r.returncode, r.stdout[-200:])
         t("a clean project: no diagnostics and exit 0 even with --minimumFailingSeverity hint", "exit 0, empty diagnostics", clean)
 
+        def warn_exit_codes():
+            warn_src = "---\nlet unused_probe: u64 = 41\nlet used: u64 = 1\n---\n<p>{used}</p>\n"
+            open(page, "w").write(warn_src)
+            try:
+                r_default = run("--output", "json")
+                r_err = run("--output", "json", "--minimumFailingSeverity", "error")
+                r_warn = run("--output", "json", "--minimumFailingSeverity", "warning")
+                r_hint = run("--output", "json", "--minimumFailingSeverity", "hint")
+                jd = json.loads(r_default.stdout.strip().splitlines()[-1])
+                dg = [d for d in jd["diagnostics"] if d["severity"] == "warning" and "unused_probe" in d["message"]]
+                d0 = dg[0] if dg else {}
+                ok = (r_default.returncode == 0 and r_err.returncode == 0 and r_warn.returncode == 1 and r_hint.returncode == 1
+                      and jd["errors"] == 0 and jd["warnings"] >= 1 and d0.get("file") == "src/pages/index.bstro"
+                      and d0.get("line") in (2, 3))
+                return ok, "rc default=%d error=%d warning=%d hint=%d; dg=%s" % (
+                    r_default.returncode, r_err.returncode, r_warn.returncode, r_hint.returncode, dg[:1])
+            finally:
+                open(page, "w").write(BAD)
+        t("--minimumFailingSeverity with a real warning: exit 0 for error, exit 1 for warning and hint (default exit 0)",
+          "rc error=0 warning=1 hint=1 default=0, warning diagnostic with .bstro file/line", warn_exit_codes)
+
+        def hint_exit_codes():
+            hint_src = "---\nfn pure_v() -> u64 {\n  7\n}\npure_v()\nlet used: u64 = 1\n---\n<p>{used}</p>\n"
+            open(page, "w").write(hint_src)
+            try:
+                r_err = run("--output", "json", "--minimumFailingSeverity", "error")
+                r_warn = run("--output", "json", "--minimumFailingSeverity", "warning")
+                r_hint = run("--output", "json", "--minimumFailingSeverity", "hint")
+                jw = json.loads(r_warn.stdout.strip().splitlines()[-1])
+                ok = (r_err.returncode == 0 and r_warn.returncode == 0 and r_hint.returncode == 1
+                      and jw["errors"] == 0 and jw["warnings"] == 0 and jw["hints"] >= 1
+                      and all(d["file"].endswith(".bstro") for d in jw["diagnostics"]))
+                return ok, "rc error=%d warning=%d hint=%d; hints=%d warnings=%d" % (
+                    r_err.returncode, r_warn.returncode, r_hint.returncode, jw["hints"], jw["warnings"])
+            finally:
+                open(page, "w").write(BAD)
+        t("--minimumFailingSeverity with a real hint/advice: exit 0 for error and warning, exit 1 for hint",
+          "rc error=0 warning=0 hint=1 with hint diagnostics only", hint_exit_codes)
+
         def bad_flag():
             r = run("--minimumFailingSeverity=fatal")
             return r.returncode == 2 and "error, warning or hint" in r.stderr, "rc=%d %s" % (r.returncode, r.stderr[-200:])

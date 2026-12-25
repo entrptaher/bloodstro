@@ -705,8 +705,9 @@ pub fn md_prerender(text: str) -> Option<bool> {
     for i in 0..lines.len() {
         let t = lines[i].trim()
         if i > 0 && in_front && t == "---" { in_front = false; continue }
+        let exp = t.starts_with("export const prerender =") || t.starts_with("export const prerender=") || t.starts_with("export prerender =") || t.starts_with("export prerender=")
         let v: str = if in_front && i > 0 && t.starts_with("prerender:") { sub(t, 10, t.len()).trim() }
-            else if !in_front && (t.starts_with("export const prerender =") || t.starts_with("export const prerender=")) { sub(t, index_from(t, "=", 0) + 1, t.len()).trim() }
+            else if (!in_front || (in_front && i > 0)) && exp { sub(t, index_from(t, "=", 0) + 1, t.len()).trim() }
             else { continue }
         let w: str = if v.ends_with(";") { sub(v, 0, v.len() - 1).trim() } else { v.clone() }
         if w == "true" { return .Some(true) }
@@ -833,6 +834,8 @@ pub fn attrs_source_with(with_slots: bool, with_strs: bool) -> str {
     if with_slots {
         // `slots.render(name, args)`: slot HTML with the markers of a function slot replaced by the escaped arguments
         s.push_str("pub fn slot_render(s: bloodstro.rt.Slots, name: str, args: Vec<str>) -> str {\n")
+        s.push_str("    let __fb = http.HtmlBuf.new()\n")
+        s.push_str("    if s.render_fn(name.clone(), args.clone(), mut __fb) { return __fb.finish().into_str() }\n")
         s.push_str("    let body: str = s.get(name).to_owned()\n")
         s.push_str("    if !body.contains(\"\\u{1}\") { return body }\n")
         s.push_str("    let out = std.bytes.Bytes.with_capacity(body.len() + 16)\n")
@@ -1888,14 +1891,27 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "}")
     out_line(mut r, "")
     if has_deferred {
+        let defer_used: Vec<Vec<str>> = []
+        for k in 0..defer_files.len() {
+            let isl_k: Vec<str> = []
+            if find_unit(units, defer_files[k]) is .Some(ik) {
+                let seen_k: Set<u64> = Set.new()
+                let css_k: Vec<str> = []
+                let js_k: Vec<(str, str, bool)> = []
+                closure(units, ik, mut seen_k, mut css_k, mut js_k, mut isl_k)
+            }
+            defer_used.push(isl_k)
+        }
         out_line(mut r, "fn render_server_island(st: bloodstro.rt.State, req: http.Request, call: bloodstro.rt.ServerIslandCall) -> http.Response $NEEDS {")
         out_line(mut r, "    let ctx = st.make_ctx(req, bloodstro.rt.NO_ROUTE_IDX)")
         out_line(mut r, "    let out = http.HtmlBuf.with_capacity(4096)")
         for k in 0..defer_names.len() {
             out_line(mut r, "    if call.name == ${blood_str(defer_names[k])} {")
-            out_line(mut r, "        let props: ${defer_ns[k]}.Props = try { std.json.decode<${defer_ns[k]}.Props>(call.props_json)? } catch { _ => return http.Response.status(400) }")
+            out_line(mut r, "        let props: ${defer_ns[k]}.Props = try { std.json.decode<${defer_ns[k]}.Props>(call.props_json.clone())? } catch { _ => return http.Response.status(400) }")
+            out_line(mut r, "        let slots = bloodstro.rt.Slots.new()")
+            out_line(mut r, "        for s in call.slots { slots.put(s.name, s.html.clone()) }")
             out_line(mut r, "        try {")
-            out_line(mut r, "            ${defer_ns[k]}.render(mut out, mut ctx, props, bloodstro.rt.Slots.new())?")
+            out_line(mut r, "            ${defer_ns[k]}.render(mut out, mut ctx, props, slots)?")
             out_line(mut r, "        } catch {")
             out_line(mut r, "            std.sys.IoError { .. } => return st.server_error(ctx, \"I/O error while rendering server island ${defer_names[k]}\"),")
             out_line(mut r, "            bloodstro.content.ContentError { path, line, message, .. } => return st.server_error(ctx, \"content error in $$path:$$line: $$message\"),")
@@ -1904,7 +1920,21 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             out_line(mut r, "            std.json.Bad { .. } => return st.server_error(ctx, \"bad JSON while rendering server island ${defer_names[k]}\"),")
             out_line(mut r, "        }")
             out_line(mut r, "        if !ctx.random_error.is_empty() { return st.server_error(ctx, ctx.random_error.clone()) }")
-        out_line(mut r, "        return bloodstro.rt.server_island_response(out.finish().into_str())")
+            if !defer_used[k].is_empty() {
+                let nsb = std.bytes.Bytes.new()
+                for n in defer_used[k] {
+                    if nsb.len() > 0 { nsb.push_str(", ") }
+                    nsb.push_str(blood_str(n))
+                }
+                out_line(mut r, "        let used_si: Vec<str> = [${nsb.to_str() ?? ""}]")
+                out_line(mut r, "        let lt_si = http.HtmlBuf.new()")
+                out_line(mut r, "        bloodstro.islands.loader_tag(mut lt_si, island_manifest(), used_si)")
+                out_line(mut r, "        let html_si = out.finish().into_str()")
+                out_line(mut r, "        html_si.push(bloodstro.rt.server_island_loader_tail(lt_si.finish().into_str()))")
+                out_line(mut r, "        return bloodstro.rt.server_island_response(html_si)")
+            } else {
+                out_line(mut r, "        return bloodstro.rt.server_island_response(out.finish().into_str())")
+            }
             out_line(mut r, "    }")
         }
         out_line(mut r, "    http.Response.status(404)")
@@ -2533,6 +2563,8 @@ test "extras image errors join fails rows and catches" {
 test "prerender in markdown frontmatter and MDX exports" {
     assert md_prerender("---\ntitle: x\nprerender: true\n---\n# a\n") == .Some(true)
     assert md_prerender("---\nprerender: false\n---\n") == .Some(false)
+    assert md_prerender("---\nexport prerender = true\n---\n# a\n") == .Some(true)
+    assert md_prerender("---\nexport const prerender = false;\n---\n# a\n") == .Some(false)
     assert md_prerender("---\ntitle: x\n---\nexport const prerender = true;\n# a\n") == .Some(true)
     assert md_prerender("---\ntitle: x\n---\nprerender: true\n") == .None
     assert md_prerender("# no frontmatter\n") == .None

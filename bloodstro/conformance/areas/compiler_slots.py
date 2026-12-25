@@ -1,6 +1,6 @@
 """Compiler: `Astro.slots.render(name, args)` and slots written as functions, diffed against Astro 7.5.3 output.
-Blood cannot store closures, so a function slot may use its arguments as values inside the markup (`{a}`, `class={a}`)
-but not drive expressions with them; see GAPS.md."""
+Pure function slots compile to module-level functions so arguments also work in expressions (see compiler_r6_slots.py);
+function slots capturing outer frontmatter locals use escaped marker substitution."""
 from lib import *
 import _cmp
 

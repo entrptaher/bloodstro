@@ -176,13 +176,47 @@ test "server:defer writes a server island with flat JSON props and the fallback 
     assert !c.blood.contains("Card.render")
 }
 
-test "server:defer rejects spreads, client directives and default slot content" {
+test "server:defer rejects spreads and client directives and seals non-fallback slots" {
     let a = compile_ok("---\nimport Card from \"../components/Card.bstro\"\nlet p = 1\n---\n<Card server:defer {...p} />")
     assert a == "COMPILE ERROR"
     let b = compile_ok("---\nimport Card from \"../components/Card.bstro\"\n---\n<Card server:defer client:load />")
     assert b == "COMPILE ERROR"
-    let c = compile_ok("---\nimport Card from \"../components/Card.bstro\"\n---\n<Card server:defer><p>x</p></Card>")
-    assert c == "COMPILE ERROR"
+    let c = try { compile_component("src/pages/t.bstro", "---\nimport Card from \"../components/Card.bstro\"\n---\n<Card server:defer><p>x</p><b slot=\"h\">H</b><i slot=\"fallback\">F</i></Card>")? } catch { _ => return assert false }
+    assert c.blood.contains("bloodstro.rt.server_island_slots(mut out, mut ctx, \"Card\"")
+    assert c.blood.contains("put(\"default\", ")
+    assert c.blood.contains("put(\"h\", ")
+}
+
+test "pure function slots emit a module-level helper for slots.render, outer locals fall back" {
+    let hd = "---\nimport Box from \"../components/Box.bstro\"\n---\n"
+    let a = compile_ok("${hd}<Box>{(x) => <p>{x.upper()}</p>}</Box>")
+    assert !a.contains("COMPILE ERROR")
+    assert a.contains("fn __bs_slot_fn0(args: Vec<str>, mut __out: http.HtmlBuf) {")
+    assert a.contains("let x: str = if args.len() > 0 { args[0].clone() } else { \"\" }")
+    assert a.contains("bloodstro.rt.emit(mut __out, x.upper())")
+    assert a.contains(".put_fn(\"default\", __bs_slot_fn0)")
+    let dev = try { compile_component_dev("src/pages/t.bstro", "${hd}<Box>{(x) => <p>{x.upper()}</p>}</Box>", "where", true)? } catch { _ => return assert false }
+    assert !dev.blood.contains("fn __bs_slot_fn0")
+    assert !dev.blood.contains(".put_fn(")
+    let cap = compile_ok("---\nimport Box from \"../components/Box.bstro\"\nlet label = \"L\"\n---\n<Box>{(x) => <p>{label}:{x}</p>}</Box>")
+    assert !cap.contains("COMPILE ERROR")
+    assert !cap.contains(".put_fn(")
+    let tern = compile_ok("---\nimport Box from \"../components/Box.bstro\"\n---\n<Box>{(n) => n == \"1\" ? <b>one</b> : <i>many</i>}</Box>")
+    assert !tern.contains("COMPILE ERROR")
+    assert tern.contains("fn __bs_slot_fn0(args: Vec<str>, mut __out: http.HtmlBuf) {")
+    assert tern.contains("if n == \"1\" {")
+    assert tern.contains("<b>one</b>") && tern.contains("<i>many</i>")
+}
+
+test "data-astro-prefetch is mirrored to data-bs-prefetch on anchors only unless already set" {
+    let a = compile_ok("<a href=\"/x\" data-astro-prefetch=\"tap\">t</a><a href=\"/b\" data-astro-prefetch>b</a><a href=\"/c\" data-astro-prefetch={k} data-bs-prefetch=\"hover\">c</a>")
+    assert !a.contains("COMPILE ERROR")
+    assert a.contains("data-astro-prefetch=\\\"tap\\\" data-bs-prefetch=\\\"tap\\\"")
+    assert a.contains("data-astro-prefetch data-bs-prefetch=\\\"\\\"")
+    assert a.contains("attr_val(mut out, \"data-astro-prefetch\", k)")
+    assert !a.contains("attr_val(mut out, \"data-bs-prefetch\", k)")
+    let d = compile_ok("<div data-astro-prefetch>d</div>")
+    assert d.contains("data-astro-prefetch") && !d.contains("data-bs-prefetch")
 }
 
 test "dev builds read static markup from the strings file, so text edits keep the Blood identical" {

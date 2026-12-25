@@ -5,15 +5,36 @@ namespace bloodstro.rt
 // JSON bound to the component name and the site key, so a client can neither read them nor render a component with
 // other props. Generated code (`routes.handle`) answers these requests before the router.
 
+/// Pre-rendered HTML of one non-fallback slot passed into a `server:defer` component.
+pub struct ServerIslandSlot {
+    pub name: str
+    pub html: str
+}
+
 /// What `State.open_server_island` hands to the generated `render_server_island`.
 pub struct ServerIslandCall {
     pub name: str
     pub props_json: str
+    pub slots: Vec<ServerIslandSlot> = []
 }
 
 @derive(std.Json)
 struct SiBody {
     pub p: str
+}
+
+@derive(std.Json)
+struct SiSlotWire {
+    pub n: str
+    pub h: str
+}
+
+/// Sealed payload when non-fallback slots travel with the props; `props_json` is the props JSON object as text.
+@derive(std.Json)
+struct SiEnvelope {
+    pub kind: str
+    pub props_json: str
+    pub slots: Vec<SiSlotWire>
 }
 
 const SI_SEGMENT: str = "/_server-islands/"
@@ -47,13 +68,42 @@ const SI_HELPER: str = "<script>window.__bsSI=function(s,u,p){fetch(u,p?{method:
 /// Writes a server island: the fallback between start marker and script; the script fetches the component and swaps
 /// it in. `props_json` is a flat JSON object (see the compiler). The helper script is written once per page.
 pub fn server_island(mut out: http.HtmlBuf, mut ctx: Ctx, name: str, props_json: str, fallback_html: str) needs { std.sys.Random } {
-    let token: str = match seal_text(ctx.secret.clone(), si_purpose(name), props_json) {
+    write_island(mut out, mut ctx, name, props_json, fallback_html)
+}
+
+/// `server_island` for a component that also receives non-fallback slots: their pre-rendered HTML is sealed
+/// alongside the props JSON and opened into `call.slots` on the server island endpoint.
+pub fn server_island_slots(mut out: http.HtmlBuf, mut ctx: Ctx, name: str, props_json: str, fallback_html: str, slots: Slots) needs { std.sys.Random } {
+    if slots.names.is_empty() {
+        write_island(mut out, mut ctx, name, props_json, fallback_html)
+        return
+    }
+    let wires: Vec<SiSlotWire> = []
+    for i in 0..slots.names.len() {
+        wires.push(SiSlotWire { n: slots.names[i].clone(), h: slots.bodies[i].clone() })
+    }
+    let plain = std.json.encode(SiEnvelope { kind: "bs-si-1", props_json: props_json.clone(), slots: wires })
+    write_island(mut out, mut ctx, name, plain, fallback_html)
+}
+
+/// The loader tail of a server island response that renders client islands of its own: `loader_tag_html` is the
+/// output of `bloodstro.islands.loader_tag` for the islands in the response. The script merges the manifest into the
+/// page's `#bs-islands` (or moves it to `<head>`) and appends the loader `<script type="module">` elements so they run.
+pub fn server_island_loader_tail(loader_tag_html: str) -> str {
+    if loader_tag_html.is_empty() { return "" }
+    let h = json_str(loader_tag_html).replace("<", "\\u003c")
+    "<script>(function(h){var t=document.createElement(\"template\");t.innerHTML=h;var m=t.content.querySelector(\"#bs-islands\");if(m){var e=document.getElementById(\"bs-islands\");if(e){try{var c=JSON.parse(e.textContent||\"{}\");var n=JSON.parse(m.textContent||\"{}\");for(var k in n)c[k]=n[k];e.textContent=JSON.stringify(c)}catch(_){}m.remove()}else{(document.head||document.documentElement).appendChild(m)}}t.content.querySelectorAll(\"script\").forEach(function(o){if(o.type===\"application/json\")return;var c=document.createElement(\"script\");for(var i=0;i<o.attributes.length;i++)c.setAttribute(o.attributes[i].name,o.attributes[i].value);c.textContent=o.textContent;(document.head||document.documentElement).appendChild(c)})})(${h})</script>"
+}
+
+fn write_island(mut out: http.HtmlBuf, mut ctx: Ctx, name: str, plain: str, fallback_html: str) needs { std.sys.Random } {
+    let token: str = match seal_text(ctx.secret.clone(), si_purpose(name), plain) {
         .Some(t) => t,
         .None => {
             ctx.random_error = "cannot seal the props of server island $name: the system random source failed"
             return
         },
     }
+
     let base = strip_trailing_slash(ctx.base.clone())
     let seg = server_island_prefix(ctx.si_prefix)
     let url = "$base${seg}$name"
@@ -119,7 +169,21 @@ pub fn State.open_server_island(st: State, req: http.Request) -> Option<ServerIs
         _ => return .None,
     }
     let .Some(props) = open_text(st.key.clone(), si_purpose(name.clone()), token) else { return .None }
-    .Some(ServerIslandCall { name, props_json: props })
+    let props_out = props.clone()
+    let slot_list: Vec<ServerIslandSlot> = []
+    if props.starts_with("{") {
+        let env: Option<SiEnvelope> = try { .Some(std.json.decode<SiEnvelope>(props)?) } catch { _ => .None }
+        match env {
+            .Some(e) => {
+                if e.kind == "bs-si-1" {
+                    props_out = e.props_json.clone()
+                    for s in e.slots { slot_list.push(ServerIslandSlot { name: s.n.clone(), html: s.h.clone() }) }
+                }
+            },
+            .None => {},
+        }
+    }
+    .Some(ServerIslandCall { name, props_json: props_out, slots: slot_list })
 }
 
 /// Status for a refused server island request: 413 when the POST body exceeds `serverIslandBodySizeLimit` (Astro
@@ -177,4 +241,18 @@ test "island script uses GET for short tokens and POST for long ones" {
     assert !long.contains("?p=")
     assert island_script("/_server-islands/A", "") == ""
     assert island_script("/_server-islands/a b", "t") == ""
+}
+
+test "slot envelope round trip and plain props stay compatible" {
+    let env = std.json.encode(SiEnvelope { kind: "bs-si-1", props_json: "{\"title\":\"a\\\"b\"}", slots: [SiSlotWire { n: "header", h: "<b>hi</b>" }] })
+    let decoded: Option<SiEnvelope> = try { .Some(std.json.decode<SiEnvelope>(env)?) } catch { _ => .None }
+    let .Some(back) = decoded else { return assert false }
+    assert back.kind == "bs-si-1" && back.props_json == "{\"title\":\"a\\\"b\"}"
+    assert back.slots.len() == 1 && back.slots[0].n == "header" && back.slots[0].h == "<b>hi</b>"
+    let plain: Option<SiEnvelope> = try { .Some(std.json.decode<SiEnvelope>("{\"title\":\"x\"}")?) } catch { _ => .None }
+    assert plain is .None
+    let tail = server_island_loader_tail("<script type=\"application/json\" id=\"bs-islands\">{\"Counter\":\"/x.wasm\"}</script><script type=\"module\" src=\"/l.js\"></script>")
+    assert tail.starts_with("<script>(function(h)") && tail.ends_with(")</script>") && tail.contains("\\u003c/script>")
+    assert !tail.contains("</script><script")
+    assert server_island_loader_tail("") == ""
 }

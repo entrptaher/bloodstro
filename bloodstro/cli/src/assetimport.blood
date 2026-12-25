@@ -3,6 +3,7 @@ namespace bloodstro.cli
 // Frontmatter equivalents of Vite's asset imports and `import.meta.glob`, resolved at build time by rewriting the
 // frontmatter text before it is compiled (every replacement stays on one line, so error lines do not move):
 //   import txt from "../x.txt?raw"      ->  let txt: str = "<file text>"
+//   import css from "../x.css?inline"   ->  let css: str = "<minified css>"             (no stylesheet injected, like Vite)
 //   import url from "../a.png?url"      ->  let url: str = "<base>/_bs/a.<hash>.png"   (file copied to dist/_bs)
 //   import_raw("../x.txt")              ->  "<file text>"
 //   import_url("../a.png")              ->  "<base>/_bs/a.<hash>.png"
@@ -203,6 +204,7 @@ fn resolve_one(root: str, base: str, assets_dir: str, src_files: Vec<str>, file:
         return ""
     }
     if name == "import_raw" { return quote_blood(read_asset_text(root, target)?) }
+    if name == "import_inline" { return quote_blood(minify_css(read_asset_text(root, target)?)) }
     quote_blood(copy_asset(root, base, assets_dir, target, mut asset_names)?)
 }
 
@@ -221,13 +223,16 @@ fn import_with_query(line: str) -> Option<(str, str, str)> {
     let q = index_from(spec, "?", 0)
     if q >= spec.len() { return .None }
     let query = sub(spec, q + 1, spec.len())
-    if query != "raw" && query != "url" { return .None }
+    if query != "raw" && query != "url" && query != "inline" { return .None }
     .Some((name.clone(), sub(spec, 0, q), query))
 }
 
 /// The text of a `.bstro` file with its frontmatter asset imports resolved. `src_files` are the paths under `src/`.
 pub fn resolve_asset_imports(root: str, base: str, assets_dir: str, src_files: Vec<str>, file: str, text: str, mut asset_names: Vec<str>, mut errors: Vec<CompileError>) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
-    if !(text.contains("import_raw(") || text.contains("import_url(") || text.contains("import_glob(") || text.contains("import_glob_raw(") || text.contains("?raw\"") || text.contains("?url\"")) {
+    let text = if text.contains("astro:config/client") || text.contains("astro:config/server") {
+        resolve_config_imports(root, file, text, mut errors)
+    } else { text.clone() }
+    if !(text.contains("import_raw(") || text.contains("import_url(") || text.contains("import_glob(") || text.contains("import_glob_raw(") || text.contains("?raw\"") || text.contains("?url\"") || text.contains("?inline\"")) {
         return text.clone()
     }
     let sp = try { split_frontmatter(file, text)? } catch { _ => return text.clone() }
@@ -261,7 +266,8 @@ pub fn resolve_asset_imports(root: str, base: str, assets_dir: str, src_files: V
         let rebuilt = std.bytes.Bytes.new()
         let pos = line_start
         if import_with_query(line) is .Some(iq) {
-            let r = resolve_one(root, base, assets_dir, src_files, file, text, sp.front_pos + line_start, if iq.2 == "raw" { "import_raw" } else { "import_url" }, iq.1, mut asset_names, mut errors)?
+            let fn_name = if iq.2 == "raw" { "import_raw" } else if iq.2 == "inline" { "import_inline" } else { "import_url" }
+            let r = resolve_one(root, base, assets_dir, src_files, file, text, sp.front_pos + line_start, fn_name, iq.1, mut asset_names, mut errors)?
             rebuilt.push_str("let ${iq.0}: str = $r")
             pos = line_end
             while ci < order.len() && calls[order[ci]].start < line_end { ci += 1 }
@@ -310,6 +316,7 @@ test "calls are found only as whole identifiers with a literal argument" {
 
 test "an import with ?raw is recognised, a component import is not" {
     assert import_with_query("import t from \"../a.txt?raw\"").is_some()
+    assert import_with_query("import c from \"../a.css?inline\"") is .Some(("c", "../a.css", "inline"))
     assert import_with_query("import Box from \"../Box.bstro\"").is_none()
     assert import_with_query("import { a } from \"x?raw\"").is_none()
 }
