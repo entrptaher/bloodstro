@@ -1,30 +1,102 @@
 namespace bloodstro.cli
 
-/// `bloodstro new <dir>`: writes a small starter site.
-pub fn cmd_new(dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
-    if std.sys.Fs.exists(std.path.join(dir, "src"))? {
+const SCAFFOLD_TEMPLATES: str = "minimal, blog, docs, app"
+
+fn template_known(t: str) -> bool {
+    t == "minimal" || t == "blog" || t == "docs" || t == "app"
+}
+
+/// Project dir for `bloodstro new`: `--root` wins, else the first positional arg after `new`.
+/// Handles `--template <name>` and `--template=<name>` in either position relative to `<dir>`.
+fn scaffold_dir(args: Vec<str>, fallback: str) -> str {
+    let r = opt_value(args.clone(), "--root")
+    if !r.is_empty() { return r }
+    let i: u64 = 1
+    while i < args.len() {
+        let a = args[i].clone()
+        if a.starts_with("--") {
+            if !a.contains("=") && (a == "--template" || a == "--config" || a == "--mode") { i += 2 } else { i += 1 }
+            continue
+        }
+        if !a.starts_with("-") { return a }
+        i += 1
+    }
+    fallback.clone()
+}
+
+/// `bloodstro new <dir> [--template minimal|blog|docs|app] [--docker]`.
+pub fn cmd_new(dir_arg: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let dir = scaffold_dir(args, dir_arg)
+    let tmpl = opt_value(args, "--template")
+    let t = if tmpl.is_empty() { "minimal" } else { tmpl }
+    if !template_known(t.clone()) {
+        std.sys.Stdio.eprintln("error: unknown template `$t` (choose one of: $SCAFFOLD_TEMPLATES)")
+        return 2
+    }
+    if std.sys.Fs.exists(std.path.join(dir.clone(), "src"))? {
         std.sys.Stdio.eprintln("$dir/src already exists")
         return 1
     }
-    write_if_changed(std.path.join(dir, "bloodstro.config.blood"), SCAFFOLD_CONFIG)?
-    write_if_changed(std.path.join(dir, "src/layouts/Base.bstro"), SCAFFOLD_LAYOUT)?
-    write_if_changed(std.path.join(dir, "src/pages/index.bstro"), SCAFFOLD_INDEX)?
-    write_if_changed(std.path.join(dir, "src/styles/global.css"), SCAFFOLD_CSS)?
+    write_if_changed(std.path.join(dir.clone(), "bloodstro.config.blood"), scaffold_config(t.clone()))?
+    write_if_changed(std.path.join(dir.clone(), "src/layouts/Base.bstro"), scaffold_layout(t.clone()))?
+    write_if_changed(std.path.join(dir.clone(), "src/pages/index.bstro"), scaffold_index(t.clone()))?
+    write_if_changed(std.path.join(dir.clone(), "src/styles/global.css"), scaffold_css(t.clone()))?
+    if t == "blog" {
+        write_if_changed(std.path.join(dir.clone(), "src/pages/blog/[slug].bstro"), BLOG_SLUG)?
+        write_if_changed(std.path.join(dir.clone(), "src/pages/rss.xml.blood"), BLOG_RSS)?
+        write_if_changed(std.path.join(dir.clone(), "src/content/blog/first-post.md"), BLOG_POST_1)?
+        write_if_changed(std.path.join(dir.clone(), "src/content/blog/second-post.md"), BLOG_POST_2)?
+    } else if t == "docs" {
+        write_if_changed(std.path.join(dir.clone(), "src/pages/docs/[slug].bstro"), DOCS_SLUG)?
+        write_if_changed(std.path.join(dir.clone(), "src/content/docs/getting-started.md"), DOCS_1)?
+        write_if_changed(std.path.join(dir.clone(), "src/content/docs/configuration.md"), DOCS_2)?
+    } else if t == "app" {
+        write_if_changed(std.path.join(dir.clone(), "src/middleware.blood"), APP_MW)?
+        write_if_changed(std.path.join(dir.clone(), "src/pages/api/hello.blood"), APP_API)?
+    }
     // the Bloodstro look: design tokens, components and fonts, served from /design/
-    copy_tree(std.path.join(framework_home(), "cli/assets/design"), std.path.join(dir, "public/design"))?
-    write_if_changed(std.path.join(dir, "public/robots.txt"), "User-agent: *\nAllow: /\n")?
-    // `bloodstro new <dir> --docker`: a standalone server project with a multi-stage Dockerfile and a systemd unit
+    copy_tree(std.path.join(framework_home(), "cli/assets/design"), std.path.join(dir.clone(), "public/design"))?
+    write_if_changed(std.path.join(dir.clone(), "public/robots.txt"), "User-agent: *\nAllow: /\n")?
+    // `--docker`: a standalone server project with a multi-stage Dockerfile and a systemd unit
     if has_arg("--docker") {
         let abs = std.path.resolve(dir.clone())?
         let name = std.path.file_name(abs.clone()) ?? "site"
-        write_if_changed(std.path.join(dir.clone(), "bloodstro.config.blood"), SCAFFOLD_CONFIG.replace("output: .Static", "output: .Server"))?
+        let cfg = scaffold_config(t.clone())
+        write_if_changed(std.path.join(dir.clone(), "bloodstro.config.blood"), cfg.replace("output: .Static", "output: .Server"))?
         write_if_changed(std.path.join(dir.clone(), "Dockerfile"), dockerfile(true, "dist", "server"))?
         write_if_changed(std.path.join(dir.clone(), ".dockerignore"), dockerignore("dist", ".bloodstro"))?
         write_if_changed(std.path.join(dir.clone(), "$name.service"), systemd_unit(name.clone(), std.path.join(abs, "dist"), "server"))?
     }
     run_cmd("chmod", ["-R", "u+rwX,go+rX", dir.clone()], "", false)?
-    std.sys.Stdio.eprintln("created $dir. Next: cd $dir && bloodstro dev")
+    std.sys.Stdio.eprintln("created $dir ($t template). Next: cd $dir && bloodstro dev")
     0
+}
+
+fn scaffold_config(t: str) -> str {
+    if t == "blog" { return BLOG_CONFIG }
+    if t == "docs" { return DOCS_CONFIG }
+    if t == "app" { return APP_CONFIG }
+    SCAFFOLD_CONFIG
+}
+
+fn scaffold_layout(t: str) -> str {
+    if t == "blog" { return BLOG_LAYOUT }
+    if t == "docs" { return DOCS_LAYOUT }
+    if t == "app" { return APP_LAYOUT }
+    SCAFFOLD_LAYOUT
+}
+
+fn scaffold_index(t: str) -> str {
+    if t == "blog" { return BLOG_INDEX }
+    if t == "docs" { return DOCS_INDEX }
+    if t == "app" { return APP_INDEX }
+    SCAFFOLD_INDEX
+}
+
+fn scaffold_css(t: str) -> str {
+    if t == "blog" || t == "docs" || t == "app" { return BATTERIES_CSS }
+    SCAFFOLD_CSS
 }
 
 const SCAFFOLD_CONFIG: str = r#"namespace site.config
@@ -70,7 +142,310 @@ let items = ["one", "two", "three"]
 </Layout>
 "#
 
+const BLOG_CONFIG: str = r#"namespace site.config
+
+pub fn config() -> bloodstro.rt.Config {
+    bloodstro.rt.Config {
+        site: "https://example.com"
+        output: .Static
+        prefetch: "hover"
+        sitemap: .Some(bloodstro.rt.SitemapConfig { changefreq: "weekly" })
+    }
+}
+"#
+
+const BLOG_LAYOUT: str = r#"---
+import "../styles/global.css"
+struct Props { title: str }
+let { title } = props
+---
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>{title}</title>
+    <link rel="stylesheet" href="/design/components.css">
+  </head>
+  <body class="bs-page">
+    <header class="wrap site-head">
+      <a class="brand" href="/">Field Notes</a>
+      <nav><a href="/">Posts</a> <a href="/rss.xml">RSS</a></nav>
+    </header>
+    <main class="wrap"><slot /></main>
+    <footer class="wrap site-foot">Built with Bloodstro</footer>
+  </body>
+</html>
+"#
+
+const BLOG_INDEX: str = r#"---
+import Layout from "../layouts/Base.bstro"
+@derive(std.Json)
+pub struct Post { title: str, pubDate: str, tags: Vec<str> = [], @std.Json(default: true) description: Option<str> }
+let posts: Vec<bloodstro.content.Entry<Post>> = bloodstro.content.collection<Post>("src/content/blog")?
+bloodstro.content.sort_by_date(mut posts, true)
+---
+<Layout title="Field Notes">
+  <h1>Latest posts</h1>
+  <ul class="post-list">{posts.map { p =>
+    <li>
+      <a class="post-link" href={"/blog/${p.slug}"}>{p.data.title}</a>
+      <p class="meta">{p.data.pubDate} · {p.reading_minutes} min read</p>
+    </li>
+  }}</ul>
+</Layout>
+"#
+
+const BLOG_SLUG: str = r#"---
+import Layout from "../../layouts/Base.bstro"
+@derive(std.Json)
+pub struct Post { title: str, pubDate: str, tags: Vec<str> = [] }
+pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } fails { bloodstro.content.ContentError, std.sys.IoError } {
+    let posts: Vec<bloodstro.content.Entry<Post>> = bloodstro.content.collection<Post>("src/content/blog")?
+    let out: Vec<bloodstro.rt.StaticPath> = []
+    for p in posts { out.push(bloodstro.rt.StaticPath.of("slug", p.slug)) }
+    out
+}
+let slug = ctx.param("slug")
+let all: Vec<bloodstro.content.Entry<Post>> = bloodstro.content.collection<Post>("src/content/blog")?
+let found: Vec<bloodstro.content.Entry<Post>> = []
+for p in all { if p.slug == slug { found.push(p.clone()) } }
+---
+<div>{found.map { p => <Layout title={p.data.title.clone()}><article><h1>{p.data.title.clone()}</h1><p class="meta">{p.data.pubDate.clone()}</p><Fragment set:html={p.body_html.clone()} /></article><p><a href="/">All posts</a></p></Layout> }}</div>
+"#
+
+const BLOG_RSS: str = r#"namespace site.rss
+
+@derive(std.Json)
+pub struct Post { title: str, pubDate: str }
+
+pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Fs } {
+    let posts = try { bloodstro.content.collection<Post>("src/content/blog")? } catch { _ => return http.Response.text(500, "content error") }
+    let items: Vec<bloodstro.content.RssItem> = []
+    for p in posts {
+        items.push(bloodstro.content.RssItem { title: p.data.title.clone(), link: "/blog/${p.slug}", pub_date: p.data.pubDate.clone() })
+    }
+    let site = bloodstro.content.Site { title: "Field Notes", description: "A blog built with Bloodstro", url: ctx.site.clone() }
+    let xml = try { bloodstro.content.rss(site, items)? } catch { _ => return http.Response.text(500, "feed error") }
+    http.Response.text(200, xml).with_content_type("application/xml")
+}
+"#
+
+const BLOG_POST_1: str = r#"---
+title: First post
+pubDate: 2025-01-10
+tags: [intro, news]
+---
+
+Welcome to **Field Notes**, a blog built with Bloodstro content collections.
+
+- Typed frontmatter
+- Static pages and an RSS feed
+- Sitemap and link prefetching included
+"#
+
+const BLOG_POST_2: str = r#"---
+title: Islands where you need them
+pubDate: 2025-02-01
+tags: [islands]
+---
+
+Pages are HTML first. Add a `client:visible` island only for the interactive parts.
+"#
+
+const DOCS_CONFIG: str = r#"namespace site.config
+
+pub fn config() -> bloodstro.rt.Config {
+    bloodstro.rt.Config {
+        site: "https://example.com"
+        output: .Static
+        view_transitions: true
+        prefetch: "hover"
+    }
+}
+"#
+
+const DOCS_LAYOUT: str = r#"---
+import "../styles/global.css"
+struct Props { title: str }
+let { title } = props
+---
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>{title}</title>
+    <link rel="stylesheet" href="/design/components.css">
+  </head>
+  <body class="bs-page">
+    <header class="wrap site-head">
+      <a class="brand" href="/">Handbook</a>
+      <nav><a href="/docs/getting-started">Docs</a> <a href="/docs/configuration">Configuration</a></nav>
+    </header>
+    <div class="docs-shell">
+      <aside class="sidebar">
+        <p class="side-title">Guide</p>
+        <a href="/docs/getting-started">Getting started</a>
+        <a href="/docs/configuration">Configuration</a>
+      </aside>
+      <main class="docs-body"><slot /></main>
+    </div>
+  </body>
+</html>
+"#
+
+const DOCS_INDEX: str = r#"---
+import Layout from "../layouts/Base.bstro"
+---
+<Layout title="Handbook">
+  <h1>Handbook</h1>
+  <p>A documentation site with a collection-driven sidebar, view transitions and link prefetching.</p>
+  <p><a class="btn" href="/docs/getting-started">Start reading</a></p>
+</Layout>
+"#
+
+const DOCS_SLUG: str = r#"---
+import Layout from "../../layouts/Base.bstro"
+@derive(std.Json)
+pub struct Doc { title: str }
+pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } fails { bloodstro.content.ContentError, std.sys.IoError } {
+    let docs: Vec<bloodstro.content.Entry<Doc>> = bloodstro.content.collection<Doc>("src/content/docs")?
+    let out: Vec<bloodstro.rt.StaticPath> = []
+    for d in docs { out.push(bloodstro.rt.StaticPath.of("slug", d.slug)) }
+    out
+}
+let slug = ctx.param("slug")
+let all: Vec<bloodstro.content.Entry<Doc>> = bloodstro.content.collection<Doc>("src/content/docs")?
+let found: Vec<bloodstro.content.Entry<Doc>> = []
+for d in all { if d.slug == slug { found.push(d.clone()) } }
+---
+<div>{found.map { d => <Layout title={d.data.title.clone()}><article><h1>{d.data.title.clone()}</h1><Fragment set:html={d.body_html.clone()} /></article></Layout> }}</div>
+"#
+
+const DOCS_1: str = r#"---
+title: Getting started
+---
+
+Run `bloodstro dev` and edit pages under `src/pages/` or chapters in `src/content/docs/`.
+"#
+
+const DOCS_2: str = r#"---
+title: Configuration
+---
+
+Site-wide options live in `bloodstro.config.blood`.
+"#
+
+const APP_CONFIG: str = r#"namespace site.config
+
+pub fn config() -> bloodstro.rt.Config {
+    bloodstro.rt.Config {
+        site: "http://127.0.0.1:4321"
+        output: .Server
+        security_headers: true
+        max_body_bytes: 1048576
+    }
+}
+"#
+
+const APP_LAYOUT: str = r#"---
+import "../styles/global.css"
+struct Props { title: str }
+let { title } = props
+---
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>{title}</title>
+    <link rel="stylesheet" href="/design/components.css">
+  </head>
+  <body class="bs-page">
+    <header class="wrap site-head">
+      <a class="brand" href="/">Server App</a>
+      <nav><a href="/api/hello">JSON API</a></nav>
+    </header>
+    <main class="wrap"><slot /></main>
+  </body>
+</html>
+"#
+
+const APP_INDEX: str = r#"---
+import Layout from "../layouts/Base.bstro"
+let name = ctx.query_param("name") ?? "world"
+---
+<Layout title="Server App">
+  <span class="bs-stamp">server output</span>
+  <h1>Hello, {name}</h1>
+  <p>Served per request by the standalone native binary, with middleware headers and security headers on.</p>
+  <div class="bs-panel">curl http://127.0.0.1:4321/api/hello?name=bloodstro</div>
+</Layout>
+"#
+
+const APP_MW: str = r#"namespace site.middleware
+
+pub fn before(mut ctx: bloodstro.rt.Ctx) -> Option<http.Response> {
+    ctx.set_local("greeting", "handled by middleware")
+    .None
+}
+
+pub fn after(mut ctx: bloodstro.rt.Ctx, mut res: http.Response) {
+    ctx.add_header("X-Request-Id", "r${ctx.request_id}")
+}
+"#
+
+const APP_API: str = r#"namespace site.api.hello
+
+@derive(std.Json)
+pub struct Reply { message: str, method: str }
+
+pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response {
+    let name = ctx.query_param("name") ?? "world"
+    http.Response.json(200, Reply { message: "hello $name", method: ctx.method.clone() })
+}
+
+pub fn post(ctx: bloodstro.rt.Ctx) -> http.Response {
+    http.Response.json(200, Reply { message: ctx.body_text(), method: ctx.method.clone() })
+}
+"#
+
+const BATTERIES_CSS: str = r#".wrap { max-width: 46rem; margin: 0 auto; padding: 0 1.25rem; }
+.site-head { display: flex; justify-content: space-between; align-items: center; padding-top: 1.5rem; padding-bottom: 1rem; }
+.brand { font-weight: 700; text-decoration: none; font-size: 1.1rem; }
+.site-head nav a { margin-left: 1rem; text-decoration: none; }
+.meta { color: var(--bs-ink-2, #555); font-size: 0.9rem; }
+.post-list { list-style: none; padding: 0; }
+.post-list li { margin: 1.25rem 0; }
+.post-link { font-size: 1.25rem; font-weight: 600; text-decoration: none; }
+.site-foot { color: var(--bs-ink-2, #666); font-size: 0.85rem; padding-top: 2rem; }
+.docs-shell { max-width: 64rem; margin: 0 auto; display: grid; grid-template-columns: 14rem 1fr; gap: 2rem; padding: 1rem 1.25rem; }
+.sidebar { display: flex; flex-direction: column; gap: 0.4rem; border-right: 1px solid rgba(0,0,0,0.1); }
+.sidebar a { text-decoration: none; padding: 0.25rem 0; }
+.side-title { font-weight: 700; margin: 0 0 0.5rem; text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.08em; }
+.docs-body { min-width: 0; }
+.btn { display: inline-block; padding: 0.5rem 1rem; border-radius: 0.5rem; text-decoration: none; font-weight: 600; }
+"#
+
 fn has_arg(flag: str) -> bool needs { std.sys.Env } {
     for a in std.os.args() { if a == flag { return true } }
     false
+}
+
+test "scaffold: template names and dir argument parsing" {
+    assert template_known("minimal") && template_known("blog") && template_known("docs") && template_known("app")
+    assert !template_known("astro") && !template_known("")
+    assert scaffold_dir(["new", "mysite", "--template", "blog"], ".") == "mysite"
+    assert scaffold_dir(["new", "--template", "blog", "mysite"], ".") == "mysite"
+    assert scaffold_dir(["new", "--template=app", "mysite"], ".") == "mysite"
+    assert scaffold_dir(["new", "mysite"], ".") == "mysite"
+    assert scaffold_dir(["new", "--root", "r1", "--template", "docs"], ".") == "r1"
+    assert scaffold_dir(["new", "--template", "docs"], "fallback") == "fallback"
+}
+
+test "scaffold: presets emit distinct config and pages" {
+    assert scaffold_config("blog").contains("sitemap:")
+    assert scaffold_config("docs").contains("view_transitions: true")
+    assert scaffold_config("app").contains("output: .Server") && scaffold_config("app").contains("security_headers: true")
+    assert !scaffold_config("blog").replace("output: .Static", "output: .Server").contains("output: .Static")
+    assert scaffold_layout("blog").contains("<slot />") && scaffold_layout("docs").contains("sidebar")
+    assert scaffold_index("app").contains("ctx.query_param")
 }

@@ -72,7 +72,31 @@ Commands, run inside the project (or pass the directory as the second argument):
 | `bloodstro build [--output server\|static]` | compile, prerender, write `dist/` (and `dist/server` for server output) |
 | `bloodstro preview [--port N]` | serve `dist/` (static) or run `dist/server` (server) |
 | `bloodstro check` | compile every page and type-check the generated Blood, errors mapped back to `.bstro` lines |
-| `bloodstro new <dir>` | create the starter project |
+| `bloodstro new <dir> [--template minimal\|blog\|docs\|app]` | create a starter project (default template: `minimal`) |
+
+## Starter presets
+
+`bloodstro new` ships four batteries-included presets. Pick one with `--template <name>` (or `--template=<name>`;
+the flag may come before or after `<dir>`):
+
+| Template | What you get |
+|---|---|
+| `minimal` (default) | layout, page, stylesheet and the `/design/` tokens — the smallest starting point |
+| `blog` | typed Markdown collection in `src/content/blog`, sorted index and `/blog/<slug>` pages, `/rss.xml`, sitemap config and link prefetch (`@astrojs/rss` / `@astrojs/sitemap` style, built in) |
+| `docs` | sidebar layout, docs collection in `src/content/docs` with `/docs/<slug>` routes, view transitions router and link prefetch |
+| `app` | `output: .Server`, `src/middleware.blood` adding `X-Request-Id`, a JSON GET/POST endpoint at `/api/hello`, `security_headers: true` and a 1 MiB body limit |
+
+```sh run in=project prints="presets ok"
+bloodstro new blog-site --template blog
+(cd blog-site && bloodstro build && test -f dist/rss.xml && grep -q "First post" dist/blog/first-post/index.html)
+bloodstro new --template docs docs-site
+(cd docs-site && bloodstro build && grep -q "sidebar" dist/docs/getting-started/index.html)
+echo "presets ok"
+```
+
+Add `--docker` to any preset to switch `output` to `.Server` and write a `Dockerfile`, `.dockerignore` and a systemd
+unit. Once a project exists, [plugins and `bloodstro add` recipes](plugins.md) add sitemaps, robots routes, Alpine,
+Partytown and more.
 
 ## Develop with live reload
 

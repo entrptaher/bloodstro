@@ -14,8 +14,8 @@ linked guide), or a command. Where STATUS.md and the CLI disagreed, the CLI resu
 | Feature | State | Notes | Proof |
 |---|---|---|---|
 | Directory convention | partial | `src/pages`, `src/components`, `src/layouts`, `src/content`, `src/middleware.blood`, `public/` (copied verbatim), `bloodstro.config.blood`. No `srcDir` / `publicDir` / `outDir` keys | [getting started](getting-started.md#3-create-a-project), [public copy](#proofs) |
-| CLI | partial | `new`, `dev`, `build`, `preview`, `check`, `--port`, `--output`. No `add`, `sync`, `info`, `--host`, `--open`, `--config`; the project dir is a positional argument instead of `--root` | [unknown command](#proofs) |
-| Config API | partial | typed `Config` struct: `site`, `base`, `output`, `trailing_slash`, `redirects`, `port`, `host`, `inline_limit`, `compress_html`, `view_transitions`, `prefetch`, `security_headers`. No `build.*`, `integrations`, `markdown`, `vite`, `i18n`, `env` | [configuration](configuration.md) |
+| CLI | partial | `new` (`--template minimal\|blog\|docs\|app`), `build`, `dev`, `preview`, `check`, `sync`, `info`, `db`, `add` (built-in recipes and settings), `create-key`, `cache prune`, `--root`, `--config`, `--port`, `--host`, `--open`, `--mode`, `--outDir` | [plugins](plugins.md), [starter presets](getting-started.md#starter-presets), [unknown command](#proofs) |
+| Config API | partial | typed `Config` struct: `site`, `base`, `output`, `trailing_slash`, `redirects`, `port`, `host`, `inline_limit`, `compress_html`, `view_transitions`, `prefetch`, `security_headers`, `integrations`. No `build.*`, `markdown`, `vite`, `i18n`, `env` | [configuration](configuration.md) |
 | Build options | partial | always directory format, assets under `/_bs/`, one merged fingerprinted CSS per page, `inline_limit` for inlining. No `build.format`, `assetsPrefix`, `concurrency` | [styles](styles-and-scripts.md), [inline_limit](configuration.md#inline_limit) |
 | Dev server | partial | rebuild on change, server restart, SSE live reload (~0.8 s edit to reload). No HMR, no error overlay, no dev toolbar | [dev](getting-started.md#develop-with-live-reload) |
 | Preview | works | serves `dist/` like a static host, or runs `dist/server` | [rendering](rendering.md) (every `GET` expectation uses `bloodstro preview`) |
@@ -144,8 +144,8 @@ linked guide), or a command. Where STATUS.md and the CLI disagreed, the CLI resu
 
 | Feature | State | Notes | Proof |
 |---|---|---|---|
-| Integration API | missing | no hooks | |
-| `astro add` | missing | `bloodstro add` is an unknown command | [unknown command](#proofs) |
+| Integration API | partial | 8 hooks (`config_setup`/`config_done`, `routes_resolved`, `server_setup`/`start`/`done`, `build_start`/`build_done`) on modules in `Config.integrations`; `IntegrationApi` injects routes, scripts, middleware, client directives and files. No `astro:build:setup` / `astro:build:generated` / `astro:build:ssr` hooks | [plugins](plugins.md) |
+| `astro add` | partial | `bloodstro add` writes built-in recipes (`robots`, `sitemap`, `alpine`, `partytown`) and settings (`tailwind`, `prefetch`, `output`, adapters, `docker`, `systemd`) into `bloodstro.config.blood`; does not install npm packages from a registry | [plugins](plugins.md) |
 | Container, testing | partial | `blood test` for Blood code (frontmatter helpers, endpoints logic, islands against an in-memory DOM); no component render API | `bloodstro/islands/README.md` |
 | Editor tooling | partial | VS Code extension with grammar, snippets and a stdio LSP for diagnostics/symbols/completion in `bloodstro/editor` (`bash bloodstro/editor/test.sh`: 38 of 39 tests passed when this page was checked, the document-symbols test failed); not run inside VS Code, no hover/definition, no formatter | `bloodstro/editor/PROGRESS.md` |
 | TypeScript | N/A | | |
@@ -155,8 +155,8 @@ linked guide), or a command. Where STATUS.md and the CLI disagreed, the CLI resu
 | State | Rows |
 |---|---:|
 | works | 24 |
-| partial | 39 |
-| missing | 20 |
+| partial | 41 |
+| missing | 18 |
 | N/A | 8 |
 | total | 91 |
 
@@ -166,12 +166,12 @@ linked guide), or a command. Where STATUS.md and the CLI disagreed, the CLI resu
 
 The snippets below back the rows whose proof is not in another guide.
 
-`public/` is copied verbatim, and unknown CLI commands are refused (`add`, `sync`, `info`):
+`public/` is copied verbatim, and unknown CLI commands are refused (exit code 2):
 
 ```sh run in=project prints="public ok|unknown ok"
 bloodstro build >/dev/null 2>&1
 cmp public/robots.txt dist/robots.txt && echo public ok
-for c in add sync info; do
+for c in frobnicate definitely-not-a-command; do
   if bloodstro $c 2>/dev/null; then exit 1; fi
   bloodstro $c 2>&1 | grep -q "unknown command" || exit 1
 done
