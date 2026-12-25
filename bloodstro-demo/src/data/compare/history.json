@@ -439,12 +439,100 @@
     "requests_total": 83,
     "pages": 19
    }
+  },
+  {
+   "date": "2026-12-25T00:42:15Z",
+   "commit": "2fe5a0c",
+   "bs": {
+    "script_median_br": 2219,
+    "script_total_br": 57026,
+    "total_median_br": 8856,
+    "wasm_total_br": 7849,
+    "requests_median": 4,
+    "requests_total": 71,
+    "pages": 19
+   },
+   "astro": {
+    "script_median_br": 5560,
+    "script_total_br": 107795,
+    "total_median_br": 13775,
+    "wasm_total_br": 0,
+    "requests_median": 4,
+    "requests_total": 83,
+    "pages": 19
+   }
+  },
+  {
+   "date": "2026-12-25T00:47:36Z",
+   "commit": "4034d2e",
+   "bs": {
+    "script_median_br": 2219,
+    "script_total_br": 57026,
+    "total_median_br": 9043,
+    "wasm_total_br": 7849,
+    "requests_median": 4,
+    "requests_total": 71,
+    "pages": 19
+   },
+   "astro": {
+    "script_median_br": 5560,
+    "script_total_br": 107795,
+    "total_median_br": 13775,
+    "wasm_total_br": 0,
+    "requests_median": 4,
+    "requests_total": 83,
+    "pages": 19
+   }
+  },
+  {
+   "date": "2026-12-25T00:51:23Z",
+   "commit": "197d8f1",
+   "bs": {
+    "script_median_br": 2219,
+    "script_total_br": 57026,
+    "total_median_br": 8903,
+    "wasm_total_br": 7849,
+    "requests_median": 4,
+    "requests_total": 71,
+    "pages": 19
+   },
+   "astro": {
+    "script_median_br": 5560,
+    "script_total_br": 107795,
+    "total_median_br": 13775,
+    "wasm_total_br": 0,
+    "requests_median": 4,
+    "requests_total": 83,
+    "pages": 19
+   }
+  },
+  {
+   "date": "2026-12-25T00:54:43Z",
+   "commit": "e8b9b7a",
+   "bs": {
+    "script_median_br": 2219,
+    "script_total_br": 57026,
+    "total_median_br": 8893,
+    "wasm_total_br": 7849,
+    "requests_median": 4,
+    "requests_total": 71,
+    "pages": 19
+   },
+   "astro": {
+    "script_median_br": 5560,
+    "script_total_br": 107795,
+    "total_median_br": 13775,
+    "wasm_total_br": 0,
+    "requests_median": 4,
+    "requests_total": 83,
+    "pages": 19
+   }
   }
  ],
  "width": 600,
  "height": 160,
- "bs_line": "44,11 73,11 101,46 130,46 159,46 187,45 216,45 244,45 273,101 302,101 330,101 359,101 388,101 416,101 445,101 473,101 502,101 531,101 559,101 588,101",
- "astro_line": "44,48 73,48 101,48 130,48 159,48 187,48 216,48 244,48 273,48 302,48 330,48 359,48 388,48 416,48 445,48 473,48 502,48 531,48 559,48 588,48",
+ "bs_line": "44,11 68,11 91,46 115,46 139,46 162,45 186,45 210,45 233,101 257,101 281,101 304,101 328,101 351,101 375,101 399,101 422,101 446,101 470,101 493,101 517,101 541,101 564,101 588,101",
+ "astro_line": "44,48 68,48 91,48 115,48 139,48 162,48 186,48 210,48 233,48 257,48 281,48 304,48 328,48 351,48 375,48 399,48 422,48 446,48 470,48 493,48 517,48 541,48 564,48 588,48",
  "ticks": [
   {
    "y": 136,
@@ -475,118 +563,142 @@
    "label": "12-24 08:35"
   },
   {
-   "x": 73,
+   "x": 68,
    "bs_y": 11,
    "astro_y": 48,
    "label": "12-24 08:40"
   },
   {
-   "x": 101,
+   "x": 91,
    "bs_y": 46,
    "astro_y": 48,
    "label": "12-24 09:12"
   },
   {
-   "x": 130,
+   "x": 115,
    "bs_y": 46,
    "astro_y": 48,
    "label": "12-24 09:48"
   },
   {
-   "x": 159,
+   "x": 139,
    "bs_y": 46,
    "astro_y": 48,
    "label": "12-24 09:57"
   },
   {
-   "x": 187,
+   "x": 162,
    "bs_y": 45,
    "astro_y": 48,
    "label": "12-24 10:25"
   },
   {
-   "x": 216,
+   "x": 186,
    "bs_y": 45,
    "astro_y": 48,
    "label": "12-24 10:32"
   },
   {
-   "x": 244,
+   "x": 210,
    "bs_y": 45,
    "astro_y": 48,
    "label": "12-24 11:10"
   },
   {
-   "x": 273,
+   "x": 233,
    "bs_y": 101,
    "astro_y": 48,
    "label": "12-24 13:14"
   },
   {
-   "x": 302,
+   "x": 257,
    "bs_y": 101,
    "astro_y": 48,
    "label": "12-24 13:28"
   },
   {
-   "x": 330,
+   "x": 281,
    "bs_y": 101,
    "astro_y": 48,
    "label": "12-24 15:29"
   },
   {
-   "x": 359,
+   "x": 304,
    "bs_y": 101,
    "astro_y": 48,
    "label": "12-24 16:15"
   },
   {
-   "x": 388,
+   "x": 328,
    "bs_y": 101,
    "astro_y": 48,
    "label": "12-24 16:49"
   },
   {
-   "x": 416,
+   "x": 351,
    "bs_y": 101,
    "astro_y": 48,
    "label": "12-24 17:42"
   },
   {
-   "x": 445,
+   "x": 375,
    "bs_y": 101,
    "astro_y": 48,
    "label": "12-24 18:08"
   },
   {
-   "x": 473,
+   "x": 399,
    "bs_y": 101,
    "astro_y": 48,
    "label": "12-24 18:13"
   },
   {
-   "x": 502,
+   "x": 422,
    "bs_y": 101,
    "astro_y": 48,
    "label": "12-24 18:25"
   },
   {
-   "x": 531,
+   "x": 446,
    "bs_y": 101,
    "astro_y": 48,
    "label": "12-24 19:05"
   },
   {
-   "x": 559,
+   "x": 470,
    "bs_y": 101,
    "astro_y": 48,
    "label": "12-25 00:07"
   },
   {
-   "x": 588,
+   "x": 493,
    "bs_y": 101,
    "astro_y": 48,
    "label": "12-25 00:17"
+  },
+  {
+   "x": 517,
+   "bs_y": 101,
+   "astro_y": 48,
+   "label": "12-25 00:42"
+  },
+  {
+   "x": 541,
+   "bs_y": 101,
+   "astro_y": 48,
+   "label": "12-25 00:47"
+  },
+  {
+   "x": 564,
+   "bs_y": 101,
+   "astro_y": 48,
+   "label": "12-25 00:51"
+  },
+  {
+   "x": 588,
+   "bs_y": 101,
+   "astro_y": 48,
+   "label": "12-25 00:54"
   }
  ],
  "top_kb": 8
