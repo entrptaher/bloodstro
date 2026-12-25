@@ -2157,6 +2157,8 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         gen_files.push(("site/builtins_code.blood", builtin_code_source()))
         gen_files.push(("site/builtins_image.blood", builtin_image_source()))
         gen_files.push(("site/builtins_picture.blood", builtin_picture_source()))
+        gen_files.push(("site/builtins_debug.blood", builtin_debug_source()))
+        gen_files.push(("site/builtins_font.blood", builtin_font_source(cfg_ns, cfg_text.contains("fn fonts("))))
     }
     // package files
     let ws = std.bytes.Bytes.new()
@@ -2187,8 +2189,6 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut pk, "        Dep { name: \"bloodstro.content\", source: .Path { path: \"../_fw/content\" }, caps: $CAPS }")
     if uses_extras { out_line(mut pk, "        Dep { name: \"bloodstro.extras\", source: .Path { path: \"../_fw/extras\" }, caps: $CAPS }") }
     if uses_db {
-        gen_files.push(("site/builtins_debug.blood", builtin_debug_source()))
-        gen_files.push(("site/builtins_font.blood", builtin_font_source(cfg_ns, cfg_text.contains("fn fonts("))))
         out_line(mut pk, "        Dep { name: \"bloodstro.db\", source: .Path { path: \"../_fw/db\" }, caps: [.Clock, .Fs, .Stdio, .Env] }")
         out_line(mut pk, "        Dep { name: \"sql\", source: .Blood, caps: [.Clock] }")
         out_line(mut pk, "        Dep { name: \"sql.sqlite\", source: .Blood, caps: [.Clock, .Fs, .Stdio] }")
