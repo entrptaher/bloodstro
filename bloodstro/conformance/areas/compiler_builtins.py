@@ -101,5 +101,86 @@ class FontTag:
                 shutil.rmtree(ad, ignore_errors=True)
 
 
+# ---- <ResponsiveImage> / <ResponsivePicture>: Astro's components are <Image {...props} class={className} /> and the Picture equivalent
+RESP_ASTRO = """---
+import { Image, Picture } from 'astro:assets';
+import ResponsiveImage from 'astro/components/ResponsiveImage.astro';
+import ResponsivePicture from 'astro/components/ResponsivePicture.astro';
+import x from '../assets/x.png';
+---
+<html><head><title>t</title></head><body>
+<div id="ri"><ResponsiveImage src={x} alt="a" layout="constrained" width={200} /></div><div id="i"><Image src={x} alt="a" layout="constrained" width={200} /></div>
+<div id="rf"><ResponsiveImage src={x} alt="d" layout="fixed" width={100} class="k" /></div><div id="f"><Image src={x} alt="d" layout="fixed" width={100} class="k" /></div>
+<div id="rp"><ResponsivePicture src={x} alt="b" layout="full-width" formats={['webp']} /></div><div id="p"><Picture src={x} alt="b" layout="full-width" formats={['webp']} /></div>
+</body></html>
+"""
+RESP_BLOOD = """<html><head><title>t</title></head><body>
+<div id="ri"><ResponsiveImage src="src/assets/x.png" alt="a" layout="constrained" width={200} /></div><div id="i"><Image src="src/assets/x.png" alt="a" layout="constrained" width={200} /></div>
+<div id="rf"><ResponsiveImage src="src/assets/x.png" alt="d" layout="fixed" width={100} class="k" /></div><div id="f"><Image src="src/assets/x.png" alt="d" layout="fixed" width={100} class="k" /></div>
+<div id="rp"><ResponsivePicture src="src/assets/x.png" alt="b" layout="full-width" formats="webp" /></div><div id="p"><Picture src="src/assets/x.png" alt="b" layout="full-width" formats="webp" /></div>
+</body></html>
+"""
+# attributes the layout decides (Astro getWidths/getSizes + data-astro-image*); src/srcset files and formats are <Image> core (extras/src/img.blood)
+LAYOUT_ATTRS = ("alt", "sizes", "width", "height", "class", "data-astro-image", "data-astro-image-fit", "data-astro-image-pos", "loading", "decoding")
+
+
+def _png(w, h):
+    import struct, zlib
+    rows = b"".join(b"\x00" + b"".join(bytes([(x * 7 + y * 3) % 256, (x * 3) % 256, (y * 5) % 256]) for x in range(w)) for y in range(h))
+
+    def ch(t, d):
+        c = struct.pack(">I", len(d)) + t + d
+        return c + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    return b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + ch(b"IDAT", zlib.compress(rows)) + ch(b"IEND", b"")
+
+
+class Responsive:
+    def __init__(self):
+        import types
+        self.site = types.SimpleNamespace(mode="preview")
+
+    def run(self):
+        from _twin import astro_project, astro_build
+        area = "compiler_builtins"
+        sup = "cli/src/builtins.blood builtin_ns (ResponsiveImage -> image, ResponsivePicture -> picture), IMAGE_PROPS layout"
+        cite = "astro 7.5.3 components/ResponsiveImage.astro, ResponsivePicture.astro"
+        png = _png(400, 300)
+        ad = astro_project("cresp", {"src/pages/r.astro": RESP_ASTRO, "src/assets/x.png": png}, "export default { devToolbar: { enabled: false } };\n")
+        rc, log = astro_build(ad)
+        s = Site("cresp", {"src/pages/r.bstro": RESP_BLOOD, "src/assets/x.png": png}, output="static")
+        ok = s.build()
+        try:
+            if rc != 0 or not ok:
+                record(area, "<ResponsiveImage>/<ResponsivePicture>: both build", cite, "both build", False, "astro rc=%d %s | bloodstro %s %s" % (rc, tail(log, 300), ok, tail(s.build_log, 500)), "", sup)
+                return
+            ah = open(os.path.join(ad, "dist", "r", "index.html")).read()
+            bh = open(os.path.join(s.dir, "dist", "r", "index.html")).read()
+
+            def block(h, i):
+                m = re.search(r'<div id="%s">(.*?)</div>' % i, h, re.S)
+                return m.group(1) if m else ""
+
+            def strip_files(t):
+                return re.sub(r'(src|srcset)="[^"]*"', r'\1=""', t)
+            same = all(block(h, a) == block(h, b) for h in (ah, bh) for a, b in (("ri", "i"), ("rf", "f"), ("rp", "p")))
+            record(area, "<ResponsiveImage>/<ResponsivePicture> render exactly what <Image>/<Picture> render with the same props (both in Astro and in Bloodstro)", cite,
+                   "identical blocks", same and bool(block(bh, "ri")), "bloodstro ri=%r i=%r" % (block(bh, "ri")[:200], block(bh, "i")[:200]), "", sup)
+
+            def attrs(t):
+                out = []
+                for tag in re.findall(r"<img\b[^>]*>", t):
+                    d = dict(re.findall(r'([\w-]+)="([^"]*)"', tag))
+                    out.append({k: d.get(k) for k in LAYOUT_ATTRS})
+                return out
+            for i in ("ri", "rf", "rp"):
+                a, b = attrs(block(ah, i)), attrs(block(bh, i))
+                record(area, "<%s> (%s): layout attributes equal Astro's" % ("ResponsivePicture" if i == "rp" else "ResponsiveImage", i), cite + " + assets/layout.js",
+                       str(a), a == b and bool(a), "ours=%s astro=%s" % (b, a), "", sup)
+        finally:
+            if not os.environ.get("KEEP_FIXTURES"):
+                shutil.rmtree(s.dir, ignore_errors=True)
+                shutil.rmtree(ad, ignore_errors=True)
+
+
 def suites():
-    return _cmp.pin_ports(twin_suites("compiler_builtins", "cbuiltins", {}, {}, ITEMS, SUSPECT)) + [FontTag()]
+    return _cmp.pin_ports(twin_suites("compiler_builtins", "cbuiltins", {}, {}, ITEMS, SUSPECT)) + [FontTag(), Responsive()]
