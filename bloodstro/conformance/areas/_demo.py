@@ -4,7 +4,7 @@
 import http.server, os, re, subprocess, threading, html
 import lib
 
-DEV = "/home/ubuntu/dev"
+DEV = os.environ.get("BS_DEMO_SRC") or "/home/ubuntu/dev"
 WS = os.path.expanduser(os.environ.get("BS_DEMO_WS", "~/.cache/bs-demo"))
 PORTS = [int(os.environ["BS_DEMO_PORT"]) + k for k in range(4)] if os.environ.get("BS_DEMO_PORT") else [lib.fixed_port("_demo", k) for k in range(4)]
 # Browser checks (Chromium/Playwright) run only in the lead's final visual phase: BS_VISUAL=1 (RESUME.md PHASES).

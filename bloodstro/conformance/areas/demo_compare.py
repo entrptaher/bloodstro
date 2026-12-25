@@ -17,9 +17,9 @@ import html, importlib.util, json, os, re, shutil, subprocess
 import lib
 from lib import Suite, record, tail
 
-DEV = "/home/ubuntu/dev"
+DEV = os.environ.get("BS_DEMO_SRC") or "/home/ubuntu/dev"
 # the same workspace as scripts/compare/build.sh (demo/, astro/, fw/), so both reuse one Blood store and build incrementally
-WS = os.path.expanduser("~/.cache/bs-compare")
+WS = os.path.expanduser(os.environ.get("BS_COMPARE_WS") or "~/.cache/bs-compare")
 DEMO = DEV + "/bloodstro-demo"
 TWIN = DEV + "/astro-compare"
 DATA = "src/data/compare"

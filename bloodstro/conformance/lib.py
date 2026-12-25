@@ -509,6 +509,8 @@ class Site:
 VISUAL = os.environ.get("BS_VISUAL") == "1"
 SKIP_WHY = "needs a browser: set BS_VISUAL=1"
 BROWSER_PY = os.path.join(HERE, "..", "islands", ".venv", "bin", "python")
+if not os.path.exists(BROWSER_PY):
+    BROWSER_PY = "/home/ubuntu/dev/bloodstro/islands/.venv/bin/python"
 
 
 def _have_chromium():

@@ -31,12 +31,32 @@ lib.prune_old_runs()
 for a in only:
     if a not in areas:
         print("warning: ONLY names no area: %s (areas are the file names in areas/)" % a, file=sys.stderr)
+import _demo as _demomod
+
+def _serial_key(a, m, ms):
+    # Areas sharing _demo's fixed PORTS (and reused BS_DEMO_WS workspaces) or rt_i18n's fixed Astro port
+    # cannot run concurrently with each other even when JOBS > 1.
+    if a == "rt_i18n":
+        return "rt_i18n"
+    if any(v is _demomod for v in vars(m).values()):
+        return "_demo"
+    for s in ms:
+        if isinstance(s.site, _demomod.DemoSite):
+            return "_demo"
+    return None
+
 suites = []
+sgroups = collections.OrderedDict()
 for a in areas:
     if only and a not in only:
         continue
     m = importlib.import_module(a)
-    suites += m.suites()
+    ms = m.suites()
+    k = _serial_key(a, m, ms)
+    if k is not None:
+        sgroups.setdefault(k, []).extend(ms)
+    else:
+        suites += ms
 # Up front: every port of every selected area must be free (an owner pid is named), instead of a mysterious failure later.
 if os.environ.get("CONF_PORT_CHECK", "1") != "0":
     sel = [a for a in areas if not only or a in only]
@@ -66,6 +86,9 @@ par = [s for s in suites if s.site.mode != "dev"]
 seq = [s for s in suites if s.site.mode == "dev"]
 with ThreadPoolExecutor(jobs) as ex:
     list(ex.map(lambda s: s.run(), par))
+for ms in sgroups.values():
+    for s in ms:
+        s.run()
 for s in seq:
     s.run()
 elapsed = time.time() - t0
