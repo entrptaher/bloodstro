@@ -4,7 +4,8 @@ from lib import *
 import _cmp
 
 DATA = {"data/a.txt": "alpha\n", "data/b.txt": "beta & <b>\n", "data/sub/c.txt": "gamma\n", "data/skip.md": "no\n",
-        "data/pic.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>\n"}
+        "data/pic.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>\n",
+        "styles/i.css": "/* c */\n.a { color: red; padding: 0 10px; }\n.b { margin: 1px 2px; }\n"}
 SA = dict(DATA)
 SB = {"src/" + k: v for k, v in DATA.items()}
 
@@ -36,6 +37,10 @@ ITEMS = [
     dict(id="import_url_statement", front_astro="", front_blood='import u from "../data/pic.svg?url"',
          astro="<p>x</p>", blood="<p>{u.starts_with(\"/_bs/pic.\") && u.ends_with(\".svg\")}</p>",
          expect="<p>true</p>", cite="?url gives the fingerprinted public URL of the copied file (Astro: /_astro/pic.<hash>.svg)"),
+    dict(id="import_inline_css", front_astro='import css from "../styles/i.css?inline";', front_blood='import css from "../styles/i.css?inline"',
+         astro="<p>{css}</p>", blood="<p>{css}</p>",
+         expect="<p>.a{color:red;padding:0 10px}.b{margin:1px 2px}</p>",
+         cite="docs.astro.build/en/guides/imports/#inlining-styles: ?inline exports the minified CSS string, no stylesheet link"),
 ]
 
 

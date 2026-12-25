@@ -104,6 +104,8 @@ pub struct Ctx {
     pub status_text: str = ""
     /// True once the page wrote the server island helper script.
     pub si_helper: bool = false
+    /// Set when session id generation fails (no system randomness); `seal` / server island render answer 500.
+    pub random_error: str = ""
 }
 
 /// Per-request session state (`Astro.session`). The server loads it before the page runs when the request carries

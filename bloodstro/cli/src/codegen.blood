@@ -87,6 +87,7 @@ struct Gen {
     dev: bool
     strs: Vec<str>
     fw_islands: bool
+    slot_fns: Vec<(str, u64)>
 }
 
 fn line_starts(src: str) -> Vec<u64> {
@@ -650,6 +651,24 @@ fn gen_attrs(mut g: Gen, n: Node) fails { CompileError } {
             continue
         }
         if a.name == "style" && g.dvars.len() > 0 && takes_vars(tag) { continue }
+        if tag == "a" && a.name == "data-astro-prefetch" {
+            let has_bs = false
+            for b in n.attrs { if b.name == "data-bs-prefetch" { has_bs = true } }
+            if !has_bs {
+                if a.kind == A_STATIC {
+                    raw(mut g, " data-astro-prefetch=\"${attr_text_value(a)}\" data-bs-prefetch=\"${attr_text_value(a)}\"", a.pos)
+                    continue
+                } else if a.kind == A_BOOL {
+                    raw(mut g, " data-astro-prefetch data-bs-prefetch=\"\"", a.pos)
+                    continue
+                } else {
+                    let v = a.value.trim()
+                    emit_line(mut g, "site.bs_attrs.attr_val(mut ${g.cur}, \"data-astro-prefetch\", ${typed_code(v)})", a.pos)
+                    emit_line(mut g, "site.bs_attrs.attr_val(mut ${g.cur}, \"data-bs-prefetch\", ${typed_code(v)})", a.pos)
+                    continue
+                }
+            }
+        }
         if a.kind == A_STATIC && a.name == "id" && is_heading_tag(tag) && a.value.contains("{") && a.value.contains("}") {
             // MDX heading `# {title}` is `<h1 id="{title}">`: the id is the slug of the rendered text
             emit_line(mut g, "bloodstro.rt.attr_str(mut ${g.cur}, \"id\", bloodstro.content.heading_slug(${interpolated(a.value)}))", a.pos)
@@ -1473,9 +1492,10 @@ fn fw_slot_templates(mut g: Gen, n: Node, names: Vec<str>) fails { CompileError 
     }
 }
 
-/// `<C server:defer a="x" n={n}><p slot="fallback">...</p></C>`: the page writes the fallback and a script that fetches the
-/// component from `/_server-islands/C` (rt `server_island`). The props travel sealed inside the URL; they are flat JSON:
-/// strings, numbers, booleans.
+/// `<C server:defer a="x" n={n}><p slot="fallback">...</p><span>...</span><b slot="h">H</b></C>`: the page writes the
+/// fallback and a script that fetches the component from `/_server-islands/C` (rt `server_island`). Props travel sealed
+/// inside the URL (flat JSON: strings, numbers, booleans); non-fallback slots are pre-rendered on the page (Astro
+/// `renderSlotToString`) and sealed alongside the props, then handed to the component's `Slots` on the endpoint.
 fn gen_server_defer(mut g: Gen, n: Node, alias: str) fails { CompileError } {
     for a in n.attrs {
         if a.name.starts_with("client:") { fail gerr(g, a.pos, "`server:defer` and `${a.name}` cannot be combined: a server island renders on the server only") }
@@ -1499,35 +1519,70 @@ fn gen_server_defer(mut g: Gen, n: Node, alias: str) fails { CompileError } {
             emit_line(mut g, "$json.put($key, ${attr_code(a)})", a.pos)
         }
     }
-    let fb = "\"\""
-    let fbuf = fresh(mut g, "__fb")
-    let saved = g.cur.clone()
-    let any_fb = false
+    let default_nodes: Vec<Node> = []
+    let named: Vec<str> = []
+    let named_nodes: Vec<Vec<Node>> = []
+    let fallback_nodes: Vec<Node> = []
     for c in n.children {
         let sl: str = if c.kind != N_TEXT && c.kind != N_EXPR && c.attr("slot") is .Some(sa) { sa.value.clone() } else { "" }
-        if sl == "fallback" { any_fb = true } else if c.kind != N_TEXT || !c.text.trim().is_empty() {
-            fail gerr(g, c.pos, "a `server:defer` component takes only `slot=\"fallback\"` content (the component itself is rendered by a separate request)")
+        let stripped = c.clone()
+        let kept: Vec<Attr> = []
+        for a in c.attrs {
+            if a.name != "slot" { kept.push(a.clone()) }
+        }
+        stripped.attrs = kept
+        if sl == "fallback" {
+            fallback_nodes.push(stripped)
+        } else if sl.is_empty() {
+            default_nodes.push(c.clone())
+        } else {
+            let k = loop (j: u64 = 0) {
+                if j >= named.len() { break j }
+                if named[j] == sl { break j }
+                continue(j + 1)
+            }
+            if k >= named.len() {
+                named.push(sl)
+                named_nodes.push([stripped])
+            } else {
+                named_nodes[k].push(stripped)
+            }
         }
     }
-    if any_fb {
+    let default_has_content = false
+    for c in default_nodes {
+        if c.kind != N_TEXT || !c.text.trim().is_empty() { default_has_content = true }
+    }
+    let has_slot_html = default_has_content || named.len() > 0
+    let slots = fresh(mut g, "__ssl")
+    if has_slot_html {
+        // Slot bodies render on the page; an inner `server:defer` inside them must not put `SI_HELPER` only into the
+        // sealed slot HTML (the outer island's `server_island` call below guarantees `__bsSI` is on the page).
+        let sih = fresh(mut g, "__sih")
+        emit_line(mut g, "let $sih = ctx.si_helper", n.pos)
+        emit_line(mut g, "ctx.si_helper = true", n.pos)
+        emit_line(mut g, "let $slots = bloodstro.rt.Slots.new()", n.pos)
+        if default_has_content { gen_slot_body(mut g, slots, "default", default_nodes)? }
+        for k in 0..named.len() { gen_slot_body(mut g, slots, named[k], named_nodes[k])? }
+        emit_line(mut g, "ctx.si_helper = $sih", n.pos)
+    }
+    let fb = "\"\""
+    if !fallback_nodes.is_empty() {
+        let fbuf = fresh(mut g, "__fb")
+        let saved = g.cur.clone()
         emit_line(mut g, "let $fbuf = http.HtmlBuf.new()", n.pos)
         g.cur = fbuf.clone()
-        for c in n.children {
-            if c.kind == N_TEXT || c.kind == N_EXPR { continue }
-            let stripped = c.clone()
-            let kept: Vec<Attr> = []
-            for a in c.attrs {
-                if a.name != "slot" { kept.push(a.clone()) }
-            }
-            stripped.attrs = kept
-            gen_node(mut g, stripped)?
-        }
+        for c in fallback_nodes { gen_node(mut g, c)? }
         flush(mut g)
         g.cur = saved
         emit_line(mut g, "let ${fbuf}_s = $fbuf.finish().into_str()", n.pos)
         fb = "${fbuf}_s"
     }
-    emit_line(mut g, "bloodstro.rt.server_island(mut ${g.cur}, mut ctx, ${blood_str(alias)}, $json.finish(), $fb)", n.pos)
+    if has_slot_html {
+        emit_line(mut g, "bloodstro.rt.server_island_slots(mut ${g.cur}, mut ctx, ${blood_str(alias)}, $json.finish(), $fb, $slots)", n.pos)
+    } else {
+        emit_line(mut g, "bloodstro.rt.server_island(mut ${g.cur}, mut ctx, ${blood_str(alias)}, $json.finish(), $fb)", n.pos)
+    }
 }
 
 /// Whether `nodes` hold a component anywhere.
@@ -1562,9 +1617,90 @@ fn slot_function(nodes: Vec<Node>) -> Option<(Vec<str>, Node)> {
     .Some((params, only[0].children[0].clone()))
 }
 
+/// Identifiers in `text` must be parameters, lambda binders or language names: never `render` locals or `ctx`/`slots`.
+fn slot_pure_expr(text: str, locals: Vec<str>) -> bool {
+    let t = text
+    let i: u64 = 0
+    while i < t.len() {
+        let c = t.byte(i)
+        let start_id = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
+        if !start_id { i += 1; continue }
+        let s = i
+        while i < t.len() {
+            let d = t.byte(i)
+            if !is_ident_char(d) { break }
+            i += 1
+        }
+        let w = t[s..i].clone()
+        if w == "ctx" || w == "slots" || w == "props" || w == "out" || w == "Astro" || w.starts_with("__") { return false }
+        for l in locals { if l == w { return false } }
+    }
+    true
+}
+
+fn slot_params_ok(params: Vec<str>) -> bool {
+    for p in params {
+        if p.is_empty() || p == "args" || p.starts_with("__") { return false }
+        let c0 = p.byte(0)
+        if !((c0 >= 'a' && c0 <= 'z') || (c0 >= 'A' && c0 <= 'Z') || c0 == '_') { return false }
+        for i in 1..p.len() { if !is_ident_char(p.byte(i)) { return false } }
+    }
+    true
+}
+
+fn slot_pure_tag(tag: str) -> bool {
+    if tag.is_empty() || tag == "slot" || tag == "style" || tag == "script" || tag == "head" { return false }
+    for i in 0..tag.len() {
+        let c = tag.byte(i)
+        if !(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9') && c != '-' { return false }
+    }
+    true
+}
+
+fn slot_pure_node(n: Node, locals: Vec<str>) -> bool {
+    match n.kind {
+        N_TEXT | N_RAW => { return true },
+        N_EXPR => {
+            if !slot_pure_expr(n.text, locals) { return false }
+            for c in n.children { if !slot_pure_node(c, locals) { return false } }
+            return true
+        },
+        N_ELEM | N_FRAG => {
+            if n.kind == N_ELEM && !slot_pure_tag(n.tag) { return false }
+            for a in n.attrs {
+                if a.name == "define:vars" || a.name == "..." || a.name.starts_with("transition:") || a.name.starts_with("client:") { return false }
+                if a.kind != A_STATIC || a.value.contains("{") {
+                    if !slot_pure_expr(a.value, locals) { return false }
+                }
+            }
+            for c in n.children { if !slot_pure_node(c, locals) { return false } }
+            return true
+        },
+        _ => { return false },
+    }
+}
+
+fn pure_slot_fn_src(name: str, params: Vec<str>, body: Node, pos: u64, scope: str, strategy: str, file: str, src: str, starts: Vec<u64>) -> str fails { CompileError } {
+    let hg = Gen {
+        file: file.clone(), src: src.clone(), starts: starts.clone(), scope: scope.clone(), imports: [],
+        raw: std.bytes.Bytes.new(), raw_pos: 0, cur: "__out", lines: [], map: [], tmp: 0, depth: 1,
+        css_scoped: [], css_global: [], scripts: [], script_ts: [], used: [], islands: [], pre: 0, locals: [],
+        tcount: 0, tstyle: false, tid: "", tname: "", tdyn: "", tvar: "", tanim: "", custom: [], deferred: [], dvars: [],
+        strategy: strategy.clone(), dev: false, strs: [], fw_islands: false, slot_fns: [],
+    }
+    for k in 0..params.len() {
+        emit_nl(mut hg, "let ${params[k]}: str = if args.len() > $k { args[$k].clone() } else { \"\" }", pos)
+    }
+    gen_node(mut hg, body)?
+    flush(mut hg)
+    let joined = std.text.join(hg.lines, "\n")
+    "fn $name(args: Vec<str>, mut __out: http.HtmlBuf) {\n$joined\n}"
+}
+
 /// Renders `nodes` into a fresh buffer and stores it as slot `name` of `slots`. A function slot is rendered once with
-/// markers `\u{1}<n>\u{2}` in place of its arguments; `slots.render(name, [args])` swaps them for the escaped arguments
-/// (Blood cannot store closures, so the arguments can be written into the markup but not used in expressions).
+/// markers `\u{1}<n>\u{2}` in place of its arguments (the `<slot>` fallback); when its body only uses its parameters and
+/// literal values it also compiles to a module-level function registered with `put_fn`, so `slots.render(name, args)`
+/// evaluates expressions such as `{a.upper()}` or `{a.len()}` afresh with the arguments of each call.
 fn gen_slot_body(mut g: Gen, slots: str, name: str, nodes: Vec<Node>) fails { CompileError } {
     let b = fresh(mut g, "__b")
     let saved = g.cur.clone()
@@ -1578,6 +1714,13 @@ fn gen_slot_body(mut g: Gen, slots: str, name: str, nodes: Vec<Node>) fails { Co
         flush(mut g)
         g.cur = saved
         emit_line(mut g, "$slots.put(${blood_str(name)}, $b.finish().into_str())", 0)
+        if !g.dev && slot_params_ok(f.0) && slot_pure_node(f.1, g.locals) {
+            let idx = g.slot_fns.len()
+            let fname = "__bs_slot_fn$idx"
+            let htext = pure_slot_fn_src(fname, f.0.clone(), f.1.clone(), f.1.pos, g.scope.clone(), g.strategy.clone(), g.file.clone(), g.src.clone(), g.starts.clone())?
+            g.slot_fns.push((htext, f.1.pos))
+            emit_line(mut g, "$slots.put_fn(${blood_str(name)}, $fname)", f.1.pos)
+        }
         return
     }
     // `<Fragment slot="x">` contributes only its children
@@ -1934,7 +2077,7 @@ pub fn compile_component_dev(file: str, src: str, strategy: str, dev: bool) -> C
     let g = Gen {
         file: file.clone(), src: src.clone(), starts: line_starts(src), scope: "", imports: front.imports.clone(),
         raw: std.bytes.Bytes.new(), raw_pos: 0, cur: "out", lines: [], map: [], tmp: 0, depth: 0,
-        css_scoped: [], css_global: [], scripts: [], script_ts: [], used: [], islands: [], pre: 0, locals: frontmatter_names(front), tcount: 0, tstyle: false, tid: "", tname: "", tdyn: "", tvar: "", tanim: "", custom: [], deferred: [], dvars: [], strategy: strategy.clone(), dev, strs: [], fw_islands: false,
+        css_scoped: [], css_global: [], scripts: [], script_ts: [], used: [], islands: [], pre: 0, locals: frontmatter_names(front), tcount: 0, tstyle: false, tid: "", tname: "", tdyn: "", tvar: "", tanim: "", custom: [], deferred: [], dvars: [], strategy: strategy.clone(), dev, strs: [], fw_islands: false, slot_fns: [],
     }
     let marks: Vec<u8> = []
     for n in nodes { collect_styles(n, mut marks) }
@@ -1987,6 +2130,15 @@ pub fn compile_component_dev(file: str, src: str, strategy: str, dev: bool) -> C
     flush(mut g)
     g.depth = 0
     emit_nl(mut g, "}", 0)
+    for sfn in g.slot_fns {
+        let sln = sfn.0.split("\n")
+        for k in 0..sln.len() {
+            g.lines.push(sln[k].clone())
+            g.map.push(line_of(g, sfn.1))
+        }
+        g.lines.push("")
+        g.map.push(line_of(g, sp.tpl_start))
+    }
     if dev {
         g.lines[strs_line] = if g.strs.len() > 0 { "    let __S = site.bs_strs.load(${blood_str(strings_id(file))}, ${g.strs.len()})" } else { "    // no static markup" }
     }

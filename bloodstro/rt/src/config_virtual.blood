@@ -1,0 +1,31 @@
+namespace bloodstro.rt
+
+// Value shapes for the frontmatter bindings of `astro:config/client` and `astro:config/server`
+// (cli/src/configvirtual.blood lowers `import { ... } from "astro:config/..."` to these at build time).
+// Field names match Astro's JS exports (`defaultLocale`, `prefixDefaultLocale`, ...) so template code reads like Astro's.
+
+pub struct ConfigBuild {
+    pub format: str = "directory"
+    pub server: str = ""
+    pub client: str = ""
+    pub assetsPrefix: str = ""
+}
+
+pub struct ConfigRouting {
+    pub prefixDefaultLocale: bool = false
+    pub redirectToDefaultLocale: bool = true
+    pub fallbackType: str = "redirect"
+}
+
+pub struct ConfigI18n {
+    /// Empty when `i18n` is not configured (Astro exports `undefined` there).
+    pub defaultLocale: str = ""
+    pub locales: Vec<str> = []
+    pub routing: ConfigRouting = ConfigRouting {}
+}
+
+pub struct ConfigImage {
+    pub objectFit: str = ""
+    pub objectPosition: str = ""
+    pub layout: str = ""
+}

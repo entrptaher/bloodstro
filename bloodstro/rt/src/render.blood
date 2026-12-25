@@ -181,6 +181,13 @@ pub struct Slots {
     /// bodies after the component returned (`splice`), so what the component writes before them can stream first.
     pub lazy: bool = false
     pub seq: u64 = 0
+    pub fns: Vec<SlotFn> = []
+}
+
+/// A pure function slot compiled to a module-level function (its arguments come from `slots.render(name, args)`).
+pub struct SlotFn {
+    pub name: str
+    pub f: fn(Vec<str>, mut http.HtmlBuf)
 }
 
 pub fn Slots.new() -> Slots {
@@ -203,6 +210,23 @@ pub fn Slots.put(mut s: Slots, name: str, move html: str) {
 pub fn Slots.has(s: Slots, name: str) -> bool {
     for i in 0..s.names.len() {
         if s.names[i] == name { return s.lazy || !s.bodies[i].is_empty() }
+    }
+    false
+}
+
+/// Registers the pure function for slot `name` used by `slots.render(name, args)`.
+pub fn Slots.put_fn(mut s: Slots, name: str, f: fn(Vec<str>, mut http.HtmlBuf)) {
+    s.fns.push(SlotFn { name: name.clone(), f: f })
+}
+
+/// Renders a registered function slot with `args` into `out` and returns `true`; `false` when the slot is a plain string slot.
+pub fn Slots.render_fn(s: Slots, name: str, args: Vec<str>, mut out: http.HtmlBuf) -> bool {
+    for i in 0..s.fns.len() {
+        if s.fns[i].name == name {
+            let f: fn(Vec<str>, mut http.HtmlBuf) = s.fns[i].f.clone()
+            f(args.clone(), mut out)
+            return true
+        }
     }
     false
 }
@@ -483,6 +507,25 @@ pub fn emit_json_member(mut out: http.HtmlBuf, name: str, json: str) {
 /// Writes JSON text inside inline `<script>` (`define:vars`): `<` is escaped so `</script>` cannot appear.
 pub fn emit_json_field(mut out: http.HtmlBuf, json: str) {
     out.raw(json.replace("<", "\\u003c"))
+}
+
+fn test_slot_render_fn(args: Vec<str>, mut out: http.HtmlBuf) {
+    let a: str = if args.len() > 0 { args[0].clone() } else { "" }
+    out.raw("<b>")
+    out.raw(a.upper())
+    out.raw("</b>")
+}
+
+test "function slot render_fn evaluates its own args and plain slots return false" {
+    let s = Slots.new()
+    s.put("plain", "<i>p</i>")
+    s.put_fn("fn", test_slot_render_fn)
+    let b = http.HtmlBuf.new()
+    assert !s.render_fn("plain", ["x"], mut b)
+    assert !s.render_fn("missing", [], mut b)
+    assert s.render_fn("fn", ["ab"], mut b)
+    assert b.finish().as_str() == "<b>AB</b>"
+    assert s.get("plain") == "<i>p</i>"
 }
 
 test "json member strips the object around one value" {

@@ -1,0 +1,230 @@
+namespace bloodstro.cli
+
+// Astro's `astro:config/client` and `astro:config/server` virtual modules (astro/dist/manifest/virtual-module.js):
+// - Bundled `<script>`s: `jsbundle` resolves `astro:config/client` to a synthesised module with the build-time values
+//   (Astro's `clientConfigCode`), and refuses `astro:config/server` with Astro's ServerOnlyModule message.
+// - Frontmatter: `import { site, base, ... } from "astro:config/client"` (or `server`) is rewritten on its own line to
+//   `let (...)= (...)` over Cfg values, so line numbers do not move and `site`, `base`, `trailingSlash` etc. work in templates.
+
+pub const CONFIG_CLIENT_KEY: str = "astro:config/client"
+pub const CONFIG_SERVER_KEY: str = "astro:config/server"
+
+/// Astro's resolved `config.base`: `/` for the root base, else the base path (with a trailing `/` only when
+/// `trailingSlash` is `"always"` — verified against Astro 7.5.3 settings output).
+fn cfg_base_export(c: Cfg) -> str {
+    if c.base.is_empty() || c.base == "/" { return "/" }
+    let b = c.base.clone()
+    while b.ends_with("/") { b = sub(b, 0, b.len() - 1) }
+    if c.trailing_slash == 1 { "$b/" } else { b }
+}
+
+fn cfg_trailing_slash_export(c: Cfg) -> str {
+    if c.trailing_slash == 1 { return "always" }
+    if c.trailing_slash == 2 { return "never" }
+    "ignore"
+}
+
+fn cfg_build_format_export(c: Cfg) -> str {
+    if c.build_format == 1 { return "file" }
+    if c.build_format == 2 { return "preserve" }
+    "directory"
+}
+
+struct I18nInfo {
+    on: bool = false
+    default_locale: str = ""
+    locales: Vec<str> = []
+    prefix_default: bool = false
+    redirect_default: bool = true
+    fallback_rewrite: bool = false
+}
+
+fn find_field_val(inner: str, key: str) -> str {
+    for cf in cfg_fields(inner) { if cf.key == key { return cf.val.clone() } }
+    ""
+}
+
+fn read_i18n_info(root: str) -> I18nInfo needs { std.sys.Fs } {
+    let text = try { std.sys.Fs.read_text(config_file(root))? } catch { _ => "" }
+    for f in cfg_fields(text) {
+        if f.key != "i18n" { continue }
+        let dl = cfg_string(find_field_val(f.val, "default_locale")) ?? ""
+        if dl.is_empty() { return I18nInfo {} }
+        let locs = cfg_string_list(find_field_val(f.val, "locales"))
+        let pdf = find_field_val(f.val, "prefix_default_locale").trim() == "true"
+        let fbr = find_field_val(f.val, "fallback_rewrite").trim() == "true"
+        return I18nInfo { on: true, default_locale: dl, locales: locs, prefix_default: pdf, redirect_default: !pdf, fallback_rewrite: fbr }
+    }
+    I18nInfo {}
+}
+
+fn i18n_blood_expr(ii: I18nInfo) -> str {
+    if !ii.on { return "bloodstro.rt.ConfigI18n { }" }
+    let loc = std.bytes.Bytes.new()
+    loc.push_str("[")
+    for i in 0..ii.locales.len() {
+        if i > 0 { loc.push_str(", ") }
+        loc.push_str(blood_str(ii.locales[i]))
+    }
+    loc.push_str("]")
+    "bloodstro.rt.ConfigI18n { defaultLocale: ${blood_str(ii.default_locale)}, locales: ${loc.to_str() ?? "[]"}, routing: bloodstro.rt.ConfigRouting { prefixDefaultLocale: ${ii.prefix_default}, redirectToDefaultLocale: ${ii.redirect_default}, fallbackType: ${blood_str(if ii.fallback_rewrite { "rewrite" } else { "redirect" })} } }"
+}
+
+fn i18n_js_expr(ii: I18nInfo) -> str {
+    if !ii.on { return "undefined" }
+    let loc = std.bytes.Bytes.new()
+    loc.push_str("[")
+    for i in 0..ii.locales.len() {
+        if i > 0 { loc.push_str(",") }
+        loc.push_str(js_string(ii.locales[i]))
+    }
+    loc.push_str("]")
+    "{defaultLocale:${js_string(ii.default_locale)},locales:${loc.to_str() ?? "[]"},routing:{prefixDefaultLocale:${ii.prefix_default},redirectToDefaultLocale:${ii.redirect_default},fallbackType:${js_string(if ii.fallback_rewrite { "rewrite" } else { "redirect" })}},fallback:[],domains:{}}"
+}
+
+/// `bundle_synth` body for `astro:config/client` (mirrors `clientConfigCode` in Astro's virtual-module.js).
+pub fn config_client_script_for(c: Cfg, ii: I18nInfo) -> str {
+    let site_js = if c.site.is_empty() { "undefined" } else { js_string(c.site) }
+    "exports.base=${js_string(cfg_base_export(c))};exports.trailingSlash=${js_string(cfg_trailing_slash_export(c))};exports.serverIslandRoutePrefix=\"/_server-islands/\";exports.site=${site_js};exports.compressHTML=${c.compress_html};exports.build={format:${js_string(cfg_build_format_export(c))}};exports.i18n=${i18n_js_expr(ii)};exports.image={objectFit:undefined,objectPosition:undefined,layout:undefined};"
+}
+
+/// Frontmatter Blood expression for one exported field of `astro:config/client` or `astro:config/server`, or `.None`.
+pub fn config_front_expr(field: str, c: Cfg, server: bool, ii: I18nInfo) -> Option<str> {
+    if field == "site" { return .Some(blood_str(c.site)) }
+    if field == "base" { return .Some(blood_str(cfg_base_export(c))) }
+    if field == "trailingSlash" { return .Some(blood_str(cfg_trailing_slash_export(c))) }
+    if field == "compressHTML" { return .Some(if c.compress_html { "true" } else { "false" }) }
+    if field == "build" { return .Some("bloodstro.rt.ConfigBuild { format: ${blood_str(cfg_build_format_export(c))}, assetsPrefix: ${blood_str(c.assets_prefix)} }") }
+    if field == "i18n" { return .Some(i18n_blood_expr(ii)) }
+    if field == "image" { return .Some("bloodstro.rt.ConfigImage { }") }
+    if field == "serverIslandRoutePrefix" {
+        if server { return .None }
+        return .Some(blood_str("/_server-islands/"))
+    }
+    if field == "srcDir" {
+        if server { return .Some(blood_str(c.src_dir)) }
+        return .None
+    }
+    if field == "outDir" {
+        if server { return .Some(blood_str(c.out_dir)) }
+        return .None
+    }
+    if field == "publicDir" {
+        if server { return .Some(blood_str(c.public_dir)) }
+        return .None
+    }
+    if field == "cacheDir" {
+        if server { return .Some(blood_str(c.cache_dir)) }
+        return .None
+    }
+    .None
+}
+
+fn bad_config_import(mut errors: Vec<CompileError>, file: str, text: str, at: u64, msg: str) {
+    let lc = line_col(text, at)
+    errors.push(CompileError { file: file.clone(), line: lc.0, col: lc.1, message: msg.clone() })
+}
+
+/// One-line `import { a, b } from "astro:config/(client|server)"` -> `let (a, b) = (...)` (or `let a = ...`).
+fn config_import_line(line: str, c: Cfg, ii: I18nInfo, mut errors: Vec<CompileError>, file: str, text: str, at: u64) -> Option<str> {
+    let t = line.trim()
+    if !t.starts_with("import ") { return .None }
+    let from = index_from(t, " from ", 0)
+    if from >= t.len() { return .None }
+    let names_part = sub(t, 7, from).trim()
+    let spec_part = sub(t, from + 6, t.len()).trim()
+    if spec_part.ends_with(";") { spec_part = sub(spec_part, 0, spec_part.len() - 1).trim() }
+    if spec_part.len() < 3 || spec_part.byte(0) != '"' || spec_part.byte(spec_part.len() - 1) != '"' { return .None }
+    let spec = sub(spec_part, 1, spec_part.len() - 1)
+    let server = if spec == CONFIG_SERVER_KEY { true } else if spec == CONFIG_CLIENT_KEY { false } else { return .None }
+    if !names_part.starts_with("{") || !names_part.ends_with("}") {
+        bad_config_import(mut errors, file, text, at, "`${spec}` has named exports: write `import { site, base } from \"${spec}\"`")
+        return .Some(line.clone())
+    }
+    let inner = sub(names_part, 1, names_part.len() - 1)
+    let names: Vec<str> = []
+    let vals: Vec<str> = []
+    for piece in inner.split(",") {
+        let p = piece.trim()
+        if p.is_empty() { continue }
+        let nm = p.clone()
+        let bind = nm.clone()
+        if index_from(p, " as ", 0) < p.len() {
+            let ap = index_from(p, " as ", 0)
+            nm = sub(p, 0, ap).trim()
+            bind = sub(p, ap + 4, p.len()).trim()
+        }
+        if config_front_expr(nm, c, server, ii) is .Some(v) {
+            names.push(bind)
+            vals.push(v)
+        } else {
+            bad_config_import(mut errors, file, text, at, "`${spec}` has no export named `${nm}` in Bloodstro")
+        }
+    }
+    if names.is_empty() { return .Some(line.clone()) }
+    let nb = std.bytes.Bytes.new()
+    let vb = std.bytes.Bytes.new()
+    for i in 0..names.len() {
+        if i > 0 { nb.push_str(", "); vb.push_str(", ") }
+        nb.push_str(names[i])
+        vb.push_str(vals[i])
+    }
+    if names.len() == 1 {
+        return .Some("let ${nb.to_str() ?? ""} = ${vb.to_str() ?? ""}")
+    }
+    .Some("let (${nb.to_str() ?? ""}) = (${vb.to_str() ?? ""})")
+}
+
+/// Pure rewrite of `astro:config/*` frontmatter imports for an already-read config.
+fn rewrite_config_front(c: Cfg, ii: I18nInfo, file: str, text: str, mut errors: Vec<CompileError>) -> str {
+    let sp = try { split_frontmatter(file, text)? } catch { _ => return text.clone() }
+    if sp.front.is_empty() { return text.clone() }
+    let out = std.bytes.Bytes.new()
+    let lines = sp.front.split("\n")
+    let line_start: u64 = 0
+    for li in 0..lines.len() {
+        let line = lines[li].clone()
+        let line_end = line_start + line.len()
+        let r = config_import_line(line, c, ii, mut errors, file, text, sp.front_pos + line_start)
+        if li > 0 { out.push_str("\n") }
+        if r is .Some(s) { out.push_str(s) } else { out.push_str(line) }
+        line_start = line_end + 1
+    }
+    "${sub(text, 0, sp.front_pos)}${out.to_str() ?? sp.front}${sub(text, sp.front_pos + sp.front.len(), text.len())}"
+}
+
+/// Rewrites `astro:config/*` named imports in a `.bstro` frontmatter to `let` bindings (each on one line).
+pub fn resolve_config_imports(root: str, file: str, text: str, mut errors: Vec<CompileError>) -> str needs { std.sys.Fs } {
+    if !(text.contains("astro:config/client") || text.contains("astro:config/server")) { return text.clone() }
+    rewrite_config_front(load_cfg(root), read_i18n_info(root), file, text, mut errors)
+}
+
+// ---- tests ----
+
+test "astro:config values match Astro's normalized base, trailingSlash and build.format" {
+    let c0 = parse_cfg("Config { }")
+    assert cfg_base_export(c0) == "/"
+    assert cfg_trailing_slash_export(c0) == "ignore"
+    assert cfg_build_format_export(c0) == "directory"
+    let c1 = parse_cfg("Config { base: \"/docs\", trailing_slash: .Always }")
+    assert cfg_base_export(c1) == "/docs/"
+    assert cfg_trailing_slash_export(c1) == "always"
+    let c2 = parse_cfg("Config { base: \"/docs\", trailing_slash: .Never, build_format: .File }")
+    assert cfg_base_export(c2) == "/docs"
+    assert cfg_trailing_slash_export(c2) == "never"
+    assert cfg_build_format_export(c2) == "file"
+    assert config_front_expr("serverIslandRoutePrefix", c0, true, I18nInfo {}) is .None
+}
+
+test "astro:config frontmatter rewrites named imports on one line and flags bad exports" {
+    let src = "---\nimport { site, base, trailingSlash } from \"astro:config/client\"\nlet x = base\n---\n<p>{x}</p>"
+    let errs: Vec<CompileError> = []
+    let c = parse_cfg("Config { site: \"https://example.com\", base: \"/docs\", trailing_slash: .Always }")
+    let out = rewrite_config_front(c, I18nInfo {}, "src/pages/a.bstro", src, mut errs)
+    assert errs.len() == 0
+    assert out.contains("let (site, base, trailingSlash) = (\"https://example.com\", \"/docs/\", \"always\")")
+    assert out.split("\n").len() == src.split("\n").len()
+    let bad = rewrite_config_front(c, I18nInfo {}, "src/pages/a.bstro", "---\nimport { nope } from \"astro:config/server\"\n---\n<p>x</p>", mut errs)
+    assert errs.len() == 1
+    assert bad.contains("<p>x</p>")
+}

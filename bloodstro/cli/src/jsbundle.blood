@@ -172,9 +172,14 @@ fn bundle_import(root: str, base: str, assets_dir: str, mut b: Bundle, from: str
     let sq = split_query(spec)
     let path = sq.0
     let query = sq.1
-    if spec == "astro:env/server" || spec == "bloodstro:env/server" {
+    if spec == "astro:env/server" || spec == "bloodstro:env/server" || spec == "astro:config/server" {
         js_error(mut b, from, "The \"$spec\" module is only available server-side.")
         return fail_module(mut b, "missing:$spec")
+    }
+    if spec == "astro:config/client" {
+        if find_mod(b, CONFIG_CLIENT_KEY) is .Some(id) { return id }
+        let cfg_code = config_client_script_for(load_cfg(root), read_i18n_info(root))
+        return bundle_synth(mut b, CONFIG_CLIENT_KEY, cfg_code)
     }
     if spec == "astro:env/client" || spec == "bloodstro:env/client" {
         // the public client values: a classic script (`<base>/_bs/env-client.js`, written by the site binary) sets
@@ -210,6 +215,10 @@ fn bundle_import(root: str, base: str, assets_dir: str, mut b: Bundle, from: str
         return bundle_synth(mut b, key, "exports.default=${js_string("$base/$name")};")
     }
     let t = try { std.sys.Fs.read_text(full)? } catch { std.Malformed { .. } => "", _ => ? }
+    if ext == "css" && query == "inline" {
+        // `?inline`: default export is the CSS text and the stylesheet is not injected into the page (Vite/Astro)
+        return bundle_synth(mut b, key, "exports.default=${js_string(minify_css(t))};")
+    }
     if ext == "css" {
         let id = bundle_synth(mut b, key, "")
         b.mods[id].css = minify_css(t)
