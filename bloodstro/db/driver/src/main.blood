@@ -217,9 +217,11 @@ fn build_into(root: str, dest: str, exec_file: str) -> u8 needs { std.sys.Fs, st
     let bin = build_tool(gen)?
     if bin.is_empty() { return 1 }
     ensure_parent(dest.clone())?
-    std.sys.Fs.write(std.path.join(std.path.parent(dest.clone()) ?? ".", "dbtool.new"), std.sys.Fs.read(bin)?)?
     let tmp = std.path.join(std.path.parent(dest.clone()) ?? ".", "dbtool.new")
-    let o = run("sh", ["-c", "chmod +x '$tmp' && mv -f '$tmp' '$dest'"], root, false)?
+    std.sys.Fs.write(tmp.clone(), std.sys.Fs.read(bin)?)?
+    let c = run("chmod", ["+x", tmp.clone()], root, false)?
+    if !ok(c) { eprint("db: cannot make the db tool executable: ${c.stdout}"); return 1 }
+    let o = run("mv", ["-f", tmp, dest.clone()], root, false)?
     if !ok(o) { eprint("db: cannot install the db tool: ${o.stdout}"); return 1 }
     0
 }

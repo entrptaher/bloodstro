@@ -20,3 +20,20 @@ test "sql session store: round trip, update, expiry, removal, unknown before the
         assert sql.scalar<i64>("SELECT count(*) FROM _bloodstro_sessions", [])? == 1
     }
 }
+
+test "sql session store: injection-shaped session ids are bound parameters and TTL is per-key" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        let evil_id = "x'; DROP TABLE _bloodstro_sessions; --"
+        session_write(evil_id, [("role", "user' OR 1=1 --")], 100, 200)?
+        session_write("victim", [("role", "admin")], 100, 500)?
+        let got = session_read(evil_id, 150)? ?? []
+        assert got.len() == 1 && got[0].1 == "user' OR 1=1 --"
+        assert session_read("nonexistent", 150)? is .None
+        assert session_read(evil_id, 201)? is .None
+        assert session_read("victim", 201)? is .Some(_)
+        session_remove(evil_id)?
+        assert session_read(evil_id, 150)? is .None
+        assert session_read("victim", 499)? is .Some(_)
+        assert sql.scalar<i64>("SELECT count(*) FROM _bloodstro_sessions", [])? == 1
+    }
+}

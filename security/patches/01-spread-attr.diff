@@ -1,0 +1,69 @@
+diff --git a/bloodstro/rt/src/render.blood b/bloodstro/rt/src/render.blood
+index e78661f..8af5afa 100644
+--- a/bloodstro/rt/src/render.blood
++++ b/bloodstro/rt/src/render.blood
+@@ -108,8 +108,19 @@ pub fn display<T: Display>(v: T) -> str {
+     Display.display(v)
+ }
+ 
++/// Whether `name` is a safe HTML attribute name (Astro's `INVALID_ATTR_NAME_CHAR` set plus `<`, backtick and control chars).
++pub fn valid_attr_name(name: str) -> bool {
++    if name.is_empty() { return false }
++    for i in 0..name.len() {
++        let c = name.byte(i)
++        if c <= 32 || c == 127 || c == '"' || c == '\'' || c == '`' || c == '>' || c == '<' || c == '/' || c == '=' { return false }
++    }
++    true
++}
++
+ /// ` name="value"` with the value escaped for a double-quoted attribute.
+ pub fn attr<T: Display>(mut out: http.HtmlBuf, name: str, v: T) {
++    if !valid_attr_name(name) { return }
+     out.raw(" ")
+     out.raw(name)
+     out.raw("=\"")
+@@ -119,6 +130,7 @@ pub fn attr<T: Display>(mut out: http.HtmlBuf, name: str, v: T) {
+ 
+ /// ` name="value"` for a `str` without copying.
+ pub fn attr_str(mut out: http.HtmlBuf, name: str, v: str) {
++    if !valid_attr_name(name) { return }
+     out.raw(" ")
+     out.raw(name)
+     out.raw("=\"")
+@@ -128,7 +140,7 @@ pub fn attr_str(mut out: http.HtmlBuf, name: str, v: str) {
+ 
+ /// A boolean attribute: ` name` when true, nothing otherwise.
+ pub fn attr_bool(mut out: http.HtmlBuf, name: str, v: bool) {
+-    if v {
++    if v && valid_attr_name(name) {
+         out.raw(" ")
+         out.raw(name)
+     }
+@@ -362,9 +374,27 @@ impl<T: AttrValue> AttrValue for Option<T> {
+ 
+ /// `name={expr}` on an element.
+ pub fn attr_dyn<T: AttrValue>(mut out: http.HtmlBuf, name: str, v: T) {
++    if name == "set:html" || name == "set:text" || !valid_attr_name(name) { return }
+     AttrValue.write_attr(v, name, mut out)
+ }
+ 
++test "attr names reject markup characters and attr_dyn ignores set:html" {
++    assert valid_attr_name("data-ok")
++    assert valid_attr_name("onload")
++    assert !valid_attr_name("")
++    assert !valid_attr_name("x\" onmouseover=\"alert(1)")
++    assert !valid_attr_name("x><script>alert(1)</script>")
++    assert !valid_attr_name("a/b")
++    assert !valid_attr_name("a=b")
++    assert !valid_attr_name("a b")
++    let b = http.HtmlBuf.new()
++    attr(mut b, "x><script>alert(1)</script>", "1")
++    attr_dyn(mut b, "onload", "alert(2)")
++    attr_dyn(mut b, "set:html", "<script>alert(1)</script>")
++    attr_dyn(mut b, "x\" onclick=\"alert(1)", "y")
++    assert b.finish().as_str() == " onload=\"alert(2)\""
++}
++
+ /// Values that can be written as JSON (island props, `define:vars`).
+ pub trait JsonVal {
+     fn write_json(v: Self, mut b: std.bytes.Bytes)
