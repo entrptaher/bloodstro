@@ -201,6 +201,11 @@ test "pure function slots emit a module-level helper for slots.render, outer loc
     let cap = compile_ok("---\nimport Box from \"../components/Box.bstro\"\nlet label = \"L\"\n---\n<Box>{(x) => <p>{label}:{x}</p>}</Box>")
     assert !cap.contains("COMPILE ERROR")
     assert !cap.contains(".put_fn(")
+    let tern = compile_ok("---\nimport Box from \"../components/Box.bstro\"\n---\n<Box>{(n) => n == \"1\" ? <b>one</b> : <i>many</i>}</Box>")
+    assert !tern.contains("COMPILE ERROR")
+    assert tern.contains("fn __bs_slot_fn0(args: Vec<str>, mut __out: http.HtmlBuf) {")
+    assert tern.contains("if n == \"1\" {")
+    assert tern.contains("<b>one</b>") && tern.contains("<i>many</i>")
 }
 
 test "data-astro-prefetch is mirrored to data-bs-prefetch on anchors only unless already set" {

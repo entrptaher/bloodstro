@@ -44,7 +44,7 @@ customElements.get("bloodstro-island") || customElements.define("bloodstro-islan
     const t = this.getAttribute("client"), q = this.getAttribute("media"), go = () => this.p || this.h(), op = JSON.parse(this.getAttribute("opts") || "{}");
     if (t == "idle") (self.requestIdleCallback || setTimeout)(go, { timeout: op.timeout ?? 2e3 });
     else if (t == "visible") { const o = new IntersectionObserver(e => e.some(i => i.isIntersecting) && (o.disconnect(), go()), { rootMargin: op.rootMargin }); o.observe(this) }
-    else if (t == "media") matchMedia(q).matches ? go() : matchMedia(q).addEventListener("change", go, { once: 1 });
+    else if (t == "media") { const m = matchMedia(q); m.matches ? go() : m.addEventListener("change", go, { once: true }); }
     else if (t == "load" || t == "only" || t == "invalid") go();
     else import(mf()["client:" + t]).then(m => m.default(go, op, this), e => console.error(e));
   }

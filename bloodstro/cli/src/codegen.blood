@@ -1593,14 +1593,15 @@ fn has_comp(nodes: Vec<Node>) -> bool {
     false
 }
 
-/// A slot written as a function, `{(a, b) => <p>{a}{b}</p>}`: the parameter names and the markup body.
-fn slot_function(nodes: Vec<Node>) -> Option<(Vec<str>, Node)> {
+/// A slot written as a function, `{(a, b) => <p>{a}{b}</p>}` or `{(n) => cond ? <b/> : <i/>}`: the parameter names,
+/// the body code (with markup sentinels, `if`/`match` from ternary sugar included), the markup children and the position.
+fn slot_function(nodes: Vec<Node>) -> Option<(Vec<str>, str, Vec<Node>, u64)> {
     let only: Vec<Node> = []
     for c in nodes {
         if c.kind == N_TEXT && c.text.trim().is_empty() { continue }
         only.push(c.clone())
     }
-    if only.len() != 1 || only[0].kind != N_EXPR || only[0].children.len() != 1 { return .None }
+    if only.len() != 1 || only[0].kind != N_EXPR || only[0].children.is_empty() { return .None }
     let t = only[0].text.trim()
     if !t.starts_with("(") { return .None }
     let close = close_of(t, 0)
@@ -1608,13 +1609,14 @@ fn slot_function(nodes: Vec<Node>) -> Option<(Vec<str>, Node)> {
     let rest = sub(t, close + 1, t.len()).trim()
     if !rest.starts_with("=>") { return .None }
     let body = sub(rest, 2, rest.len()).trim()
-    if body.len() < 3 || body.byte(0) != SENT_OPEN || body.byte(body.len() - 1) != SENT_CLOSE { return .None }
+    if !has_sentinel(body) { return .None }
+    if body.byte(0) != SENT_OPEN && !body.starts_with("if ") && !body.starts_with("match ") && !body.starts_with("(") { return .None }
     let params: Vec<str> = []
     for p in sub(t, 1, close).split(",") {
         let nm = p.trim()
         if !nm.is_empty() { params.push(nm.clone()) }
     }
-    .Some((params, only[0].children[0].clone()))
+    .Some((params, body, only[0].children.clone(), only[0].pos))
 }
 
 /// Identifiers in `text` must be parameters, lambda binders or language names: never `render` locals or `ctx`/`slots`.
@@ -1680,7 +1682,14 @@ fn slot_pure_node(n: Node, locals: Vec<str>) -> bool {
     }
 }
 
-fn pure_slot_fn_src(name: str, params: Vec<str>, body: Node, pos: u64, scope: str, strategy: str, file: str, src: str, starts: Vec<u64>) -> str fails { CompileError } {
+fn slot_pure_nodes(nodes: Vec<Node>, locals: Vec<str>) -> bool {
+    for n in nodes {
+        if !slot_pure_node(n, locals) { return false }
+    }
+    true
+}
+
+fn pure_slot_fn_src(name: str, params: Vec<str>, body: str, body_nodes: Vec<Node>, pos: u64, scope: str, strategy: str, file: str, src: str, starts: Vec<u64>) -> str fails { CompileError } {
     let hg = Gen {
         file: file.clone(), src: src.clone(), starts: starts.clone(), scope: scope.clone(), imports: [],
         raw: std.bytes.Bytes.new(), raw_pos: 0, cur: "__out", lines: [], map: [], tmp: 0, depth: 1,
@@ -1691,7 +1700,7 @@ fn pure_slot_fn_src(name: str, params: Vec<str>, body: Node, pos: u64, scope: st
     for k in 0..params.len() {
         emit_nl(mut hg, "let ${params[k]}: str = if args.len() > $k { args[$k].clone() } else { \"\" }", pos)
     }
-    gen_node(mut hg, body)?
+    gen_markup_code(mut hg, body, body_nodes, pos)?
     flush(mut hg)
     let joined = std.text.join(hg.lines, "\n")
     "fn $name(args: Vec<str>, mut __out: http.HtmlBuf) {\n$joined\n}"
@@ -1700,26 +1709,30 @@ fn pure_slot_fn_src(name: str, params: Vec<str>, body: Node, pos: u64, scope: st
 /// Renders `nodes` into a fresh buffer and stores it as slot `name` of `slots`. A function slot is rendered once with
 /// markers `\u{1}<n>\u{2}` in place of its arguments (the `<slot>` fallback); when its body only uses its parameters and
 /// literal values it also compiles to a module-level function registered with `put_fn`, so `slots.render(name, args)`
-/// evaluates expressions such as `{a.upper()}` or `{a.len()}` afresh with the arguments of each call.
+/// evaluates expressions and conditionals such as `{a.upper()}` or `n == "1" ? <b/> : <i/>` afresh with each call's args.
 fn gen_slot_body(mut g: Gen, slots: str, name: str, nodes: Vec<Node>) fails { CompileError } {
     let b = fresh(mut g, "__b")
     let saved = g.cur.clone()
     emit_line(mut g, "let $b = http.HtmlBuf.new()", 0)
     g.cur = b.clone()
     if slot_function(nodes) is .Some(f) {
-        for k in 0..f.0.len() {
-            emit_line(mut g, "let ${f.0[k]}: str = \"\\u{1}$k\\u{2}\"", f.1.pos)
+        let params = f.0
+        let body_code = f.1
+        let body_nodes = f.2
+        let body_pos = f.3
+        for k in 0..params.len() {
+            emit_line(mut g, "let ${params[k]}: str = \"\\u{1}$k\\u{2}\"", body_pos)
         }
-        gen_node(mut g, f.1)?
+        gen_markup_code(mut g, body_code.clone(), body_nodes.clone(), body_pos)?
         flush(mut g)
         g.cur = saved
         emit_line(mut g, "$slots.put(${blood_str(name)}, $b.finish().into_str())", 0)
-        if !g.dev && slot_params_ok(f.0) && slot_pure_node(f.1, g.locals) {
+        if !g.dev && slot_params_ok(params) && slot_pure_expr(body_code, g.locals) && slot_pure_nodes(body_nodes, g.locals) {
             let idx = g.slot_fns.len()
             let fname = "__bs_slot_fn$idx"
-            let htext = pure_slot_fn_src(fname, f.0.clone(), f.1.clone(), f.1.pos, g.scope.clone(), g.strategy.clone(), g.file.clone(), g.src.clone(), g.starts.clone())?
-            g.slot_fns.push((htext, f.1.pos))
-            emit_line(mut g, "$slots.put_fn(${blood_str(name)}, $fname)", f.1.pos)
+            let htext = pure_slot_fn_src(fname, params, body_code, body_nodes, body_pos, g.scope.clone(), g.strategy.clone(), g.file.clone(), g.src.clone(), g.starts.clone())?
+            g.slot_fns.push((htext, body_pos))
+            emit_line(mut g, "$slots.put_fn(${blood_str(name)}, $fname)", body_pos)
         }
         return
     }

@@ -105,7 +105,7 @@ def build_astro():
 
 
 NODE_STRATEGY_HARNESS = r'''
-import vm, json
+import vm from 'node:vm';
 const spec = JSON.parse(process.argv[2]);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
@@ -303,7 +303,10 @@ def suites():
             for f in files:
                 if f.endswith(".js") and ("island" in f or "loader" in f or "client" in f):
                     lsrcs.append(open(os.path.join(root, f), errors="ignore").read())
-        bs_loader_ok = any('t == "media"' in s and "matchMedia(q)" in s and '"change"' in s for s in lsrcs)
+        # Served loaders are esbuild-minified (assets/bloodstro-islands.min.js and parts.json variants), so local
+        # variable names (`t`, `q`) and spaces are rewritten; match the media branch structure rather than names.
+        media_re = re.compile(r'"media"\)?\s*[?:{].{0,200}matchMedia\([^)]+\).{0,160}\.matches.{0,200}addEventListener\("change",[^,]+,\{once:', re.S)
+        bs_loader_ok = any(media_re.search(s) for s in lsrcs)
         ssr_ok = hb.count("<output") >= 2 and a["media"].count("<button") >= 2
         ok = aq == bq == want and astro_src_ok and bs_loader_ok and ssr_ok
         return ok, "astro=%r bs=%r astro_src=%s loader=%s ssr=%s" % (aq, bq, astro_src_ok, bs_loader_ok, ssr_ok)
@@ -337,7 +340,8 @@ def suites():
             for f in files:
                 if f.endswith(".js"):
                     a_js += open(os.path.join(root, f), errors="ignore").read() + "\n"
-        astro_cfg_in_js = '"viewport"' in a_js and "true" in a_js and "prefetch" in a_js.lower()
+        # Astro's bundler emits string literals with backticks (`i=\`viewport\``) in the minified page script.
+        astro_cfg_in_js = bool(re.search(r'[`"\']viewport[`"\']', a_js)) and "prefetch" in a_js.lower()
         meta_ok = '<meta name="bs-prefetch" content="viewport">' in hb and '<meta name="bs-prefetch-all">' in hb
         m = re.search(r'<script type="module" src="([^"]*bs-prefetch[^"]*\.js)"', hb)
         rs = site.get(m.group(1)) if m else None

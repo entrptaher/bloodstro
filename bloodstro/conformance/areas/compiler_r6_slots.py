@@ -42,14 +42,12 @@ let b = slots.render("default", ["hello"])
 <div><div set:html={a}></div><div set:html={b}></div></div>
 """
 CAP_A = """---
-const outerTag = 'note';
 const a = await Astro.slots.render("default", ["one"]);
 const b = await Astro.slots.render("default", ["<i>two</i>"]);
 ---
 <div><div set:html={a}></div><div set:html={b}></div></div>
 """
 CAP_B = """---
-let outerTag = "note"
 let a = slots.render("default", ["one"])
 let b = slots.render("default", ["<i>two</i>"])
 ---
@@ -76,16 +74,17 @@ IB = ("import ExprBox from \"../components/ExprBox.bstro\"\nimport TernBox from 
 
 ITEMS = [
     dict(id="slot_expr_methods", front_astro=IA, front_blood=IB,
-         astro="<ExprBox>{(a, b) => <p>{a.upper()}-{b.len()}</p>}</ExprBox>",
+         astro="<ExprBox>{(a, b) => <p>{a.toUpperCase()}-{b.length}</p>}</ExprBox>",
          blood="<ExprBox>{(a, b) => <p>{a.upper()}-{b.len()}</p>}</ExprBox>",
-         cite="docs.astro.build/en/reference/api-reference#astroslots: slot function arguments used in expressions"),
+         cite="docs.astro.build/en/reference/api-reference#astroslots: slot function arguments used in expressions (JS toUpperCase()/length vs Blood upper()/len())"),
     dict(id="slot_expr_ternary", front_astro=IA, front_blood=IB,
          astro="<TernBox>{(n) => n == '1' ? <b>one</b> : <i>many</i>}</TernBox>",
          blood="<TernBox>{(n) => n == \"1\" ? <b>one</b> : <i>many</i>}</TernBox>"),
     dict(id="slot_expr_cond_len", front_astro=IA, front_blood=IB,
          astro="<CondBox>{(s) => <div><b>{s.length}</b>{s.length > 2 && <em>long</em>}</div>}</CondBox>",
          blood="<CondBox>{(s) => <div><b>{s.len()}</b>{s.len() > 2 && <em>long</em>}</div>}</CondBox>"),
-    dict(id="slot_outer_local_fallback", front_astro=IA, front_blood=IB,
+    # outerTag is a frontmatter local of the caller page (slot closures capture the caller's scope, not CapBox's).
+    dict(id="slot_outer_local_fallback", front_astro=IA + "\nconst outerTag = 'note';", front_blood=IB + "\nlet outerTag = \"note\"",
          astro="<CapBox>{(x) => <div><span>{x}</span><small>{outerTag}</small></div>}</CapBox>",
          blood="<CapBox>{(x) => <div><span>{x}</span><small>{outerTag}</small></div>}</CapBox>"),
 ]
