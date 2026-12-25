@@ -56,11 +56,13 @@ i = log.find('{"profile"')
 if i >= 0:
     d = json.JSONDecoder().raw_decode(log[i:])[0]
     for st in d.get("stages", []):
-        name = st.get("stage", "")
-        if name in ("Stage", "Close", "Emit", "FallbackFullStage") or "tage" in name or "mit" in name or "lose" in name:
+        if st.get("total_ns", 0) > 5_000_000:
             print("  stage %-22s %8.0f ms rss %+6d MB peak %s MB" % (
-                name, st.get("total_ns", 0) / 1e6,
+                st.get("stage", ""), st.get("total_ns", 0) / 1e6,
                 st.get("rss_delta_bytes", 0) >> 20, (st.get("rss_peak_bytes") or 0) >> 20))
+    q = d.get("query", {})
+    if q.get("fallback"):
+        print("  query.fallback %s" % q["fallback"])
     for k in ("fallback", "admit_path"):
         if k in d:
             print("  %s %s" % (k, str(d[k])[:200]))
