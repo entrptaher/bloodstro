@@ -6,7 +6,7 @@ WebAssembly, static output or a single native server binary.
 
 ## Start here
 
-- [Getting started](guides/getting-started.md): install Blood, build `bloodstro`, create a project, dev server
+- [Getting started](guides/getting-started.md): install Blood, build `bloodstro`, create a project (`minimal`, `blog`, `docs`, `app` starter presets), dev server
 
 ## Core concepts
 
@@ -28,6 +28,7 @@ WebAssembly, static output or a single native server binary.
 - [Rendering modes](guides/rendering.md): static vs server output, `export prerender`
 - [Deployment](guides/deployment.md): static hosts and nginx, the single binary, Docker
 - [Migrating from Astro](guides/migrating-from-astro.md): file and API mapping, JavaScript to Blood
+- [Plugins and integrations](guides/plugins.md): `bloodstro add` recipes, integration hooks, `IntegrationApi`, starter presets
 - [Troubleshooting](guides/troubleshooting.md): known problems and workarounds
 - [Astro parity](guides/parity.md): every Astro 7.5.3 feature with works / partial / missing
 
