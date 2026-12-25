@@ -148,3 +148,19 @@ test "transaction: commits together, a failure rolls every write back" {
         assert select("Comment").count()? == 3
     }
 }
+
+test "query builder: insert SQL binds hostile values and refuses bad identifiers without executing" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        seed_rows()?
+        let evil = "Robert'); DROP TABLE Comment;--"
+        let sql_text = sqlite_text(insert("Comment").set("author", evil).set("body", "x").build())
+        assert !sql_text.contains("DROP TABLE")
+        let _ = insert("Comment").set("author", evil).set("body", "x").exec()?
+        assert select("Comment").filter(eq("author", evil)).count()? == 1
+        let bad_table = try { select("Comment; DROP TABLE Comment;--").count()? }
+        assert bad_table is .Err(_)
+        let bad_col = try { select("Comment").filter(eq("author = 1 OR 1=1 --", "ada")).count()? }
+        assert bad_col is .Err(_)
+        assert select("Comment").count()? == 4
+    }
+}
