@@ -244,7 +244,7 @@ pub fn css_output_pass(dist: str, base: str, assets_url: str, assets_path: str, 
         gpruned.push(pr)
         ginline.push(inl)
     }
-    let split = split_shared(ftexts, fweights, 50, funions, 1200)
+    let split = split_shared(ftexts, fweights, 50, funions, 2400)
     let shared_link = ""
     if !split.shared.is_empty() {
         let fname = "p.${hash_hex(std.bytes.of_str(split.shared).view_of())}.css"
