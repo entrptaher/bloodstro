@@ -97,6 +97,13 @@ os.environ["BLOODSTRO"] = BIN
 TMP = os.environ["CONF_TMP"]
 ASTRO_DIR = "/home/ubuntu/dev/astro-compare"
 ENV = dict(os.environ, PATH=os.path.expanduser("~/.blood/bin") + ":" + os.environ["PATH"])
+# esbuild (TypeScript in scripts): the CLI needs the binary. Found once here so every area sees it (before, only compiler_scripts and
+# demo_compare looked, and a demo_* area run alone failed to build); an explicit ESBUILD wins.
+if not ENV.get("ESBUILD"):
+    import glob as _glob
+    _es = shutil.which("esbuild") or next(iter(sorted(_glob.glob(os.path.expanduser("~/.npm/_npx/*/node_modules/esbuild/bin/esbuild")))), "")
+    if _es:
+        os.environ["ESBUILD"] = ENV["ESBUILD"] = _es
 
 
 def shrink_run_dir(d):
@@ -511,6 +518,99 @@ def browser_skip_why():
     if not VISUAL:
         return SKIP_WHY
     return "needs a browser: set BS_VISUAL=1 (set, but no Playwright Chromium: %s or ~/.cache/ms-playwright missing)" % BROWSER_PY
+
+
+# ---------------------------------------------------------------- one headless Chromium at a time, with a memory cap (ZERO-GAPS #50)
+# Every area runs its browser probe as subprocess.run([<islands/.venv python>, ...]). With BS_VISUAL=1 such calls (and only those)
+# go through _browser_run: a flock on RUN_DIR/locks/browser.lock (one probe, so one Chromium, at a time), no DISPLAY (headless
+# only), its own session so the whole process group can be killed, and a watchdog that kills the group when its summed RSS
+# passes BS_BROWSER_MAX_MB (default 3072). On timeout the group is killed too (no stray chrome processes).
+import fcntl
+BROWSER_MAX_MB = int(os.environ.get("BS_BROWSER_MAX_MB", "3072"))
+
+
+def _same_path(p):
+    """Path with its directory resolved but the final name kept (the venv python is a symlink to the system python)."""
+    p = os.path.abspath(os.fspath(p))
+    return os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))
+
+
+_BROWSER_PY_ABS = _same_path(BROWSER_PY)
+_orig_run = subprocess.run
+
+
+def _group_rss_mb(pgid):
+    kb = 0
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            if os.getpgid(int(pid)) != pgid:
+                continue
+            for line in open("/proc/%s/status" % pid):
+                if line.startswith("VmRSS:"):
+                    kb += int(line.split()[1])
+        except (OSError, ValueError):
+            pass
+    return kb // 1024
+
+
+def _kill_group(pgid):
+    try:
+        os.killpg(pgid, signal.SIGKILL)
+    except OSError:
+        pass
+
+
+def _browser_run(args, **kw):
+    cap = kw.pop("capture_output", False)
+    if cap:
+        kw["stdout"] = kw["stderr"] = subprocess.PIPE
+    timeout = kw.pop("timeout", None)
+    kw.pop("check", None)
+    inp = kw.pop("input", None)
+    if inp is not None:
+        kw["stdin"] = subprocess.PIPE
+    env = dict(kw.pop("env", None) or os.environ)
+    env.pop("DISPLAY", None)
+    env.pop("WAYLAND_DISPLAY", None)
+    with open(os.path.join(LOCK_DIR, "browser.lock"), "w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        pr = subprocess.Popen(args, env=env, start_new_session=True, **kw)
+        done, killed = threading.Event(), []
+
+        def watch():
+            while not done.wait(1.0):
+                mb = _group_rss_mb(pr.pid)
+                if mb > BROWSER_MAX_MB:
+                    killed.append(mb)
+                    _kill_group(pr.pid)
+                    return
+        th = threading.Thread(target=watch, daemon=True)
+        th.start()
+        try:
+            out, err = pr.communicate(inp, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _kill_group(pr.pid)
+            pr.communicate()
+            raise
+        finally:
+            done.set()
+            _kill_group(pr.pid)      # stray chrome children
+        if killed:
+            msg = "browser probe killed: group RSS %d MB > BS_BROWSER_MAX_MB=%d" % (killed[0], BROWSER_MAX_MB)
+            err = (err + msg) if isinstance(err, str) else (err or b"") + msg.encode()
+        return subprocess.CompletedProcess(args, pr.returncode, out, err)
+
+
+def _run_with_browser_guard(args, *a, **kw):
+    if VISUAL and isinstance(args, (list, tuple)) and args and isinstance(args[0], (str, os.PathLike)) \
+            and _same_path(args[0]) == _BROWSER_PY_ABS:
+        return _browser_run(args, *a, **kw)
+    return _orig_run(args, *a, **kw)
+
+
+subprocess.run = _run_with_browser_guard
 
 
 def skip(area, name, astro="", why=None):
