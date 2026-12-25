@@ -1030,6 +1030,9 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
                 for w in res.1.warnings { errors.push(CompileError { file: file.clone(), line: 0, col: 0, message: w.clone() }) }
                 bloodstro.content.MdxResult { bstro: res.0.clone(), ..r0 }
             } else { r0 }
+            let r = if !rel.ends_with(".mdx") && (cfg_text.contains("fn markdown(") || cfg_text.contains("fn markdown_hooks(")) {
+                md_hooked_page_bstro(file, text, r, cfg_text, root)
+            } else { r }
             let c = try { compile_component_dev(file, r.bstro, style_strategy, dev)? } catch {
                 e => {
                     errors.push(e)
@@ -2395,6 +2398,29 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
 }
 
 /// MDX always passes lowercase HTML through (JSX elements), like Astro.
+fn md_hooked_page_bstro(file: str, text: str, base: bloodstro.content.MdxResult, cfg_text: str, root: str) -> bloodstro.content.MdxResult {
+    let has_cfg = cfg_text.contains("fn markdown(")
+    let has_hooks = cfg_text.contains("fn markdown_hooks(")
+    let ns = user_blood(cfg_text, "config.blood").1
+    let cfg_expr: str = if has_cfg { "$ns.markdown()" } else { "bloodstro.content.MarkdownConfig {}" }
+    let hooks_expr: str = if has_hooks { "$ns.markdown_hooks()" } else { "bloodstro.content.MarkdownHooks {}" }
+    let use_satteri: str = if has_cfg { "true" } else { "false" }
+    let cache_dir = std.path.join(root, ".bloodstro/cache/satteri")
+    let at = index_from(base.bstro, "\n---\n", 4)
+    let out = sub(base.bstro, 0, at + 1).clone()
+    out.push("let __md_html: str = bloodstro.content.render_page_md_html(${blood_str(file)}, ${blood_str(text)}, bloodstro.content.MarkdownOptions { allow_html: true }, $cfg_expr, $use_satteri, $hooks_expr, ${blood_str(cache_dir)})?\n")
+    out.push("---\n")
+    if base.layout.len() > 0 {
+        out.push("<MdLayout frontmatter_json={frontmatter_json}")
+        if base.bstro.contains(" title={fm_title}") { out.push(" title={fm_title}") }
+        if base.bstro.contains(" description={fm_description}") { out.push(" description={fm_description}") }
+        out.push(">\n")
+    }
+    out.push("<Fragment set:html={__md_html} />\n")
+    if base.layout.len() > 0 { out.push("</MdLayout>\n") }
+    bloodstro.content.MdxResult { bstro: out, ..base.clone() }
+}
+
 pub fn mdx_options() -> bloodstro.content.MarkdownOptions {
     let o = bloodstro.content.MarkdownOptions.default()
     o.allow_html = true

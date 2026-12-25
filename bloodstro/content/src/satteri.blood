@@ -1,0 +1,162 @@
+namespace bloodstro.content
+
+// Astro 7.5.3's default Markdown processor is Sätteri (`@astrojs/markdown-satteri`). To match its exact
+// `syntaxHighlight` (`shiki` / `prism` / `false`) and `shikiConfig` (`themes`, `theme`, `defaultColor`, `langs`,
+// `langAlias`, `wrap`) HTML byte for byte, non-default `markdown()` configs render through Astro's own installed
+// processor module in node at build time (like `sharp` / `avifenc` at build time), with a disk cache keyed by the
+// content and options so repeated renders and unchanged rebuilds never spawn node.
+
+/// Site markdown options (`pub fn markdown() -> bloodstro.content.MarkdownConfig` in `bloodstro.config.blood`).
+pub struct MarkdownConfig {
+    /// `""` or `"shiki"` (Astro's default), `"prism"`, or `"false"` / `"none"` for no highlighting.
+    pub syntax_highlight: str = ""
+    /// `shikiConfig` as a JSON object string, e.g. `{"themes":{"light":"github-light","dark":"github-dark"},"defaultColor":false}`.
+    pub shiki_config: str = ""
+    pub gfm: bool = true
+    pub smartypants: bool = true
+    /// `remarkRehype` options as a JSON object string. Non-empty (like `remark_plugins` / `rehype_plugins`) asks for
+    /// `@astrojs/markdown-remark`, which Astro 7.5.3 refuses unless separately installed.
+    pub remark_rehype: str = ""
+    pub remark_plugins: bool = false
+    pub rehype_plugins: bool = false
+}
+
+pub fn MarkdownConfig.has_legacy(c: MarkdownConfig) -> bool {
+    (!c.remark_rehype.is_empty() && c.remark_rehype.trim() != "{}") || c.remark_plugins || c.rehype_plugins
+}
+
+/// Exact `Error.message` thrown by Astro 7.5.3 (`core/config/validate.js` `coerceLegacyMarkdownPlugins`).
+pub fn legacy_markdown_error() -> str {
+    "`markdown.remarkPlugins`, `markdown.rehypePlugins`, and `markdown.remarkRehype` run on the `unified` processor from `@astrojs/markdown-remark`, which is no longer installed by default now that Sätteri is the default Markdown processor. Install it with:\n  npm install @astrojs/markdown-remark"
+}
+
+@derive(std.Json)
+priv struct SatteriReq {
+    content: str
+    syntaxHighlight: str
+    shikiConfigJson: str
+    gfm: bool
+    smartypants: bool
+}
+
+@derive(std.Json)
+pub struct SatteriReply {
+    pub ok: bool
+    pub html: str
+    pub headings: Vec<Heading>
+    pub error: str
+}
+
+priv fn hex16(v0: u64) -> str {
+    let v = v0
+    let digits = "0123456789abcdef"
+    let rev: Vec<u8> = []
+    for _ in 0..16u64 {
+        rev.push(digits.byte(v & 15))
+        v = v >> 4
+    }
+    let out: Vec<u8> = []
+    let i: u64 = 16
+    while i > 0 {
+        i -= 1
+        out.push(rev[i])
+    }
+    let ob = std.bytes.Bytes.from_vec(move out)
+    bytes_to_str(ob)
+}
+
+const SATTERI_SCRIPT: str = """
+import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
+const [inPath, outPath] = process.argv.slice(2);
+const req = JSON.parse(fs.readFileSync(inPath, 'utf8'));
+const nm = process.env.BLOODSTRO_ASTRO_NM || '/home/ubuntu/dev/astro-compare/node_modules';
+const url = (p) => pathToFileURL(nm + '/' + p).href;
+const write = (v) => fs.writeFileSync(outPath, JSON.stringify(v));
+try {
+  const mod = await import(url('@astrojs/markdown-satteri/dist/index.js'));
+  const shCfg = req.shikiConfigJson ? { theme: 'github-dark', ...JSON.parse(req.shikiConfigJson) } : undefined;
+  const syntaxHighlight = req.syntaxHighlight === 'prism' ? 'prism' : req.syntaxHighlight === 'false' ? false : 'shiki';
+  const proc = await mod.createSatteriMarkdownProcessor({
+    syntaxHighlight,
+    ...(shCfg ? { shikiConfig: shCfg } : {}),
+    gfm: req.gfm,
+    smartypants: req.smartypants,
+  });
+  const res = await proc.render(req.content, {});
+  const headings = (res.metadata && res.metadata.headings || []).map((h) => ({ depth: h.depth, slug: h.slug, text: h.text }));
+  write({ ok: true, html: res.code, headings, error: '' });
+} catch (e) {
+  write({ ok: false, html: '', headings: [], error: String((e && e.message) || e) });
+}
+"""
+
+fn run_satteri_node(src: str, cfg: MarkdownConfig, cache_dir: str) -> SatteriReply needs { std.sys.Fs, std.sys.Process } fails { ContentError } {
+    try { std.sys.Fs.make_dir_all(cache_dir)? } catch {
+        _ => fail ContentError { path: cache_dir.clone(), message: "cannot create satteri cache directory" },
+    }
+    let req = SatteriReq { content: src.clone(), syntaxHighlight: cfg.syntax_highlight.clone(), shikiConfigJson: cfg.shiki_config.clone(), gfm: cfg.gfm, smartypants: cfg.smartypants }
+    let rjson = std.json.encode(req)
+    let rb = std.bytes.of_str(rjson)
+    let h1 = std.hash.xxh64(rb.view_of(), 0)
+    let h2 = std.hash.xxh64(rb.view_of(), 0x9E3779B97F4A7C15)
+    let tag = "${hex16(h1)}${hex16(h2)}"
+    let script_path = std.path.join(cache_dir, "satteri-bridge.mjs")
+    let out_path = std.path.join(cache_dir, "${tag}.out.json")
+    let cached = try { std.sys.Fs.exists(out_path)? } catch { _ => false }
+    if !cached {
+        let in_path = std.path.join(cache_dir, "${tag}.in.json")
+        try { std.sys.Fs.write(script_path, std.bytes.of_str(SATTERI_SCRIPT))? } catch {
+            _ => fail ContentError { path: script_path, message: "cannot write satteri bridge script" },
+        }
+        try { std.sys.Fs.write(in_path, rb)? } catch {
+            _ => fail ContentError { path: in_path.clone(), message: "cannot write satteri request" },
+        }
+        let cmd = std.sys.command("node")
+        for a in [script_path, in_path.clone(), out_path.clone()] { std.sys.arg(mut cmd, a) }
+        let ran = try { let _ = std.sys.Process.run(cmd)?; true } catch { _ => false }
+        try { std.sys.Fs.remove(in_path)? } catch { _ => () }
+        if !ran { fail ContentError { path: path_for_err(src), message: "node failed to run the Sätteri markdown processor" } }
+    }
+    let text = try { std.sys.Fs.read_text(out_path)? } catch {
+        _ => fail ContentError { path: path_for_err(src), message: "cannot read satteri output" },
+    }
+    try { std.json.decode<SatteriReply>(text)? } catch {
+        std.json.Bad { .. } => fail ContentError { path: path_for_err(src), message: "invalid satteri bridge JSON: ${text}" },
+    }
+}
+
+priv fn path_for_err(_src: str) -> str { "markdown" }
+
+/// Render markdown body with Sätteri using `cfg` (cached under `cache_dir`).
+pub fn render_satteri(src: str, cfg: MarkdownConfig, cache_dir: str) -> SatteriReply needs { std.sys.Fs, std.sys.Process } fails { ContentError } {
+    if cfg.has_legacy() { fail ContentError { path: "markdown", line: 0, message: legacy_markdown_error() } }
+    let r = run_satteri_node(src, cfg, cache_dir)?
+    if !r.ok { fail ContentError { path: "markdown", line: 0, message: r.error.clone() } }
+    r
+}
+
+/// Render one `.md` page body at render time with config `markdown()` (optional) and `markdown_hooks()` (optional),
+/// returning the HTML for `<Fragment set:html={...}>` (page frontmatter and layout stay in the page's `.bstro`).
+pub fn render_page_md_html(path: str, src: str, opts: MarkdownOptions, cfg: MarkdownConfig, use_satteri: bool, hooks: MarkdownHooks, cache_dir: str) -> str needs { std.sys.Fs, std.sys.Process } fails { ContentError } {
+    if use_satteri && cfg.has_legacy() { fail ContentError { path: path.clone(), line: 0, message: legacy_markdown_error() } }
+    let sp = split_frontmatter(path, src)?
+    let body = run_hooks(hooks.source, sp.body)
+    let r = if use_satteri {
+        let s = render_satteri(body, cfg, cache_dir)?
+        Rendered { html: s.html.clone(), headings: s.headings.clone(), words: 0, reading_minutes: 1, excerpt: "" }
+    } else {
+        render_markdown(body, opts)
+    }
+    let mut_html = r.html.clone()
+    let mut_headings = r.headings.clone()
+    if hooks.heading_id is .Some(idf) {
+        let sl = Slugger.new()
+        for k in 0..mut_headings.len() {
+            let h = mut_headings[k].clone()
+            let id = sl.slug_raw(idf(h.text.clone(), h.depth).clone())
+            mut_html = replace_nth_heading_id(mut_html, k, id.clone())
+        }
+    }
+    run_hooks(hooks.html, mut_html)
+}
