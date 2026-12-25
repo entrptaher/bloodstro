@@ -100,6 +100,8 @@ pub struct Ctx {
     pub origin_path: str = ""
     /// `Astro.routePattern`: the pattern of the route that renders (`/blog/[slug]`), base not included.
     pub route_pattern: str = ""
+    /// True when the current route is a page (or a miss) rather than an endpoint; set by `State.gate`.
+    pub page_route: bool = true
     /// `Astro.response.statusText` (kept on the context; the status line uses the standard reason phrase).
     pub status_text: str = ""
     /// True once the page wrote the server island helper script.

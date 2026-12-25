@@ -681,27 +681,43 @@ pub fn State.gate(st: State, mut ctx: Ctx, idx: u64) -> Option<http.Response> ne
         return .Some(http.Response.text(403, "Cross-site ${ctx.method} form submissions are forbidden"))
     }
     if !st.cfg.i18n.default_locale.is_empty() {
+        ctx.page_route = idx == NO_ROUTE_IDX || (idx < st.router.routes.len() && st.router.routes[idx].def.kind == 0)
         let i = st.i18n_config()
         let path = ctx.path.clone()
-        ctx.locale = i.current_locale(path.clone())
-        // Astro post-processes page responses only (not endpoints, error pages or server islands)
-        let is_page = idx == NO_ROUTE_IDX || (idx < st.router.routes.len() && st.router.routes[idx].def.kind == 0)
-        if is_page && !is_asset_path(strip_base_path(path.clone(), st.cfg.base.clone()), st.cfg.build_assets.clone(), st.cfg.server_islands_route_prefix) && !ctx.rewritten {
-            match i.route_check(path.clone(), false) {
-                .Redirect { to, status } => return .Some(redirect_response(status, to)),
-                .NotFound { location } => {
-                    let r = st.not_found_ctx(ctx)
-                    if location.is_empty() { return .Some(r) }
-                    return .Some(add_headers(r, "Location: $location\r\n"))
-                },
-                .Pass => {},
+        if i.routing_manual {
+            // `strategy === 'manual'`: `getI18n` returns null, so only middleware() finalizes responses.
+            ctx.locale = i.current_locale(path)
+        } else if i.domains.len() > 0 {
+            // `domains-*`: computePathnameFromDomain maps a matching Host to /<locale><path> before route matching;
+            // `finalizeI18n`'s localeHasntDomain skips strategy redirects/404s on domain-mapped paths.
+            let dp = i.domain_pathname(ctx.host.clone(), ctx.url_protocol.clone(), path.clone())
+            if dp.is_empty() {
+                ctx.locale = i.current_locale(path)
+            } else {
+                ctx.locale = i.current_locale(dp.clone())
+                ctx.rewrite_to = i.strip_base(dp)
             }
-            if idx == NO_ROUTE_IDX {
-                let q: str = if ctx.query.is_empty() { "" } else { "?${ctx.query}" }
-                match i.fallback_for(path) {
-                    .Redirect { to } => return .Some(redirect_response(302, "$to$q")),
-                    .Rewrite { to } => ctx.rewrite_to = to.clone(),
-                    .None => {},
+        } else {
+            ctx.locale = i.current_locale(path.clone())
+            // Astro post-processes page responses only (not endpoints, error pages or server islands)
+            let is_page = idx == NO_ROUTE_IDX || (idx < st.router.routes.len() && st.router.routes[idx].def.kind == 0)
+            if is_page && !is_asset_path(strip_base_path(path.clone(), st.cfg.base.clone()), st.cfg.build_assets.clone(), st.cfg.server_islands_route_prefix) && !ctx.rewritten {
+                match i.route_check(path.clone(), false) {
+                    .Redirect { to, status } => return .Some(redirect_response(status, to)),
+                    .NotFound { location } => {
+                        let r = st.not_found_ctx(ctx)
+                        if location.is_empty() { return .Some(r) }
+                        return .Some(add_headers(r, "Location: $location\r\n"))
+                    },
+                    .Pass => {},
+                }
+                if idx == NO_ROUTE_IDX {
+                    let q: str = if ctx.query.is_empty() { "" } else { "?${ctx.query}" }
+                    match i.fallback_for(path) {
+                        .Redirect { to } => return .Some(redirect_response(302, "$to$q")),
+                        .Rewrite { to } => ctx.rewrite_to = to.clone(),
+                        .None => {},
+                    }
                 }
             }
         }

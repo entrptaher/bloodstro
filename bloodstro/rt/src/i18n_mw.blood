@@ -1,0 +1,93 @@
+namespace bloodstro.rt.i18nmw
+
+// `astro:i18n` `middleware(customOptions)` (`astro/virtual-modules/i18n.js` and `astro/dist/i18n/middleware.js`,
+// wrapping `finalizeI18n` from `astro/dist/core/i18n/handler.js`). Used inside `src/middleware.blood` `on_request`
+// for `i18n.routing: 'manual'` configs:
+//   pub fn on_request(mut ctx: bloodstro.rt.Ctx, next: (mut bloodstro.rt.Ctx) -> http.Response) -> http.Response {
+//       bloodstro.rt.i18nmw.middleware(bloodstro.rt.i18nmw.Options { prefix_default_locale: true, redirect_to_default_locale: true }, mut ctx, next)
+//   }
+
+pub struct Options {
+    pub prefix_default_locale: bool = false
+    /// Like JS `customOptions.redirectToDefaultLocale`: omitted/false disables root redirect in `toRoutingStrategy`.
+    pub redirect_to_default_locale: bool = false
+}
+
+pub struct ConfigError {
+    pub name: str
+    pub message: str
+}
+
+/// Validation Astro's `middleware(customOptions)` performs at creation time (and its non-manual `noop` branch).
+pub fn config_error(i: bloodstro.rt.i18n.I18n, o: Options) -> Option<ConfigError> {
+    if !i.routing_manual {
+        return .Some(ConfigError {
+            name: "IncorrectStrategyForI18n",
+            message: "The function `middleware` can only be used when the `i18n.routing.strategy` is set to `\"manual\"`.",
+        })
+    }
+    if !o.prefix_default_locale && o.redirect_to_default_locale {
+        return .Some(ConfigError {
+            name: "InvalidI18nMiddlewareConfiguration",
+            message: "The option `redirectToDefaultLocale` can be enabled only when `prefixDefaultLocale` is also set to `true`; otherwise, redirects might cause infinite loops. Enable the option `prefixDefaultLocale` to continue to use `redirectToDefaultLocale`, or ensure both are set to `false`.",
+        })
+    }
+    .None
+}
+
+/// `toRoutingStrategy(customOptions, {})` for a `middleware()` options object.
+pub fn strategy_for(o: Options) -> str {
+    if o.prefix_default_locale {
+        if o.redirect_to_default_locale { return "pathname-prefix-always" }
+        return "pathname-prefix-always-no-redirect"
+    }
+    "pathname-prefix-other-locales"
+}
+
+/// `middleware(customOptions)` as a Blood `on_request` body: runs `next`, then applies `finalizeI18n` for page
+/// requests (skips endpoints like `responseRouteType !== 'page'`). Invalid `middleware()` usage answers an empty 500.
+pub fn middleware(o: Options, mut ctx: bloodstro.rt.Ctx, next: (mut bloodstro.rt.Ctx) -> http.Response) -> http.Response {
+    let is_page = ctx.page_route
+    middleware_for(o, is_page, mut ctx, next)
+}
+
+/// `middleware_for` with explicit route type (`is_page` false skips i18n finalization like non-page `responseRouteType`).
+pub fn middleware_for(o: Options, is_page: bool, mut ctx: bloodstro.rt.Ctx, next: (mut bloodstro.rt.Ctx) -> http.Response) -> http.Response {
+    if config_error(ctx.i18n, o) is .Some(_) {
+        return http.Response { status: 500, content_type: "", headers: "", body: .Empty }
+    }
+    let res = next(mut ctx)
+    if !is_page { return res }
+    let i = ctx.i18n.clone()
+    i.prefix_default_locale = o.prefix_default_locale
+    i.redirect_to_default_locale = o.redirect_to_default_locale
+    let path = ctx.path.clone()
+    let is_asset = path.contains("/404") || path.contains("/500") || path.starts_with(ctx.si_prefix)
+    match i.route_check(path, is_asset) {
+        .Pass => res,
+        .Redirect { to, status } => bloodstro.rt.redirect_response(status, to),
+        .NotFound { location } => {
+            let r = bloodstro.rt.plain_not_found()
+            if location.is_empty() { r } else { bloodstro.rt.add_headers(r, "Location: ${location}\r\n") }
+        },
+    }
+}
+
+test "i18n manual middleware options and validation" {
+    let cfg = bloodstro.rt.i18n.I18n { default_locale: "en", locales: [bloodstro.rt.i18n.Locale { path: "en", codes: ["en"] }], routing_manual: true }
+    assert config_error(cfg, Options {}) is .None
+    assert config_error(cfg, Options { prefix_default_locale: true }) is .None
+    assert config_error(cfg, Options { prefix_default_locale: true, redirect_to_default_locale: true }) is .None
+    match config_error(cfg, Options { prefix_default_locale: false, redirect_to_default_locale: true }) {
+        .Some(e) => assert e.name == "InvalidI18nMiddlewareConfiguration",
+        .None => assert false,
+    }
+    let auto_cfg = bloodstro.rt.i18n.I18n { default_locale: "en", locales: cfg.locales.clone() }
+    match config_error(auto_cfg, Options { prefix_default_locale: true }) {
+        .Some(e) => assert e.name == "IncorrectStrategyForI18n",
+        .None => assert false,
+    }
+    assert strategy_for(Options { prefix_default_locale: true }) == "pathname-prefix-always-no-redirect"
+    assert strategy_for(Options { prefix_default_locale: true, redirect_to_default_locale: true }) == "pathname-prefix-always"
+    assert strategy_for(Options {}) == "pathname-prefix-other-locales"
+}
