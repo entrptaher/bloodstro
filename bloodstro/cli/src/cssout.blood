@@ -192,21 +192,47 @@ pub fn css_output_pass(dist: str, base: str, assets_url: str, assets_path: str, 
         write_if_changed(std.path.join(assets_path, fname), split.shared)?
         shared_link = "<link rel=\"stylesheet\" href=\"$assets_url$fname\">"
     }
+    // A page with islands loads its wasm module as one more request. Such a page links ONE stylesheet (the shared file's
+    // rules followed by its group's own rules) so that the module does not make it need more requests than a page with
+    // the shared file, its own file and one script (4 with the HTML); the bytes it downloads are the same. Pages of a group
+    // without islands keep the two-file form.
+    let isl_page: Vec<bool> = []
+    for p in 0..pages.len() { isl_page.push(own[p] && texts[p].contains("id=\"bs-islands\"")) }
+    let g_plain: Vec<bool> = []
+    let g_isl: Vec<bool> = []
+    for g in 0..gtexts.len() {
+        let pl = false
+        let il = false
+        for p in gpages[g] { if isl_page[p] { il = true } else { pl = true } }
+        g_plain.push(pl)
+        g_isl.push(il)
+    }
     let greps: Vec<str> = []
+    let gone: Vec<str> = []
     for g in 0..gtexts.len() {
         if ginline[g] {
             greps.push(if gpruned[g].is_empty() { "" } else { "<style>${gpruned[g]}</style>" })
+            gone.push("")
             continue
         }
         let ot = split.own[fslot[g]].clone()
         let r = std.bytes.Bytes.new()
         r.push_str(shared_link)
-        if !ot.is_empty() {
+        if !ot.is_empty() && g_plain[g] {
             let fname = "p.${hash_hex(std.bytes.of_str(ot).view_of())}.css"
             write_if_changed(std.path.join(assets_path, fname), ot)?
             r.push_str("<link rel=\"stylesheet\" href=\"$assets_url$fname\">")
         }
         greps.push(r.to_str() ?? "")
+        // the one-file form of the group's island pages
+        if g_isl[g] && !shared_link.is_empty() && !ot.is_empty() {
+            let both = "${split.shared}${ot}"
+            let fname = "p.${hash_hex(std.bytes.of_str(both).view_of())}.css"
+            write_if_changed(std.path.join(assets_path, fname), both)?
+            gone.push("<link rel=\"stylesheet\" href=\"$assets_url$fname\">")
+        } else {
+            gone.push("")
+        }
     }
     for p in 0..pages.len() {
         if !own[p] { continue }
@@ -214,9 +240,11 @@ pub fn css_output_pass(dist: str, base: str, assets_url: str, assets_path: str, 
         let parts = pparts[p]
         let out = std.bytes.Bytes.with_capacity(h.len())
         let at: u64 = 0
+        let rep = greps[pgroup[p]].clone()
+        if isl_page[p] && !gone[pgroup[p]].is_empty() { rep = gone[pgroup[p]].clone() }
         for k in 0..parts.len() {
             out.push_str(sub(h, at, parts[k].0))
-            if k == 0 { out.push_str(greps[pgroup[p]]) }
+            if k == 0 { out.push_str(rep) }
             at = parts[k].1
         }
         out.push_str(sub(h, at, h.len()))

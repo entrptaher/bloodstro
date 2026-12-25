@@ -1426,8 +1426,30 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         head.push_bytes(core_link.view_of())
         head.push_str(hs)
         if bundle_reaches_env(bundle, page_entries[page_slot[pi]]) { head.push_str("<script src=\"$abase_dir/env-client.js\"></script>") }
-        head.push_str(emitted.heads[page_slot[pi]])
-        head.push_str(nav_text)
+        // A page without islands whose script is one small module with no imports links ONE file with the router in front
+        // of that script (`bs-page.<hash>.js`), as island pages do with their loader: the script's own file would be a
+        // request more than Astro's one router file that bundles page scripts. Pages that share a script share the file.
+        let ehead = emitted.heads[page_slot[pi]].clone()
+        let ntext = nav_text.clone()
+        let stag = "<script type=\"module\" src=\"$abase_dir/"
+        if !router_tag.is_empty() && isl.is_empty() && ehead.starts_with(stag) && ehead.ends_with("\"></script>") && ehead.len() < 120 && ntext.contains(router_tag) {
+            let sname = sub(ehead, stag.len(), ehead.len() - 11)
+            for f in emitted.files {
+                if f.0 != sname || f.1.len() > 4096 || f.1.contains("import") { continue }
+                let cb = std.bytes.Bytes.new()
+                cb.push_bytes(router_bytes(fw)?.view_of())
+                cb.push_str("\n")
+                cb.push_str(f.1)
+                cb.push_str("\n")
+                let cname = "bs-page.${hash_hex(cb.view_of())}.js"
+                write_bytes_if_changed(std.path.join(assets_dir, cname.clone()), cb.view_of().to_vec())?
+                if !asset_names.contains(cname) { asset_names.push(cname.clone()) }
+                ntext = ntext.replace(router_tag, "<script type=\"module\" src=\"$abase_dir/$cname\"></script>")
+                ehead = ""
+            }
+        }
+        head.push_str(ehead)
+        head.push_str(ntext)
         for n in isl { if !island_names.contains(n) && !n.starts_with("client:") { island_names.push(n.clone()) } }
         heads.push(try { head.to_str()? } catch { std.Malformed { .. } => "" })
         // islands loader is appended by the generated heads() because it needs the manifest
