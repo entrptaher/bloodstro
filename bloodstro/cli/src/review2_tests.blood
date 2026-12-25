@@ -1,0 +1,42 @@
+namespace bloodstro.cli
+
+// review-build-2: one assertion per finding. Each test fails on the code before 8b78680 (findings 2 and 3 of review-build)
+// or on HEAD before the csssplit prop-family fix.
+
+fn r2_toks(html: str, scripts: str) -> Set<str> {
+    let t: Set<str> = Set.new()
+    page_tokens(html, scripts, mut t)
+    t
+}
+
+test "review2 f2a: a keyframes rule only an inline style attribute uses survives the prune" {
+    let t = r2_toks("<div style=\"animation: spin 1s\">x</div>", "")
+    assert prune_css("@keyframes spin{to{opacity:0}}", t).contains("@keyframes spin")
+}
+
+test "review2 f2b: a keyframes rule only a script names survives the prune" {
+    let t = r2_toks("<div>x</div>", "el.style.animation = \"spin 1s\"")
+    assert prune_css("@keyframes spin{to{opacity:0}}", t).contains("@keyframes spin")
+}
+
+test "review2 f2c: a font-face whose family only an inline style names survives the prune" {
+    let t = r2_toks("<p style=\"font-family: Inter, sans-serif\">x</p>", "")
+    assert prune_css("@font-face{font-family:Inter;src:url(a.woff2)}", t).contains("@font-face")
+}
+
+test "review2 f2d: a font-face whose family only a script names survives the prune" {
+    let t = r2_toks("<p>x</p>", "el.style.fontFamily = \"Inter\"")
+    assert prune_css("@font-face{font-family:Inter;src:url(a.woff2)}", t).contains("@font-face")
+}
+
+test "review2 f3: a class attribute split on newline and tab keeps every class" {
+    let t = r2_toks("<p class=\"a\n  b\tc\">x</p>", "")
+    assert prune_css(".a{x:1}.b{y:2}.c{z:3}", t) == ".a{x:1}.b{y:2}.c{z:3}"
+}
+
+test "review2 prop_family: place-items and align-items conflict, the shared file keeps their order" {
+    let g0 = ".x{align-items:center}.x{place-items:start}"
+    let g1 = ".x{place-items:start}"
+    let s = split_shared([g0, g1], [1, 1], 80, [], 0, 0)
+    assert !(s.shared.contains("place-items") && s.own[0].contains("align-items"))
+}

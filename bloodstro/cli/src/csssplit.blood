@@ -40,7 +40,20 @@ fn css_node_text(n: CssNode) -> str {
     b.to_str() ?? ""
 }
 
-fn prop_family(name0: str) -> str {
+/// Families whose shorthand and longhands do not share a first dash segment (`place-items` / `align-items` /
+/// `justify-items`, `columns` / `column-count`, `font` / `line-height`, `white-space` / `text-wrap`, `width` / `inline-size`).
+fn family_alias(f: str) -> str {
+    if f == "place" || f == "align" || f == "justify" { return "box-align" }
+    if f == "columns" { return "column" }
+    if f == "line" { return "font" }
+    if f == "white" { return "text" }
+    if f == "width" || f == "height" || f == "inline" || f == "block" { return "size" }
+    f.clone()
+}
+
+fn prop_family(name0: str) -> str { family_alias(prop_family_raw(name0)) }
+
+fn prop_family_raw(name0: str) -> str {
     let name = lower(name0.trim())
     if name.starts_with("--") { return name }
     if name == "top" || name == "right" || name == "bottom" || name == "left" { return "inset" }
