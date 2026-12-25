@@ -11,7 +11,11 @@ namespace bloodstro.islands
 //   pub fn server_setup(mut api: bloodstro.islands.IntegrationApi)    // `astro:server:setup` (dev)
 //   pub fn server_start(mut api: bloodstro.islands.IntegrationApi)    // `astro:server:start` (dev)
 //   pub fn server_done(mut api: bloodstro.islands.IntegrationApi)     // `astro:server:done` (dev)
+//   pub fn route_setup(mut api: bloodstro.islands.IntegrationApi)     // `astro:route:setup`, once per route (api.route, api.component)
 //   pub fn build_start(mut api: bloodstro.islands.IntegrationApi)     // `astro:build:start`
+//   pub fn build_setup(mut api: bloodstro.islands.IntegrationApi)     // `astro:build:setup` (api.target, api.routes, api.components)
+//   pub fn build_ssr(mut api: bloodstro.islands.IntegrationApi)       // `astro:build:ssr` (server output only; api.routes)
+//   pub fn build_generated(mut api: bloodstro.islands.IntegrationApi) // `astro:build:generated` (api.out_dir: the output, before build:done)
 //   pub fn build_done(mut api: bloodstro.islands.IntegrationApi)      // `astro:build:done` (api.out_dir, api.routes)
 //
 // The runner prints what a hook did as tab separated lines (`bloodstro integration protocol`):
@@ -57,14 +61,21 @@ pub struct IntegrationApi {
     /// Directory whose files are served at the site root in dev and copied into the output by the build
     /// (`<cacheDir>/assets`). Integrations that ship static files (Partytown) write them here.
     pub assets_dir: str
-    /// Route patterns, filled for `routes:resolved` and `build:done`.
+    /// Route patterns, filled for `routes:resolved`, `build:setup`, `build:ssr`, `build:generated` and `build:done`.
     pub routes: Vec<str>
+    /// The file behind each route (`src/pages/index.bstro`), same order as `routes`; filled for `route:setup` and `build:setup`.
+    pub components: Vec<str> = []
+    /// `route:setup` only: the route being set up and its file (Astro's `route.route`, `route.component`).
+    pub route: str = ""
+    pub component: str = ""
+    /// `build:setup`: the bundle being built (`server`; Bloodstro has no separate client bundle step).
+    pub target: str = ""
     /// The protocol lines this run has produced.
     pub lines: Vec<str>
 }
 
 pub fn IntegrationApi.new(hook: str) -> IntegrationApi {
-    IntegrationApi { hook: hook.clone(), root: "", fw: "", assets_name: "_bs", assets_dir: "", site: "", base: "", output: "static", out_dir: "", mode: "production", routes: [], lines: [] }
+    IntegrationApi { hook: hook.clone(), root: "", fw: "", assets_name: "_bs", assets_dir: "", site: "", base: "", output: "static", out_dir: "", mode: "production", routes: [], components: [], route: "", component: "", target: "", lines: [] }
 }
 
 /// Escapes a protocol field.
@@ -232,6 +243,8 @@ pub fn IntegrationApi.with_args(mut api: IntegrationApi, args: Vec<str>) {
         else if a == "--assets" { api.assets_dir = v }
         else if a == "--assets-name" { api.assets_name = v }
         else if a == "--route" { api.routes.push(v) }
+        else if a == "--component" { api.components.push(v) }
+        else if a == "--target" { api.target = v }
         else { i += 1; continue }
         i += 2
     }

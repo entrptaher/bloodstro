@@ -228,6 +228,7 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool) -
     }
     let t_gen = ms_since(t0)
     let bs_err = integrations_build_start(root, fw)
+    if bs_err.is_empty() { for e in integrations_build_setup(root, fw, res.pages.clone()) { bs_err.push(e.clone()) } }
     if !bs_err.is_empty() { for e in bs_err { std.sys.Stdio.eprintln("error: $e") }; let _ = finish_islands(root)?; return 1 }
     let t1 = std.sys.Clock.now()
     let bin = build_binary(root, res.cfg.server)?
@@ -246,6 +247,8 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool) -
     if std.sys.Fs.exists(dist)? { std.sys.Fs.remove_tree(dist)? }
     let out_dir = if res.cfg.server { std.path.join(dist, "client") } else { dist.clone() }
     std.sys.Fs.make_dir_all(out_dir)?
+    let bssr_err = integrations_build_ssr(root, fw, res.pages.clone(), out_dir.clone(), res.cfg.server)
+    if !bssr_err.is_empty() { for e in bssr_err { std.sys.Stdio.eprintln("error: $e") }; return 1 }
     let t2 = std.sys.Clock.now()
     let n_public = copy_tree(public_root(root), out_dir)?
     prune_stale_assets(asset_dir(root), res.assets.clone())
@@ -288,7 +291,10 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool) -
     }
     // no whole-document minify pass: template text is compressed at generation exactly like Astro 7.5.3's default
     // compressHTML "jsx" (codegen compress_text), and Astro writes expression output and comments as rendered
-    // @astrojs/sitemap's astro:build:done (cli/src/sitemap.blood), before the .br/.gz copies
+    // astro:build:generated (skipped when no page is prerendered, like Astro's generatePages), then @astrojs/sitemap's astro:build:done
+    let prerendered_any = !res.cfg.server || html_files_in([out_dir.clone()]).len() > copied.len()
+    let bg_err = integrations_build_generated(root, fw, out_dir.clone(), res.pages.clone(), prerendered_any)
+    if !bg_err.is_empty() { for e in bg_err { std.sys.Stdio.eprintln("error: $e") }; return 1 }
     let sm_line = write_build_sitemap(res.cfg.clone(), out_dir.clone(), if res.cfg.server { "${res.cfg.out_dir}/client" } else { res.cfg.out_dir.clone() })
     if !sm_line.is_empty() { std.sys.Stdio.eprintln(sm_line) }
     phase_time(root, "asset prune + sitemap", ms_since(t_prune))
@@ -311,7 +317,7 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool) -
     // files written by the toolchain are mode 0600; web servers running as another user need to read them
     write_deploy_files(root, if res.cfg.server { std.path.join(dist.clone(), "client") } else { dist.clone() })?
     run_cmd("chmod", ["-R", "u+rwX,go+rX", dist.clone()], "", false)?
-    let bd_err = integrations_build_done(root, fw, dist.clone(), page_patterns(res.pages.clone()))
+    let bd_err = integrations_build_done(root, fw, out_dir.clone(), page_patterns(res.pages.clone()))
     if !bd_err.is_empty() { for e in bd_err { std.sys.Stdio.eprintln("error: $e") }; return 1 }
     phase_time(root, "deploy files + build:done", ms_since(t_fin))
     let total = ms_since(t0)
@@ -409,7 +415,7 @@ pub fn prepare(root: str, fw: str, dev: bool, output: str) -> GenResult needs { 
     phase_time(root, "islands planned (builds run in the background)", ms_since(t_isl))
     let t1 = std.sys.Clock.now()
     let r = generate(root, fw, dev, isl, output)?
-    if r.errors.is_empty() { for e in integration_compile_errors(integrations_routes_resolved(root, fw, route_patterns(r.pages.clone()), dev)) { r.errors.push(e.clone()) } }
+    if r.errors.is_empty() { for e in integration_compile_errors(integrations_routes_ready(root, fw, r.pages.clone(), dev)) { r.errors.push(e.clone()) } }
     phase_time(root, "generate sources", ms_since(t1))
     r
 }

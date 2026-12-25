@@ -49,6 +49,65 @@ pub fn build_done(mut api: bloodstro.islands.IntegrationApi) needs { std.sys.Fs 
 }
 """
 
+ORDER_ASTRO = """import { writeFileSync } from 'node:fs';
+const last = (u) => String(u.pathname).split('/').filter(Boolean).pop();
+const demo = { name: 'demo', hooks: {
+  'astro:config:setup': ({ logger }) => logger.info('config:setup'),
+  'astro:route:setup': ({ route, logger }) => logger.info('route:setup ' + route.route),
+  'astro:routes:resolved': ({ routes, logger }) => logger.info('routes=' + routes.length),
+  'astro:config:done': ({ logger }) => logger.info('config:done'),
+  'astro:build:start': ({ logger }) => logger.info('build:start'),
+  'astro:build:setup': ({ target, logger }) => logger.info('build:setup ' + target),
+  'astro:build:ssr': ({ logger }) => logger.info('build:ssr'),
+  'astro:build:generated': ({ dir, logger }) => logger.info('build:generated ' + last(dir)),
+  'astro:build:done': ({ dir, logger }) => logger.info('build:done ' + last(dir)),
+} };
+%s
+"""
+ORDER_ASTRO_STATIC = ORDER_ASTRO % "export default { devToolbar: { enabled: false }, integrations: [demo] };"
+ORDER_ASTRO_SERVER = ("import node from '@astrojs/node';\n" + ORDER_ASTRO % "export default { output: 'server', adapter: node({ mode: 'standalone' }), devToolbar: { enabled: false }, integrations: [demo] };")
+ORDER_BLOOD = """namespace site.integrations.order
+
+fn leaf(p: str) -> str { std.path.file_name(p) ?? "" }
+
+pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) { api.log("config:setup") }
+pub fn route_setup(mut api: bloodstro.islands.IntegrationApi) { api.log("route:setup ${api.route}") }
+pub fn routes_resolved(mut api: bloodstro.islands.IntegrationApi) { api.log("routes=${api.routes.len()}") }
+pub fn config_done(mut api: bloodstro.islands.IntegrationApi) { api.log("config:done") }
+pub fn build_start(mut api: bloodstro.islands.IntegrationApi) { api.log("build:start") }
+pub fn build_setup(mut api: bloodstro.islands.IntegrationApi) { api.log("build:setup ${api.target}") }
+pub fn build_ssr(mut api: bloodstro.islands.IntegrationApi) { api.log("build:ssr") }
+pub fn build_generated(mut api: bloodstro.islands.IntegrationApi) { api.log("build:generated ${leaf(api.out_dir)}") }
+pub fn build_done(mut api: bloodstro.islands.IntegrationApi) { api.log("build:done ${leaf(api.out_dir)}") }
+"""
+ORDER_BLOOD_CONFIG = BLOOD_CONFIG.replace("site.integrations.demo", "site.integrations.order")
+ORDER_B_PAGE = "<html><head><title>B</title></head><body><p>B</p></body></html>\n"
+
+
+def order_messages(log):
+    """`[demo]`/`[integration]` lines in order; Astro runs route:setup and routes:resolved a second time with its internal
+    routes (dropped: repeats), and sorts routes its own way (the route:setup block is compared sorted)."""
+    out, seen = [], set()
+    for m in re.finditer(r"\[(?:demo|integration)\]\s+(.*)", log):
+        msg = m.group(1).strip()
+        if msg in seen and (msg.startswith("route:setup") or msg.startswith("routes=")):
+            continue
+        if msg.startswith("routes=") and any(x.startswith("routes=") for x in out):
+            continue
+        seen.add(msg)
+        out.append(msg)
+    i = 0
+    while i < len(out):
+        if out[i].startswith("route:setup"):
+            j = i
+            while j < len(out) and out[j].startswith("route:setup"):
+                j += 1
+            out[i:j] = sorted(out[i:j])
+            i = j
+        else:
+            i += 1
+    return out
+
 BLOOD_ROBOTS = """namespace site.integrations.robots_route
 
 pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response {
@@ -424,6 +483,33 @@ pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {
             return ok, "astro=%r hdr=%s | ours=%r hdr=%s log=%s" % (a, "x-from-mw: 1" in ah, b, "x-from-mw: 1" in bh, tail(blog2, 300))
         t("dev: server hooks run in order and an injected middleware answers", "astro:config:setup (addMiddleware pre), astro:server:setup, astro:server:start, astro:server:done",
           "log `setup`, `server setup`, `server start` as in Astro, then `server done` on stop; the injected middleware's header is on /", dev_hooks)
+
+        def all_hooks(server):
+            kind = "server" if server else "static"
+            acfg = ORDER_ASTRO_SERVER if server else ORDER_ASTRO_STATIC
+            bcfg = ORDER_BLOOD_CONFIG.replace("output: .Static", "output: .Server") if server else ORDER_BLOOD_CONFIG
+            nm = "bi-hooks-" + kind
+            _, arc3, alog3 = astro_build(nm + "-astro", {"astro.config.mjs": acfg, "src/pages/index.astro": INDEX_ASTRO,
+                                                        "src/pages/b.astro": "---\n---\n" + ORDER_B_PAGE})
+            _, brc3, blog3 = blood_build(nm + "-blood", {"bloodstro.config.blood": bcfg, "integrations/order.blood": ORDER_BLOOD,
+                                                         "src/pages/index.bstro": INDEX_BSTRO, "src/pages/b.bstro": ORDER_B_PAGE})
+            a, b = order_messages(alog3), order_messages(blog3)
+            if server:  # Astro lists its internal routes (/_image, /_server-islands/[name]) in a server build; ours lists the project's routes
+                a = [("routes=2" if x.startswith("routes=") else x) for x in a]
+            want = ["config:setup", "route:setup /", "route:setup /b", "routes=2", "config:done", "build:start", "build:setup server"]
+            ok = arc3 == 0 and brc3 == 0 and a == b and a[:7] == want
+            if server:
+                ok = ok and "build:ssr" in a and not any(x.startswith("build:generated") for x in a) and a[-1] == "build:done client"
+            else:
+                ok = ok and "build:ssr" not in a and a[-2:] == ["build:generated dist", "build:done dist"]
+            if ok:
+                for n in ("-astro", "-blood"):
+                    shutil.rmtree(os.path.join(TMP, nm + n), ignore_errors=True)
+            return ok, "astro rc=%d %r | ours rc=%d %r %s" % (arc3, a, brc3, b, tail(blog3, 300) if brc3 else "")
+        t("static build: route:setup, build:setup, build:generated run in Astro's order with the same context", "astro:config:setup, astro:route:setup (each route), astro:routes:resolved, astro:config:done, astro:build:start, astro:build:setup (target server), astro:build:generated (dir), astro:build:done",
+          "hook log lines equal to the Astro twin's for a two-page site", lambda: all_hooks(False))
+        t("server build: build:ssr runs after build:setup; build:generated is skipped without prerendered pages", "astro:build:ssr runs for server output only (with @astrojs/node)",
+          "hook log lines equal to the Astro twin's (@astrojs/node standalone), including build:ssr", lambda: all_hooks(True))
 
         if all(r["ok"] for r in RESULTS if r["area"] == AREA and r["name"] in names):
             for dd in (ad, bd):
