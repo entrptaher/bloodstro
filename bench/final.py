@@ -20,6 +20,12 @@ SKIP = set(filter(None, os.environ.get('SKIP', '').split(',')))
 VISUAL = os.environ.get('BS_VISUAL') == '1'
 if not VISUAL:
     SKIP |= {'weight', 'lighthouse', 'devreload'}
+# TRACK=stock: Bloodstro against stock Astro (A1) and every Astro competitor variant (astro_variants.py: A2..A6).
+# TRACK=tuned: Bloodstro against the tuned Astro deployments (astro_tuned.py, ZERO-GAPS #45); serving rows only (no build, no dev).
+TRACK = os.environ.get('TRACK', 'stock')
+if TRACK == 'tuned':
+    SKIP |= {'build', 'dev'}
+RESULT = f'{HERE}/results/final{"-tuned" if TRACK == "tuned" else ""}.json'
 VSKIP = set(SKIP)  # what the competitor variants (astro_variants.py) skip
 if os.environ.get('ONLY_VARIANTS') == '1':  # dry runs of the competitors only: leave the baseline rows of the main sites out
     SKIP |= {'build', 'static', 'ssr', 'dev'}
@@ -901,57 +907,64 @@ def main():
     os.makedirs(f'{HERE}/results', exist_ok=True)
     open(f'{HERE}/.running', 'w').write(f'{os.getpid()} final.py started {time.ctime()}\n')
     ss = sites()
+    # the tuned track measures Bloodstro here (same flow as stock) and the tuned Astro deployments in astro_tuned.run
+    main_ss = [s for s in ss if s['key'] == 'bloodstro'] if TRACK == 'tuned' else ss
     if any(s['key'] == 'bloodstro' for s in ss):
         prepare_bloodstro()
     if any(s['key'] == 'astro' for s in ss):
         prepare_astro()
-    R = {'machine': machine(), 'sites': {}}
+    R = {'machine': machine(), 'track': TRACK, 'sites': {}}
     R['snapshots'] = {s['key']: {'src_tree_sha256_prefix': tree_hash(f'{s["dir"]}/src'),
                                  'public_tree_sha256_prefix': tree_hash(f'{s["dir"]}/public'),
                                  'posts': len(os.listdir(f'{s["dir"]}/{POSTS_DIR}')) if os.path.isdir(f'{s["dir"]}/{POSTS_DIR}') else 0} for s in ss}
-    SR = {s['key']: {'label': s['label']} for s in ss}
+    SR = {s['key']: {'label': s['label']} for s in main_ss}
     R['sites'] = SR
     try:
-        for site in ss:
+        for site in main_ss:
             os.makedirs(site['dir'], exist_ok=True)
             site['proof_installed'] = False
         if 'build' not in SKIP:
-            for site in ss:
+            for site in main_ss:
                 SR[site['key']]['build'] = {'static': build_suite(site, 'static', True)}
         if 'static' not in SKIP:
-            for site in ss:
+            for site in main_ss:
                 rebuild(site, 'static')
                 SR[site['key']]['static'] = {'size': dist_size(site, [site['dist_static']]), 'variants': {}}
-            serve_group(ss, 'nginx', 'static', SR, lambda site: dict(
+            serve_group(main_ss, 'nginx', 'static', SR, lambda site: dict(
                 start_cmd=None, port=site['base'], cores=SRV_CORES, static_nginx=True,
                 nginx_root=f'{site["dir"]}/{site["dist_static"]}', tmp=f'{WORK}/nginx-{site["key"]}'), weight=True)
-            serve_group(ss, 'own-preview', 'static', SR, lambda site: dict(
+            serve_group(main_ss, 'own-preview', 'static', SR, lambda site: dict(
                 start_cmd=site['preview'](site['base'] + 1), port=site['base'] + 1, cores=SRV_CORES))
         if 'ssr' not in SKIP:
-            for site in ss:
+            for site in main_ss:
                 os.makedirs(os.path.dirname(site['proof_dst']), exist_ok=True)
                 shutil.copy2(site['proof_src'], site['proof_dst'])
             if 'build' not in SKIP:
-                for site in ss:
+                for site in main_ss:
                     SR[site['key']]['build']['ssr'] = build_suite(site, 'ssr', False)
-            for site in ss:
+            for site in main_ss:
                 rebuild(site, 'ssr')
                 SR[site['key']]['ssr'] = {'size': dist_size(site, site['deploy_ssr']), 'variants': {}}
-            serve_group(ss, 'ssr-3cores', 'ssr', SR, lambda site: dict(
+            serve_group(main_ss, 'ssr-3cores', 'ssr', SR, lambda site: dict(
                 start_cmd=site['ssr_start'](site['base'] + 2), port=site['base'] + 2, cores=SRV_CORES))
-            serve_group(ss, 'ssr-1core', 'ssr', SR, lambda site: dict(
+            serve_group(main_ss, 'ssr-1core', 'ssr', SR, lambda site: dict(
                 start_cmd=site['ssr_start'](site['base'] + 3), port=site['base'] + 3, cores=SRV_CORES.split('-')[0]))
-            for site in ss:
+            for site in main_ss:
                 try:
                     os.remove(site['proof_dst'])
                 except OSError:
                     pass
         if 'dev' not in SKIP:
-            for site in ss:
+            for site in main_ss:
                 SR[site['key']]['dev'] = dev_suite(site)
         if 'variants' not in SKIP and any(s['key'] == 'astro' for s in ss):
-            import astro_variants
-            astro_variants.run(sys.modules[__name__], [s for s in ss if s['key'] == 'astro'][0], SR, VSKIP)
+            astro_site = [s for s in ss if s['key'] == 'astro'][0]
+            if TRACK == 'tuned':
+                import astro_tuned
+                astro_tuned.run(sys.modules[__name__], astro_site, SR, VSKIP)
+            else:
+                import astro_variants
+                astro_variants.run(sys.modules[__name__], astro_site, SR, VSKIP)
     finally:
         for site in ss:
             try:
@@ -965,8 +978,8 @@ def main():
         R['phases'] = PHASES
         R['failures'] = FAILS
         R['notes'] = NOTES
-        json.dump(R, open(f'{HERE}/results/final.json', 'w'), indent=1)
-        log('wrote results/final.json; failures:', len(FAILS))
+        json.dump(R, open(RESULT, 'w'), indent=1)
+        log(f'wrote {os.path.relpath(RESULT, HERE)}; failures:', len(FAILS))
     return 1 if FAILS else 0
 
 
