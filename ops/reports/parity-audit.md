@@ -1,335 +1,181 @@
-# Bloodstro parity audit (Astro 7.5.3)
+# Parity audit of ticked rows (ZERO-GAPS #48) and uncovered Astro features
 
-Method: read-only. The Astro surface comes from `astro-compare/node_modules/astro` (exports map, `dist/types/public/{config,context,integrations}.d.ts`, `dist/cli/*`, `dist/virtual-modules/*`, `components/*`) plus the doc sections named in `bench/ASTRO_FEATURES.md`. `docs.astro.build/llms.txt` returned 404, so I did not walk the live docs page by page. Bloodstro state comes from grep over `bloodstro/{rt,cli,content,extras,islands}/src`, `conformance/areas/*.py`, `conformance/RESULTS.md`, `REQUESTS.md` and the working tree at the time of audit (uncommitted edits by the four agents included). Nothing was built or run, so "done" means the code and a test exist, not that I re-ran the test.
+Auditor: parity-audit. Scope: every `- [x]` row of `PARITY_PLAN.md` (101 rows at audit time) and the Astro 7.5.3 feature surface.
+Method: read-only. For each row I found the area file or unit test that proves it, read how it obtains its expected value, and compared the assertion with the claim. Nothing was re-run in this audit; "ok" means the test exists, asserts the claim and has a real oracle, not that I saw it pass today. The previous feature-surface audit (round 1) is kept as [parity-surface-audit-r1.md](parity-surface-audit-r1.md).
 
-Classes: **done** (code + test), **partial** (what is missing is named), **missing**, **n/e** (not expressible in Blood or deliberately out of scope, reason given), **plan** = already an unticked PARITY_PLAN.md item. Paths are relative to `/home/ubuntu/dev/bloodstro/`.
+Row ids are `L<n>`: the line number in `PARITY_PLAN.md` at audit time (the plan has no row numbers). Owner is the agent of the section the row sits in (`ops/AGENTS.md`).
 
-Test names: `rt_server`, `rt_pagination`, `compiler_*`, `content_*` are conformance areas; "unit" means `*_tests.blood` or inline `test` blocks.
+**Compares to Astro?**
+- `y (live Astro)`: the same input runs through a real Astro 7.5.3 build or server (`astro-compare`, the area's `Twin`, `@astrojs/node`, `@astrojs/mdx|rss|sitemap`) and the outputs are diffed.
+- `y (Astro doc/source value)`: the expected value is written down from the Astro docs or from `astro/dist` source. Acceptable where Astro cannot run the feature in `astro-compare` (no framework renderer, no adapter package, Astro 7.5.3 has no db).
+- `n`: the oracle is something else (node running the bundle, Bloodstro's own output). Allowed only for Bloodstro-specific features.
 
-State at audit time: PARITY_PLAN.md has one ticked item (paginate, 6f45fdc). Many other items have code in the working tree or in recent commits (1bfe322, 741d03f, 15f03bc, f894f7b, bcfb4de) but are unticked.
+**Verdict**: `ok` = test asserts the claim with a real oracle. `weak` = a test exists but part of the claim is untested, or the oracle is Bloodstro itself although an Astro oracle was available. `missing` = no test.
 
-## 1. CLI and project layout
+## Result
 
-| Feature | Class | Evidence / what is missing |
-|---|---|---|
-| `dev`, `build`, `preview`, `check` | done | [main.blood:271-274](/home/ubuntu/dev/bloodstro/cli/src/main.blood:271); e2e in `cli/fixtures/e2e.sh` |
-| `--port` | done | main.blood `opt_value`; rt_server "--port beats PORT" |
-| `--host`, `--open`, `--config`, `--root` | missing | plan (build, "CLI parity") |
-| `add`, `sync`, `info`, `preferences`, `docs`, `create-key`, `telemetry` | missing | `add`/`info`/`sync` in plan. `create-key` (generate the secret used by sessions/actions/server islands, `rt/src/gate.blood:33 load_key`) is not in plan. `preferences`, `docs`, `telemetry` are n/e (no per-user prefs, no collection) |
-| `dev --background`/`dev stop`-style flags, `build --force`, `build --devOutput`, `--mode`, `--experimental-*`, `--logLevel` | missing | none of them exist; `--verbose`/`--silent` exist for the server only (rt_server) |
-| `srcDir`, `publicDir`, `outDir`, `cacheDir`, `root` config | missing | `cli/src/project.blood:51-69` `parse_cfg` reads 10 keys by text scan. No dir keys. Not in plan |
-| `server.host/port/open/headers/allowedHosts` | partial | `port`/`host` in `rt/src/config.blood:48-49`; `server.headers` and `allowedHosts` missing (`security.allowedDomains` equivalent also missing). Not in plan |
-| Config file typed API | partial | the config is a Blood `Config` struct (rt `config.blood`), so session/cache/csp/env/i18n are settable (rt_server uses `config_extra`). `cli/project.blood parse_cfg` re-reads only a subset by string search, so build-time options (`build_format`, `inline_limit`, ...) and anything beyond these 10 keys are invisible to the CLI. A brace or comment inside a value can fool `field_value` |
-| `.env` files / `import.meta.env.*` (`PUBLIC_*`, `MODE`, `DEV`, `PROD`, `SITE`, `BASE_URL`) | partial | env schema loads `env_dir` (`rt/src/server.blood:38`); `ctx.dev`/`prerender` exist; no `BASE_URL`/`SITE` constants for templates. Not in plan |
-| Dev toolbar (audit, inspect, settings, app API) | n/e | needs a JS overlay app; the error overlay exists (`dev.blood`) |
-| Dev HMR for CSS/islands | missing | plan (build) |
-| Dev error overlay | done | commit 6c3da81, `conformance/areas/dev.py` |
-| Dev request log / `server:start` hooks | partial | request line exists (`gate.blood:91`); hooks are missing (see section 9) |
-| Redirect dev/preview server `Cache-Control`, `allowedHosts`, `server.headers` | missing | not in plan |
-
-## 2. Components and templating
-
-| Feature | Class | Evidence / what is missing |
-|---|---|---|
-| Frontmatter fence, props, defaults, spread, shorthand | done | compiler tests (`cli/src/codegen_tests.blood`), `conformance/areas/render.py`; parity.md still says "no spread" but REQUESTS says it was fixed in round 1 |
-| Expressions, `&&`, `.map`, fragments | done | `render.py` |
-| Ternary `a ? b : c` | done | f894f7b, `compiler_expr.py` |
-| `style={{obj}}` | done | [codegen.blood:513](/home/ubuntu/dev/bloodstro/cli/src/codegen.blood:513) `gen_style_object`; test: none found in `compiler_*.py` by name, only via `render.py` (verify) |
-| `is:raw`, `is:inline`, `is:global`, `define:vars`, `set:html/text`, `class:list` | done | codegen.blood:480; `styles.py`, `render.py` |
-| `define:vars` on `<style>` scoped to element | partial | GAPS.md `[core] define:vars writes :root`. Plan-less |
-| Slots default/named/fallback/`slots.has` | done | codegen.blood:379-384 |
-| `slots.render(name, args)` | missing | plan (compiler); no `render(` in codegen slot code |
-| Dynamic tags `<Tag>` | done | REQUESTS says fixed in round 1; `render.py` |
-| Scoped style strategies `attribute|class|where` | partial | only `where` (`:where(.bs-hash)`). `scopedStyleStrategy` config missing. Not in plan |
-| `:global()` | done | fixed (REQUESTS DONE line) |
-| Hoisted scripts, dedupe, `type=module` | done | `styles.py` |
-| Script bundling: relative imports, TS, minify, code split | partial | plan (compiler); working tree has uncommitted `cli/src/jsbundle.blood` (467 lines) and `jslex.blood` (717 lines), no conformance area yet |
-| Script/style `?raw`, `?url`, `import.meta.glob`, asset imports | missing | plan (compiler) |
-| `Astro.generator`, `originPathname`, `routePattern`, `isPrerendered` | partial | `ctx.prerender` exists; `generator`, `origin_pathname`, `route_pattern` accessors missing. Not in plan |
-| `Astro.callAction`, `getActionResult` | missing | plan (actions) |
-| `Astro.slots` | partial | see slots |
-| Built-ins `<Code>`, `<Image>`, `<Picture>` | done | `cli/src/builtins.blood:7`; `content_images.py`, `content_highlight.py` |
-| `<Font>`, `<Debug>`, `<ResponsiveImage>`/`<ResponsivePicture>` | missing | `Font` plan (content); `Debug` and responsive components not in plan |
-| `<ClientRouter />` | done | [extras/assets/bs-router.js](/home/ubuntu/dev/bloodstro/extras/assets/bs-router.js), `_transition_browser.py`. Names differ (`data-bs-*`, `bs:*` events, not `astro:*`) |
-| Client router lifecycle events + swap functions + `navigate()`/`supportsViewTransitions` API | partial | events `bs:page-load`, `before-preparation`, `before-swap`, `after-swap` exist; no programmatic `navigate`, `getFallback`/`swapFunctions`, `isTransitionBeforePreparationEvent`. Not in plan |
-| `transition:name/animate/persist` | done | 741d03f, `compiler_transition.py`. `transition:persist-props`, `transition:animate` custom objects (`slide({duration})`, `initial`, `none`) unknown/missing |
-| HTML minify (`compressHTML`) | done | `rt/src/minify.blood`, `rt_server`, units |
-| Streaming | missing | plan (rt). `rt/src/render.blood` builds whole `HtmlBuf`; no chunked path |
-| `Astro.response` mutation (status/statusText/headers) | partial | `ctx.set_status`, `add_header` ([ctx.blood:338-343](/home/ubuntu/dev/bloodstro/rt/src/ctx.blood:338)); `statusText` missing |
-| `Astro.cookies` get/set/delete/has/headers | partial | `ctx.cookie`, `set_cookie`, `delete_cookie` (ctx.blood:209-230, rt_server test). `cookies.get().json()/number()/boolean()` and `has()` missing, `headers()` n/a |
-| `Astro.url`, `site`, `request`, `params`, `props`, `locals` | done | ctx.blood; `data.py`, `routing.py` |
-| `Astro.rewrite`/`redirect` | done | ctx.blood:352-360; `urls.py`. Rewrite takes only a path (no `URL`/`Request`) and does not re-run middleware: unverified |
-| JSX/TSX in `.astro`, framework component imports | n/e | Blood is typed; islands are wasm |
-| Raw HTML passthrough in `.bstro` templates | done | n/a |
-
-## 3. Routing
-
-| Feature | Class | Evidence / what is missing |
-|---|---|---|
-| File routes `.bstro/.md/.mdx/.blood`, `_` ignore | done | `routing.py`, `compiler_routes.py` |
-| `.html` pages (`src/pages/*.html`) | missing | Astro treats `.html` pages as templates. Not in plan |
-| Dynamic `[x]`, `[...x]`, mixed segments (`[lang]-[v]`) | done | 15f03bc `routeorder.blood`, `compiler_routes.py` with Astro Router oracle |
-| `getStaticPaths` + props + `paginate` | done | 6f45fdc (ticked), `rt_pagination.py`; props: `rt/src/ctx.blood:431-437`, e2e |
-| `getStaticPaths` params encoding (spaces, utf-8) | partial | REQUESTS reported failure 400 (`data-space`, `data-utf8`); 501ce0e says "encoded static params". Re-verify |
-| Priority rules | done | `routeorder.blood`, 15f03bc, `compiler_routes.py` |
-| `prerenderConflictBehavior` (`warn|error|ignore`) | partial | collisions warn (15f03bc); option missing |
-| Reserved routes `/_bs/*`, `/_actions/*`, `/_server-islands/*`, `/_image` | partial | `/_bs/` and `/_bs/img` done; `/_actions` is only a path-prefix check at [gate.blood:409](/home/ubuntu/dev/bloodstro/rt/src/gate.blood:409) (no handler); `/_server-islands` handler in [server_islands.blood:63-110](/home/ubuntu/dev/bloodstro/rt/src/server_islands.blood:63) |
-| `base`, `trailingSlash` | done | `urls.py`; redirect status 308 vs Astro 301 (parity.md) |
-| `build.format` | done | `urls.py` (`build_format`) |
-| `build.assets`, `assetsPrefix`, `build.client/server`, `serverEntry`, `inlineStylesheets` (`always|auto|never`) | partial | `inline_limit` only (auto). The others missing. Not in plan |
-| Redirects config (params, status, dynamic) | done | `urls.py`, `security.py` (308 shadow bug reported; re-verify) |
-| Endpoints GET..ALL, static endpoints, 405 | done | `endpoints.py` |
-| 404/500 pages | done | `routing.py`; 500 rendering after trap: supervisor (501ce0e). A panic in an on-demand page still ends the worker (GAPS) |
-| Prerender toggle | done | `routing.py` |
-| Rewrite fallback for 404 | partial | `ctx.rewrite` exists; no test of re-running middleware |
-| i18n routing (`prefixDefaultLocale`, `fallback`, `redirectToDefaultLocale`, `domains`, `manual`) | partial | code: `rt/src/x_i18n.blood` (394 lines), `config.blood:77`, `ctx.blood:256-283`; unit tests only (`x_i18n_tests.blood`, 6 tests). No conformance area (`grep -il i18n conformance/areas/*.py` is empty); not wired to the compiler's route list: unverified end to end. plan (rt) unticked |
-| `astro:i18n` helpers (`getRelativeLocaleUrl`, `getAbsoluteLocaleUrl`, `getPathByLocale`, `getLocaleByPath`, `redirectToDefaultLocale`, `notFound`, `middleware`) | partial | `ctx.locale_url/absolute/urls` exist; `getPathByLocale`, `getLocaleByPath`, `notFound`, `redirectToFallback` missing as public API |
-| Advanced routing `src/fetch.ts`, `astro/fetch`, `astro/hono` | missing | not in plan. Blood `http.App` layers cannot be shared across reactors (GAPS), so a user-composed fetch pipeline is hard; at least a `src/fetch.blood` hook is expressible |
-| Wildcard `Astro.url.pathname` normalisation, `site`-relative canonical | done | n/a |
-
-## 4. Content
-
-| Feature | Class | Evidence / what is missing |
-|---|---|---|
-| Directory glob collections (md/mdx) | done | `content/src/collection.blood`, `content_data.py`, `data.py` |
-| Data loaders JSON/YAML/TOML, `file()`, `glob` for data | partial | working tree `content/src/data.blood` (278 lines, `glob_raw`, `file_raw`, `data_text_to_json`), `toml.blood`; area `content_data.py` untracked. Unticked; not committed |
-| Custom loader functions, inline loaders | partial | `collection_from(raw)` in data.blood:232 lets Blood code feed entries; no loader trait with `store/parseData/renderMarkdown/generateDigest/watcher/meta` |
-| `reference()` | partial | `data.blood:247-259` `resolve_reference`, `reference_exists`; wiring to schema validation unverified |
-| `image()` schema helper | partial | `data.blood:269 resolve_image`, `imginfo.blood` |
-| `getCollection(filter)`, `getEntry`, `getEntries`, `render()` | partial | `collection<T>`, `get_entry`, `find_entry`; `getEntries([...])`, filter callback form, and `Entry.filePath/digest/collection` fields unverified |
-| `remarkPluginFrontmatter` | missing | not in plan |
-| Content layer cache / digest | partial | Blood store gives rebuild skipping (parity.md "works", `bench/RESULTS.md`); no `.astro/data-store.json` equivalent and no cross-run digest |
-| Live collections (`defineLiveCollection`, `getLiveCollection`, `getLiveEntry`) | missing | plan (content) |
-| Markdown: GFM, smartypants, footnotes, slugger ids, raw HTML | done | `markdown.py`, `content/src/markdown.blood` (raw HTML escaped by default per GAPS; `allow_html` option; REQUESTS "WRONG OUTPUT script_passthrough" open: verify) |
-| Markdown: `shikiConfig` (themes, wrap, transformers, langs), `syntaxHighlight: false|'prism'`, `excludeLangs` | partial | `highlight.blood` + `lex.blood` line lexers, 40 language names, css-variables theme (bcfb4de, `content_highlight.py`). No TextMate engine (GAPS); transformers, `wrap`, `excludeLangs` missing |
-| Remark/rehype plugins, `remarkRehype` options | missing | plan (content) |
-| Markdown heading id customization | missing | plan (content) |
-| `markdown.gfm`, `smartypants` toggles | partial | `MarkdownOptions` exists; confirm toggles map to config. Not in plan |
-| Images in markdown | partial | `extras/src/imgmd.blood` (292 lines) + `content_images.py` untracked; unticked |
-| MDX: imports, exports, expressions, components | done | `mdx.blood`, `mdx_tests.blood` |
-| MDX `<Content components={{h1: X}}/>` overrides | missing | not in plan (GAPS: JS object literals not translated) |
-| MDX `optimize`, `extendMarkdownConfig`, `recmaPlugins` | n/e | JS toolchain |
-| Frontmatter YAML/TOML | partial | TOML `+++` in `toml.blood`, modified `frontmatter.blood` uncommitted |
-| `.md` page `layout:` frontmatter | done | `markdown.py` |
-| Braces in `.md` as literal text | partial | REQUESTS `braces_literal`: verify |
-| RSS | done | `content/src/feeds.blood:202,241`, `feeds_tests.blood`; `stylesheet`, `customData`, `trailingSlash`, content `<content:encoded>` unverified |
-| Sitemap | partial | `sitemap` single file (`feeds.blood:246`); no `sitemap-index.xml` + `sitemap-0.xml`, `filter`, `i18n`, chunking. Not in plan |
-| Reading time / headings TOC | done | `Entry.headings`, `reading_minutes` |
-| `astro:content` `z` helpers (`z.coerce.date()`, enums, transforms) | n/e | `@derive(std.Json)` covers types; transform/coerce missing is a Blood limit (no schema DSL) |
-
-## 5. Islands and client directives
-
-| Feature | Class | Evidence / what is missing |
-|---|---|---|
-| `client:load/idle/visible/media/only` | done | `islands/src/directive.blood`, `_islands_browser.py`, `compiler_islands.py` |
-| `client:visible={{rootMargin}}`, `client:idle={{timeout}}`, `client:only` fallback, custom directives | done | 741d03f; `compiler_islands.py` |
-| Island props serialization (Map/Set/Date/BigInt/URL/RegExp, `[type,value]`) | partial | JSON props only. Not in plan |
-| `Astro.slots` passed into an island as children | partial | island SSR HTML + props; named slots into a client island unverified |
-| Island events `astro:hydrate`, `astro-island` custom element API | partial | `<bloodstro-island>`; no `bs:hydrate` event or `before-hydration` doc. Not in plan |
-| Framework renderers (React/Vue/Svelte/Solid/Preact) | n/e | JS frameworks cannot run in Blood; wasm renderer is the substitute |
-| Server islands `server:defer` | partial | rt: `server_islands.blood` (122 lines, 2 unit tests); compiler codegen requested 'c1a70ca' but not seen in `codegen.blood` (`grep server_island cli/src/codegen.blood` is empty). No conformance area. plan (rt + compiler) |
-| Island shared state (nanostores analog) | partial | `localStorage` ops + events only; no store API. Not in plan |
-| Island API gaps `focus`, clipboard, keydown (design-site request) | missing | REQUESTS to core-fix/islands; no owner now. See Round 3 |
-
-## 6. Rendering, adapters, deploy
-
-| Feature | Class | Evidence / what is missing |
-|---|---|---|
-| `output: static|server`, prerender opt-in | done | `rendering.md`, `endpoints.py` |
-| Standalone server: HOST/PORT, ETag/304, immutable, br/gz, multi-process | done | rt_server (HOST/PORT, `--port` precedence), `transport.py`. `SO_REUSEPORT` workers |
-| `@astrojs/node` `mode: middleware` (embed in another server) | n/e | no Node `http` handler; a CGI/FastCGI-like or reverse-proxy recipe is the equivalent |
-| `experimentalDisableStreaming`, `bodySizeLimit`, `serverEntrypoint` options | partial | `max_body_bytes` done (rt_server 413) |
-| `security.checkOrigin` | done | [gate.blood:117-122,417](/home/ubuntu/dev/bloodstro/rt/src/gate.blood:117), rt_server (8 tests, Origin, Sec-Fetch-Site, multipart) |
-| `security.allowedDomains` | missing | not in plan |
-| CSP (`hashes`, `resources`, `strictDynamic`, `Astro.csp.insertDirective`) | partial | `extras/src/security.blood`, rt_server csp tests (header + meta hash). `ctx.csp.insert_*` API missing; `strictDynamic` and script `resources` unverified |
-| Security headers preset/HSTS | done | `security.py` |
-| Sessions | partial | memory + file driver: [gate.blood:138-270](/home/ubuntu/dev/bloodstro/rt/src/gate.blood:138), `Session` ctx.blood:99-160, `config.blood:95-104`; rt_server contains the word "session" but no named session test found; no unit tests for gate.blood sessions (3 tests in gate.blood: check). Signing/encryption of cookie id: only `is_session_id` shape check seen. Unticked |
-| Session drivers redis/unstorage, `session.cookie` options, `ttl` | partial | `cookie_name`, `ttl_seconds`, `secure_cookie`; no pluggable driver trait |
-| Route cache (`routeRules`, `swr`, `maxAge`, tags, invalidate) | partial | `gate.blood:278-403`, config `CacheConfig`; rt_server shows no `swr`/cache test (`grep -il swr areas/*.py` empty). Unticked, untested at conformance level |
-| `Astro.cache.set/tag/invalidate`, `cache.provider`, `cache:active` | partial | `ctx.cache_set/tag/disable/invalidate_*`; no provider API |
-| Env schema (`envField.*`, client/server, public/secret, validation, `getSecret`, `astro:env/client|server`) | partial | `rt/src/x_env.blood` (392 lines, 4 units), server.blood:38 load; `rt_server` mentions env; client-side `astro:env/client` (public values into templates/scripts) missing |
-| Logger (levels, JSON, compose, custom destination) | partial | levels, `--verbose/--silent`, request lines (rt_server). `logger: json/node/compose` and per-integration logger missing |
-| Middleware `before`/`after`, locals | partial | middleware.md; `next()`, `sequence()`, response replacement, typed locals: plan (rt), not present (`grep -n "fn sequence\|next(" rt/src cli/src` is empty). Local values are `str`/JSON only ([ctx.blood:313-318,365-375](/home/ubuntu/dev/bloodstro/rt/src/ctx.blood:313)) |
-| `astro:middleware` `defineMiddleware`, `onRequest`, `MiddlewareHandler`, `createContext`, `trySerializeLocals`, `isLocalsSerializable` | missing | partly plan |
-| Actions (`defineAction`, `ActionError`, `isInputError`, `isActionError`, `accept: form|json`, `getActionContext`, `actions.x.orThrow`, `getActionPath`, `Astro.getActionResult`) | missing | plan (rt); only the `/_actions` prefix check exists |
-| Container API (`experimental_AstroContainer.renderToString`) | missing | not in plan; parity.md lists it |
-| Adapters Vercel/Netlify/Cloudflare/Deno | n/e | Blood native binary; replacement is Docker/systemd (plan, build) |
-| Dockerfile/systemd generator | missing | plan (build); `grep -il dockerfile bloodstro/cli` is empty |
-| Cloudflare-style `_headers`/`_redirects` output (`adapterFeatures.staticHeaders`) | missing | not in plan |
-| Response `Server-Timing`, `HEAD` handling, `OPTIONS` | partial | OPTIONS done (501ce0e) |
-| Request `Accept-Encoding` negotiation | done | 501ce0e, `transport.py` |
-
-## 7. Build pipeline
-
-| Feature | Class | Evidence / what is missing |
-|---|---|---|
-| Fingerprinted `/_bs/<hash>` assets, CSS merge/minify | done | `styles.py`, `transport.py` |
-| Precompression `.br/.gz` | done | `extras/src/compress.blood` (own brotli encoder, 24% bigger than q11, GAPS) |
-| Incremental rebuild (digest) | done | parity.md, `bench/RESULTS.md` (0.5 to 0.9 s) |
-| Cold build time/memory | partial | plan (build): `cli/scripts/perf.sh`, seed (commit 05479d8): cold 15 s CPU, 549 MB (from 47 s/941 MB). Targets (<5 s, <450 MB) not met per that commit message |
-| Duplicate source compiled twice (`rt/src/x_*.blood` vs `extras/src/*.blood`: cookies, env, i18n, security, util, 1,600 lines) | partial | a probable compile-time/memory cost; no tracking. Hypothesis, not measured. See Round 3 build |
-| `vite` passthrough, `vite.plugins` | n/e | no Vite |
-| `import.meta.glob`, `?url|?raw|?inline`, asset imports from `src/assets` | missing | plan (compiler) |
-| Prefetch (`data-astro-prefetch`, strategies, `prefetch()` API) | partial | `bs-prefetch.js`; `prefetchAll`/`defaultStrategy` map to `prefetch` string; programmatic `prefetch(url, {eagerness})` missing. No conformance test named prefetch (`grep -il prefetch areas/*.py` empty) |
-| Fonts API | missing | plan (content) |
-| Images: `<Image>`/`<Picture>` build-time resize, jpeg/png/webp lossless | partial | `extras/src/img.blood`; no AVIF, lossy WebP, EXIF, `inferSize`, `getImage()` as a function, `layout`, SVG as component, `/_image` endpoint, remote images (`domains`, `remotePatterns`), `service` choice (`noop`), `limitInputPixels`. Plan has `/_bs/image`, remote, layout, SVG; `getImage()` function and `noop` service are not in plan |
-| `astro:assets` `getImage`, `inferRemoteSize`, `imageConfig`, `getConfiguredImageService`, `isLocalService` | missing | `getImage` not in plan |
-| HTML `<link rel=preload>` for fonts/scripts, `modulepreload` | missing | not in plan |
-| Source maps for scripts | missing | not in plan |
-| Experimental flags (`experimental.*`: queuedRendering, `svgo`, `contentIntellisense`, `clientPrerender`) | n/e | JS-specific |
-| `legacy.collectionsBackwardsCompat` | n/e | |
-| Integrations API hooks (`config:setup`, `config:done`, `server:setup/start/done`, `build:start/setup/ssr/generated/done`, `route:setup`, `routes:resolved`, `collections:resolved`; `injectRoute`, `injectScript`, `addMiddleware`, `addRenderer`, `addClientDirective`, `addWatchFile`, `addDevToolbarApp`, `updateConfig`) | missing | plan (build) |
-| Official integrations (`@astrojs/sitemap`, `rss`, `mdx`, `tailwind`, `partytown`, `db`) | partial | sitemap/rss/mdx built in; `partytown`, `tailwind` (needs a Tailwind CSS compiler, n/e) and `astro:db` (Astro DB, n/e) |
-| `sitemap-index.xml` | missing | see Content |
-| `robots.txt` helper | missing | trivial; user can write an endpoint. Not needed |
-
-## 8. Editor/tooling
-
-| Feature | Class | Evidence / what is missing |
-|---|---|---|
-| VS Code extension + LSP | partial | `editor/` (38 of 39 tests, not run in real VS Code per GAPS); no formatter |
-| Prettier plugin / TS plugin | n/e | |
-| `bloodstro check` with `.bstro` line mapping | done | e2e, docs `errors` |
-| Test helpers (`render_to_string`) | missing | see Container |
-
-## Spot-check of ticked / "works" claims
-
-| Claim | Verdict |
+| verdict | rows |
 |---|---|
-| PARITY_PLAN paginate (6f45fdc) | real: [paginate.blood](/home/ubuntu/dev/bloodstro/rt/src/paginate.blood) (198 lines, 4 units) + `rt_pagination.py`. Not a stub |
-| parity.md "Query API: works" | `getEntries`, `filter`, `render()` return shape not verified; claim is a bit generous |
-| parity.md "Content layer cache: works" | it is the Blood compiler's store, not a content digest cache. Works as observed in bench; the label matches Astro's observable behavior, not its mechanism |
-| parity.md "Prefetch: works" | no conformance area names prefetch; only the JS asset exists. Treat as partial until tested |
-| parity.md "Syntax highlighting" | now improved (bcfb4de) but still line lexers, not Shiki-accurate tokenization |
-| parity.md rows still saying "missing" that are now (partly) implemented: spread, dynamic tags, `rewrite`, `build.format`, 500, `getStaticPaths props`, ternary, `style={{}}`, `cookies.set`, `clientAddress`, `HOST/PORT`, `checkOrigin`, CSP, sessions, route cache, env, i18n, server islands, client directive options, `transition:*`, route priority | stale doc; lead's refresh step already planned |
-| Lookalike risk: i18n, sessions, route cache, env, server islands | real code exists (cite above), but each has only unit tests or no conformance check, and the compiler side of server islands is not present. Do not tick without an Astro-oracle conformance check |
-| Lookalike risk: `rt/src/x_*.blood` | vendored copies of `extras/src/*`; code real, but drift between the two copies is possible (no diff check) |
-| Fake items found | none that are stubs returning constants. Gaps are tests/wiring, listed above |
+| ok | 95 |
+| weak | 6 |
+| missing | 0 |
 
-## Not in PARITY_PLAN.md
+Oracles: 53 live Astro, 41 Astro doc/source value, 7 other.
+The weak rows are reopened as `[~]` with an `audit:` note in `PARITY_PLAN.md` and queued for their owners in `REQUESTS.md`.
 
-Owner by RESUME.md file ownership. "Acceptance" is one line.
+Browser checks (rows 46, 71, 106, 115, 153, 155, 168, 178 and parts of 27, 120, 121, 123, 128) only run with `BS_VISUAL=1`. Their agents report Chromium passes; the audit trusts those reports for now and the lead's visual phase is the real proof.
 
-| Feature | Class | Owner | Acceptance |
-|---|---|---|---|
-| `getEntries`, filter callback, `Entry.collection/digest/file_path`, `remarkPluginFrontmatter` | partial/missing | content | conformance `content_data`: `getEntries([ref,ref])` equals Astro for a 3-entry fixture; `render()` returns `remark_plugin_frontmatter` |
-| `sitemap-index.xml` + `sitemap-0.xml`, `filter`, `lastmod`, i18n alternates | partial | content | diff against `@astrojs/sitemap` output for the demo site is empty |
-| MDX `components` overrides | missing | content | `<Content components={{h1: MyH1}}/>`-equivalent renders custom `h1` in `content_data` area |
-| Shiki `wrap`, transformers (`line highlight`, diff), `excludeLangs` | missing | content | fixture with `{1,3}` meta and `// [!code ++]` gives same classes as Shiki |
-| `getImage()` function, `noop` service, `inferSize`, `<ResponsiveImage>` | missing | content | `get_image(src, width)` returns `{src, srcset, attributes}` identical shape to Astro for a local PNG |
-| Scoped-style strategy `attribute|class|where` | partial | compiler | three fixtures produce the Astro-selector shapes from `scopedStyleStrategy` |
-| `Astro.generator`, `originPathname`, `routePattern`, `statusText`, `cookies.has/get().json()` | missing | rt (ctx.blood), compiler for template access | e2e page prints each value, matching Astro's for a dynamic route |
-| `.html` pages | missing | compiler (parse.blood/gen.blood route kind) | `src/pages/x.html` is served verbatim under `/x/` like Astro |
-| Island props types (Map/Set/Date/URL/BigInt) and client slots | partial | compiler + islands (islands/src is unowned; compiler took it by REQUESTS) | `Date` prop round-trips into the island as a `Date`-typed value in `_islands_browser.py` |
-| Island API `focus`, clipboard write, keydown/scroll listeners | missing | build (islands/client unowned: assign to build) | demo `CopyCode` copies via Blood only; `/` focuses search |
-| `srcDir`, `publicDir`, `outDir`, `cacheDir`, `root` config keys; `server.headers`, `allowedHosts` | missing | build (project.blood) + rt for headers | project with `publicDir: "static"` builds like Astro |
-| `build.assets`, `assetsPrefix`, `serverEntry`, `inlineStylesheets: always|never|auto` | missing | build | built HTML references CDN prefix; `never` emits a `<link>` for every page |
-| `parse_cfg` replaced by real config evaluation (typed) | partial | build | a config value containing `}` or a comment does not change the parsed result (unit) |
-| `create-key`, `preferences` n/a, `build --force`, `--mode`, `--logLevel` | missing | build | `bloodstro create-key` prints a key accepted as `secret_key` |
-| `security.allowedDomains`, `ctx.csp.insert_*` | missing | rt | request with a spoofed Host/X-Forwarded-Host is ignored; `insert_script_src` appears in the header |
-| Container/`render_to_string` | missing | rt (rt/src/render.blood) | unit test renders a `.bstro` component with props to a string and compares to `bloodstro build` output |
-| `astro:env/client` equivalent for templates and scripts | missing | rt (+ compiler wiring) | `PUBLIC_X` readable from a `.bstro` template, private secret rejected at compile time |
-| Programmatic `prefetch()`, prefetch conformance | partial | build (extras assets are shared: rt owns extras wiring; assign to rt) | browser test: `data-bs-prefetch=hover` issues one fetch on hover |
-| Client router `navigate()`, swap functions, `astro:*`-like event names doc | partial | rt (extras wiring) | `navigate('/x')` in a browser test updates the DOM and `bs:page-load` fires |
-| `fetch.blood` advanced-routing hook and `sequence` of built-in handlers | missing | rt | user `src/fetch.blood` can wrap `pages`/`middleware`/`actions` handlers and set a header |
-| Static headers/redirect files (`_headers`, `_redirects`) | missing | build | `build` emits both for the configured headers/redirects |
-| Dev `server.headers`/CORS, host check | missing | rt | response has configured header in dev and prod |
-| Conformance coverage for i18n, sessions, route cache, server islands, prefetch, `build_format` unit | missing tests | rt (rt_*.py) | each has an `rt_*` area with Astro-oracle expected values |
-| Compiler side of `server:defer` (not found in `codegen.blood`) | missing | compiler | page with `server:defer` emits the placeholder + script; `/_server-islands/X` returns the component |
-| Duplicate `rt/src/x_*` vs `extras/src/*` | build-cost | rt + build | one copy remains; build CPU/RSS before/after in perf.sh output |
+## Weak rows
 
-## Summary
+| row | owner | why |
+|---|---|---|
+| L67 | rt-agent | audit: compares Bloodstro with Bloodstro; astro/container (experimental_AstroContainer.renderToString) is installed and could produce the oracle. Options (props, slots, request, locals, params, routeType, renderers) are not covered |
+| L77 | compiler-agent | audit: row text lists `?inline` but the same row says it is not implemented and no check covers it |
+| L90 | content-agent | audit: the Astro page prints only id/data/collection; entry.digest and entry.filePath are not compared anywhere (digest only in data_tests.blood, own values) |
+| L91 | content-agent | audit: claim lists `filter`; no check uses it (row admits the caller filters). serialize, entryLimit, customPages, xslURL, namespaces also unchecked |
+| L173 | compiler-agent | audit: claim says `.tsx/.vue/.jsx` is recognised, but the area asserts .vue is rejected; slots into framework islands not done; only react/preact twins exist |
+| L175 | compiler-agent | audit: the effect of --minimumFailingSeverity on the exit code (warning/hint present) has no check; only the clean project and an invalid value are tested |
 
-Counts, from the section tables (rows, not sub-features; several rows bundle features, and 'missing tests' rows in the second table are not counted): done 46, partial 47, missing 32, n/e 11. The 'Not in PARITY_PLAN.md' table lists 25 further items no agent owns.
+## Row table
 
-Top 15 gaps by user impact:
-1. Cold build time and memory (15 s CPU, 549 MB vs Astro 2.9 s, 450 MB; probable duplicate `x_*` compile).
-2. Middleware `next()`/`sequence()`/response replacement.
-3. Actions (no handler, only a prefix check).
-4. Streaming SSR.
-5. Integration API (no hooks at all, so no extension path).
-6. Script bundling and `import.meta.glob`/asset imports (code exists untracked, untested).
-7. Server islands compiler side (rt side exists).
-8. Conformance coverage for i18n, sessions, route cache (code present, no oracle test).
-9. Markdown/MDX extension: remark/rehype hooks, `components` overrides, Shiki accuracy.
-10. Image service: AVIF/lossy WebP, `/_image`, remote, `getImage`, layout.
-11. Sitemap index and filters.
-12. CLI: `--host`, `--open`, `--config`, `--root`, `add`, `info`, `sync`; `srcDir`/`publicDir`/`outDir`.
-13. Container API / `render_to_string` for tests.
-14. Fonts API.
-15. Dev HMR (CSS swap, island re-mount) and `server.headers`/`allowedHosts`.
+| row | claim | test file: check | compares to Astro? | verdict | owner | note |
+|---|---|---|---|---|---|---|
+| L11 | middleware `next()`, `sequence()`, response body replacement, typed `locals` | rt_middleware.py: live-server scenarios (3 chained handlers, header order, short-circuit body) | y (live Astro) | ok | rt-agent |  |
+| L12 | sessions (`ctx.session` get/set/delete/regenerate/destroy; memory + file driver; signed cookie id) | rt_session.py: set/read/delete/regenerate/destroy/tamper, memory+file; demo_session.py same flow vs @astrojs/node | y (Astro doc/source value) | ok | rt-agent | rt_session itself cites docs only; the live compare is demo_session (row 123). Cookie id signing is Bloodstro-only (Astro does not sign). |
+| L13 | actions (`/_actions/*`, typed input via @derive(std.Json), form + JSON, errors, `ctx.call_action`) incl. progressive-enhancement form posts | rt_actions.py: 17 request cases (JSON/form/multipart, 400/404/415/204, Zod issue shape) | y (live Astro) | ok | rt-agent |  |
+| L14 | security: `checkOrigin` for cross-origin form POSTs (default on, like Astro), max body size option, CSP wiring from extras | rt_server.py: "cross-origin form POST answers 403", "Sec-Fetch-Site...", "max_body_bytes: 413"; rt_security.py (CSP) | y (Astro doc/source value) | ok | rt-agent | checkOrigin matrix asserted against Astro source (app/node.js createRequest); no live Astro run although the rt_* live harness exists. Low risk. |
+| L15 | i18n routing wired (config locales/defaultLocale/prefixDefaultLocale/fallback, `ctx.current_locale`, `ctx.preferred_locale(s)`, locale URL helpers, fa... | rt_i18n.py: 35 diffs (fallback, prefixDefaultLocale, redirectToDefaultLocale, helpers) vs live Astro | y (live Astro) | ok | rt-agent |  |
+| L16 | typed env wired (`env` schema in config, server/client/public/secret, validation at build and start, `ctx.env`) | rt_env.py: build + start of the same schema/.env on Astro and Bloodstro | y (live Astro) | ok | rt-agent | one gap in GAPS.md |
+| L17 | logger (levels, `--verbose`/`--silent`, request log line in dev) | rt_server.py: "--verbose prints one line per request", "--silent prints no request lines" | y (Astro doc/source value) | ok | rt-agent | format taken from Astro logger source; not diffed against a live Astro dev log |
+| L18 | route caching (Astro 7 `cache` / response cache headers helper, in-memory cache for on-demand routes with TTL + revalidate) | rt_cache.py: 20 scenarios, X-Astro-Cache/HIT/STALE/MISS, tags, query normalisation vs live Astro | y (live Astro) | ok | rt-agent |  |
+| L19 | `HOST`/`PORT` env vars for the server binary; `Astro.clientAddress` equivalent; `ctx.cookies` set/delete with options | rt_server.py: "ctx.set_cookie / delete_cookie", "PORT and HOST environment variables", "trust_proxy: client_address" | y (Astro doc/source value) | ok | rt-agent | cookie attributes cite the Astro API doc; rt_ctx.py has the live cookie reads |
+| L20 | paginate shape: `data`, `start`, `end`, `total`, `current_page`, `size`, `last_page`, `url.{current,prev,next,first,last}`; Astro-like URL pattern opt... | rt_pagination.py: "[page]: middle page has data/start/end/size/total and all five urls"; data.py "paginate ..."; demo_paginate.py twin | y (Astro doc/source value) | ok | rt-agent | values hard-coded from Astro docs; demo_paginate compares with the twin |
+| L21 | server islands runtime (`/_server-islands/*` endpoint rendering a component with encrypted props) | rt_server_islands.py (contract) + demo_island.py (page shell, island URL shape, tamper 400 vs @astrojs/node) | y (Astro doc/source value) | ok | rt-agent | the area itself has no Astro run; demo_island does |
+| L24 | ternary `?:` and other expression forms Astro templates allow (Blood `if` expression already works; add `a ? b : c` sugar) (f894f7b) | compiler_expr.py: ternary_text/markup/attr/nested/multiline/in_map/class_list (twin pages) | y (live Astro) | ok | compiler-agent |  |
+| L26 | `transition:name`, `transition:animate`, `transition:persist` directives wired to extras router (741d03f) | compiler_transition.py: t_name, t_animate_*, t_persist*, t_obj_* (16 twin diffs) | y (live Astro) | ok | compiler-agent |  |
+| L27 | client directive options: `client:visible={{rootMargin}}`, `client:idle={{timeout}}`, `client:only` fallback slot, custom client directives via config... | compiler_islands.py: "options become the opts attribute", "client:visible rootMargin starts an island before it is visible", "custom directive..." (Chromium) | y (Astro doc/source value) | ok | compiler-agent | astro-compare has no framework renderer, so the oracle is the directives doc; attribute shape is Bloodstro-specific |
+| L28 | `server:defer` server islands codegen (fallback slot, props encryption) with rt-agent's endpoint (fc00b8f; fallback slot, sealed flat-JSON props, `ren... | compiler_serverisland.py: "2 sealed URLs, fallbacks present, props hidden" + demo_island.py twin | y (Astro doc/source value) | ok | compiler-agent | as row 21 |
+| L29 | script bundling: resolve relative `import` in hoisted scripts, bundle + minify per page, code-split shared chunks (shell out to esbuild only if a pure... | compiler_scripts.py: "script a..f", "modules shared by two pages go to one shared chunk", "script output is minified" | n | ok | compiler-agent | oracle is node running the bundle against the unbundled sources, not an Astro build; shared-chunk rule cites Rollup |
+| L30 | full route priority rules (segment count, prerendered before on-demand, endpoints before pages) with tests (15f03bc) | compiler_routes.py: route order vs Astro Router (_astro_routes.mjs) | y (live Astro) | ok | compiler-agent |  |
+| L31 | `import.meta.glob`-style helper and `?raw`/`?url` asset imports equivalents in frontmatter (cb2f444; build-time `import_glob`/`import_glob_raw`/`impor... | compiler_glob.py: glob_keys, glob_deep_braces, glob_raw_text, glob_root_relative, import_raw_*, import_url_statement | y (live Astro) | ok | compiler-agent | eager only; `?url` hash differs by design (literal check) |
+| L34 | data collections: JSON, YAML, TOML loaders, `file()` loader (one file, many entries), custom loader functions, `reference()` between collections, `ima... | content_data.py: authors/dogs/cats/owls/live/book/ents/filt lines vs Astro content layer | y (live Astro) | ok | content-agent |  |
+| L35 | images in Markdown `![](./x.png)` optimized through extras img (width/height, srcset, lazy) (d4de82d; proof: ONLY=content_images 4/4; needs one-line g... | content_images.py: md image width/height/srcset/lazy vs Astro twin, WebP format check | y (live Astro) | ok | content-agent |  |
+| L37 | syntax highlighting: more languages (at least js, ts, jsx, tsx, json, bash, sh, rust, go, python, css, html, yaml, toml, md, diff, sql, blood) and Shi... | content_highlight.py: per language: <pre> structure, code text, tokenized (36 checks) | y (live Astro) | ok | content-agent | token colours come from Bloodstro lexers, not TextMate; only structure and text are compared |
+| L38 | live collections (on-demand loaders at request time) (7a9dac5; ONLY=content_live 4/4; loader runs in the page, results validated by get_live_collectio... | content_live.py: result shapes, error kinds/messages, merged cache hints | y (Astro doc/source value) | ok | content-agent | values from astro/dist/content/loaders/errors.js + runtime.js; no live Astro run |
+| L44 | CLI parity: `--host [addr]`, `--open [path]`, `--root`, `info`, `sync` (82e092e), `--config` (7d8db55, CLI side; gen.blood switch to `config_file(root... | build_cli.py: "--root=<path> builds that project", "info lists...", "sync...", "--config <path> uses that config", "preview --host", "dev --open /blog" | y (Astro doc/source value) | ok | content-agent | CLI semantics from the Astro CLI reference; row text says --config needed a gen.blood switch, build_cli checks it (line 484), not re-run in this audit |
+| L46 | `bloodstro dev` HMR for CSS (swap stylesheet without reload) and island re-mount without full reload: 743a924 (dev.blood classify_change) + rt 636663b... | build_dev_hmr.py: CSS swap without reload, island re-mount, markup reload (Chromium, BS_VISUAL) | y (Astro doc/source value) | ok | content-agent | browser-only; skips without BS_VISUAL |
+| L58 | Middleware `next()`, `sequence()`, response replacement: `rt_middleware.py` runs three chained handlers and compares header order and short-circuit bo... | rt_middleware.py: same chain on Astro, header order + body | y (live Astro) | ok | rt-agent |  |
+| L59 | Actions `/_actions/<name>`: `rt_actions.py` posts JSON and form data to an input-validated action, checks 200 result, 400 `ActionInputError` with fiel... | rt_actions.py: "action_validated: ..." live Astro compare + 17 cases | y (live Astro) | ok | rt-agent |  |
+| L61 | Conformance for existing i18n code: `rt_i18n.py` diffs `prefixDefaultLocale`, `fallback` (redirect and rewrite), `redirectToDefaultLocale`, `getRelati... | rt_i18n.py: helper table getRelativeLocaleUrl/getPathByLocale/getLocaleByPath + route diffs | y (live Astro) | ok | rt-agent |  |
+| L62 | Conformance for sessions: `rt_session.py` sets, reads, regenerates and destroys a session across requests with the memory and file drivers, and a tamp... | rt_session.py: "session.regenerate moves the data...", "session.destroy expires the cookie" | y (Astro doc/source value) | ok | rt-agent | as row 12; demo_session.py compares regenerate/destroy with Astro |
+| L63 | Conformance for route cache: `rt_cache.py` checks `HIT`/`STALE`/`MISS` with `maxAge`, `swr`, tag invalidation and disabled-in-dev | rt_cache.py: "tag invalidation", "dev server never caches" | y (live Astro) | ok | rt-agent |  |
+| L64 | Server islands endpoint: `rt_server_islands.py` fetches `/_server-islands/<Name>` with encrypted props and gets the component HTML; tampered props giv... | rt_server_islands.py: "GET for island 1, POST for island 2", tamper 400 | y (Astro doc/source value) | ok | rt-agent | as row 21 |
+| L65 | `ctx.generator`, `origin_pathname`, `route_pattern`, `status_text`, `cookies.has`, typed cookie reads: `rt_ctx.py` prints each for a dynamic route and... | rt_ctx.py: 4 scenarios, generator/originPathname/routePattern/cookies.has typed reads vs live Astro | y (live Astro) | ok | rt-agent | status_text/generator limits in GAPS.md |
+| L66 | `security.allowedDomains` and `ctx.csp.insert_script_src/style_src/directive`: `rt_security.py` ignores a spoofed `X-Forwarded-Host` and shows the ins... | rt_security.py: Astro.url.origin under forwarded headers, Astro.csp inserts vs live Astro | y (live Astro) | ok | rt-agent |  |
+| L67 | `render_to_string(component, props)` (Container API): unit test output equals the built page's HTML for the same component | rt_container.py: "render_to_string(Card, props, slot) equals Card rendered in a page" | n | weak | rt-agent | audit: compares Bloodstro with Bloodstro; astro/container (experimental_AstroContainer.renderToString) is installed and could produce the oracle. Options (props, slots, request, locals, params, routeType, renderers) are not covered |
+| L70 | Dev `server.headers`, `allowedHosts`: `rt_server.py` checks the header on static and on-demand responses and a 403 for a foreign Host | rt_server.py: server.headers on static and on-demand, foreign Host 403 | y (Astro doc/source value) | ok | rt-agent | Vite allowedHosts semantics from docs |
+| L71 | Client router `navigate()`, `bs:*` event docs, programmatic `prefetch(url, {eagerness})`: browser test navigates and prefetches once per hover | extras/test/browser/run.py: navigate_api_like_astro, prefetch_hover_delay, ignoreSlowConnection (Chromium) | y (Astro doc/source value) | ok | rt-agent | no Astro run; lifecycle events differ (bs:* vs astro:*) |
+| L76 | Script bundling with relative imports and TS: `compiler_scripts.py` builds a page whose `<script>` imports `./x.ts` and a shared module used by two pa... | compiler_scripts.py: same 9 checks | n | ok | compiler-agent | as row 29 |
+| L77 | `import.meta.glob`-style helper and `?raw`/`?url`/`?inline` imports: `compiler_assets.py` reads a glob of 3 files and a raw import, equal to Astro (cb... | compiler_glob.py (7 items; `?inline` has none) | y (live Astro) | weak | compiler-agent | audit: row text lists `?inline` but the same row says it is not implemented and no check covers it |
+| L79 | `scopedStyleStrategy` `attribute\|class\|where` (config read from project): `compiler_styles.py` compares selectors with Astro for each (6e5f753; comp... | compiler_styles.py: selectors per strategy vs Astro builds of all three | y (live Astro) | ok | compiler-agent |  |
+| L80 | `define:vars` on `<style>` scoped to the element, as Astro does: `styles.py` fixture (ef9db0f; check is `compiler_styles.py` 6/6 vs an Astro build; cl... | compiler_styles.py: define:vars on <style>, 6 checks vs Astro build | y (live Astro) | ok | compiler-agent |  |
+| L81 | `.html` pages: `compiler_routes.py` serves `src/pages/x.html` verbatim (cfd3ba5; compiler_routes 13/13 incl. html_page_verbatim vs an Astro build) | compiler_routes.py: html_page_verbatim vs Astro build | y (live Astro) | ok | compiler-agent |  |
+| L89 | Commit and test the data loaders (JSON/YAML/TOML, `file()`, custom loaders, `reference()`, `image()`): `content_data.py` shows each loader result equa... | content_data.py: 8 per-loader diffs + image() check + failing-schema build | y (live Astro) | ok | content-agent |  |
+| L90 | `getEntries`, filter-callback `getCollection`, `Entry.collection/digest/file_path`, `remarkPluginFrontmatter`: `content_data.py` equality check (2dce3... | content_data.py: "ents", "filt"; content_hooks.py: remarkPluginFrontmatter | y (live Astro) | weak | content-agent | audit: the Astro page prints only id/data/collection; entry.digest and entry.filePath are not compared anywhere (digest only in data_tests.blood, own values) |
+| L91 | Sitemap index (`sitemap-index.xml`, `sitemap-0.xml`) with `filter`, `lastmod`, i18n alternates: output diff against `@astrojs/sitemap` is empty (d0203... | content_sitemap.py: sitemap-index.xml and sitemap-0.xml byte-equal to @astrojs/sitemap (i18n, lastmod/changefreq/priority) | y (live Astro) | weak | content-agent | audit: claim lists `filter`; no check uses it (row admits the caller filters). serialize, entryLimit, customPages, xslURL, namespaces also unchecked |
+| L92 | MDX `components` overrides in `<Content/>`: `content_mdx.py` renders custom `h1`/`a` (222a940; `export const components = { h1: X }` in .mdx, ONLY=con... | content_mdx.py: components override h1/a vs @astrojs/mdx twin | y (live Astro) | ok | content-agent |  |
+| L94 | Shiki-compatible output: `wrap`, line highlight and `[!code ++]` transformers, `excludeLangs`; `content_highlight.py` fixtures (324da10; `wrap` done a... | content_highlight.py: wrap twin diff, transformers (notation diff/highlight/meta) vs recorded Astro build, excludeLangs | y (live Astro) | ok | content-agent |  |
+| L98 | Live collections: `content_live.py` fetches entries at request time with cache hints (7a9dac5; ONLY=content_live 4/4) | content_live.py: same 5 checks | y (Astro doc/source value) | ok | content-agent | as row 38 |
+| L99 | RSS options (`stylesheet`, `customData`, `trailingSlash`, `content`): diff against `@astrojs/rss` (868f68d; ONLY=content_rss 2/2 byte-equal to getRssS... | content_rss.py: byte compare with getRssString (stylesheet, customData, trailingSlash, content) | y (live Astro) | ok | content-agent |  |
+| L104 | CLI flags `--host`, `--open`, `--config`, `--root`, `--mode`, `--logLevel`, `build --force`: `build_cli.py` checks each. --host/--open/--root (82e092e... | build_cli.py: --host/--open/--config/--root/--mode/build --force/--timings/--verbose/--silent/--outDir checks | y (Astro doc/source value) | ok | build-agent | Astro 7.5.3 has no --logLevel flag (row says so); the .env.<mode> check needs rt-mode.patch applied |
+| L105 | `add`, `info`, `sync`, `create-key`: `build_cli.py` runs each in a scratch project like `astro add/info/sync/create-key` (add: no name exits 2 with us... | build_cli.py: info, sync, create-key, add; build_integrations.py "add <integration> installs a recipe" | y (Astro doc/source value) | ok | build-agent |  |
+| L106 | Dev HMR for CSS and island re-mount: checked by conformance/areas/build_dev_hmr.py (no page reload on a CSS edit, island re-mount, reload otherwise), ... | build_dev_hmr.py: same 3 checks | y (Astro doc/source value) | ok | build-agent | as row 46 |
+| L111 | Real config evaluation (replace text scan in `project.blood parse_cfg`): unit tests with braces and comments in values. Literal values are read from t... | build_config.py: "config values with braces, commas and comments", "computed by functions", "let binding and environment read" | y (Astro doc/source value) | ok | platform-agent |  |
+| L112 | Config keys `srcDir`, `publicDir`, `outDir`, `cacheDir`, `build.assets`, `assetsPrefix`, `serverEntry`, `inlineStylesheets`: `build_config.py` fixture... | build_config.py: srcDir, publicDir, outDir, cacheDir, serverEntry, inlineStylesheets x3, assets/assetsPrefix, invalid values | y (Astro doc/source value) | ok | platform-agent |  |
+| L113 | Integration hooks (`config:setup`, `config:done`, `server:setup`, `build:start`, `build:done`, `routes:resolved`, `injectRoute`, `injectScript`, `addM... | build_integrations.py: injectRoute, injectScript, hook order, build:done, failure; each against a real `astro build` | y (live Astro) | ok | platform-agent |  |
+| L114 | `_headers`/`_redirects` emit, Dockerfile and systemd unit generators: `build_deploy.py` parses output and builds the image if docker is present (the `... | build_deploy.py: "_headers lists the headers the server sends", "_redirects matches the server's redirects" | y (Astro doc/source value) | ok | platform-agent | Cloudflare/Netlify syntax from adapter docs; adapters not installed in astro-compare |
+| L115 | Island client API `focus`, clipboard write, keydown/scroll listeners (islands/client; the API itself is f7f092d): browser test in demo `CopyCode` | build_island_api.py: CopyCode clipboard + Search `/` focus in Chromium; islands/test/browser/run.sh | n | ok | platform-agent | Bloodstro island API, no Astro equivalent |
+| L116 | Adapters: static, standalone node-like server, Docker recipe, systemd unit generator: `bloodstro add static\|standalone\|docker\|systemd`, `new --dock... | build_deploy.py: dist/server standalone, add docker/systemd/static/standalone, adapter netlify/cloudflare/vercel | y (Astro doc/source value) | ok | platform-agent |  |
+| L117 | Integration API round-2 row: `bloodstro add <integration>` installs one (recipes robots, sitemap, partytown, alpine; or a module already in integratio... | build_integrations.py + build_deploy.py "add sitemap": hooks vs real Astro integration build | y (live Astro) | ok | platform-agent |  |
+| L120 | Server-island page (user-specific greeting with `server:defer` and a fallback) beside the Astro twin; both pages return equal static shell HTML (62250... | demo_island.py: shell text, island URL shape, swapped greeting, tamper vs Astro twin | y (live Astro) | ok | demo-agent |  |
+| L121 | Actions page: contact form with validation and progressive enhancement; same inputs produce the same error text (`/contact`, `demo_actions.py` 10/10 i... | demo_actions.py: same inputs to demo and twin, same error text | y (live Astro) | ok | demo-agent |  |
+| L122 | i18n section `/en`, `/fr` with fallback and a language switcher using `locale_url` (04a75a2, `demo_i18n.py` 4/4 with a CLI built from HEAD; default lo... | demo_i18n.py: static pages + routing vs twin | y (live Astro) | ok | demo-agent |  |
+| L123 | Sessions page (visit counter) and route-cache page (`/api/time.json` with `swr`), with `X-Cache` visible (sessions: sessions: 920cda1, `/session`, `de... | demo_session.py + demo_cache.py: counter/regenerate/destroy and X-Astro-Cache sequence vs twin | y (live Astro) | ok | demo-agent |  |
+| L124 | Middleware chain with `sequence` (request id, auth gate, timing header) (8e663df, `/middleware`, `/admin`, `demo_middleware.py` 4/4; timer outside seq... | demo_middleware.py: chain headers/401 gate vs twin | y (live Astro) | ok | demo-agent |  |
+| L125 | Data collections page (JSON authors + YAML tags with `reference()`), and a TOML-config page (7d264d0, `/data`, `demo_data.py` 3/3; TOML palette on the... | demo_data.py: entries by id vs twin content layer | y (live Astro) | ok | demo-agent |  |
+| L126 | Image gallery page using `<Picture>` with markdown images and `get_image()` (f65f8ef, `/gallery`, `/gallery/notes`, `demo_gallery.py` 5/5) | demo_gallery.py: source types, srcset, fallback, alt vs twin; markdown.py | y (live Astro) | ok | demo-agent |  |
+| L127 | Fonts page with a local font via the Fonts API and preload (394eb16, `/fonts`, `demo_fonts.py` 3/3) | demo_fonts.py: @font-face, variable stack, preload vs twin | y (live Astro) | ok | demo-agent |  |
+| L128 | View-transition showcase (`transition:name`, `persist`, `animate`) between list and detail (54c89e7, `demo_transitions.py` 6/6) | demo_transitions.py: names/animations/persist ids vs twin; router keeps persisted input | y (live Astro) | ok | demo-agent |  |
+| L129 | Script page with a bundled TypeScript-style module and `import.meta.glob` (ea46251, `demo_scripts.py` 3/3) | demo_scripts.py: bundled TS module and glob output vs twin | y (live Astro) | ok | demo-agent |  |
+| L130 | Sitemap index and env-driven (`PUBLIC_*`) footer (footer: f5a93ba, `demo_env.py` 1/1; sitemap: f65f8ef, `demo_sitemap.py` 3/3 byte-equal to @astrojs/s... | demo_env.py: PUBLIC_ footer vs twin; demo_sitemap.py byte-equal sitemap | y (live Astro) | ok | demo-agent |  |
+| L131 | Bench page listing build CPU/RSS per phase generated from `perf.sh`, next to the Astro numbers: [cli/BUILD_PHASES.md](bloodstro/cli/BUILD_PHASES.md) (... | build_cli.py: "build phase profile: CPU and RSS per phase, bench page next to Astro" (sums equal totals, Astro log lines mapped) | y (live Astro) | ok | demo-agent | Astro phases are measured from a real Astro build of the twin; the check asserts structure and sums, not a performance claim |
+| L134 | Template syntax sweep against Astro: `compiler_template.py` renders about 30 snippets (attribute value forms, `style={{obj}}`, `class:list` nesting, b... | compiler_template.py: ~30 snippets (attr forms, style object, class:list, set:html, svg, table, alpine attrs) | y (live Astro) | ok | compiler-agent |  |
+| L135 | `getStaticPaths` params with spaces, UTF-8 and reserved characters: `compiler_routes.py` builds a `[slug]` page with "hello world", "café", "a+b", "x&... | compiler_routes.py: cparams / cparams2 (spaces, UTF-8, %, +, &, ?, #) vs Astro build | y (live Astro) | ok | compiler-agent |  |
+| L136 | `inlineStylesheets` `always\|auto\|never` (config key read from the project): `compiler_styles.py` checks `<style>` versus `<link>` for each mode agai... | compiler_inline.py: 12 checks vs real Astro builds; compiler_styles.py | y (live Astro) | ok | compiler-agent |  |
+| L137 | `prerenderConflictBehavior` `warn\|error\|ignore`: `compiler_routes.py` builds two pages that collide and checks the build log or failure like Astro (... | compiler_routes.py: "prerenderConflictBehavior warn\|error\|ignore" vs Astro build log | y (live Astro) | ok | compiler-agent |  |
+| L138 | Reserved route names: `/_image`, `/_actions/*`, `/_server-islands/*` answer before any user route (a `[...rest]` page does not shadow them; `_image` p... | compiler_reserved.py: 8 checks vs live @astrojs/node server | y (live Astro) | ok | compiler-agent |  |
+| L150 | Static adapters: `adapter: "netlify"\|"vercel"\|"cloudflare"`: `_redirects` and `_headers` equal @astrojs/netlify and cloudflare, `.vercel/output/conf... | build_deploy.py: "adapter netlify: _redirects equals @astrojs/netlify's", cloudflare, vercel config.json | y (Astro doc/source value) | ok | platform-agent | "equals @astrojs/x" - packages are fetched outside astro-compare; verified by reading, not run |
+| L151 | `bloodstro add <feature>`: sitemap, prefetch, partytown, alpine, tailwind (writes `src/styles/global.css` with `@import "tailwindcss"`, compiled by bu... | build_deploy.py: "add sitemap in a new project..." | y (Astro doc/source value) | ok | platform-agent |  |
+| L152 | Docker and systemd recipe: `bloodstro new --docker` | build_deploy.py: "new --docker writes a multi-stage Dockerfile", systemd-analyze verify | y (Astro doc/source value) | ok | platform-agent |  |
+| L153 | Alpine integration: vendored alpinejs 3.17.6 as a module script (`bloodstro add alpine`) | build_ecosystem.py: "alpine: x-data attributes reach the page unchanged", browser: counters after navigation and Back (BS_VISUAL) | y (Astro doc/source value) | ok | platform-agent | @astrojs/alpinejs not installed; browser check only in the visual phase |
+| L154 | Hooks: `add_client_directive`, `add_dev_toolbar_app`, `update_config` visible in the output; `inject_script` for `page-ssr` stylesheet imports links t... | build_ecosystem.py: "hooks: add_client_directive and update_config...", "inject_script page-ssr..." | y (Astro doc/source value) | ok | platform-agent |  |
+| L155 | Dev toolbar: vendored `islands/vendor/bs-toolbar.js`, Inspect lists islands, Audit, Settings, integration apps; `dev_toolbar: false` turns it off | build_ecosystem.py: dev toolbar Inspect/Audit/Settings/app (BS_VISUAL only) | y (Astro doc/source value) | ok | platform-agent | skips without BS_VISUAL |
+| L161 | RSS extras: `stylesheet` (XSL), `pagesGlobToRssItems`, HTML sanitiser for `content`; test: output matches `@astrojs/rss` golden for a fixture, a `<scr... | content_rss.py: pagesGlobToRssItems + XSL vs @astrojs/rss; sanitiser vs recorded sanitize-html output | y (live Astro) | ok | content-agent | sanitiser golden is recorded, sanitize-html is not installed |
+| L162 | MDX parity: apply markdown hooks and `extendMarkdownConfig` to MDX; test: a `source` hook changes both `.md` and `.mdx` output. (dd6d614; ONLY=content... | content_hooks.py: "hooks: the same source and heading-id plugins change both .md and .mdx" | y (live Astro) | ok | content-agent |  |
+| L163 | Lossy WebP encoder (VP8) in `extras/src/img.blood` and EXIF orientation: test: a rotated JPEG fixture comes out upright; `format: "webp", quality: 60`... | content_images.py: "EXIF orientation 6 JPEG comes out upright" (sharp twin), WebP decode via dwebp | y (live Astro) | ok | content-agent |  |
+| L168 | Prefetch parity: `prefetch()` API, `data-bs-prefetch="false"` opt-out, Speculation Rules strategy; test: Chromium shows a `<script type="speculationru... | extras/test/browser/run.py: prefetch_speculation_rules, prefetch_save_data, opt-out | y (Astro doc/source value) | ok | rt-agent | as row 71 |
+| L170 | Image service extension point: `ImageService` trait so users replace the encoder (`image.service.entrypoint` equivalent); test: a custom service marks... | rt_image_service.py: "a custom service makes every image...", "DefaultService is the built-in encoder" | y (Astro doc/source value) | ok | rt-agent |  |
+| L173 | Framework island syntax: `<Counter client:only="react" />` in `.bstro` with `.tsx/.vue/.jsx` imports is recognised and handed to the build (no JSX par... | compiler_frameworks.py: "`<C client:load />` of .tsx/.jsx: server HTML equals Astro's", "framework from client:only...", ".vue single-file components are rejected" | y (live Astro) | weak | compiler-agent | audit: claim says `.tsx/.vue/.jsx` is recognised, but the area asserts .vue is rejected; slots into framework islands not done; only react/preact twins exist |
+| L174 | Alpine pass-through: `x-data`, `@click`, `:class` attributes are accepted in `.bstro` templates unchanged; test: attributes appear verbatim in the out... | compiler_template.py: alpine_attrs | y (live Astro) | ok | compiler-agent |  |
+| L175 | `bloodstro check --watch --minimumFailingSeverity --output json`: test: JSON diagnostics with file, line, col for a seeded error. (c1de3f5; `compiler_... | compiler_check.py: "--output json ... file, line, col", "--watch re-checks after a change", "--minimumFailingSeverity rejects unknown values" | y (Astro doc/source value) | weak | compiler-agent | audit: the effect of --minimumFailingSeverity on the exit code (warning/hint present) has no check; only the clean project and an invalid value are tested |
+| L178 | DB demo: guestbook page using `db/config.blood`, `seed.blood`, a form action that inserts a row; test: Chromium posts a message and sees it after relo... | demo_guestbook.py: post stored and listed on the next request (Chromium) | n | ok | demo-agent | Astro 7 has no DB (@astrojs/db removed); browser-only |
+| L179 | Docs-theme demo: a Starlight-like template (sidebar, TOC, `Aside`, `Tabs`, search) built with Bloodstro; test: build produces a search index and the s... | demo_docs.py: sidebar, TOC, asides, tabs, search index vs Starlight markup | y (Astro doc/source value) | ok | demo-agent |  |
+| L184 | Schema: `db/config.blood` with `define_db`/`define_table`, column types text/number/boolean/date/json, primary_key/optional/unique/default/references,... | db_schema.py (+ db unit tests): column types, constraints, relations | y (Astro doc/source value) | ok | db-agent | @astrojs/db 0.21.3 spec; Astro 7.5.3 ships no db |
+| L185 | (build/dev hook 748225d; re-verified on clean HEAD 892ef64 with an unpatched CLI: `db_local` 5/5, `db_build` 5/5 "no manual prepare") Local dev databa... | db_build.py, db_local.py, dev: no manual prepare | y (Astro doc/source value) | ok | db-agent |  |
+| L186 | (packaging 7c6830b; re-verified on clean HEAD 892ef64 with an unpatched CLI: `db_query` 2/2, unit tests 23/23 incl. query_tests.blood) Query API in pa... | db_query.py + query_tests.blood | y (Astro doc/source value) | ok | db-agent |  |
+| L187 | CLI (`bloodstro db <cmd>` passes through to bsdb, verified; SQLite file and PostgreSQL remotes done: `db_push` 28, `db_cli` 11, `db_pg` 6 against a pr... | db_cli.py, db_push.py (migration queries vs @astrojs/db 0.21.3 getMigrationQueries), db_pg.py | y (live Astro) | ok | db-agent | oracle is @astrojs/db 0.21.3, not Astro 7.5.3 |
+| L188 | Build time (`db_build` 5/5 with a CLI that has the gen-uses-db patch; `bloodstro build` prepares the db itself): prerendered pages query the DB, on-de... | db_build.py: prerendered pages read the db | y (Astro doc/source value) | ok | db-agent |  |
+| L189 | `bloodstro db verify [--json]` matches Astro 7.5.3 exactly (lead decision): MATCH/NO_MATCH exit 0, DATA_LOSS exit 1. The audit's stricter wording (non... | db_push.py: "verify: MATCH...", "verify --json: NO_MATCH", "DATA_LOSS exits 1" | y (Astro doc/source value) | ok | db-agent | row says "matches Astro 7.5.3 exactly"; Astro 7.5.3 has no db, oracle is @astrojs/db 0.21.3 source |
+| L190 | (audit; `bsdb structs` run by build/dev/sync (build-agent b9e3dcb); the generated site includes `.bloodstro/db/rows.blood` through gen-db-scope.py (ap... | db_sync.py: rows.blood generated by sync/build/dev | n | ok | db-agent |  |
+| L191 | (audit; `batch` + golden SQL tests in query_tests.blood) `batch` helper (several statements in one transaction) and golden SQL strings for every query... | query_tests.blood: golden SQL per helper + batch (sql.Recorder) | n | ok | db-agent | no Astro equivalent (astro:db removed) |
+| L192 | (runtime: gen-db-remote.py picks sqlite/PostgreSQL/Hrana at process start, `db_remote` 9/9; CLI side done: PostgreSQL `db_pg` 6/6, libSQL over HTTP (H... | db_remote.py, db_hrana.py, db_hrana_cli.py, db_pg.py | y (Astro doc/source value) | ok | db-agent |  |
+| L193 | (audit; done in db + `db/patches/gen-db-scope.py`, applied to gen.blood 48d73dc, `db_scope` 5/5 with a CLI from HEAD. Transactions: `sql.tx_write` + `... | db_scope.py: per-request ctx.db, transactions | y (Astro doc/source value) | ok | db-agent |  |
+| L194 | (audit; driver "sql" done: bloodstro/db/src/session.blood + db/patches/rt-session-sql.py (rt-agent) + gen-db-scope.py (compiler-agent), `db_session` 5... | db_session.py (sql driver), db_redis.py (kv/redis) | y (Astro doc/source value) | ok | db-agent |  |
 
-Ticked items believed fake: none. Risk items: parity.md rows now stale in both directions (fixed features still shown "missing"; prefetch shown "works" without a test), and unticked rt features (sessions, route cache, i18n, env) with no conformance area.
+## Astro features that no PARITY_PLAN row covers
 
-## Round 3 items
+Source of the Astro surface: `astro-compare/node_modules/astro` 7.5.3: the zod config schema (`dist/core/config/schemas/base.js`, walked programmatically), `package.json` exports, `dist/virtual-modules/*`, `dist/cli/*`, `components/*`, `dist/types/public/integrations.d.ts`. A feature counts as uncovered when no row in `PARITY_PLAN.md` (any state) names it. "State" is what the repo shows (grep over `rt|cli|content|extras|islands/src` and `conformance/areas`).
 
-### rt (rt/**, extras wiring, conformance/areas/rt_*.py)
-- [ ] Middleware `next()`, `sequence()`, response replacement: `rt_middleware.py` runs three chained handlers and compares header order and short-circuit body with the same chain on Astro
-- [ ] Actions `/_actions/<name>`: `rt_actions.py` posts JSON and form data to an input-validated action, checks 200 result, 400 `ActionInputError` with field errors, and a form POST without JS redirecting back with the result in `ctx.action_result()`
-- [ ] Streaming SSR: `rt_stream.py` reads the first chunk of a page whose body awaits 500 ms and gets `<head>` in under 100 ms
-- [ ] Conformance for existing i18n code: `rt_i18n.py` diffs `prefixDefaultLocale`, `fallback` (redirect and rewrite), `redirectToDefaultLocale`, `getRelativeLocaleUrl`, `getPathByLocale`, `getLocaleByPath` against an Astro build of the same config
-- [ ] Conformance for sessions: `rt_session.py` sets, reads, regenerates and destroys a session across requests with the memory and file drivers, and a tampered cookie id gets a new session
-- [ ] Conformance for route cache: `rt_cache.py` checks `HIT`/`STALE`/`MISS` with `maxAge`, `swr`, tag invalidation and disabled-in-dev
-- [ ] Server islands endpoint: `rt_server_islands.py` fetches `/_server-islands/<Name>` with encrypted props and gets the component HTML; tampered props give 400
-- [ ] `ctx.generator`, `origin_pathname`, `route_pattern`, `status_text`, `cookies.has`, typed cookie reads: `rt_ctx.py` prints each for a dynamic route and equals the Astro values
-- [ ] `security.allowedDomains` and `ctx.csp.insert_script_src/style_src/directive`: `rt_security.py` ignores a spoofed `X-Forwarded-Host` and shows the inserted directive in the CSP header
-- [ ] `render_to_string(component, props)` (Container API): unit test output equals the built page's HTML for the same component
-- [ ] Public env for templates (`astro:env/client` equivalent): `PUBLIC_*` fields readable in `.bstro`, secret fields rejected at compile time (with compiler), validated at start with a clear error
-- [ ] `src/fetch.blood` advanced-routing hook with `pages`, `middleware`, `actions` handlers: `rt_fetch.py` shows a user handler wrapping the page handler adds a header
-- [ ] Dev `server.headers`, `allowedHosts`: `rt_server.py` checks the header on static and on-demand responses and a 403 for a foreign Host
-- [ ] Client router `navigate()`, `bs:*` event docs, programmatic `prefetch(url, {eagerness})`: browser test navigates and prefetches once per hover
-- [ ] Remove the duplicate `rt/src/x_*.blood` copies of `extras/src/*` (or generate one from the other): `bloodstro/cli/scripts/perf.sh cold` shows lower CPU/RSS and a diff check proves a single source
+Checked and covered by a row (not listed): `site`, `base`, `output`, `trailingSlash`, `redirects`, `build.format|assets|assetsPrefix|serverEntry|inlineStylesheets`, `srcDir|publicDir|outDir|cacheDir`, `scopedStyleStrategy`, `prerenderConflictBehavior`, `server.*`, `session`, `env`, `security.checkOrigin|allowedDomains|csp`, `cache`/`routeRules`, `fonts`, `devToolbar`, `compressHTML`, content loaders and live collections, actions, middleware, i18n routing, server islands, view transition directives, client directive options, prefetch API, Container `renderToString`, `src/fetch` hook, all hooks in `build_integrations`, adapters static/netlify/vercel/cloudflare.
 
-### compiler (cli/src/{parse,codegen,gen,css,front,ast}.blood, conformance/areas/compiler_*.py)
-- [ ] `server:defer` codegen with fallback slot calling `rt.server_island`: `compiler_islands.py` renders the placeholder, the loader script and the fallback HTML, matching Astro's `<server-island>` shape
-- [ ] Script bundling with relative imports and TS: `compiler_scripts.py` builds a page whose `<script>` imports `./x.ts` and a shared module used by two pages, and checks one hashed shared chunk plus minified output
-- [ ] `import.meta.glob`-style helper and `?raw`/`?url`/`?inline` imports: `compiler_assets.py` reads a glob of 3 files and a raw import, equal to Astro
-- [ ] `slots.render(name, args)` and function-child slots: `compiler_expr.py` renders a callback slot with args
-- [ ] `scopedStyleStrategy` `attribute|class|where` (config read from project): `compiler_styles.py` compares selectors with Astro for each
-- [ ] `define:vars` on `<style>` scoped to the element, as Astro does: `styles.py` fixture
-- [ ] `.html` pages: `compiler_routes.py` serves `src/pages/x.html` verbatim
-- [ ] Island props with `Date`, `Map`, `Set`, `URL`, `BigInt`, and named slots into client islands: `_islands_browser.py` checks values round-trip
-- [ ] Template access to `ctx.generator/route_pattern/origin_pathname` and public env: compile test with a missing/secret name gives a `.bstro` line-mapped error
-- [ ] `transition:animate` custom objects (`slide`, `initial`, `none`) and `transition:persist-props`: `compiler_transition.py` compares CSS/attrs with Astro
-- [ ] `<Debug>`, `<ResponsiveImage>`, `<ResponsivePicture>`, `<Font>` tags registered as built-ins: `compiler_expr.py` renders each
-- [ ] Compile-time: report `blood` check time per generated unit and emit fewer, smaller units: unit test pins generated line count for the demo within a budget (lead sets the number from `perf.sh`)
+| # | feature | Astro source | state in repo | proposed owner |
+|---|---|---|---|---|
+| U1 | config `build.redirects` | config schema build.redirects | no code, no test | build-agent |
+| U2 | config `serverIslands.routePrefix` | config schema serverIslands.routePrefix | no code, no test | rt-agent |
+| U3 | config `image.endpoint.route|entrypoint`, `image.dangerouslyProcessSVG` | config schema image.* | endpoint is fixed at `/_bs/image`; no SVG processing switch | content-agent |
+| U4 | config `image.responsiveStyles`, `objectFit`, `objectPosition` defaults | config schema image.* | objectFit code in builtins/imgsvc, no conformance check | content-agent |
+| U5 | config `markdown.shikiConfig.themes|defaultColor|langs|langAlias`, `markdown.gfm`, `markdown.remarkRehype`, `syntaxHighlight: 'prism'` | config schema markdown.* | gfm/smartypants exist; dual themes, langAlias, remarkRehype, prism have no code or test | content-agent |
+| U6 | config `i18n.domains`, `i18n.routing: 'manual'` and `astro:i18n` `middleware()` | config schema i18n.*; astro:i18n | routing options partly in rt_i18n; domains and manual routing untested | rt-agent |
+| U7 | `astro:i18n` helpers `pathHasLocale`, `getRelativeLocaleUrlList`, `getAbsoluteLocaleUrlList`, `normalizeTheLocale`, `toCodes`, `toPaths` | astro:i18n exports | extras/i18n.blood has some; rt_i18n helper table does not list them | rt-agent |
+| U8 | config `security.actionBodySizeLimit`, `security.serverIslandBodySizeLimit` | config schema security.* | actions.blood has a limit; island limit has no code; no test of either | rt-agent |
+| U9 | config `logger` (`entrypoint`, `config`) and `astro/logger/{json,node,compose,console}` | config schema logger.*; package exports | no code | rt-agent |
+| U10 | config `cache.provider` (custom `entrypoint`), `astro/cache/memory`, `provider-utils` | config schema cache.provider.* | row 18 covers the memory provider only | rt-agent |
+| U11 | `astro:actions` `getActionContext`, `.orThrow()`, `getActionPath`, client-side `actions.x()` call helpers, `isActionError` on the client | astro:actions exports | getActionPath in actions.blood, no test; others no code | rt-agent |
+| U12 | `astro:assets` `getConfiguredImageService`, `inferRemoteSize`, `imageConfig` | astro:assets exports | imageConfig exists in imgsvc, no test; the other two absent | content-agent |
+| U13 | `astro:middleware` `createContext`, `trySerializeLocals`, `getOriginPathname` | astro:middleware exports | no code | rt-agent |
+| U14 | `astro:transitions/client` `supportsViewTransitions`, `transitionEnabledOnThisPage`, `swapFunctions`, `getFallback`; lifecycle events `astro:page-load`, `before-preparation`, `after-preparation`, `before-swap`, `after-swap`; `data-astro-history`; router form handling | astro:transitions exports; ClientRouter docs | bs-router has `data-bs-reload`; events use `bs:*`; no history attribute or swap functions; no Astro event-order test | rt-agent |
+| U15 | virtual modules `astro:config/client` and `astro:config/server` | dist/virtual-modules, config exports | no code | compiler-agent |
+| U16 | `astro/app` (`App`, `NodeApp`, `createApp`) and `astro/fetch`, `astro/hono` handler APIs | package exports | only the `src/fetch.blood` hook (row 69, [~]) | platform-agent |
+| U17 | integration API: `addRenderer`, `setAdapter` + `adapterFeatures` (`staticOutput`, `serverOutput`, `buildOutput`, `i18nDomains`, `envGetSecret`, `sharpImageService`, `middlewareMode`), `createCodegenDir`, `refreshContent`, `getViteConfig`, `vite` config | dist/types/public/integrations.d.ts | not in plan; build_integrations covers config:setup/server/build hooks only | platform-agent |
+| U18 | `experimental.*` and `legacy.*`: `svgOptimizer`, `collectionStorage`, `collectionMetadata`, `collectionStorageDrivers`, `clientPrerender`, `contentIntellisense`, `chromeDevtoolsWorkspace`, `incrementalBuild`, `redirectPage`, `parallelPrerender`, `legacy.collectionsBackwardsCompat` | config schema experimental.*, legacy.* | no row, no code | lead |
+| U19 | `@astrojs/sitemap` options `filter`, `serialize`, `entryLimit` (chunking), `customPages`, `xslURL`, `namespaces`, `canonicalURL` | @astrojs/sitemap 3.7.8 options | only i18n/lastmod/changefreq/priority are byte-diffed | content-agent |
+| U20 | CLI `docs`, `preferences`, `telemetry`, `build --devOutput`, `--site`, `--base`, `--experimental-*` flags | dist/cli/* | matrix marks telemetry N/A; no approved N/A for the rest, no test for `--site`/`--base` | build-agent |
+| U21 | directive `client:media` and `data-astro-prefetch` strategies (`tap`, `hover`, `viewport`, `load`), `prefetch.prefetchAll|defaultStrategy` config | directives reference; prefetch config | `client:media` implemented in codegen/islands, no conformance check; prefetch strategies partly in extras | compiler-agent |
 
-### content (content/**, extras/src/{img,code}*, conformance/areas/content_*.py)
-- [ ] Commit and test the data loaders (JSON/YAML/TOML, `file()`, custom loaders, `reference()`, `image()`): `content_data.py` shows each loader result equals the Astro content layer for the same fixture
-- [ ] `getEntries`, filter-callback `getCollection`, `Entry.collection/digest/file_path`, `remarkPluginFrontmatter`: `content_data.py` equality check
-- [ ] Sitemap index (`sitemap-index.xml`, `sitemap-0.xml`) with `filter`, `lastmod`, i18n alternates: output diff against `@astrojs/sitemap` is empty
-- [ ] MDX `components` overrides in `<Content/>`: `content_mdx.py` renders custom `h1`/`a`
-- [ ] Remark/rehype-style hooks as Blood functions over the md AST, configured in config: `content_markdown.py` adds an external-link attribute and a custom heading id
-- [ ] Shiki-compatible output: `wrap`, line highlight and `[!code ++]` transformers, `excludeLangs`; `content_highlight.py` fixtures
-- [ ] `get_image()` function, `noop` service, `inferSize`, `layout` with CSS: `content_images.py` shape equality with Astro's `getImage` result
-- [ ] On-demand `/_bs/image` with remote allowlist: `content_images.py` fetches a resized image and a disallowed host gives 403
-- [ ] Fonts API (local and downloaded, preload, fallback metrics): `content_fonts.py` checks `@font-face`, preload link and `size-adjust` fallback
-- [ ] Live collections: `content_live.py` fetches entries at request time with cache hints
-- [ ] RSS options (`stylesheet`, `customData`, `trailingSlash`, `content`): diff against `@astrojs/rss`
+Each U row is added to `PARITY_PLAN.md` under "Round 6: audit additions".
 
-### build (cli/src/{main,build,project,scaffold,islands,util,post}.blood, scripts, fixtures, workspace.blood, conformance/areas/build_*.py)
-- [ ] Cold build under 5 s CPU and 450 MB peak RSS on the demo: `scripts/perf.sh cold` prints both numbers and a check fails above budget; keep the seed
-- [ ] Warm one-page rebuild under 0.5 s: `perf.sh edit`
-- [ ] CLI flags `--host`, `--open`, `--config`, `--root`, `--mode`, `--logLevel`, `build --force`: `build_cli.py` checks each
-- [ ] `add`, `info`, `sync`, `create-key`: `build_cli.py` runs each in a scratch project
-- [ ] Real config evaluation (replace text scan in `project.blood parse_cfg`): unit tests with braces and comments in values
-- [ ] Config keys `srcDir`, `publicDir`, `outDir`, `cacheDir`, `build.assets`, `assetsPrefix`, `serverEntry`, `inlineStylesheets`: `build_config.py` fixtures
-- [ ] Integration hooks (`config:setup`, `config:done`, `server:setup`, `build:start`, `build:done`, `routes:resolved`, `injectRoute`, `injectScript`, `addMiddleware`): `build_integrations.py` loads a Blood module that injects a route and a script
-- [ ] Dev HMR for CSS and island re-mount: `dev.py` checks no page reload on a CSS edit
-- [ ] `_headers`/`_redirects` emit, Dockerfile and systemd unit generators: `build_deploy.py` parses output and builds the image if docker is present
-- [ ] Island client API `focus`, clipboard write, keydown/scroll listeners (islands/client): browser test in demo `CopyCode`
-- [ ] Refresh `docs/guides/parity.md` rows for the features above with proofs (lead task)
+## Gaps in the method
 
-### demo (bloodstro-demo/, shown next to astro-compare)
-- [ ] Server-island page (user-specific greeting with `server:defer` and a fallback) beside the Astro twin; both pages return equal static shell HTML
-- [ ] Actions page: contact form with validation and progressive enhancement; same inputs produce the same error text
-- [ ] i18n section `/en`, `/fr` with fallback and a language switcher using `locale_url`
-- [ ] Sessions page (visit counter) and route-cache page (`/api/time.json` with `swr`), with `X-Cache` visible
-- [ ] Middleware chain with `sequence` (request id, auth gate, timing header)
-- [ ] Data collections page (JSON authors + YAML tags with `reference()`), and a TOML-config page
-- [ ] Image gallery page using `<Picture>` with markdown images and `get_image()`
-- [ ] Fonts page with a local font via the Fonts API and preload
-- [ ] View-transition showcase (`transition:name`, `persist`, `animate`) between list and detail
-- [ ] Script page with a bundled TypeScript-style module and `import.meta.glob`
-- [ ] Sitemap index and env-driven (`PUBLIC_*`) footer
-- [ ] Bench page listing build CPU/RSS per phase generated from `perf.sh`, next to the Astro numbers
+- Tests were read, not run. A check that passes in `RESULTS.md` of an older commit may fail on HEAD; `bloodstro/conformance/RESULTS.md` is from 2026-12-24 01:53 and predates most rows.
+- The feature-surface comparison is by name. Exports with a different spelling in Blood (snake_case) can hide an implemented feature, so "state in repo" is a hint for the owner, not a verdict.
+- Rows ticked after this audit started are covered up to the snapshot time; re-audit them with the same method.
