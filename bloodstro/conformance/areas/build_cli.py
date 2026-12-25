@@ -78,6 +78,19 @@ class Proc:
                 os.killpg(self.p.pid, signal.SIGKILL)
             except Exception:
                 pass
+        # the CLI's own children (the site server) may outlive it for a moment and keep the port bound: the next check
+        # on the same port then fails with "I/O error" (bind). Wait until the whole process group is gone.
+        t = time.time() + 5
+        while time.time() < t:
+            try:
+                os.killpg(self.p.pid, 0)
+            except OSError:
+                return
+            time.sleep(0.05)
+        try:
+            os.killpg(self.p.pid, signal.SIGKILL)
+        except OSError:
+            pass
 
 
 class CliSuite:
