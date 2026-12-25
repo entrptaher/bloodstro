@@ -47,25 +47,31 @@ pub fn builtin_code_source() -> str {
     s
 }
 
-const IMAGE_PROPS: str = "pub struct Props { src: str, alt: str = \"\", width: u32 = 0, height: u32 = 0, widths: Vec<u32> = [], densities: Vec<u32> = [], format: str = \"auto\", quality: u32 = 80, fit: str = \"cover\", sizes: str = \"\", class: str = \"\", loading: str = \"lazy\", decoding: str = \"async\", priority: bool = false, background: u32 = 0xffffff, formats: str = \"webp\", fallback: str = \"jpeg\", layout: str = \"none\", object_fit: str = \"\", position: str = \"\" }\n\n"
+const IMAGE_PROPS: str = "pub struct Props { src: str, alt: str = \"\", width: u32 = 0, height: u32 = 0, widths: Vec<u32> = [], densities: Vec<u32> = [], format: str = \"\", quality: u32 = 80, fit: str = \"cover\", sizes: str = \"\", class: str = \"\", loading: str = \"lazy\", decoding: str = \"async\", priority: bool = false, background: u32 = 0xffffff, formats: str = \"webp\", fallbackFormat: str = \"\", fallback: str = \"\", layout: str = \"\", objectFit: str = \"\", object_fit: str = \"\", position: str = \"\" }\n\n"
 
-/// Shared body of `<Image>` and `<Picture>`: options from props, source file read from the project, files
-/// written to `<out>/_bs/img/`.
-fn image_body(picture: bool) -> str {
+/// Shared body of `<Image>` and `<Picture>`: options from props plus the config's `pub fn image()` defaults (Astro's
+/// `image.layout`, `image.objectFit`, `image.objectPosition`, `image.breakpoints`, `image.dangerouslyProcessSVG`,
+/// `image.service`), source file read from the project, files written to `<out>/_bs/img/`.
+fn image_body(picture: bool, cfg_ns: str, has_img_cfg: bool) -> str {
     let tag: str = if picture { "Picture" } else { "Image" }
     let b = "    let bytes = std.sys.Fs.read(props.src.clone())?\n"
+    if has_img_cfg { b.push("    let icfg: bloodstro.extras.imgsvc.ImageConfig = $cfg_ns.image()\n") } else { b.push("    let icfg = bloodstro.extras.imgsvc.ImageConfig {}\n") }
     b.push("    let stem = bloodstro.rt.file_stem(props.src)\n")
-    b.push("    let fit: bloodstro.extras.img.Fit = if props.fit == \"contain\" { .Contain } else if props.fit == \"fill\" { .Fill } else if props.fit == \"inside\" { .Inside } else { .Cover }\n")
+    b.push("    let fit: bloodstro.extras.img.Fit = if props.fit == \"contain\" { .Contain } else if props.fit == \"fill\" { .Fill } else if props.fit == \"inside\" || props.fit == \"scale-down\" { .Inside } else { .Cover }\n")
     b.push("    let fmt = bloodstro.extras.img.parse_format(props.format) ?? .Auto\n")
-    b.push("    let o = bloodstro.extras.img.Options { width: if props.width > 0 { .Some(props.width) } else { .None }, height: if props.height > 0 { .Some(props.height) } else { .None }, format: fmt, quality: props.quality, fit, widths: props.widths.clone(), densities: props.densities.clone(), sizes: props.sizes.clone(), alt: props.alt.clone(), class: props.class.clone(), loading: props.loading.clone(), decoding: props.decoding.clone(), priority: props.priority, background: props.background, layout: props.layout.clone(), object_fit: props.object_fit.clone(), position: props.position.clone() }\n")
+    b.push("    let layout = if !props.layout.is_empty() { props.layout.clone() } else if !icfg.layout.is_empty() { icfg.layout.clone() } else { \"none\" }\n")
+    b.push("    let o_fit = if !props.objectFit.is_empty() { props.objectFit.clone() } else if !props.object_fit.is_empty() { props.object_fit.clone() } else if props.fit == \"fill\" || props.fit == \"contain\" || props.fit == \"scale-down\" { props.fit.clone() } else { icfg.object_fit.clone() }\n")
+    b.push("    let o_pos = if !props.position.is_empty() { props.position.clone() } else { icfg.object_position.clone() }\n")
+    b.push("    let o = bloodstro.extras.img.Options { width: if props.width > 0 { .Some(props.width) } else { .None }, height: if props.height > 0 { .Some(props.height) } else { .None }, format: fmt, quality: props.quality, fit, widths: props.widths.clone(), densities: props.densities.clone(), sizes: props.sizes.clone(), alt: props.alt.clone(), class: props.class.clone(), loading: props.loading.clone(), decoding: props.decoding.clone(), priority: props.priority, background: props.background, layout, object_fit: o_fit, position: o_pos, breakpoints: icfg.breakpoints.clone(), service: icfg.service.clone(), dangerously_process_svg: icfg.dangerously_process_svg }\n")
     b.push("    let avifenc = bloodstro.extras.img.avifenc_from_env()\n")
     b.push("    let avif_path: str = if avifenc is .Some(p) { p.clone() } else { \"\" }\n")
     b.push("    let op = bloodstro.extras.img.Optimizer { out_dir: \"$${ctx.out_dir}/_bs/img\", url_prefix: \"$${ctx.base}/_bs/img/\", cache_dir: \".bloodstro/cache/img\", avifenc: avif_path }\n")
-    b.push("    if avifenc is .None && (fmt == .Avif || props.formats.contains(\"avif\")) { std.sys.Stdio.eprintln(\"warning: <$tag> $${props.src}: avifenc not found (set BLOODSTRO_AVIFENC or put avifenc on PATH): wrote WebP instead of AVIF\") }\n")
+    b.push("    if avifenc is .None && (fmt == .Avif || props.formats.contains(\"avif\")) && !bloodstro.extras.img.is_svg(bytes.view_of()) { std.sys.Stdio.eprintln(\"warning: <$tag> $${props.src}: avifenc not found (set BLOODSTRO_AVIFENC or put avifenc on PATH): wrote WebP instead of AVIF\") }\n")
     if picture {
         b.push("    let fs: Vec<bloodstro.extras.img.Fmt> = []\n")
         b.push("    for f in props.formats.split(\",\") { if bloodstro.extras.img.parse_format(f.trim()) is .Some(x) { fs.push(x) } }\n")
-        b.push("    let fb = bloodstro.extras.img.parse_format(props.fallback) ?? .Jpeg\n")
+        b.push("    let fb_prop = if !props.fallbackFormat.is_empty() { props.fallbackFormat.clone() } else { props.fallback.clone() }\n")
+        b.push("    let fb = bloodstro.extras.img.parse_format(fb_prop) ?? .Auto\n")
         b.push("    let r = try { op.picture(bytes.view_of(), stem, o, fs, fb)? } catch { e => fail bloodstro.content.ContentError { path: props.src.clone(), message: \"cannot optimize image: $${bloodstro.extras.img.Error.show(e)}\" } }\n")
     } else {
         b.push("    let r = try { op.img(bytes.view_of(), stem, o)? } catch { e => fail bloodstro.content.ContentError { path: props.src.clone(), message: \"cannot optimize image: $${bloodstro.extras.img.Error.show(e)}\" } }\n")
@@ -75,21 +81,21 @@ fn image_body(picture: bool) -> str {
 }
 
 /// `site/builtins_image.blood`: `<Image src="src/assets/hero.png" alt="..." widths={[400, 800]} />`.
-pub fn builtin_image_source() -> str {
+pub fn builtin_image_source(cfg_ns: str, has_img_cfg: bool) -> str {
     let s = head("site.builtins.image")
     s.push(IMAGE_PROPS)
     s.push("pub fn render$SIG {\n")
-    s.push(image_body(false))
+    s.push(image_body(false, cfg_ns, has_img_cfg))
     s.push("}\n")
     s
 }
 
-/// `site/builtins_picture.blood`: `<Picture src=... formats="webp" fallback="jpeg" />`.
-pub fn builtin_picture_source() -> str {
+/// `site/builtins_picture.blood`: `<Picture src=... formats="webp" fallbackFormat="png" />`.
+pub fn builtin_picture_source(cfg_ns: str, has_img_cfg: bool) -> str {
     let s = head("site.builtins.picture")
     s.push(IMAGE_PROPS)
     s.push("pub fn render$SIG {\n")
-    s.push(image_body(true))
+    s.push(image_body(true, cfg_ns, has_img_cfg))
     s.push("}\n")
     s
 }

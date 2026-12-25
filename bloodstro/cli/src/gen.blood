@@ -718,10 +718,21 @@ pub fn md_prerender(text: str) -> Option<bool> {
 /// `site/bs_image.blood`: the on-demand image endpoint (extras `imgsvc.respond`). `cfg_code` gives the
 /// `ImageConfig` (the config's `pub fn image()`, Astro's `image: { domains, remotePatterns }`); local sources are files
 /// of the client directory (public files and built assets).
+fn cfg_str_lit(text: str, key: str) -> str {
+    let pat = "${key}:"
+    let at = index_from(text, pat, 0)
+    if at >= text.len() { return "" }
+    let rest = sub(text, at + pat.len(), text.len()).trim()
+    if !rest.starts_with("\"") { return "" }
+    let q = index_from(rest, "\"", 1)
+    if q >= rest.len() { return "" }
+    sub(rest, 1, q)
+}
+
 pub fn image_endpoint_source(cfg_code: str, remote: bool) -> str {
     let s = std.bytes.Bytes.new()
     s.push_str("namespace site.bs_image\n\n")
-    let row: str = if remote { "std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random" } else { "std.sys.Fs" }
+    let row: str = if remote { "std.sys.Fs, std.sys.Process, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random" } else { "std.sys.Fs, std.sys.Process" }
     s.push_str("pub fn answer(st: bloodstro.rt.State, req: http.Request) -> http.Response needs { $row } {\n")
     s.push_str("    if req.method() != .Get && req.method() != .Head { return http.Response.status(405) }\n")
     s.push_str("    if !bloodstro.rt.raw_query(req).contains(\"href=\") { return http.Response.text(400, \"Invalid request\") }\n")
@@ -733,7 +744,7 @@ pub fn image_endpoint_source(cfg_code: str, remote: bool) -> str {
         s.push_str("    let r = bloodstro.extras.imgsvc.respond(bloodstro.rt.raw_query(req), cfg)\n")
     }
     s.push_str("    if r.status != 200 { return http.Response.text(r.status.to_u16(), r.message) }\n")
-    s.push_str("    http.Response { status: 200, content_type: r.mime.clone(), headers: \"Cache-Control: public, max-age=31536000\\r\\nETag: \\\"$${r.etag}\\\"\\r\\n\", body: .Bytes(r.body.clone()) }\n")
+    s.push_str("    http.Response { status: 200, content_type: r.mime.clone(), headers: \"Cache-Control: public, max-age=31536000\\r\\nETag: $${r.etag}\\r\\n\", body: .Bytes(r.body.clone()) }\n")
     s.push_str("}\n")
     s.to_str() ?? ""
 }
@@ -1278,6 +1289,9 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         nav_head.push_str("<meta name=\"bs-prefetch\" content=\"${cfg.prefetch}\"><meta name=\"bs-prefetch-all\"><script type=\"module\" src=\"$abase$u\"></script>")
     }
     nav_head.push_str(injected_head(root))
+    if cfg_text.contains("responsive_styles: true") {
+        nav_head.push_str("<style>${bloodstro.extras.imgsvc.layout_css(cfg_str_lit(cfg_text, "object_fit"), cfg_str_lit(cfg_text, "object_position"))}</style>")
+    }
     let nav_text = nav_head.to_str() ?? ""
     // custom client directives (`client:hover` runs `src/directives/hover.js`): one fingerprinted module each
     let custom_urls: Vec<(str, str)> = []
@@ -1799,9 +1813,10 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "")
     // Astro's `/_image` endpoint: `<base>/<build.assets>/image?href=..&w=..` resizes images on demand in server output
     let cfg_has_image = cfg_text.contains("fn image(")
-    if cfg_has_image { uses_extras = true; uses_loaders = true }
-    let mount_image = cfg.server && uses_extras
-    if mount_image {
+    let has_img_entrypoint = cfg_text.contains("fn image_endpoint(")
+    if cfg_has_image || has_img_entrypoint { uses_extras = true; uses_loaders = true }
+    let mount_image = cfg.server && (uses_extras || has_img_entrypoint)
+    if mount_image && !has_img_entrypoint {
         gen_files.push(("site/bs_image.blood", image_endpoint_source(if cfg_has_image { "$cfg_ns.image()" } else { "bloodstro.extras.imgsvc.ImageConfig {}" }, cfg_has_image)))
     }
     out_line(mut r, "/// What `handle` answers without rendering (router answers, files, prerendered pages), for the reactor; `None` otherwise.")
@@ -1825,8 +1840,18 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         out_line(mut r, "    }")
     }
     if mount_image {
-        // Astro's image endpoint is `/_image` (reserved: it wins over a user `[...rest]` page); `/$aseg/image` stays as the fingerprinted-asset form
-        out_line(mut r, "    if bloodstro.rt.raw_path(req) == ${blood_str(page_pattern_with_base(base, "/$aseg/image"))} || bloodstro.rt.raw_path(req) == ${blood_str(page_pattern_with_base(base, "/_image"))} { return site.bs_image.answer(st, req) }")
+        // Astro's image endpoint route (`image.endpoint.route`, default `/_image`) is reserved: it wins over a user
+        // `[...rest]` page. `/$aseg/image` stays as the fingerprinted-asset form when the route is the default.
+        let img_route_expr: str = if cfg_has_image { "$cfg_ns.image().endpoint_route" } else { "\"/_image\"" }
+        let base_root = if base == "/" { "" } else if base.ends_with("/") { sub(base, 0, base.len() - 1) } else { base }
+        out_line(mut r, "    let img_route: str = $img_route_expr")
+        out_line(mut r, "    let img_p = bloodstro.rt.raw_path(req)")
+        let hit = "img_p == img_route || (img_route.starts_with(\"/\") && img_p == \"${base_root}$${img_route}\") || (img_route == \"/_image\" && img_p == \"${page_pattern_with_base(base, "/$aseg/image")}\")"
+        if has_img_entrypoint {
+            out_line(mut r, "    if $hit { return $cfg_ns.image_endpoint(st, req) }")
+        } else {
+            out_line(mut r, "    if $hit { return site.bs_image.answer(st, req) }")
+        }
     }
     if cfg.server && !mount_image {
         // a site that never resizes images has no image code, but `/_image` is still a reserved framework route (Astro: it answers
@@ -2240,8 +2265,8 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     if uses_builtins {
         uses_extras = true
         gen_files.push(("site/builtins_code.blood", builtin_code_source()))
-        gen_files.push(("site/builtins_image.blood", builtin_image_source()))
-        gen_files.push(("site/builtins_picture.blood", builtin_picture_source()))
+        gen_files.push(("site/builtins_image.blood", builtin_image_source(cfg_ns, cfg_has_image)))
+        gen_files.push(("site/builtins_picture.blood", builtin_picture_source(cfg_ns, cfg_has_image)))
         gen_files.push(("site/builtins_debug.blood", builtin_debug_source()))
         gen_files.push(("site/builtins_font.blood", builtin_font_source(cfg_ns, cfg_text.contains("fn fonts("))))
     }

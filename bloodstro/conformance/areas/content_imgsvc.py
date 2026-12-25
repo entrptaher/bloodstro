@@ -31,7 +31,7 @@ import Logo from '../assets/l.svg';
 
 BLOOD_PAGE = """---
 export prerender = true
-pub fn one(out: str, base: str, layout: str, width: u32) -> str needs { std.sys.Fs } {
+pub fn one(out: str, base: str, layout: str, width: u32) -> str needs { std.sys.Fs, std.sys.Process } {
     let op = bloodstro.extras.img.Optimizer { out_dir: "${out}/_bs/img", url_prefix: "${base}/_bs/img/", cache_dir: ".bloodstro/cache/img" }
     let bytes: Vec<u8> = try { std.sys.Fs.read("src/assets/x.png")? } catch { _ => [] }
     let o = bloodstro.extras.img.Options { alt: "a", layout: layout.clone(), width: if width > 0 { .Some(width) } else { .None }, widths: if layout == "none" { [300, 600] } else { [] }, format: .Png }
@@ -131,7 +131,7 @@ import x from '../assets/x.png';
     nhtml = open(np_).read() if os.path.exists(np_) else ""
     page2 = """---
 export prerender = true
-pub fn one(out: str, base: str, o: bloodstro.extras.img.Options) -> str needs { std.sys.Fs } {
+pub fn one(out: str, base: str, o: bloodstro.extras.img.Options) -> str needs { std.sys.Fs, std.sys.Process } {
     let op = bloodstro.extras.img.Optimizer { out_dir: "${out}/_bs/img", url_prefix: "${base}/_bs/img/", cache_dir: ".bloodstro/cache/img" }
     let bytes: Vec<u8> = try { std.sys.Fs.read("src/assets/x.png")? } catch { _ => [] }
     try { op.img(bytes.view_of(), "x", o)?.0 } catch { _ => "error" }

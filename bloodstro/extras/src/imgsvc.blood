@@ -22,6 +22,48 @@ pub struct ImageConfig {
     pub cache_dir: str = ".bloodstro/cache/img"
     /// Largest output width the endpoint accepts (it re-encodes on demand, so this bounds CPU).
     pub max_width: u32 = 4096
+    /// `image.endpoint.route` (Astro default `/_image`).
+    pub endpoint_route: str = "/_image"
+    /// `image.dangerouslyProcessSVG`: allow rasterizing SVG sources when a raster format is requested.
+    pub dangerously_process_svg: bool = false
+    /// `image.responsiveStyles`: emit the layout stylesheet.
+    pub responsive_styles: bool = false
+    /// `image.objectFit` default ("" = `cover` for layout components).
+    pub object_fit: str = ""
+    /// `image.objectPosition` default ("" = `center`).
+    pub object_position: str = ""
+    /// `image.layout` default layout ("" = `none`).
+    pub layout: str = ""
+    /// `image.breakpoints` (empty = Astro's default list).
+    pub breakpoints: Vec<u32> = []
+    /// `image.service` kind: "" = built-in encoder (sharp equivalent), "noop" = `passthroughImageService`.
+    pub service: str = ""
+}
+
+/// Image service handle like `astro:assets`'s `getConfiguredImageService()`: either the built-in encoder (Astro's
+/// sharp service) or `passthroughImageService` (`noop`), chosen by `ImageConfig.service` / `image.service`.
+@derive(Eq, Show, Copy)
+pub enum ConfiguredService { Sharp, Noop }
+
+pub fn get_configured_image_service(cfg: ImageConfig) -> ConfiguredService {
+    if cfg.service == "noop" || cfg.service == "passthrough" { .Noop } else { .Sharp }
+}
+
+pub fn image_config_service(s: ConfiguredService) -> str {
+    match s { .Sharp => "sharp", .Noop => "noop" }
+}
+
+/// `passthroughImageService().transform` / the built-in service `transform`: returns `(bytes, mime)`. The noop service
+/// never decodes or re-encodes; the built-in one encodes in `o.format` (default webp, svg passthrough for SVG).
+pub fn service_transform(s: ConfiguredService, src: [u8], tw: u32, th: u32, o: bloodstro.extras.img.Options) -> (Vec<u8>, str) fails { bloodstro.extras.img.Error } {
+    if s == .Noop {
+        let mime = if bloodstro.extras.img.is_svg(src) { "image/svg+xml" } else if src.len() > 2 && src[0] == 0xFF && src[1] == 0xD8 { "image/jpeg" } else if src.len() > 4 && src[0] == 0x89 && src[1] == 'P' { "image/png" } else { "application/octet-stream" }
+        return (src.to_vec(), mime)
+    }
+    let f = if o.format == .Auto { if bloodstro.extras.img.is_svg(src) { bloodstro.extras.img.Fmt.Svg } else { bloodstro.extras.img.Fmt.Webp } } else { o.format }
+    if f == .Svg && bloodstro.extras.img.is_svg(src) { return (src.to_vec(), "image/svg+xml") }
+    let r = bloodstro.extras.img.render(src, tw, th, f, o)?
+    (r.0, r.3.mime())
 }
 
 /// Parsed URL parts needed for matching.
@@ -131,6 +173,8 @@ pub struct Transform {
     pub format: str = ""
     pub quality: str = ""
     pub fit: str = ""
+    pub position: str = ""
+    pub background: str = ""
 }
 
 fn pct_decode(s: str) -> str {
@@ -192,6 +236,8 @@ pub fn parse_query(query: str) -> Option<Transform> {
         format: qparam(q, "f") ?? "",
         quality: qparam(q, "q") ?? "",
         fit: qparam(q, "fit") ?? "",
+        position: qparam(q, "position") ?? "",
+        background: qparam(q, "background") ?? "",
     })
 }
 
@@ -221,11 +267,10 @@ fn clean_rel(p: str) -> Option<str> {
     .Some(std.text.join(segs, "/"))
 }
 
-/// Astro's generic endpoint for local sources: `query` is the part after `?` of `/_bs/image`. A remote `href`
-/// is checked against the allowlist (403 when not listed); fetching an allowed remote needs an HTTP+TLS client
-/// that Bloodstro does not ship yet, so it answers 501 (see GAPS.md). A local `href` must be a file under
-/// `public_dir` (404 otherwise, 403 for traversal or a different origin).
-pub fn respond(query: str, cfg: ImageConfig) -> Reply needs { std.sys.Fs } {
+/// Astro's generic endpoint for local sources: `query` is the part after `?` of the image endpoint route. A remote `href`
+/// is checked against the allowlist (403 when not listed); remote fetching is done by `bloodstro.loaders.net.respond`.
+/// A local `href` must be a file under `public_dir` (404 otherwise, 403 for traversal or a different origin).
+pub fn respond(query: str, cfg: ImageConfig) -> Reply needs { std.sys.Fs, std.sys.Process } {
     let .Some(t) = parse_query(query) else { return fail_reply(500, "Internal Server Error") }
     if t.src.starts_with("http:") || t.src.starts_with("https:") || t.src.starts_with("//") || t.src.starts_with("data:") {
         if !is_remote_allowed(t.src, cfg) { return fail_reply(403, "Forbidden") }
@@ -240,15 +285,41 @@ pub fn respond(query: str, cfg: ImageConfig) -> Reply needs { std.sys.Fs } {
     transform_reply(t, bytes, cfg)
 }
 
-/// Resize/encode `bytes` for the parsed request.
-pub fn transform_reply(t: Transform, bytes: Vec<u8>, cfg: ImageConfig) -> Reply {
+fn mime_of_bytes(bytes: [u8]) -> str {
+    if bloodstro.extras.img.is_svg(bytes) { return "image/svg+xml" }
+    if bytes.len() > 2 && bytes[0] == 0xFF && bytes[1] == 0xD8 { return "image/jpeg" }
+    if bytes.len() > 4 && bytes[0] == 0x89 && bytes[1] == 'P' { return "image/png" }
+    if bytes.len() > 12 && bytes[8] == 'W' && bytes[9] == 'E' { return "image/webp" }
+    if bytes.len() > 3 && bytes[0] == 'G' && bytes[1] == 'I' { return "image/gif" }
+    "application/octet-stream"
+}
+
+/// Resize/encode `bytes` for the parsed request. SVG sources pass through unchanged for svg (or default) format; a
+/// raster format for SVG is 500 unless `dangerouslyProcessSVG` allows rasterizing (then via node + sharp).
+pub fn transform_reply(t: Transform, bytes: Vec<u8>, cfg: ImageConfig) -> Reply needs { std.sys.Fs, std.sys.Process } {
     if t.width is .Some(w) { if w > cfg.max_width { return fail_reply(400, "Bad Request") } }
-    let fmt = if t.format.is_empty() { bloodstro.extras.img.Fmt.Auto } else { bloodstro.extras.img.parse_format(t.format) ?? bloodstro.extras.img.Fmt.Auto }
+    let tag0 = bloodstro.extras.util.blake3_hex(bytes.view_of(), 16)
+    if cfg.service == "noop" {
+        return Reply { status: 200, mime: mime_of_bytes(bytes.view_of()), body: bytes.clone(), message: "", etag: "\"${tag0}\"" }
+    }
+    let is_svg_src = bloodstro.extras.img.is_svg(bytes.view_of())
+    if is_svg_src && (t.format == "svg" || t.format.is_empty()) {
+        return Reply { status: 200, mime: "image/svg+xml", body: bytes.clone(), message: "", etag: "\"${tag0}\"" }
+    }
+    let fmt = if t.format.is_empty() { bloodstro.extras.img.Fmt.Webp } else { bloodstro.extras.img.parse_format(t.format) ?? bloodstro.extras.img.Fmt.Webp }
+    if fmt == .Svg { return fail_reply(500, "Internal Server Error") }
     let q: u32 = parse_u32(t.quality) ?? 80
     if q < 1 || q > 100 { q = 80 }
     let fit: bloodstro.extras.img.Fit = if t.fit == "contain" { .Contain } else if t.fit == "fill" { .Fill } else if t.fit == "scale-down" { .Inside } else { .Cover }
-    let o = bloodstro.extras.img.Options { width: t.width, height: t.height, format: fmt, quality: q, fit }
+    let o = bloodstro.extras.img.Options { width: t.width, height: t.height, format: fmt, quality: q, fit, dangerously_process_svg: cfg.dangerously_process_svg }
     let (tw, th, _ws) = try { bloodstro.extras.img.plan_for(bytes.view_of(), o)? } catch { _ => return fail_reply(500, "Internal Server Error") }
+    if is_svg_src {
+        if !cfg.dangerously_process_svg { return fail_reply(500, "Internal Server Error") }
+        let png = try { bloodstro.extras.img.svg_to_png(bytes.view_of(), tw, th, cfg.cache_dir)? } catch { _ => return fail_reply(500, "Internal Server Error") }
+        let res = try { bloodstro.extras.img.render(png.view_of(), tw, th, fmt, o)? } catch { _ => return fail_reply(500, "Internal Server Error") }
+        let tag = bloodstro.extras.util.blake3_hex(res.0, 16)
+        return Reply { status: 200, mime: res.3.mime(), body: res.0, message: "", etag: "\"${tag}\"" }
+    }
     let res = try { bloodstro.extras.img.render(bytes.view_of(), tw, th, fmt, o)? } catch { _ => return fail_reply(500, "Internal Server Error") }
     let tag = bloodstro.extras.util.blake3_hex(res.0, 16)
     Reply { status: 200, mime: res.3.mime(), body: res.0, message: "", etag: "\"${tag}\"" }

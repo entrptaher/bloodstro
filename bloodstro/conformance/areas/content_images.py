@@ -138,13 +138,13 @@ import x from '../assets/x.png';
     ahtml = open(pp).read() if os.path.exists(pp) else ""
     page2 = """---
 export prerender = true
-pub fn pic(out: str, base: str) -> str needs { std.sys.Fs } {
+pub fn pic(out: str, base: str) -> str needs { std.sys.Fs, std.sys.Process } {
     let op = bloodstro.extras.img.Optimizer { out_dir: "${out}/_bs/img", url_prefix: "${base}/_bs/img/", cache_dir: ".bloodstro/cache/img" }
     let bytes: Vec<u8> = try { std.sys.Fs.read("src/assets/x.png")? } catch { _ => [] }
     let o = bloodstro.extras.img.Options { alt: "a", widths: [200, 400] }
     try { op.picture(bytes.view_of(), "x", o, [.Webp], .Png)?.0 } catch { _ => "error" }
 }
-pub fn one(out: str, base: str) -> str needs { std.sys.Fs } {
+pub fn one(out: str, base: str) -> str needs { std.sys.Fs, std.sys.Process } {
     let op = bloodstro.extras.img.Optimizer { out_dir: "${out}/_bs/img", url_prefix: "${base}/_bs/img/", cache_dir: ".bloodstro/cache/img" }
     let bytes: Vec<u8> = try { std.sys.Fs.read("src/assets/x.png")? } catch { _ => [] }
     let o = bloodstro.extras.img.Options { alt: "a", widths: [200, 400], format: .Png }
@@ -209,7 +209,7 @@ import r from '../assets/r.jpg';
     ehtml = open(ep).read() if os.path.exists(ep) else ""
     page3 = """---
 export prerender = true
-pub fn one(out: str, base: str, file: str, fmt: bloodstro.extras.img.Fmt, q: u32) -> str needs { std.sys.Fs } {
+pub fn one(out: str, base: str, file: str, fmt: bloodstro.extras.img.Fmt, q: u32) -> str needs { std.sys.Fs, std.sys.Process } {
     let op = bloodstro.extras.img.Optimizer { out_dir: "${out}/_bs/img", url_prefix: "${base}/_bs/img/", cache_dir: ".bloodstro/cache/img" }
     let bytes: Vec<u8> = try { std.sys.Fs.read(file)? } catch { _ => [] }
     try { op.img(bytes.view_of(), "x", bloodstro.extras.img.Options { alt: "r", format: fmt, quality: q })?.0 } catch { _ => "error" }
