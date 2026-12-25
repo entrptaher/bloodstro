@@ -6,7 +6,7 @@ NAME=${1:?agent name}
 ROOT=$(git rev-parse --show-toplevel)
 MAIN=/data/workspace/dev
 export PATH="$HOME/.bun/bin:$HOME/.local/bin:$HOME/.blood/bin:$PATH"
-export BLOOD_CACHE_MAX_GB=40
+export BLOOD_CACHE_MAX_GB=10
 export BS_AGENT="$NAME"
 export BS_ROOT="$HOME/.cache/bs-$NAME"
 export BS_WS="$BS_ROOT/ws"
@@ -23,7 +23,7 @@ bash "$ROOT/bloodstro/extras/scripts/build-assets.sh"
 
 cat > "$BS_ROOT/env.sh" <<EOF
 export PATH="\$HOME/.bun/bin:\$HOME/.local/bin:\$HOME/.blood/bin:\$PATH"
-export BLOOD_CACHE_MAX_GB=40
+export BLOOD_CACHE_MAX_GB=10
 export BS_AGENT="$NAME"
 export BS_ROOT="$BS_ROOT"
 export BS_WS="$BS_WS"
