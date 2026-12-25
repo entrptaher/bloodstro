@@ -111,9 +111,10 @@ pid=$!
 trap 'kill $pid' EXIT
 for i in $(seq 240); do curl -s -o /dev/null http://127.0.0.1:4436/ && break; sleep 0.5; done
 curl -s http://127.0.0.1:4436/ | grep -q "EventSource('/_bs/dev')"
-sed -i 's/<h1>Hello Bloodstro<\/h1>/<h1>Edited<\/h1>/' src/pages/index.bstro
-for i in $(seq 200); do curl -s http://127.0.0.1:4436/ | grep -q "<h1>Edited</h1>" && break; sleep 0.1; done
-curl -s http://127.0.0.1:4436/ | grep -q "<h1>Edited</h1>"
+sed -i 's/<h1 class="bs-display">Hello Bloodstro<\/h1>/<h1 class="bs-display">Edited<\/h1>/' src/pages/index.bstro
+for i in $(seq 400); do curl -s http://127.0.0.1:4436/ | grep -q 'bs-display">Edited</h1>' && break; sleep 0.1; done
+curl -s http://127.0.0.1:4436/ | grep -q 'bs-display">Edited</h1>'
+for i in $(seq 100); do grep -q "rebuilt in" dev.log && break; sleep 0.1; done
 grep "rebuilt in" dev.log
 echo reloaded
 ```

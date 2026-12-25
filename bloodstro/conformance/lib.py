@@ -84,7 +84,14 @@ if not os.environ.get("BLOODSTRO_HOME"):
     _snapshot_framework(FW_DIR)
     os.environ["BLOODSTRO_HOME"] = FW_DIR
     os.environ.setdefault("BLOODSTRO_SEED", _seed_default())     # read only: copied into the private store's databases
-_bin_src = os.environ.get("BLOODSTRO", os.path.join(HERE, "out", "bloodstro"))
+def _default_cli_bin():
+    # Prefer the freshest of cli/scripts/build.sh output and the run.sh copy, so running
+    # `python3 run.py` after a manual build.sh never tests a stale binary.
+    cands = [p for p in (os.path.join(FW_SRC, "cli", "out", "bloodstro"), os.path.join(HERE, "out", "bloodstro")) if os.path.isfile(p)]
+    return max(cands, key=os.path.getmtime) if cands else os.path.join(HERE, "out", "bloodstro")
+
+
+_bin_src = os.environ.get("BLOODSTRO") or _default_cli_bin()
 BIN = os.path.join(os.environ["BLOODSTRO_HOME"], "cli", "out", "bloodstro")
 if os.path.realpath(_bin_src) != os.path.realpath(BIN) and os.path.isfile(_bin_src):
     if os.environ["BLOODSTRO_HOME"].startswith(RUN_DIR):
