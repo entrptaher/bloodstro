@@ -70,12 +70,205 @@ pub struct IntegrationApi {
     pub component: str = ""
     /// `build:setup`: the bundle being built (`server`; Bloodstro has no separate client bundle step).
     pub target: str = ""
+    /// Module namespace of the integration whose hook is running (set by the generated runner).
+    pub integration: str = ""
+    /// Astro `settings.buildOutput` (`static` or `server`); `set_adapter` sets it to `server` unless the adapter's
+    /// `adapterFeatures.buildOutput` is `static`.
+    pub build_output: str = ""
+    /// Astro `command` for `validateSetAdapter` (`build` or `dev`).
+    pub command: str = "build"
+    /// Astro `settings.adapter.name` after an adapter was set with `set_adapter` in this run.
+    pub adapter_name: str = ""
+    /// Astro `settings.dotAstroDir` (defaults to `<root>/.astro`).
+    pub dot_astro: str = ""
+    /// Whether `config.i18n.domains` is configured (`i18nDomains` support is only checked then).
+    pub i18n_domains: bool = false
+    /// Whether `config.env.schema` is non-empty (`envGetSecret` support warning condition).
+    pub env_schema: bool = false
+    /// Whether the configured image service is Sharp (`sharpImageService` support warning condition).
+    pub sharp_image: bool = false
     /// The protocol lines this run has produced.
     pub lines: Vec<str>
 }
 
+/// Astro `AdapterSupport` (`integrations.d.ts:42`): either a stability string (`support`) or an object with
+/// `support`, `message` and `suppress` (`""` = unset, `"default"` = hide default message, `"all"` = hide all).
+pub struct FeatureSupport {
+    pub support: str = "unsupported"
+    pub message: str = ""
+    pub suppress: str = ""
+}
+
+/// Astro `AstroAdapterFeatures` (`integrations.d.ts:49-93`): adapter-controlled build/middleware flags. Distinct from
+/// `supportedAstroFeatures` (the `AstroAdapterFeatureMap` of stability kinds below). `middleware_mode` (`"classic"` or
+/// `"edge"`) takes precedence over the deprecated `edge_middleware` flag in `resolve_middleware_mode`.
+pub struct AdapterFeatures {
+    pub edge_middleware: bool = false
+    pub middleware_mode: str = ""
+    pub build_output: str = ""
+    pub static_headers: bool = false
+    pub preserve_build_client_dir: bool = false
+    pub preserve_build_server_dir: bool = false
+}
+
+/// The fields of an Astro adapter (`AstroAdapter`) that `set_adapter` reads: `name`, `adapterFeatures`
+/// (`features`), `supportedAstroFeatures` (the six `FeatureSupport` fields; `has_feature_map = false` models a missing
+/// `supportedAstroFeatures` object), and `entrypointResolution` (`""` models `undefined`, which Astro warns about).
+pub struct AdapterSpec {
+    pub name: str = ""
+    pub features: AdapterFeatures = AdapterFeatures {}
+    pub has_feature_map: bool = true
+    pub static_output: FeatureSupport = FeatureSupport {}
+    pub hybrid_output: FeatureSupport = FeatureSupport {}
+    pub server_output: FeatureSupport = FeatureSupport {}
+    pub i18n_domains: FeatureSupport = FeatureSupport {}
+    pub env_get_secret: FeatureSupport = FeatureSupport {}
+    pub sharp_image_service: FeatureSupport = FeatureSupport {}
+    pub entrypoint_resolution: str = ""
+}
+
+/// Astro `resolveMiddlewareMode` (`astro/dist/integrations/adapter-utils.js:18`): `middlewareMode` wins, then
+/// `edgeMiddleware: true` -> `edge`, default `classic`.
+pub fn resolve_middleware_mode(f: AdapterFeatures) -> str {
+    if !f.middleware_mode.is_empty() { return f.middleware_mode.clone() }
+    if f.edge_middleware { return "edge" }
+    "classic"
+}
+
+/// Astro `normalizeCodegenDir` (`astro/dist/integrations/hooks.js:96`): `./integrations/<name with [^\w.-] as _>/`.
+pub fn normalize_codegen_dir(name: str) -> str {
+    let b = std.bytes.Bytes.with_capacity(name.len() + 16)
+    let i: u64 = 0
+    while i < name.len() {
+        let c = name.byte(i)
+        let ok = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 || c == 45 || c == 46
+        if ok {
+            b.push_byte(c)
+        } else if c >= 128 {
+            while i + 1 < name.len() && name.byte(i + 1) >= 128 && name.byte(i + 1) < 192 { i += 1 }
+            b.push_byte(95)
+        } else {
+            b.push_byte(95)
+        }
+        i += 1
+    }
+    let safe = b.to_str() ?? ""
+    "./integrations/${safe}/"
+}
+
 pub fn IntegrationApi.new(hook: str) -> IntegrationApi {
-    IntegrationApi { hook: hook.clone(), root: "", fw: "", assets_name: "_bs", assets_dir: "", site: "", base: "", output: "static", out_dir: "", mode: "production", routes: [], components: [], route: "", component: "", target: "", lines: [] }
+    IntegrationApi { hook: hook.clone(), root: "", fw: "", assets_name: "_bs", assets_dir: "", site: "", base: "", output: "static", out_dir: "", mode: "production", routes: [], components: [], route: "", component: "", target: "", integration: "", build_output: "", command: "build", adapter_name: "", dot_astro: "", i18n_domains: false, env_schema: false, sharp_image: false, lines: [] }
+}
+
+/// Astro `validateSupportKind` + `logFeatureSupport` (`astro/dist/integrations/features-validation.js:43-80`).
+fn check_feature(mut api: IntegrationApi, adapter_name: str, feature_name: str, s: FeatureSupport, has_cfg: bool) {
+    if s.support.is_empty() { return }
+    if s.support == "stable" { return }
+    if !has_cfg { return }
+    if s.suppress.is_empty() {
+        if s.support == "deprecated" {
+            integration_line(mut api, ["warn", "The adapter $adapter_name has deprecated its support for \"$feature_name\", and future compatibility is not guaranteed. The adapter may completely remove support for this feature without warning."])
+        } else if s.support == "experimental" {
+            integration_line(mut api, ["warn", "The adapter $adapter_name provides experimental support for \"$feature_name\". You may experience issues or breaking changes until this feature is fully supported by the adapter."])
+        } else if s.support == "limited" {
+            integration_line(mut api, ["warn", "The adapter $adapter_name has limited support for \"$feature_name\". Certain features may not work as expected."])
+        } else if s.support == "unsupported" {
+            integration_line(mut api, ["elog", "The adapter $adapter_name does not currently support the feature \"$feature_name\". Your project may not build correctly."])
+        }
+    }
+    if !s.message.is_empty() && s.suppress != "all" {
+        integration_line(mut api, ["warn", s.message.clone()])
+    }
+}
+
+/// Astro `validateSupportedFeatures` (`astro/dist/integrations/features-validation.js:16`): checks the six entries of
+/// `supportedAstroFeatures` in Astro's order and logs warnings/errors for non-stable support when the matching config
+/// is active. `buildOutput` is the already-updated `settings.buildOutput` (after `setAdapter`'s `adapterFeatures` rule).
+pub fn validate_supported_features(mut api: IntegrationApi, adapter_name: str, spec: AdapterSpec) {
+    check_feature(mut api, adapter_name.clone(), "staticOutput", spec.static_output.clone(), api.build_output == "static")
+    check_feature(mut api, adapter_name.clone(), "hybridOutput", spec.hybrid_output.clone(), api.output == "static" && api.build_output == "server")
+    check_feature(mut api, adapter_name.clone(), "serverOutput", spec.server_output.clone(), api.output == "server" || api.build_output == "server")
+    if api.i18n_domains {
+        check_feature(mut api, adapter_name.clone(), "i18nDomains", spec.i18n_domains.clone(), api.output == "server" && api.site.is_empty())
+    }
+    check_feature(mut api, adapter_name.clone(), "astro:env getSecret", spec.env_get_secret.clone(), api.env_schema)
+    check_feature(mut api, adapter_name.clone(), "sharp", spec.sharp_image_service.clone(), api.sharp_image)
+}
+
+/// Astro `setAdapter` in `astro:config:done` (`astro/dist/integrations/hooks.js:272-283` with `validateSetAdapter` in
+/// `core/dev/adapter-validation.js`): validates one-adapter conflict and static/server output mismatch, warns on
+/// deprecated `entrypointResolution`, applies `adapterFeatures.buildOutput` to `settings.buildOutput`, requires
+/// `supportedAstroFeatures` and validates its feature flags. Errors that Astro throws are emitted as `error` protocol
+/// lines (which stop the Blood build); `logger.warn`/`logger.error` diagnostics are non-fatal (`warn`/`elog` lines).
+pub fn IntegrationApi.set_adapter(mut api: IntegrationApi, spec: AdapterSpec) {
+    if !api.adapter_name.is_empty() && api.adapter_name != spec.name {
+        integration_line(mut api, ["error", "Integration \"${api.integration}\" conflicts with \"${api.adapter_name}\". You can only configure one deployment integration."])
+        return
+    }
+    if api.build_output == "server" && spec.features.build_output == "static" {
+        if api.command == "build" {
+            integration_line(mut api, ["error", "The `${spec.name}` adapter is configured to output a static website, but the project contains server-rendered pages. Please install and configure the appropriate server adapter for your final deployment."])
+            if spec.name == "@astrojs/vercel/static" {
+                integration_line(mut api, ["hint", "Update your configuration to use `@astrojs/vercel/serverless` to unlock server-side rendering capabilities."])
+            }
+            return
+        } else {
+            integration_line(mut api, ["warn", "The adapter ${spec.name} does not support emitting a server output, but the project contain server-rendered pages. Your project will not build correctly."])
+        }
+    }
+    if spec.entrypoint_resolution.is_empty() {
+        integration_line(mut api, ["warn", "The adapter ${spec.name} uses `entrypointResolution: \"explicit\"` by default, which is deprecated and will be removed in a future major version."])
+        integration_line(mut api, ["warn", "Update your adapter to use `entrypointResolution: \"auto\"` or contact the maintainers to update."])
+    }
+    if spec.features.build_output != "static" { api.build_output = "server" }
+    if !spec.has_feature_map {
+        integration_line(mut api, ["error", "The adapter ${spec.name} doesn't provide a feature map. It is required in Astro 4.0."])
+        return
+    }
+    validate_supported_features(mut api, spec.name.clone(), spec.clone())
+    api.adapter_name = spec.name.clone()
+}
+
+/// Astro `addRenderer` in `astro:config:setup` (`astro/dist/integrations/hooks.js:149-161`): requires `name` and
+/// `serverEntrypoint`; records `renderer` protocol lines (`parse_hook_output` keeps `astro:jsx` last as Astro does).
+pub fn IntegrationApi.add_renderer(mut api: IntegrationApi, name: str, server_entrypoint: str) {
+    if name.is_empty() {
+        api.fail("Integration ${api.integration} has an unnamed renderer.")
+        return
+    }
+    if server_entrypoint.is_empty() {
+        api.fail("Renderer ${name} does not provide a serverEntrypoint.")
+        return
+    }
+    integration_line(mut api, ["renderer", name.clone(), server_entrypoint.clone()])
+}
+
+/// Astro `createCodegenDir` in `astro:config:setup` (`hooks.js:206-210`): creates and returns
+/// `<dotAstroDir>/integrations/<safe name>/` (`<root>/.astro` when `dot_astro` is empty).
+pub fn IntegrationApi.create_codegen_dir(api: IntegrationApi) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let base = if api.dot_astro.is_empty() { std.path.join(api.root.clone(), ".astro") } else { api.dot_astro.clone() }
+    let trimmed = trim_slashes(normalize_codegen_dir(api.integration.clone()))
+    let dir = std.path.join(base, trimmed)
+    std.sys.Fs.make_dir_all(dir.clone())?
+    dir
+}
+
+fn trim_slashes(s: str) -> str {
+    let start: u64 = 0
+    let end = s.len()
+    while start < end && s.byte(start) == 47 { start += 1 }
+    let e = end
+    while e > start && s.byte(e - 1) == 47 { e -= 1 }
+    let b = std.bytes.Bytes.with_capacity(e - start + 1)
+    for i in start..e { b.push_byte(s.byte(i)) }
+    b.to_str() ?? ""
+}
+
+/// Astro `refreshContent` in `astro:server:setup` (`hooks.js:303-310`). Astro's helper is a no-op unless a content-layer
+/// collection is configured; Blood collections are Blood modules synced by the build, and this records the refresh
+/// request for the dev server without failing.
+pub fn IntegrationApi.refresh_content(mut api: IntegrationApi) {
+    integration_line(mut api, ["refresh"])
 }
 
 /// Escapes a protocol field.
@@ -245,9 +438,17 @@ pub fn IntegrationApi.with_args(mut api: IntegrationApi, args: Vec<str>) {
         else if a == "--route" { api.routes.push(v) }
         else if a == "--component" { api.components.push(v) }
         else if a == "--target" { api.target = v }
+        else if a == "--command" { api.command = v }
+        else if a == "--build-output" { api.build_output = v }
+        else if a == "--dot-astro" { api.dot_astro = v }
+        else if a == "--integration" { api.integration = v }
+        else if a == "--i18n-domains" { api.i18n_domains = v == "true" }
+        else if a == "--env-schema" { api.env_schema = v == "true" }
+        else if a == "--sharp-image" { api.sharp_image = v == "true" }
         else { i += 1; continue }
         i += 2
     }
+    if api.build_output.is_empty() { api.build_output = api.output.clone() }
 }
 
 test "inject_route and inject_script lines" {
@@ -274,6 +475,74 @@ test "escape round trip" {
     assert integration_unescape(integration_escape(s)) == s
     assert !integration_escape(s).contains("\n")
     assert !integration_escape(s).contains("\t")
+}
+
+test "set_adapter validates conflict, output mismatch, feature map and feature flags like Astro" {
+    let a = IntegrationApi.new("config:done")
+    a.integration = "site.integrations.a"
+    a.output = "static"
+    a.build_output = "static"
+    a.command = "build"
+    a.set_adapter(AdapterSpec { name: "static-adapter", features: AdapterFeatures { build_output: "static" }, entrypoint_resolution: "auto", static_output: FeatureSupport { support: "stable" } })
+    assert a.lines.len() == 0
+    assert a.build_output == "static"
+    assert a.adapter_name == "static-adapter"
+
+    let b = IntegrationApi.new("config:done")
+    b.integration = "site.integrations.b"
+    b.output = "static"
+    b.build_output = "static"
+    b.set_adapter(AdapterSpec { name: "srv", features: AdapterFeatures { build_output: "server" }, hybrid_output: FeatureSupport { support: "stable" }, server_output: FeatureSupport { support: "stable" } })
+    assert b.build_output == "server"
+    assert b.lines.len() == 2
+    assert b.lines[0].contains("entrypointResolution: \"explicit\"")
+
+    let c = IntegrationApi.new("config:done")
+    c.integration = "site.integrations.c"
+    c.adapter_name = "first"
+    c.set_adapter(AdapterSpec { name: "second" })
+    assert c.lines.len() == 1
+    assert c.lines[0] == "error\tIntegration \"site.integrations.c\" conflicts with \"first\". You can only configure one deployment integration."
+
+    let d = IntegrationApi.new("config:done")
+    d.build_output = "server"
+    d.command = "build"
+    d.set_adapter(AdapterSpec { name: "@astrojs/vercel/static", features: AdapterFeatures { build_output: "static" } })
+    assert d.lines.len() == 2 && d.lines[0].starts_with("error\tThe `@astrojs/vercel/static` adapter")
+    assert d.lines[1].starts_with("hint\t")
+
+    let e = IntegrationApi.new("config:done")
+    e.output = "server"
+    e.build_output = "server"
+    e.set_adapter(AdapterSpec { name: "nofmap", has_feature_map: false, entrypoint_resolution: "auto" })
+    assert e.lines.len() == 1 && e.lines[0] == "error\tThe adapter nofmap doesn't provide a feature map. It is required in Astro 4.0."
+}
+
+test "feature support kinds, suppress, middleware mode, codegen dir and renderer validation" {
+    let a = IntegrationApi.new("config:done")
+    a.output = "server"
+    a.build_output = "server"
+    validate_supported_features(mut a, "ad", AdapterSpec {
+        name: "ad",
+        server_output: FeatureSupport { support: "experimental", message: "careful", suppress: "default" },
+        static_output: FeatureSupport { support: "unsupported" },
+        env_get_secret: FeatureSupport { support: "unsupported", message: "no env", suppress: "all" },
+    })
+    assert a.lines.len() == 1 && a.lines[0] == "warn\tcareful"
+    assert resolve_middleware_mode(AdapterFeatures { edge_middleware: true }) == "edge"
+    assert resolve_middleware_mode(AdapterFeatures { edge_middleware: true, middleware_mode: "classic" }) == "classic"
+    assert resolve_middleware_mode(AdapterFeatures {}) == "classic"
+    assert normalize_codegen_dir("my adapter/@v1") == "./integrations/my_adapter__v1/"
+
+    let r = IntegrationApi.new("config:setup")
+    r.integration = "site.integrations.r"
+    r.add_renderer("", "x.mjs")
+    r.add_renderer("named", "")
+    r.add_renderer("preact", "pkg/server.mjs")
+    assert r.lines.len() == 3 && r.lines[2] == "renderer\tpreact\tpkg/server.mjs"
+
+    r.refresh_content()
+    assert r.lines[3] == "refresh"
 }
 
 test "with_args reads the context" {
