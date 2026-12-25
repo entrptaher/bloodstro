@@ -1290,9 +1290,13 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         router_tag = "<script type=\"module\" src=\"$abase$u\"></script>"
         nav_head.push_str("<meta name=\"view-transition\" content=\"same-origin\">$router_tag")
     }
-    if !cfg.prefetch.is_empty() {
+    let pf_obj = cfg.prefetch_all_set || !cfg.prefetch_default_strategy.is_empty()
+    if !cfg.prefetch.is_empty() || pf_obj {
+        let pf_strategy = if !cfg.prefetch_default_strategy.is_empty() { cfg.prefetch_default_strategy.clone() } else if !cfg.prefetch.is_empty() { cfg.prefetch.clone() } else { "hover" }
+        let pf_all = if pf_obj { cfg.prefetch_all } else { true }
+        let pf_all_meta = if pf_all { "<meta name=\"bs-prefetch-all\">" } else { "" }
         let u = extras_asset(fw, "bs-prefetch", assets_dir, mut asset_names)?
-        nav_head.push_str("<meta name=\"bs-prefetch\" content=\"${cfg.prefetch}\"><meta name=\"bs-prefetch-all\"><script type=\"module\" src=\"$abase$u\"></script>")
+        nav_head.push_str("<meta name=\"bs-prefetch\" content=\"$pf_strategy\">$pf_all_meta<script type=\"module\" src=\"$abase$u\"></script>")
         if cfg.client_prerender { nav_head.push_str("<meta name=\"bs-prefetch-prerender\">") }
     }
     nav_head.push_str(injected_head(root))

@@ -85,6 +85,14 @@ pub struct Config {
     pub view_transitions: bool = false
     /// Prefetch strategy for links: `""` (off), `"tap"`, `"hover"`, `"viewport"` or `"load"`. Injects `/_bs/bs-prefetch.<hash>.js`. Read by the CLI.
     pub prefetch: str = ""
+    /// Astro `prefetch.prefetchAll` in object form (`prefetch_all: true` / `false`). Writing `prefetch_all` (or
+    /// `prefetch_default_strategy`) switches `prefetch` to Astro's object semantics: plain links prefetch only when
+    /// `prefetch_all` is true, while links with a bare `data-bs-prefetch` attribute use `prefetch_default_strategy`.
+    /// Left unwritten, `prefetch: "<strategy>"` keeps its shorthand behavior (prefetches all links). Read by the CLI.
+    pub prefetch_all: bool = false
+    /// Astro `prefetch.defaultStrategy`: `"tap"`, `"hover"`, `"viewport"` or `"load"` (default `"hover"` when unset).
+    /// Strategy used for links with a bare `data-bs-prefetch` attribute, and for all links when `prefetch_all` is true.
+    pub prefetch_default_strategy: str = ""
     /// Astro `experimental.clientPrerender`: with `prefetch` set, injects `<meta name="bs-prefetch-prerender">` for speculation-rule prerendering. Read by the CLI.
     pub client_prerender: bool = false
     /// Adds the extras security header preset (nosniff, frame, referrer, permissions, COOP, CORP; HSTS when `hsts_max_age` > 0)

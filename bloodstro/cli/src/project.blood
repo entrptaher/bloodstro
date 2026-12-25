@@ -12,6 +12,11 @@ pub struct Cfg {
     pub view_transitions: bool = false
     /// "" (off) or a strategy name.
     pub prefetch: str = ""
+    /// Astro `prefetch.prefetchAll` in object form (with `prefetch_all_set` true when `prefetch_all` was written).
+    pub prefetch_all: bool = false
+    pub prefetch_all_set: bool = false
+    /// Astro `prefetch.defaultStrategy` ("" = unset, defaults to "hover" in object form).
+    pub prefetch_default_strategy: str = ""
     /// Astro `experimental.clientPrerender`: with `prefetch` set, prefetch uses speculation rules (`<meta name="bs-prefetch-prerender">`). Read by the CLI.
     pub client_prerender: bool = false
     pub security_headers: bool = false
@@ -396,6 +401,9 @@ pub fn parse_cfg(text: str) -> Cfg {
     if cfg_value(f.clone(), k.clone(), "precompress") == "true" { c.precompress = true }
     if cfg_value(f.clone(), k.clone(), "view_transitions") == "true" { c.view_transitions = true }
     if cfg_string(cfg_value(f.clone(), k.clone(), "prefetch")) is .Some(p) { c.prefetch = p }
+    if cfg_value(f.clone(), k.clone(), "prefetch_all") == "true" { c.prefetch_all = true }
+    for fld in f.clone() { if fld.key == "prefetch_all" { c.prefetch_all_set = true } }
+    c.prefetch_default_strategy = cfg_str_field(f.clone(), k.clone(), "prefetch_default_strategy")
     if cfg_value(f.clone(), k.clone(), "client_prerender") == "true" { c.client_prerender = true }
     if cfg_value(f.clone(), k.clone(), "security_headers") == "true" { c.security_headers = true }
     if cfg_u64(cfg_value(f.clone(), k.clone(), "hsts_max_age")) is .Some(n) { c.hsts_max_age = n }
@@ -515,7 +523,7 @@ pub fn list_src_files(root: str) -> Vec<str> needs { std.sys.Fs } fails { std.sy
 /// Config keys the CLI reads, with their kind: "str", "u64", "bool", "strs" (list of strings) or an enum type name.
 pub fn cli_cfg_keys() -> Vec<(str, str)> {
     [("output", "OutputMode"), ("base", "str"), ("inline_limit", "u64"), ("compress_html", "bool"), ("view_transitions", "bool"),
-     ("prefetch", "str"), ("client_prerender", "bool"), ("security_headers", "bool"), ("hsts_max_age", "u64"), ("build_format", "BuildFormat"),
+     ("prefetch", "str"), ("prefetch_all", "bool"), ("prefetch_default_strategy", "str"), ("client_prerender", "bool"), ("security_headers", "bool"), ("hsts_max_age", "u64"), ("build_format", "BuildFormat"),
      ("src_dir", "str"), ("public_dir", "str"), ("out_dir", "str"), ("cache_dir", "str"), ("build_assets", "str"),
      ("assets_prefix", "str"), ("server_entry", "str"), ("inline_stylesheets", "str"), ("integrations", "strs"),
      ("adapter", "str"), ("trailing_slash", "TrailingSlash"), ("site", "str"), ("dev_toolbar", "bool")]
@@ -640,6 +648,17 @@ test "bad directory names are reported, not used" {
     let c = parse_cfg("Config { src_dir: \"../x\", out_dir: \"/abs\", build_assets: \"a/b\", server_entry: \"d/e\", inline_stylesheets: \"sometimes\" }")
     assert c.src_dir == "src" && c.out_dir == "dist" && c.build_assets == "_bs" && c.server_entry == "server"
     assert c.problems.len() == 5
+}
+
+test "prefetch object config keys" {
+    let s = parse_cfg("Config { prefetch: \"viewport\" }")
+    assert s.prefetch == "viewport" && !s.prefetch_all && !s.prefetch_all_set && s.prefetch_default_strategy.is_empty()
+    let a = parse_cfg("Config { prefetch: \"hover\", prefetch_all: false, prefetch_default_strategy: \"tap\" }")
+    assert a.prefetch_all_set && !a.prefetch_all && a.prefetch_default_strategy == "tap"
+    let b = parse_cfg("Config { prefetch_all: true, prefetch_default_strategy: \"viewport\" }")
+    assert b.prefetch_all && b.prefetch_all_set && b.prefetch_default_strategy == "viewport" && b.prefetch.is_empty()
+    assert cfg_eval_keys("Config { prefetch_all: env_bool(), prefetch_default_strategy: env_str() }").len() == 2
+    assert cfg_eval_keys("Config { prefetch_all: true, prefetch_default_strategy: \"tap\" }").is_empty()
 }
 
 test "config: precompress flag" {
