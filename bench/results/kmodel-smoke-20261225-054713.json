@@ -1,0 +1,646 @@
+{
+ "meta": {
+  "date_utc": "2026-12-25T05:53:25Z",
+  "bun_version": "1.5.0",
+  "bun_path": "/data/home/.bun/bin/bun",
+  "node_version": "v22.23.5",
+  "node24_version": "v24.24.0",
+  "idle_machine": false,
+  "note": "smoke benchmark while other agents work on the machine; see load1 and foreign_cores per entry",
+  "cores": {
+   "server": "0-2",
+   "load": "3-5"
+  },
+  "conns": 64,
+  "dur_s": 10.0,
+  "cold_runs": 5,
+  "identity_rule": "status exact; media type exact (charset/spacing ignored, image/x-icon == image/vnd.microsoft.icon); body md5 exact after nonce=\"...\" -> nonce=\"\" (CSP nonces are random per request); URLs = 15 bench routes + all dist-ssr/client files + /gallery,/fonts,/hooks and all /_image URLs in /gallery",
+  "compress_html_default_true": true,
+  "bloodstro_rev": "8b8a458 (33de9c7^; HEAD 4aa5da4 fails demo SSR codegen - see ops/results/perf.md)",
+  "bloodstro_binary_bytes": 15843352,
+  "bloodstro_client_bytes_no_br_gz": 7745086,
+  "urls_checked": 67,
+  "node_ref_cold_check": "ok",
+  "compile_common_flags": "--compile-autoload-package-json --define import.meta.url=\"file://<abs build entry>\"",
+  "bytecode_default_blocker": "--bytecode without --format=esm defaults to cjs and fails at build time: \"Top-level await is currently not supported with the cjs output format\" (chunks/_astro_content_*.mjs); all --bytecode rows use --format=esm"
+ },
+ "variants": [
+  {
+   "key": "node-runtime-a1",
+   "label": "Astro node adapter on Node (A1 baseline)",
+   "group": "node-adapter",
+   "kind": "node",
+   "bun": "1.5.0",
+   "cmd_template": "HOST=127.0.0.1 PORT=4512 node dist-ssr/server/entry.mjs",
+   "server_cores": "0-2",
+   "load_cores": "3-5",
+   "conns": 64,
+   "dur_s": 10.0,
+   "load1_start": 17.39,
+   "client_dir_bytes": 234135,
+   "client_files": 36,
+   "deploy_bytes": 234135,
+   "deploy_files": 36,
+   "urls_checked": 67,
+   "identical_to_node": true,
+   "cold_start_ms": {
+    "median": 230.1,
+    "runs_ms": [
+     239.3,
+     230.1,
+     222.3,
+     229.4,
+     270.0
+    ],
+    "n": 5
+   },
+   "rss_idle_mb": 91.8,
+   "processes": 1,
+   "loads": {
+    "ssr-mixed-15": {
+     "rps": 709.8,
+     "p50_ms": 80.39,
+     "p99_ms": 689.13,
+     "bytes_per_resp": 11640,
+     "c2xx": 6204,
+     "c4xx": 954,
+     "c5xx": 0,
+     "socket_errors": 0,
+     "rss_peak_mb": 218.5,
+     "foreign_cores": 6.53,
+     "paths": [
+      "/",
+      "/about",
+      "/blog",
+      "/blog/page/2",
+      "/blog/page/3",
+      "/blog/why-static-first",
+      "/blog/callouts-in-mdx",
+      "/blog/mixing-components-and-data",
+      "/tags/css",
+      "/rss.xml",
+      "/sitemap.xml",
+      "/api/posts.json",
+      "/search",
+      "/404",
+      "/nope"
+     ]
+    },
+    "static-css": {
+     "rps": 4737.6,
+     "p50_ms": 11.92,
+     "p99_ms": 40.78,
+     "bytes_per_resp": 15293,
+     "c2xx": 47669,
+     "c4xx": 0,
+     "c5xx": 0,
+     "socket_errors": 0,
+     "rss_peak_mb": 222.4,
+     "foreign_cores": 3.88,
+     "paths": [
+      "/_astro/Base.D820DJbD.css"
+     ]
+    },
+    "static-woff2": {
+     "rps": 6695.3,
+     "p50_ms": 8.05,
+     "p99_ms": 32.86,
+     "bytes_per_resp": 14754,
+     "c2xx": 67324,
+     "c4xx": 0,
+     "c5xx": 0,
+     "socket_errors": 0,
+     "rss_peak_mb": 222.0,
+     "foreign_cores": 5.8,
+     "paths": [
+      "/fonts/bsmono-400.woff2"
+     ]
+    }
+   },
+   "status": "measured",
+   "load1_end": 14.92
+  },
+  {
+   "key": "bun-runtime-a3",
+   "label": "Astro node adapter on Bun 1.5 runtime (A3)",
+   "group": "node-adapter",
+   "kind": "bun-runtime",
+   "bun": "1.5.0",
+   "cmd_template": "HOST=127.0.0.1 PORT=4512 /data/home/.bun/bin/bun dist-ssr/server/entry.mjs",
+   "server_cores": "0-2",
+   "load_cores": "3-5",
+   "conns": 64,
+   "dur_s": 10.0,
+   "load1_start": 14.92,
+   "client_dir_bytes": 234135,
+   "client_files": 36,
+   "deploy_bytes": 234135,
+   "deploy_files": 36,
+   "urls_checked": 67,
+   "identical_to_node": true,
+   "cold_start_ms": {
+    "median": 144.4,
+    "runs_ms": [
+     126.2,
+     152.6,
+     102.3,
+     192.8,
+     144.4
+    ],
+    "n": 5
+   },
+   "rss_idle_mb": 54.5,
+   "processes": 1,
+   "loads": {
+    "ssr-mixed-15": {
+     "rps": 1803.3,
+     "p50_ms": 31.75,
+     "p99_ms": 103.85,
+     "bytes_per_resp": 11640,
+     "c2xx": 15773,
+     "c4xx": 2424,
+     "c5xx": 0,
+     "socket_errors": 0,
+     "rss_peak_mb": 146.4,
+     "foreign_cores": 5.64,
+     "paths": [
+      "/",
+      "/about",
+      "/blog",
+      "/blog/page/2",
+      "/blog/page/3",
+      "/blog/why-static-first",
+      "/blog/callouts-in-mdx",
+      "/blog/mixing-components-and-data",
+      "/tags/css",
+      "/rss.xml",
+      "/sitemap.xml",
+      "/api/posts.json",
+      "/search",
+      "/404",
+      "/nope"
+     ]
+    },
+    "static-css": {
+     "rps": 13040.5,
+     "p50_ms": 3.72,
+     "p99_ms": 30.73,
+     "bytes_per_resp": 15293,
+     "c2xx": 131134,
+     "c4xx": 0,
+     "c5xx": 0,
+     "socket_errors": 0,
+     "rss_peak_mb": 166.6,
+     "foreign_cores": 4.82,
+     "paths": [
+      "/_astro/Base.D820DJbD.css"
+     ]
+    },
+    "static-woff2": {
+     "rps": 11317.6,
+     "p50_ms": 4.75,
+     "p99_ms": 25.05,
+     "bytes_per_resp": 14754,
+     "c2xx": 113812,
+     "c4xx": 0,
+     "c5xx": 0,
+     "socket_errors": 0,
+     "rss_peak_mb": 156.6,
+     "foreign_cores": 5.84,
+     "paths": [
+      "/fonts/bsmono-400.woff2"
+     ]
+    }
+   },
+   "status": "measured",
+   "load1_end": 13.15
+  },
+  {
+   "key": "bun-compile-a4",
+   "label": "bun build --compile (plain, no AOT)",
+   "group": "node-adapter",
+   "kind": "compile",
+   "bun": "1.5.0",
+   "cmd_template": "HOST=127.0.0.1 PORT=4512 /data/home/.cache/bs-perfkmodel/work/astro-compare/dist-ssr/server-bun-compile-a4",
+   "server_cores": "0-2",
+   "load_cores": "3-5",
+   "conns": 64,
+   "dur_s": 10.0,
+   "load1_start": 13.15,
+   "compile_flags": "--compile",
+   "build_s": 0.71,
+   "compile_stderr_tail": "",
+   "binary_bytes": 174873104,
+   "client_dir_bytes": 234135,
+   "client_files": 36,
+   "deploy_bytes": 175107239,
+   "deploy_files": 37,
+   "urls_checked": 67,
+   "identical_to_node": false,
+   "identity_diffs_first5": [
+    "/_image?href=%2F_astro%2Farterial.Ddh1zDfC.png&w=480&h=320&f=png: reference [200, 'image/png', '58a104acae4884a114e50cd113d2d337'] (45019 B), variant [500, '', 'dc941514bc281bac9ea561aa9433c0fc'] (21 B)",
+    "/_image?href=%2F_astro%2Farterial.Ddh1zDfC.png&w=480&h=320&f=webp: reference [200, 'image/webp', '60069a9bcad3c7404c2038634bebcb6b'] (9710 B), variant [500, '', 'dc941514bc281bac9ea561aa9433c0fc'] (21 B)",
+    "/_image?href=%2F_astro%2Farterial.Ddh1zDfC.png&w=960&h=640&f=png: reference [200, 'image/png', '417e4a3aaea190ad23b7de5ac1903bdf'] (20419 B), variant [500, '', 'dc941514bc281bac9ea561aa9433c0fc'] (21 B)",
+    "/_image?href=%2F_astro%2Farterial.Ddh1zDfC.png&w=960&h=640&f=webp: reference [200, 'image/webp', '72aaad52cc286a4026233a52e373b38a'] (21928 B), variant [500, '', 'dc941514bc281bac9ea561aa9433c0fc'] (21 B)",
+    "/_image?href=%2F_astro%2Fdrip.DDr9Nk93.png&w=320&h=213&f=webp: reference [200, 'image/webp', 'f4443e1ee7cf938c9aa54aecb3acaf32'] (3676 B), variant [500, '', 'dc941514bc281bac9ea561aa9433c0fc'] (21 B)"
+   ],
+   "status": "byte-identity failed on 13/67 urls"
+  },
+  {
+   "key": "bun-compile-bytecode",
+   "label": "bun build --compile --bytecode --format=esm (no AOT)",
+   "group": "node-adapter",
+   "kind": "compile",
+   "bun": "1.5.0",
+   "cmd_template": "HOST=127.0.0.1 PORT=4512 /data/home/.cache/bs-perfkmodel/work/astro-compare/dist-ssr/server-bun-compile-bytecode",
+   "server_cores": "0-2",
+   "load_cores": "3-5",
+   "conns": 64,
+   "dur_s": 10.0,
+   "load1_start": 23.93,
+   "common_flags": "--compile-autoload-package-json",
+   "compile_flags": "--compile --bytecode --format=esm --compile-autoload-package-json",
+   "build_s": 1.15,
+   "compile_stderr_tail": "",
+   "binary_bytes": 193038864,
+   "client_dir_bytes": 234135,
+   "client_files": 36,
+   "deploy_bytes": 193272999,
+   "deploy_files": 37,
+   "urls_checked": 67,
+   "identical_to_node": true,
+   "cold_start_ms": {
+    "median": 83.0,
+    "runs_ms": [
+     83.0,
+     92.5,
+     74.2,
+     96.0,
+     82.0
+    ],
+    "n": 5
+   },
+   "rss_idle_mb": 57.0,
+   "processes": 1,
+   "loads": {
+    "ssr-mixed-15": {
+     "rps": 1217.3,
+     "p50_ms": 44.87,
+     "p99_ms": 189.06,
+     "bytes_per_resp": 11637,
+     "c2xx": 10653,
+     "c4xx": 1638,
+     "c5xx": 0,
+     "socket_errors": 0,
+     "rss_peak_mb": 151.4,
+     "foreign_cores": 8.25,
+     "paths": [
+      "/",
+      "/about",
+      "/blog",
+      "/blog/page/2",
+      "/blog/page/3",
+      "/blog/why-static-first",
+      "/blog/callouts-in-mdx",
+      "/blog/mixing-components-and-data",
+      "/tags/css",
+      "/rss.xml",
+      "/sitemap.xml",
+      "/api/posts.json",
+      "/search",
+      "/404",
+      "/nope"
+     ]
+    },
+    "static-css": {
+     "rps": 7453.7,
+     "p50_ms": 7.26,
+     "p99_ms": 33.62,
+     "bytes_per_resp": 15293,
+     "c2xx": 74960,
+     "c4xx": 0,
+     "c5xx": 0,
+     "socket_errors": 0,
+     "rss_peak_mb": 162.9,
+     "foreign_cores": 8.07,
+     "paths": [
+      "/_astro/Base.D820DJbD.css"
+     ]
+    },
+    "static-woff2": {
+     "rps": 7739.7,
+     "p50_ms": 6.8,
+     "p99_ms": 59.28,
+     "bytes_per_resp": 14754,
+     "c2xx": 78138,
+     "c4xx": 0,
+     "c5xx": 0,
+     "socket_errors": 0,
+     "rss_peak_mb": 170.8,
+     "foreign_cores": 8.74,
+     "paths": [
+      "/fonts/bsmono-400.woff2"
+     ]
+    }
+   },
+   "status": "measured",
+   "load1_end": 25.35
+  },
+  {
+   "key": "bun-compile-minify-bytecode",
+   "label": "bun build --compile --minify --bytecode --format=esm (no AOT)",
+   "group": "node-adapter",
+   "kind": "compile",
+   "bun": "1.5.0",
+   "cmd_template": "HOST=127.0.0.1 PORT=4512 /data/home/.cache/bs-perfkmodel/work/astro-compare/dist-ssr/server-bun-compile-minify-bytecode",
+   "server_cores": "0-2",
+   "load_cores": "3-5",
+   "conns": 64,
+   "dur_s": 10.0,
+   "load1_start": 25.35,
+   "common_flags": "--compile-autoload-package-json",
+   "compile_flags": "--compile --minify --bytecode --format=esm --compile-autoload-package-json",
+   "build_s": 0.96,
+   "compile_stderr_tail": "",
+   "binary_bytes": 191670800,
+   "client_dir_bytes": 234135,
+   "client_files": 36,
+   "deploy_bytes": 191904935,
+   "deploy_files": 37,
+   "urls_checked": 67,
+   "identical_to_node": true,
+   "cold_start_ms": {
+    "median": 123.3,
+    "runs_ms": [
+     152.2,
+     86.0,
+     123.3,
+     141.0,
+     78.7
+    ],
+    "n": 5
+   },
+   "rss_idle_mb": 56.5,
+   "processes": 1,
+   "loads": {
+    "ssr-mixed-15": {
+     "rps": 1111.8,
+     "p50_ms": 49.92,
+     "p99_ms": 284.8,
+     "bytes_per_resp": 11641,
+     "c2xx": 9675,
+     "c4xx": 1487,
+     "c5xx": 0,
+     "socket_errors": 0,
+     "rss_peak_mb": 161.7,
+     "foreign_cores": 8.49,
+     "paths": [
+      "/",
+      "/about",
+      "/blog",
+      "/blog/page/2",
+      "/blog/page/3",
+      "/blog/why-static-first",
+      "/blog/callouts-in-mdx",
+      "/blog/mixing-components-and-data",
+      "/tags/css",
+      "/rss.xml",
+      "/sitemap.xml",
+      "/api/posts.json",
+      "/search",
+      "/404",
+      "/nope"
+     ]
+    },
+    "static-css": {
+     "rps": 7913.7,
+     "p50_ms": 6.48,
+     "p99_ms": 46.11,
+     "bytes_per_resp": 15293,
+     "c2xx": 79334,
+     "c4xx": 0,
+     "c5xx": 0,
+     "socket_errors": 0,
+     "rss_peak_mb": 170.3,
+     "foreign_cores": 9.17,
+     "paths": [
+      "/_astro/Base.D820DJbD.css"
+     ]
+    },
+    "static-woff2": {
+     "rps": 7676.1,
+     "p50_ms": 6.62,
+     "p99_ms": 65.76,
+     "bytes_per_resp": 14754,
+     "c2xx": 77156,
+     "c4xx": 0,
+     "c5xx": 0,
+     "socket_errors": 0,
+     "rss_peak_mb": 157.3,
+     "foreign_cores": 8.21,
+     "paths": [
+      "/fonts/bsmono-400.woff2"
+     ]
+    }
+   },
+   "status": "measured",
+   "load1_end": 27.04
+  }
+ ],
+ "bloodstro": [
+  {
+   "key": "bloodstro-ssr-default",
+   "label": "as final.py runs it: default shards (=16) pinned to 3 cores",
+   "group": "bloodstro",
+   "kind": "bloodstro",
+   "bun": "1.5.0",
+   "cmd_template": "./dist/server --port 4512",
+   "server_cores": "0-2",
+   "load_cores": "3-5",
+   "conns": 64,
+   "dur_s": 10.0,
+   "load1_start": 15.36,
+   "binary_bytes": 15843352,
+   "client_dir_bytes": 8554602,
+   "client_files": 279,
+   "deploy_bytes": 24397954,
+   "deploy_files": 280,
+   "cold_start_ms": {
+    "median": 21.3,
+    "runs_ms": [
+     54.1,
+     11.7,
+     21.3,
+     16.6,
+     32.9
+    ],
+    "n": 5
+   },
+   "rss_idle_mb": 7.0,
+   "processes": 1,
+   "loads": {
+    "ssr-mixed-15": {
+     "rps": 17160.7,
+     "p50_ms": 2.8,
+     "p99_ms": 30.44,
+     "bytes_per_resp": 10346,
+     "c2xx": 148906,
+     "c4xx": 22906,
+     "c5xx": 0,
+     "socket_errors": 0,
+     "rss_peak_mb": 7.0,
+     "foreign_cores": 7.95,
+     "paths": [
+      "/",
+      "/about",
+      "/blog",
+      "/blog/page/2",
+      "/blog/page/3",
+      "/blog/why-static-first",
+      "/blog/callouts-in-mdx",
+      "/blog/mixing-components-and-data",
+      "/tags/css",
+      "/rss.xml",
+      "/sitemap.xml",
+      "/api/posts.json",
+      "/search",
+      "/404",
+      "/nope"
+     ]
+    },
+    "static-css": {
+     "rps": 42193.5,
+     "p50_ms": 0.7,
+     "p99_ms": 39.85,
+     "bytes_per_resp": 23573,
+     "c2xx": 425517,
+     "c4xx": 0,
+     "c5xx": 0,
+     "socket_errors": 0,
+     "rss_peak_mb": 6.8,
+     "foreign_cores": 6.13,
+     "paths": [
+      "/_bs/c.906fa11a3f.css"
+     ]
+    },
+    "static-woff2": {
+     "rps": 38035.0,
+     "p50_ms": 0.76,
+     "p99_ms": 34.6,
+     "bytes_per_resp": 14700,
+     "c2xx": 383857,
+     "c4xx": 0,
+     "c5xx": 0,
+     "socket_errors": 0,
+     "rss_peak_mb": 6.8,
+     "foreign_cores": 9.35,
+     "paths": [
+      "/fonts/bsmono-400.woff2"
+     ]
+    }
+   },
+   "status": "measured",
+   "load1_end": 17.56,
+   "bloodstro_note": "as final.py runs it: default shards (=16) pinned to 3 cores",
+   "round": "round-1-before-astro",
+   "framework_self_check": "200 on all bench URLs, see loads"
+  },
+  {
+   "key": "bloodstro-ssr-shards3",
+   "label": "3 shards on 3 cores",
+   "group": "bloodstro",
+   "kind": "bloodstro",
+   "bun": "1.5.0",
+   "cmd_template": "./dist/server --port 4512 --shards 3",
+   "server_cores": "0-2",
+   "load_cores": "3-5",
+   "conns": 64,
+   "dur_s": 10.0,
+   "load1_start": 17.56,
+   "binary_bytes": 15843352,
+   "client_dir_bytes": 8554602,
+   "client_files": 279,
+   "deploy_bytes": 24397954,
+   "deploy_files": 280,
+   "cold_start_ms": {
+    "median": 23.4,
+    "runs_ms": [
+     14.3,
+     18.3,
+     27.3,
+     52.1,
+     23.4
+    ],
+    "n": 5
+   },
+   "rss_idle_mb": 7.1,
+   "processes": 1,
+   "loads": {
+    "ssr-mixed-15": {
+     "rps": 23286.7,
+     "p50_ms": 2.06,
+     "p99_ms": 20.73,
+     "bytes_per_resp": 10346,
+     "c2xx": 203323,
+     "c4xx": 31278,
+     "c5xx": 0,
+     "socket_errors": 0,
+     "rss_peak_mb": 7.1,
+     "foreign_cores": 6.38,
+     "paths": [
+      "/",
+      "/about",
+      "/blog",
+      "/blog/page/2",
+      "/blog/page/3",
+      "/blog/why-static-first",
+      "/blog/callouts-in-mdx",
+      "/blog/mixing-components-and-data",
+      "/tags/css",
+      "/rss.xml",
+      "/sitemap.xml",
+      "/api/posts.json",
+      "/search",
+      "/404",
+      "/nope"
+     ]
+    },
+    "static-css": {
+     "rps": 53696.1,
+     "p50_ms": 0.52,
+     "p99_ms": 13.57,
+     "bytes_per_resp": 23573,
+     "c2xx": 542018,
+     "c4xx": 0,
+     "c5xx": 0,
+     "socket_errors": 0,
+     "rss_peak_mb": 7.1,
+     "foreign_cores": 6.32,
+     "paths": [
+      "/_bs/c.906fa11a3f.css"
+     ]
+    },
+    "static-woff2": {
+     "rps": 59828.0,
+     "p50_ms": 0.6,
+     "p99_ms": 16.77,
+     "bytes_per_resp": 14700,
+     "c2xx": 602508,
+     "c4xx": 0,
+     "c5xx": 0,
+     "socket_errors": 0,
+     "rss_peak_mb": 7.1,
+     "foreign_cores": 7.22,
+     "paths": [
+      "/fonts/bsmono-400.woff2"
+     ]
+    }
+   },
+   "status": "measured",
+   "load1_end": 17.39,
+   "bloodstro_note": "3 shards on 3 cores",
+   "round": "round-1-before-astro",
+   "framework_self_check": "200 on all bench URLs, see loads"
+  }
+ ]
+}

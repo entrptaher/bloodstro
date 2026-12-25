@@ -101,7 +101,7 @@ def cluster_order(F, s, d):
     rec = f'{d}/dist-ssr/server-tuned-rec'
     ok, secs, size, info = V.aot_compile(F, s, d, 'dist-ssr/server/cluster-aot.mjs', rec, '--aot --trim --minify --aot-record-order')
     if not ok:
-        F.fail(f'tuned AOT: recording build failed: {info}')
+        F.fail(f'tuned AOT: recording build failed: {info["text"][-400:] if isinstance(info, dict) else info}')
         return None
     base = f'{F.WORK}/tuned-cluster.order'
     for f in (base, base + '.w0'):
@@ -214,10 +214,10 @@ def run(F, astro, SR, SKIP):
             flags = '--aot --trim --minify'
             extra = f'--aot-order={order}' if order else ''
             ok, secs, size, info = V.aot_compile(F, s, d, 'dist-ssr/server/cluster-aot.mjs', out, flags, extra)
-            rec = {'bun': bun_v, 'flags': f'--compile {flags} {extra}'.strip(), 'build_s': round(secs, 2)}
+            rec = {'bun': bun_v, 'flags': f'--compile {flags} --compile-autoload-package-json {extra}'.strip(), 'build_s': round(secs, 2)}
             SR[key]['aot'] = rec
             if not ok:
-                F.fail(f'{key}: bun build --compile failed: {info}')
+                F.fail(f'{key}: bun build --compile failed: {info["text"][-400:] if isinstance(info, dict) else info}')
                 return
             rec.update(binary_bytes=size, warning_codes=info['codes'], allow_code_from_disk=False)
             serve(key, lambda port, w: f'NODE_ENV=production WORKERS={w} HOST=127.0.0.1 PORT={port} ./dist-ssr/server-{key}', ['dist-ssr/client'],
@@ -263,9 +263,9 @@ def run(F, astro, SR, SKIP):
         def aot():
             out = f'{F.WORK}/static-server-aot'
             ok, secs, size, info = V.aot_compile(F, tune_site(astro, 'astro-tuned-static-bun-aot', BASE), HERE + '/astro-tuned', 'static-server.js', out, '--aot --trim --minify')
-            SR['astro-tuned-static-bun-aot']['aot'] = {'bun': bun_v, 'flags': '--compile --aot --trim --minify', 'build_s': round(secs, 2), 'binary_bytes': size if ok else 0}
+            SR['astro-tuned-static-bun-aot']['aot'] = {'bun': bun_v, 'flags': '--compile --aot --trim --minify --compile-autoload-package-json', 'build_s': round(secs, 2), 'binary_bytes': size if ok else 0}
             if not ok:
-                F.fail(f'static server AOT build failed: {info}')
+                F.fail(f'static server AOT build failed: {info["text"][-400:] if isinstance(info, dict) else info}')
                 return
             serve('astro-tuned-static-bun-aot', lambda pt, w: f'NODE_ENV=production WORKERS={w} {out} {dst} {pt}')
         step('tuned static Bun AOT', aot)

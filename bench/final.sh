@@ -24,13 +24,15 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
 cd "$HERE"
-export PATH="$HOME/.blood/bin:$PATH"
+export PATH="$HOME/.blood/bin:$PATH:/usr/sbin"
+export BUN="${BUN:-$HOME/.bun/bin/bun}"
+export BENCH_PORT_ASTRO="${BENCH_PORT_ASTRO:-4500}" BENCH_PORT_BLOOD="${BENCH_PORT_BLOOD:-4505}"
 QUICK=0; WRITE_DEMO=0; TRACKS="stock tuned"
 while [ $# -gt 0 ]; do
   a="$1"; shift
   case "$a" in
     --quick) QUICK=1 ;;
-    --track) case "${1:-}" in stock) TRACKS=stock ;; tuned) TRACKS=tuned ;; both) TRACKS="stock tuned" ;; *) echo "--track needs stock, tuned or both" >&2; exit 2 ;; esac; shift ;;
+    --track|--tracks) case "${1:-}" in stock) TRACKS=stock ;; tuned) TRACKS=tuned ;; both) TRACKS="stock tuned" ;; *) echo "--track(s) needs stock, tuned or both" >&2; exit 2 ;; esac; shift ;;
     --write-demo) WRITE_DEMO=1 ;;
     -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *) echo "unknown argument: $a" >&2; exit 2 ;;
@@ -90,22 +92,36 @@ for t in nginx wrk node taskset curl rsync python3 blood git flock unzip; do com
 [ -d "$ROOT/astro-compare/node_modules/astro" ] || (cd "$ROOT/astro-compare" && npm ci --silent)
 
 # ---------------------------------------------------------------- clean HEAD snapshot + CLI from it
-REV=$(git -C "$ROOT" rev-parse --short HEAD)
+export BENCH_WORK="${BENCH_WORK:-$HERE/work}"
+mkdir -p "$BENCH_WORK"
+SRC_REV="${BENCH_SRC_REV:-HEAD}"
+REV=$(git -C "$ROOT" rev-parse --short "$SRC_REV")
 DIRTY=$(git -C "$ROOT" status --porcelain -- bloodstro bloodstro-demo astro-compare | wc -l)
-echo "benchmarking HEAD $REV (working tree has $DIRTY uncommitted changes in the benchmarked dirs; they are not measured)" >&2
-H="$HERE/work/head"
+echo "benchmarking $SRC_REV ($REV) (working tree has $DIRTY uncommitted changes in the benchmarked dirs; they are not measured)" >&2
+H="$BENCH_WORK/head"
 rm -rf "$H"; mkdir -p "$H"
-git -C "$ROOT" archive HEAD bloodstro bloodstro-demo astro-compare bench/proof | tar -x -C "$H" || { echo "git archive failed" >&2; exit 2; }
+git -C "$ROOT" archive "$SRC_REV" bloodstro bloodstro-demo astro-compare bench/proof | tar -x -C "$H" || { echo "git archive failed" >&2; exit 2; }
 # built assets git does not track (extras/scripts/build-assets.sh output)
 [ -d "$ROOT/bloodstro/extras/assets/dist" ] && rsync -a "$ROOT/bloodstro/extras/assets/dist/" "$H/bloodstro/extras/assets/dist/"
-echo "building the bloodstro CLI from the snapshot" >&2
-BS_WS="$HERE/work/cli-ws" nice -n 0 bash "$H/bloodstro/cli/scripts/build.sh" > "$HERE/work/cli-build.log" 2>&1 \
-  || { tail -20 "$HERE/work/cli-build.log" >&2; echo "CLI build failed" >&2; exit 2; }
+if [ -n "${BLOODSTRO_PREBUILT:-}" ]; then
+  mkdir -p "$H/bloodstro/cli/out"
+  cp -a "$BLOODSTRO_PREBUILT" "$H/bloodstro/cli/out/bloodstro"
+  [ -d "$(dirname "$BLOODSTRO_PREBUILT")/seed" ] && cp -a "$(dirname "$BLOODSTRO_PREBUILT")/seed" "$H/bloodstro/cli/out/seed"
+  echo "using prebuilt bloodstro CLI from $BLOODSTRO_PREBUILT" >&2
+else
+  echo "building the bloodstro CLI from the snapshot" >&2
+  BS_WS="$BENCH_WORK/cli-ws" nice -n 0 bash "$H/bloodstro/cli/scripts/build.sh" > "$BENCH_WORK/cli-build.log" 2>&1 \
+    || { tail -20 "$BENCH_WORK/cli-build.log" >&2; echo "CLI build failed" >&2; exit 2; }
+fi
 export BLOODSTRO="$H/bloodstro/cli/out/bloodstro" BLOODSTRO_HOME="$H/bloodstro" BENCH_SRC="$H" BENCH_REV="$REV"
 # the seed is part of the toolchain install (cli/scripts/seed.sh), built from the same snapshot
-echo "building the seed from the snapshot" >&2
-BLOODSTRO_SEED="$H/bloodstro/cli/out/seed" NO_USER_SEED=1 bash "$H/bloodstro/cli/scripts/seed.sh" > "$HERE/work/seed.log" 2>&1 \
-  || { tail -20 "$HERE/work/seed.log" >&2; echo "seed build failed" >&2; exit 2; }
+if [ -d "$H/bloodstro/cli/out/seed" ] && [ -n "${BLOODSTRO_PREBUILT:-}" ]; then
+  echo "using prebuilt seed from $BLOODSTRO_PREBUILT" >&2
+else
+  echo "building the seed from the snapshot" >&2
+  BLOODSTRO_SEED="$H/bloodstro/cli/out/seed" NO_USER_SEED=1 bash "$H/bloodstro/cli/scripts/seed.sh" > "$BENCH_WORK/seed.log" 2>&1 \
+    || { tail -20 "$BENCH_WORK/seed.log" >&2; echo "seed build failed" >&2; exit 2; }
+fi
 export BLOODSTRO_SEED="$H/bloodstro/cli/out/seed"
 
 if [ $QUICK = 1 ]; then
@@ -113,6 +129,12 @@ if [ $QUICK = 1 ]; then
 fi
 
 # ---------------------------------------------------------------- measure, render, export
+# a quick run writes results/final*.json and bench*.json in place, then copies quick-*.json aside; keep any real full-run files
+BACKUP="$BENCH_WORK/quick-prev-results"
+rm -rf "$BACKUP"; mkdir -p "$BACKUP"
+for f in results/final.json results/final-tuned.json results/bench.json results/bench-tuned.json results/bench.md results/bench-tuned.md RESULTS.md RESULTS-tuned.md results/SCOREBOARD.md; do
+  [ -e "$f" ] && cp -a "$f" "$BACKUP/" || true
+done
 rc=0
 for T in $TRACKS; do
   echo "=== track: $T ===" >&2
@@ -139,6 +161,11 @@ for name, fin in (('stock', 'final.json'), ('tuned', 'final-tuned.json')):
     print(f'wrote results/quick-{name}-{stamp}.json')
 PY
   cp results/SCOREBOARD.md "results/quick-scoreboard-$(date -u +%Y%m%d-%H%M).md"
+  # restore whatever full-run outputs existed before --quick (quick-*.json files stay in results/)
+  for f in results/final.json results/final-tuned.json results/bench.json results/bench-tuned.json results/bench.md results/bench-tuned.md RESULTS.md RESULTS-tuned.md results/SCOREBOARD.md; do
+    bn=$(basename "$f")
+    if [ -e "$BACKUP/$bn" ]; then cp -a "$BACKUP/$bn" "$f"; else rm -f "$f"; fi
+  done
 fi
 echo "final.sh exit status: $rc (results/final.json, final-tuned.json, SCOREBOARD.md, RESULTS.md, results/bench.json, results/bench.md)"
 exit $rc
