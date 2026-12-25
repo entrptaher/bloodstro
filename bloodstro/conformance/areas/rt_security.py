@@ -48,9 +48,9 @@ ORIGIN_CASES = [
 
 
 class AstroServer:
-    def __init__(self, name, config_extra):
+    def __init__(self, name, config_extra, port_slot=0):
         self.dir = os.path.join(TMP, "astro-" + name)
-        self.port = ASTRO_PORT
+        self.port = ASTRO_PORT + port_slot
         self.proc = None
         self.log = ""
         self.extra = config_extra
@@ -84,6 +84,8 @@ class AstroServer:
         self.proc = subprocess.Popen(["node", "dist/server/entry.mjs"], cwd=self.dir, env=dict(ENV, HOST="127.0.0.1", PORT=str(self.port)),
                                      stdout=open(os.path.join(self.dir, "server.log"), "w"), stderr=subprocess.STDOUT, start_new_session=True)
         for _ in range(200):
+            if self.proc.poll() is not None:
+                return False
             try:
                 socket.create_connection(("127.0.0.1", self.port), timeout=0.2).close()
                 return True
@@ -125,11 +127,16 @@ def policy(r):
     return out
 
 
+# The three suites run concurrently under JOBS>1, so each Astro twin needs its own fixed port of the area's 4 fixed
+# slots (fixed_port(__name__, 0..2)); sharing one port made twins answer each other's requests (or fail EADDRINUSE).
+PORT_SLOTS = {"none": 0, "allowed": 1, "csp": 2}
+
+
 class SecSuite:
     def __init__(self, key, astro_extra, blood_extra, pages_astro, pages_blood):
         self.key = key
         self.site = Site("rt-sec-" + key, pages_blood, output="server", config_extra=blood_extra)
-        self.astro = AstroServer("rt-sec-" + key, astro_extra)
+        self.astro = AstroServer("rt-sec-" + key, astro_extra, PORT_SLOTS.get(key, 0))
         self.pages_astro = pages_astro
 
     def run(self):
