@@ -18,8 +18,8 @@ the copy here, so this directory is the only source. Heavy commands go through `
 | `perf-wrap.sh` + `bwrap/blood` | perf.sh with each `blood` call's CPU/RSS logged (island vs site share) |
 | `isl-share.sh` | tree build + `perf.sh cold` |
 | `isl5.sh`, `site1.sh` | island builds alone / one seeded site compile, for flag experiments |
-| `blood-build.sh` | LEAD IDLE WINDOW ONLY (`BS_IDLE_WINDOW=1`, re-execs under bsrun): `git archive` of `v0.0.19` into private SRC, optional `PATCH=<patch.py>`, `blood --dev build` with setsid-process-group-only watchdog on MemAvailable / swap delta / disk caps; never touches `_ref/blood`, `~/.blood` or `~/.cache/blood` |
-| `deploy-blood-staging.sh` | installs a built private compiler binary into a private `~/.blood`-layout toolchain home (`$HOME/.cache/bs-build/blood-staging-tc`) and writes `env.sh` to source (private `HOME` + `pkgs` copy, real seed via `BLOODSTRO_SEED`) |
+| `blood-build.sh` | LEAD IDLE WINDOW ONLY (`BS_IDLE_WINDOW=1`, re-execs under bsrun): `git archive` of `v0.0.19` into private SRC, optional `PATCH=<patch.py>`, then two sequential `run_guarded` steps — (1) `blood --dev build blood.drive.main` and (2) sealed `std-store` built by the new binary (`BLOOD_STD_STORE=0 BLOOD_OBJ_CACHE=0 BLOOD_CALLS=off` — K2 seal binds image to std-store) — each with setsid-process-group-only watchdog on MemAvailable / swap delta / disk caps; never touches `_ref/blood`, `~/.blood` or `~/.cache/blood` |
+| `deploy-blood-staging.sh` | installs a built private compiler binary plus its own `STD_STORE` (`sysroot.k2` checked) into a private `~/.blood`-layout toolchain home (`$HOME/.cache/bs-build/blood-staging-tc`) and writes `env.sh` to source (private `HOME` + `pkgs` copy, real seed via `BLOODSTRO_SEED`, `BLOOD_STD_STORE` pointing at the private std-store) |
 | `flaky5.sh` | 5 consecutive test.sh runs under load |
 | `devbench.py` | dev start and CSS edit latency, Bloodstro vs Astro dev |
 | `round5.sh` | tree + both rt patches, CLI build, unit tests, e2e, `perf.sh devstart` with `seed-tree` |
