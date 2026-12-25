@@ -20,9 +20,9 @@ Earlier waves (`rt`, `compiler`, `content`, `platform`, `build`, `perf`, `securi
 
 | Delegate | Branch | Disjoint file scope | CONF_PORT_OFFSET |
 |---|---|---|---|
-| `dev-fastedit` (dev strings-file fast path, text edits skip `blood`) | `t3/dev-strings-fastedit` | `cli/src/{gen,codegen,dev,build}.blood` (minimal), `rt/src/devstr.blood` + minimal rt state/flag wiring, new `conformance/areas/build_dev_fastedit.py` | 3000 |
-| ~~`infersize-ctx`~~ (**merged** into `lead/power-clean` + lead `builtins`/`gen` patch: `<Image inferSize>` now works, `gen.blood` has `if uses_builtins { uses_loaders = true }`; port 6000 now free) | `t3/infersize-ctx-fields` | `loaders/**`, `builtins.blood` IMG_SIG/inferSize, `gen.blood` one-liner | 6000 (free) |
-| `docs-clean` (truthful `docs/guides/parity.md` + `docs/check.sh`) | `t3/docs-parity-refresh` | `bloodstro/docs/**`, `ops/results/docs-clean.md` | 9000 |
+| ~~`dev-fastedit`~~ (**merged** into `lead/power-clean` `a3dc0b8`: dev strings in `gen/strings/`, `--strings` loaded once per worker via `bloodstro.rt.dev_strs`, text edits skip `blood` from edit #1; port 3000 now free) | `t3/dev-strings-fastedit` | `cli/src/{gen,codegen,dev}.blood`, `rt/src/{devstr,config,ctx,server}.blood`, `conformance/areas/build_dev_fastedit.py` | 3000 (free) |
+| ~~`infersize-ctx`~~ (**merged** into `main` `70f369e`: `infer_remote_size` live HTTP + redirect SSRF guard, `ctx` fields; `<Image inferSize>` template sugar dropped because widening `build_pages` caps broke user `needs` rows; port 6000 free) | `t3/infersize-ctx-fields` | `loaders/**`, `builtins.blood` IMG_SIG/inferSize | 6000 (free) |
+| `docs-clean` (truthful `docs/guides/parity.md` + `docs/check.sh`; C left WIP uncommitted, lead finishing from backup patch `/data/home/.cache/bs-lead/docs-clean-wip.patch`) | `t3/docs-parity-refresh` | `bloodstro/docs/**`, `ops/results/docs-clean.md` | 9000 |
 | lead (`wt-power`) | `lead/power-clean` | merge gate, `ops/AGENTS.md`, `PARITY_PLAN.md`, `SCOREBOARD.md`, private Blood staging toolchain benchmark | 0 |
 
 ## Lessons baked into operating rules (2026-12-25)
