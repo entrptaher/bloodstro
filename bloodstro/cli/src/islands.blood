@@ -71,7 +71,6 @@ fn slim_tools_id() -> str needs { std.sys.Process } {
 pub fn build_islands(root: str, fw: str) -> Vec<(str, str)> needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
     let out: Vec<(str, str)> = []
     let files = island_files(root)?
-    if files.len() == 0 { return out }
     let assets = asset_dir(root)
     std.sys.Fs.make_dir_all(assets)?
     let min = std.path.join(fw, "islands/assets/bloodstro-islands.min.js")
@@ -81,6 +80,7 @@ pub fn build_islands(root: str, fw: str) -> Vec<(str, str)> needs { std.sys.Fs, 
     let lname = "bloodstro-islands.${sub(hash_hex_of(loader.view_of()), 0, 10)}.js"
     std.sys.Fs.write(std.path.join(assets, lname.clone()), loader)?
     out.push(("__loader", "/${std.path.file_name(assets) ?? "_bs"}/$lname"))
+    if files.len() == 0 { return out }
 
     // Private workspace with a fixed layout: `client` (the runtime), `isl` (every island source, one file each,
     // `i0.blood`, `i1.blood`, ... in file order) and `entry` (the wasm exports). Each island is built by pointing

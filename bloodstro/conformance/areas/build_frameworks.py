@@ -86,6 +86,54 @@ print(json.dumps(res))
 '''
 
 
+
+JSDOM_DIR = os.environ.get("JSDOM_DIR") or os.path.expanduser("~/.cache/bs-platform/fw-node")
+MOUNT_TEST = os.path.abspath(os.path.join(os.path.dirname(lib.__file__), "..", "islands", "test", "node", "framework_mount.mjs"))
+VUE_ASTRO_NM = os.path.expanduser("~/.cache/bs-platform/astro-fw-vue/node_modules")
+
+REAL_PAGE = """---
+import Counter from "../components/react/Counter.tsx"
+import PCounter from "../components/preact/PCounter.jsx"
+import VCounter from "../components/VCounter.js"
+import SCounter from "../components/SCounter.js"
+---
+<html><head><title>fw</title></head><body>
+<Counter client:load start={3} />
+<PCounter client:load start={5} />
+<Counter client:only="react" start={7} />
+<VCounter client:only="vue" start={2} />
+<SCounter client:only="solid" start={4} />
+</body></html>
+"""
+
+VCARD = """import { defineComponent, h, ref } from "vue";
+export default defineComponent({
+  props: { title: { type: String, default: "" } },
+  setup(props, { slots }) {
+    const n = ref(1);
+    return () => h("div", { class: "card" }, [
+      h("h2", props.title),
+      h("button", { id: "vc-" + props.title, onClick: () => n.value++ }, "n" + n.value),
+      slots.default ? slots.default() : null,
+      slots.footer ? slots.footer() : null,
+    ]);
+  }
+});
+"""
+PCARD = """import { h } from "preact";
+export default function PCard(props) {
+  return h("div", { class: "pcard" }, [h("h3", null, props.title), props.children, props.footer]);
+}
+"""
+SLOTS_B_PAGE = ('---\nimport VCard from "../components/VCard.js";\nimport PCard from "../components/PCard.jsx";\n---\n'
+                '<html><head><title>slots</title></head><body>'
+                '<VCard client:load title="Hi"><p>kid</p><i slot="footer">f</i><u slot="side">s</u></VCard>'
+                '<VCard client:only="vue" title="Only"><b>only</b><em slot="footer">x</em></VCard>'
+                '<PCard client:load title="P"><span>pkid</span><i slot="footer">pf</i></PCard>'
+                '</body></html>')
+SLOTS_A_PAGE = "---\nimport VCard from \"../components/VCard.js\";\nimport PCard from \"../components/PCard.jsx\";\n---\n" + SLOTS_B_PAGE
+SLOTS_CFG = "namespace site.config\n\npub fn config() -> bloodstro.rt.Config {\n    bloodstro.rt.Config {\n        output: .Static\n    }\n}\n"
+
 def _npm_install(root, pkgs, probe):
     if os.path.isdir(os.path.join(root, "node_modules", probe)):
         return
@@ -223,6 +271,86 @@ class FwSuite:
             return ok, "rc=%d %s" % (rr.returncode, rr.stderr[-200:])
         t("without esbuild, bundling names the tool", "Bloodstro shells out to esbuild (round 5 rule: optional tools fail clearly)",
           "non-zero exit naming esbuild and the ESBUILD variable", no_esbuild)
+
+
+        def jsdom_mount():
+            """The browser case without a browser: real `<C client:load />` / `client:only="fw"` syntax, the built page's own loader
+            in jsdom (islands/test/node/framework_mount.mjs)."""
+            if not os.path.isdir(os.path.join(JSDOM_DIR, "node_modules", "jsdom")):
+                os.makedirs(JSDOM_DIR, exist_ok=True)
+                subprocess.run("npm init -y >/dev/null && npm i --silent jsdom >/dev/null", shell=True, cwd=JSDOM_DIR, timeout=600)
+            rd = os.path.join(TMP, "build-frameworks-real")
+            shutil.rmtree(rd, ignore_errors=True)
+            for rel, text in {"bloodstro.config.blood": "namespace site.config\n\npub fn config() -> bloodstro.rt.Config {\n    bloodstro.rt.Config {\n        output: .Static\n    }\n}\n",
+                              "src/components/react/Counter.tsx": REACT, "src/components/preact/PCounter.jsx": PREACT, "src/components/VCounter.js": VUE,
+                              "src/components/SCounter.js": SOLID, "src/pages/index.bstro": REAL_PAGE}.items():
+                os.makedirs(os.path.dirname(os.path.join(rd, rel)), exist_ok=True)
+                open(os.path.join(rd, rel), "w").write(text)
+            link_node_modules(DEPS, os.path.join(rd, "node_modules"))
+            rr = subprocess.run([BIN, "build"], cwd=rd, env=env, capture_output=True, text=True, timeout=900)
+            if rr.returncode != 0:
+                return False, "build rc=%d %s" % (rr.returncode, tail(rr.stderr, 400))
+            exp = {"count": 5, "only": ["r7", "v", "s"], "ids": {"r3": ["react 3", "react 4"], "p": ["preact 5", "preact 6"], "r7": ["react 7", "react 8"],
+                                                                  "v": ["vue 2", "vue 3"], "s": ["solid 4", "solid 5"]}}
+            ef = os.path.join(rd, "expected.json")
+            json.dump(exp, open(ef, "w"))
+            nr = subprocess.run(["node", MOUNT_TEST, os.path.join(rd, "dist"), ef], env=dict(os.environ, JSDOM_DIR=JSDOM_DIR), capture_output=True, text=True, timeout=120)
+            ok = nr.returncode == 0
+            if ok:
+                shutil.rmtree(rd, ignore_errors=True)
+            return ok, (nr.stdout + nr.stderr)[-900:]
+        t("islands hydrate (react, preact) or mount (client:only react, vue, solid) and respond, driven by the built page's loader in jsdom", "client:load hydrates the server HTML; client:only mounts on the client; clicking increments (no browser needed)",
+          "server text visible before JS for client:load only, every island hydrated or mounted, each counter increments once per click, no errors", jsdom_mount)
+
+        def slots_frameworks():
+            """Vue (render-function component) and Preact default/named/unrendered slots in real `.bstro` syntax: SSR inner HTML
+            byte-equal to the Astro 7.5.3 (@astrojs/vue + @astrojs/preact) twin, then client hydration and client:only mount in
+            jsdom render the same slots and respond to clicks with no hydration warnings/errors."""
+            if not os.path.isdir(os.path.join(VUE_ASTRO_NM, "@astrojs", "vue")):
+                return False, "Astro vue twin not installed at %s" % VUE_ASTRO_NM
+            ad = os.path.join(TMP, "build-frameworks-slots-astro")
+            bd = os.path.join(TMP, "build-frameworks-slots-blood")
+            for base in (ad, bd):
+                shutil.rmtree(base, ignore_errors=True)
+            for sub in ("src/pages", "src/components"):
+                os.makedirs(os.path.join(ad, sub), exist_ok=True)
+                os.makedirs(os.path.join(bd, sub), exist_ok=True)
+            open(os.path.join(ad, "package.json"), "w").write('{"name":"slots-twin","type":"module","private":true}\n')
+            open(os.path.join(ad, "astro.config.mjs"), "w").write(
+                'import vue from "@astrojs/vue";\nimport preact from "@astrojs/preact";\n'
+                'export default { devToolbar: { enabled: false }, integrations: [vue(), preact()] };\n')
+            open(os.path.join(ad, "src/components/VCard.js"), "w").write(VCARD)
+            open(os.path.join(ad, "src/components/PCard.jsx"), "w").write(PCARD)
+            open(os.path.join(ad, "src/pages/index.astro"), "w").write(SLOTS_A_PAGE)
+            link_node_modules(VUE_ASTRO_NM, os.path.join(ad, "node_modules"))
+            ar = subprocess.run([os.path.join(VUE_ASTRO_NM, ".bin", "astro"), "build"], cwd=ad, env=ENV, capture_output=True, text=True, timeout=600)
+            for rel, text in {"bloodstro.config.blood": SLOTS_CFG, "src/components/VCard.js": VCARD, "src/components/PCard.jsx": PCARD, "src/pages/index.bstro": SLOTS_B_PAGE}.items():
+                open(os.path.join(bd, rel), "w").write(text)
+            link_node_modules(DEPS, os.path.join(bd, "node_modules"))
+            br = subprocess.run([BIN, "build"], cwd=bd, env=dict(env), capture_output=True, text=True, timeout=900)
+            if ar.returncode != 0 or br.returncode != 0:
+                return False, "astro rc=%d %s | blood rc=%d %s" % (ar.returncode, tail(ar.stderr, 300), br.returncode, tail(br.stderr, 400))
+            a = [m.group(2).replace("<!--astro:end-->", "") for m in re.finditer(r"<astro-island([^>]*)>(.*?)</astro-island>", open(os.path.join(ad, "dist/index.html")).read(), re.S)]
+            b = [m.group(2) for m in re.finditer(r"<bloodstro-island([^>]*)>(.*?)</bloodstro-island>", open(os.path.join(bd, "dist/index.html")).read(), re.S)]
+            if len(a) != 3 or len(b) != 3:
+                return False, "island count astro=%d ours=%d" % (len(a), len(b))
+            # client:load Vue and Preact inner HTML byte-equal; client:only Vue keeps the slot templates
+            ssr_ok = a[0] == b[0] and a[2] == b[2] and b[1] == a[1]
+            if not ssr_ok:
+                return False, "SSR mismatch:\nA0=%r\nB0=%r\nA2=%r\nB2=%r\nA1=%r\nB1=%r" % (a[0][0], b[0][0], a[2][0], b[2][0], a[1], b[1])
+            ef = os.path.join(bd, "expected.json")
+            exp = {"count": 3, "only": ["vc-Only"], "before": {"vc-Hi": "Hin1kidf"}, "ids": {"vc-Hi": ["n1", "n2"], "vc-Only": ["n1", "n2"]},
+                   "slots": {".card p": "kid", ".card i": "f", ".pcard span": "pkid", ".pcard i": "pf"}}
+            json.dump(exp, open(ef, "w"))
+            nr = subprocess.run(["node", MOUNT_TEST, os.path.join(bd, "dist"), ef], env=dict(os.environ, JSDOM_DIR=JSDOM_DIR), capture_output=True, text=True, timeout=120)
+            ok = nr.returncode == 0
+            detail = (nr.stdout + nr.stderr)[-1200:]
+            if ok:
+                shutil.rmtree(ad, ignore_errors=True)
+                shutil.rmtree(bd, ignore_errors=True)
+            return ok, detail or "SSR byte-equal + jsdom mount/hydrate ok"
+        t("framework slots: Vue and Preact default/named slots render in SSR like Astro and hydrate/mount on the client", "@astrojs/vue and @astrojs/preact render default + named <astro-slot> wrappers (unrendered slots stay templates); client:load hydrates, client:only mounts with slots",
+          "island inner HTML byte-equal to the Astro twin; slots visible after jsdom hydration/mount; counters increment; no hydration warnings or errors", slots_frameworks)
 
         lib._cleanup(s, AREA, names)
 
