@@ -20,8 +20,13 @@ def scoped_rules(site_get, html):
     css = "".join(re.findall(r"<style[^>]*>(.*?)</style>", html, re.S))
     for href in re.findall(r'<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"', html) + re.findall(r'<link[^>]*href="([^"]+)"[^>]*rel="stylesheet"', html):
         css += site_get(href)
-    css = re.sub(r"\s+", "", norm_scope(css))
-    rules = re.findall(r"([^{}]*data-cid-SC[^{}]*)\{([^}]*)\}", css)
+    # a stylesheet shared by a cluster of pages also holds the other pages' scoped rules (other component ids); only this page's
+    # components count (Astro's per-page file has none of the others)
+    cids = set(re.findall(r"data-(?:bs|astro)-cid-([0-9a-z]{8,10})", html))
+    css = re.sub(r"\s+", "", css)
+    rules = [(sel, body) for sel, body in re.findall(r"([^{}]*data-(?:bs|astro)-cid-[^{}]*)\{([^}]*)\}", css)
+             if set(re.findall(r"data-(?:bs|astro)-cid-([0-9a-z]{8,10})", sel)) <= cids]
+    rules = [(norm_scope(sel), body) for sel, body in rules]
     return sorted((sel, ";".join(sorted(d for d in body.split(";") if d))) for sel, body in rules)
 
 
