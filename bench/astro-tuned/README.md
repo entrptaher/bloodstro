@@ -38,6 +38,7 @@ Static (prerendered build, 3 workers):
 | `NODE_ENV=production` at run time | frameworks and libraries skip development checks and warnings |
 | Node 24 for the Node variant | current LTS line; the build still runs on the system Node (build speed is not part of this track) |
 | Bun 1.5 AOT, `--trim --minify` | machine code instead of JIT warm-up (cold start 0.03 s against 0.2 s), fewer unused Bun and Node APIs in the binary |
+| `--compile-autoload-package-json` on every `bun build --compile` | default off; without it a compiled binary resolves external/native packages from `/$bunfs/root/...` and `/_image` fails with `MissingSharp` (500) instead of loading `sharp` from `node_modules` |
 | `--aot-order` from a recorded run | profile-guided layout: the code the request path touches is placed together. Recorded once against `--aot-record-order` with the bench URL mix (`astro_tuned.cluster_order`), one file for the worker and one for the primary |
 | no `--aot-allow-code-from-disk` | not needed: the sharp image endpoint, Shiki and the markdown pipeline are compiled in, and the identity gate proves `/_image` answers match |
 | prerendered pages as files, precompressed `.br`/`.gz`, served from memory | no render, no compression per request. Brotli q11 is smaller than anything a server computes per request. Applies to the **static** rows: in the SSR rows the pages are rendered per request on purpose (the twin's middleware stamps `X-Request-Id`, `ssr_proof` checks it), so prerendering them would measure a different site |

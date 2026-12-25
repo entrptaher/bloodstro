@@ -8,7 +8,7 @@ import hashlib, json, shlex, math, os, re, resource, shutil, signal, socket, sta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-WORK = f'{HERE}/work'
+WORK = os.environ.get('BENCH_WORK') or f'{HERE}/work'
 Q = os.environ.get('QUICK') == '1'
 RUNS = int(os.environ.get('RUNS', 2 if Q else 5))
 BUILD_RUNS = int(os.environ.get('BUILD_RUNS', 2 if Q else 10))
@@ -32,7 +32,7 @@ if os.environ.get('ONLY_VARIANTS') == '1':  # dry runs of the competitors only: 
 ONLY = os.environ.get('ONLY', '')
 SRV_CORES, LOAD_CORES = '0-2', '3-5'
 CONNS = 64
-PORTS = {'astro': 4460, 'bloodstro': 4465}  # base ports; each uses base+0..4 (4460-4479 is the bench range)
+PORTS = {'astro': int(os.environ.get('BENCH_PORT_ASTRO', 4460)), 'bloodstro': int(os.environ.get('BENCH_PORT_BLOOD', 4465))}  # base ports; each uses base+0..4
 EDIT_REL = 'src/content/blog/why-static-first.md'
 EDIT_URL = '/blog/why-static-first'
 ROUTES = [('/', 200), ('/about', 200), ('/blog', 200), ('/blog/page/2', 200), ('/blog/page/3', 200),
@@ -715,16 +715,17 @@ def dist_size(site, rel_list):
     """Deploy folder size; `*_without_precompressed` leaves out .gz/.br copies (Astro writes none, Bloodstro writes both)."""
     tot = n = tot_np = n_np = 0
     for rel in rel_list:
-        for r, _, fs in os.walk(f'{site["dir"]}/{rel}'):
-            for f in fs:
-                fp = os.path.join(r, f)
-                if not os.path.islink(fp):
-                    sz = os.path.getsize(fp)
-                    tot += sz
-                    n += 1
-                    if not (f.endswith('.gz') or f.endswith('.br')):
-                        tot_np += sz
-                        n_np += 1
+        base = f'{site["dir"]}/{rel}'
+        fps = [base] if os.path.isfile(base) else [os.path.join(r, f) for r, _, fs in os.walk(base) for f in fs]
+        for fp in fps:
+            if not os.path.islink(fp):
+                f = os.path.basename(fp)
+                sz = os.path.getsize(fp)
+                tot += sz
+                n += 1
+                if not (f.endswith('.gz') or f.endswith('.br')):
+                    tot_np += sz
+                    n_np += 1
     return {'bytes': tot, 'files': n, 'bytes_without_precompressed': tot_np, 'files_without_precompressed': n_np}
 
 
@@ -845,6 +846,7 @@ def machine():
         'virt': o('systemd-detect-virt'), 'meminfo': o('grep -E "MemTotal|SwapTotal" /proc/meminfo'),
         'loadavg_at_start': o('cat /proc/loadavg'), 'ulimit_n': o('ulimit -n'),
         'node': o('node -v'), 'npm': o('npm -v'), 'track': os.environ.get('TRACK', 'stock'),
+        'bun': o(f'{os.environ.get("BUN", os.path.expanduser("~/.bun/bin/bun"))} --version 2>/dev/null'),
         'astro': pkg(ad, 'astro'), 'astrojs_node': pkg(ad, '@astrojs/node'), 'astrojs_mdx': pkg(ad, '@astrojs/mdx'),
         'blood': o('blood --version 2>&1 | head -1'), 'bloodstro_cli': o(f'{bs} --help 2>&1 | head -1'),
         'bloodstro_binary_sha256': (hashlib.sha256(open(bs, 'rb').read()).hexdigest()[:16] if os.path.exists(bs) else None),
@@ -877,10 +879,19 @@ def prepare_astro():
     src = f'{FIXTURE}/astro' if FIXTURE else f'{SRC}/astro-compare'
     subprocess.run(['rsync', '-a', '--delete', '--exclude', 'dist-static', '--exclude', 'dist-ssr', '--exclude', '.astro',
                     '--exclude', 'node_modules', f'{src}/', f'{WORK}/astro-compare/'], check=True)
-    # a clean checkout has no node_modules: use the repo's installed one (package-lock.json equality is noted)
+    # a clean checkout has no node_modules: use the repo's installed one through an overlay of symlinks, with local .astro/.vite
+    # caches (clean() removes node_modules/.astro and node_modules/.vite; a bare symlink to a shared install would delete there)
+    src_nm = os.path.realpath(f'{ROOT}/astro-compare/node_modules')
     nm = f'{WORK}/astro-compare/node_modules'
-    if not os.path.exists(nm):
-        os.symlink(f'{ROOT}/astro-compare/node_modules', nm)
+    if os.path.islink(nm):
+        os.unlink(nm)
+    os.makedirs(nm, exist_ok=True)
+    for name in os.listdir(src_nm):
+        dst = f'{nm}/{name}'
+        if name in ('.astro', '.vite'):
+            os.makedirs(dst, exist_ok=True)
+        elif not os.path.lexists(dst):
+            os.symlink(f'{src_nm}/{name}', dst)
     a, b = f'{src}/package-lock.json', f'{ROOT}/astro-compare/package-lock.json'
     if not FIXTURE and os.path.exists(a) and os.path.exists(b) and open(a, 'rb').read() != open(b, 'rb').read():
         NOTES.append('astro-compare/package-lock.json at the benchmarked revision differs from the installed node_modules')
