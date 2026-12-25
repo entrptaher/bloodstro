@@ -177,9 +177,18 @@ pub fn css_units(css: str) -> (Vec<CssUnit>, bool) {
     (out, true)
 }
 
+fn rule_block(head: str) -> bool {
+    head.starts_with("@") && !head.starts_with("@keyframes") && !head.starts_with("@-webkit-keyframes") && !head.starts_with("@font-face") && !head.starts_with("@property") && !head.starts_with("@page") && !head.starts_with("@counter-style") && !head.starts_with("@import") && !head.starts_with("@charset") && !head.starts_with("@namespace")
+}
+
 /// True when unit `a` placed after unit `b` (or the other way round) could change what a page shows.
 pub fn units_conflict(a: CssUnit, b: CssUnit) -> bool {
-    if a.at || b.at { return a.at && b.at && a.head == b.head }
+    if a.at && b.at && a.head == b.head { return true }
+    // a block that holds style rules (`@container`, `@scope`, `@starting-style`, a nested `@media`) competes with any rule
+    // and any other such block in the cascade; keyframes, font-face and the like only conflict with their own head
+    if a.at && b.at { return rule_block(a.head) && rule_block(b.head) }
+    if a.at { return rule_block(a.head) }
+    if b.at { return rule_block(b.head) }
     let fam = a.fams.contains("all") || b.fams.contains("all")
     if !fam { for f in a.fams { if b.fams.contains(f) { fam = true; break } } }
     if !fam { return false }
@@ -629,4 +638,12 @@ test "the shared file keeps the order of conflicting units that the groups have 
     assert s.shared == ".k{color:red}.a{margin:0}.b{margin:1px}"
     assert s.own[0] == ""
     assert s.own[1] == ""
+}
+
+test "review: a @container block does not move before a rule it overrides" {
+    let g0 = ".card{padding:1rem}@container (min-width:1px){.card{padding:2rem}}"
+    let g1 = "@container (min-width:1px){.card{padding:2rem}}"
+    let s = split_shared([g0, g1], [1, 1], 80, [], 0, 0)
+    // the shared file is linked first: it must not hold the container rule while .card{padding:1rem} stays in a later file
+    assert !(s.shared.contains("@container") && s.own[0].contains(".card{padding:1rem}"))
 }

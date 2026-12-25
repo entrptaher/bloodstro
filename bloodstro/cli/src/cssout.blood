@@ -33,11 +33,33 @@ fn link_hrefs(html: str, prefix: str) -> Vec<str> {
     out
 }
 
+/// The `src` values of every `<script ...>` tag, whatever order its attributes come in (`<script defer src=..>`).
+fn script_srcs(html: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let i: u64 = 0
+    while i < html.len() {
+        let at = index_from(html, "<script", i)
+        if at >= html.len() { break }
+        let gt = index_from(html, ">", at)
+        if gt >= html.len() { break }
+        let tag = sub(html, at + 7, gt)
+        i = gt
+        if tag.is_empty() || !is_space(tag.byte(0)) { continue }
+        let sp = index_from(tag, " src=\"", 0)
+        if sp >= tag.len() { continue }
+        let s = sp + 6
+        let e = index_from(tag, "\"", s)
+        if e < tag.len() { out.push(sub(tag, s, e)) }
+    }
+    out
+}
+
 /// `src`/`href` values of scripts, module preloads and `.wasm` strings a page names, as files under `dist`.
 fn page_script_text(dist: str, html: str, base: str) -> str needs { std.sys.Fs } {
     let b = std.bytes.Bytes.new()
     let refs: Vec<str> = []
-    for pat in ["<script type=\"module\" src=\"", "<script src=\"", "<link rel=\"modulepreload\" href=\""] {
+    for r in script_srcs(html) { refs.push(r.clone()) }
+    for pat in ["<link rel=\"modulepreload\" href=\""] {
         let i: u64 = 0
         while i < html.len() {
             let at = index_from(html, pat, i)
@@ -428,4 +450,8 @@ test "union prune, inline under the limit, rename otherwise" {
     page_tokens("<p class=\"a\">x</p>", "", mut t)
     assert prune_css(".a{x:1}.b{y:2}", t) == ".a{x:1}"
     assert link_hrefs("<link rel=\"stylesheet\" href=\"/_bs/g.1.css\"><link rel=\"stylesheet\" href=\"https://x/y.css\">", "/_bs/") == ["/_bs/g.1.css"]
+}
+
+test "review: script src found with any attribute order" {
+    assert script_srcs("<script type=\"module\" src=\"/a.js\"></script><script defer src=\"/b.js\"></script><script src=\"/c.js\" async></script><script>x</script><scripts src=\"/no.js\">") == ["/a.js", "/b.js", "/c.js"]
 }

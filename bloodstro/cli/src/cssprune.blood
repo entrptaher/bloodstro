@@ -311,6 +311,18 @@ fn font_family_of(body: str) -> str {
     w.trim().clone()
 }
 
+/// True when every word of a font family name appears in an inline style or script of the page.
+fn family_in_tokens(fam: str, toks: Set<str>) -> bool {
+    let any = false
+    for w in fam.split(" ") {
+        let t = w.trim()
+        if t.is_empty() { continue }
+        if !toks.contains("k:$t") { return false }
+        any = true
+    }
+    any
+}
+
 fn emit_pruned(nodes: Vec<CssNode>, toks: Set<str>, used: str, tw: bool, all: bool, lists: bool, mut out: std.bytes.Bytes) {
     for t in nodes {
         if t.kind == 2 { out.push_str(t.sel); continue }
@@ -332,12 +344,12 @@ fn emit_pruned(nodes: Vec<CssNode>, toks: Set<str>, used: str, tw: bool, all: bo
         if t.sel.starts_with("@keyframes") || t.sel.starts_with("@-webkit-keyframes") {
             let parts = t.sel.split(" ")
             let name: str = if parts.len() > 1 { parts[1].trim().clone() } else { "" }
-            if mentions_word(used, name) { out.push_str("${t.sel}{${t.body}}") }
+            if mentions_word(used, name) || toks.contains("k:$name") { out.push_str("${t.sel}{${t.body}}") }
             continue
         }
         if t.sel.starts_with("@font-face") {
             let fam = font_family_of(t.body)
-            if !fam.is_empty() && used.contains(fam) { out.push_str("${t.sel}{${t.body}}") }
+            if !fam.is_empty() && (used.contains(fam) || family_in_tokens(fam, toks)) { out.push_str("${t.sel}{${t.body}}") }
             continue
         }
         if t.sel.starts_with("@") {
@@ -398,6 +410,43 @@ pub fn prune_css_with(css: str, toks: Set<str>, lists: bool) -> str {
     out.to_str() ?? css.clone()
 }
 
+/// `fooBar` -> `foo-bar` (the attribute a `dataset` key names).
+fn dataset_attr(w: str) -> str {
+    let b = std.bytes.Bytes.with_capacity(w.len() + 4)
+    for i in 0..w.len() {
+        let c = w.byte(i)
+        if c >= 'A' && c <= 'Z' { b.push_byte('-'); b.push_byte(c + 32) } else { b.push_byte(c) }
+    }
+    b.to_str() ?? w.clone()
+}
+
+/// Words of an inline `style` value that can name a keyframes rule or a font family (`k:` tokens).
+fn add_style_words(val: str, mut toks: Set<str>) {
+    let i: u64 = 0
+    while i < val.len() {
+        if is_word_start(val.byte(i)) && (i == 0 || !is_word_char(val.byte(i - 1))) {
+            let k = i
+            while k < val.len() && is_word_char(val.byte(k)) { k += 1 }
+            toks.insert("k:${sub(val, i, k)}")
+            i = k
+            continue
+        }
+        i += 1
+    }
+}
+
+/// Class tokens of a `class` attribute value (any whitespace separates them).
+fn add_classes(val: str, mut toks: Set<str>) {
+    let i: u64 = 0
+    while i < val.len() {
+        if is_space(val.byte(i)) { i += 1; continue }
+        let k = i
+        while k < val.len() && !is_space(val.byte(k)) { k += 1 }
+        toks.insert("c:${sub(val, i, k)}")
+        i = k
+    }
+}
+
 fn add_words(text: str, mut toks: Set<str>) {
     let i: u64 = 0
     while i < text.len() {
@@ -411,6 +460,9 @@ fn add_words(text: str, mut toks: Set<str>) {
             let lw = lower(w)
             toks.insert("a:$lw")
             toks.insert("t:$lw")
+            toks.insert("k:$w")
+            // `el.dataset.fooBar` sets the attribute data-foo-bar
+            toks.insert("a:data-${dataset_attr(w)}")
             i = k
             continue
         }
@@ -452,7 +504,8 @@ pub fn page_tokens(html: str, scripts: str, mut toks: Set<str>) {
                     let ve = vs
                     while ve < attrs.len() && (if qc != 0 { attrs.byte(ve) != qc } else { !is_space(attrs.byte(ve)) }) { ve += 1 }
                     let val = sub(attrs, vs, ve)
-                    if name == "class" { for c in val.split(" ") { if !c.trim().is_empty() { toks.insert("c:${c.trim()}") } } }
+                    if name == "class" { add_classes(val, mut toks) }
+                    if name == "style" { add_style_words(val, mut toks) }
                     if name == "id" { toks.insert("i:$val") }
                     a = if qc != 0 { ve + 1 } else { ve }
                 }
@@ -562,4 +615,21 @@ test "tailwind: preflight and theme layers stay whole, utilities prune" {
     assert prune_css(css, t) == "@layer theme{:root{--x:1}}@layer base{h1{font-size:inherit}b{font-weight:bolder}}@layer utilities{.flex{display:flex}}"
     // not a Tailwind stylesheet: a `base` layer prunes like any other rules
     assert prune_css("@layer base{h1{a:1}b{b:2}}", t) == ""
+}
+
+test "review: script-set dataset keys, inline-style animations, whitespace-separated classes" {
+    // el.dataset.state sets the attribute data-state
+    let t1 = toks_of("<div>x</div>", "el.dataset.state = \"open\"; el.dataset.fooBar = 1")
+    let p1 = prune_css("[data-state=open]{a:1}[data-foo-bar]{b:2}", t1)
+    assert p1.contains("[data-state=open]{a:1}")
+    assert p1.contains("[data-foo-bar]{b:2}")
+    // class values may be separated by any whitespace
+    let t2 = toks_of("<p class=\"a\n  b\tc\">x</p>", "")
+    assert prune_css(".a{x:1}.b{y:2}.c{z:3}", t2) == ".a{x:1}.b{y:2}.c{z:3}"
+    // a keyframes rule only an inline style attribute uses
+    let t3 = toks_of("<div style=\"animation: spin 1s\">x</div>", "")
+    assert prune_css("@keyframes spin{to{opacity:0}}", t3).contains("@keyframes spin")
+    // a keyframes name only a script sets
+    let t4 = toks_of("<div>x</div>", "el.style.animation = \"spin 1s\"")
+    assert prune_css("@keyframes spin{to{opacity:0}}", t4).contains("@keyframes spin")
 }
