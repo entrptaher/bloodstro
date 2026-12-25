@@ -164,6 +164,37 @@ class CliSuite:
         t("create-key prints a fresh 256-bit key", "`astro create-key`: Generates a key to encrypt props passed to server islands (ASTRO_KEY=<base64 32 bytes>)",
           "stdout BLOODSTRO_KEY=<base64 of 32 bytes>, different each run, stderr says how to use it", create_key)
 
+        # add (Astro `astro add <integration>` edits the config; the recipes live in cli/src/adapters.blood)
+        def add_cmd():
+            ad = os.path.join(TMP, "cli-add")
+            shutil.rmtree(ad, ignore_errors=True)
+            os.makedirs(ad)
+            cfg = os.path.join(ad, "bloodstro.config.blood")
+            open(cfg, "w").write("namespace site.config\n\npub fn config() -> bloodstro.rt.Config {\n    bloodstro.rt.Config {\n"
+                                 "        site: \"https://x.test\"\n        output: .Static\n    }\n}\n")
+            def run(*a):
+                return subprocess.run([BIN, "add", *a], cwd=ad, env=ENV, capture_output=True, text=True, timeout=60)
+            r0 = run()
+            rs = run("standalone")
+            c1 = open(cfg).read()
+            rt = run("static")
+            c2 = open(cfg).read()
+            rp = run("prefetch"); c3 = open(cfg).read()
+            rp2 = run("prefetch"); c4 = open(cfg).read()
+            rr = run("robots"); rr2 = run("robots"); c5 = open(cfg).read()
+            ok = (r0.returncode == 2 and "usage" in r0.stderr
+                  and rs.returncode == 0 and "output: .Server" in c1
+                  and rt.returncode == 0 and "output: .Static" in c2 and "output: .Server" not in c2
+                  and rp.returncode == 0 and 'prefetch: "hover"' in c3 and c3 == c4
+                  and rr.returncode == 0 and rr2.returncode == 0 and c5.count("site.integrations.robots") == 1
+                  and os.path.exists(os.path.join(ad, "integrations"))
+                  and run("no-such-thing-xyz").returncode != 0)
+            if ok:
+                shutil.rmtree(ad, ignore_errors=True)
+            return ok, "rc %d/%d/%d/%d/%d/%d" % (r0.returncode, rs.returncode, rt.returncode, rp.returncode, rr.returncode, rr2.returncode)
+        t("add <name> edits the config, is idempotent, rejects unknown names", "`astro add <integration>`: updates the config file and installs the integration (output adapter, tailwind, ...)",
+          "no name exits 2 with usage; standalone/static switch output; prefetch sets the strategy once; robots lists one entry and writes integrations/; unknown name exits non-zero", add_cmd)
+
         # --timings / --verbose / --silent / --force
         def timings():
             r = subprocess.run([BIN, "build", "--timings"], cwd=d, env=ENV, capture_output=True, text=True, timeout=900)
