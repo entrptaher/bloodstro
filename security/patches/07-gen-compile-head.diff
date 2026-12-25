@@ -1,0 +1,46 @@
+diff --git a/bloodstro/cli/src/gen.blood b/bloodstro/cli/src/gen.blood
+index e89231e..9109ac4 100644
+--- a/bloodstro/cli/src/gen.blood
++++ b/bloodstro/cli/src/gen.blood
+@@ -447,13 +447,8 @@ pub fn save(st: bloodstro.rt.State, mut ctx: bloodstro.rt.Ctx) needs { sql.Db, s
+     let id = s.id.clone()
+     if id.is_empty() || s.regenerate_id {
+         if !id.is_empty() { let _ = try { bloodstro.db.session_remove(id)? } }
+-        match bloodstro.rt.random_hex(16) {
+-            .Some(h) => id = h,
+-            .None => {
+-                ctx.random_error = "cannot create a session id: the system random source failed"
+-                return
+-            },
+-        }
++        id = bloodstro.rt.random_hex(16)
++        if id.is_empty() { return }
+     }
+     let pairs: Vec<(str, str)> = []
+     for p in s.data { pairs.push((p.name.clone(), p.value.clone())) }
+@@ -621,13 +616,8 @@ pub fn save(st: bloodstro.rt.State, mut ctx: bloodstro.rt.Ctx) needs { std.sys.N
+     let id = s.id.clone()
+     if id.is_empty() || s.regenerate_id {
+         if !id.is_empty() { let _ = try { bloodstro.db.rsession.session_remove(url.clone(), id)? } }
+-        match bloodstro.rt.random_hex(16) {
+-            .Some(h) => id = h,
+-            .None => {
+-                ctx.random_error = "cannot create a session id: the system random source failed"
+-                return
+-            },
+-        }
++        id = bloodstro.rt.random_hex(16)
++        if id.is_empty() { return }
+     }
+     let pairs: Vec<(str, str)> = []
+     for p in s.data { pairs.push((p.name.clone(), p.value.clone())) }
+@@ -1867,8 +1857,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
+             out_line(mut r, "            std.Malformed { .. } => return st.server_error(ctx, \"malformed data while rendering server island ${defer_names[k]}\"),")
+             out_line(mut r, "            std.json.Bad { .. } => return st.server_error(ctx, \"bad JSON while rendering server island ${defer_names[k]}\"),")
+             out_line(mut r, "        }")
+-            out_line(mut r, "        if !ctx.random_error.is_empty() { return st.server_error(ctx, ctx.random_error.clone()) }")
+-        out_line(mut r, "        return bloodstro.rt.server_island_response(out.finish().into_str())")
++            out_line(mut r, "        return bloodstro.rt.server_island_response(out.finish().into_str())")
+             out_line(mut r, "    }")
+         }
+         out_line(mut r, "    http.Response.status(404)")

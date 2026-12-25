@@ -41,7 +41,94 @@ pub fn hrana_base(url: str) -> str {
     url.clone()
 }
 
-/// Plain `http://` is only for a Hrana server on the same machine.
-pub fn hrana_allow_http(url: str) -> bool { hrana_base(url).starts_with("http://") }
+fn lower_host(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        out.push_byte(if c >= 'A' && c <= 'Z' { c + 32 } else { c })
+    }
+    out.to_str() ?? s.clone()
+}
 
-pub fn hrana_allow_private(url: str) -> bool { url.contains("127.0.0.1") || url.contains("localhost") }
+/// Hostname or IP literal of a database URL's authority (userinfo and port removed, IPv6 brackets stripped).
+pub fn hrana_url_host(url: str) -> str {
+    let s = hrana_base(url)
+    let start: u64 = 0
+    let i: u64 = 0
+    while i + 2 < s.len() {
+        if s.byte(i) == ':' && s.byte(i + 1) == '/' && s.byte(i + 2) == '/' {
+            start = i + 3
+            break
+        }
+        i += 1
+    }
+    let end = start
+    let j: u64 = start
+    while j < s.len() {
+        let c = s.byte(j)
+        if c == '/' || c == '?' || c == '#' { break }
+        j += 1
+    }
+    end = j
+    let hstart = start
+    let k: u64 = start
+    while k < end {
+        if s.byte(k) == '@' { hstart = k + 1 }
+        k += 1
+    }
+    let hend = end
+    if hstart < end && s.byte(hstart) == '[' {
+        let m: u64 = hstart + 1
+        while m < end {
+            if s.byte(m) == ']' { return lower_host(s[hstart + 1..m].clone()) }
+            m += 1
+        }
+        return ""
+    }
+    let m: u64 = hstart
+    while m < end {
+        if s.byte(m) == ':' { hend = m; break }
+        m += 1
+    }
+    let h = lower_host(s[hstart..hend].clone())
+    if h.len() > 1 && h.ends_with(".") { return h[0..h.len() - 1].clone() }
+    h
+}
+
+fn ipv4_loopback(h: str) -> bool {
+    // 127.0.0.0/8: four decimal octets 0..255, first equal to 127
+    if !h.starts_with("127.") { return false }
+    let octets: u64 = 1
+    let digits: u64 = 0
+    let val: u64 = 0
+    for i in 4..h.len() {
+        let c = h.byte(i)
+        if c >= '0' && c <= '9' {
+            val = val * 10 + (c - '0').to_u64()
+            if val > 255 { return false }
+            digits += 1
+            if digits > 3 { return false }
+        } else if c == '.' && digits > 0 {
+            octets += 1
+            digits = 0
+            val = 0
+        } else {
+            return false
+        }
+    }
+    octets == 3 && digits > 0
+}
+
+fn is_loopback_host(h: str) -> bool {
+    h == "localhost" || h.ends_with(".localhost") || h == "::1" || ipv4_loopback(h)
+}
+
+/// Plain `http://` (bearer token in cleartext) is allowed only when the authority host is loopback.
+pub fn hrana_allow_http(url: str) -> bool {
+    hrana_base(url).starts_with("http://") && is_loopback_host(hrana_url_host(url))
+}
+
+/// Private/loopback IP fetches are allowed only when the authority host itself is loopback (never a userinfo, path or query match).
+pub fn hrana_allow_private(url: str) -> bool {
+    is_loopback_host(hrana_url_host(url))
+}

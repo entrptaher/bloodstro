@@ -1,0 +1,67 @@
+diff --git a/bloodstro/rt/src/router.blood b/bloodstro/rt/src/router.blood
+index acb1159..09092a5 100644
+--- a/bloodstro/rt/src/router.blood
++++ b/bloodstro/rt/src/router.blood
+@@ -330,7 +330,7 @@ pub fn Router.resolve(r: Router, req: http.Request) -> Resolved {
+         // Astro (core/redirects/render.js): the query is not carried over, the Location is encodeURI of the filled target,
+         // an external destination is sent as written, and the configured status counts only for a destination that is a route
+         let external = rule.to.starts_with("http://") || rule.to.starts_with("https://") || rule.to.starts_with("//")
+-        let loc = if external { rule.to.clone() } else { encode_uri(fill_pattern(rule.to, params)) }
++        let loc = if external { rule.to.clone() } else { same_origin_location(encode_uri(fill_pattern(rule.to, params))) }
+         let status: u16 = if rule.explicit && rule.to_route { rule.status } else if req.method() == .Get { 301 } else { 308 }
+         return .Answer { response: redirect_response(status, loc) }
+     }
+@@ -338,7 +338,7 @@ pub fn Router.resolve(r: Router, req: http.Request) -> Resolved {
+         let p = raw_path(req)
+         let q = raw_query(req)
+         let canon: str = if p.ends_with("/") { p[0..p.len() - 1].clone() } else { "$p/" }
+-        let loc = if q.is_empty() { canon } else { "$canon?$q" }
++        let loc = same_origin_location(if q.is_empty() { canon } else { "$canon?$q" })
+         return .Answer { response: redirect_response(308, loc) }
+     }
+     .Hit { idx: reg.idx.to_u64() }
+@@ -412,6 +412,26 @@ pub fn Router.match_path(r: Router, path: str) -> Option<(u64, Vec<Param>)> {
+     best
+ }
+ 
++/// Collapse duplicate leading slashes/backslashes on an internal redirect target (`//evil.com` -> `/evil.com`),
++/// as Astro's `collapseDuplicateLeadingSlashes` does, so a filled param can never form a protocol-relative Location.
++pub fn same_origin_location(loc: str) -> str {
++    if !loc.starts_with("/") { return loc.clone() }
++    let i: u64 = 0
++    while i < loc.len() {
++        let c = loc.byte(i)
++        if c != '/' && c != '\\' { break }
++        i += 1
++    }
++    "/${loc[i..loc.len()].clone()}"
++}
++
++test "internal redirect locations collapse leading slashes" {
++    assert same_origin_location("//evil.com") == "/evil.com"
++    assert same_origin_location("///evil.com/x?a=1") == "/evil.com/x?a=1"
++    assert same_origin_location("/\\evil.com") == "/evil.com"
++    assert same_origin_location("/ok/path") == "/ok/path"
++}
++
+ /// A redirect response with a `Location` header and a tiny body.
+ pub fn redirect_response(status: u16, location: str) -> http.Response {
+     let h = std.bytes.Bytes.with_capacity(location.len() + 16)
+diff --git a/bloodstro/rt/src/server.blood b/bloodstro/rt/src/server.blood
+index 29e0a48..732c831 100644
+--- a/bloodstro/rt/src/server.blood
++++ b/bloodstro/rt/src/server.blood
+@@ -244,11 +244,11 @@ fn State.fast_inner(st: State, req: http.Request) -> Option<http.Response> needs
+         match st.cfg.trailing_slash {
+             .Never => if slashed {
+                 let canon: str = raw[0..raw.len() - 1].clone()
+-                return .Some(redirect_response(308, if q.is_empty() { canon } else { "$canon?$q" }))
++                return .Some(redirect_response(308, same_origin_location(if q.is_empty() { canon } else { "$canon?$q" })))
+             },
+             .Always => if !slashed {
+                 let canon = "$raw/"
+-                return .Some(redirect_response(308, if q.is_empty() { canon } else { "$canon?$q" }))
++                return .Some(redirect_response(308, same_origin_location(if q.is_empty() { canon } else { "$canon?$q" })))
+             },
+             .Ignore => {},
+         }

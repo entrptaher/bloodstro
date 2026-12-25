@@ -4,7 +4,7 @@ namespace dbtool
 
 pub fn run_hrana(url: str, token: str, a: Args) -> u8 needs { std.sys.Net, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.TlsRoots, std.sys.Dns, std.sys.Stdio } {
     let base: str = if url.starts_with("libsql://") { "https://${url[9..url.len()].clone()}" } else if url.starts_with("wss://") { "https://${url[6..url.len()].clone()}" } else { url.clone() }
-    let cfg = http.ClientFetchConfig { allow_http: base.starts_with("http://"), allow_private_ips: base.contains("127.0.0.1") || base.contains("localhost") }
+    let cfg = http.ClientFetchConfig { allow_http: bloodstro.db.hrana_allow_http(url), allow_private_ips: bloodstro.db.hrana_allow_private(url) }
     let r = try {
         provide { http.DnsLookup, http.ClientFetch(cfg), bloodstro.db.hrana.Open(base, token) } {
             dispatch(a)?

@@ -22,6 +22,32 @@ test "file urls and hrana bases" {
     assert !hrana_allow_private("https://h.example")
 }
 
+test "hrana http and private-ip checks use the authority host, never userinfo, path or query" {
+    // http is cleartext credentials: loopback only
+    assert hrana_allow_http("http://localhost:8080/v3")
+    assert hrana_allow_http("http://[::1]:8080/")
+    assert hrana_allow_http("http://127.0.0.2:8080/")
+    assert !hrana_allow_http("http://db.internal.example:8080/")
+    assert !hrana_allow_http("http://127.0.0.1.evil.com/")
+    assert !hrana_allow_http("http://localhost.evil.com/")
+    assert !hrana_allow_http("http://localhost@evil.com/")
+    assert !hrana_allow_http("http://evil.com/?localhost")
+    assert hrana_allow_http("http://evil.com@127.0.0.1:8080/")
+    assert !hrana_allow_http("libsql://127.0.0.1") // libsql:// maps to https
+    assert hrana_url_host("http://user:pw@LOCALHOST:8080/db") == "localhost"
+
+    // private-IP allowance is loopback only, not substring matches anywhere in the URL
+    assert hrana_allow_private("http://[::1]:4000")
+    assert hrana_allow_private("http://foo.localhost:4000")
+    assert !hrana_allow_private("http://169.254.169.254/latest/meta-data?next=localhost")
+    assert !hrana_allow_private("http://169.254.169.254/127.0.0.1")
+    assert !hrana_allow_private("https://10.0.0.5/?u=http://localhost")
+    assert !hrana_allow_private("http://localhost.evil.test/")
+    assert !hrana_allow_private("http://127.0.0.1.evil.test/")
+    assert !hrana_allow_private("http://127.0.0.1x/")
+    assert !hrana_allow_private("http://127.256.0.1/")
+}
+
 test "db_file follows a file: remote URL, BLOODSTRO_DATABASE_FILE wins" {
     provide { std.sys.Env.Test } {
         std.sys.Env.Test.set("BLOODSTRO_DB_REMOTE_URL", "file:./other.db")
