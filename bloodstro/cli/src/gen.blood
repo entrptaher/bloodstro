@@ -692,6 +692,7 @@ pub fn image_endpoint_source(cfg_code: str) -> str {
     s.push_str("namespace site.bs_image\n\n")
     s.push_str("pub fn answer(st: bloodstro.rt.State, req: http.Request) -> http.Response needs { std.sys.Fs } {\n")
     s.push_str("    if req.method() != .Get && req.method() != .Head { return http.Response.status(405) }\n")
+    s.push_str("    if !bloodstro.rt.raw_query(req).contains(\"href=\") { return http.Response.text(400, \"Invalid request\") }\n")
     s.push_str("    let cfg: bloodstro.extras.imgsvc.ImageConfig = $cfg_code\n")
     s.push_str("    cfg.public_dir = st.opts.client.clone()\n")
     s.push_str("    let r = bloodstro.extras.imgsvc.respond(bloodstro.rt.raw_query(req), cfg)\n")
@@ -1778,7 +1779,13 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         out_line(mut r, "    }")
     }
     if mount_image {
-        out_line(mut r, "    if bloodstro.rt.raw_path(req) == ${blood_str(page_pattern_with_base(base, "/$aseg/image"))} { return site.bs_image.answer(st, req) }")
+        // Astro's image endpoint is `/_image` (reserved: it wins over a user `[...rest]` page); `/$aseg/image` stays as the fingerprinted-asset form
+        out_line(mut r, "    if bloodstro.rt.raw_path(req) == ${blood_str(page_pattern_with_base(base, "/$aseg/image"))} || bloodstro.rt.raw_path(req) == ${blood_str(page_pattern_with_base(base, "/_image"))} { return site.bs_image.answer(st, req) }")
+    }
+    if cfg.server && !mount_image {
+        // a site that never resizes images has no image code, but `/_image` is still a reserved framework route (Astro: it answers
+        // before any user route, `[...rest]` included): 400 without `href`, 404 for a source it cannot read
+        out_line(mut r, "    if bloodstro.rt.raw_path(req) == ${blood_str(page_pattern_with_base(base, "/_image"))} { return http.Response.text(if bloodstro.rt.raw_query(req).contains(\"href=\") { 404 } else { 400 }, if bloodstro.rt.raw_query(req).contains(\"href=\") { \"Not Found\" } else { \"Invalid request\" }) }")
     }
     if has_deferred {
         out_line(mut r, "    if st.server_island_path(req) {")
