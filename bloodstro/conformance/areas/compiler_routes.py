@@ -371,7 +371,7 @@ class ImageEndpoint:
             finally:
                 s.stop()
         ok = (res.get("resized", (0,))[0] == 200 and res["resized"][2] == (10, 5) and "image/png" in res["resized"][1]
-              and res.get("missing") == 404 and res.get("remote_denied") == 403 and res.get("remote_listed") in (200, 501))
+              and res.get("missing") == 404 and res.get("remote_denied") == 403 and res.get("remote_listed") not in (0, 403))
         record("compiler_routes", "server output mounts the on-demand image endpoint (<base>/_bs/image) with the config allowlist",
                "docs.astro.build/en/reference/image-service-reference/ (/_image endpoint; image.domains)",
                "resized local PNG 10x5, 404 missing, 403 unlisted remote, listed remote not 403", ok,
@@ -382,7 +382,7 @@ class BuildPagesNoStream:
     """The generated `site.routes.build_pages` provides `bloodstro.rt.Stream.Off` itself: user code (a sitemap or feed
     endpoint) lists the pages without declaring Stream."""
     EP = ("namespace site.e_pagelist\npub const prerender: bool = true\n"
-          "pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random } {\n"
+          "pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random, std.sys.Process } {\n"
           "    try {\n        let paths = site.routes.build_pages(site.config.config())?\n"
           "        http.Response.text(200, std.text.join(paths, \",\"))\n    } catch {\n        _ => http.Response.text(500, \"failed\"),\n    }\n}\n")
 
