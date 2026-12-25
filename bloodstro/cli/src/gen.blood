@@ -1288,7 +1288,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     if cfg.view_transitions {
         let u = router_asset(fw, assets_dir, mut asset_names)?
         router_tag = "<script type=\"module\" src=\"$abase$u\"></script>"
-        nav_head.push_str("<meta name=\"view-transition\" content=\"same-origin\">$router_tag")
+        nav_head.push_str("<meta name=\"view-transition\" content=\"same-origin\"><meta name=\"astro-view-transitions-enabled\" content=\"true\">$router_tag")
     }
     let pf_obj = cfg.prefetch_all_set || !cfg.prefetch_default_strategy.is_empty()
     if !cfg.prefetch.is_empty() || pf_obj {

@@ -188,6 +188,10 @@ fn bundle_import(root: str, base: str, assets_dir: str, mut b: Bundle, from: str
         if find_mod(b, ENV_CLIENT_KEY) is .Some(id) { return id }
         return bundle_synth(mut b, ENV_CLIENT_KEY, "Object.assign(exports,globalThis.__bsEnv||{});")
     }
+    if spec == ASTRO_TRANSITIONS_CLIENT_KEY {
+        if find_mod(b, ASTRO_TRANSITIONS_CLIENT_KEY) is .Some(id) { return id }
+        return bundle_synth(mut b, ASTRO_TRANSITIONS_CLIENT_KEY, astro_transitions_client_js())
+    }
     if !(path.starts_with("./") || path.starts_with("../") || path.starts_with("/")) {
         js_error(mut b, from, "cannot import `$spec`: only relative paths (`./x.js`) and project paths (`/src/x.js`) are bundled; copy the file into the project")
         return fail_module(mut b, "missing:$spec")
@@ -530,4 +534,15 @@ test "scripts without imports are emitted plain, several in blocks" {
     assert e.files[0].1 == "let x=1;console.log(x)"
     assert e.files[1].1 == "{let x=1;console.log(x)}{let x=2}"
     assert !e.files[1].1.contains("$$m")
+}
+
+test "astro:transitions/client synth module emits its exports" {
+    let b = Bundle.new()
+    let code = astro_transitions_client_js()
+    let id = bundle_synth(mut b, ASTRO_TRANSITIONS_CLIENT_KEY, code)
+    assert id == 0
+    assert find_mod(b, ASTRO_TRANSITIONS_CLIENT_KEY) is .Some(0)
+    let e = bundle_emit(b, [[id]], "/_bs")
+    assert e.files.len() == 1
+    assert e.files[0].1.contains("supportsViewTransitions") && e.files[0].1.contains("TransitionBeforeSwapEvent")
 }

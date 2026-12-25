@@ -1,0 +1,192 @@
+namespace bloodstro.cli
+
+/// Virtual module key for `astro:transitions/client` (`bundle_import` in cli/src/jsbundle.blood).
+pub const ASTRO_TRANSITIONS_CLIENT_KEY: str = "astro:transitions/client"
+
+/// `bundle_synth` body of `astro:transitions/client`, exporting the `astro:transitions/client` names.
+/// The event classes are shared with `bs-router.js` through `globalThis.__bsTrans`, so
+/// `event instanceof TransitionBeforePreparationEvent` holds for router events regardless of script order.
+pub fn astro_transitions_client_js() -> str {
+    r#"function __bsTransClasses() {
+  const g = globalThis
+  if (g.__bsTrans) return g.__bsTrans
+  const E = { enumerable: true }
+  class BeforeEvent extends Event {
+    constructor(type, init, from, to, direction, navigationType, sourceElement, info, newDocument, signal) {
+      super(type, init)
+      this.from = from
+      this.to = to
+      this.direction = direction
+      this.navigationType = navigationType
+      this.sourceElement = sourceElement
+      this.info = info
+      this.newDocument = newDocument
+      this.signal = signal
+      Object.defineProperties(this, {
+        from: E,
+        to: E,
+        direction: E,
+        navigationType: E,
+        sourceElement: E,
+        info: E,
+        newDocument: E,
+        signal: E
+      })
+    }
+  }
+  class TransitionBeforePreparationEvent extends BeforeEvent {
+    constructor(from, to, direction, navigationType, sourceElement, info, newDocument, signal, formData, loader) {
+      super("astro:before-preparation", { cancelable: true }, from, to, direction, navigationType, sourceElement, info, newDocument, signal)
+      this.formData = formData
+      this.loader = loader.bind(this, this)
+      Object.defineProperties(this, { formData: E, loader: E })
+    }
+  }
+  class TransitionBeforeSwapEvent extends BeforeEvent {
+    constructor(afterPreparation, viewTransition) {
+      super("astro:before-swap", undefined, afterPreparation.from, afterPreparation.to, afterPreparation.direction, afterPreparation.navigationType, afterPreparation.sourceElement, afterPreparation.info, afterPreparation.newDocument, afterPreparation.signal)
+      this.viewTransition = viewTransition
+      this.swap = () => (T.defaultSwap && T.defaultSwap(this.newDocument))
+      Object.defineProperties(this, { viewTransition: E, swap: E })
+    }
+  }
+  const T = { TransitionBeforePreparationEvent, TransitionBeforeSwapEvent, defaultSwap: null }
+  g.__bsTrans = T
+  return T
+}
+
+function __bsTransSwap(T) {
+  if (T.swapFunctions) return T
+  const D = document
+  const PERSIST = "data-astro-transition-persist"
+  const NON_OVER = ["data-astro-transition", "data-astro-transition-fallback"]
+  const seen = new Set()
+  const detect = (s) => {
+    const k = s.src ? new URL(s.src, location.href).href : s.textContent
+    if (seen.has(k)) return true
+    seen.add(k)
+    return false
+  }
+  const findIn = (sel, root) => [...root.querySelectorAll(sel)]
+  const persistedHead = (el, doc) => {
+    const id = el.getAttribute(PERSIST)
+    if (id) {
+      const found = findIn("[" + PERSIST + "]", doc.head).find((x) => x.getAttribute(PERSIST) == id)
+      if (found) return found
+    }
+    if (el.matches("link[rel=stylesheet]")) {
+      const h = el.getAttribute("href")
+      const found = findIn("link[rel=stylesheet]", doc.head).find((x) => x.getAttribute("href") == h)
+      if (found) return found
+    }
+    if (el.tagName == "STYLE" && el.textContent) {
+      const found = findIn("style", doc.head).find((s) => s.textContent == el.textContent)
+      if (found) return found
+    }
+    if (el.matches("link[rel=preload][as=font]")) {
+      const h = el.getAttribute("href")
+      const found = findIn("link[rel=preload][as=font]", doc.head).find((x) => x.getAttribute("href") == h)
+      if (found) return found
+    }
+    return null
+  }
+  const swapFunctions = {
+    deselectScripts(doc) {
+      for (const s of doc.scripts) {
+        if (!s.hasAttribute("data-astro-rerun") && detect(s)) s.dataset.astroExec = ""
+      }
+    },
+    swapRootAttributes(newDoc) {
+      const root = D.documentElement
+      const keep = [...root.attributes].filter((a) => (root.removeAttribute(a.name), NON_OVER.includes(a.name)))
+      for (const a of [...newDoc.documentElement.attributes, ...keep]) root.setAttribute(a.name, a.value)
+    },
+    swapHeadElements(doc) {
+      for (const el of [...D.head.children]) {
+        const found = persistedHead(el, doc)
+        if (found) found.remove()
+        else el.remove()
+      }
+      D.head.append(...[...doc.head.children].filter((c) => c.nodeType == 1))
+    },
+    swapBodyElement(newElement, oldElement) {
+      const pairs = []
+      for (const el of oldElement.querySelectorAll("[" + PERSIST + "]")) {
+        if (pairs.some((p) => p.old.contains(el))) continue
+        const id = el.getAttribute(PERSIST)
+        const target = [...newElement.querySelectorAll("[" + PERSIST + "]")].find((x) => x.getAttribute(PERSIST) == id)
+        if (!target) continue
+        pairs.push({ old: el, target })
+        D.documentElement.appendChild(el)
+      }
+      oldElement.replaceWith(newElement)
+      for (const p of pairs) {
+        const old = p.old, target = p.target
+        target.replaceWith(old)
+        if (target.localName == "astro-island" && old.getAttribute("props") != target.getAttribute("props")) {
+          const pp = old.getAttribute("data-astro-transition-persist-props")
+          if (pp == null || pp == "false") {
+            old.setAttribute("ssr", "")
+            old.setAttribute("props", target.getAttribute("props") || "")
+          }
+        }
+      }
+    },
+    saveFocus() {
+      const el = D.activeElement
+      if (el && el.closest && el.closest("[" + PERSIST + "]")) {
+        const inp = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
+        const start = inp ? el.selectionStart : null, end = inp ? el.selectionEnd : null
+        return () => {
+          el.focus()
+          if (inp && typeof start == "number") { el.selectionStart = start; el.selectionEnd = end }
+        }
+      }
+      return () => {}
+    }
+  }
+  T.swapFunctions = swapFunctions
+  T.defaultSwap = (doc) => {
+    swapFunctions.deselectScripts(doc)
+    swapFunctions.swapRootAttributes(doc)
+    swapFunctions.swapHeadElements(doc)
+    const restore = swapFunctions.saveFocus()
+    swapFunctions.swapBodyElement(doc.body, D.body)
+    restore()
+  }
+  return T
+}
+
+const T = __bsTransClasses();
+__bsTransSwap(T);
+const supportsViewTransitions = !!document.startViewTransition;
+const transitionEnabledOnThisPage = () => !!document.querySelector("[name=astro-view-transitions-enabled]");
+const getFallback = () => {
+  const el = document.querySelector("[name=astro-view-transitions-fallback]");
+  return el ? el.getAttribute("content") : "animate";
+};
+const navigate = async (href, options) => {
+  if (typeof window.bsNavigate === "function") return window.bsNavigate(href, options || {});
+  location.href = new URL(href, location.href).href;
+};
+exports.supportsViewTransitions = supportsViewTransitions;
+exports.transitionEnabledOnThisPage = transitionEnabledOnThisPage;
+exports.getFallback = getFallback;
+exports.navigate = navigate;
+exports.TransitionBeforePreparationEvent = T.TransitionBeforePreparationEvent;
+exports.TransitionBeforeSwapEvent = T.TransitionBeforeSwapEvent;
+exports.swapFunctions = T.swapFunctions;
+"#
+}
+
+test "astro:transitions/client synth module exports required names as CommonJS exports" {
+    let s = astro_transitions_client_js()
+    for name in ["supportsViewTransitions", "transitionEnabledOnThisPage", "getFallback", "navigate", "TransitionBeforePreparationEvent", "TransitionBeforeSwapEvent", "swapFunctions"] {
+        assert s.contains("exports.$name =")
+    }
+    for k in ["deselectScripts", "swapRootAttributes", "swapHeadElements", "swapBodyElement", "saveFocus"] {
+        assert s.contains("$k(")
+    }
+    assert !s.contains("export ") && !s.contains("import ")
+    assert s.contains("__bsTrans")
+}
