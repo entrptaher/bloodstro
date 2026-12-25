@@ -13,6 +13,8 @@ pub struct RawEntry {
     pub json: str
     /// Where it came from (file path, or a label chosen by a custom loader).
     pub path: str
+    /// Raw-file xxh64 digest from the glob loader (`""` = derive from `json`).
+    pub digest: str = ""
 }
 
 pub fn RawEntry.new(id: str, json: str, path: str) -> RawEntry {
@@ -29,8 +31,10 @@ pub struct DataEntry<T> {
     pub size: u64
     /// Collection name, set by `in_collection` (Astro's `entry.collection`).
     pub collection: str = ""
-    /// Hash of the entry's JSON text (Astro's `entry.digest`; a different hash function, same role).
+    /// Astro's `entry.digest`: xxh64 seed 0 hex of raw file text (glob), of `json` for custom loaders, `""` for `file_collection` (Astro `file()` omits `digest`).
     pub digest: str = ""
+    /// Project-root-relative POSIX file path (Astro's `entry.filePath`; `""` for non-file labels).
+    pub file_path: str = ""
 }
 
 /// A reference to an entry of another collection (Astro's `reference("authors")`): in the schema it is
@@ -135,7 +139,8 @@ pub fn glob_raw(dir: str) -> Vec<RawEntry> needs { std.sys.Fs } fails { ContentE
         let path = std.path.join(dir, rel)
         let text = read_text_file(path)?
         let json = data_text_to_json(path, text, data_ext(rel))?
-        out.push(RawEntry { id: entry_id(rel), json, path })
+        let tb = std.bytes.of_str(text.clone())
+        out.push(RawEntry { id: entry_id(rel), json, path, digest: xxh64_hex(tb.view_of()) })
     }
     out
 }
@@ -217,7 +222,10 @@ pub fn decode_entries<T: std.Json>(raw: Vec<RawEntry>) -> Vec<DataEntry<T>> need
             mtime = ms.0
             size = ms.1
         }
-        out.push(DataEntry { id: r.id.clone(), path: r.path.clone(), data, mtime, size, collection: "", digest: content_hash(r.json.clone(), "data") })
+        let jb = std.bytes.of_str(r.json.clone())
+        let dgst = if r.digest.is_empty() { xxh64_hex(jb.view_of()) } else { r.digest.clone() }
+        let fpath = if ex { project_rel_path(r.path) } else { "" }
+        out.push(DataEntry { id: r.id.clone(), path: r.path.clone(), data, mtime, size, collection: "", digest: dgst, file_path: fpath })
     }
     out
 }
@@ -227,9 +235,12 @@ pub fn data_collection<T: std.Json>(dir: str) -> Vec<DataEntry<T>> needs { std.s
     decode_entries<T>(glob_raw(dir)?)?
 }
 
-/// Load one file with many entries (Astro's `file()` loader).
+/// Load one file with many entries (Astro's `file()` loader, which omits `digest` on stored entries).
 pub fn file_collection<T: std.Json>(path: str) -> Vec<DataEntry<T>> needs { std.sys.Fs } fails { ContentError } {
-    decode_entries<T>(file_raw(path)?)?
+    let decoded = decode_entries<T>(file_raw(path)?)?
+    let out: Vec<DataEntry<T>> = Vec.with_capacity(decoded.len())
+    for e in move decoded { out.push(DataEntry { digest: "", ..e }) }
+    out
 }
 
 /// Validate the output of a custom loader.
@@ -294,7 +305,7 @@ pub fn get_entries<T: std.Json + std.Clone>(entries: Vec<DataEntry<T>>, refs: Ve
     let out: Vec<Option<DataEntry<T>>> = []
     for r in refs {
         let hit: Option<DataEntry<T>> = .None
-        for e in entries { if e.id == r.id { hit = .Some(DataEntry { id: e.id.clone(), path: e.path.clone(), data: e.data.clone(), mtime: e.mtime, size: e.size, collection: e.collection.clone(), digest: e.digest.clone() }) } }
+        for e in entries { if e.id == r.id { hit = .Some(DataEntry { id: e.id.clone(), path: e.path.clone(), data: e.data.clone(), mtime: e.mtime, size: e.size, collection: e.collection.clone(), digest: e.digest.clone(), file_path: e.file_path.clone() }) } }
         out.push(hit)
     }
     out
@@ -304,7 +315,7 @@ pub fn get_entries<T: std.Json + std.Clone>(entries: Vec<DataEntry<T>>, refs: Ve
 pub fn filter_entries<T: std.Json + std.Clone>(move entries: Vec<DataEntry<T>>, keep: fn(DataEntry<T>) -> bool) -> Vec<DataEntry<T>> {
     let out: Vec<DataEntry<T>> = []
     for e in move entries {
-        let copy = DataEntry { id: e.id.clone(), path: e.path.clone(), data: e.data.clone(), mtime: e.mtime, size: e.size, collection: e.collection.clone(), digest: e.digest.clone() }
+        let copy = DataEntry { id: e.id.clone(), path: e.path.clone(), data: e.data.clone(), mtime: e.mtime, size: e.size, collection: e.collection.clone(), digest: e.digest.clone(), file_path: e.file_path.clone() }
         if keep(copy) { out.push(e) }
     }
     out

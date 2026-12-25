@@ -1,0 +1,76 @@
+namespace bloodstro.content
+
+@derive(std.Json)
+priv struct MetaPost {
+    title: str
+}
+
+@derive(std.Json)
+priv struct MetaPerson {
+    name: str = ""
+    age: u64 = 0
+    id: str = ""
+}
+
+test "xxh64_hex matches Astro generateDigest (xxhash-wasm h64ToString, seed 0, 16 hex)" {
+    assert xxh64_hex(std.bytes.of_str("").view_of()) == "ef46db3751d8e999"
+    assert xxh64_hex(std.bytes.of_str("hello world\n").view_of()) == "5215e13b207d6d8c"
+    assert xxh64_hex(std.bytes.of_str("{\"name\":\"Ann\"}").view_of()) == "7b037aa181d1ff7d"
+    assert project_rel_path("./src\\posts\\a.md") == "src/posts/a.md"
+    assert project_rel_path("./src/data/a.json") == "src/data/a.json"
+}
+
+test "collection Entry carries Astro digest, collection and file_path" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bs_entry_meta")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let root = std.r#test.TempDir.join(t, "posts")?
+        std.sys.Fs.make_dir_all(root)?
+        std.sys.write_text(std.path.join(root, "a.md"), "---\ntitle: Alpha\n---\n\nBody of alpha.\n")?
+        let entries: Vec<Entry<MetaPost>> = collection<MetaPost>(root)?
+        assert entries.len() == 1
+        assert entries[0].digest == "6be610bdcbe2f33c"
+        assert entries[0].collection == "posts"
+        assert entries[0].file_path.ends_with("/posts/a.md")
+        let renamed = in_entry_collection<MetaPost>(entries.clone(), "blog")
+        assert renamed[0].collection == "blog"
+        assert renamed[0].digest == entries[0].digest
+        assert renamed[0].file_path == entries[0].file_path
+        let loader = Loader.new()
+        let one = get_entry<MetaPost>(root, "a", mut loader)?
+        let one_ok = match one { .Some(e) => e.collection == "posts" && e.digest == "6be610bdcbe2f33c", .None => false }
+        assert one_ok
+    }
+}
+
+priv fn meta_is_ann(e: DataEntry<MetaPerson>) -> bool { e.file_path.ends_with("ann.json") }
+
+test "data_collection and file_collection carry Astro digest and file_path semantics" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bs_data_meta")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let dir = std.r#test.TempDir.join(t, "people")?
+        std.sys.Fs.make_dir_all(dir)?
+        std.sys.write_text(std.path.join(dir, "ann.json"), "{\"name\":\"Ann\",\"age\":30}\n")?
+        let rows = data_collection<MetaPerson>(dir)?
+        assert rows.len() == 1
+        assert rows[0].digest == "c73ddab75499eb1e"
+        assert rows[0].file_path.ends_with("/people/ann.json")
+        let named = in_collection<MetaPerson>(rows, "people")
+        assert named[0].collection == "people" && named[0].digest == "c73ddab75499eb1e"
+        let named_c: Vec<DataEntry<MetaPerson>> = named.clone()
+        let kept = filter_entries<MetaPerson>(named_c, meta_is_ann)
+        assert kept.len() == 1 && kept[0].file_path.ends_with("/people/ann.json")
+        let got = get_entries<MetaPerson>(named, [Ref { id: "ann" }])
+        let got_ok = match got[0] { .Some(e) => e.file_path.ends_with("/people/ann.json") && e.digest == "c73ddab75499eb1e", .None => false }
+        assert got_ok
+
+        let fp = std.r#test.TempDir.join(t, "many.json")?
+        std.sys.write_text(fp, "[{\"id\":\"a\",\"name\":\"A\"},{\"id\":\"b\",\"name\":\"B\"}]")?
+        let many = in_collection<MetaPerson>(file_collection<MetaPerson>(fp)?, "many")
+        assert many.len() == 2
+        assert many[0].digest.is_empty() && many[1].digest.is_empty()
+        assert many[0].file_path.ends_with("/many.json") && many[0].collection == "many"
+    }
+}
+

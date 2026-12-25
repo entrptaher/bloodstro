@@ -34,6 +34,12 @@ pub struct Entry<T> {
     /// Astro's `remarkPluginFrontmatter`: the frontmatter JSON after `Loader.hooks.frontmatter` ran (equal to the
     /// frontmatter without hooks).
     pub remark_plugin_frontmatter: str = ""
+    /// Collection name (Astro's `entry.collection`; set from the directory's last segment by `collection_with`).
+    pub collection: str = ""
+    /// Project-root-relative POSIX file path (Astro's `entry.filePath`).
+    pub file_path: str = ""
+    /// Astro's `entry.digest`: xxh64 (seed 0) of the raw file contents as 16-char lowercase hex (`""` when unset).
+    pub digest: str = ""
 }
 
 /// One cached render, keyed by file path and validated by content hash.
@@ -185,6 +191,33 @@ priv fn hex64(v: u64) -> str {
     bytes_to_str(move out)
 }
 
+/// Astro's `generateDigest` (`h64ToString` of xxhash-wasm): xxh64 with seed 0, 16 lowercase hex digits.
+pub fn xxh64_hex(b: [u8]) -> str {
+    hex64(std.hash.xxh64(b, 0))
+}
+
+/// Project-root-relative POSIX path for relative loader paths (`./src/a.md` -> `src/a.md`).
+pub fn project_rel_path(p: str) -> str {
+    let s = p.replace("\\", "/")
+    while s.starts_with("./") { s = s[2..s.len()].clone() }
+    s
+}
+
+priv fn dir_collection_name(dir: str) -> str {
+    let d = dir.replace("\\", "/")
+    while d.len() > 1 && d.ends_with("/") { d = d[0..d.len() - 1].clone() }
+    let parts = d.split("/")
+    if parts.is_empty() { return d }
+    parts[parts.len() - 1].clone()
+}
+
+/// Set `entry.collection` on every entry (Astro's `getCollection` attaches the collection name).
+pub fn in_entry_collection<T>(move entries: Vec<Entry<T>>, name: str) -> Vec<Entry<T>> {
+    let out: Vec<Entry<T>> = Vec.with_capacity(entries.len())
+    for e in move entries { out.push(Entry { collection: name.clone(), ..e }) }
+    out
+}
+
 /// 128-bit content fingerprint (two seeded xxh64 passes), hex encoded.
 pub fn content_hash(text: str, salt: str) -> str {
     let b: [u8] = text
@@ -292,6 +325,9 @@ pub fn load_entry<T: std.Json>(root: str, rel: str, mut loader: Loader) -> Entry
         }
     }
     loader.cache.records.insert(path.clone(), rec.clone())
+    let fpath = project_rel_path(path)
+    let src_bytes = std.bytes.of_str(src.clone())
+    let dgst = xxh64_hex(src_bytes.view_of())
     Entry {
         id: id.clone(),
         slug: id,
@@ -311,6 +347,8 @@ pub fn load_entry<T: std.Json>(root: str, rel: str, mut loader: Loader) -> Entry
         kind: if is_mdx { "mdx" } else if rel.ends_with(".mdoc") { "mdoc" } else { "md" },
         rendered_fresh: !hit,
         remark_plugin_frontmatter: plugin_frontmatter(loader.hooks, sp.body, json),
+        file_path: fpath,
+        digest: dgst,
     }
 }
 
@@ -320,9 +358,10 @@ pub fn load_entry<T: std.Json>(root: str, rel: str, mut loader: Loader) -> Entry
 pub fn collection_with<T: std.Json>(dir: str, mut loader: Loader) -> Vec<Entry<T>> needs { std.sys.Fs } fails { ContentError } {
     let files = list_content_files(dir)?
     let out: Vec<Entry<T>> = Vec.with_capacity(files.len())
+    let name = dir_collection_name(dir)
     for rel in files {
         let e: Entry<T> = load_entry<T>(dir, rel, mut loader)?
-        if !e.draft || loader.include_drafts { out.push(e) }
+        if !e.draft || loader.include_drafts { out.push(Entry { collection: name.clone(), ..e }) }
     }
     out
 }
@@ -336,13 +375,14 @@ pub fn collection<T: std.Json>(dir: str) -> Vec<Entry<T>> needs { std.sys.Fs } f
 /// Look one entry up by id (Astro's `getEntry`): tries `id.md`, `id.mdx`, `id/index.md`,
 /// `id/index.mdx`, then falls back to scanning the collection for a matching `slug`.
 pub fn get_entry<T: std.Json>(dir: str, id: str, mut loader: Loader) -> Option<Entry<T>> needs { std.sys.Fs } fails { ContentError } {
+    let name = dir_collection_name(dir)
     let cands = [ "$id.md", "$id.mdx", "$id/index.md", "$id/index.mdx" ]
     for c in cands {
         let p = std.path.join(dir, c)
         let ex = try { std.sys.Fs.exists(p)? } catch { std.sys.IoError { .. } => false }
         if ex {
             let e: Entry<T> = load_entry<T>(dir, c, mut loader)?
-            if !e.draft || loader.include_drafts { return .Some(e) }
+            if !e.draft || loader.include_drafts { return .Some(Entry { collection: name.clone(), ..e }) }
             return .None
         }
     }
