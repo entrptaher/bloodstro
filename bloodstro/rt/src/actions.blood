@@ -182,35 +182,144 @@ fn content_type_of(c: Ctx) -> str {
 pub fn form_fields(content_type_header: str, body: str) -> Vec<(str, str)> {
     let ct = lower(content_type_header)
     if ct.starts_with("multipart/form-data") { return multipart_fields(content_type_header, body) }
-    let pairs: Vec<(str, str)> = try { http.parse_query_pairs(body)? } catch { _ => [] }
+    let raw_pairs: Vec<(str, str)> = try { http.parse_query_pairs(body)? } catch { _ => [] }
+    // Bound pair count so read_input's O(n^2) `seen` dedup cannot be amplified by tens of thousands of distinct keys.
+    let pairs: Vec<(str, str)> = []
+    for kv in raw_pairs {
+        if pairs.len() >= 1024 { break }
+        pairs.push(kv.clone())
+    }
     pairs
+}
+
+/// `(found, value_end, content_start, closed)` for the next real `--boundary` delimiter line at or after `from`.
+/// A delimiter starts at offset 0 or right after CRLF and is followed by optional SP/HTAB then CRLF, or by `--` (closing).
+/// Byte sequences like `--boundaryX` inside field/file content therefore never split a part.
+fn mp_eq_at(body: str, h: u64, dash: str) -> bool {
+    for i in 0..dash.len() {
+        if body.byte(h + i) != dash.byte(i) { return false }
+    }
+    true
+}
+
+fn mp_find_delim(body: str, dash: str, from: u64) -> (bool, u64, u64, bool) {
+    let dlen = dash.len()
+    let n = body.len()
+    let h: u64 = from
+    while h < n {
+        if (h == 0 || (h >= 2 && body.byte(h - 2) == '\r' && body.byte(h - 1) == '\n')) && h + dlen <= n {
+            if mp_eq_at(body, h, dash) {
+                let a = h + dlen
+                if a + 2 <= n && body.byte(a) == '-' && body.byte(a + 1) == '-' {
+                    let vend = if h >= 2 { h - 2 } else { h }
+                    return (true, vend, a + 2, true)
+                }
+                let q: u64 = a
+                while q < n && (body.byte(q) == ' ' || body.byte(q) == '\t') { q += 1 }
+                if q + 2 <= n && body.byte(q) == '\r' && body.byte(q + 1) == '\n' {
+                    let vend = if h >= 2 { h - 2 } else { h }
+                    return (true, vend, q + 2, false)
+                }
+            }
+        }
+        h += 1
+    }
+    (false, 0, 0, false)
+}
+
+/// Parses Content-Disposition params of one part head: `(is_file, found_name, field_name)`.
+fn mp_disposition(head: str) -> (bool, bool, str) {
+    for line in head.split("\r\n") {
+        let ll = lower(line)
+        if !ll.starts_with("content-disposition:") { continue }
+        let colon: u64 = line.find(":") ?? 19
+        let cd = line[colon + 1..line.len()].trim()
+        let is_file = false
+        let found_name = false
+        let name = ""
+        for param in cd.split(";") {
+            let t = param.trim()
+            let lt = lower(t)
+            if lt.starts_with("filename=") { is_file = true; continue }
+            if !lt.starts_with("name=") || t.len() <= 5 { continue }
+            if found_name { continue }
+            let v = t[5..t.len()]
+            if v.starts_with("\u{22}") && v.ends_with("\u{22}") && v.len() >= 2 {
+                name = v[1..v.len() - 1].clone()
+            } else {
+                name = v.clone()
+            }
+            found_name = true
+        }
+        return (is_file, found_name, name.clone())
+    }
+    (false, false, "")
 }
 
 fn multipart_fields(content_type_header: str, body: str) -> Vec<(str, str)> {
     let out: Vec<(str, str)> = []
     let found: Option<u64> = try { .Some(lower(content_type_header).find("boundary=")?) } catch { _ => .None }
     let .Some(at) = found else { return out }
-    let tail: str = content_type_header[at + 9..content_type_header.len()].clone()
-    let b: str = tail.split(";")[0].trim().clone()
-    let boundary = if b.starts_with("\"") && b.len() > 1 { b[1..b.len() - 1].clone() } else { b }
-    for part in body.split("--$boundary") {
-        let p = if part.starts_with("\r\n") { part[2..part.len()].clone() } else { part.clone() }
-        let sep: Option<u64> = try { .Some(p.find("\r\n\r\n")?) } catch { _ => .None }
-        let .Some(h_end) = sep else { continue }
-        let head: str = p[0..h_end].clone()
-        let value_full: str = p[h_end + 4..p.len()].clone()
-        let value: str = if value_full.ends_with("\r\n") { value_full[0..value_full.len() - 2].clone() } else { value_full }
-        let lh = lower(head)
-        if lh.contains("filename=") { continue }
-        let name_at: Option<u64> = try { .Some(lh.find("name=\"")?) } catch { _ => .None }
-        let .Some(na) = name_at else { continue }
-        let rest: str = head[na + 6..head.len()].clone()
-        let q: Option<u64> = try { .Some(rest.find("\"")?) } catch { _ => .None }
-        let .Some(qe) = q else { continue }
-        out.push((rest[0..qe].clone(), value))
+    let tail: str = content_type_header[at + 9..content_type_header.len()].trim().clone()
+    let bval: str = if tail.starts_with("\u{22}") {
+        let rest = tail[1..tail.len()].clone()
+        let close: u64 = rest.find("\u{22}") ?? 0
+        rest[0..close].clone()
+    } else {
+        tail.split(";")[0].trim().clone()
+    }
+    if bval.is_empty() || bval.len() > 70 { return out }
+    for i in 0..bval.len() {
+        let c = bval.byte(i)
+        if c == '\r' || c == '\n' || c == 0 { return out }
+    }
+    let dash = "--$bval"
+    let first = mp_find_delim(body, dash, 0)
+    if !first.0 || first.3 { return out }
+    let cstart: u64 = first.2
+    // Bounded field count also bounds the O(n^2) dedup in read_input's `seen` list (CWE-400).
+    while out.len() < 1024 {
+        let nxt = mp_find_delim(body, dash, cstart)
+        if !nxt.0 { break }
+        let vend = nxt.1
+        if vend >= cstart {
+            let p = body[cstart..vend].clone()
+            let sep: Option<u64> = try { .Some(p.find("\r\n\r\n")?) } catch { _ => .None }
+            if sep is .Some(h_end) {
+                let head: str = p[0..h_end].clone()
+                let value: str = p[h_end + 4..p.len()].clone()
+                let (is_file, has_name, name) = mp_disposition(head)
+                if !is_file && has_name { out.push((name, value)) }
+            }
+        }
+        if nxt.3 { break }
+        cstart = nxt.2
     }
     out
 }
+
+test "multipart rejects delimiter lookalikes inside values and honors quoted semicolon boundaries" {
+    // `--BNDX` inside an uploaded file is not a delimiter line: it must not smuggle an `admin` field.
+    let smuggle = "--BND\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a.txt\"\r\n\r\nline1\r\n--BNDX\r\nContent-Disposition: form-data; name=\"admin\"\r\n\r\n1\r\n--BND\r\nContent-Disposition: form-data; name=\"ok\"\r\n\r\nyes\r\n--BND--\r\n"
+    let f1 = form_fields("multipart/form-data; boundary=BND", smuggle)
+    assert f1.len() == 1
+    assert f1[0].0 == "ok" && f1[0].1 == "yes"
+    let f2 = form_fields("multipart/form-data; boundary=\"a;b\"", "--a;b\r\nContent-Disposition: form-data; name=\"x\"\r\n\r\n42\r\n--a;b--\r\n")
+    assert f2.len() == 1 && f2[0].1 == "42"
+    assert form_fields("multipart/form-data; boundary=", "--\r\n\r\n--").len() == 0
+    let pad: str = ""
+    for _ in 0..1100 { pad = "${pad}--B\r\nContent-Disposition: form-data; name=\"k\"\r\n\r\nv\r\n" }
+    pad = "${pad}--B--\r\n"
+    assert form_fields("multipart/form-data; boundary=B", pad).len() == 1024
+    assert form_fields("application/x-www-form-urlencoded", url_many()).len() == 1024
+}
+
+fn url_many() -> str {
+    let s: str = ""
+    for i in 0..1500 { s = "${s}k${i}=v&" }
+    s
+}
+
 
 fn kind_name(v: std.json.Value) -> str {
     match v {

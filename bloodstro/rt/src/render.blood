@@ -108,8 +108,19 @@ pub fn display<T: Display>(v: T) -> str {
     Display.display(v)
 }
 
+/// Whether `name` is a safe HTML attribute name (Astro's `INVALID_ATTR_NAME_CHAR` set plus `<`, backtick and control chars).
+pub fn valid_attr_name(name: str) -> bool {
+    if name.is_empty() { return false }
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if c <= 32 || c == 127 || c == '"' || c == '\'' || c == '`' || c == '>' || c == '<' || c == '/' || c == '=' { return false }
+    }
+    true
+}
+
 /// ` name="value"` with the value escaped for a double-quoted attribute.
 pub fn attr<T: Display>(mut out: http.HtmlBuf, name: str, v: T) {
+    if !valid_attr_name(name) { return }
     out.raw(" ")
     out.raw(name)
     out.raw("=\"")
@@ -119,6 +130,7 @@ pub fn attr<T: Display>(mut out: http.HtmlBuf, name: str, v: T) {
 
 /// ` name="value"` for a `str` without copying.
 pub fn attr_str(mut out: http.HtmlBuf, name: str, v: str) {
+    if !valid_attr_name(name) { return }
     out.raw(" ")
     out.raw(name)
     out.raw("=\"")
@@ -128,7 +140,7 @@ pub fn attr_str(mut out: http.HtmlBuf, name: str, v: str) {
 
 /// A boolean attribute: ` name` when true, nothing otherwise.
 pub fn attr_bool(mut out: http.HtmlBuf, name: str, v: bool) {
-    if v {
+    if v && valid_attr_name(name) {
         out.raw(" ")
         out.raw(name)
     }
@@ -386,7 +398,61 @@ impl<T: AttrValue> AttrValue for Option<T> {
 
 /// `name={expr}` on an element.
 pub fn attr_dyn<T: AttrValue>(mut out: http.HtmlBuf, name: str, v: T) {
+    if name == "set:html" || name == "set:text" || !valid_attr_name(name) { return }
     AttrValue.write_attr(v, name, mut out)
+}
+
+test "attr names reject markup characters and attr_dyn ignores set:html" {
+    assert valid_attr_name("data-ok")
+    assert valid_attr_name("onload")
+    assert !valid_attr_name("")
+    assert !valid_attr_name("x\" onmouseover=\"alert(1)")
+    assert !valid_attr_name("x><script>alert(1)</script>")
+    assert !valid_attr_name("a/b")
+    assert !valid_attr_name("a=b")
+    assert !valid_attr_name("a b")
+    let b = http.HtmlBuf.new()
+    attr(mut b, "x><script>alert(1)</script>", "1")
+    attr_dyn(mut b, "onload", "alert(2)")
+    attr_dyn(mut b, "set:html", "<script>alert(1)</script>")
+    attr_dyn(mut b, "x\" onclick=\"alert(1)", "y")
+    assert b.finish().as_str() == " onload=\"alert(2)\""
+}
+
+fn tag_name_char(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.' || c == ':' || c >= 128
+}
+
+fn tag_prefix_len(s: str) -> u64 {
+    if s.is_empty() { return 0 }
+    let c0 = s.byte(0)
+    if !((c0 >= 'a' && c0 <= 'z') || (c0 >= 'A' && c0 <= 'Z')) { return 0 }
+    let n = s.len()
+    let i: u64 = 1
+    while i < n {
+        if !tag_name_char(s.byte(i)) { return i }
+        i += 1
+    }
+    n
+}
+
+/// Astro's `sanitizeElementName`: `^[a-zA-Z][\w\-.:]*` full match on `tag`, else the leading valid name of `tag.trim()`;
+/// `div` fallback when neither matches, so a tag value can never inject attributes or markup.
+pub fn sanitize_tag(tag: str) -> str {
+    let n0 = tag_prefix_len(tag)
+    if n0 > 0 && n0 == tag.len() { return tag.clone() }
+    let t = tag.trim()
+    let n1 = tag_prefix_len(t)
+    if n1 > 0 { return t[0..n1].clone() }
+    "div"
+}
+
+test "dynamic tag names reject markup characters" {
+    assert sanitize_tag("div") == "div"
+    assert sanitize_tag("img src=x onerror=alert(1)") == "img"
+    assert sanitize_tag("img/src/onerror=alert(1)") == "img"
+    assert sanitize_tag(" div ") == "div"
+    assert sanitize_tag("><script>alert(1)</script>") == "div"
 }
 
 /// Values that can be written as JSON (island props, `define:vars`).

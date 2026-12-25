@@ -244,11 +244,11 @@ fn State.fast_inner(st: State, req: http.Request) -> Option<http.Response> needs
         match st.cfg.trailing_slash {
             .Never => if slashed {
                 let canon: str = raw[0..raw.len() - 1].clone()
-                return .Some(redirect_response(308, if q.is_empty() { canon } else { "$canon?$q" }))
+                return .Some(redirect_response(308, same_origin_location(if q.is_empty() { canon } else { "$canon?$q" })))
             },
             .Always => if !slashed {
                 let canon = "$raw/"
-                return .Some(redirect_response(308, if q.is_empty() { canon } else { "$canon?$q" }))
+                return .Some(redirect_response(308, same_origin_location(if q.is_empty() { canon } else { "$canon?$q" })))
             },
             .Ignore => {},
         }

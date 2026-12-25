@@ -755,10 +755,12 @@ fn gen_element_as(mut g: Gen, n: Node, dynamic: bool) fails { CompileError } {
         gen_raw_text_element(mut g, n)?
         return
     }
+    let tg = if dynamic { fresh(mut g, "__tag") } else { "" }
     gen_transition_pre(mut g, n)?
     if dynamic {
+        emit_line(mut g, "let $tg = bloodstro.rt.sanitize_tag($tag)", n.pos)
         raw(mut g, "<", n.pos)
-        emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, $tag)", n.pos)
+        emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, $tg)", n.pos)
     } else {
         raw(mut g, "<$tag", n.pos)
     }
@@ -783,7 +785,7 @@ fn gen_element_as(mut g: Gen, n: Node, dynamic: bool) fails { CompileError } {
     }
     if dynamic {
         raw(mut g, "</", n.pos)
-        emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, $tag)", n.pos)
+        emit_line(mut g, "bloodstro.rt.emit(mut ${g.cur}, $tg)", n.pos)
         raw(mut g, ">", n.pos)
     } else {
         raw(mut g, "</$tag>", n.pos)

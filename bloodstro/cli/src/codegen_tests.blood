@@ -49,7 +49,8 @@ test "spread on a component starts the props, later attributes override" {
 test "a frontmatter value as tag name writes that element" {
     let b = compile_ok("${fm("let Tag = \"h2\"")}<Tag class=\"a\">x</Tag>")
     assert !b.contains("COMPILE ERROR")
-    assert b.contains("bloodstro.rt.emit(mut out, Tag)")
+    assert b.contains("bloodstro.rt.sanitize_tag(Tag)")
+    assert b.contains("bloodstro.rt.emit(mut out, __tag")
     assert b.contains("out.raw(\"<\")")
     assert b.contains("out.raw(\" class=\\\"a\\\">x</\")")
     let bad = compile_ok("<Nope>x</Nope>")
