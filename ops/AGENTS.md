@@ -21,7 +21,7 @@ Earlier waves (`rt`, `compiler`, `content`, `platform`, `build`, `perf`, `securi
 | Delegate | Branch | Disjoint file scope | CONF_PORT_OFFSET |
 |---|---|---|---|
 | `dev-fastedit` (dev strings-file fast path, text edits skip `blood`) | `t3/dev-strings-fastedit` | `cli/src/{gen,codegen,dev,build}.blood` (minimal), `rt/src/devstr.blood` + minimal rt state/flag wiring, new `conformance/areas/build_dev_fastedit.py` | 3000 |
-| `infersize-ctx` (remote `inferSize` row 95 + `ctx` fields row 83 proofs) | `t3/infersize-ctx-fields` | `loaders/**`, `extras/src/img*.blood`, new `conformance/areas/{content_infersize,compiler_ctx_fields}.py` (cross-owner `gen.blood` patches via diff in `ops/results/` only) | 6000 |
+| ~~`infersize-ctx`~~ (**merged** into `lead/power-clean` + lead `builtins`/`gen` patch: `<Image inferSize>` now works, `gen.blood` has `if uses_builtins { uses_loaders = true }`; port 6000 now free) | `t3/infersize-ctx-fields` | `loaders/**`, `builtins.blood` IMG_SIG/inferSize, `gen.blood` one-liner | 6000 (free) |
 | `docs-clean` (truthful `docs/guides/parity.md` + `docs/check.sh`) | `t3/docs-parity-refresh` | `bloodstro/docs/**`, `ops/results/docs-clean.md` | 9000 |
 | lead (`wt-power`) | `lead/power-clean` | merge gate, `ops/AGENTS.md`, `PARITY_PLAN.md`, `SCOREBOARD.md`, private Blood staging toolchain benchmark | 0 |
 
