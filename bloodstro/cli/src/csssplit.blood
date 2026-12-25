@@ -217,9 +217,44 @@ pub struct CssSplit {
     pub own: Vec<str>
 }
 
+/// Bytes of the files a split makes: the shared units once, every group's remaining units.
+fn split_cost(table: Vec<CssUnit>, seqs: Vec<Vec<u64>>, in_s: Vec<bool>) -> u64 {
+    let c: u64 = 0
+    for k in 0..table.len() { if in_s[k] { c += unit_bytes(table, k) } }
+    for seq in seqs { for k in seq { if !in_s[k] { c += unit_bytes(table, k) } } }
+    c
+}
+
+/// Clears `in_s` of every unit that cannot move to the shared file: an own unit before it, or a shared unit the file
+/// would put after it, could win the cascade against it. Repeats until nothing changes.
+fn demote_fix(table: Vec<CssUnit>, mut memo: Vec<u8>, seqs: Vec<Vec<u64>>, mut in_s: Vec<bool>) {
+    let spos: Vec<u64> = []
+    for _ in 0..table.len() { spos.push(0) }
+    let changed = true
+    while changed {
+        changed = false
+        let n: u64 = 0
+        for k in 0..table.len() { spos[k] = SPEC_ANY }
+        for seq in seqs { for k in seq { if in_s[k] && spos[k] == SPEC_ANY { spos[k] = n; n += 1 } } }
+        for seq in seqs {
+            let before: Vec<u64> = []
+            for k in seq {
+                if in_s[k] {
+                    let bad = false
+                    for o in before {
+                        if (!in_s[o] || spos[o] > spos[k]) && conflict_memo(table, mut memo, o, k) { bad = true; break }
+                    }
+                    if bad { in_s[k] = false; changed = true }
+                }
+                before.push(k)
+            }
+        }
+    }
+}
+
 /// Splits the pruned texts of the page groups (`weights` = pages per group) into one shared text and the rest per group.
 /// A unit is shared when groups holding at least `pct` percent of the pages use it and moving it is safe (module comment).
-pub fn split_shared(texts: Vec<str>, weights: Vec<u64>, pct: u64, unions: Vec<Set<str>>, cap: u64) -> CssSplit {
+pub fn split_shared(texts: Vec<str>, weights: Vec<u64>, pct: u64, unions: Vec<Set<str>>, cap: u64, promo: u64) -> CssSplit {
     let none = CssSplit { shared: "", own: texts.clone() }
     if texts.len() < 2 { return none }
     let table: Vec<CssUnit> = []
@@ -246,29 +281,46 @@ pub fn split_shared(texts: Vec<str>, weights: Vec<u64>, pct: u64, unions: Vec<Se
     }
     let in_s: Vec<bool> = []
     for k in 0..table.len() { in_s.push(count[k] * 100 >= total * pct && gcount[k] >= 2) }
+    let qual: Vec<bool> = in_s.clone()
+    let nt = table.len()
+    let memo: Vec<u8> = []
+    for _ in 0..(nt * nt) { memo.push(0) }
     // shared order: first appearance over the groups; demote units until every group's order is kept where it matters
-    let spos: Vec<u64> = []
-    for _ in 0..table.len() { spos.push(0) }
-    let changed = true
-    while changed {
-        changed = false
-        let n: u64 = 0
-        for k in 0..table.len() { spos[k] = SPEC_ANY }
-        for seq in seqs { for k in seq { if in_s[k] && spos[k] == SPEC_ANY { spos[k] = n; n += 1 } } }
+    demote_fix(table, mut memo, seqs, mut in_s)
+    // A unit most pages use can stay in its own files only because a rarely used unit before it in some group could win
+    // the cascade against it (`.sr-only` before `.mark`): then the unit and everything behind it that conflicts is repeated
+    // in every group's own file. Moving such a blocker to the shared file too (a few bytes on pages that never match it)
+    // lets them all move; a blocker is promoted while that makes the files smaller and `promo` bytes are not exceeded.
+    let spent: u64 = 0
+    while promo > 0 {
+        let base = split_cost(table, seqs, in_s)
+        let cand: Vec<u64> = []
         for seq in seqs {
-            let before: Vec<u64> = []
-            for k in seq {
-                if in_s[k] {
-                    let bad = false
-                    for o in before {
-                        // an own unit before it, or a shared unit the file would put after it
-                        if (!in_s[o] || spos[o] > spos[k]) && units_conflict(table[o], table[k]) { bad = true; break }
-                    }
-                    if bad { in_s[k] = false; changed = true }
+            for i in 0..seq.len() {
+                if !qual[seq[i]] || in_s[seq[i]] { continue }
+                for j in 0..i {
+                    let o = seq[j]
+                    if !qual[o] && !in_s[o] && !cand.contains(o) && conflict_memo(table, mut memo, o, seq[i]) { cand.push(o) }
                 }
-                before.push(k)
             }
         }
+        let best: u64 = SPEC_ANY
+        let best_cost = base
+        let best_in: Vec<bool> = []
+        for o in cand {
+            if spent + unit_bytes(table, o) > promo { continue }
+            let trial_q: Vec<bool> = qual.clone()
+            trial_q[o] = true
+            let trial: Vec<bool> = trial_q.clone()
+            demote_fix(table, mut memo, seqs, mut trial)
+            if !trial[o] { continue }
+            let c = split_cost(table, seqs, trial)
+            if c < best_cost { best = o; best_cost = c; best_in = trial.clone() }
+        }
+        if best == SPEC_ANY { break }
+        qual[best] = true
+        spent += unit_bytes(table, best)
+        in_s = best_in
     }
     let order: Vec<u64> = []
     for seq in seqs { for k in seq { if in_s[k] && !order.contains(k) { order.push(k) } } }
@@ -463,7 +515,7 @@ test "a unit only moves to the shared file when nothing before it can override i
     // h1,h2{margin} precedes h1{font;margin} in group 0: moving h1 first would let the earlier rule win
     let g0 = "h1,h2{margin:0}h1{margin:1px}p{color:red}.a{color:blue}"
     let g1 = "h1{margin:1px}p{color:red}.b{padding:0}"
-    let s = split_shared([g0, g1], [1, 1], 80, [], 0)
+    let s = split_shared([g0, g1], [1, 1], 80, [], 0, 0)
     assert s.shared == "p{color:red}"
     assert s.own[0] == "h1,h2{margin:0}h1{margin:1px}.a{color:blue}"
     assert s.own[1] == "h1{margin:1px}.b{padding:0}"
@@ -472,7 +524,7 @@ test "a unit only moves to the shared file when nothing before it can override i
 test "media blocks split per rule and merge back" {
     let g0 = "a{color:red}@media (x){a{margin:0}b{color:red}}"
     let g1 = "a{color:red}@media (x){b{color:red}}"
-    let s = split_shared([g0, g1], [1, 1], 80, [], 0)
+    let s = split_shared([g0, g1], [1, 1], 80, [], 0, 0)
     assert s.shared == "a{color:red}@media (x){b{color:red}}"
     assert s.own[0] == "@media (x){a{margin:0}}"
     assert s.own[1] == ""
@@ -483,19 +535,19 @@ test "groups with similar rests share one own file when the added rules are dead
     let g1 = "p{color:red}.x{margin:0}.b{padding:0}.c{top:0}"
     let g2 = "p{color:red}.x{margin:0}.d{color:green}"
     let none: Set<str> = Set.new()
-    let s = split_shared([g0.clone(), g1.clone(), g2.clone()], [1, 1, 1], 100, [none.clone(), none.clone(), none.clone()], 100)
+    let s = split_shared([g0.clone(), g1.clone(), g2.clone()], [1, 1, 1], 100, [none.clone(), none.clone(), none.clone()], 100, 0)
     assert s.shared == "p{color:red}.x{margin:0}"
     assert s.own[0] == ".a{color:blue}.c{top:0}.b{padding:0}"
     assert s.own[1] == s.own[0]
     assert s.own[2] == ".d{color:green}"
     // a cap below the added rule keeps the files apart
-    let t = split_shared([g0.clone(), g1.clone(), g2.clone()], [1, 1, 1], 100, [none.clone(), none.clone(), none.clone()], 5)
+    let t = split_shared([g0.clone(), g1.clone(), g2.clone()], [1, 1, 1], 100, [none.clone(), none.clone(), none.clone()], 5, 0)
     assert t.own[0] == ".a{color:blue}.c{top:0}"
     assert t.own[1] == ".b{padding:0}.c{top:0}"
     // a rule the other group's tokens can match must not be added to it
     let live: Set<str> = Set.new()
     live.insert("c:a")
-    let u = split_shared([g0.clone(), g1.clone(), g2.clone()], [1, 1, 1], 100, [none.clone(), live, none.clone()], 100)
+    let u = split_shared([g0.clone(), g1.clone(), g2.clone()], [1, 1, 1], 100, [none.clone(), live, none.clone()], 100, 0)
     assert u.own[0] == ".a{color:blue}.c{top:0}"
     assert u.own[1] == ".b{padding:0}.c{top:0}"
 }
@@ -506,6 +558,23 @@ test "merged own files keep the order of conflicting rules" {
     let g2 = "p{color:red}.z{top:1px}"
     let none: Set<str> = Set.new()
     // .a and .c may meet on one element and sit in opposite orders in the two groups: no merge
-    let s = split_shared([g0.clone(), g1.clone(), g2.clone()], [1, 1, 1], 100, [none.clone(), none.clone(), none.clone()], 1000)
+    let s = split_shared([g0.clone(), g1.clone(), g2.clone()], [1, 1, 1], 100, [none.clone(), none.clone(), none.clone()], 1000, 0)
     assert s.own[0] != s.own[1]
+}
+
+test "a rarely used blocker moves to the shared file when that unblocks rules many groups repeat" {
+    // .s precedes .m in g0 and both set width: .m cannot go first; .n sits behind .m in every group
+    let g0 = ".s{width:1px}.m{width:2px;height:2px}.n{color:red;margin:0}.a{top:0}"
+    let g1 = ".m{width:2px;height:2px}.n{color:red;margin:0}.b{top:1px}"
+    let g2 = ".m{width:2px;height:2px}.n{color:red;margin:0}.c{top:2px}"
+    let g3 = ".m{width:2px;height:2px}.n{color:red;margin:0}.d{top:3px}"
+    let none: Set<str> = Set.new()
+    let u: Vec<Set<str>> = [none.clone(), none.clone(), none.clone(), none.clone()]
+    let off = split_shared([g0.clone(), g1.clone(), g2.clone(), g3.clone()], [1, 1, 1, 1], 75, u.clone(), 0, 0)
+    assert off.shared == ".n{color:red;margin:0}"
+    assert off.own[1] == ".m{width:2px;height:2px}.b{top:1px}"
+    let on = split_shared([g0.clone(), g1.clone(), g2.clone(), g3.clone()], [1, 1, 1, 1], 75, u.clone(), 0, 400)
+    assert on.shared == ".s{width:1px}.m{width:2px;height:2px}.n{color:red;margin:0}"
+    assert on.own[0] == ".a{top:0}"
+    assert on.own[1] == ".b{top:1px}"
 }
