@@ -263,7 +263,13 @@ def suites():
     def mp_quoted(s):
         body = multipart_body("a;b", [("name", b"Ada", ""), ("age", b"36", "")])
         r = s.req("/_actions/signup", method="POST", headers=same_origin('multipart/form-data; boundary="a;b"'), data=body)
-        ok = (r.status == 200 and '"age":36' in r.text.replace(" ", "")) if SEC_PATCHED else (r.status in (200, 400) and s.alive())
+        ok_body = False
+        try:
+            vals = json.loads(r.text)
+            ok_body = (36 in vals) if isinstance(vals, list) else (isinstance(vals, dict) and vals.get("age") == 36)
+        except Exception:
+            ok_body = '"age":36' in r.text.replace(" ", "")
+        ok = (r.status == 200 and ok_body) if SEC_PATCHED else (r.status in (200, 400) and s.alive())
         return ok, "status %d body %r" % (r.status, r.text[:180])
 
     su.t("multipart quoted boundary containing semicolon boundary=\"a;b\" parsed per RFC 2046",

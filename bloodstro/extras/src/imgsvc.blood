@@ -100,6 +100,37 @@ test "image remote URL dot segments normalize like WHATWG URL before pathname ma
     assert normalize_url_path("/img/a.png") == "/img/a.png"
 }
 
+/// Normalizes the path component of a remote URL (WHATWG `new URL()` behavior) so the fetched URL matches
+/// the pathname the allowlist checked.
+pub fn normalize_remote_url(s: str) -> str {
+    let b: [u8] = s
+    let i = bloodstro.content.find_bytes(b, 0, "://") ?? 0
+    if i == 0 { return s.clone() }
+    let rest = s[i + 3..s.len()]
+    let rb: [u8] = rest
+    let e = rb.len()
+    for k in 0..rb.len() {
+        if rb[k] == '/' || rb[k] == '?' || rb[k] == '#' { e = k; break }
+    }
+    let tail = rest[e..rest.len()]
+    if tail.is_empty() { return "${s}/" }
+    let tb: [u8] = tail
+    let pe = tb.len()
+    for k in 0..tb.len() { if tb[k] == '?' || tb[k] == '#' { pe = k; break } }
+    let path = if pe == 0 { "/" } else { tail[0..pe].clone() }
+    let he = i + 3 + e
+    let head = s[0..he]
+    let np = normalize_url_path(path)
+    if pe < tb.len() { return "$head$np${tail[pe..tail.len()]}" }
+    "$head$np"
+}
+
+test "normalize_remote_url normalizes dot segments and keeps query and authority" {
+    assert normalize_remote_url("http://127.0.0.1:8080/other/../img/a.png") == "http://127.0.0.1:8080/img/a.png"
+    assert normalize_remote_url("https://EXAMPLE.com/a/b/../../c.png?x=1") == "https://EXAMPLE.com/c.png?x=1"
+    assert normalize_remote_url("http://example.com") == "http://example.com/"
+}
+
 fn parse_url(s: str) -> Option<Url> {
     let b: [u8] = s
     let i = bloodstro.content.find_bytes(b, 0, "://") ?? 0

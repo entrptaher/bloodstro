@@ -13,7 +13,7 @@ pub struct RemoteError {
 /// Astro's `loadRemoteImage`: GET `url` (it must pass the allowlist), refuse non-2xx answers and bodies over
 /// `max_bytes`. `RemoteImageNotAllowed`-style failure when the host is not listed.
 pub fn fetch_remote(url: str, cfg: bloodstro.extras.imgsvc.ImageConfig, max_bytes: u64) -> Vec<u8> needs { http.Client } fails { RemoteError } {
-    let u = if url.starts_with("//") { "https:${url}" } else { url.clone() }
+    let u = bloodstro.extras.imgsvc.normalize_remote_url(if url.starts_with("//") { "https:${url}" } else { url.clone() })
     if !bloodstro.extras.imgsvc.is_remote_allowed(u, cfg) { fail RemoteError { url: u.clone(), message: "Remote image ${u} is not allowed by `image.domains` / `image.remotePatterns`" } }
     let req = http.ClientRequest.get(u).with_max_response_bytes(max_bytes)
     let resp = try { http.Client.execute(req)? } catch { _ => fail RemoteError { url: u.clone(), message: "request failed" } }
