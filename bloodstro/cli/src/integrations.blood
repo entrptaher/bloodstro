@@ -16,7 +16,8 @@ fn hooks() -> Vec<(str, str)> {
     [
         ("config:setup", "config_setup"), ("config:done", "config_done"), ("routes:resolved", "routes_resolved"),
         ("server:setup", "server_setup"), ("server:start", "server_start"), ("server:done", "server_done"),
-        ("build:start", "build_start"), ("build:done", "build_done"),
+        ("route:setup", "route_setup"), ("build:start", "build_start"), ("build:setup", "build_setup"), ("build:ssr", "build_ssr"),
+        ("build:generated", "build_generated"), ("build:done", "build_done"),
     ]
 }
 
@@ -50,6 +51,12 @@ pub struct HookResult {
     pub config: Vec<(str, str)>
     /// (path relative to src, text) of `add_source_file`
     pub files: Vec<(str, str)> = []
+    /// `add_renderer` `(name, serverEntrypoint)` entries with `astro:jsx` last (Astro's renderer order).
+    pub renderers: Vec<(str, str)> = []
+    /// `(level, message)` for `log`/`warn`/`elog` protocol lines (`info`/`warn`/`error`).
+    pub levels: Vec<(str, str)> = []
+    pub hints: Vec<str> = []
+    pub refreshes: u64 = 0
     pub logs: Vec<str>
     pub errors: Vec<str>
 }
@@ -101,12 +108,30 @@ pub fn parse_hook_output(out: str) -> HookResult {
             r.watch.push(f[1].clone())
         } else if kind == "log" && f.len() >= 2 {
             r.logs.push(f[1].clone())
+            r.levels.push(("info", f[1].clone()))
+        } else if kind == "warn" && f.len() >= 2 {
+            r.logs.push(f[1].clone())
+            r.levels.push(("warn", f[1].clone()))
+        } else if kind == "elog" && f.len() >= 2 {
+            r.logs.push(f[1].clone())
+            r.levels.push(("error", f[1].clone()))
+        } else if kind == "hint" && f.len() >= 2 {
+            r.hints.push(f[1].clone())
+        } else if kind == "renderer" && f.len() >= 3 {
+            r.renderers.push((f[1].clone(), f[2].clone()))
+        } else if kind == "refresh" {
+            r.refreshes += 1
         } else if kind == "error" && f.len() >= 2 {
             r.errors.push(f[1].clone())
         } else {
             r.logs.push(line.clone())
         }
     }
+    // Astro `runHookConfigSetup`: `astro:jsx` renderer is appended after the loop, last of all renderers.
+    let ordered: Vec<(str, str)> = []
+    for x in r.renderers { if x.0 != "astro:jsx" { ordered.push(x.clone()) } }
+    for x in r.renderers { if x.0 == "astro:jsx" { ordered.push(x.clone()) } }
+    r.renderers = ordered
     r
 }
 
@@ -151,11 +176,18 @@ pub fn runner_main(mods: Vec<(str, str)>) -> str {
     for h in hooks() {
         let calls = std.bytes.Bytes.new()
         for m in mods {
-            if has_fn(m.1.clone(), h.1.clone()) { calls.push_str("        ${m.0}.${h.1}(mut api)${if hook_fails(m.1.clone(), h.1.clone()) { "?" } else { "" }}\n") }
+            if has_fn(m.1.clone(), h.1.clone()) { calls.push_str("        api.integration = \"${m.0}\"\n        ${m.0}.${h.1}(mut api)${if hook_fails(m.1.clone(), h.1.clone()) { "?" } else { "" }}\n") }
         }
         if calls.len() > 0 {
             b.push_str("    if name == \"${h.0}\" {\n")
-            b.push_str(calls.to_str() ?? "")
+            if h.0 == "route:setup" {
+                b.push_str("        let i: u64 = 0\n        while i < api.routes.len() {\n            api.route = api.routes[i].clone()\n")
+                b.push_str("            api.component = if i < api.components.len() { api.components[i].clone() } else { \"\" }\n")
+                b.push_str(calls.to_str() ?? "")
+                b.push_str("            i += 1\n        }\n")
+            } else {
+                b.push_str(calls.to_str() ?? "")
+            }
             b.push_str("    }\n")
         }
     }
@@ -303,7 +335,7 @@ fn run_blood_retry_in(root: str, dir: str, args: Vec<str>) -> std.sys.Output nee
 
 /// Runs `hook` of every listed integration. `routes` and `out_dir` fill the API's read-only fields. Never fails:
 /// problems come back in `errors`.
-pub fn run_integration_hook(root: str, fw: str, hook: str, routes: Vec<str>, out_dir: str, dev: bool) -> HookResult needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } {
+pub fn run_integration_hook(root: str, fw: str, hook: str, routes: Vec<str>, components: Vec<str>, out_dir: str, dev: bool) -> HookResult needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } {
     let r = empty_result()
     let cfg = load_cfg(root)
     if cfg.integrations.is_empty() { return r }
@@ -314,9 +346,11 @@ pub fn run_integration_hook(root: str, fw: str, hook: str, routes: Vec<str>, out
     let built = try { ensure_runner(root, fw, found.0.clone())? } catch { std.sys.IoError { path, .. } => Runner { bin: "", error: "could not prepare the integrations runner: I/O failure at $path" } }
     if !built.error.is_empty() { r.errors.push(built.error.clone()); return r }
     let bin = built.bin.clone()
-    let args: Vec<str> = [hook.clone(), "--root", root.clone(), "--site", cfg.site.clone(), "--base", cfg.base.clone(), "--output", if cfg.server { "server" } else { "static" }, "--mode", if dev { "development" } else { "production" }, "--fw", fw.clone(), "--assets", cache_path(root, "assets"), "--assets-name", cfg.build_assets.clone()]
+    let args: Vec<str> = [hook.clone(), "--root", root.clone(), "--site", cfg.site.clone(), "--base", cfg.base.clone(), "--output", if cfg.server { "server" } else { "static" }, "--build-output", if cfg.server { "server" } else { "static" }, "--command", if dev { "dev" } else { "build" }, "--mode", if dev { "development" } else { "production" }, "--fw", fw.clone(), "--assets", cache_path(root, "assets"), "--assets-name", cfg.build_assets.clone()]
     if !out_dir.is_empty() { args.push("--out-dir"); args.push(out_dir.clone()) }
     for k in 0..routes.len() { args.push("--route"); args.push(routes[k].clone()) }
+    for k in 0..components.len() { args.push("--component"); args.push(components[k].clone()) }
+    if hook == "build:setup" || hook == "build:ssr" { args.push("--target"); args.push("server") }
     let o = try { run_cmd(bin, args, root, false)? } catch { _ => { r.errors.push("could not run the integrations runner"); return r } }
     let parsed = parse_hook_output(o.stdout.clone())
     if !exit_ok(o) { parsed.errors.push("the `$hook` hook crashed:\n${o.stdout.trim()}") }
@@ -696,7 +730,7 @@ pub fn integrations_setup(root: str, fw: str, dev: bool) -> Vec<str> needs { std
     if !ce.is_empty() { return ce }
     let cfg = load_cfg(root)
     let toolbar = dev && cfg.dev_toolbar
-    let r = if cfg.integrations.is_empty() { empty_result() } else { run_integration_hook(root, fw, "config:setup", [], "", dev) }
+    let r = if cfg.integrations.is_empty() { empty_result() } else { run_integration_hook(root, fw, "config:setup", [], [], "", dev) }
     let errs = stage_errors(root, r.clone(), "config:setup")
     if !errs.is_empty() { return errs }
     let tbs = toolbar_scripts(root, fw, r.clone(), toolbar)?
@@ -720,29 +754,57 @@ pub fn integrations_setup(root: str, fw: str, dev: bool) -> Vec<str> needs { std
         write_if_changed(std.path.join(injected_dir(root), "config.orig"), orig)?
         set_config_file(root, mine)?
     }
-    if cfg.integrations.is_empty() { return [] }
-    let d = run_integration_hook(root, fw, "config:done", [], "", dev)
-    stage_errors(root, d, "config:done")
+    []
+}
+
+/// Once the route table is known: `route:setup` for each route, `routes:resolved`, then `config:done` (Astro's order for
+/// the first resolution: config:setup, route:setup, routes:resolved, config:done).
+pub fn integrations_routes_ready(root: str, fw: str, pages: Vec<PageFile>, dev: bool) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } {
+    let patterns = route_patterns(pages.clone())
+    let comps = route_components(pages)
+    let errs = stage_errors(root, run_integration_hook(root, fw, "route:setup", patterns.clone(), comps, "", dev), "route:setup")
+    if !errs.is_empty() { return errs }
+    let e2 = integrations_routes_resolved(root, fw, patterns, dev)
+    if !e2.is_empty() { return e2 }
+    stage_errors(root, run_integration_hook(root, fw, "config:done", [], [], "", dev), "config:done")
+}
+
+/// `build:setup` (Astro runs it for the server bundle target) with the route patterns and components.
+pub fn integrations_build_setup(root: str, fw: str, pages: Vec<PageFile>) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } {
+    let patterns = route_patterns(pages.clone())
+    stage_errors(root, run_integration_hook(root, fw, "build:setup", patterns, route_components(pages), "", false), "build:setup")
+}
+
+/// `build:ssr` (server output only, after the server binary is built and before prerendering, as Astro's manifest hook).
+pub fn integrations_build_ssr(root: str, fw: str, pages: Vec<PageFile>, out_dir: str, server: bool) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } {
+    if !server { return [] }
+    stage_errors(root, run_integration_hook(root, fw, "build:ssr", route_patterns(pages), [], out_dir, false), "build:ssr")
+}
+
+/// `build:generated` after the prerendered pages are written and before sitemap / `build:done`.
+pub fn integrations_build_generated(root: str, fw: str, out_dir: str, pages: Vec<PageFile>, generated: bool) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } {
+    if !generated { return [] }
+    stage_errors(root, run_integration_hook(root, fw, "build:generated", route_patterns(pages), [], out_dir, false), "build:generated")
 }
 
 /// `routes:resolved`, once the route table is known (`patterns` are the route patterns).
 pub fn integrations_routes_resolved(root: str, fw: str, patterns: Vec<str>, dev: bool) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } {
-    stage_errors(root, run_integration_hook(root, fw, "routes:resolved", patterns, "", dev), "routes:resolved")
+    stage_errors(root, run_integration_hook(root, fw, "routes:resolved", patterns, [], "", dev), "routes:resolved")
 }
 
 /// `build:start`, before the site is compiled.
 pub fn integrations_build_start(root: str, fw: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } {
-    stage_errors(root, run_integration_hook(root, fw, "build:start", [], "", false), "build:start")
+    stage_errors(root, run_integration_hook(root, fw, "build:start", [], [], "", false), "build:start")
 }
 
 /// `build:done`, after `out_dir` is complete.
 pub fn integrations_build_done(root: str, fw: str, out_dir: str, patterns: Vec<str>) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } {
-    stage_errors(root, run_integration_hook(root, fw, "build:done", patterns, out_dir, false), "build:done")
+    stage_errors(root, run_integration_hook(root, fw, "build:done", patterns, [], out_dir, false), "build:done")
 }
 
 /// `server:setup` / `server:start` / `server:done` of `bloodstro dev`.
 pub fn integrations_server_hook(root: str, fw: str, hook: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } {
-    stage_errors(root, run_integration_hook(root, fw, hook, [], "", true), hook)
+    stage_errors(root, run_integration_hook(root, fw, hook, [], [], "", true), hook)
 }
 
 test "parse_hook_output reads every action" {
@@ -753,6 +815,14 @@ test "parse_hook_output reads every action" {
     assert r.watch.len() == 1 && r.watch[0] == "d.json"
     assert r.logs.len() == 2 && r.logs[0] == "hi\tthere" && r.logs[1] == "plain text"
     assert r.errors.len() == 1 && r.errors[0] == "broke"
+}
+
+test "parse_hook_output renderer order, log levels, hints and refresh" {
+    let r = parse_hook_output("renderer\tastro:jsx\tjsx.mjs\nrenderer\tpreact\tp.mjs\nwarn\tcareful\nelog\tfeature err\nhint\tuse other\nrefresh\t\nerror\tfatal\n")
+    assert r.renderers.len() == 2 && r.renderers[0].0 == "preact" && r.renderers[1].0 == "astro:jsx"
+    assert r.levels.len() == 2 && r.levels[0].0 == "warn" && r.levels[1].0 == "error"
+    assert r.hints.len() == 1 && r.hints[0] == "use other"
+    assert r.refreshes == 1 && r.errors.len() == 1
 }
 
 test "route_file names the file for a pattern" {
@@ -775,12 +845,28 @@ test "script markup per stage and script end tags" {
 
 test "runner main calls only the declared hooks" {
     let src = runner_main([("site.integrations.a", "namespace site.integrations.a\npub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {}\n"), ("site.integrations.b", "namespace site.integrations.b\npub fn build_done(mut api: bloodstro.islands.IntegrationApi) {}\n")])
-    assert src.contains("if name == \"config:setup\" {\n        site.integrations.a.config_setup(mut api)\n")
-    assert src.contains("if name == \"build:done\" {\n        site.integrations.b.build_done(mut api)")
+    assert src.contains("if name == \"config:setup\" {\n        api.integration = \"site.integrations.a\"\n        site.integrations.a.config_setup(mut api)\n")
+    assert src.contains("if name == \"build:done\" {\n        api.integration = \"site.integrations.b\"\n        site.integrations.b.build_done(mut api)")
     assert !src.contains("server:setup")
     let f = runner_main([("site.integrations.c", "namespace site.integrations.c\npub fn build_done(mut api: bloodstro.islands.IntegrationApi) needs { std.sys.Fs } fails { std.sys.IoError } {\n}\n")])
     assert f.contains("site.integrations.c.build_done(mut api)?\n")
     assert src.contains("pub fn main() -> u8")
+}
+
+test "runner main calls route_setup once per route and the build hooks" {
+    let src = runner_main([("site.integrations.a", "namespace site.integrations.a\npub fn route_setup(mut api: bloodstro.islands.IntegrationApi) {}\npub fn build_setup(mut api: bloodstro.islands.IntegrationApi) {}\npub fn build_ssr(mut api: bloodstro.islands.IntegrationApi) {}\npub fn build_generated(mut api: bloodstro.islands.IntegrationApi) {}\n")])
+    assert src.contains("if name == \"route:setup\" {\n        let i: u64 = 0\n        while i < api.routes.len() {\n            api.route = api.routes[i].clone()\n")
+    assert src.contains("site.integrations.a.route_setup(mut api)\n")
+    assert src.contains("if name == \"build:setup\" {\n        api.integration = \"site.integrations.a\"\n        site.integrations.a.build_setup(mut api)")
+    assert src.contains("if name == \"build:ssr\" {") && src.contains("if name == \"build:generated\" {")
+}
+
+test "route_components lists the first file of each pattern" {
+    let a = PageFile { file: "src/pages/a.bstro", pattern: "/a", kind: 0 }
+    let b = PageFile { file: "src/pages/a.md", pattern: "/a", kind: 1 }
+    let c = PageFile { file: "src/pages/index.bstro", pattern: "/", kind: 0 }
+    let p = route_components([a, b, c])
+    assert p.len() == 2 && p[0] == "src/pages/a.bstro" && p[1] == "src/pages/index.bstro"
 }
 
 test "middleware chain: before/after and on_request modules in order" {
@@ -813,6 +899,14 @@ test "with_prerender replaces the constant in an endpoint" {
 }
 
 /// Route patterns of the pages (for the `routes` of `routes:resolved` and `build:done`).
+/// The file of each pattern in `route_patterns` order (the first file that makes the pattern).
+pub fn route_components(pages: Vec<PageFile>) -> Vec<str> {
+    let seen: Vec<str> = []
+    let out: Vec<str> = []
+    for p in pages { if !seen.contains(p.pattern.clone()) { seen.push(p.pattern.clone()); out.push(p.file.clone()) } }
+    out
+}
+
 pub fn route_patterns(pages: Vec<PageFile>) -> Vec<str> {
     let out: Vec<str> = []
     for p in pages { if !out.contains(p.pattern.clone()) { out.push(p.pattern.clone()) } }

@@ -22,6 +22,11 @@ pub struct Framework {
     pub ssr_packages: Vec<str>
 }
 
+/// Vue slot wrappers: mirrors @astrojs/vue-renderer (`slots[key] = () => h(StaticHtml, ...)` -> `<astro-slot>` with
+/// `innerHTML`, skipped when empty; named slots get `name`, default none). The same wrapper renders on server and client,
+/// so `client:load` hydrates `<astro-slot>` without mismatches.
+const VUE_SLOTS_JS: str = "const StaticHtml = { props: [\"value\", \"name\"], setup(p) { return () => { const html = p.value == null ? \"\" : String(p.value); return html ? h(\"astro-slot\", { name: p.name, innerHTML: html }) : null; }; } };\nconst slotFns = (slotted) => { const slots = {}; for (const k in slotted || {}) slots[k] = () => h(StaticHtml, { value: slotted[k], name: k == \"default\" ? undefined : k }); return slots; };\n"
+
 pub fn framework(name: str) -> Option<Framework> {
     if name == "react" {
         return .Some(Framework { name: "react", packages: ["react", "react-dom"], jsx: ["--jsx=automatic", "--jsx-import-source=react"],
@@ -35,12 +40,12 @@ pub fn framework(name: str) -> Option<Framework> {
     }
     if name == "vue" {
         return .Some(Framework { name: "vue", packages: ["vue"], jsx: [],
-            mount: "import { createApp, createSSRApp } from \"vue\";\nexport default function mount(el, props) { const a = (el.hasAttribute(\"ssr\") ? createSSRApp : createApp)(C, props); a.mount(el); return () => a.unmount(); }\n",
-            ssr: "import { createSSRApp } from \"vue\";\nimport { renderToString } from \"vue/server-renderer\";\nexport default function render(props) { return renderToString(createSSRApp(C, props)); }\n", ssr_packages: ["vue"] })
+            mount: "import { createApp, createSSRApp, h } from \"vue\";\n${VUE_SLOTS_JS}export default function mount(el, props, slotted) { const slots = slotFns(slotted); const isHydrate = el.hasAttribute(\"ssr\"); const a = (isHydrate ? createSSRApp : createApp)({ render: () => h(C, props, slots) }); a.mount(el, isHydrate); return () => a.unmount(); }\n",
+            ssr: "import { createSSRApp, h } from \"vue\";\nimport { renderToString } from \"vue/server-renderer\";\n${VUE_SLOTS_JS}export default function render(props, slotted) { const pr = { ...props }; delete pr.slot; return renderToString(createSSRApp({ render: () => h(C, pr, slotFns(slotted)) })); }\n", ssr_packages: ["vue"] })
     }
     if name == "solid" || name == "solid-js" {
         return .Some(Framework { name: "solid-js", packages: ["solid-js"], jsx: [],
-            mount: "import { render } from \"solid-js/web\";\nexport default function mount(el, props) { return render(() => C(props), el); }\n",
+            mount: "import { render } from \"solid-js/web\";\nexport default function mount(el, props, slots) { const p = { ...props }; for (const k in slots || {}) { const w = document.createElement(\"astro-slot\"); if (k != \"default\") w.setAttribute(\"name\", k); w.innerHTML = slots[k]; if (k == \"default\") p.children = w; else p[k] = w; } return render(() => C(p), el); }\n",
             ssr: "", ssr_packages: [] })
     }
     .None

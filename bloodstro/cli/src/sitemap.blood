@@ -1,14 +1,29 @@
 namespace bloodstro.cli
 
 // @astrojs/sitemap (Astro 7.5.3): with `sitemap: .Some(bloodstro.rt.SitemapConfig { .. })` in the config and `site`
-// set, `bloodstro build` writes sitemap-index.xml and sitemap-0.xml for the built pages at the end of the build
-// (the integration's astro:build:done), with bloodstro.content.write_sitemap (content-agent). Without `site` it warns
-// and skips, like the integration. The config field is rt's SitemapConfig (cli/scripts/patches/rt-sitemap.py).
+// set, `bloodstro build` writes sitemap-index.xml and sitemap-N.xml for the built pages at the end of the build
+// (the integration's astro:build:done). Without `site` it warns and skips, like the integration (canonicalURL alone
+// does not replace site there in @astrojs/sitemap 3.7.8). `filter` and `serialize` callbacks run in a small compiled
+// helper next to the config module; XML, chunking, namespaces, xslURL and the index match `sitemap` + `@astrojs/sitemap`.
 
-/// The sitemap settings of the config: the integration's options and the excluded path prefixes (its `filter`).
+/// The sitemap settings of the config: the integration's options and the excluded path prefixes.
 pub struct SitemapCfg {
     pub opts: bloodstro.content.SitemapOptions = bloodstro.content.SitemapOptions {}
     pub exclude: Vec<str> = []
+    pub custom_pages: Vec<str> = []
+    pub xsl_url: str = ""
+    pub canonical_url: str = ""
+    pub ns_news: bool = true
+    pub ns_xhtml: bool = true
+    pub ns_image: bool = true
+    pub ns_video: bool = true
+}
+
+fn sm_cfg_bool(v: str, def: bool) -> bool {
+    let t = v.trim()
+    if t == "false" { return false }
+    if t == "true" { return true }
+    def
 }
 
 /// Parses the value of the `sitemap` field: `.None`/absent is off, `.Some(<SitemapConfig literal>)` is on.
@@ -17,7 +32,6 @@ pub fn sitemap_cfg(v: str, consts: Vec<CfgField>) -> Option<SitemapCfg> {
     if !t.starts_with(".Some(") && !t.starts_with("Option.Some(") { return .None }
     let open = t.find("{") ?? t.len()
     if open == t.len() { return .Some(SitemapCfg {}) }
-    // the literal's fields, read by the config parser (it looks for a `Config {` literal)
     let f = cfg_fields("Config ${sub(t, open, t.len())}")
     let c = SitemapCfg {}
     c.exclude = cfg_string_list(cfg_value(f.clone(), consts.clone(), "exclude"))
@@ -33,28 +47,455 @@ pub fn sitemap_cfg(v: str, consts: Vec<CfgField>) -> Option<SitemapCfg> {
     if cfg_string(cfg_value(f.clone(), consts.clone(), "filename_base")) is .Some(s) { if !s.is_empty() { c.opts.filename_base = s } }
     c.opts.custom_sitemaps = cfg_string_list(cfg_value(f.clone(), consts.clone(), "custom_sitemaps"))
     if cfg_string(cfg_value(f.clone(), consts.clone(), "default_locale")) is .Some(s) { c.opts.default_locale = s }
-    // `[("en", "en-US"), ("fr", "fr-FR")]`: the string literals in pairs
     let ls = cfg_string_list(cfg_value(f.clone(), consts.clone(), "locales"))
     let i: u64 = 0
     while i + 1 < ls.len() {
         c.opts.locales.push((ls[i].clone(), ls[i + 1].clone()))
         i += 2
     }
+    c.custom_pages = cfg_string_list(cfg_value(f.clone(), consts.clone(), "custom_pages"))
+    if cfg_string(cfg_value(f.clone(), consts.clone(), "xsl_url")) is .Some(s) { c.xsl_url = s }
+    if cfg_string(cfg_value(f.clone(), consts.clone(), "canonical_url")) is .Some(s) { c.canonical_url = s }
+    let nsv = cfg_value(f.clone(), consts.clone(), "namespaces")
+    if !nsv.is_empty() {
+        let no = nsv.find("{") ?? nsv.len()
+        if no < nsv.len() {
+            let nf = cfg_fields("Config ${sub(nsv, no, nsv.len())}")
+            c.ns_news = sm_cfg_bool(cfg_value(nf.clone(), consts.clone(), "news"), true)
+            c.ns_xhtml = sm_cfg_bool(cfg_value(nf.clone(), consts.clone(), "xhtml"), true)
+            c.ns_image = sm_cfg_bool(cfg_value(nf.clone(), consts.clone(), "image"), true)
+            c.ns_video = sm_cfg_bool(cfg_value(nf.clone(), consts.clone(), "video"), true)
+        }
+    }
     .Some(c)
+}
+
+fn sm_join_str(parts: Vec<str>, sep: str) -> str {
+    let out = ""
+    let i: u64 = 0
+    while i < parts.len() {
+        if i > 0 { out.push(sep) }
+        out.push(parts[i].clone())
+        i += 1
+    }
+    out
+}
+
+fn sm_escape_xml(s: str) -> str {
+    s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+}
+
+fn sm_escape_attr(s: str) -> str {
+    sm_escape_xml(s).replace("\"", "&quot;")
+}
+
+fn sm_xsl_safe(s: str) -> str {
+    s.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")
+}
+
+priv fn sm_collate_rank(c: u8) -> u64 {
+    if c == '_' { return 1 }
+    if c == '-' { return 2 }
+    if c == ',' { return 3 }
+    if c == ';' { return 4 }
+    if c == ':' { return 5 }
+    if c == '!' { return 6 }
+    if c == '?' { return 7 }
+    if c == '.' { return 8 }
+    if c == '/' { return 20 }
+    if c >= '0' && c <= '9' { return 100 + (c - '0').to_u64() }
+    if c >= 'a' && c <= 'z' { return 200 + (c - 'a').to_u64() * 2 }
+    if c >= 'A' && c <= 'Z' { return 200 + (c - 'A').to_u64() * 2 + 1 }
+    50 + c.to_u64()
+}
+
+/// `a.localeCompare(b, "en", { numeric: true })` for URL-like text (same collation as content/feeds.blood).
+priv fn sm_locale_cmp(a: str, b: str) -> i64 {
+    let x: [u8] = a
+    let y: [u8] = b
+    let i: u64 = 0
+    let j: u64 = 0
+    let case_diff: i64 = 0
+    while i < x.len() && j < y.len() {
+        if is_digit(x[i]) && is_digit(y[j]) {
+            let si = i
+            let sj = j
+            while i < x.len() && is_digit(x[i]) { i += 1 }
+            while j < y.len() && is_digit(y[j]) { j += 1 }
+            let ai = si
+            while ai + 1 < i && x[ai] == '0' { ai += 1 }
+            let bj = sj
+            while bj + 1 < j && y[bj] == '0' { bj += 1 }
+            if (i - ai) != (j - bj) { return if (i - ai) < (j - bj) { -1 } else { 1 } }
+            let k: u64 = 0
+            while k < i - ai {
+                if x[ai + k] != y[bj + k] { return if x[ai + k] < y[bj + k] { -1 } else { 1 } }
+                k += 1
+            }
+            continue
+        }
+        let ra = sm_collate_rank(x[i])
+        let rb = sm_collate_rank(y[j])
+        let pa = if x[i] >= 'A' && x[i] <= 'Z' { ra - 1 } else { ra }
+        let pb = if y[j] >= 'A' && y[j] <= 'Z' { rb - 1 } else { rb }
+        if pa != pb { return if pa < pb { -1 } else { 1 } }
+        if case_diff == 0 && ra != rb { case_diff = if ra < rb { -1 } else { 1 } }
+        i += 1
+        j += 1
+    }
+    if i < x.len() { return 1 }
+    if j < y.len() { return -1 }
+    case_diff
+}
+
+priv fn sm_sort_urls(urls: Vec<str>) -> Vec<str> {
+    let out = urls.clone()
+    let i: u64 = 1
+    while i < out.len() {
+        let j = i
+        while j > 0 && sm_locale_cmp(out[j - 1].clone(), out[j].clone()) > 0 {
+            let t = out[j - 1].clone()
+            try { out.set(j - 1, out[j].clone())? } catch { _ => () }
+            try { out.set(j, t)? } catch { _ => () }
+            j -= 1
+        }
+        i += 1
+    }
+    out
+}
+
+priv struct SmI18n { locale: str, path: str }
+
+priv fn sm_parse_i18n(url: str, sm: SitemapCfg, base_href: str) -> Option<SmI18n> {
+    if !url.starts_with(base_href) { return .None }
+    let s = url[base_href.len()..url.len()].clone()
+    if s.is_empty() || s == "/" { return .Some(SmI18n { locale: sm.opts.default_locale.clone(), path: "/" }) }
+    if !s.starts_with("/") { s = "/$s" }
+    let parts = s.split("/")
+    let first = if parts.len() > 1 { parts[1].clone() } else { "" }
+    for l in sm.opts.locales {
+        if l.0 == first {
+            let p = s[1 + first.len()..s.len()].clone()
+            return .Some(SmI18n { locale: first.clone(), path: if p.is_empty() { "/" } else { p } })
+        }
+    }
+    .Some(SmI18n { locale: sm.opts.default_locale.clone(), path: s })
+}
+
+/// Resolves `url` against `base_href` (`http(s)://` absolute, `/path` origin-rooted, else relative to the base path).
+fn sm_resolve_url(url: str, origin: str, base_href: str) -> str {
+    if url.starts_with("http://") || url.starts_with("https://") { return url.clone() }
+    if url.starts_with("/") { return "$origin$url" }
+    "$base_href$url"
+}
+
+/// Pure sitemap files (`(file name, xml)` pairs: chunks then index) for items already sorted and serialized.
+/// Empty when `items` is empty. Mirrors `@astrojs/sitemap` `writeSitemap` + `sitemap` `SitemapStream`/`SitemapIndexStream`.
+pub fn sitemap_render_files(sm: SitemapCfg, origin: str, public_base: str, global_lastmod: str, items: Vec<bloodstro.rt.SitemapItem>) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    if items.len() == 0 { return out }
+    let xsl = ""
+    if !sm.xsl_url.is_empty() {
+        let href = sm_resolve_url(sm.xsl_url, origin, "$origin$public_base")
+        xsl = "<?xml-stylesheet type=\"text/xsl\" href=\"${sm_xsl_safe(href)}\"?>"
+    }
+    let ns = {
+        let s = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>${xsl}<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\""
+        s.push(if sm.ns_news { " xmlns:news=\"http://www.google.com/schemas/sitemap-news/0.9\"" } else { "" })
+        s.push(if sm.ns_xhtml { " xmlns:xhtml=\"http://www.w3.org/1999/xhtml\"" } else { "" })
+        s.push(if sm.ns_image { " xmlns:image=\"http://www.google.com/schemas/sitemap-image/1.1\"" } else { "" })
+        s.push(if sm.ns_video { " xmlns:video=\"http://www.google.com/schemas/sitemap-video/1.1\"" } else { "" })
+        s.push(">")
+        s
+    }
+    let limit = if sm.opts.entry_limit == 0 { 45000 } else { sm.opts.entry_limit }
+    let chunks = (items.len() + limit - 1) / limit
+    let index = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>${xsl}<sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"
+    for cs in sm.opts.custom_sitemaps {
+        index.push("<sitemap><loc>${sm_escape_xml(sm_resolve_url(cs, origin, "$origin$public_base"))}</loc>")
+        if !global_lastmod.is_empty() { index.push("<lastmod>${global_lastmod}</lastmod>") }
+        index.push("</sitemap>")
+    }
+    let n: u64 = 0
+    while n < chunks {
+        let xml = ns.clone()
+        let from = n * limit
+        let to = if from + limit < items.len() { from + limit } else { items.len() }
+        let latest = ""
+        let k = from
+        while k < to {
+            let it = items[k]
+            xml.push("<url><loc>${sm_escape_xml(it.url)}</loc>")
+            let lm = it.lastmod.clone()
+            if !lm.is_empty() {
+                lm = bloodstro.content.iso_to_iso_millis(lm) ?? ""
+                if !lm.is_empty() {
+                    xml.push("<lastmod>${lm}</lastmod>")
+                    if latest.is_empty() || lm > latest { latest = lm.clone() }
+                }
+            }
+            if !it.changefreq.is_empty() { xml.push("<changefreq>${sm_escape_xml(it.changefreq)}</changefreq>") }
+            if it.priority >= 0.0 { xml.push("<priority>${std.text.fmt_f64_fixed(it.priority, 1)}</priority>") }
+            for l in it.links {
+                xml.push("<xhtml:link rel=\"alternate\" hreflang=\"${sm_escape_attr(l.lang)}\" href=\"${sm_escape_attr(sm_resolve_url(l.url, origin, "$origin$public_base"))}\"/>")
+            }
+            xml.push("</url>")
+            k += 1
+        }
+        xml.push("</urlset>")
+        let name = "${sm.opts.filename_base}-${n}.xml"
+        out.push((name.clone(), xml))
+        index.push("<sitemap><loc>${sm_escape_xml("$origin$public_base$name")}</loc>")
+        let idx_lm = if !latest.is_empty() { latest.clone() } else { global_lastmod.clone() }
+        if !idx_lm.is_empty() { index.push("<lastmod>${idx_lm}</lastmod>") }
+        index.push("</sitemap>")
+        n += 1
+    }
+    index.push("</sitemapindex>")
+    out.push(("${sm.opts.filename_base}-index.xml", index))
+    out
+}
+
+// ---------------------------------------------------------------------------
+// filter / serialize callbacks: module functions in bloodstro.config.blood
+//   pub fn sitemap_filter(u: str) -> bool
+//   pub fn sitemap_serialize(it: bloodstro.rt.SitemapItem) -> Option<bloodstro.rt.SitemapItem>
+// Compiled into a small helper that links the active config module (Blood closures are second-class).
+// ---------------------------------------------------------------------------
+
+fn sm_cb_source(use_filter: bool) -> str {
+    let prologue = r#"namespace site
+
+fn sm_cb_lines(lines: Vec<str>) -> str {
+    let s = ""
+    let i: u64 = 0
+    while i < lines.len() {
+        if i > 0 { s.push("\n") }
+        s.push(lines[i])
+        i += 1
+    }
+    if lines.len() > 0 { s.push("\n") }
+    s
+}
+
+fn sm_cb_join(parts: Vec<str>) -> str {
+    let out = ""
+    let i: u64 = 0
+    while i < parts.len() {
+        if i > 0 { out.push("\t") }
+        out.push(parts[i])
+        i += 1
+    }
+    out
+}
+
+fn sm_cb_prio(p: f64) -> str {
+    if p < 0.0 { return "-1" }
+    let s = ""
+    std.text.push_f64_shortest(mut s, p)
+    s
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.os.Libc } {
+        let args = std.os.args()
+        if args.len() < 2 { return 2 }
+        let txt = try { std.sys.Fs.read_text(args[0])? } catch { _ => { return 3 } }
+        let out: Vec<str> = []
+        for line in txt.split("\n") {
+            if line.is_empty() { continue }
+"#
+    let fpart = r#"            out.push(if site.config.sitemap_filter(line) { "1" } else { "0" })
+"#
+    let spart = r#"            let p = line.split("\t")
+            if p.len() < 4 { continue }
+            let links: Vec<bloodstro.rt.SitemapLink> = []
+            let k: u64 = 4
+            while k + 1 < p.len() {
+                links.push(bloodstro.rt.SitemapLink { lang: p[k].clone(), url: p[k + 1].clone() })
+                k += 2
+            }
+            let pr = try { std.num.parse_f64(p[3])? } catch { _ => -1.0 }
+            let it = bloodstro.rt.SitemapItem { url: p[0].clone(), lastmod: p[1].clone(), changefreq: p[2].clone(), priority: pr, links: links }
+            let got = site.config.sitemap_serialize(it)
+            match got {
+                .Some(res) => {
+                    let fields: Vec<str> = [res.url.clone(), res.lastmod.clone(), res.changefreq.clone(), sm_cb_prio(res.priority)]
+                    for l in res.links { fields.push(l.lang.clone()); fields.push(l.url.clone()) }
+                    let row = "1\t"
+                    row.push(sm_cb_join(fields))
+                    out.push(row)
+                },
+                .None => out.push("0"),
+            }
+"#
+    let tail = r#"        }
+        try { std.sys.write_text(args[1], sm_cb_lines(out))? } catch { _ => { return 4 } }
+        0
+    }
+}
+"#
+    let body = if use_filter { fpart } else { spart }
+    let out = prologue
+    out.push(body)
+    out.push(tail)
+    out
+}
+
+fn sm_cb_ensure(root: str, fw: str, config_text: str, use_filter: bool) -> (str, str) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
+    let kind = if use_filter { "sitemapcb-filter" } else { "sitemapcb-ser" }
+    let dir = cache_path(root, kind)
+    let rt = std.path.join(fw, "rt")
+    write_bytes_if_changed(std.path.join(dir.clone(), "_fw/rt/package.blood"), std.sys.Fs.read(std.path.join(rt.clone(), "package.blood"))?)?
+    for f in list_files(std.path.join(rt.clone(), "src"))? {
+        if f.ends_with("_tests.blood") || !f.ends_with(".blood") { continue }
+        write_bytes_if_changed(std.path.join(dir.clone(), "_fw/rt/src/$f"), std.sys.Fs.read(std.path.join(std.path.join(rt.clone(), "src"), f))?)?
+    }
+    write_if_changed(std.path.join(dir.clone(), "workspace.blood"), "Workspace {\n    members: [\"_fw/rt\", \"site\"]\n    grants: [\n        Grant { via: [\"http\", \"schedule\"], caps: [.Clock] }\n        Grant { via: [\"http\", \"tls\"], caps: [.Fs] }\n        Grant { via: [\"http\", \"tls.io\"], caps: [.Fs, .Net] }\n    ]\n}\n")?
+    write_if_changed(std.path.join(dir.clone(), "site/package.blood"), "Package {\n    name: \"site\"\n    version: \"0.1.0\"\n    entry: \"site.main\"\n    ffi: Ffi {}\n    deps: [\n        Dep { name: \"bloodstro.rt\", source: .Path { path: \"../_fw/rt\" }, caps: $CAPS, allow_ffi: true }\n        Dep { name: \"http\", source: .Blood, caps: $CAPS }\n    ]\n}\n")?
+    write_if_changed(std.path.join(dir.clone(), "site/config.blood"), config_text)?
+    write_if_changed(std.path.join(dir.clone(), "site/main.blood"), sm_cb_source(use_filter))?
+    if !ensure_runner_lock(dir.clone())? { return ("", "sitemap: blood pkg lock failed for sitemap callbacks") }
+    let bin = std.path.join(dir.clone(), "bin/cb")
+    std.sys.Fs.make_dir_all(std.path.join(dir.clone(), "bin"))?
+    let bargs = blood_args_in(root, kind, ["build", "site.main", "-o", bin.clone(), "--dev"])?
+    let o = run_blood_retry_in(root, dir.clone(), bargs)?
+    if !exit_ok(o) { return ("", "sitemap callback does not compile:\n${o.stdout.trim()}") }
+    (bin, "")
+}
+
+fn sm_cb_run(root: str, bin: str, mode: str, lines: Vec<str>) -> (Vec<str>, str) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
+    let dir = cache_path(root, "sitemapcb-run")
+    std.sys.Fs.make_dir_all(dir.clone())?
+    let in_p = std.path.join(dir.clone(), "in-$mode.txt")
+    let out_p = std.path.join(dir.clone(), "out-$mode.txt")
+    let text = ""
+    for l in lines { text.push("$l\n") }
+    std.sys.Fs.write(in_p.clone(), std.bytes.of_str(text))?
+    let o = run_cmd(bin, [in_p, out_p.clone()], root, false)?
+    if !exit_ok(o) { return ([], "sitemap $mode callback failed: ${o.stdout.trim()}") }
+    let raw = try { std.sys.Fs.read_text(out_p)? } catch { _ => { return ([], "sitemap $mode callback produced no output") } }
+    let res: Vec<str> = []
+    for l in raw.split("\n") { if !l.is_empty() { res.push(l.clone()) } }
+    (res, "")
 }
 
 /// The integration's astro:build:done: writes the sitemap files into `dir` (the static output, or `dist/client`).
 /// Returns the line to print, like the integration's logger ("" when the config has no sitemap); `shown` is the
 /// directory as the user knows it (`dist`).
-pub fn write_build_sitemap(cfg: Cfg, dir: str, shown: str) -> str needs { std.sys.Fs } {
+pub fn write_build_sitemap(cfg: Cfg, dir: str, shown: str, root: str, fw: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } {
     let .Some(sm) = cfg.sitemap.clone() else { return "" }
     if cfg.site.is_empty() { return "[@astrojs/sitemap] The Sitemap integration requires the `site` astro.config option. Skipping." }
-    // page URLs are under `base`
-    let site = if cfg.site.ends_with("/") { sub(cfg.site, 0, cfg.site.len() - 1) } else { cfg.site.clone() }
-    let names = try { bloodstro.content.write_sitemap(dir, "$site${cfg.base}", sm.opts.clone(), sm.exclude.clone())? } catch {
+    let origin = if cfg.site.ends_with("/") { sub(cfg.site, 0, cfg.site.len() - 1) } else { cfg.site.clone() }
+    let pb = cfg.base.clone()
+    if pb.is_empty() { pb = "/" }
+    if !pb.starts_with("/") { pb = "/$pb" }
+    if !pb.ends_with("/") { pb = "$pb/" }
+    let base_href = "$origin$pb"
+    let pages = try { bloodstro.content.built_pages(dir, sm.exclude.clone())? } catch {
         bloodstro.content.ContentError { message, .. } => return "[@astrojs/sitemap] $message",
     }
-    if names.is_empty() { return "" }
+    let urls: Vec<str> = []
+    for p in pages {
+        let rel = p.clone()
+        if rel.starts_with("/") { rel = rel[1..rel.len()].clone() }
+        let u = sm_resolve_url(rel, origin, base_href)
+        if !urls.contains(u) { urls.push(u) }
+    }
+    for cp in sm.custom_pages {
+        let u = sm_resolve_url(cp, origin, base_href)
+        if !urls.contains(u) { urls.push(u) }
+    }
+    let config_text = try { std.sys.Fs.read_text(config_file(root))? } catch { _ => "" }
+    let has_filter = has_fn(config_text, "sitemap_filter")
+    let has_ser = has_fn(config_text, "sitemap_serialize")
+    let filter_bin = ""
+    let ser_bin = ""
+    if has_filter {
+        let b = try { sm_cb_ensure(root, fw, config_text, true)? } catch {
+            std.sys.IoError { path, .. } => return "[@astrojs/sitemap] I/O failure preparing sitemap filter ($path)",
+        }
+        if !b.1.is_empty() { return "[@astrojs/sitemap] ${b.1}" }
+        filter_bin = b.0
+        let r = try { sm_cb_run(root, filter_bin, "filter", urls.clone())? } catch {
+            std.sys.IoError { .. } => return "[@astrojs/sitemap] I/O failure running filter",
+        }
+        if !r.1.is_empty() { return "[@astrojs/sitemap] ${r.1}" }
+        let kept: Vec<str> = []
+        let k: u64 = 0
+        while k < urls.len() && k < r.0.len() {
+            if r.0[k] == "1" { kept.push(urls[k].clone()) }
+            k += 1
+        }
+        urls = kept
+    }
+    if urls.len() == 0 {
+        return "[@astrojs/sitemap] No pages found! `${sm.opts.filename_base}-index.xml` not created."
+    }
+    let sorted = sm_sort_urls(urls.clone())
+    let global_lastmod = if sm.opts.lastmod.is_empty() { "" } else { (bloodstro.content.iso_to_iso_millis(sm.opts.lastmod) ?? "") }
+    let use_i18n = !sm.opts.default_locale.is_empty() && sm.opts.locales.len() > 0
+    let parsed: Vec<Option<SmI18n>> = []
+    for u in sorted { parsed.push(if use_i18n { sm_parse_i18n(u.clone(), sm, base_href) } else { .None }) }
+    let items: Vec<bloodstro.rt.SitemapItem> = []
+    let i: u64 = 0
+    while i < sorted.len() {
+        let links: Vec<bloodstro.rt.SitemapLink> = []
+        if parsed[i] is .Some(p) {
+            for m in 0..sorted.len() {
+                if parsed[m] is .Some(q) {
+                    if q.path == p.path {
+                        let lang = ""
+                        for l in sm.opts.locales { if l.0 == q.locale { lang = l.1.clone() } }
+                        links.push(bloodstro.rt.SitemapLink { lang: lang, url: sorted[m].clone() })
+                    }
+                }
+            }
+        }
+        let links_out: Vec<bloodstro.rt.SitemapLink> = if links.len() > 1 { links } else { [] }
+        items.push(bloodstro.rt.SitemapItem { url: sorted[i].clone(), links: links_out, lastmod: global_lastmod.clone(), changefreq: sm.opts.changefreq.clone(), priority: sm.opts.priority })
+        i += 1
+    }
+    if has_ser {
+        let b = try { sm_cb_ensure(root, fw, config_text, false)? } catch {
+            std.sys.IoError { path, .. } => return "[@astrojs/sitemap] I/O failure preparing sitemap serialize ($path)",
+        }
+        if !b.1.is_empty() { return "[@astrojs/sitemap] ${b.1}" }
+        ser_bin = b.0
+        let in_lines: Vec<str> = []
+        for it in items {
+            let ps = ""
+            std.text.push_f64_shortest(mut ps, it.priority)
+            let cols: Vec<str> = [it.url.clone(), it.lastmod.clone(), it.changefreq.clone(), ps]
+            for l in it.links { cols.push(l.lang.clone()); cols.push(l.url.clone()) }
+            in_lines.push(sm_join_str(cols, "\t"))
+        }
+        let r = try { sm_cb_run(root, ser_bin, "serialize", in_lines)? } catch {
+            std.sys.IoError { .. } => return "[@astrojs/sitemap] I/O failure running serialize",
+        }
+        if !r.1.is_empty() { return "[@astrojs/sitemap] ${r.1}" }
+        let out_items: Vec<bloodstro.rt.SitemapItem> = []
+        for line in r.0 {
+            let p = line.split("\t")
+            if p.len() < 5 || p[0] != "1" { continue }
+            let links: Vec<bloodstro.rt.SitemapLink> = []
+            let k: u64 = 5
+            while k + 1 < p.len() {
+                links.push(bloodstro.rt.SitemapLink { lang: p[k].clone(), url: p[k + 1].clone() })
+                k += 2
+            }
+            let pr = try { std.num.parse_f64(p[4])? } catch { _ => -1.0 }
+            out_items.push(bloodstro.rt.SitemapItem { url: sm_resolve_url(p[1].clone(), origin, base_href), lastmod: p[2].clone(), changefreq: p[3].clone(), priority: pr, links: links })
+        }
+        if out_items.len() == 0 { return "[@astrojs/sitemap] No pages found!" }
+        items = out_items
+    }
+    let files = sitemap_render_files(sm, origin, pb, global_lastmod, items)
+    for f in files {
+        try { std.sys.write_text(std.path.join(dir, f.0), f.1)? } catch {
+            std.sys.IoError { .. } => return "[@astrojs/sitemap] could not write ${f.0}",
+        }
+    }
     "[@astrojs/sitemap] `${sm.opts.filename_base}-index.xml` created at `$shown`"
 }
 
@@ -62,12 +503,39 @@ test "sitemap config: off, on, options" {
     assert sitemap_cfg("", []) is .None
     assert sitemap_cfg(".None", []) is .None
     assert sitemap_cfg(".Some(bloodstro.rt.SitemapConfig {})", []) is .Some(_)
-    let c = sitemap_cfg(".Some(bloodstro.rt.SitemapConfig { exclude: [\"/secret/\"], changefreq: \"weekly\", priority: 0.7, lastmod: \"2024-05-01T00:00:00Z\", locales: [(\"en\", \"en-US\"), (\"fr\", \"fr-FR\")], default_locale: \"en\" })", []) ?? SitemapCfg {}
+    let c = sitemap_cfg(".Some(bloodstro.rt.SitemapConfig { exclude: [\"/secret/\"], changefreq: \"weekly\", priority: 0.7, lastmod: \"2024-05-01T00:00:00Z\", locales: [(\"en\", \"en-US\"), (\"fr\", \"fr-FR\")], default_locale: \"en\", custom_pages: [\"https://e.x/x\"], xsl_url: \"/s.xsl\", namespaces: bloodstro.rt.SitemapNamespaces { news: false } })", []) ?? SitemapCfg {}
     assert c.exclude.len() == 1 && c.exclude[0] == "/secret/"
     assert c.opts.changefreq == "weekly" && c.opts.lastmod == "2024-05-01T00:00:00Z"
     assert c.opts.priority > 0.69 && c.opts.priority < 0.71
     assert c.opts.locales.len() == 2 && c.opts.locales[1].1 == "fr-FR" && c.opts.default_locale == "en"
+    assert c.custom_pages.len() == 1 && c.xsl_url == "/s.xsl"
+    assert !c.ns_news && c.ns_xhtml && c.ns_image && c.ns_video
     let p = parse_cfg("Config {\n    site: \"https://e.x\"\n    sitemap: .Some(bloodstro.rt.SitemapConfig {\n        exclude: [\"/a/\"]\n    })\n}")
     assert p.sitemap is .Some(_)
     assert parse_cfg("Config {\n    site: \"https://e.x\"\n}").sitemap is .None
+}
+
+test "sitemap files: chunking, per-chunk lastmod, namespaces, xsl, priority" {
+    let sm = SitemapCfg {}
+    sm.opts.filename_base = "map"
+    sm.opts.entry_limit = 2
+    sm.opts.custom_sitemaps = ["https://e.x/custom.xml"]
+    sm.xsl_url = "/sitemap.xsl"
+    sm.ns_news = false
+    sm.ns_image = false
+    let items: Vec<bloodstro.rt.SitemapItem> = [
+        bloodstro.rt.SitemapItem { url: "https://e.x/a", lastmod: "2024-01-02T00:00:00.000Z", changefreq: "daily", priority: 0.5 },
+        bloodstro.rt.SitemapItem { url: "https://e.x/b", lastmod: "2024-01-01T00:00:00.000Z", priority: -1.0 },
+        bloodstro.rt.SitemapItem { url: "https://e.x/c", lastmod: "2024-03-04T00:00:00.000Z", priority: 0.7 },
+    ]
+    let files = sitemap_render_files(sm, "https://e.x", "/", "2024-01-02T00:00:00.000Z", items)
+    assert files.len() == 3
+    assert files[0].0 == "map-0.xml" && files[1].0 == "map-1.xml" && files[2].0 == "map-index.xml"
+    let pi = "<?xml-stylesheet type=\"text/xsl\" href=\"https://e.x/sitemap.xsl\"?>"
+    assert files[0].1.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>${pi}<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\" xmlns:video=\"http://www.google.com/schemas/sitemap-video/1.1\">")
+    assert files[0].1.contains("<priority>0.5</priority>")
+    assert !files[0].1.contains("0.7")
+    assert files[1].1.contains("<priority>0.7</priority>")
+    assert files[2].1.contains("<sitemap><loc>https://e.x/custom.xml</loc><lastmod>2024-01-02T00:00:00.000Z</lastmod></sitemap><sitemap><loc>https://e.x/map-0.xml</loc><lastmod>2024-01-02T00:00:00.000Z</lastmod></sitemap><sitemap><loc>https://e.x/map-1.xml</loc><lastmod>2024-03-04T00:00:00.000Z</lastmod></sitemap>")
+    assert files[2].1.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>${pi}<sitemapindex")
 }

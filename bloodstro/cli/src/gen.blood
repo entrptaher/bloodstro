@@ -1445,9 +1445,10 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         if k >= own_texts.len() { own_texts.push(ot); own_w.push(w) } else { own_w[k] += w }
         own_idx.push(k)
     }
+    let fw_flags: Vec<bool> = []
     for pi in 0..pages.len() {
         let pg = pages[pi]
-        if pg.kind == PK_ENDPOINT { heads.push(""); heads.push(""); continue }
+        if pg.kind == PK_ENDPOINT { heads.push(""); heads.push(""); fw_flags.push(false); continue }
         let idx = find_unit(units, pg.file).unwrap_or(0)
         let seen: Set<u64> = Set.new()
         let css: Vec<str> = []
@@ -1500,6 +1501,9 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         let marks = std.bytes.Bytes.new()
         for n in isl { marks.push_str(n); marks.push_str(",") }
         heads.push(marks.to_str() ?? "")
+        let has_fw = false
+        for sidx in seen.items_view() { if units[sidx].compiled.fw_islands { has_fw = true; break } }
+        fw_flags.push(has_fw)
     }
     if errors.len() > 0 { return GenResult { errors, cfg, routes: 0, pages, assets: [], changed: false } }
 
@@ -1645,6 +1649,9 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "pub fn heads() -> Vec<str> {")
     out_line(mut r, "    let h: Vec<str> = []")
     out_line(mut r, "    let b = http.HtmlBuf.new()")
+    let fw_loader_url = "/$aseg/bloodstro-islands.js"
+    for iu in island_urls { if iu.0 == "__loader" { fw_loader_url = iu.1.clone() } }
+    let fw_loader_tag = "<script type=\"module\" src=\"${abase}${fw_loader_url}\"></script>"
     let hi: u64 = 0
     for pi in 0..pages.len() {
         let pg = pages[pi]
@@ -1659,7 +1666,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         let mkey = island_set_key_of(marks)
         if !mkey.is_empty() && !merged_url(merged, mkey).is_empty() { head_text = head_text.replace(router_tag, "") }
         if marks.is_empty() {
-            out_line(mut r, "    h.push(${blood_str(head_text)})")
+            out_line(mut r, "    h.push(${blood_str(if fw_flags[pi] { "${head_text}${fw_loader_tag}" } else { head_text })})")
         } else {
             let names = std.bytes.Bytes.new()
             let first = true
