@@ -162,6 +162,25 @@ fn project_db_name(root: str, kind: str) -> str {
     if kind == "site" { "p${b.to_str() ?? "x"}" } else { "p${b.to_str() ?? "x"}-$kind" }
 }
 
+/// ZERO-GAPS 41: the wasm Blood emits carries file ids in its bounds-check traps (`call $trap(file id, line)`), and the id of a
+/// file depends on the files its database saw before it (verified: a database that first saw one island file and then
+/// four gives other ids than one that saw four from the start, a long-lived shared database a third set, the seed
+/// a fourth; content edits, edit and revert and the order of the builds change nothing). So an island database is a
+/// function of the layout (the `.blood` files of `client`, `isl` and `entry`) only if it starts empty for each layout:
+/// `layout` is recorded in `<db>/.bs-layout`, and a database recorded for another layout (or for none) is removed
+/// before the island builds. The island builds are 1 s in an empty database, so no seed is used for them.
+pub fn reset_island_db(key: str, layout: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+    let db = std.path.join(std.path.join(store_dir(), "db"), project_db_name(key, "isl"))
+    let mark = std.path.join(db.clone(), ".bs-layout")
+    if std.sys.Fs.exists(db.clone())? {
+        let cur = try { std.sys.Fs.read_text(mark.clone())? } catch { _ => "" }
+        if cur == layout { return }
+        std.sys.Fs.remove_tree(db.clone())?
+    }
+    std.sys.Fs.make_dir_all(db)?
+    std.sys.Fs.write_atomic(mark, std.bytes.of_str(layout))?
+}
+
 /// Starts the seed copies of a project's site and island databases in the background (`prepare` calls it first),
 /// so the copies (0.13 s each for the demo, on ext4 without reflinks) overlap source generation instead of
 /// delaying the island planning and the site build. While a copy runs `<db>.pending` exists; each finished copy
@@ -171,7 +190,8 @@ fn project_db_name(root: str, kind: str) -> str {
 pub fn prefetch_seed_dbs(root: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
     let .Some(d) = valid_seed() else { return }
     let jobs = std.bytes.Bytes.new()
-    let pairs: Vec<(str, str)> = [(cache_path(root, "gen"), "site"), (cache_path(root, "isl"), "isl")]
+    // no island seed (ZERO-GAPS 41): an island database must start empty, see `reset_island_db`
+    let pairs: Vec<(str, str)> = [(cache_path(root, "gen"), "site")]
     for pr in pairs {
         let key = pr.0.clone()
         let kind = pr.1.clone()
@@ -232,6 +252,8 @@ fn project_db_at(root: str, kind: str) -> (str, str) needs { std.sys.Env, std.sy
     let name = project_db_name(root, kind)
     let db = std.path.join(std.path.join(store_dir(), "db"), name.clone())
     if std.sys.Fs.exists(db.clone())? { return (db, kind.clone()) }
+    // island databases are never seeded and never shared (ZERO-GAPS 41): see `reset_island_db`
+    if kind == "isl" { return (db, kind.clone()) }
     // `BLOODSTRO_OWN_DB` (used by cli/scripts/seed.sh): a database of its own even without a seed
     let .Some(d) = valid_seed() else {
         if std.sys.Env.var("BLOODSTRO_OWN_DB") is .Some(_) { return (db, kind.clone()) }

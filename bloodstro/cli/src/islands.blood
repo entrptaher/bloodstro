@@ -85,8 +85,8 @@ pub fn build_islands(root: str, fw: str) -> Vec<(str, str)> needs { std.sys.Fs, 
     // Private workspace with a fixed layout: `client` (the runtime), `isl` (every island source, one file each,
     // `i0.blood`, `i1.blood`, ... in file order) and `entry` (the wasm exports). Each island is built by pointing
     // `entry/exports.blood` at it and running `blood build entry`: one root, so the second and later islands
-    // re-check only what changed (about 0.4 s each instead of 1.4 s), and a seed made from a one-island site
-    // matches the layout of every site (Blood falls back to a full re-check when a file disappears).
+    // re-check only what changed (about 0.4 s each instead of 1.4 s); the database starts empty for each layout
+    // (ZERO-GAPS 41: Blood puts file ids into the wasm that depend on the files its database saw earlier, see `reset_island_db`).
     let ws_dir = cache_path(root, "isl")
     let client_src = std.path.join(fw, "islands/client")
     write_if_changed(std.path.join(ws_dir, "client/package.blood"), (try { std.sys.Fs.read_text(std.path.join(client_src, "package.blood"))? } catch { std.Malformed { .. } => "", _ => ? }))?
@@ -122,6 +122,16 @@ pub fn build_islands(root: str, fw: str) -> Vec<(str, str)> needs { std.sys.Fs, 
     write_if_changed(std.path.join(ws_dir, "isl/package.blood"), "Package {\n    name: \"isl.all\"\n    version: \"0.1.0\"\n    deps: [Dep { name: \"bloodstro.islands.client\", allow_ffi: true }]\n}\n")?
     write_if_changed(std.path.join(ws_dir, "entry/package.blood"), entry_package_text("isl.entry", "isl.all"))?
     write_if_changed(std.path.join(ws_dir, "workspace.blood"), "Workspace {\n    members: [\"client\", \"isl\", \"entry\"]\n}\n")?
+    // the island database is reset when the layout of the workspace changes (ZERO-GAPS 41, `reset_island_db`)
+    let layout = std.bytes.Bytes.new()
+    for pkg in ["client", "isl", "entry"] {
+        layout.push_str("$pkg:")
+        let names: Vec<str> = []
+        for f in list_files(std.path.join(ws_dir, pkg))? { if f.ends_with(".blood") && f != "exports.blood" { names.push(f.clone()) } }
+        for n in names { layout.push_str("$n,") }
+        layout.push_str("\n")
+    }
+    reset_island_db(ws_dir.clone(), layout.to_str() ?? "")?
     // digest of everything an island wasm depends on: runtime sources + the island source
     let rt_digest = std.bytes.Bytes.new()
     for f in list_files(client_src)? {
@@ -133,6 +143,11 @@ pub fn build_islands(root: str, fw: str) -> Vec<(str, str)> needs { std.sys.Fs, 
     // the size pipeline's tools are part of the key: a module cached by a build without binaryen on PATH must not be
     // served to one with it (or the other way round), the two differ by about 30%
     rt_digest.push_str(slim_tools_id())
+    // ZERO-GAPS 41: modules built before the island database was reset per layout (reset_island_db) carry file ids of
+    // whatever the database had seen; their cache entries (shared islands-cache) must not be served any more
+    rt_digest.push_str("island-db:layout-1\n")
+    // the file ids in the wasm follow the layout of the workspace (every island file, not only this module's), so it is part of the key
+    rt_digest.push_str(hash_hex_of(layout.view_of()))
     let keep: Vec<str> = [lname.clone()]
     // shared across projects: final wasm bytes by digest of (toolchain + client runtime + island source)
     let shared = std.path.join(store_dir(), "islands-cache")
