@@ -1290,6 +1290,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     if !cfg.prefetch.is_empty() {
         let u = extras_asset(fw, "bs-prefetch", assets_dir, mut asset_names)?
         nav_head.push_str("<meta name=\"bs-prefetch\" content=\"${cfg.prefetch}\"><meta name=\"bs-prefetch-all\"><script type=\"module\" src=\"$abase$u\"></script>")
+        if cfg.client_prerender { nav_head.push_str("<meta name=\"bs-prefetch-prerender\">") }
     }
     nav_head.push_str(injected_head(root))
     if cfg_text.contains("responsive_styles: true") {

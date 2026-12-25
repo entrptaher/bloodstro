@@ -85,6 +85,8 @@ pub struct Config {
     pub view_transitions: bool = false
     /// Prefetch strategy for links: `""` (off), `"tap"`, `"hover"`, `"viewport"` or `"load"`. Injects `/_bs/bs-prefetch.<hash>.js`. Read by the CLI.
     pub prefetch: str = ""
+    /// Astro `experimental.clientPrerender`: with `prefetch` set, injects `<meta name="bs-prefetch-prerender">` for speculation-rule prerendering. Read by the CLI.
+    pub client_prerender: bool = false
     /// Adds the extras security header preset (nosniff, frame, referrer, permissions, COOP, CORP; HSTS when `hsts_max_age` > 0)
     /// to every response of the server binary. Read by the CLI.
     pub security_headers: bool = false

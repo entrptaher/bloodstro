@@ -229,6 +229,23 @@ class ConfigSuite:
         t("config values from a let binding and an environment read are evaluated, again on each build", "astro.config.mjs can use variables and process.env",
           "`base: base` (let) gives /x URLs; `prefetch` from the environment is hover, then viewport on the next build", computed_let_env)
 
+        def client_prerender_bridge():
+            meta = '<meta name="bs-prefetch-prerender">'
+            d1, r1 = build("bc-cp-on", {"bloodstro.config.blood": cfg('        output: .Static\n        prefetch: "hover"\n        client_prerender: true'), "src/pages/index.bstro": PAGE})
+            i1 = read(d1, "dist/index.html")
+            d2, r2 = build("bc-cp-def", {"bloodstro.config.blood": cfg('        output: .Static\n        prefetch: "hover"'), "src/pages/index.bstro": PAGE})
+            i2 = read(d2, "dist/index.html")
+            d3, r3 = build("bc-cp-nopref", {"bloodstro.config.blood": cfg('        output: .Static\n        client_prerender: true'), "src/pages/index.bstro": PAGE})
+            i3 = read(d3, "dist/index.html")
+            ok1 = r1.returncode == 0 and meta in i1 and '<meta name="bs-prefetch" content="hover">' in i1
+            ok2 = r2.returncode == 0 and meta not in i2 and '<meta name="bs-prefetch" content="hover">' in i2
+            ok3 = r3.returncode == 0 and meta not in i3 and '<meta name="bs-prefetch"' not in i3
+            keep_if_ok(d1, ok1 and ok2 and ok3)
+            return ok1 and ok2 and ok3, "on=%s def_absent=%s no_prefetch_absent=%s rc=%d/%d/%d %s" % (
+                meta in i1, meta not in i2, meta not in i3, r1.returncode, r2.returncode, r3.returncode, tail(r1.stderr + r2.stderr + r3.stderr, 300))
+        t("experimental.clientPrerender bridge (client_prerender + prefetch injects speculation-prerender meta)", "Astro plugin-manifest.js injects clientPrerender rules only when clientPrerender && config.prefetch (defaults.js:60 default false)",
+          "client_prerender: true + prefetch: \"hover\" emits <meta name=\"bs-prefetch-prerender\">; default off omits it; without prefetch it is omitted", client_prerender_bridge)
+
         # invalid values are reported, not guessed
         def invalid():
             d, r = build("bc-invalid", {"bloodstro.config.blood": cfg('        output: .Static\n        out_dir: "../outside"\n        inline_stylesheets: "sometimes"'),

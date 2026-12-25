@@ -12,6 +12,8 @@ pub struct Cfg {
     pub view_transitions: bool = false
     /// "" (off) or a strategy name.
     pub prefetch: str = ""
+    /// Astro `experimental.clientPrerender`: with `prefetch` set, prefetch uses speculation rules (`<meta name="bs-prefetch-prerender">`). Read by the CLI.
+    pub client_prerender: bool = false
     pub security_headers: bool = false
     pub hsts_max_age: u64 = 0
     /// `build_format`: 0 directory (default), 1 file, 2 preserve.
@@ -394,6 +396,7 @@ pub fn parse_cfg(text: str) -> Cfg {
     if cfg_value(f.clone(), k.clone(), "precompress") == "true" { c.precompress = true }
     if cfg_value(f.clone(), k.clone(), "view_transitions") == "true" { c.view_transitions = true }
     if cfg_string(cfg_value(f.clone(), k.clone(), "prefetch")) is .Some(p) { c.prefetch = p }
+    if cfg_value(f.clone(), k.clone(), "client_prerender") == "true" { c.client_prerender = true }
     if cfg_value(f.clone(), k.clone(), "security_headers") == "true" { c.security_headers = true }
     if cfg_u64(cfg_value(f.clone(), k.clone(), "hsts_max_age")) is .Some(n) { c.hsts_max_age = n }
     let bf = cfg_value(f.clone(), k.clone(), "build_format")
@@ -512,7 +515,7 @@ pub fn list_src_files(root: str) -> Vec<str> needs { std.sys.Fs } fails { std.sy
 /// Config keys the CLI reads, with their kind: "str", "u64", "bool", "strs" (list of strings) or an enum type name.
 pub fn cli_cfg_keys() -> Vec<(str, str)> {
     [("output", "OutputMode"), ("base", "str"), ("inline_limit", "u64"), ("compress_html", "bool"), ("view_transitions", "bool"),
-     ("prefetch", "str"), ("security_headers", "bool"), ("hsts_max_age", "u64"), ("build_format", "BuildFormat"),
+     ("prefetch", "str"), ("client_prerender", "bool"), ("security_headers", "bool"), ("hsts_max_age", "u64"), ("build_format", "BuildFormat"),
      ("src_dir", "str"), ("public_dir", "str"), ("out_dir", "str"), ("cache_dir", "str"), ("build_assets", "str"),
      ("assets_prefix", "str"), ("server_entry", "str"), ("inline_stylesheets", "str"), ("integrations", "strs"),
      ("adapter", "str"), ("trailing_slash", "TrailingSlash"), ("site", "str"), ("dev_toolbar", "bool")]
