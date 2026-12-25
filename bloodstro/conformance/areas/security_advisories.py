@@ -5,6 +5,7 @@ SEC_PATCHED=1 additionally enforces the strict fixes supplied by security/patche
 issued against a live Astro 7.5.3 (@astrojs/node) twin and two local HTTP mock servers with request counters.
 """
 import os
+import threading
 import subprocess
 import xml.etree.ElementTree as ET
 from urllib.parse import quote
@@ -71,8 +72,16 @@ def suites():
     p1 = fixed_port("security_advisories", 1)
     p2 = fixed_port("security_advisories", 2)
     p3 = fixed_port("security_advisories", 3)
-    m1 = MockServer(p0, redirect_target_port=p1).start()
-    m2 = MockServer(p1).start()
+    m1 = None
+    m2 = None
+    mock_lock = threading.Lock()
+
+    def ensure_mocks():
+        nonlocal m1, m2
+        with mock_lock:
+            if m1 is None:
+                m1 = MockServer(p0, redirect_target_port=p1).start()
+                m2 = MockServer(p1).start()
 
     twin_files = {
         "src/pages/index.astro": "<html><body>TWIN-INDEX</body></html>",
@@ -90,6 +99,7 @@ def suites():
             self.tw = None
 
         def run(self):
+            ensure_mocks()
             self.tw = None
             try:
                 if self.twin is not None and self.twin.build() and self.twin.start():
@@ -101,7 +111,7 @@ def suites():
             finally:
                 if self.twin is not None:
                     self.twin.stop()
-                if self.close_mocks:
+                if self.close_mocks and m1 is not None:
                     m1.stop()
                     m2.stop()
 
