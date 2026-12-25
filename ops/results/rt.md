@@ -137,3 +137,18 @@ index 144df7f..724f1ce 100644
      let name: str = path[prefix.len()..path.len()].clone()
 ```
 (plus a 7-line unit `test "server island route prefix normalization"` after `finish_server_island`.)
+
+## L67 / L68 / L69 + L10 / L60 / L72 / L169 — DONE & VERIFIED on HEAD (`816e201`)
+
+Branch commit proven: `816e2019a47bcc9517c09f96aa92f4e469d16da8` (`CONF_FW=HEAD`, `CONF_PORT_OFFSET=6000`, `JOBS=2`, `BLOODSTRO` set to rebuilt worktree CLI; log `/tmp/rt-l67-69-head.log`, run dir `3710326-20261225-063015` -> `== 45 pass, 0 fail, 0 skipped ==`, `hermetic` PASS). Area code commits: `fef1b8d` (`rt_container_astro.py`, `rt_env_client.py`) and `816e201` (`rt_fetch_steps.py`). No `rt/src` or `cli/src` changes were needed beyond what is already on master: L67 uses existing `render_to_string`/`Slots`, L68 compiler/jsbundle pieces already on master, L69 `Steps` codegen already on master.
+
+| Row | Area / check | Pass count vs Astro 7.5.3 | Code commit | HEAD-proof commit |
+|---|---|---|---|---|
+| L67 Container API | `rt_container_astro`: `render_to_string` default/props/default+named slots+slot fallback/request+params+locals/explicit `routeType:'page'`/`routeType:'endpoint'` HTML equality vs `experimental_AstroContainer.renderToString` on live `@astrojs/node` twin; `addServerRenderer`/`addClientRenderer` exact 3 error messages vs live `astro/container` Node oracle | 7/7 | `fef1b8d` | `816e2019a47bcc9517c09f96aa92f4e469d16da8` |
+| L68 `astro:env/client` | `rt_env_client`: `env-client.js` only client-public typed fields (no server-public/secret values), client script `astro:env/client` execution in Node equals Astro's bundled client values (`Notes\|7\|true`), build-time freeze across restart with changed runtime env, client-script `astro:env/server` import build failure with exact `The "astro:env/server" module is only available server-side.` (`ServerOnlyModule` on Astro side) | 4/4 | `fef1b8d` | `816e2019a47bcc9517c09f96aa92f4e469d16da8` |
+| L69 `src/fetch.blood` | `rt_fetch_steps`: `Steps` composition (`early` short-circuit, `Steps.astro` on page/endpoint/missing, `Steps.middleware` custom `next` + `pages` and short-circuit, bare `Steps.pages` without middleware headers, `Steps.pages` rewrite loop, `Steps.actions` RPC/unknown/non-action POST/form `?_action=` with `accept: 'form'` result on page and JSON-to-form 415 status propagation) vs live Astro `src/fetch.ts` `astro/fetch` (`astro`, `middleware`, `actions`, `pages`) on `@astrojs/node` | 13/13 | `816e201` | `816e2019a47bcc9517c09f96aa92f4e469d16da8` |
+| L10 / L60 streaming | `rt_stream` re-verified on same HEAD run (`/slow`, `/inlayout`, `/fast` streaming chunk order and body equality vs Astro) | 5/5 | already on master (patch 08) | `816e2019a47bcc9517c09f96aa92f4e469d16da8` |
+| L169 embeddable handler | `rt_embed` re-verified on same HEAD run (outer routes `/`, `/health`, mounted `/app/` pages/endpoints/static/public/404, outer 404) | 9/9 | already on master | `816e2019a47bcc9517c09f96aa92f4e469d16da8` |
+| L72 duplicate `x_*.blood` | `rt/scripts/check-extras-sync.sh` single-source sync green (10 `x_*.blood` generated from `extras/src`, never edited alone) | sync check green | already on master | n/a (static sync check) |
+
+Also re-verified in same HEAD run: `rt_container` 2/2 and legacy `rt_fetch` (`fetch(mut ctx, next)`) 4/4 (backward compatibility with `src/fetch.blood` that does not use `site.routes.Steps`).
