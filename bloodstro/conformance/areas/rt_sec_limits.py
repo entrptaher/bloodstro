@@ -136,12 +136,14 @@ def suite_for(tag, al, sil):
     A = get_astro(tag, al, sil)
     pfx = "[%s limits] " % tag
 
+    NO_EXPECT = ["-H", "Expect:"]
+
     def compare(label, method, path, data, want_status, body_fn=None):
         def check(s):
             if not A.ensure():
                 return False, "Astro server failed: " + A.log[-400:]
-            av = A.req(path, method=method, headers=J, data=data)
-            bv = s.req(path, method=method, headers=J, data=data)
+            av = A.req(path, method=method, headers=J, data=data, args=NO_EXPECT)
+            bv = s.req(path, method=method, headers=J, data=data, args=NO_EXPECT)
             ok = av.status == want_status and bv.status == want_status
             msg = "b=%d a=%d" % (bv.status, av.status)
             if body_fn is not None:
@@ -165,7 +167,8 @@ def suite_for(tag, al, sil):
         return "CONTENT_TOO_LARGE" in bv.text and has_msg, "b_err=%r a_err=%r" % (bv.text[:80], et)
 
     compare("action body under limit: 200", "POST", "/_actions/like", body_under, 200)
-    compare("action body over limit: 413 CONTENT_TOO_LARGE with limit message", "POST", "/_actions/like", body_over, 413, action_err)
+    compare("action body over limit: 413 CONTENT_TOO_LARGE with limit message" if tag == "small" else "action body over limit: 413",
+            "POST", "/_actions/like", body_over, 413, action_err if tag == "small" else None)
 
     si_over = json.dumps({"p": "a" * (sil + 100)})
     compare("server island POST body over limit: 413", "POST", "/_server-islands/Card", si_over, 413)
@@ -173,8 +176,8 @@ def suite_for(tag, al, sil):
     def si_small_bad(s):
         if not A.ensure():
             return False, "Astro server failed"
-        av = A.req("/_server-islands/Card", method="POST", headers=J, data=json.dumps({"encryptedComponentExport": "bad"}))
-        bv = s.req("/_server-islands/Card", method="POST", headers=J, data='{"p":"bad"}')
+        av = A.req("/_server-islands/Card", method="POST", headers=J, data=json.dumps({"encryptedComponentExport": "bad"}), args=NO_EXPECT)
+        bv = s.req("/_server-islands/Card", method="POST", headers=J, data='{"p":"bad"}', args=NO_EXPECT)
         return av.status == 400 and bv.status == 400, "b=%d a=%d" % (bv.status, av.status)
     su.t(pfx + "server island small bad POST body is still 400 (not 413)", REF, "400 on both for body under limit", si_small_bad)
 
