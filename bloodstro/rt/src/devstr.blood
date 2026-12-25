@@ -1,0 +1,134 @@
+namespace bloodstro.rt
+
+// Dev static markup strings (`bloodstro dev` only). Generated pages reference their markup chunks by
+// index (`__S[i]`), read from `<strings_dir>/<unit>.txt` (chunks separated by U+0001). The files are loaded
+// once when the worker starts (`State.init` from `--strings <dir>`), never per request. Production builds
+// embed the literals directly and never touch this module.
+
+/// One generated unit's markup chunks.
+pub struct DevStringsUnit {
+    pub id: str
+    pub chunks: Vec<str>
+}
+
+/// Encodes chunks as `\u{1}`-separated text. Inside a chunk U+0002 escapes the next byte (`\u{2}\u{2}` for
+/// a literal U+0002, `\u{2}\u{1}` for a literal U+0001), so control characters in source text round-trip.
+pub fn encode_dev_strings(chunks: Vec<str>) -> str {
+    let out: Vec<str> = []
+    for c in chunks { out.push(c.replace("\u{2}", "\u{2}\u{2}").replace("\u{1}", "\u{2}\u{1}")) }
+    std.text.join(out, "\u{1}")
+}
+
+/// Decodes `encode_dev_strings` output; malformed trailing escapes or bytes never trap.
+pub fn decode_dev_strings(t: str) -> Vec<str> {
+    let parts: Vec<str> = []
+    if t.is_empty() { return parts }
+    let cur = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < t.len() {
+        let b = t.byte(i)
+        if b == 0x02 && i + 1 < t.len() {
+            cur.push_byte(t.byte(i + 1))
+            i += 2
+            continue
+        }
+        if b == 0x01 {
+            parts.push(cur.to_str() ?? "")
+            cur.clear()
+            i += 1
+            continue
+        }
+        cur.push_byte(b)
+        i += 1
+    }
+    parts.push(cur.to_str() ?? "")
+    parts
+}
+
+/// Loads every `<dir>/*.txt` once at worker startup. Missing directory or unreadable files yield empty entries.
+pub fn load_dev_strings(dir: str) -> Vec<DevStringsUnit> needs { std.sys.Fs } {
+    let out: Vec<DevStringsUnit> = []
+    if dir.is_empty() { return out }
+    let files: Vec<str> = (try { walk_files(dir)? } catch { _ => [] })
+    for f in files {
+        if !f.ends_with(".txt") { continue }
+        let full = path_join(dir.clone(), f.clone())
+        let text = try { std.sys.Fs.read_text(full)? } catch { _ => continue }
+        out.push(DevStringsUnit { id: f[0..f.len() - 4].clone(), chunks: decode_dev_strings(text) })
+    }
+    out
+}
+
+/// Static markup chunk `i` of unit `unit`, or `fallback` when the strings file/dir was not given or is short.
+pub fn dev_str(units: Vec<DevStringsUnit>, unit: str, i: u64, fallback: str) -> str {
+    for u in units {
+        if u.id == unit {
+            if i < u.chunks.len() { return u.chunks[i].clone() }
+            return fallback.clone()
+        }
+    }
+    fallback.clone()
+}
+
+/// The `n` chunks of unit `unit` (padded with `""`), so `__S[i]` for `i < n` never indexes out of bounds.
+pub fn dev_strs(units: Vec<DevStringsUnit>, unit: str, n: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    for u in units {
+        if u.id == unit {
+            let i: u64 = 0
+            while i < n {
+                out.push(if i < u.chunks.len() { u.chunks[i].clone() } else { "" })
+                i += 1
+            }
+            return out
+        }
+    }
+    let i: u64 = 0
+    while i < n {
+        out.push("")
+        i += 1
+    }
+    out
+}
+
+test "dev strings codec round-trips separators, control bytes, unicode and empty chunks" {
+    assert encode_dev_strings(["a", "b"]) == "a\u{1}b"
+    assert encode_dev_strings(["ab", "", "é"]) == "ab\u{1}\u{1}é"
+    let cases: Vec<Vec<str>> = [
+        ["plain", "<h1>Hello &amp; <b>world</b></h1>", ""],
+        ["", "lead", ""],
+        ["only"],
+        ["has \u{1} sep and \u{2} esc and \u{1}\u{2}", "tail"],
+    ]
+    for chunks in cases {
+        let text = encode_dev_strings(chunks)
+        assert decode_dev_strings(text) == chunks
+    }
+    assert decode_dev_strings("") == []
+}
+
+test "dev string lookup falls back safely and pads to chunk count" {
+    let units: Vec<DevStringsUnit> = [DevStringsUnit { id: "pages__t", chunks: ["<p>", "</p>"] }]
+    assert dev_str(units, "pages__t", 1, "x") == "</p>"
+    assert dev_str(units, "pages__t", 2, "x") == "x"
+    assert dev_str(units, "missing", 0, "x") == "x"
+    assert dev_strs(units, "pages__t", 4) == ["<p>", "</p>", "", ""]
+    assert dev_strs(units, "other", 2) == ["", ""]
+    assert dev_strs(units, "pages__t", 0).len() == 0
+}
+
+test "dev strings loader reads unit files once and ignores missing dir or bad files" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsdevstr")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        assert load_dev_strings(t.path()).len() == 0
+        assert load_dev_strings("").len() == 0
+        std.sys.Fs.write(std.path.join(t.path(), "pages__a.txt"), std.bytes.of_str(encode_dev_strings(["<h1>A</h1>", "<p>", "</p>"])))?
+        std.sys.Fs.write(std.path.join(t.path(), "pages__b.txt"), std.bytes.of_str("only"))?
+        std.sys.Fs.write(std.path.join(t.path(), "notes.md"), std.bytes.of_str("ignored"))?
+        let units = load_dev_strings(t.path())
+        assert units.len() == 2
+        assert dev_str(units, "pages__a", 0, "") == "<h1>A</h1>"
+        assert dev_str(units, "pages__b", 0, "") == "only"
+    }
+}

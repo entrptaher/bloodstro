@@ -305,6 +305,8 @@ pub struct RunOpts {
     pub allowed_hosts: str = ""
     /// Run exactly one worker process (the memory session driver needs it).
     pub single: bool = false
+    /// `--strings DIR`: dev static markup files (`<dir>/<unit>.txt`), read once at worker start.
+    pub strings_dir: str = ""
 }
 
 /// Without `--client`, a server binary started from any directory serves `<dir of the binary>/client`
@@ -393,6 +395,10 @@ pub fn RunOpts.parse(args: Vec<str>) -> RunOpts {
                 o.dev_error = next
                 i += 1
             },
+            "--strings" => {
+                o.strings_dir = next
+                i += 1
+            },
             "--shards" => {
                 o.shards = std.num.parse_u64(next) ?? 0
                 i += 1
@@ -418,6 +424,8 @@ test "run options parse" {
     assert o.host == "0.0.0.0"
     let d = RunOpts.parse([])
     assert !d.dev && d.port == 0 && d.client == "dist/client"
+    assert o.strings_dir.is_empty()
+    assert RunOpts.parse(["--dev", "--strings", "/tmp/s"]).strings_dir == "/tmp/s"
 }
 
 test "project_path keeps absolute and missing paths, finds files from the working directory" {
