@@ -195,6 +195,47 @@ class CliSuite:
         t("add <name> edits the config, is idempotent, rejects unknown names", "`astro add <integration>`: updates the config file and installs the integration (output adapter, tailwind, ...)",
           "no name exits 2 with usage; standalone/static switch output; prefetch sets the strategy once; robots lists one entry and writes integrations/; unknown name exits non-zero", add_cmd)
 
+        # build phase profile (PARITY row 131): phasemon.py splits a build at its [phase] lines into CPU/RSS per phase,
+        # phases_page.py writes the bench page next to Astro's numbers (cli/BUILD_PHASES.md)
+        def phase_profile():
+            sd = os.path.join(os.environ["BLOODSTRO_HOME"], "cli", "scripts")
+            pj = os.path.join(TMP, "cli-phases")
+            shutil.rmtree(pj, ignore_errors=True)
+            os.makedirs(pj)
+            r = subprocess.run(["python3", os.path.join(sd, "phasemon.py"), "--kind", "bloodstro", "--out", os.path.join(pj, "phases-bloodstro-cold.json"),
+                                "--", BIN, "build", "--timings"], cwd=d, env=ENV, capture_output=True, text=True, timeout=900)
+            j = json.load(open(os.path.join(pj, "phases-bloodstro-cold.json")))
+            names = [p["name"] for p in j["phases"]]
+            need = ["generate sources", "blood build site", "copy public + assets", "prerender pages", "css output", "deploy files + build:done"]
+            cpu_sum = sum(p["cpu_s"] for p in j["phases"])
+            wall_sum = sum(p["wall_s"] for p in j["phases"])
+            # an Astro log replayed through the same monitor: the phases come from Astro 7.5.3's own build lines
+            alog = os.path.join(pj, "astro.log")
+            open(alog, "w").write("\n".join([
+                "04:54:41 [content] Syncing content", "04:54:41 [types] Generated 944ms", "04:54:41 [build] Collecting build info...",
+                "04:54:41 [build] \u2713 Completed in 987ms.", "04:54:42 [vite] \u2713 built in 426ms", " generating static routes ",
+                "04:54:45 \u2713 Completed in 3.44s.", " generating optimized images ", "04:54:45 \u2713 Completed in 169ms.",
+                "04:54:45 [build] \u2713 Completed in 4.17s.", "04:54:45 [build] 100 page(s) built in 5.17s", "04:54:45 [build] Complete!"]) + "\n")
+            ra = subprocess.run(["python3", os.path.join(sd, "phasemon.py"), "--kind", "astro", "--out", os.path.join(pj, "phases-astro-cold.json"),
+                                 "--", "cat", alog], capture_output=True, text=True, timeout=60)
+            ja = json.load(open(os.path.join(pj, "phases-astro-cold.json")))
+            anames = [p["name"] for p in ja["phases"]]
+            md = os.path.join(pj, "page.md")
+            rp = subprocess.run(["python3", os.path.join(sd, "phases_page.py"), pj, md, os.path.join(pj, "page.json")], capture_output=True, text=True, timeout=60)
+            page = read(pj, "page.md") or ""
+            ok = (r.returncode == 0 and j["exit"] == 0 and all(n in names for n in need)
+                  and all(p["peak_rss_mb"] >= 0 and "cpu_s" in p for p in j["phases"])
+                  and j["peak_rss_mb"] > 0 and abs(cpu_sum - j["cpu_s"]) < 0.05 and abs(wall_sum - j["wall_s"]) < 0.05
+                  and ra.returncode == 0 and anames[:6] == ["config + content sync + types", "collect build info", "vite server + client bundles",
+                                                           "prerender pages", "optimize images", "finish static build"]
+                  and rp.returncode == 0 and "| cold |" in page and "### Astro 7.5.3" in page and "| blood build site |" in page)
+            if ok:
+                shutil.rmtree(pj, ignore_errors=True)
+            return ok, "rc=%d phases=%s cpu %.2f vs sum %.2f wall %.2f vs %.2f astro=%s page=%d B %s" % (
+                r.returncode, names, j["cpu_s"], cpu_sum, j["wall_s"], wall_sum, anames, len(page), tail(rp.stderr, 200))
+        t("build phase profile: CPU and RSS per phase, bench page next to Astro", "`astro build` prints its steps (sync, build info, vite bundles, generating static routes, optimized images, Complete!); Astro has no per-phase CPU/RSS, the page measures both the same way",
+          "phasemon.py JSON with every build phase (generate, blood build, prerender, css, deploy) whose CPU and wall sum to the totals, Astro log mapped to its steps, page with both tables", phase_profile)
+
         # --timings / --verbose / --silent / --force
         def timings():
             r = subprocess.run([BIN, "build", "--timings"], cwd=d, env=ENV, capture_output=True, text=True, timeout=900)

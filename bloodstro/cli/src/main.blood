@@ -250,6 +250,8 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool) -
     let n_public = copy_tree(public_root(root), out_dir)?
     prune_stale_assets(asset_dir(root), res.assets.clone())
     let n_assets = copy_tree(cache_path(root, "assets"), out_dir)?
+    phase_time(root, "copy public + assets", ms_since(t2))
+    let t_run = std.sys.Clock.now()
     let args: Vec<str> = ["--prerender", "--out", out_dir.clone(), "--client", out_dir.clone()]
     let silent = run_flag(root, "silent")
     let pm = with_mode(root, binary.clone(), args)
@@ -259,8 +261,10 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool) -
         std.sys.Stdio.eprintln("prerender failed")
         return 1
     }
+    phase_time(root, "prerender pages", ms_since(t_run))
     let n_moved = apply_build_format(out_dir.clone(), res.cfg.build_format, res.pages.clone())?
     let t_pre = ms_since(t2)
+    let t_post = std.sys.Clock.now()
     let copied = html_files_in([public_root(root), cache_path(root, "assets")])
     // framework islands with server rendering (ssr.blood): needs node, only when a page has one
     let ssr_err = ssr_pass(root, out_dir.clone(), copied.clone())
@@ -270,9 +274,13 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool) -
     }
     // bundles written by the SSR pass go to the output too
     let _ = copy_tree(cache_path(root, "assets"), out_dir.clone())?
+    phase_time(root, "build_format + ssr islands", ms_since(t_post))
+    let t_css = std.sys.Clock.now()
     // CSS output pass (cli/src/cssout.blood): union prune of the shared module files, inline under the limit
     let cst = css_output(root, out_dir.clone(), with_verbatim(copied.clone(), res))?
     if !silent && cst.modules > 0 { std.sys.Stdio.eprintln("  css modules  ${cst.modules} (${cst.before} -> ${cst.after} bytes, ${cst.inlined} inlined)") }
+    phase_time(root, "css output", ms_since(t_css))
+    let t_prune = std.sys.Clock.now()
     // scripts and wasm modules no page refers to (loader variants, island modules nobody uses alone) stay out of dist
     if !res.cfg.server {
         let pruned = prune_unreferenced_assets(out_dir.clone(), std.path.file_name(asset_dir(root)) ?? "_bs")
@@ -283,6 +291,7 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool) -
     // @astrojs/sitemap's astro:build:done (cli/src/sitemap.blood), before the .br/.gz copies
     let sm_line = write_build_sitemap(res.cfg.clone(), out_dir.clone(), if res.cfg.server { "${res.cfg.out_dir}/client" } else { res.cfg.out_dir.clone() })
     if !sm_line.is_empty() { std.sys.Stdio.eprintln(sm_line) }
+    phase_time(root, "asset prune + sitemap", ms_since(t_prune))
     let t3b = std.sys.Clock.now()
     // .br/.gz copies: the bloodstro server serves them (it does not compress static files per request), so server
     // output always gets them; a static build matches Astro (none; static hosts and nginx compress themselves) unless
@@ -291,6 +300,8 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool) -
     let pc = res.cfg.server || want_pc || res.cfg.precompress
     let cs = if pc { precompress(out_dir)? } else { CompressStats { files: 0, raw_bytes: 0, gz_bytes: 0, br_bytes: 0, br_files: 0 } }
     let t_comp = ms_since(t3b)
+    phase_time(root, "precompress", t_comp)
+    let t_fin = std.sys.Clock.now()
     if res.cfg.server {
         std.sys.Fs.copy_file(binary, std.path.join(dist, res.cfg.server_entry))?
         // the content store is data the server reads at start (gen.blood): ship it next to the binary
@@ -302,6 +313,7 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool) -
     run_cmd("chmod", ["-R", "u+rwX,go+rX", dist.clone()], "", false)?
     let bd_err = integrations_build_done(root, fw, dist.clone(), page_patterns(res.pages.clone()))
     if !bd_err.is_empty() { for e in bd_err { std.sys.Stdio.eprintln("error: $e") }; return 1 }
+    phase_time(root, "deploy files + build:done", ms_since(t_fin))
     let total = ms_since(t0)
     if silent { return 0 }
     std.sys.Stdio.eprintln("")
@@ -392,11 +404,12 @@ pub fn prepare(root: str, fw: str, dev: bool, output: str) -> GenResult needs { 
     let ierr = integrations_setup(root, fw, dev)?
     if !ierr.is_empty() { return GenResult { errors: integration_compile_errors(ierr), cfg: load_cfg(root), routes: 0, pages: [], assets: [], changed: false } }
     phase_time(root, "integrations setup", ms_since(t0))
+    let t_isl = std.sys.Clock.now()
     let isl = build_islands(root, fw)?
+    phase_time(root, "islands planned (builds run in the background)", ms_since(t_isl))
     let t1 = std.sys.Clock.now()
     let r = generate(root, fw, dev, isl, output)?
     if r.errors.is_empty() { for e in integration_compile_errors(integrations_routes_resolved(root, fw, route_patterns(r.pages.clone()), dev)) { r.errors.push(e.clone()) } }
-    phase_time(root, "islands planned (builds run in the background)", ms_since(t0) - ms_since(t1))
     phase_time(root, "generate sources", ms_since(t1))
     r
 }

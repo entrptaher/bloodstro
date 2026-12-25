@@ -8,6 +8,9 @@
 # devstart: SCOREBOARD #15 like bench/run.py: ${RUNS:-3} cold starts of `bloodstro dev` (project cache, store and blood
 # cache removed before each, downloaded pkgs kept, the seed as configured) timed from spawn to the first 200 on /,
 # then one restart with unchanged sources; over budget when the median cold start > ${START_BUDGET:-3} s.
+# phases: PARITY row 131 bench page: a cold build and a one-page edit rebuild of the demo and of its Astro 7.5.3 twin
+# (private copy of astro-compare at HEAD, node_modules hard-linked), each under phasemon.py (CPU and RSS per phase);
+# writes ${PHASES_OUT:-<framework>/cli/BUILD_PHASES.md} and .json via phases_page.py. Not a budget check.
 # Exits 1 when the build is over budget (PARITY_PLAN round 3): cold user+sys CPU > ${CPU_BUDGET:-5} s or peak RSS
 # > ${RSS_BUDGET_MB:-450} MB; edit/warm wall > ${EDIT_BUDGET:-0.5} s; disk (store + blood cache without package
 # sources + the project's .bloodstro) > ${DISK_BUDGET_MB:-600} MB. BUDGET=0 only reports.
@@ -20,7 +23,7 @@ mode=${1:-cold}
 W=${2:-$HOME/.cache/bs-build/perf}
 SITE=${SITE:-}   # default: bloodstro-demo as committed at HEAD (other agents' work in progress is not measured)
 mkdir -p "$W"
-if [ "$mode" = cold ] || [ "$mode" = devedit ] || [ "$mode" = devstart ]; then
+if [ "$mode" = cold ] || [ "$mode" = devedit ] || [ "$mode" = devstart ] || [ "$mode" = phases ]; then
   rm -rf "$W/site" "$W/cache" "$W/xdg"
   mkdir -p "$W/xdg/blood" "$W/site"
   if [ -n "$SITE" ]; then
@@ -50,6 +53,31 @@ dev_down() {
   for i in $(seq 1 100); do curl -s -o /dev/null "http://127.0.0.1:$P/" || break; sleep 0.1; done
   curl -s -o /dev/null "http://127.0.0.1:$P/" && { echo "port $P still answers after stopping dev" >&2; exit 2; }; set -e
 }
+if [ "$mode" = phases ]; then
+  HERE=$FW/cli/scripts
+  MON="python3 $HERE/phasemon.py"
+  OUTMD=${PHASES_OUT:-$FW/cli/BUILD_PHASES.md}
+  REPO=${REPO:-/home/ubuntu/dev}
+  rm -f "$W"/phases-*.json
+  lb=$(cut -d' ' -f1-3 /proc/loadavg)
+  BLOODSTRO_TIMING=1 $MON --kind bloodstro --out "$W/phases-bloodstro-cold.json" -- nice -n 10 "$BS" build >/dev/null || echo "bloodstro cold build failed (see $W/phases-bloodstro-cold.json)" >&2
+  printf '\n<!-- %s -->\n' "$RANDOM" >> src/pages/about.bstro
+  BLOODSTRO_TIMING=1 $MON --kind bloodstro --out "$W/phases-bloodstro-edit.json" -- nice -n 10 "$BS" build >/dev/null || echo "bloodstro edit build failed" >&2
+  if [ "${ASTRO:-1}" = 1 ]; then
+    A="$W/astro"; rm -rf "$A"; mkdir -p "$A"
+    git -C "$REPO" archive HEAD astro-compare | tar -x -C "$A" --strip-components=1
+    cp -al "$REPO/astro-compare/node_modules" "$A/node_modules"   # hard links: Astro's writes (.astro, .vite) stay in the copy
+    rm -rf "$A/node_modules/.astro" "$A/node_modules/.vite" "$A/.astro"
+    (cd "$A" && $MON --kind astro --out "$W/phases-astro-cold.json" -- nice -n 10 ./node_modules/.bin/astro build >/dev/null) || echo "astro cold build failed" >&2
+    printf '\n<!-- %s -->\n' "$RANDOM" >> "$A/src/pages/about.astro"
+    (cd "$A" && $MON --kind astro --out "$W/phases-astro-edit.json" -- nice -n 10 ./node_modules/.bin/astro build >/dev/null) || echo "astro edit build failed" >&2
+  fi
+  python3 "$HERE/phases_page.py" --meta "$W/phases-meta.json" "$lb" "$(git -C "$REPO" rev-parse --short HEAD)" "$(blood --version | head -1)" "$(node --version 2>/dev/null)"
+  python3 "$HERE/phases_page.py" "$W" "$OUTMD" "${OUTMD%.md}.json"
+  sed -n '/^## Totals/,/^## Cold/p' "$OUTMD" | head -8
+  echo "wrote $OUTMD"
+  exit 0
+fi
 if [ "$mode" = devstart ]; then
   P=${DEV_PORT:-4419}; DP=0
   trap 'dev_down' EXIT
