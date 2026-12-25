@@ -246,6 +246,79 @@ class ConfigSuite:
         t("experimental.clientPrerender bridge (client_prerender + prefetch injects speculation-prerender meta)", "Astro plugin-manifest.js injects clientPrerender rules only when clientPrerender && config.prefetch (defaults.js:60 default false)",
           "client_prerender: true + prefetch: \"hover\" emits <meta name=\"bs-prefetch-prerender\">; default off omits it; without prefetch it is omitted", client_prerender_bridge)
 
+        # Astro `prefetch: { prefetchAll, defaultStrategy }` object options in Blood config syntax:
+        # flat Config fields `prefetch_all: <bool>` and `prefetch_default_strategy: "<strategy>"`
+        # (optionally with `prefetch: "<strategy>"` as the defaultStrategy string). Writing either
+        # `prefetch_all` or `prefetch_default_strategy` selects Astro's object semantics; the legacy
+        # `prefetch: "<strategy>"` string shorthand alone keeps prefetching all links.
+        PF_META = '<meta name="bs-prefetch" content="%s">'
+        PF_ALL = '<meta name="bs-prefetch-all">'
+
+        def prefetch_object_false():
+            d1, r1 = build("bc-pf-obj-f1", {"bloodstro.config.blood": cfg('        output: .Static\n        prefetch_all: false\n        prefetch_default_strategy: "viewport"'), "src/pages/index.bstro": PAGE})
+            i1 = read(d1, "dist/index.html")
+            d2, r2 = build("bc-pf-obj-f2", {"bloodstro.config.blood": cfg('        output: .Static\n        prefetch: "hover"\n        prefetch_all: false'), "src/pages/index.bstro": PAGE})
+            i2 = read(d2, "dist/index.html")
+            script = "/_bs/bs-prefetch." in i1
+            ok = (r1.returncode == 0 and r2.returncode == 0
+                  and PF_META % "viewport" in i1 and PF_ALL not in i1 and script
+                  and PF_META % "hover" in i2 and PF_ALL not in i2 and "/_bs/bs-prefetch." in i2)
+            keep_if_ok(d1, ok)
+            keep_if_ok(d2, ok)
+            return ok, "rc=%d/%d all=%s/%s content_vp=%s content_hover=%s %s" % (
+                r1.returncode, r2.returncode, PF_ALL in i1, PF_ALL in i2, (PF_META % "viewport") in i1, (PF_META % "hover") in i2, tail(r1.stderr + r2.stderr, 200))
+        t("prefetch object form with prefetchAll false emits defaultStrategy meta without prefetch-all",
+          "Astro prefetch: { prefetchAll: false, defaultStrategy: 'viewport' }: defaultStrategy defaults to hover, prefetchAll to false",
+          "Blood `prefetch_all: false, prefetch_default_strategy: \"viewport\"` (or `prefetch: \"hover\", prefetch_all: false`) emits `<meta name=\"bs-prefetch\" content=\"viewport\">` (or hover) and no `bs-prefetch-all` meta, with the prefetch script",
+          prefetch_object_false)
+
+        def prefetch_object_true_and_default_strategy_only():
+            d1, r1 = build("bc-pf-obj-t1", {"bloodstro.config.blood": cfg('        output: .Static\n        prefetch_all: true\n        prefetch_default_strategy: "tap"'), "src/pages/index.bstro": PAGE})
+            i1 = read(d1, "dist/index.html")
+            d2, r2 = build("bc-pf-obj-t2", {"bloodstro.config.blood": cfg('        output: .Static\n        prefetch_all: true'), "src/pages/index.bstro": PAGE})
+            i2 = read(d2, "dist/index.html")
+            d3, r3 = build("bc-pf-obj-ds", {"bloodstro.config.blood": cfg('        output: .Static\n        prefetch_default_strategy: "load"'), "src/pages/index.bstro": PAGE})
+            i3 = read(d3, "dist/index.html")
+            ok = (r1.returncode == 0 and r2.returncode == 0 and r3.returncode == 0
+                  and PF_META % "tap" in i1 and PF_ALL in i1
+                  and PF_META % "hover" in i2 and PF_ALL in i2
+                  and PF_META % "load" in i3 and PF_ALL not in i3 and "/_bs/bs-prefetch." in i3)
+            for d in (d1, d2, d3):
+                keep_if_ok(d, ok)
+            return ok, "tap_all=%s/%s default_hover_all=%s/%s ds_only=%s/%s rc=%d/%d/%d %s" % (
+                (PF_META % "tap") in i1, PF_ALL in i1, (PF_META % "hover") in i2, PF_ALL in i2,
+                (PF_META % "load") in i3, PF_ALL in i3, r1.returncode, r2.returncode, r3.returncode, tail(r1.stderr + r2.stderr + r3.stderr, 200))
+        t("prefetch object form prefetchAll true and defaultStrategy-only semantics match Astro",
+          "Astro prefetch: { prefetchAll: true, defaultStrategy: 'tap' } prefetches all links with tap; defaultStrategy alone keeps prefetchAll false",
+          "`prefetch_all: true, prefetch_default_strategy: \"tap\"` emits content tap + bs-prefetch-all; `prefetch_all: true` alone defaults strategy to hover; `prefetch_default_strategy: \"load\"` alone omits bs-prefetch-all",
+          prefetch_object_true_and_default_strategy_only)
+
+        def prefetch_object_computed_env():
+            text = ("namespace site.config\n\npub fn config() -> bloodstro.rt.Config needs { std.sys.Env } {\n"
+                    "    bloodstro.rt.Config {\n        output: .Static\n"
+                    "        prefetch_all: (std.sys.Env.var(\"BS_TEST_PF_ALL\") ?? \"false\") == \"true\"\n"
+                    "        prefetch_default_strategy: std.sys.Env.var(\"BS_TEST_PF_STRAT\") ?? \"hover\"\n"
+                    "    }\n}\n")
+            d = os.path.join(TMP, "bc-pf-obj-env")
+            shutil.rmtree(d, ignore_errors=True)
+            os.makedirs(os.path.join(d, "src/pages"))
+            open(os.path.join(d, "bloodstro.config.blood"), "w").write(text)
+            open(os.path.join(d, "src/pages/index.bstro"), "w").write(PAGE)
+            r1 = subprocess.run([BIN, "build"], cwd=d, env=dict(ENV, BS_TEST_PF_ALL="false", BS_TEST_PF_STRAT="tap"), capture_output=True, text=True, timeout=900)
+            i1 = read(d, "dist/index.html")
+            r2 = subprocess.run([BIN, "build"], cwd=d, env=dict(ENV, BS_TEST_PF_ALL="true", BS_TEST_PF_STRAT="viewport"), capture_output=True, text=True, timeout=900)
+            i2 = read(d, "dist/index.html")
+            ok = (r1.returncode == 0 and r2.returncode == 0
+                  and PF_META % "tap" in i1 and PF_ALL not in i1
+                  and PF_META % "viewport" in i2 and PF_ALL in i2)
+            keep_if_ok(d, ok)
+            return ok, "rc=%d/%d off=%s/%s on=%s/%s %s" % (
+                r1.returncode, r2.returncode, (PF_META % "tap") in i1, PF_ALL in i1,
+                (PF_META % "viewport") in i2, PF_ALL in i2, tail(r1.stderr + r2.stderr, 200))
+        t("prefetch_all and prefetch_default_strategy accept computed environment expressions",
+          "Astro astro.config.mjs evaluates prefetch: { prefetchAll: !!process.env.X, defaultStrategy: process.env.S } as code",
+          "computed bool and str expressions are evaluated by the compiled config on each build", prefetch_object_computed_env)
+
         # invalid values are reported, not guessed
         def invalid():
             d, r = build("bc-invalid", {"bloodstro.config.blood": cfg('        output: .Static\n        out_dir: "../outside"\n        inline_stylesheets: "sometimes"'),

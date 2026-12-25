@@ -135,6 +135,290 @@ def nav_suite():
     return su
 
 
+U14_CITE = "astro 7.5.3 astro:transitions/client + ClientRouter.astro"
+U14_SCRIPT = '<script>\nimport * as U from "astro:transitions/client"\nwindow.__u14 = U\n</script>\n'
+U14_BODY_A = ("""<h1 id="h">Page A</h1>
+<a id="go-b" href="/b">to b</a>
+<a id="go-rep" href="/b" data-astro-history="replace">rep b</a>
+<a id="go-reload" href="/b" data-astro-reload="true">reload b</a>
+<form id="fg" action="/search" method="get"><input name="q" value="hello world"><button id="fgbtn" type="submit">s</button></form>
+<form id="fp" action="/post" method="post"><input name="n" value="42"><button id="fpbtn" type="submit">p</button></form>
+<form id="fpu" action="/post" method="post" enctype="application/x-www-form-urlencoded"><input name="n" value="42"><button id="fpubtn" type="submit">pu</button></form>""")
+
+PREP_KEYS = ["type", "detailUndef", "cancelable", "bubbles", "isCE", "isEv", "fromP", "toP", "dir", "navType", "newDocNode",
+             "infoK", "sigAbort", "loaderType", "instPrep", "hasVTProp"]
+SWAP_KEYS = ["type", "detailUndef", "cancelable", "bubbles", "isCE", "isEv", "fromP", "toP", "dir", "navType", "newDocNode",
+             "vtType", "vtSkip", "swapType", "hasFD", "hasLoader", "instSwap"]
+Astro_SEQ = ["astro:before-preparation", "astro:after-preparation", "astro:before-swap", "astro:after-swap", "astro:page-load"]
+
+
+def _pick(d, keys):
+    return {k: d.get(k) for k in keys} if d else {}
+
+
+def _ev(r, name):
+    for e in r.get("evs", []):
+        if e.get("name") == name:
+            return e
+    return {}
+
+
+def _seq(r):
+    return [e["name"] for e in r.get("evs", [])]
+
+
+def client_suite():
+    """U14: `astro:transitions/client` bundling and ClientRouter lifecycle/events/history/forms vs real Astro 7.5.3 in Chromium."""
+    import atexit, http.server, threading
+
+    tw = Twin("ctrans-u14")
+
+    def astro_page(title, body):
+        return "---\nimport { ClientRouter } from \"astro:transitions\"\n---\n<html><head><title>%s</title><ClientRouter /></head><body>%s%s</body></html>\n" % (title, body, U14_SCRIPT)
+
+    apages = {"a": astro_page("A", U14_BODY_A), "b": astro_page("B", '<h1 id="h">Page B</h1><a href="/a">to a</a>'),
+              "search": astro_page("Search", '<h1 id="h">Search</h1>')}
+    tw.build({}, apages)
+    # If this run uses TMP from lib (always imported via `from lib import *`), serve tw.dir/dist on an ephemeral port.
+    dist = os.path.join(tw.dir, "dist")
+    state = {"httpd": None}
+
+    def ensure_astro():
+        if not tw.built:
+            raise RuntimeError("Astro u14 twin failed to build: " + tail(tw.log)[-600:])
+        if state["httpd"] is not None:
+            return "http://127.0.0.1:%d" % state["httpd"].server_address[1]
+        root = dist
+
+        class AH(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _send(self, code, body, ct):
+                b = body if isinstance(body, bytes) else body.encode()
+                self.send_response(code)
+                self.send_header("content-type", ct)
+                self.send_header("content-length", str(len(b)))
+                self.end_headers()
+                try:
+                    self.wfile.write(b)
+                except OSError:
+                    pass
+
+            def do_GET(self):
+                p = self.path.split("?")[0].split("#")[0]
+                cand = [os.path.join(root, p.lstrip("/")), os.path.join(root, p.lstrip("/"), "index.html"),
+                        os.path.join(root, p.strip("/") + ".html")]
+                if p == "/":
+                    cand.insert(0, os.path.join(root, "index.html"))
+                for f in cand:
+                    if os.path.isfile(f):
+                        ext = f.rsplit(".", 1)[-1] if "." in f else ""
+                        ct = {"js": "text/javascript", "mjs": "text/javascript", "css": "text/css", "html": "text/html"}.get(ext, "application/octet-stream")
+                        return self._send(200, open(f, "rb").read(), ct)
+                return self._send(404, "not found", "text/plain")
+
+            def do_POST(self):
+                n = int(self.headers.get("content-length", 0))
+                self.rfile.read(n)
+                html = ('<!doctype html><html><head><title>Post</title>'
+                        '<meta name="astro-view-transitions-enabled" content="true"></head>'
+                        '<body><h1 id="h">Posted</h1></body></html>')
+                return self._send(200, html, "text/html; charset=utf-8")
+
+        httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), AH)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        state["httpd"] = httpd
+        atexit.register(httpd.shutdown)
+        return "http://127.0.0.1:%d" % httpd.server_address[1]
+
+    post_html = ('<!doctype html><html><head><title>Post</title>'
+                 '<meta name="astro-view-transitions-enabled" content="true"></head>'
+                 '<body><h1 id="h">Posted</h1></body></html>')
+    ep = ('namespace site.post\n\npub const prerender: bool = false\n\n'
+          'pub fn post(ctx: bloodstro.rt.Ctx) -> http.Response {\n'
+          '    bloodstro.rt.text_response(200, "text/html; charset=utf-8", "' + post_html.replace('"', chr(92) + '"') + '")\n}\n')
+    bfiles = {
+        "src/pages/a.bstro": "---\n---\n<html><head><title>A</title></head><body>" + U14_BODY_A + U14_SCRIPT + "</body></html>\n",
+        "src/pages/b.bstro": "---\n---\n<html><head><title>B</title></head><body><h1 id=\"h\">Page B</h1><a href=\"/a\">to a</a>" + U14_SCRIPT + "</body></html>\n",
+        "src/pages/search.bstro": "---\n---\n<html><head><title>Search</title></head><body><h1 id=\"h\">Search</h1></body></html>\n",
+        "src/pages/post.blood": ep,
+    }
+    s = Site("ctrans-u14", bfiles, output="server", config_extra="        view_transitions: true")
+    su = Suite(s, "compiler_transition", "extras/assets/bs-router.js, cli/src/transitionsclient.blood, cli/src/jsbundle.blood")
+    probe_path = os.path.join(HERE, "_compiler_u14_browser.py")
+    cache = {}
+
+    def run_probe(url):
+        r = subprocess.run([PY, probe_path, url], capture_output=True, text=True, timeout=240)
+        if r.returncode != 0:
+            return {"fatal": (r.stderr or r.stdout)[-500:]}
+        try:
+            return json.loads(r.stdout.strip().splitlines()[-1])
+        except Exception as e:
+            return {"fatal": "bad probe output: %s (%r)" % (r.stdout[-300:], e)}
+
+    def side(which, site=None):
+        if which not in cache:
+            url = ensure_astro() if which == "astro" else "http://127.0.0.1:%d" % (site or s).port
+            cache[which] = run_probe(url)
+        return cache[which]
+
+    def scenario_pair(scen, check, extra=None):
+        def fn(site):
+            a = side("astro", site)
+            o = side("bs", site)
+            if "fatal" in a or "fatal" in o:
+                return False, {"astro": a.get("fatal"), "bs": o.get("fatal")}
+            ar, orr = a.get(scen, {}), o.get(scen, {})
+            if "error" in ar or "error" in orr:
+                return False, {"astro": ar, "bs": orr}
+            ok, diff = check(orr, ar)
+            if extra:
+                ok2, extra_info = extra(orr, ar)
+                ok = ok and ok2
+                if not ok2:
+                    diff = {"check": diff, "extra": extra_info}
+            return ok, {"ours": diff if not ok else "matches", "astro_ok": ok, "pages_err": [len(orr.get("pageerrors", [])), len(ar.get("pageerrors", []))]}
+        return fn
+
+    def eq_keys(keys, top_keys=()):
+        def check(o, a):
+            diffs = {}
+            for k in top_keys:
+                if o.get(k) != a.get(k):
+                    diffs[k] = [o.get(k), a.get(k)]
+            return (not diffs and not o.get("pageerrors") and not a.get("pageerrors")), diffs
+        return check
+
+    def prep_check(extra_check=None):
+        def check(o, a):
+            po, pa = _ev(o, "astro:before-preparation"), _ev(a, "astro:before-preparation")
+            d = {}
+            for k in PREP_KEYS:
+                if po.get(k) != pa.get(k):
+                    d["prep." + k] = [po.get(k), pa.get(k)]
+            if _seq(o) != _seq(a):
+                d["seq"] = [_seq(o), _seq(a)]
+            if extra_check:
+                for k, v in extra_check(o, a).items():
+                    if v[0] != v[1]:
+                        d[k] = list(v)
+            return (not d and not o.get("pageerrors") and not a.get("pageerrors")), d
+        return check
+
+    # 1. exports and swapFunctions shape (plus getFallback required by the U14 spec)
+    def exports_fn(site):
+        a = side("astro", site).get("exports", {})
+        o = side("bs", site).get("exports", {})
+        common_keys = ["uPresent", "svType", "svVal", "enType", "enVal", "navType", "c1", "c2", "swapKeys", "swapFnOk"]
+        diffs = {k: [o.get(k), a.get(k)] for k in common_keys if o.get(k) != a.get(k)}
+        fb_ok = o.get("fbType") == "function" and o.get("fbVal") == "animate"
+        expected_swap = sorted(["deselectScripts", "swapRootAttributes", "swapHeadElements", "swapBodyElement", "saveFocus"])
+        swap_ok = o.get("swapKeys") == expected_swap and o.get("swapFnOk") is True and o.get("enVal") is True and o.get("svType") == "boolean"
+        ok = not diffs and fb_ok and swap_ok and not o.get("pageerrors") and not a.get("pageerrors")
+        return ok, {"diffs": diffs, "ours": o, "astro_fallback": [a.get("fbType"), a.get("fbVal")]}
+    su.t("astro:transitions/client exports and swapFunctions match Astro 7.5.3", U14_CITE,
+         "boolean supportsViewTransitions, transitionEnabledOnThisPage() true, navigate, classes, exact 5 swapFunctions keys; getFallback() 'animate'",
+         exports_fn, browser=True)
+
+    su.t("link click fires Astro lifecycle events in order with before-preparation fields",
+         U14_CITE, "astro:before-preparation/after-preparation/before-swap/after-swap/page-load; fields on event, detail undefined, instanceof module classes",
+         scenario_pair("link", prep_check(lambda o, a: {
+             "prep.srcTag": (_pick(_ev(o, "astro:before-preparation"), ["srcTag"]).get("srcTag"), _pick(_ev(a, "astro:before-preparation"), ["srcTag"]).get("srcTag")),
+         })), browser=True)
+
+    def link_swap_fn(site):
+        a = side("astro", site).get("link", {})
+        o = side("bs", site).get("link", {})
+        so, sa = _ev(o, "astro:before-swap"), _ev(a, "astro:before-swap")
+        diffs = {k: [so.get(k), sa.get(k)] for k in SWAP_KEYS if so.get(k) != sa.get(k)}
+        ok = (not diffs and _seq(o) == _seq(a) and o.get("path") == "/b" and o.get("title") == "B" and o.get("h1") == "Page B"
+              and not o.get("pageerrors") and not a.get("pageerrors"))
+        return ok, {"diffs": diffs, "seq": [_seq(o), _seq(a)], "path": o.get("path"), "title": o.get("title"), "swapkeys_sample": {k: so.get(k) for k in SWAP_KEYS}}
+    su.t("astro:before-swap carries viewTransition, writable swap, direction, no formData/loader",
+         U14_CITE, "viewTransition object, typeof swap == function, formData/loader absent, instanceof TransitionBeforeSwapEvent, body swapped",
+         link_swap_fn, browser=True)
+
+    def bs_compat_link(site):
+        o = side("bs", site).get("link", {})
+        names = [e["name"] for e in o.get("bs", [])]
+        want = ["before-preparation", "before-swap", "after-swap", "page-load"]
+        ok = (names == want and all(e["hasDetailFromTo"] and e["typeVal"] == "push" for e in o.get("bs", []))
+              and o.get("sentinel") is None and not o.get("pageerrors"))
+        return ok, {"bs": o.get("bs"), "names": names}
+    su.t("bs:* CustomEvents still fire alongside astro:* events", "Bloodstro extras/assets/bs-router.js bs:* compatibility",
+         "bs:before-preparation/before-swap/after-swap/page-load with detail.from/to/type push", bs_compat_link, browser=True)
+
+    def replace_check(o, a):
+        return {k: v for k, v in {
+            "path": (o.get("path"), a.get("path")),
+            "pushN": (o.get("pushN"), a.get("pushN")),
+            "prepNav": (_ev(o, "astro:before-preparation").get("navType"), _ev(a, "astro:before-preparation").get("navType")),
+            "pushIsZero": (o.get("pushN"), 0),
+        }.items() if v[0] != v[1]}
+    su.t('data-astro-history="replace" replaces history with navigationType replace', U14_CITE,
+         "no pushState, navigationType replace, lands on /b",
+         scenario_pair("replace", prep_check(replace_check)), browser=True)
+
+    for scen, dname, ntype in [("back", "back", "traverse"), ("forward", "forward", "traverse")]:
+        def tcheck(o, a, dname=dname, ntype=ntype):
+            po, pa = _ev(o, "astro:before-preparation"), _ev(a, "astro:before-preparation")
+            return {k: v for k, v in {
+                "dir": (po.get("dir"), pa.get("dir")), "dirVal": (po.get("dir"), dname),
+                "nav": (po.get("navType"), pa.get("navType")), "navVal": (po.get("navType"), ntype),
+            }.items() if v[0] != v[1]}
+        su.t("history %s navigation reports direction=%s and navigationType=%s" % (scen, dname, ntype), U14_CITE,
+             "before-preparation direction=%s, navigationType=traverse" % dname,
+             scenario_pair(scen, prep_check(tcheck)), browser=True)
+
+    def get_form_check(o, a):
+        po, pa = _ev(o, "astro:before-preparation"), _ev(a, "astro:before-preparation")
+        return {k: v for k, v in {
+            "path": (o.get("path"), a.get("path")), "search": (o.get("path"), "/search?q=hello+world"),
+            "fd": (po.get("fd"), pa.get("fd")), "fdUndef": (po.get("fd"), "undefined"),
+        }.items() if v[0] != v[1]}
+    su.t("GET form submits through the router into URL search", U14_CITE,
+         "client navigation to /search?q=hello+world, no formData on before-preparation",
+         scenario_pair("form_get", prep_check(get_form_check)), browser=True)
+
+    for scen, ct in [("form_post", "multipart/form-data"), ("form_post_urlenc", "application/x-www-form-urlencoded")]:
+        def pcheck(o, a, ct=ct):
+            po, pa = _ev(o, "astro:before-preparation"), _ev(a, "astro:before-preparation")
+            pr_o = [(p["ct"], p["hasVal"]) for p in o.get("posts", [])]
+            pr_a = [(p["ct"], p["hasVal"]) for p in a.get("posts", [])]
+            return {k: v for k, v in {
+                "path": (o.get("path"), a.get("path")), "title": (o.get("title"), a.get("title")),
+                "fd": (po.get("fd"), pa.get("fd")), "fdType": (po.get("fd"), "FormData"), "fdN": (po.get("fdN"), "42"),
+                "req": (pr_o, pr_a), "ct": (pr_o[0][0] if pr_o else None, ct),
+            }.items() if v[0] != v[1]}
+        su.t("POST form router body encoding (%s)" % ct, U14_CITE,
+             "FormData on before-preparation, POST body content-type " + ct + ", HTML response swapped",
+             scenario_pair(scen, prep_check(pcheck)), browser=True)
+
+    def nav_api_check(o, a):
+        po = _ev(o, "astro:before-preparation")
+        return {k: v for k, v in {
+            "path": (o.get("path"), a.get("path")), "seq": (_seq(o), _seq(a)),
+            "infoK": (po.get("infoK"), _ev(a, "astro:before-preparation").get("infoK")),
+            "infoVal": (po.get("infoK"), 5), "srcNull": (po.get("srcTag"), None),
+        }.items() if v[0] != v[1]}
+    su.t("navigate() from astro:transitions/client performs a client navigation with info", U14_CITE,
+         "client nav to /b, info {k:5} on before-preparation, no full reload",
+         scenario_pair("navigate_api", prep_check(nav_api_check)), browser=True)
+
+    def reload_fn(site):
+        a = side("astro", site).get("astro_reload", {})
+        o = side("bs", site).get("astro_reload", {})
+        # sentinel is None only when the document really reloaded (window state lost)
+        ok = (o.get("sentinel") is None and a.get("sentinel") is None and o.get("path") == "/b" and a.get("path") == "/b"
+              and not o.get("pageerrors") and not a.get("pageerrors"))
+        return ok, {"ours": [o.get("sentinel"), o.get("path")], "astro": [a.get("sentinel"), a.get("path")]}
+    su.t("data-astro-reload bypasses the router with a full page load", U14_CITE,
+         "window state lost, lands on /b without client router interception", reload_fn, browser=True)
+    return su
+
+
 def suites():
     tw = Twin("ctrans")
     tw.build({}, {it["id"]: "---\n%s\n---\n<html><head><title>t</title></head><body>%s</body></html>\n" % (it.get("front_astro", ""), it["astro"]) for it in ITEMS})
@@ -154,4 +438,4 @@ def suites():
         r = site.get("/t_persist")
         return "@keyframes" not in r.text and "view-transition" not in r.text and 'data-bs-persist="bs-p' in r.text, r.text[:300]
     su.t("persist alone adds no CSS", "Astro: persist is only an attribute", "no style, auto id", plain)
-    return _cmp.pin_ports([su, nav_suite()])
+    return _cmp.pin_ports([su, nav_suite(), client_suite()])
