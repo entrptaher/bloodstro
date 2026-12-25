@@ -36,6 +36,7 @@ fn head(ns: str) -> str {
 }
 
 const SIG: str = "(mut out: http.HtmlBuf, mut ctx: bloodstro.rt.Ctx, props: Props, slots: bloodstro.rt.Slots) needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random, std.sys.Process } fails { std.sys.IoError, bloodstro.content.ContentError, std.NotFound, std.Malformed, std.json.Bad }"
+const IMG_SIG: str = "(mut out: http.HtmlBuf, mut ctx: bloodstro.rt.Ctx, props: Props, slots: bloodstro.rt.Slots) needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random, std.sys.Process, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots } fails { std.sys.IoError, bloodstro.content.ContentError, std.NotFound, std.Malformed, std.json.Bad }"
 
 /// `site/builtins_code.blood`: `<Code code={src} lang="rust" line_numbers mark="2,4-6" title="main.rs" wrap inline />`.
 pub fn builtin_code_source() -> str {
@@ -47,22 +48,26 @@ pub fn builtin_code_source() -> str {
     s
 }
 
-const IMAGE_PROPS: str = "pub struct Props { src: str, alt: str = \"\", width: u32 = 0, height: u32 = 0, widths: Vec<u32> = [], densities: Vec<u32> = [], format: str = \"\", quality: u32 = 80, fit: str = \"cover\", sizes: str = \"\", class: str = \"\", loading: str = \"lazy\", decoding: str = \"async\", priority: bool = false, background: u32 = 0xffffff, formats: str = \"webp\", fallbackFormat: str = \"\", fallback: str = \"\", layout: str = \"\", objectFit: str = \"\", object_fit: str = \"\", position: str = \"\" }\n\n"
+const IMAGE_PROPS: str = "pub struct Props { src: str, alt: str = \"\", width: u32 = 0, height: u32 = 0, widths: Vec<u32> = [], densities: Vec<u32> = [], format: str = \"\", quality: u32 = 80, fit: str = \"cover\", sizes: str = \"\", class: str = \"\", loading: str = \"lazy\", decoding: str = \"async\", priority: bool = false, background: u32 = 0xffffff, inferSize: bool = false, formats: str = \"webp\", fallbackFormat: str = \"\", fallback: str = \"\", layout: str = \"\", objectFit: str = \"\", object_fit: str = \"\", position: str = \"\" }\n\n"
 
 /// Shared body of `<Image>` and `<Picture>`: options from props plus the config's `pub fn image()` defaults (Astro's
 /// `image.layout`, `image.objectFit`, `image.objectPosition`, `image.breakpoints`, `image.dangerouslyProcessSVG`,
-/// `image.service`), source file read from the project, files written to `<out>/_bs/img/`.
+/// `image.service`), local source read from the project, remote (`http:`/`https:`/`//`) source fetched over HTTP with
+/// `image.domains`/`remotePatterns` enforced (and probed dims with `inferSize`, like Astro `getImage`), files written to `<out>/_bs/img/`.
 fn image_body(picture: bool, cfg_ns: str, has_img_cfg: bool) -> str {
     let tag: str = if picture { "Picture" } else { "Image" }
-    let b = "    let bytes = std.sys.Fs.read(props.src.clone())?\n"
+    let b = ""
     if has_img_cfg { b.push("    let icfg: bloodstro.extras.imgsvc.ImageConfig = $cfg_ns.image()\n") } else { b.push("    let icfg = bloodstro.extras.imgsvc.ImageConfig {}\n") }
+    b.push("    let is_remote = props.src.starts_with(\"http://\") || props.src.starts_with(\"https://\") || props.src.starts_with(\"//\")\n")
+    b.push("    let bytes: Vec<u8> = if is_remote { try { let r = bloodstro.loaders.net.remote_source(props.src, icfg.clone())?; r.0 } catch { e => fail bloodstro.content.ContentError { path: props.src.clone(), message: e.message.clone() } } } else { std.sys.Fs.read(props.src.clone())? }\n")
+    b.push("    let (src_w, src_h) = if is_remote && props.inferSize { match bloodstro.content.image_info(bytes) { .Some(ii) => (ii.width.to_u32(), ii.height.to_u32()), .None => fail bloodstro.content.ContentError { path: props.src.clone(), message: \"Failed to get the dimensions for $${props.src}.\" } } } else { (0u32, 0u32) }\n")
     b.push("    let stem = bloodstro.rt.file_stem(props.src)\n")
     b.push("    let fit: bloodstro.extras.img.Fit = if props.fit == \"contain\" { .Contain } else if props.fit == \"fill\" { .Fill } else if props.fit == \"inside\" || props.fit == \"scale-down\" { .Inside } else { .Cover }\n")
     b.push("    let fmt = bloodstro.extras.img.parse_format(props.format) ?? .Auto\n")
     b.push("    let layout = if !props.layout.is_empty() { props.layout.clone() } else if !icfg.layout.is_empty() { icfg.layout.clone() } else { \"none\" }\n")
     b.push("    let o_fit = if !props.objectFit.is_empty() { props.objectFit.clone() } else if !props.object_fit.is_empty() { props.object_fit.clone() } else if props.fit == \"fill\" || props.fit == \"contain\" || props.fit == \"scale-down\" { props.fit.clone() } else { icfg.object_fit.clone() }\n")
     b.push("    let o_pos = if !props.position.is_empty() { props.position.clone() } else { icfg.object_position.clone() }\n")
-    b.push("    let o = bloodstro.extras.img.Options { width: if props.width > 0 { .Some(props.width) } else { .None }, height: if props.height > 0 { .Some(props.height) } else { .None }, format: fmt, quality: props.quality, fit, widths: props.widths.clone(), densities: props.densities.clone(), sizes: props.sizes.clone(), alt: props.alt.clone(), class: props.class.clone(), loading: props.loading.clone(), decoding: props.decoding.clone(), priority: props.priority, background: props.background, layout, object_fit: o_fit, position: o_pos, breakpoints: icfg.breakpoints.clone(), service: icfg.service.clone(), dangerously_process_svg: icfg.dangerously_process_svg }\n")
+    b.push("    let o = bloodstro.extras.img.Options { width: if is_remote && props.inferSize { if props.width > 0 { .Some(props.width) } else { .Some(src_w) } } else if props.width > 0 { .Some(props.width) } else { .None }, height: if is_remote && props.inferSize { if props.height > 0 { .Some(props.height) } else { .Some(src_h) } } else if props.height > 0 { .Some(props.height) } else { .None }, format: fmt, quality: props.quality, fit, widths: props.widths.clone(), densities: props.densities.clone(), sizes: props.sizes.clone(), alt: props.alt.clone(), class: props.class.clone(), loading: props.loading.clone(), decoding: props.decoding.clone(), priority: props.priority, background: props.background, layout, object_fit: o_fit, position: o_pos, breakpoints: icfg.breakpoints.clone(), service: icfg.service.clone(), dangerously_process_svg: icfg.dangerously_process_svg }\n")
     b.push("    let avifenc = bloodstro.extras.img.avifenc_from_env()\n")
     b.push("    let avif_path: str = if avifenc is .Some(p) { p.clone() } else { \"\" }\n")
     b.push("    let op = bloodstro.extras.img.Optimizer { out_dir: \"$${ctx.out_dir}/_bs/img\", url_prefix: \"$${ctx.base}/_bs/img/\", cache_dir: \".bloodstro/cache/img\", avifenc: avif_path }\n")
@@ -84,7 +89,7 @@ fn image_body(picture: bool, cfg_ns: str, has_img_cfg: bool) -> str {
 pub fn builtin_image_source(cfg_ns: str, has_img_cfg: bool) -> str {
     let s = head("site.builtins.image")
     s.push(IMAGE_PROPS)
-    s.push("pub fn render$SIG {\n")
+    s.push("pub fn render$IMG_SIG {\n")
     s.push(image_body(false, cfg_ns, has_img_cfg))
     s.push("}\n")
     s
@@ -94,7 +99,7 @@ pub fn builtin_image_source(cfg_ns: str, has_img_cfg: bool) -> str {
 pub fn builtin_picture_source(cfg_ns: str, has_img_cfg: bool) -> str {
     let s = head("site.builtins.picture")
     s.push(IMAGE_PROPS)
-    s.push("pub fn render$SIG {\n")
+    s.push("pub fn render$IMG_SIG {\n")
     s.push(image_body(true, cfg_ns, has_img_cfg))
     s.push("}\n")
     s
