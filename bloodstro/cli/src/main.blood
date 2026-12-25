@@ -295,7 +295,7 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool) -
     let prerendered_any = !res.cfg.server || html_files_in([out_dir.clone()]).len() > copied.len()
     let bg_err = integrations_build_generated(root, fw, out_dir.clone(), res.pages.clone(), prerendered_any)
     if !bg_err.is_empty() { for e in bg_err { std.sys.Stdio.eprintln("error: $e") }; return 1 }
-    let sm_line = write_build_sitemap(res.cfg.clone(), out_dir.clone(), if res.cfg.server { "${res.cfg.out_dir}/client" } else { res.cfg.out_dir.clone() })
+    let sm_line = write_build_sitemap(res.cfg.clone(), out_dir.clone(), if res.cfg.server { "${res.cfg.out_dir}/client" } else { res.cfg.out_dir.clone() }, root.clone(), fw.clone())
     if !sm_line.is_empty() { std.sys.Stdio.eprintln(sm_line) }
     phase_time(root, "asset prune + sitemap", ms_since(t_prune))
     let t3b = std.sys.Clock.now()

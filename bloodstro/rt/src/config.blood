@@ -145,8 +145,10 @@ pub struct Config {
     pub sitemap: Option<SitemapConfig> = .None
 }
 
-/// Options of `@astrojs/sitemap` (docs.astro.build/en/guides/integrations-guide/sitemap/). `exclude` stands for
-/// `filter`: pages whose path starts with one of these prefixes are left out (e.g. `["/secret/"]`).
+/// Options of `@astrojs/sitemap` (docs.astro.build/en/guides/integrations-guide/sitemap/). `exclude` drops path
+/// prefixes. `filter` and `serialize` callbacks are module functions in `bloodstro.config.blood` (Blood closures are
+/// second-class): `pub fn sitemap_filter(u: str) -> bool` and `pub fn sitemap_serialize(it: bloodstro.rt.SitemapItem)
+/// -> Option<bloodstro.rt.SitemapItem>` (return `.None` to drop an item; `priority` < 0 omits `<priority>`).
 pub struct SitemapConfig {
     pub exclude: Vec<str> = []
     /// `changefreq` (`"weekly"`), `lastmod` (ISO date), `priority` (0.0..1.0; negative = none).
@@ -160,6 +162,37 @@ pub struct SitemapConfig {
     /// `i18n`: default locale key and (locale key, hreflang) pairs, e.g. `[("en", "en-US"), ("fr", "fr-FR")]`.
     pub default_locale: str = ""
     pub locales: Vec<(str, str)> = []
+    /// `customPages`: extra URLs listed alongside the built pages.
+    pub custom_pages: Vec<str> = []
+    /// `xslURL`: stylesheet processing instruction added to sitemap chunks and the sitemap index.
+    pub xsl_url: str = ""
+    /// `canonicalURL`: accepted like the integration option (with `site` set Astro 3.7.8 does not change the output for it).
+    pub canonical_url: str = ""
+    /// `namespaces`: which `xmlns:*` declarations to emit (all true by default).
+    pub namespaces: SitemapNamespaces = SitemapNamespaces {}
+}
+
+/// `namespaces` of `@astrojs/sitemap` (`news`, `xhtml`, `image`, `video` default true).
+pub struct SitemapNamespaces {
+    pub news: bool = true
+    pub xhtml: bool = true
+    pub image: bool = true
+    pub video: bool = true
+}
+
+/// An alternate link of a sitemap item (`<xhtml:link rel="alternate" hreflang lang href="url"/>`).
+pub struct SitemapLink {
+    pub lang: str = ""
+    pub url: str = ""
+}
+
+/// A sitemap item passed to `serialize` (Astro's `{ url, links, lastmod, changefreq, priority }`); `priority` < 0 omits `<priority>`.
+pub struct SitemapItem {
+    pub url: str = ""
+    pub links: Vec<SitemapLink> = []
+    pub lastmod: str = ""
+    pub changefreq: str = ""
+    pub priority: f64 = -1.0
 }
 
 /// Where sessions live. The cookie carries a signed random id; values stay on the server.
