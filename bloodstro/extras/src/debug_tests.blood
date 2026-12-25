@@ -1,0 +1,20 @@
+namespace bloodstro.extras.debug
+
+test "pretty matches JSON.stringify(v, null, 2)" {
+    assert pretty("1") == "1"
+    assert pretty("\"a,b:{}\"") == "\"a,b:{}\""
+    assert pretty("[]") == "[]"
+    assert pretty("{}") == "{}"
+    assert pretty("[1,\"two\",{\"three\":3}]") == "[\n  1,\n  \"two\",\n  {\n    \"three\": 3\n  }\n]"
+    assert pretty("{\"a\":\"x<y\",\"e\":[],\"eo\":{},\"n\":[[1],[]]}") == "{\n  \"a\": \"x<y\",\n  \"e\": [],\n  \"eo\": {},\n  \"n\": [\n    [\n      1\n    ],\n    []\n  ]\n}"
+    assert pretty("\"q\\\"uote\\\\\"") == "\"q\\\"uote\\\\\""
+}
+
+test "render writes the box, the name and the style once after it" {
+    let h = render("items<", "[1]")
+    assert h.starts_with("<div class=\"astro-debug\"><div class=\"astro-debug-header\">")
+    assert h.contains("<span class=\"astro-debug-name\">\"items&lt;\"</span>")
+    assert h.contains("data-language=\"plaintext\"")
+    assert h.ends_with("</style>")
+    assert h.split("<style>").len() == 2
+}

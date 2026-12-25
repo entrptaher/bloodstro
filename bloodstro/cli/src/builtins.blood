@@ -4,11 +4,12 @@ namespace bloodstro.cli
 // page does not import a component of the same name) to generated packages `site.builtins.<name>`
 // that call bloodstro.extras. Only written when a source file uses one of the tags.
 
-pub fn builtin_tags() -> Vec<str> { ["Code", "Image", "Picture"] }
+pub fn builtin_tags() -> Vec<str> { ["Code", "Image", "Picture", "Debug", "ResponsiveImage", "ResponsivePicture", "Font"] }
 
 /// Namespace of the generated package behind a built-in tag.
 pub fn builtin_ns(tag: str) -> str {
-    if tag == "Code" { "site.builtins.code" } else if tag == "Image" { "site.builtins.image" } else { "site.builtins.picture" }
+    // `<ResponsiveImage>` and `<ResponsivePicture>` are `<Image>` and `<Picture>` with the class applied outside the spread (astro/components)
+    if tag == "Code" { "site.builtins.code" } else if tag == "Image" || tag == "ResponsiveImage" { "site.builtins.image" } else if tag == "Debug" { "site.builtins.debug" } else if tag == "Font" { "site.builtins.font" } else { "site.builtins.picture" }
 }
 
 /// True when `text` may use a built-in tag (`<Code`, `<Image`, `<Picture` followed by space, `/`, `>` or newline).
@@ -46,7 +47,7 @@ pub fn builtin_code_source() -> str {
     s
 }
 
-const IMAGE_PROPS: str = "pub struct Props { src: str, alt: str = \"\", width: u32 = 0, height: u32 = 0, widths: Vec<u32> = [], densities: Vec<u32> = [], format: str = \"auto\", quality: u32 = 80, fit: str = \"cover\", sizes: str = \"\", class: str = \"\", loading: str = \"lazy\", decoding: str = \"async\", priority: bool = false, background: u32 = 0xffffff, formats: str = \"webp\", fallback: str = \"jpeg\" }\n\n"
+const IMAGE_PROPS: str = "pub struct Props { src: str, alt: str = \"\", width: u32 = 0, height: u32 = 0, widths: Vec<u32> = [], densities: Vec<u32> = [], format: str = \"auto\", quality: u32 = 80, fit: str = \"cover\", sizes: str = \"\", class: str = \"\", loading: str = \"lazy\", decoding: str = \"async\", priority: bool = false, background: u32 = 0xffffff, formats: str = \"webp\", fallback: str = \"jpeg\", layout: str = \"none\", object_fit: str = \"\", position: str = \"\" }\n\n"
 
 /// Shared body of `<Image>` and `<Picture>`: options from props, source file read from the project, files
 /// written to `<out>/_bs/img/`.
@@ -55,7 +56,7 @@ fn image_body(picture: bool) -> str {
     b.push("    let stem = bloodstro.rt.file_stem(props.src)\n")
     b.push("    let fit: bloodstro.extras.img.Fit = if props.fit == \"contain\" { .Contain } else if props.fit == \"fill\" { .Fill } else if props.fit == \"inside\" { .Inside } else { .Cover }\n")
     b.push("    let fmt = bloodstro.extras.img.parse_format(props.format) ?? .Auto\n")
-    b.push("    let o = bloodstro.extras.img.Options { width: if props.width > 0 { .Some(props.width) } else { .None }, height: if props.height > 0 { .Some(props.height) } else { .None }, format: fmt, quality: props.quality, fit, widths: props.widths.clone(), densities: props.densities.clone(), sizes: props.sizes.clone(), alt: props.alt.clone(), class: props.class.clone(), loading: props.loading.clone(), decoding: props.decoding.clone(), priority: props.priority, background: props.background }\n")
+    b.push("    let o = bloodstro.extras.img.Options { width: if props.width > 0 { .Some(props.width) } else { .None }, height: if props.height > 0 { .Some(props.height) } else { .None }, format: fmt, quality: props.quality, fit, widths: props.widths.clone(), densities: props.densities.clone(), sizes: props.sizes.clone(), alt: props.alt.clone(), class: props.class.clone(), loading: props.loading.clone(), decoding: props.decoding.clone(), priority: props.priority, background: props.background, layout: props.layout.clone(), object_fit: props.object_fit.clone(), position: props.position.clone() }\n")
     b.push("    let op = bloodstro.extras.img.Optimizer { out_dir: \"$${ctx.out_dir}/_bs/img\", url_prefix: \"$${ctx.base}/_bs/img/\", cache_dir: \".bloodstro/cache/img\" }\n")
     if picture {
         b.push("    let fs: Vec<bloodstro.extras.img.Fmt> = []\n")
@@ -85,6 +86,39 @@ pub fn builtin_picture_source() -> str {
     s.push(IMAGE_PROPS)
     s.push("pub fn render$SIG {\n")
     s.push(image_body(true))
+    s.push("}\n")
+    s
+}
+
+/// `site/builtins_debug.blood`: `<Debug items={xs} />` (Astro's `Astro.props` first key and its value as JSON).
+/// The compiler calls `site.builtins.debug.render(out, name, json)` directly; `Props` exists so the package is a component.
+pub fn builtin_debug_source() -> str {
+    let s = head("site.builtins.debug")
+    s.push("pub fn render(mut out: http.HtmlBuf, name: str, json: str) {\n")
+    s.push("    out.raw(bloodstro.extras.debug.render(name, json))\n")
+    s.push("}\n")
+    s
+}
+
+/// `site/builtins_font.blood`: `<Font cssVariable="--font-sans" preload />` (Astro `astro:assets`): the `@font-face` rules,
+/// the css variable and the preload links of the family the config's `pub fn fonts() -> Vec<bloodstro.extras.fonts.FontFamily>`
+/// declares under that variable. `cfg_ns` is the config namespace, `has_fonts` whether it declares `fonts()`.
+pub fn builtin_font_source(cfg_ns: str, has_fonts: bool) -> str {
+    let s = head("site.builtins.font")
+    s.push("pub struct Props { cssVariable: str, preload: bool = false }\n\n")
+    s.push("pub fn render$SIG {\n")
+    if has_fonts {
+        s.push("    for f in $cfg_ns.fonts() {\n")
+        s.push("        if f.css_variable == props.cssVariable {\n")
+        s.push("            let fam = f.clone()\n")
+        s.push("            fam.preload = props.preload\n")
+        s.push("            let o = try { bloodstro.extras.fonts.render_family(fam, bloodstro.extras.fonts.FontOptions { out_dir: \"$${ctx.out_dir}/_bs/fonts\", url_prefix: \"$${ctx.base}/_bs/fonts/\" })? } catch { e => fail e }\n")
+        s.push("            out.raw(o.head)\n")
+        s.push("            return\n")
+        s.push("        }\n")
+        s.push("    }\n")
+    }
+    s.push("    fail bloodstro.content.ContentError { path: \"<Font>\", message: \"No data was found for the `\\\"$${props.cssVariable}\\\"` family passed to the `<Font>` component. This is often caused by a typo. Check that the `<Font />` component is using a `cssVariable` specified in your config (`pub fn fonts()` in bloodstro.config.blood).\" }\n")
     s.push("}\n")
     s
 }

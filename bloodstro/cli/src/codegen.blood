@@ -826,12 +826,12 @@ fn gen_transition_pre(mut g: Gen, n: Node) fails { CompileError } {
             animate = sub(av, 1, av.len() - 1)
         } else if a.kind == A_EXPR && animate_call(av) is .Some(ac) {
             animate = ac
-        } else {
-            fail gerr(g, a.pos, "transition:animate takes \"fade\", \"slide\", \"none\", \"initial\", `fade({ duration: \"0.3s\" })` / `slide({ duration: 300 })` or an animation object `{ forwards: { old: { name: \"x\" }, new: { name: \"y\" } } }`")
-        }
         } else if a.kind == A_EXPR && av.starts_with("{") {
             // `{{ forwards: { old: { name: "x", duration: "0.4s" }, new: {...} }, backwards: {...} }}`: Astro's custom animation object
             animate = av.clone()
+        } else {
+            fail gerr(g, a.pos, "transition:animate takes \"fade\", \"slide\", \"none\", \"initial\", `fade({ duration: \"0.3s\" })` / `slide({ duration: 300 })` or an animation object `{ forwards: { old: { name: \"x\" }, new: { name: \"y\" } } }`")
+        }
     }
     g.tanim = animate.clone()
     if name is .None && anim is .None { return }
@@ -1071,9 +1071,21 @@ pub fn import_target(file: str, path: str) -> str {
     std.path.normalize(std.path.join(dir, path))
 }
 
-fn gen_component(mut g: Gen, n: Node) fails { CompileError } {
-    let alias = n.tag.clone()
-    let imp = find_import(g, alias)
+/// `<Debug name={value} />`: Astro shows the first prop, `"name"` and `JSON.stringify(value, null, 2)`. The value is any
+/// expression whose type derives `std.Json` (strings, numbers, booleans, Vec, Option, `@derive(std.Json)` structs).
+fn gen_debug(mut g: Gen, n: Node) fails { CompileError } {
+    if n.children.len() > 0 { for c in n.children { if c.kind != N_TEXT || !c.text.trim().is_empty() { fail gerr(g, n.pos, "`<Debug>` takes no children") } } }
+    let first: Option<Attr> = .None
+    for a in n.attrs {
+        if a.name.starts_with("client:") || a.name.starts_with("server:") || a.name == "slot" { continue }
+        first = .Some(a.clone())
+        break
+    }
+    let .Some(a) = first else { fail gerr(g, n.pos, "`<Debug>` needs a prop: `<Debug items={items} />` shows `\"items\"` and its value") }
+    let value: str = if a.kind == A_STATIC { blood_str(a.value) } else if a.kind == A_BOOL { "true" } else { typed_code(auto_clone(a.value)) }
+    emit_line(mut g, "site.builtins.debug.render(mut ${g.cur}, ${blood_str(a.name)}, std.json.encode($value))", n.pos)
+}
+
 /// Opens `<bloodstro-island>`. With `transition:persist-props` the attribute is added to the element's opening tag (the
 /// island helper writes the tag and the server markup in one call, so the tag is rendered alone and the markup follows).
 fn gen_island_open(mut g: Gen, call: str, island_name: str, directive: str, json: str, html: str, extra: str, pprops: Option<Attr>, pos: u64) fails { CompileError } {
@@ -1099,6 +1111,9 @@ fn gen_island_open(mut g: Gen, call: str, island_name: str, directive: str, json
     emit_line(mut g, "${g.cur}.raw($html.clone())", pos)
 }
 
+fn gen_component(mut g: Gen, n: Node) fails { CompileError } {
+    let alias = n.tag.clone()
+    let imp = find_import(g, alias)
     let builtin = imp is .None && builtin_tags().contains(alias)
     if imp is .None && !builtin && g.locals.contains(alias) {
         // `let Tag = "h2"` in the frontmatter: `<Tag>` writes that element
@@ -1107,6 +1122,10 @@ fn gen_island_open(mut g: Gen, call: str, island_name: str, directive: str, json
     }
     let decl: ImportDecl = if imp is .Some(d) { d } else if builtin { ImportDecl { alias: alias.clone(), path: "$alias.bstro", pos: n.pos } } else {
         fail gerr(g, n.pos, "unknown component `<$alias>`: import it in the frontmatter, e.g. `import $alias from \"../components/$alias.bstro\"`")
+    }
+    if builtin && alias == "Debug" {
+        gen_debug(mut g, n)?
+        return
     }
     if !builtin && !g.used.contains(alias) { g.used.push(alias.clone()) }
     if !builtin && is_framework_file(decl.path) {
