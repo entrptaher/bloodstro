@@ -31,4 +31,6 @@ Machine: 16 cores, 32 GB. bsrun has 6 slots, BLOOD_JOBS=2, BLOOD_CACHE_MAX_GB=40
 Lead only: idle-machine bench/final.sh, full conformance, SCOREBOARD, user reports.
 
 ## Limits learned
-- 2026-12-25: with 15 Kiro sessions at once the provider answered "sending requests faster than your rate limit allows" (review-runtime-2 failed at start). Keep at most 12 concurrent agents; queue the rest. Queued: review-runtime-2 (db, extras, actions parser, server islands, image endpoint, request limits).
+- 2026-12-25: with 15 Kiro sessions at once the provider answered "sending requests faster than your rate limit allows" (review-runtime-2 failed at start). Keep at most 12 concurrent agents; queue the rest. review-runtime-2's scope went to security-agent.
+- 2026-12-25 later: review-build-2 hit the same limit at 12 sessions (after committing a15a3b8). New cap: 10. Queue (start when a slot frees, in this order): review-build-3 (gen.blood, codegen, islands/jsbundle, build/dev, storegc/distprune, project/integrations, islands/**, conformance harness; the CSS files are done: 8b78680, a15a3b8).
+- HEAD did not parse twice today (codegen hunks landing out of order: 1381329, fixed 5bd24b2). Every agent must build the CLI from its own commit before pushing.
