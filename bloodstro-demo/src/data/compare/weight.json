@@ -724,12 +724,12 @@
     },
     "wasm": {
      "raw": 4657,
-     "gzip": 2457,
+     "gzip": 2454,
      "br": 2262
     },
     "total": {
      "raw": 42850,
-     "gzip": 15249,
+     "gzip": 15246,
      "br": 13293
     },
     "requests": 5,
@@ -785,7 +785,7 @@
    },
    "bs_script": {
     "raw": 13665,
-    "gzip": 6596,
+    "gzip": 6593,
     "br": 5898
    },
    "astro_script": {
@@ -1954,7 +1954,7 @@
    "pages": 19,
    "total": {
     "raw": 660916,
-    "gzip": 225130,
+    "gzip": 225127,
     "br": 192754
    },
    "median": {
@@ -1974,7 +1974,7 @@
    },
    "wasm_total": {
     "raw": 15545,
-    "gzip": 8481,
+    "gzip": 8478,
     "br": 7863
    },
    "wasm_median": {
@@ -1994,7 +1994,7 @@
    },
    "script_total": {
     "raw": 138537,
-    "gzip": 65965,
+    "gzip": 65962,
     "br": 57225
    },
    "script_median": {

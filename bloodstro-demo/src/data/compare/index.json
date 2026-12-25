@@ -1,9 +1,9 @@
 {
  "astro_version": "7.5.3",
- "source_commit": "2bf9555",
- "source_date": "2026-12-24T23:54:14Z",
- "weights_commit": "2bf9555",
- "weights_date": "2026-12-24T23:54:14Z",
+ "source_commit": "66754f7",
+ "source_date": "2026-12-24T23:59:43Z",
+ "weights_commit": "66754f7",
+ "weights_date": "2026-12-24T23:59:43Z",
  "pages": [
   {
    "slug": "home",
