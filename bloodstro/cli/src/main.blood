@@ -19,6 +19,9 @@ commands:
   db <cmd> [args] database commands (push, execute, shell, verify) for projects with db/config.blood
   add <name> [dir]  static, standalone, docker, systemd (deploy files and output mode) or an integration (robots, or a module in integrations/)
   create-key      print a random BLOODSTRO_KEY (session signing, server island props)
+  docs            open the Astro documentation website in a browser (or gitpod's opener)
+  preferences <sub> [key] [value]  get, set, enable, disable, reset (delete), list [--json] project or --global preferences
+  telemetry <cmd> enable, disable or reset anonymous telemetry preferences (writes ~/.config/astro or $$XDG_CONFIG_HOME/astro)
   cache prune     trim the compile store: drop databases of deleted or long-unused projects, then the least
                   recently used ones until it fits --max-size (e.g. 2G); --older-than 3d also drops databases unused
                   that long (default 14 days); --dry-run lists only
@@ -26,6 +29,9 @@ commands:
 flags:
   --root <dir>    project root (same as [dir]; default: the current directory)
   --config <path> config file, relative to the project root (default bloodstro.config.blood)
+  --site <url>    build/dev: override config `site` (Astro --site)
+  --base <path>   build/dev: override config `base` (Astro --base)
+  --devOutput     build: prerender with NODE_ENV=development (Astro --devOutput)
   --port <n>      dev/preview port (default 4321)
   --host [addr]   dev/preview: listen on all addresses (0.0.0.0), or on <addr> (an IPv4 address or localhost)
   --open [path]   dev/preview: open the site in the browser ($$BROWSER, else xdg-open) once it is ready
@@ -69,7 +75,7 @@ fn is_open_value(v: str) -> bool {
 fn flag_arity(args: Vec<str>, i: u64) -> u64 {
     let a = args[i].clone()
     if a.contains("=") { return 0 }
-    if a == "--port" || a == "--output" || a == "--root" || a == "--config" || a == "--mode" || a == "--outDir" || a == "--allowed-hosts" { return 1 }
+    if a == "--port" || a == "--output" || a == "--root" || a == "--config" || a == "--mode" || a == "--outDir" || a == "--allowed-hosts" || a == "--site" || a == "--base" { return 1 }
     // `astro check` value flags
     if a == "--minimumFailingSeverity" || a == "--minimumSeverity" || a == "--tsconfig" { return 1 }
     if i + 1 < args.len() {
@@ -149,6 +155,15 @@ fn opt_value(args: Vec<str>, name: str) -> str {
     ""
 }
 
+/// `opt_value` as `Option`: `.Some(v)` when the flag is present (even with an empty value), `.None` otherwise.
+fn opt_value_opt(args: Vec<str>, name: str) -> Option<str> {
+    for i in 0..args.len() {
+        if args[i] == name && i + 1 < args.len() { return .Some(args[i + 1].clone()) }
+        if args[i].starts_with("$name=") { return .Some(sub(args[i].clone(), name.len() + 1, args[i].len())) }
+    }
+    .None
+}
+
 /// `--output server|static` (or `--output=server`), else `$BLOODSTRO_OUTPUT`, else "" (use the config file).
 fn output_arg(args: Vec<str>) -> str needs { std.sys.Env } {
     let v = opt_value(args, "--output")
@@ -211,8 +226,23 @@ fn run_stdout(program: str, args: Vec<str>) -> str needs { std.sys.Process } {
     o.stdout.clone()
 }
 
+/// Adds one `K=V` environment assignment to a command pair returned by `with_mode` (which already wraps in `/usr/bin/env`).
+fn with_env_kv(pm: (str, Vec<str>), kv: str) -> (str, Vec<str>) {
+    let out: Vec<str> = []
+    if pm.0 == "/usr/bin/env" {
+        if pm.1.len() > 0 { out.push(pm.1[0].clone()) }
+        out.push(kv.clone())
+        for i in 1..pm.1.len() { out.push(pm.1[i].clone()) }
+        return ("/usr/bin/env", out)
+    }
+    out.push(kv.clone())
+    out.push(pm.0.clone())
+    for a in pm.1 { out.push(a.clone()) }
+    ("/usr/bin/env", out)
+}
+
 /// `bloodstro build`.
-fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool, dev_output: bool, no_redirects: bool) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
     let t0 = std.sys.Clock.now()
     auto_prune()
     if force { clear_project_caches(root)? }
@@ -255,13 +285,18 @@ fn cmd_build(root: str, output: str, force: bool, out_arg: str, want_pc: bool) -
     let args: Vec<str> = ["--prerender", "--out", out_dir.clone(), "--client", out_dir.clone()]
     let silent = run_flag(root, "silent")
     let pm = with_mode(root, binary.clone(), args)
-    let o = run_cmd(pm.0, pm.1, root, !silent)?
+    // Astro `build` (`--devOutput`): `ensureProcessNodeEnv` sets NODE_ENV only when unset/empty
+    let cur_env = std.sys.Env.var("NODE_ENV") ?? ""
+    let node_env = if !cur_env.is_empty() { cur_env } else if dev_output { "development" } else { "production" }
+    let pe = with_env_kv(pm, "NODE_ENV=$node_env")
+    let o = run_cmd(pe.0, pe.1, root, !silent)?
     if !exit_ok(o) {
         if silent { std.sys.Stdio.eprintln(o.stdout) }
         std.sys.Stdio.eprintln("prerender failed")
         return 1
     }
     phase_time(root, "prerender pages", ms_since(t_run))
+    if no_redirects { let _ = remove_redirect_pages(out_dir.clone())? }
     let n_moved = apply_build_format(out_dir.clone(), res.cfg.build_format, res.pages.clone())?
     let t_pre = ms_since(t2)
     let t_post = std.sys.Clock.now()
@@ -615,6 +650,15 @@ pub fn main() -> u8 {
             let code = try { cmd_server_sub(std.path.resolve(d)?, cmd, args[1].clone(), args)? } catch { _ => { std.sys.Stdio.eprintln("error: I/O failure"); 1 } }
             return code
         }
+        if cmd == "docs" || cmd == "telemetry" || cmd == "preferences" {
+            let code = try {
+                if cmd == "docs" { cmd_docs(args)? } else if cmd == "telemetry" { cmd_telemetry(args)? } else { cmd_preferences(args)? }
+            } catch {
+                std.sys.IoError { path, .. } => { std.sys.Stdio.eprintln("error: I/O failure at $path"); 1 },
+                std.Malformed { .. } => { std.sys.Stdio.eprintln("error: malformed output"); 1 },
+            }
+            return code
+        }
         let dir = if cmd == "add" { add_dir_arg(args) } else { dir_arg(args) }
         // `check --output json` is the diagnostics format, not an output mode
         let output = if cmd == "check" { "" } else { output_arg(args) }
@@ -640,6 +684,7 @@ pub fn main() -> u8 {
                 }
             }
             set_config_file(root.clone(), cfg_arg)?
+            let br_off = apply_cli_config(root.clone(), cfg_arg, opt_value_opt(args, "--site"), opt_value_opt(args, "--base"))?
             set_run_flag(root.clone(), "timings", has_flag(args, "--timings") || has_flag(args, "--verbose"))?
             set_run_flag(root.clone(), "silent", has_flag(args, "--silent"))?
             // `--mode <mode>`: .env.<mode> files and the mode the site sees (Astro: --mode, default development/production)
@@ -653,7 +698,8 @@ pub fn main() -> u8 {
             }
             match cmd {
                 "build" => cmd_build(root, output, has_flag(args, "--force"), opt_value(args, "--outDir"),
-                    has_flag(args, "--precompress") || (std.sys.Env.var("BLOODSTRO_PRECOMPRESS") ?? "") == "1")?,
+                    has_flag(args, "--precompress") || (std.sys.Env.var("BLOODSTRO_PRECOMPRESS") ?? "") == "1",
+                    has_flag(args, "--devOutput"), br_off)?,
                 "dev" => cmd_dev(root, opt_value(args, "--port"), output, host_arg(args), open_arg(args), args)?,
                 "preview" => cmd_preview(root, opt_value(args, "--port"), host_arg(args), open_arg(args), args)?,
                 "sync" => cmd_sync(root, output)?,
@@ -676,6 +722,468 @@ pub fn main() -> u8 {
             },
         }
     }
+}
+
+const DOCS_HELP: str = "\n   Flags \n  --help (-h)  See all available flags.\n\nLaunches the Astro Docs website directly from the terminal.\n\n"
+const PREF_HELP: str = "\n  astro preferences [command]\n\n   Commands \n               list  Pretty print all current preferences\n        list --json  Log all current preferences as a JSON object\n          get [key]  Log current preference value\n  set [key] [value]  Update preference value\n        reset [key]  Reset preference value to default\n       enable [key]  Set a boolean preference to true\n      disable [key]  Set a boolean preference to false\n\n   Flags \n           --global  Scope command to global preferences (all Astro projects) rather than the current project\n\n"
+const TEL_HELP: str = "\n  astro telemetry [command]\n\n   Commands \n   enable  Enable anonymous data collection.\n  disable  Disable anonymous data collection.\n    reset  Reset anonymous data collection settings.\n\n"
+
+fn write_stdout(text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(std.bytes.of_str(text))?
+}
+
+/// Positional arguments after `args[0]` (the command name), following mri with `boolean: ["global"]` and alias `g`:
+/// other `--flag` options consume a following non-flag token unless given `--flag=value`.
+fn mri_pos(args: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    let i: u64 = 1
+    let after_dd = false
+    while i < args.len() {
+        let a = args[i].clone()
+        if after_dd { out.push(a); i += 1; continue }
+        if a == "--" { after_dd = true; i += 1; continue }
+        if a.starts_with("-") && a.len() > 1 {
+            let fname = if a.starts_with("--") { sub(a, 2, a.len()) } else { sub(a, 1, a.len()) }
+            if a.contains("=") || fname == "global" || fname == "g" { i += 1; continue }
+            if i + 1 < args.len() && !args[i + 1].starts_with("-") { i += 2; continue }
+            i += 1
+            continue
+        }
+        out.push(a)
+        i += 1
+    }
+    out
+}
+
+/// `bloodstro docs` (Astro 7.5.3 `openDocsCommand`): runs the platform opener on https://docs.astro.build/ with
+/// captured output; nothing is printed on success. `GITPOD_REPO_ROOT` (non-empty) selects gitpod's opener.
+fn cmd_docs(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    if has_flag(args, "--help") || has_flag(args, "-h") {
+        write_stdout(DOCS_HELP)?
+        return 0
+    }
+    let url = "https://docs.astro.build/"
+    let gitpod = !(std.sys.Env.var("GITPOD_REPO_ROOT") ?? "").is_empty()
+    let prog = if gitpod { "/ide/bin/remote-cli/gitpod-code" } else { "xdg-open" }
+    let cargs: Vec<str> = if gitpod { ["--openExternal", url.clone()] } else { [url.clone()] }
+    let o = try { run_cmd(prog, cargs, "", false)? } catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("[ERROR] [docs] Failed to run `$prog`")
+            return 1
+        }
+    }
+    if exit_ok(o) { return 0 }
+    let code: u64 = match o.status { .Code { code } => code.to_u64(), _ => 1 }
+    std.sys.Stdio.eprintln("The command `$prog $url` exited with code $code")
+    1
+}
+
+/// Directory of Astro's global preference/telemetry config (`<XDG_CONFIG_HOME>/astro`, else `~/.config/astro`).
+fn astro_global_dir() -> str needs { std.sys.Env } {
+    match std.sys.Env.var("XDG_CONFIG_HOME") {
+        .Some(d) => std.path.join(d, "astro"),
+        .None => std.path.join(std.path.join(std.sys.Env.var("HOME") ?? "", ".config"), "astro"),
+    }
+}
+
+fn cmd_telemetry(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let pos = mri_pos(args)
+    let sub_cmd = if pos.len() > 0 { pos[0].clone() } else { "" }
+    if has_flag(args, "--help") || has_flag(args, "-h") || (sub_cmd != "enable" && sub_cmd != "disable" && sub_cmd != "reset") {
+        write_stdout(TEL_HELP)?
+        return 0
+    }
+    let dir = astro_global_dir()
+    let file = std.path.join(dir, "config.json")
+    if sub_cmd == "reset" {
+        if !std.sys.Fs.exists(dir)? {
+            std.sys.Stdio.eprintln("ENOENT: no such file or directory, open '$file'")
+            return 1
+        }
+        if std.sys.Fs.exists(file.clone())? { std.sys.Fs.remove(file)? }
+        write_stdout("▶ Anonymous telemetry preferences reset.\n\n")?
+        return 0
+    }
+    let on = sub_cmd == "enable"
+    let store = pref_load(file)?
+    let next = j_put_dotted(store, "telemetry.enabled", .Some(.Bool { value: on }))
+    std.sys.Fs.make_dir_all(dir)?
+    std.sys.Fs.write_atomic(file, std.bytes.of_str(j_pretty_tabs(next)))?
+    if on {
+        write_stdout("▶ Anonymous telemetry  enabled \n  Thank you for helping us improve Astro!\n\n")?
+    } else {
+        write_stdout("▶ Anonymous telemetry  disabled \n  Astro is no longer collecting anonymous usage data.\n\n")?
+    }
+    0
+}
+
+fn j_empty_obj() -> std.json.Value {
+    .Object { keys: std.buf.new<str>(), values: std.buf.new<std.json.Value>() }
+}
+
+fn j_obj_from(ks: Vec<str>, vs: Vec<std.json.Value>) -> std.json.Value {
+    let keys = std.buf.new<str>()
+    let values = std.buf.new<std.json.Value>()
+    for i in 0..ks.len() {
+        keys.push(ks[i].clone())
+        values.push(vs[i].clone())
+    }
+    .Object { keys, values }
+}
+
+fn j_parts_of(o: std.json.Value) -> (Vec<str>, Vec<std.json.Value>) {
+    let ks: Vec<str> = []
+    let vs: Vec<std.json.Value> = []
+    match o {
+        .Object { keys, values } => {
+            for i in 0..keys.len() {
+                ks.push(keys.get(i).clone())
+                vs.push(values.get(i).clone())
+            }
+        },
+        _ => {},
+    }
+    (ks, vs)
+}
+
+fn j_get(o: std.json.Value, key: str) -> Option<std.json.Value> {
+    match o {
+        .Object { keys, values } => {
+            let i = keys.len()
+            while i > 0 {
+                i -= 1
+                if keys.get(i) == key { return .Some(values.get(i).clone()) }
+            }
+            .None
+        },
+        _ => .None,
+    }
+}
+
+fn j_dlv(o: std.json.Value, key: str) -> Option<std.json.Value> {
+    let cur = o.clone()
+    for part in key.split(".") {
+        let nxt = j_get(cur, part)
+        if nxt is .Some(v) { cur = v } else { return .None }
+    }
+    .Some(cur)
+}
+
+fn j_is_obj(v: std.json.Value) -> bool {
+    match v { .Object { .. } => true, _ => false }
+}
+
+fn j_obj_len(v: std.json.Value) -> u64 {
+    match v { .Object { keys, .. } => keys.len(), _ => 0 }
+}
+
+fn j_put_one(o: std.json.Value, key: str, val: Option<std.json.Value>) -> std.json.Value {
+    let p = j_parts_of(o)
+    let ks: Vec<str> = []
+    let vs: Vec<std.json.Value> = []
+    let done = false
+    for i in 0..p.0.len() {
+        if p.0[i] == key {
+            if val is .Some(v) { ks.push(key.clone()); vs.push(v.clone()) }
+            done = true
+        } else {
+            ks.push(p.0[i].clone())
+            vs.push(p.1[i].clone())
+        }
+    }
+    if !done {
+        if val is .Some(v) { ks.push(key.clone()); vs.push(v.clone()) }
+    }
+    j_obj_from(ks, vs)
+}
+
+fn j_put_dotted(o: std.json.Value, key: str, val: Option<std.json.Value>) -> std.json.Value {
+    let segs = key.split(".")
+    if segs.len() == 2 {
+        let child0 = j_get(o, segs[0])
+        let child = if child0 is .Some(c) { c } else { j_empty_obj() }
+        return j_put_one(o, segs[0], .Some(j_put_one(child, segs[1], val)))
+    }
+    j_put_one(o, key, val)
+}
+
+/// Compact JSON, then pretty with tab indentation (like `JSON.stringify(x, null, "\t")` without trailing newline).
+fn j_pretty_tabs(v: std.json.Value) -> str {
+    let compact = std.json.encode(v)
+    let pretty = std.json.format_pretty_with(compact.clone(), std.json.PrettyOptions { indent: 1 }) catch { _ => compact }
+    let b = std.bytes.Bytes.new()
+    let lines = pretty.split("\n")
+    for i in 0..lines.len() {
+        if i > 0 { b.push_str("\n") }
+        let l = lines[i].clone()
+        let n = 0
+        while n < l.len() && l.byte(n) == ' ' { n += 1 }
+        let k = 0
+        while k < n { b.push_str("\t"); k += 1 }
+        b.push_str(sub(l, n, l.len()))
+    }
+    b.to_str() ?? ""
+}
+
+fn pref_load(file: str) -> std.json.Value needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !(std.sys.Fs.exists(file.clone())?) { return j_empty_obj() }
+    let t = try { std.sys.Fs.read_text(file)? } catch { _ => return j_empty_obj() }
+    try { std.json.Value.parse(t)? } catch { _ => j_empty_obj() }
+}
+
+fn pref_set_file(dir: str, key: str, val: Option<std.json.Value>) -> u8 needs { std.sys.Fs } fails { std.sys.IoError } {
+    let file = std.path.join(dir, "settings.json")
+    let store = pref_load(file)?
+    let cur = j_dlv(store, key)
+    if cur is .None && val is .None { return 0 }
+    if cur is .Some(c) {
+        if val is .Some(v) {
+            if std.json.encode(c) == std.json.encode(v) { return 0 }
+        }
+    }
+    let next = j_put_dotted(store, key, val)
+    std.sys.Fs.make_dir_all(dir)?
+    std.sys.Fs.write_atomic(file, std.bytes.of_str(j_pretty_tabs(next)))?
+    0
+}
+
+fn j_bool_val(b: bool) -> std.json.Value { .Bool { value: b } }
+
+fn pref_default(key: str) -> Option<std.json.Value> {
+    if key == "devToolbar" || key == "checkUpdates" {
+        return .Some(j_put_one(j_empty_obj(), "enabled", .Some(j_bool_val(true))))
+    }
+    if key == "devToolbar.enabled" || key == "checkUpdates.enabled" { return .Some(j_bool_val(true)) }
+    if key == "_variables" {
+        return .Some(j_put_one(j_empty_obj(), "lastUpdateCheck", .Some(.Number { value: std.json.Number { text: "0" } })))
+    }
+    if key == "_variables.lastUpdateCheck" { return .Some(.Number { value: std.json.Number { text: "0" } }) }
+    .None
+}
+
+/// `typeof dlv(DEFAULT_PREFERENCES, key)` in JS: "boolean", "number" or "object" ("" for an invalid key).
+fn pref_type_of(key: str) -> str {
+    match pref_default(key) {
+        .Some(v) => {
+            match v {
+                .Bool { .. } => "boolean",
+                .Number { .. } => "number",
+                .Str { .. } => "string",
+                _ => "object",
+            }
+        },
+        .None => "",
+    }
+}
+
+fn pref_coerce(key: str, value: str) -> Option<std.json.Value> {
+    let t = pref_type_of(key)
+    if t == "boolean" {
+        if value == "true" { return .Some(j_bool_val(true)) }
+        if value == "false" { return .Some(j_bool_val(false)) }
+        return .None
+    }
+    if t == "number" {
+        let s = value.trim()
+        if !(try { let _ = std.num.parse_f64(s)?; true } catch { _ => false }) {
+            // Number(value) = NaN passes typeof === "number" and serializes to null
+            return .Some(.Null)
+        }
+        return .Some(.Number { value: std.json.Number { text: s.clone() } })
+    }
+    .None
+}
+
+fn default_prefs_obj() -> std.json.Value {
+    j_put_dotted(j_put_dotted(j_empty_obj(), "devToolbar.enabled", .Some(j_bool_val(true))), "checkUpdates.enabled", .Some(j_bool_val(true)))
+}
+
+fn pref_get_all(gdir: str, pdir: str) -> std.json.Value needs { std.sys.Fs } fails { std.sys.IoError } {
+    let m = default_prefs_obj()
+    let m2 = j_put_dotted(m, "_variables.lastUpdateCheck", .Some(.Number { value: std.json.Number { text: "0" } }))
+    let m3 = m2
+    for dir in [gdir.clone(), pdir.clone()] {
+        let s = pref_load(std.path.join(dir, "settings.json"))?
+        let p = j_parts_of(s)
+        for i in 0..p.0.len() { m3 = j_put_one(m3, p.0[i], .Some(p.1[i].clone())) }
+    }
+    j_put_one(m3, "_variables", .None)
+}
+
+fn str_repeat(s: str, n: u64) -> str {
+    let b = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < n { b.push_str(s); i += 1 }
+    b.to_str() ?? ""
+}
+
+fn j_display(v: std.json.Value) -> str {
+    match v {
+        .Bool { value } => if value { "true" } else { "false" },
+        .Number { value } => value.text,
+        .Str { value } => value.clone(),
+        _ => std.json.encode(v),
+    }
+}
+
+/// Port of Astro's `formatTable` (without ANSI colors when not a TTY) for rows of `(key, display, annotation)`.
+fn pref_format_table(rows: Vec<(str, str, str)>) -> str {
+    let col_a = "Preference"
+    let col_b = "Value"
+    let col_a_len: u64 = 10
+    for r in rows { if r.0.len() > col_a_len { col_a_len = r.0.len() } }
+    col_a_len += 3
+    let col_b_len: u64 = 5
+    for r in rows {
+        let bl = if r.2.is_empty() { r.1.len() } else { r.1.len() + 1 + r.2.len() }
+        if bl > col_b_len { col_b_len = bl }
+    }
+    col_b_len += 3
+    let lines: Vec<str> = []
+    lines.push("╭${str_repeat("─", col_a_len + 1)}┬${str_repeat("─", col_b_len)}╮")
+    let hsp = col_a_len - col_a.len() - 2
+    let hvb = col_b_len - col_b.len() - 3
+    lines.push("│ $col_a ${str_repeat(" ", hsp)} │ $col_b ${str_repeat(" ", hvb)} │")
+    lines.push("┝${str_repeat("━", col_a_len + 1)}┿${str_repeat("━", col_b_len)}┥")
+    for r in rows {
+        let cell = if r.2.is_empty() { r.1.clone() } else { "${r.1} ${r.2}" }
+        let asp = if col_a_len > r.0.len() + 2 { col_a_len - r.0.len() - 2 } else { 0 }
+        let bsp = if col_b_len > cell.len() + 3 { col_b_len - cell.len() - 3 } else { 0 }
+        lines.push("│ ${r.0} ${str_repeat(" ", asp)} │ $cell ${str_repeat(" ", bsp)} │")
+    }
+    lines.push("╰${str_repeat("─", col_a_len + 1)}┴${str_repeat("─", col_b_len)}╯")
+    std.text.join(lines, "\n")
+}
+
+fn pref_log_info(msg: str, json_mode: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if json_mode {
+        write_stdout("{\"message\":${std.json.encode(msg)},\"label\":\"SKIP_FORMAT\",\"level\":\"info\"}\n")?
+    } else {
+        write_stdout("$msg\n")?
+    }
+}
+
+fn pref_err(msg: str, json_mode: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if json_mode {
+        std.sys.Stdio.eprintln("{\"message\":${std.json.encode(msg)},\"label\":\"preferences\",\"level\":\"error\"}")
+    } else {
+        std.sys.Stdio.eprintln("[ERROR] [preferences] $msg")
+    }
+}
+
+fn cmd_preferences(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let pos = mri_pos(args)
+    let sub_cmd = if pos.len() > 0 { pos[0].clone() } else { "" }
+    let help = has_flag(args, "--help") || has_flag(args, "-h")
+    let valid_sub = sub_cmd == "get" || sub_cmd == "set" || sub_cmd == "enable" || sub_cmd == "disable" || sub_cmd == "delete" || sub_cmd == "reset" || sub_cmd == "list"
+    if help || !valid_sub {
+        write_stdout(PREF_HELP)?
+        return 0
+    }
+    let is_global = has_flag(args, "--global") || has_flag(args, "-g")
+    let json_mode = has_flag(args, "--json")
+    let r = opt_value(args, "--root")
+    let root = std.path.resolve(if r.is_empty() { "." } else { r })?
+    let pdir = std.path.join(root, ".astro")
+    let gdir = astro_global_dir()
+    if sub_cmd == "list" {
+        if json_mode {
+            let all = pref_get_all(gdir, pdir)?
+            let raw_all = std.json.encode(all)
+            let pretty = std.json.format_pretty_with(raw_all.clone(), std.json.PrettyOptions { indent: 2 }) catch { _ => raw_all }
+            pref_log_info(pretty, true)?
+            return 0
+        }
+        // flatDefault: devToolbar.enabled, checkUpdates.enabled (in DEFAULT_PREFERENCES order)
+        let gp = pref_load(std.path.join(gdir, "settings.json"))?
+        let pp = pref_load(std.path.join(pdir, "settings.json"))?
+        let urows: Vec<(str, str, str)> = []
+        for dk in ["devToolbar.enabled", "checkUpdates.enabled"] {
+            let pv = j_dlv(pp.clone(), dk)
+            let gv = j_dlv(gp.clone(), dk)
+            if pv is .Some(v) {
+                let ann = if gv is .Some(_) { " (also modified globally)" } else { "" }
+                urows.push((dk.clone(), j_display(v), ann))
+            } else if gv is .Some(v) {
+                urows.push((dk.clone(), j_display(v), "(global)"))
+            }
+        }
+        let sec1 = if urows.len() > 0 { "\n Your Preferences \n${pref_format_table(urows)}" } else { "\n Your Preferences \n\nNo preferences set" }
+        let drows: Vec<(str, str, str)> = []
+        for dk in ["devToolbar.enabled", "checkUpdates.enabled"] {
+            let unset = true
+            for u in urows { if u.0 == dk { unset = false } }
+            if unset {
+                let dv = pref_default(dk)
+                if dv is .Some(v) { drows.push((dk.clone(), j_display(v), "")) }
+            }
+        }
+        let sec2 = if drows.len() > 0 { "\n Default Preferences \n${pref_format_table(drows)}" } else { "\n Default Preferences \n\nAll preferences have been set" }
+        pref_log_info("$sec1\n$sec2", false)?
+        return 0
+    }
+    let key0 = if pos.len() > 1 { pos[1].clone() } else { "undefined" }
+    let key = if sub_cmd == "enable" || sub_cmd == "disable" { "${key0}.enabled" } else { key0 }
+    if pref_type_of(key).is_empty() {
+        pref_err("Unknown preference \"$key\"\n", json_mode)?
+        return 1
+    }
+    let default_type = pref_type_of(key)
+    if sub_cmd == "set" {
+        if pos.len() < 3 {
+            pref_err("Please provide a $default_type value for \"$key\"", json_mode)?
+            return 1
+        }
+        if default_type == "object" || default_type == "string" {
+            pref_err("Incorrect value for $key", json_mode)?
+            return 1
+        }
+        let cv = pref_coerce(key, pos[2])
+        if cv is .None {
+            pref_err("$key expects a \"$default_type\" value!", json_mode)?
+            return 1
+        }
+        if cv is .Some(v) { let _ = pref_set_file(if is_global { gdir } else { pdir }, key, .Some(v))? }
+        pref_log_info("◉ $key has been set to  ${std.json.encode(pos[2])} \n", json_mode)?
+        return 0
+    }
+    let store_dir = if is_global { gdir } else { pdir }
+    if sub_cmd == "enable" || sub_cmd == "disable" {
+        let on = sub_cmd == "enable"
+        let _ = pref_set_file(store_dir, key, .Some(j_bool_val(on)))?
+        let name = key.replace(".enabled", "")
+        pref_log_info(if on { "◉ $name is now  enabled \n" } else { "◯ $name is now  disabled \n" }, json_mode)?
+        return 0
+    }
+    if sub_cmd == "reset" || sub_cmd == "delete" {
+        let _ = pref_set_file(store_dir, key, .None)?
+        pref_log_info("◆ $key has been  reset \n", json_mode)?
+        return 0
+    }
+    // get
+    let store = pref_load(std.path.join(store_dir, "settings.json"))?
+    let v = j_dlv(store, key)
+    if v is .Some(val) {
+        if j_is_obj(val) {
+            if j_obj_len(val) == 0 {
+                pref_log_info("◯ $key has not been set. It defaults to\n", json_mode)?
+            }
+            // Astro 7.5.3's prettyPrint throws on boolean rows (`mv.value.toString()`); getPreference catches it and exits 1
+            return 1
+        }
+        pref_log_info("◉ $key is set to  ${std.json.encode(val)} \n", json_mode)?
+        return 0
+    }
+    let pstore = pref_load(std.path.join(pdir, "settings.json"))?
+    let gstore = pref_load(std.path.join(gdir, "settings.json"))?
+    let dv0 = j_dlv(pstore, key)
+    let dv1 = if dv0 is .Some(x) { dv0 } else { j_dlv(gstore, key) }
+    let dv = if dv1 is .Some(x) { dv1 } else { pref_default(key) }
+    if dv is .Some(dval) {
+        pref_log_info("◯ $key has not been set. It defaults to  ${std.json.encode(dval)} \n", json_mode)?
+        return 0
+    }
+    1
 }
 
 test "cli: --root and positional project dir" {
@@ -731,4 +1239,43 @@ test "build: stale bundle names" {
     assert !is_gen_fingerprint("Counter.65149f36c5.wasm")
     assert !is_gen_fingerprint("2098e3e28c.css.gz")
     assert !is_gen_fingerprint("ZZ98e3e28c.css")
+}
+
+test "cli: --site, --base and --experimental flags in dir_arg" {
+    assert dir_arg(["build", "--site", "https://x.example", "site"]) == "site"
+    assert dir_arg(["build", "--base", "/b", "site"]) == "site"
+    assert dir_arg(["build", "--site=https://x.example", "--base=/b", "site"]) == "site"
+    assert dir_arg(["build", "--experimental-redirectPage", "site"]) == "site"
+    assert dir_arg(["build", "--experimental-redirectPage=true", "site"]) == "site"
+    assert flag_arity(["--site", "https://x"], 0) == 1
+    assert flag_arity(["--site=https://x"], 0) == 0
+    assert has_flag(["build", "--devOutput"], "--devOutput")
+}
+
+test "cli: with_env_kv and mri_pos" {
+    let a = with_env_kv(("/usr/bin/env", ["BLOODSTRO_MODE=production", "bin", "--prerender"]), "NODE_ENV=development")
+    assert a.0 == "/usr/bin/env"
+    assert a.1 == ["BLOODSTRO_MODE=production", "NODE_ENV=development", "bin", "--prerender"]
+    let b = with_env_kv(("bin", ["--prerender"]), "NODE_ENV=production")
+    assert b.0 == "/usr/bin/env" && b.1 == ["NODE_ENV=production", "bin", "--prerender"]
+    assert mri_pos(["preferences", "get", "devToolbar.enabled"]) == ["get", "devToolbar.enabled"]
+    assert mri_pos(["preferences", "--root", "/tmp/x", "get", "k", "--global"]) == ["get", "k"]
+    assert mri_pos(["telemetry", "--enable"]) == []
+    assert mri_pos(["telemetry", "enable", "--disable"]) == ["enable"]
+    assert mri_pos(["preferences", "set", "k", "--", "true"]) == ["set", "k", "true"]
+}
+
+test "cli: preferences coercion, dotted json edit and table format" {
+    assert pref_type_of("devToolbar.enabled") == "boolean"
+    assert pref_type_of("_variables.lastUpdateCheck") == "number"
+    assert pref_type_of("devToolbar") == "object"
+    assert pref_type_of("nope") == ""
+    assert pref_coerce("devToolbar.enabled", "true") is .Some(.Bool { value: true })
+    assert pref_coerce("devToolbar.enabled", "yes") is .None
+    let doc = j_put_dotted(j_empty_obj(), "devToolbar.enabled", pref_coerce("devToolbar.enabled", "true"))
+    assert j_pretty_tabs(doc) == "{\n\t\"devToolbar\": {\n\t\t\"enabled\": true\n\t}\n}"
+    let doc2 = j_put_dotted(doc, "devToolbar.enabled", .None)
+    assert j_pretty_tabs(doc2) == "{\n\t\"devToolbar\": {}\n}"
+    let tbl = pref_format_table([("devToolbar.enabled", "true", ""), ("checkUpdates.enabled", "true", "")])
+    assert tbl == "╭────────────────────────┬────────╮\n│ Preference             │ Value  │\n┝━━━━━━━━━━━━━━━━━━━━━━━━┿━━━━━━━━┥\n│ devToolbar.enabled     │ true   │\n│ checkUpdates.enabled   │ true   │\n╰────────────────────────┴────────╯"
 }

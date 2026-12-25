@@ -315,6 +315,106 @@ pub fn set_config_file(root: str, path: str) needs { std.sys.Fs } fails { std.sy
     write_if_changed(rec, path)?
 }
 
+fn cfg_field_ks(text: str, at: u64) -> u64 {
+    let k = at
+    while k > 0 && (text.byte(k - 1) == ' ' || text.byte(k - 1) == '\t') { k -= 1 }
+    if k > 0 && text.byte(k - 1) == ':' { k -= 1 }
+    while k > 0 && (text.byte(k - 1) == ' ' || text.byte(k - 1) == '\t') { k -= 1 }
+    while k > 0 && ((text.byte(k - 1) >= 'a' && text.byte(k - 1) <= 'z') || (text.byte(k - 1) >= 'A' && text.byte(k - 1) <= 'Z') || (text.byte(k - 1) >= '0' && text.byte(k - 1) <= '9') || text.byte(k - 1) == '_') { k -= 1 }
+    while k > 0 && (text.byte(k - 1) == ' ' || text.byte(k - 1) == '\t') { k -= 1 }
+    k
+}
+
+/// Removes the top-level field `key` from the `Config { .. }` literal of `text` (whole line when alone on its line,
+/// without leaving a trailing comma).
+pub fn cfg_remove_field(text: str, key: str) -> str {
+    for f in cfg_fields(text) {
+        if f.key != key { continue }
+        let ks = cfg_field_ks(text, f.at)
+        let ke = f.end
+        while ke < text.len() && (text.byte(ke) == ' ' || text.byte(ke) == '\t') { ke += 1 }
+        if ke < text.len() && text.byte(ke) == ',' { ke += 1 }
+        let kes = ke
+        while kes < text.len() && (text.byte(kes) == ' ' || text.byte(kes) == '\t') { kes += 1 }
+        let kend = if kes < text.len() && text.byte(kes) == '\n' { kes + 1 } else { ke }
+        let pre = sub(text, 0, ks)
+        let suf = sub(text, kend, text.len())
+        let st = suf.trim_start()
+        if st.starts_with("}") {
+            let p = pre.len()
+            let pn = p
+            while pn > 0 && (pre.byte(pn - 1) == ' ' || pre.byte(pn - 1) == '\t' || pre.byte(pn - 1) == '\n') { pn -= 1 }
+            if pn > 0 && pre.byte(pn - 1) == ',' { return "${sub(pre, 0, pn - 1)}${sub(pre, pn, pre.len())}$suf" }
+        }
+        return "$pre$suf"
+    }
+    text.clone()
+}
+
+/// True when the config literal sets `build_redirects: false` (Astro `build.redirects: false`).
+pub fn cfg_build_redirects_false(text: str) -> bool {
+    for f in cfg_fields(text) {
+        if f.key == "build_redirects" && f.val == "false" { return true }
+    }
+    false
+}
+
+/// Normalizes `--base` like `parse_cfg` (`/` -> `""`, no trailing slash, leading slash kept).
+pub fn norm_cli_base(b: str) -> str {
+    let t = b.trim()
+    if t.is_empty() || t == "/" { return "" }
+    let p = if t.starts_with("/") { t } else { "/$t" }
+    while p.ends_with("/") && p.len() > 1 { p = sub(p, 0, p.len() - 1) }
+    if p == "/" { "" } else { p }
+}
+
+/// Effective config text for this run: `build_redirects` stripped (not a `rt.Config` field), plus `site` and `base`
+/// overrides from `--site` / `--base` when given.
+pub fn cli_config_override_text(text: str, strip_br: bool, site: Option<str>, base: Option<str>) -> str {
+    let t = if strip_br { cfg_remove_field(text, "build_redirects") } else { text }
+    let t2 = if site is .Some(s) { cfg_set_field(t, "site", blood_str(s.clone())) ?? t } else { t }
+    if base is .Some(b) { cfg_set_field(t2, "base", blood_str(norm_cli_base(b.clone()))) ?? t2 } else { t2 }
+}
+
+/// Applies CLI config options (`--site`, `--base`, `build_redirects`) by pointing `config_file` at a derived copy
+/// under `.bloodstro/cli-config.blood` when anything changed. Returns `build_redirects: false` of the user's config.
+pub fn apply_cli_config(root: str, cfg_arg: str, site: Option<str>, base: Option<str>) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let orig_path = if cfg_arg.is_empty() { std.path.join(root, "bloodstro.config.blood") } else if cfg_arg.starts_with("/") { cfg_arg } else { std.path.join(root, cfg_arg) }
+    let text = try { std.sys.Fs.read_text(orig_path)? } catch { _ => return false }
+    let br_off = cfg_build_redirects_false(text)
+    let has_br = cfg_remove_field(text, "build_redirects") != text
+    if !has_br && site is .None && base is .None { return br_off }
+    let next = cli_config_override_text(text, has_br, site, base)
+    let dest = std.path.join(root, ".bloodstro/cli-config.blood")
+    ensure_parent(dest.clone())?
+    write_if_changed(dest, next)?
+    set_config_file(root, ".bloodstro/cli-config.blood")?
+    br_off
+}
+
+test "cli config overrides strip build_redirects and set site/base" {
+    let src = "pub fn config() -> bloodstro.rt.Config {\n    bloodstro.rt.Config {\n        site: \"https://cfg.example\",\n        base: \"/old\",\n        build_redirects: false,\n        output: .Static,\n    }\n}\n"
+    assert cfg_build_redirects_false(src)
+    let clean = cfg_remove_field(src, "build_redirects")
+    assert !clean.contains("build_redirects")
+    assert clean.contains("site: \"https://cfg.example\"")
+    assert clean.contains("output: .Static")
+    assert cfg_fields(clean).len() == 3
+    let t = cli_config_override_text(src, true, .Some("https://flag.example/"), .Some("flagbase/"))
+    assert !t.contains("build_redirects")
+    assert t.contains("site: \"https://flag.example/\"")
+    assert t.contains("base: \"/flagbase\"")
+    assert !t.contains("\"/old\"")
+    // last field without trailing comma
+    let last = "Config {\n    site: \"x\",\n    build_redirects: false\n}"
+    assert cfg_remove_field(last, "build_redirects") == "Config {\n    site: \"x\"\n}"
+    let first = "Config {\n    build_redirects: false,\n    site: \"x\"\n}"
+    assert cfg_remove_field(first, "build_redirects") == "Config {\n    site: \"x\"\n}"
+    assert norm_cli_base("/") == ""
+    assert norm_cli_base("docs/") == "/docs"
+    assert norm_cli_base("/docs") == "/docs"
+}
+
 /// Framework directory: `$BLOODSTRO_HOME`, else the directory above this binary's `cli/` or `bin/`,
 /// else `/home/ubuntu/dev/bloodstro`.
 pub fn framework_home() -> str needs { std.sys.Env, std.sys.Fs } {

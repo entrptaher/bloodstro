@@ -112,6 +112,53 @@ pub fn apply_build_format(dir: str, format: u8, pages: Vec<PageFile>) -> u64 nee
     moved
 }
 
+/// True when `text` is an Astro-style redirect HTML document (`rt` `redirect_page` output).
+pub fn is_redirect_html(text: str) -> bool {
+    text.starts_with("<!doctype html><title>Redirecting to: ") || text.starts_with("<!doctype html>\n<title>Redirecting to: ")
+}
+
+/// `build.redirects: false` (`build_redirects: false`): removes prerendered redirect HTML pages from `dir` and any
+/// parent directories they leave empty (`dist` itself is kept). Returns the number of files removed.
+pub fn remove_redirect_pages(dir: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
+    let removed: u64 = 0
+    for f in list_files(dir)? {
+        if !f.ends_with(".html") { continue }
+        let full = std.path.join(dir, f)
+        let text = try { std.sys.Fs.read_text(full.clone())? } catch { std.Malformed { .. } => continue, _ => ? }
+        if !is_redirect_html(text) { continue }
+        std.sys.Fs.remove(full.clone())?
+        removed += 1
+        let parent = std.path.parent(full) ?? ""
+        let p2 = parent.clone()
+        while p2 != dir && p2.len() > dir.len() {
+            if (std.sys.Fs.list(p2.clone())?.len()) > 0 { break }
+            std.sys.Fs.remove(p2.clone())?
+            p2 = std.path.parent(p2.clone()) ?? ""
+        }
+    }
+    removed
+}
+
+test "redirect page removal deletes redirect html and empty dirs only" {
+    assert is_redirect_html("<!doctype html><title>Redirecting to: /new</title>")
+    assert is_redirect_html("<!doctype html>\n<title>Redirecting to: /new</title>")
+    assert !is_redirect_html("<!doctype html>\n<title>Home</title>")
+    provide { std.sys.Host, std.os.Libc } {
+        let d = std.os.temp_dir("/tmp", "bsredir")?
+        std.sys.Fs.make_dir_all(std.path.join(d, "old/sub"))?
+        std.sys.Fs.make_dir_all(std.path.join(d, "keep"))?
+        std.sys.Fs.write_atomic(std.path.join(d, "old/sub/index.html"), std.bytes.of_str("<!doctype html><title>Redirecting to: /new</title>"))?
+        std.sys.Fs.write_atomic(std.path.join(d, "old2.html"), std.bytes.of_str("<!doctype html>\n<title>Redirecting to: /x</title>"))?
+        std.sys.Fs.write_atomic(std.path.join(d, "keep/index.html"), std.bytes.of_str("<!doctype html><title>Home</title>"))?
+        assert remove_redirect_pages(d)? == 2
+        assert !std.sys.Fs.exists(std.path.join(d, "old"))?
+        assert !std.sys.Fs.exists(std.path.join(d, "old2.html"))?
+        assert std.sys.Fs.exists(std.path.join(d, "keep/index.html"))?
+        assert std.sys.Fs.exists(d.clone())?
+        std.sys.Fs.remove_tree(d)?
+    }
+}
+
 fn last_slash(s: str) -> u64 {
     let i = s.len()
     while i > 0 {
