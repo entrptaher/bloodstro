@@ -385,8 +385,9 @@ fn decode_parts<I: std.Json>(value: std.json.Value, form: Option<Vec<(str, str)>
 fn read_input(ctx: Ctx, accept: Accept) -> Result<(std.json.Value, Option<Vec<(str, str)>>), ActionResult> {
     let ct = content_type_of(ctx)
     let body = ctx.body_text()
-    if body.len() > ACTION_BODY_LIMIT {
-        return .Err(error_result(ActionError.new("CONTENT_TOO_LARGE", "Request body exceeds $ACTION_BODY_LIMIT bytes")))
+    let limit = body_limit_or_default(ctx.action_body_limit)
+    if body.len() > limit {
+        return .Err(error_result(ActionError.new("CONTENT_TOO_LARGE", "Request body exceeds $limit bytes")))
     }
     let is_form = ct == "application/x-www-form-urlencoded" || ct == "multipart/form-data"
     let is_json = ct == "application/json"

@@ -96,6 +96,12 @@ pub struct Config {
     pub check_origin: bool = true
     /// Largest request body in bytes (413 above). 0 keeps the server default (1 MiB). Applies to every route.
     pub max_body_bytes: u64 = 0
+    /// Astro `security.actionBodySizeLimit`: largest body an input-validated action accepts (413 `CONTENT_TOO_LARGE`
+    /// above). Default 1048576 (1 MiB); 0 also selects the default.
+    pub action_body_size_limit: u64 = 1048576
+    /// Astro `security.serverIslandBodySizeLimit`: largest POST body a server island accepts (413 above).
+    /// Default 1048576 (1 MiB); 0 also selects the default.
+    pub server_island_body_size_limit: u64 = 1048576
     /// Trust `X-Forwarded-For` / `X-Real-IP` for `ctx.client_address()` and `X-Forwarded-Proto` for the origin check.
     /// Leave off unless a proxy you control sets them.
     pub trust_proxy: bool = false
@@ -144,6 +150,12 @@ pub struct Config {
     /// sitemap-0.xml for the built pages (needs `site`). Read by the CLI.
     pub sitemap: Option<SitemapConfig> = .None
 }
+
+/// Default of Astro `security.actionBodySizeLimit` and `security.serverIslandBodySizeLimit` (1 MiB).
+pub const BODY_LIMIT_DEFAULT: u64 = 1048576
+
+/// Configured body limit or Astro's default when unset/0 (Astro manifest serializer treats 0 like unset).
+pub fn body_limit_or_default(v: u64) -> u64 { if v == 0 { BODY_LIMIT_DEFAULT } else { v } }
 
 /// Options of `@astrojs/sitemap` (docs.astro.build/en/guides/integrations-guide/sitemap/). `exclude` stands for
 /// `filter`: pages whose path starts with one of these prefixes are left out (e.g. `["/secret/"]`).

@@ -109,8 +109,27 @@ pub fn listen_target(mut opts: RunOpts, cfg: Config) -> (str, u16, u32) needs { 
 /// Server settings from the config: bind address, body size limit (`max_body_bytes`, default 1 MiB).
 pub fn serve_options(cfg: Config, addr: u32) -> http.ServeOptions {
     let hc = http.Config {}
-    if cfg.max_body_bytes > 0 { hc.max_body = cfg.max_body_bytes }
+    if cfg.max_body_bytes > 0 {
+        hc.max_body = cfg.max_body_bytes
+    } else {
+        // transport cap must not refuse an action or island body before its own limit runs
+        let al = body_limit_or_default(cfg.action_body_size_limit)
+        let sil = body_limit_or_default(cfg.server_island_body_size_limit)
+        let want = if al > sil { al } else { sil }
+        if want > hc.max_body { hc.max_body = want }
+    }
     http.ServeOptions { addr, tick_ms: .Some(250), config: hc }
+}
+
+test "serve_options honors action and server island body limits" {
+    let c0 = Config {}
+    assert body_limit_or_default(0) == 1048576
+    assert body_limit_or_default(300) == 300
+    assert serve_options(c0, http.LOOPBACK).config.max_body == 1048576
+    let c1 = Config { action_body_size_limit: 2_500_000, server_island_body_size_limit: 300 }
+    assert serve_options(c1, http.LOOPBACK).config.max_body == 2_500_000
+    let c2 = Config { action_body_size_limit: 2_500_000, max_body_bytes: 4096 }
+    assert serve_options(c2, http.LOOPBACK).config.max_body == 4096
 }
 
 test "ipv4 parse" {

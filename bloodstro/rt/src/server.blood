@@ -354,6 +354,7 @@ pub fn State.make_ctx(st: State, req: http.Request, idx: u64) -> Ctx needs { std
         t0_ms: std.sys.Clock.now() / 1_000_000,
         t0_ns: std.sys.Clock.now(),
         route_idx: idx,
+        action_body_limit: body_limit_or_default(st.cfg.action_body_size_limit),
     }
     apply_forwarded(mut c, st.cfg.allowed_domains, st.opts.port)
     c

@@ -106,6 +106,8 @@ pub struct Ctx {
     pub si_helper: bool = false
     /// Set when the random source failed during this request (seal, session id); `State.seal` then answers 500.
     pub random_error: str = ""
+    /// `security.actionBodySizeLimit` for `read_input` (set from `Config` by `State.make_ctx`).
+    pub action_body_limit: u64 = 1048576
 }
 
 /// Per-request session state (`Astro.session`). The server loads it before the page runs when the request carries

@@ -98,6 +98,7 @@ pub fn State.open_server_island(st: State, req: http.Request) -> Option<ServerIs
         },
         .Post => {
             let raw: [u8] = req.body_bytes()
+            if raw.len() > body_limit_or_default(st.cfg.server_island_body_size_limit) { return .None }
             let txt: str = std.text.from_utf8_slice(raw) ?? ""
             let b: Option<SiBody> = try { .Some(std.json.decode<SiBody>(txt)?) } catch { _ => .None }
             let .Some(body) = b else { return .None }
@@ -107,6 +108,16 @@ pub fn State.open_server_island(st: State, req: http.Request) -> Option<ServerIs
     }
     let .Some(props) = open_text(st.key.clone(), si_purpose(name.clone()), token) else { return .None }
     .Some(ServerIslandCall { name, props_json: props })
+}
+
+/// Status for a refused server island request: 413 when the POST body exceeds `serverIslandBodySizeLimit` (Astro
+/// `getRequestData`), else 400.
+pub fn State.server_island_error(st: State, req: http.Request) -> http.Response {
+    let big = match req.method() {
+        .Post => req.body_bytes().len() > body_limit_or_default(st.cfg.server_island_body_size_limit),
+        _ => false,
+    }
+    http.Response.status(if big { 413 } else { 400 })
 }
 
 /// The answer to a server island request: markup only, never cached or indexed.
