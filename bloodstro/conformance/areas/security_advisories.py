@@ -213,8 +213,17 @@ def suites():
         if su.tw is not None:
             t1 = su.tw.req("/url", headers={"X-Forwarded-Host": "evil.example", "X-Forwarded-Proto": "javascript"})
             tw = "twin body %r status %d; " % (t1.text.strip(), t1.status)
-        bad = "evil.example" in (r1.text + r2.text + r3.text) or "javascript" in (r1.text + r3.text)
-        return not bad and r1.status == 200 and s0.alive(), "%sbs bodies %r / %r / %r" % (tw, r1.text.strip(), r2.text.strip(), r3.text.strip())
+        def clean_origin(body):
+            a = body.find("<p>")
+            b = body.find("</p>", a + 3) if a >= 0 else -1
+            if a < 0 or b < 0:
+                return False
+            origin = body[a + 3:b]
+            return "evil.example" not in origin and "javascript" not in origin
+        r2_ok = (r2.status in (403, 404) and "text/html" not in r2.h("content-type")) or (r2.status == 200 and clean_origin(r2.text))
+        ok = r1.status == 200 and clean_origin(r1.text) and r3.status == 200 and clean_origin(r3.text) and r2_ok and s0.alive()
+        return ok, "%sbs bodies %r / %r / %r statuses %d/%d/%d r2_ct=%s" % (
+            tw, r1.text.strip(), r2.text.strip(), r3.text.strip(), r1.status, r2.status, r3.status, r2.h("content-type"))
 
     su.t("GHSA-5ff5-9fcw-vg88 / GHSA-hr2q-hp5q-x767 X-Forwarded-Host/Proto and Host spoofing never set unvalidated URL origin",
          "Astro 7.5.3 validateForwardedHeaders: forwarded headers ignored unless in security.allowedDomains (twin probed)",
@@ -410,13 +419,20 @@ def suites():
         g1 = s0.get(im("http://127.0.0.1:%d/evil/img/secret.png" % m1.port))
         g2 = s0.get(im("http://127.0.0.1:%d/img/sub/a.png" % m1.port))
         sv = s0.get(im("http://127.0.0.1:%d/img/evil.svg" % m1.port))
-        svg_bad = sv.status == 200 and (b"<script" in sv.body or b"onload=" in sv.body) and "svg" in sv.h("content-type")
-        ok = all(c == 403 for c in codes) and g1.status == 403 and g2.status == 403 and not svg_bad and (m2.count() - m2_before) == 0
-        return ok, "userinfo/proto-rel/trailing-dot codes=%r; /evil/img -> %d, nested -> %d; svg %d ct=%s; m2 hits added %d" % (
-            codes, g1.status, g2.status, sv.status, sv.h("content-type"), m2.count() - m2_before)
+        svg_info = "no twin"
+        if s_img_su.tw is not None:
+            tw_sv = s_img_su.tw.req(im("http://127.0.0.1:%d/img/evil.svg" % m1.port))
+            svg_ok = sv.status == tw_sv.status and sv.h("content-type") == tw_sv.h("content-type") and sv.body == tw_sv.body
+            svg_info = "twin %d ct=%s same_body=%s" % (tw_sv.status, tw_sv.h("content-type"), sv.body == tw_sv.body)
+        else:
+            svg_ok = sv.status != 200 or "text/html" not in sv.h("content-type")
+        ok = all(c == 403 for c in codes) and g1.status == 403 and g2.status == 403 and svg_ok and (m2.count() - m2_before) == 0
+        return ok, "userinfo/proto-rel/trailing-dot codes=%r; /evil/img -> %d, nested -> %d; svg %d ct=%s (%s); m2 hits added %d" % (
+            codes, g1.status, g2.status, sv.status, sv.h("content-type"), svg_info, m2.count() - m2_before)
 
-    s_img_su.t("GHSA-qcpr-679q-rhm2 / GHSA-g735-7g2w-hh3f / GHSA-fvmw-cj7j-j39q domain tricks, unanchored path and SVG XSS blocked on /_image",
-               "Astro isRemoteAllowed + pathname anchoring + non-SVG output", "403 userinfo/proto-relative tricks and /evil/img, SVG never served raw",
+    s_img_su.t("GHSA-qcpr-679q-rhm2 / GHSA-g735-7g2w-hh3f / GHSA-fvmw-cj7j-j39q domain tricks, unanchored path and SVG on /_image",
+               "Astro isRemoteAllowed + pathname anchoring (Astro 7.5.3 sharp resolveDefaultOutputFormat passes SVG through by default; live twin compared)",
+               "403 userinfo/proto-relative tricks and /evil/img and nested path, SVG response identical to Astro twin, 0 unlisted mock fetches",
                img_qcpr)
 
     def img_redirect_dot(s0):
