@@ -30,9 +30,10 @@ if [ -z "${TARGET:-}" ]; then
   TARGET=$(python3 - "$EDITF" <<'PY'
 import re, sys
 for line in open(sys.argv[1]):
-    for m in re.findall(r'"([A-Za-z][A-Za-z0-9]{2,}(?: [A-Za-z0-9]{2,}){1,6})"', line):
-        print(m)
-        raise SystemExit
+    for m in re.findall(r'"([^"]{0,120})"', line):
+        if 10 <= len(m) <= 80 and m[0].isalpha() and " " in m:
+            print(m)
+            raise SystemExit
 PY
 )
 fi
