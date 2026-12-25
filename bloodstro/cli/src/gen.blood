@@ -759,37 +759,6 @@ pub fn css_inline(cfg: Cfg, size: u64) -> bool {
     size <= cfg.inline_limit
 }
 
-/// A strings file: every chunk as `<byte length>:<bytes>`.
-pub fn strings_file(chunks: Vec<str>) -> str {
-    let b = std.bytes.Bytes.new()
-    for c in chunks {
-        b.push_str("${c.len()}:")
-        b.push_str(c)
-    }
-    b.to_str() ?? ""
-}
-
-/// `site.bs_strs.load(id, n)`: the `n` chunks of `<dir>/<id>.txt` (missing ones are `""`, so a stale file never traps).
-pub fn strings_source(dir: str) -> str {
-    let s = std.bytes.Bytes.new()
-    s.push_str("namespace site.bs_strs\n\n")
-    s.push_str("pub fn load(id: str, n: u64) -> Vec<str> needs { std.sys.Fs } {\n")
-    s.push_str("    let out: Vec<str> = []\n")
-    s.push_str("    let t: str = try { std.sys.Fs.read_text(\"${blood_escape(dir)}/$${id}.txt\")? } catch { _ => \"\" }\n")
-    s.push_str("    let i: u64 = 0\n")
-    s.push_str("    while i < t.len() && out.len() < n {\n")
-    s.push_str("        let len: u64 = 0\n")
-    s.push_str("        while i < t.len() && t.byte(i) != ':' {\n            len = len * 10 + (t.byte(i) - '0').to_u64()\n            i += 1\n        }\n")
-    s.push_str("        i += 1\n")
-    s.push_str("        if i + len > t.len() { break }\n")
-    s.push_str("        out.push(t[i..i + len].clone())\n")
-    s.push_str("        i += len\n")
-    s.push_str("    }\n")
-    s.push_str("    while out.len() < n { out.push(\"\") }\n")
-    s.push_str("    out\n}\n")
-    s.to_str() ?? ""
-}
-
 /// Everything the site's `bs_attrs` package can hold (tests).
 pub fn attrs_source() -> str { attrs_source_with(true, true) }
 
@@ -2294,15 +2263,25 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     let all_blood = std.bytes.Bytes.new()
     for u in units { all_blood.push_str(u.compiled.blood) }
     let all_text = all_blood.to_str() ?? ""
-    // dev: static markup of every unit in `<cacheDir>/strings/<id>.txt` (outside the Blood package), read at render
+    // dev: static markup of every unit in `<cacheDir>/gen/strings/<id>.txt` (outside the `site` package, and
+    // excluded from `gen_signature`), read once per worker from `--strings` (`bloodstro.rt.dev_strs`)
+    let sdir = cache_path(root, "gen/strings")
     if dev {
-        let sdir = cache_path(root, "strings")
-        std.sys.Fs.make_dir_all(sdir)?
-        gen_files.push(("site/bs_strs.blood", strings_source(sdir)))
+        std.sys.Fs.make_dir_all(sdir.clone())?
+        let keep_s: Set<str> = Set.new()
         for u in units {
             if u.compiled.strings.len() == 0 { continue }
-            write_if_changed(std.path.join(sdir, "${strings_id(u.file)}.txt"), strings_file(u.compiled.strings))?
+            let fname = "${strings_id(u.file)}.txt"
+            keep_s.insert(fname.clone())
+            write_if_changed(std.path.join(sdir.clone(), fname), bloodstro.rt.encode_dev_strings(u.compiled.strings))?
         }
+        for f in (list_files(sdir.clone()) catch { _ => [] }) {
+            if f.ends_with(".txt") && !keep_s.contains(f) { std.sys.Fs.remove(std.path.join(sdir.clone(), f))? }
+        }
+        let legacy_s = cache_path(root, "strings")
+        if std.sys.Fs.exists(legacy_s.clone())? { std.sys.Fs.remove_tree(legacy_s)? }
+    } else if std.sys.Fs.exists(sdir.clone())? {
+        std.sys.Fs.remove_tree(sdir)?
     }
     gen_files.push(("site/caps.blood", "namespace site.caps\n\n// the host services every generated function needs, named once\npub bundle site.caps.Sys = { std.sys.SystemFs, std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, std.sys.SystemProcess }\n"))
     gen_files.push(("site/bs_attrs.blood", attrs_source_with(all_text.contains("site.bs_attrs.slot_render("), all_text.contains("site.bs_attrs.strs("))))

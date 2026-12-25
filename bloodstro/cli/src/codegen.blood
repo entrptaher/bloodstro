@@ -2155,7 +2155,7 @@ pub fn compile_component_dev(file: str, src: str, strategy: str, dev: bool) -> C
         g.map.push(line_of(g, sp.tpl_start))
     }
     if dev {
-        g.lines[strs_line] = if g.strs.len() > 0 { "    let __S = site.bs_strs.load(${blood_str(strings_id(file))}, ${g.strs.len()})" } else { "    // no static markup" }
+        g.lines[strs_line] = if g.strs.len() > 0 { "    let __S = bloodstro.rt.dev_strs(ctx.dev_strings, ${blood_str(strings_id(file))}, ${g.strs.len()})" } else { "    // no static markup" }
     }
     let css = std.bytes.Bytes.new()
     for c in g.css_scoped { css.push_str(scope_css(c, scope_token(g.strategy, g.scope))) }

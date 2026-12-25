@@ -32,6 +32,8 @@ pub struct State {
     pub route_ns: u64 = 0
     /// One route per `Config.cache.rules` entry, in order, to match request paths against the rule patterns.
     pub rule_router: Router
+    /// Dev static markup chunks read once at worker start from `opts.strings_dir` (empty otherwise).
+    pub dev_strings: Vec<DevStringsUnit> = []
 }
 
 /// Builds the state: routes from the compiler, assets from `opts.client` (empty while prerendering
@@ -55,7 +57,8 @@ pub fn State.init(cfg: Config, given: RunOpts, defs: Vec<RouteDef>, heads: Vec<s
         sessions: std.hot.box_new_shared<Vec<MemSession>>([]), cache: std.hot.box_new_shared<Vec<CacheEntry>>([])
         cache_file: cache_file_path(opts), cache_stamp: std.hot.box_new_shared<u64>(0)
         route_ns: std.hot.box_new_shared<Vec<u64>>(Vec.filled(n_routes, 0u64))
-        rule_router: Router.build(rules, [], .Ignore)
+        rule_router: Router.build(rules, [], .Ignore),
+        dev_strings: if opts.dev && !opts.strings_dir.is_empty() { load_dev_strings(opts.strings_dir.clone()) } else { [] }
     }
 }
 
@@ -337,6 +340,7 @@ pub fn State.make_ctx(st: State, req: http.Request, idx: u64) -> Ctx needs { std
         site: st.cfg.site.clone(),
         base: st.cfg.base.clone(),
         dev: st.opts.dev,
+        dev_strings: st.dev_strings.clone(),
         prerender: st.opts.prerender,
         out_dir: if st.opts.prerender { st.opts.out.clone() } else { st.opts.client.clone() },
         head: if st.opts.dev { dev_head(st.opts.build_id) } else { "" },

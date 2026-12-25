@@ -120,14 +120,15 @@ pub fn classify_change(old: Vec<SrcFile>, new: Vec<SrcFile>) -> str {
     k.to_str() ?? "full"
 }
 
-/// Hash of every generated source under `<cacheDir>/gen` (blood's own `.blood/` state excluded): when it equals the
-/// last successful build's, the site binary would come out the same, so `bloodstro dev` reuses it.
+/// Hash of every generated source under `<cacheDir>/gen` (blood's own `.blood/` state and the dev markup `strings/`
+/// excluded): when it equals the last successful build's, the site binary would come out the same, so `bloodstro dev`
+/// reuses it (strings files are read by the new worker from `--strings` at startup).
 pub fn gen_signature(root: str) -> u64 needs { std.sys.Fs } {
     let gen = cache_path(root, "gen")
     let h = std.hash.Fnv64.new()
     let files = list_files(gen.clone()) catch { _ => [] }
     for f in files {
-        if f.starts_with(".blood/") { continue }
+        if f.starts_with(".blood/") || f.starts_with("strings/") { continue }
         let bytes = std.sys.Fs.read(std.path.join(gen.clone(), f.clone())) catch { _ => continue }
         h.update(std.bytes.of_str(f))
         h.update(bytes.view_of())
@@ -161,12 +162,13 @@ fn start_generation(root: str, built: str, port: str, id: str, fd: i32) -> Gener
     let pid_file = cache_path(root, "gen-$id.pid")
     let stop_file = cache_path(root, "gen-$id.stop")
     let client = cache_path(root, "assets")
+    let strings = cache_path(root, "gen/strings")
     let me = std.sys.Process.pid()
     let ah = try { std.sys.Fs.read_text(std.path.join(root, ".bloodstro/allowed-hosts"))? } catch { _ => "" }
     let hosts = if ah.trim().is_empty() { "" } else { " --allowed-hosts '${ah.trim()}'" }
     let m = run_mode(root)
     let menv = if m.is_empty() { "" } else { "BLOODSTRO_MODE='$m' " }
-    let script = "cd '$root' && ( while kill -0 $me 2>/dev/null && [ ! -e '$stop_file' ]; do $menv'$bin' --dev --port $port --build-id $id --client '$client' --dev-error '${error_page_path(root)}' --retire-file '$stop_file' --host-check$hosts --worker $me --listen-fd $fd </dev/null & echo $$! > '$pid_file'; wait $$!; [ -e '$stop_file' ] || sleep 0.2; done ) >> '${log_path(root)}' 2>&1 & echo $$!"
+    let script = "cd '$root' && ( while kill -0 $me 2>/dev/null && [ ! -e '$stop_file' ]; do $menv'$bin' --dev --port $port --build-id $id --client '$client' --strings '$strings' --dev-error '${error_page_path(root)}' --retire-file '$stop_file' --host-check$hosts --worker $me --listen-fd $fd </dev/null & echo $$! > '$pid_file'; wait $$!; [ -e '$stop_file' ] || sleep 0.2; done ) >> '${log_path(root)}' 2>&1 & echo $$!"
     let o = run_cmd("/bin/sh", ["-c", script], root, false)?
     Generation { id: id.clone(), loop_pid: std.num.parse_u64(o.stdout.trim()) ?? 0, pid_file, stop_file, bin }
 }
@@ -429,10 +431,12 @@ fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, all
                 let reuse = gsig == built_sig && !built_bin.is_empty() && (std.sys.Fs.exists(built_bin.clone()) ?? false)
                 let built0 = if reuse { BinaryBuild { bin: .Some(built_bin.clone()), errors: "" } } else { build_binary_report(root, false)? }
                 if !reuse && built0.bin is .Some(b) {
-                    // a copy: `bloodstro build` writes bin/site too
+                    // a copy: `bloodstro build` writes bin/site too; hash after `blood build`, which updates
+                    // gen/package.lock* (under gen_signature's scope) during the build
+                    let post_sig = gen_signature(root)
                     std.sys.Fs.copy_file(b, last_bin.clone())?
-                    write_if_changed(last_sig_file.clone(), "$gsig\n$tool\n")?
-                    built_sig = gsig
+                    write_if_changed(last_sig_file.clone(), "$post_sig\n$tool\n")?
+                    built_sig = post_sig
                     built_bin = last_bin.clone()
                 }
                 if reuse { std.sys.Stdio.eprintln("generated sources unchanged: blood build skipped") }
@@ -500,4 +504,23 @@ test "dev: style-only edits are css updates" {
     assert classify_change([g1.clone()], [g2.clone()]) == "full"
     assert classify_change([p1.clone()], [p1.clone(), c1.clone()]) == "full"
     assert classify_change([p1.clone()], [p1.clone()]) == "css"
+}
+
+test "dev: gen_signature skips strings/ and .blood/ so text-only edits reuse the binary" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsgensig")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let gen = cache_path(t.path(), "gen")
+        std.sys.Fs.make_dir_all(std.path.join(gen.clone(), "site"))?
+        std.sys.Fs.make_dir_all(std.path.join(gen.clone(), "strings"))?
+        std.sys.Fs.make_dir_all(std.path.join(gen.clone(), ".blood"))?
+        std.sys.Fs.write(std.path.join(gen.clone(), "site/a.blood"), std.bytes.of_str("let x = 1"))?
+        std.sys.Fs.write(std.path.join(gen.clone(), "strings/pages__a.txt"), std.bytes.of_str("hello"))?
+        let h1 = gen_signature(t.path())
+        std.sys.Fs.write(std.path.join(gen.clone(), "strings/pages__a.txt"), std.bytes.of_str("HELLO edited"))?
+        std.sys.Fs.write(std.path.join(gen.clone(), ".blood/state"), std.bytes.of_str("x"))?
+        assert gen_signature(t.path()) == h1
+        std.sys.Fs.write(std.path.join(gen.clone(), "site/a.blood"), std.bytes.of_str("let x = 2"))?
+        assert gen_signature(t.path()) != h1
+    }
 }

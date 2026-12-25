@@ -39,6 +39,8 @@ pub struct Ctx {
     pub base: str = ""
     /// True under `bloodstro dev`.
     pub dev: bool = false
+    /// Dev static markup chunks loaded once from `--strings` (empty outside `bloodstro dev`).
+    pub dev_strings: Vec<DevStringsUnit> = []
     /// True while `--prerender` is writing files.
     pub prerender: bool = false
     /// Directory that receives files a page generates (`<Image>` variants): `--out` while prerendering, else `--client`.

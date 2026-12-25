@@ -224,12 +224,12 @@ test "dev builds read static markup from the strings file, so text edits keep th
     let a = try { compile_component_dev("src/pages/t.bstro", "<h1>Hello</h1><p>{1 + 1}</p>", "where", true)? } catch { _ => return assert false }
     let b = try { compile_component_dev("src/pages/t.bstro", "<h1>Hello there, edited</h1><p>{1 + 1}</p>", "where", true)? } catch { _ => return assert false }
     assert a.blood == b.blood
-    assert a.blood.contains("let __S = site.bs_strs.load(\"pages__t\", 2)")
+    assert a.blood.contains("let __S = bloodstro.rt.dev_strs(ctx.dev_strings, \"pages__t\", 2)")
     assert a.strings[0] == "<h1>Hello</h1><p>"
     assert b.strings[0] == "<h1>Hello there, edited</h1><p>"
     let p = try { compile_component_dev("src/pages/t.bstro", "<h1>Hello</h1>", "where", false)? } catch { _ => return assert false }
     assert p.blood.contains("out.raw(\"<h1>Hello</h1>\")")
-    assert strings_file(["ab", "", "é"]) == "2:ab0:2:é"
+    assert bloodstro.rt.encode_dev_strings(["ab", "", "é"]) == "ab\u{1}\u{1}é"
 }
 
 test "framework components become island placeholders the build fills" {
