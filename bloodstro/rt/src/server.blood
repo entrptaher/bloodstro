@@ -192,10 +192,19 @@ pub fn State.fast(st: State, req: http.Request) -> Option<http.Response> needs {
     }
 }
 
+/// The 403 for a request whose Host the `--host-check` list refuses, else `None` (one bool test when the check is off).
+/// The generated `quick` and `handle` call it first, before router answers (redirects), server islands, `/_image` and
+/// files, so no path escapes it (Vite's host check is the first preview middleware).
+pub fn State.host_gate(st: State, req: http.Request) -> Option<http.Response> needs { std.sys.Fs } {
+    if !st.opts.host_check { return .None }
+    let host = header_or(req, "host")
+    if host_allowed(st.opts.allowed_hosts, host.clone()) { return .None }
+    let lines = st.server_header_lines()
+    let r = blocked_host_response(host)
+    .Some(if lines.is_empty() { r } else { add_headers(r, lines) })
+}
+
 fn State.fast_inner(st: State, req: http.Request) -> Option<http.Response> needs { std.sys.Fs } {
-    if st.opts.host_check && !host_allowed(st.opts.allowed_hosts, header_or(req, "host")) {
-        return .Some(blocked_host_response(header_or(req, "host")))
-    }
     let m = req.method()
     if m == .Options && req.route_id == http.NO_ROUTE {
         // a file or prerendered page answers OPTIONS itself (RFC 9110 9.3.7)
