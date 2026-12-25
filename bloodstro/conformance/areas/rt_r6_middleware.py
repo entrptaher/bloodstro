@@ -63,37 +63,61 @@ def blood_locales(locales):
 BLOOD_HELP = r"""
 fn qs(s: str) -> str { bloodstro.rt.json_str(s) }
 
+fn cat2(a: str, b: str) -> str { let out = a.clone(); out.push(b); out }
+
+fn cat3(a: str, b: str, c: str) -> str { let out = a.clone(); out.push(b); out.push(c); out }
+
 fn jstrs(items: Vec<str>) -> str {
     let parts: Vec<str> = []
     for s in items { parts.push(qs(s)) }
     "[${std.text.join(parts, ",")}]"
 }
 
+fn jmap_list(pairs: Vec<(str, str)>) -> str {
+    let parts: Vec<str> = []
+    for kv in pairs {
+        let k = qs(kv.0)
+        let v = kv.1
+        parts.push("${k}:${v}")
+    }
+    "{${std.text.join(parts, ",")}}"
+}
+
+fn ser_out(id: str, val: str, is_err: bool) -> str {
+    let k1 = qs(id)
+    if is_err {
+        let m = qs(val)
+        return "${k1}:{\"ok\":false,\"err\":${m}}"
+    }
+    "${k1}:{\"ok\":true,\"json\":${val}}"
+}
+
 fn fields_json(f: bloodstro.rt.MwContextFields) -> str {
     let parts: Vec<str> = []
-    parts.push(qs("url_path") + ":" + qs(f.url_path))
-    parts.push(qs("origin_pathname") + ":" + qs(f.origin_pathname))
-    parts.push(qs("get_origin_pathname") + ":" + qs(f.get_origin_pathname))
-    parts.push(qs("current_locale") + ":" + qs(f.current_locale))
-    parts.push(qs("preferred_locale") + ":" + qs(f.preferred_locale))
-    parts.push(qs("preferred_locale_list") + ":" + jstrs(f.preferred_locale_list))
-    parts.push(qs("route_pattern") + ":" + qs(f.route_pattern))
-    parts.push(qs("is_prerendered") + (if f.is_prerendered { "true" } else { "false" }))
-    "{" + std.text.join(parts, ",") + "}"
+    parts.push(cat3(qs("url_path"), ":", qs(f.url_path)))
+    parts.push(cat3(qs("origin_pathname"), ":", qs(f.origin_pathname)))
+    parts.push(cat3(qs("get_origin_pathname"), ":", qs(f.get_origin_pathname)))
+    parts.push(cat3(qs("current_locale"), ":", qs(f.current_locale)))
+    parts.push(cat3(qs("preferred_locale"), ":", qs(f.preferred_locale)))
+    parts.push(cat3(qs("preferred_locale_list"), ":", jstrs(f.preferred_locale_list)))
+    parts.push(cat3(qs("route_pattern"), ":", qs(f.route_pattern)))
+    let ip = if f.is_prerendered { "true" } else { "false" }
+    parts.push(cat3(qs("is_prerendered"), ":", ip))
+    cat2(cat2("{", std.text.join(parts, ",")), "}")
 }
 
 fn ser_row(id: str, raw: str) -> str {
     let v: Option<std.json.Value> = try { .Some(std.json.Value.parse(raw)?) } catch { _ => .None }
     match bloodstro.rt.try_serialize_locals(v) {
-        .Ok(s) => qs(id) + ":{\"ok\":true,\"json\":" + s + "}",
-        .Err(m) => qs(id) + ":{\"ok\":false,\"err\":" + qs(m) + "}",
+        .Ok(s) => ser_out(id, s, false),
+        .Err(msg) => ser_out(id, msg, true),
     }
 }
 
 fn ser_none(id: str) -> str {
     match bloodstro.rt.try_serialize_locals(.None) {
-        .Ok(s) => qs(id) + ":{\"ok\":true,\"json\":" + s + "}",
-        .Err(m) => qs(id) + ":{\"ok\":false,\"err\":" + qs(m) + "}",
+        .Ok(s) => ser_out(id, s, false),
+        .Err(msg) => ser_out(id, msg, true),
     }
 }
 """
@@ -102,28 +126,25 @@ fn ser_none(id: str) -> str {
 def build_blood_endpoint():
     lines = ["namespace site.api.mw", "", BLOOD_HELP.strip(), "", "pub const prerender: bool = false", "",
              "pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response {"]
-    lines.append("    let ctx_rows: Vec<str> = []")
+    lines.append("    let ctx_rows: Vec<(str, str)> = []")
     for i, (url, acc, locs, dflt) in enumerate(CTX_CASES):
-        lines.append("    ctx_rows.push(qs(%s) + \":\" + fields_json(bloodstro.rt.create_context_fields(%s, %s, %s, %s)))" % (
+        lines.append("    ctx_rows.push((%s, fields_json(bloodstro.rt.create_context_fields(%s, %s, %s, %s))))" % (
             blood_q("c%d" % i), blood_q(url), blood_q(acc), blood_locales(locs), blood_q(dflt)))
-    lines.append("    let orig_rows: Vec<str> = []")
+    lines.append("    let orig_rows: Vec<(str, str)> = []")
     for pi, p in enumerate(ORIGIN_PATHS):
         for ti, (ts, tb) in enumerate(TRAILINGS):
             for fi, (fmt, fb) in enumerate(FORMATS):
                 key = "o%d_%d_%d" % (pi, ti, fi)
-                lines.append("    orig_rows.push(qs(%s) + \":\" + qs(bloodstro.rt.set_origin_pathname(%s, %s, %s)))" % (
+                lines.append("    orig_rows.push((%s, qs(bloodstro.rt.set_origin_pathname(%s, %s, %s))))" % (
                     blood_q(key), blood_q(p), tb, fb))
-    lines.append("    orig_rows.push(qs(\"raw_enc\") + \":\" + qs(bloodstro.rt.get_origin_pathname(\"/a%20b/c%2Fd\", .None)))")
-    lines.append("    orig_rows.push(qs(\"stored_over\") + \":\" + qs(bloodstro.rt.get_origin_pathname(\"/raw\", .Some(\"/stored\"))))")
+    lines.append('    orig_rows.push(("raw_enc", qs(bloodstro.rt.get_origin_pathname("/a%20b/c%2Fd", .None))))')
+    lines.append('    orig_rows.push(("stored_over", qs(bloodstro.rt.get_origin_pathname("/raw", .Some("/stored")))))')
     lines.append("    let ser_rows: Vec<str> = []")
     for i, raw in enumerate(LOCALS_JSON):
         lines.append("    ser_rows.push(ser_row(%s, %s))" % (blood_q("s%d" % i), blood_q(raw)))
     lines.append('    ser_rows.push(ser_none("undef"))')
-    lines.append("    let parts: Vec<str> = []")
-    lines.append('    parts.push(qs("ctx") + ":{" + std.text.join(ctx_rows, ",") + "}")')
-    lines.append('    parts.push(qs("origin") + ":{" + std.text.join(orig_rows, ",") + "}")')
-    lines.append('    parts.push(qs("locals") + ":{" + std.text.join(ser_rows, ",") + "}")')
-    lines.append('    http.Response.text(200, "{" + std.text.join(parts, ",") + "}")')
+    lines.append('    let parts: Vec<str> = [cat2(qs("ctx"), cat2(":", jmap_list(ctx_rows))), cat2(qs("origin"), cat2(":", jmap_list(orig_rows))), cat2(qs("locals"), cat2(":", cat2("{", cat2(std.text.join(ser_rows, ","), "}"))))]')
+    lines.append('    http.Response.text(200, cat2("{", cat2(std.text.join(parts, ","), "}")))')
     lines.append("}")
     return "\n".join(lines) + "\n"
 
@@ -164,10 +185,10 @@ out.origin.raw_enc = getOriginPathname(new Request('https://ex.test/a%20b/c%2Fd'
 out.origin.stored_over = (() => { const r = new Request('https://ex.test/raw'); setOriginPathname(r, '/stored', 'never', 'file'); return getOriginPathname(r); })();
 for (let i = 0; i < spec.localsJson.length; i++) {
   const val = JSON.parse(spec.localsJson[i]);
-  try { out.locals['s' + i] = { ok: true, json: JSON.stringify(trySerializeLocals(val) === undefined ? null : JSON.parse(trySerializeLocals(val))) }; }
+  try { out.locals['s' + i] = { ok: true, json: JSON.parse(trySerializeLocals(val)) }; }
   catch (e) { out.locals['s' + i] = { ok: false, err: e.message }; }
 }
-try { out.locals.undef = { ok: true, json: JSON.parse(JSON.stringify(trySerializeLocals(undefined))) }; }
+try { out.locals.undef = { ok: true, json: JSON.parse(trySerializeLocals(undefined)) }; }
 catch (e) { out.locals.undef = { ok: false, err: e.message }; }
 console.log(JSON.stringify(out));
 """

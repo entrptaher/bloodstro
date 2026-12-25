@@ -61,6 +61,8 @@ def blood_cfg(c):
 BLOOD_HELP = """
 fn qs(s: str) -> str { bloodstro.rt.json_str(s) }
 
+fn cat2(a: str, b: str) -> str { let out = a.clone(); out.push(b); out }
+
 fn jbool(b: bool) -> str {
     if b { "true" } else { "false" }
 }
@@ -79,7 +81,11 @@ fn jbool_list(items: Vec<bool>) -> str {
 
 fn jmap_list(pairs: Vec<(str, str)>) -> str {
     let parts: Vec<str> = []
-    for kv in pairs { parts.push("${qs(kv.0)}:${kv.1}") }
+    for kv in pairs {
+        let k = qs(kv.0)
+        let v = kv.1
+        parts.push("${k}:${v}")
+    }
     "{${std.text.join(parts, ",")}}"
 }
 """
@@ -89,9 +95,9 @@ def build_blood_endpoint():
     lines = ["namespace site.api.i18n", "", BLOOD_HELP.strip(), "", "pub const prerender: bool = false", "",
              "pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response {"]
     lines.append("    let cfgs: Vec<bloodstro.rt.i18n.I18n> = [%s]" % ", ".join(blood_cfg(c) for c in CONFIGS))
-    lines.append("    let cids = [%s]" % ", ".join(qs_lit(c["id"]) for c in CONFIGS))
-    lines.append("    let sites = [%s]" % ", ".join(qs_lit(c["site"]) for c in CONFIGS))
-    lines.append("    let top: Vec<str> = []")
+    lines.append("    let cids = [%s]" % ", ".join(blood_q(c["id"]) for c in CONFIGS))
+    lines.append("    let sites = [%s]" % ", ".join(blood_q(c["site"]) for c in CONFIGS))
+    lines.append("    let rows: Vec<(str, str)> = []")
     lines.append("    for ci in 0..cids.len() {")
     lines.append("        let i = cfgs[ci].clone()")
     lines.append("        let site = sites[ci].clone()")
@@ -103,37 +109,40 @@ def build_blood_endpoint():
     for p in LIST_PATHS:
         lines.append("        rels.push((%s, jstrs(i.relative_url_list(%s))))" % (blood_q(p), blood_q(p)))
         lines.append("        abss.push((%s, jstrs(i.absolute_url_list(%s, site))))" % (blood_q(p), blood_q(p)))
-    lines.append("        let fields: Vec<str> = []")
-    lines.append('        fields.push(qs("pathHasLocale") + ":" + jbool_list(hp))')
-    lines.append('        fields.push(qs("getRelativeLocaleUrlList") + ":" + jmap_list(rels))')
-    lines.append('        fields.push(qs("getAbsoluteLocaleUrlList") + ":" + jmap_list(abss))')
-    lines.append('        fields.push(qs("toCodes") + ":" + jstrs(bloodstro.rt.i18n.to_codes(i.locales)))')
-    lines.append('        fields.push(qs("toPaths") + ":" + jstrs(bloodstro.rt.i18n.to_paths(i.locales)))')
-    lines.append('        top.push(qs(cids[ci]) + ":{" + std.text.join(fields, ",") + "}")')
+    lines.append("        let fields: Vec<str> = [")
+    lines.append('            cat2(qs("pathHasLocale"), cat2(":", jbool_list(hp))),')
+    lines.append('            cat2(qs("getRelativeLocaleUrlList"), cat2(":", jmap_list(rels))),')
+    lines.append('            cat2(qs("getAbsoluteLocaleUrlList"), cat2(":", jmap_list(abss))),')
+    lines.append('            cat2(qs("toCodes"), cat2(":", jstrs(bloodstro.rt.i18n.to_codes(i.locales)))),')
+    lines.append('            cat2(qs("toPaths"), cat2(":", jstrs(bloodstro.rt.i18n.to_paths(i.locales)))),')
+    lines.append("        ]")
+    lines.append('        rows.push((cids[ci].clone(), cat2("{", cat2(std.text.join(fields, ","), "}"))))')
     lines.append("    }")
-    lines.append("    let ctx_fields: Vec<str> = []")
     lines.append("    let ctx_hp: Vec<bool> = []")
     for p in PATH_CASES:
         lines.append("    ctx_hp.push(ctx.path_has_locale(%s))" % blood_q(p))
-    lines.append('    ctx_fields.push(qs("pathHasLocale") + ":" + jbool_list(ctx_hp))')
     lines.append("    let ctx_rels: Vec<(str, str)> = []")
     lines.append("    let ctx_abss: Vec<(str, str)> = []")
     for p in LIST_PATHS:
         lines.append("    ctx_rels.push((%s, jstrs(ctx.locale_urls(%s))))" % (blood_q(p), blood_q(p)))
         lines.append("    ctx_abss.push((%s, jstrs(ctx.locale_absolute_urls(%s))))" % (blood_q(p), blood_q(p)))
-    lines.append('    ctx_fields.push(qs("getRelativeLocaleUrlList") + ":" + jmap_list(ctx_rels))')
-    lines.append('    ctx_fields.push(qs("getAbsoluteLocaleUrlList") + ":" + jmap_list(ctx_abss))')
-    lines.append('    ctx_fields.push(qs("toCodes") + ":" + jstrs(ctx.locale_codes()))')
-    lines.append('    ctx_fields.push(qs("toPaths") + ":" + jstrs(ctx.locale_paths()))')
-    lines.append('    top.push(qs("ctx_site") + ":{" + std.text.join(ctx_fields, ",") + "}")')
+    lines.append("    let cfields: Vec<str> = [")
+    lines.append('        cat2(qs("pathHasLocale"), cat2(":", jbool_list(ctx_hp))),')
+    lines.append('        cat2(qs("getRelativeLocaleUrlList"), cat2(":", jmap_list(ctx_rels))),')
+    lines.append('        cat2(qs("getAbsoluteLocaleUrlList"), cat2(":", jmap_list(ctx_abss))),')
+    lines.append('        cat2(qs("toCodes"), cat2(":", jstrs(ctx.locale_codes()))),')
+    lines.append('        cat2(qs("toPaths"), cat2(":", jstrs(ctx.locale_paths()))),')
+    lines.append("    ]")
+    lines.append('    rows.push(("ctx_site", cat2("{", cat2(std.text.join(cfields, ","), "}"))))')
     lines.append("    let norm_rows: Vec<str> = []")
     for s in NORM_INPUTS:
-        lines.append('    norm_rows.push(qs(%s) + ":" + qs(bloodstro.rt.i18n.normalize_locale(%s)))' % (blood_q(s), blood_q(s)))
-    lines.append('    top.push(qs("normalizeTheLocale") + ":{" + std.text.join(norm_rows, ",") + "}")')
-    lines.append("    let mixed = %s" % blood_locales(STANDALONE_LOCALES))
-    lines.append('    top.push(qs("standaloneCodes") + ":" + jstrs(bloodstro.rt.i18n.to_codes(mixed)))')
-    lines.append('    top.push(qs("standalonePaths") + ":" + jstrs(bloodstro.rt.i18n.to_paths(mixed)))')
-    lines.append('    http.Response.text(200, "{" + std.text.join(top, ",") + "}")')
+        lines.append('    norm_rows.push(cat2(qs(%s), cat2(":", qs(bloodstro.rt.i18n.normalize_locale(%s)))))' % (blood_q(s), blood_q(s)))
+    lines.append('    rows.push(("normalizeTheLocale", cat2("{", cat2(std.text.join(norm_rows, ","), "}"))))')
+    lines.append("    let mixed: Vec<bloodstro.rt.i18n.Locale> = %s" % blood_locales(STANDALONE_LOCALES))
+    lines.append('    rows.push(("standaloneCodes", jstrs(bloodstro.rt.i18n.to_codes(mixed))))')
+    lines.append('    rows.push(("standalonePaths", jstrs(bloodstro.rt.i18n.to_paths(mixed))))')
+    lines.append('    let body = jmap_list(rows)')
+    lines.append('    http.Response.text(200, body)')
     lines.append("}")
     return "\n".join(lines) + "\n"
 
@@ -202,7 +211,7 @@ def suites():
 
     def results(s):
         if "b" not in cache:
-            r = s.req("/api/i18n")
+            r = s.req("/docs/api/i18n")
             cache["b"] = json.loads(r.text) if r.status == 200 else {"_err": r.status, "_body": r.text[:300]}
         if "a" not in cache:
             cache["a"] = oracle()

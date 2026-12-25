@@ -59,6 +59,7 @@ class AstroCustomPrefix:
             "  serverIslands: { routePrefix: '%s' } };\n" % PREFIX)
         open(os.path.join(self.dir, "src/components/Card.astro"), "w").write(CARD_A)
         open(os.path.join(self.dir, "src/pages/en.astro"), "w").write(PAGE_A)
+        open(os.path.join(self.dir, "src/pages/index.astro"), "w").write("<h1>home</h1>\n")
         r = subprocess.run(["node_modules/.bin/astro", "build"], cwd=self.dir, env=ENV, capture_output=True, text=True, timeout=600)
         if r.returncode != 0:
             self.log = r.stdout + r.stderr
@@ -118,7 +119,7 @@ def suites():
         '            redirect_to_default_locale: true\n'
         '        }'
     )
-    s = Site("rt-r6-si-prefix", {"src/components/Card.bstro": CARD_B, "src/pages/en.bstro": PAGE_B}, output="server", config_extra=extra)
+    s = Site("rt-r6-si-prefix", {"src/components/Card.bstro": CARD_B, "src/pages/en.bstro": PAGE_B, "src/pages/index.bstro": "<h1>home</h1>\n"}, output="server", config_extra=extra)
     su = Suite(s, "rt_r6_si_prefix", "rt/src/config.blood server_islands_route_prefix, rt/src/server_islands.blood, rt/src/gate.blood")
     A = get_astro()
 

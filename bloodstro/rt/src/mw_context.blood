@@ -54,7 +54,7 @@ pub struct MwContextFields {
 /// `createContext({ request: new Request(url, { headers }), userDefinedLocales, defaultLocale, ... })` computed fields.
 pub fn create_context_fields(url: str, accept_language: str, user_defined_locales: Vec<i18n.Locale>, default_locale: str) -> MwContextFields {
     let raw_path = url_pathname_of(url)
-    let i = i18n.I18n { default_locale: default_locale.clone(), locales: user_defined_locales }
+    let i = i18n.I18n { default_locale: default_locale.clone(), locales: user_defined_locales.clone() }
     MwContextFields {
         url_path: raw_path.clone(),
         origin_pathname: raw_path.clone(),
