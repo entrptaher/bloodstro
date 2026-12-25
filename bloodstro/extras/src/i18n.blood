@@ -258,12 +258,31 @@ pub fn I18n.url(i: I18n, locale: str, path: str) -> Option<str> {
     i.relative_url(locale, path, UrlOptions {})
 }
 
+/// `toCodes`: first code of each locale (Astro `locales` entries always have at least one code; falls back to `path`).
+pub fn to_codes(locales: Vec<Locale>) -> Vec<str> {
+    let out: Vec<str> = []
+    for l in locales { out.push(if l.codes.len() > 0 { l.codes[0].clone() } else { l.path.clone() }) }
+    out
+}
+
+/// `toPaths`: URL path segment of each locale.
+pub fn to_paths(locales: Vec<Locale>) -> Vec<str> {
+    let out: Vec<str> = []
+    for l in locales { out.push(l.path.clone()) }
+    out
+}
+
 /// `getAbsoluteLocaleUrl(locale, path)`: the domain origin when `domains` names the locale, else `site`.
 pub fn I18n.absolute_url(i: I18n, locale: str, path: str, site: str) -> Option<str> {
+    i.absolute_url_build(locale, path, site, true)
+}
+
+/// `getAbsoluteLocaleUrl` with Astro's `isBuild` (`import.meta.env.PROD`): `domains` apply only in build output.
+pub fn I18n.absolute_url_build(i: I18n, locale: str, path: str, site: str, is_build: bool) -> Option<str> {
     let .Some(rel) = i.relative_url(locale, path, UrlOptions {}) else { return .None }
     let url: str = ""
     let dom: Option<str> = .None
-    for d in i.domains { if d.locale == locale { dom = .Some(d.origin.clone()) } }
+    if is_build { for d in i.domains { if d.locale == locale { dom = .Some(d.origin.clone()) } } }
     if dom is .Some(origin) {
         url = join_two(origin, replace_first(rel, "/$locale", ""))
     } else if rel == "/" {

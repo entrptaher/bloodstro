@@ -119,6 +119,9 @@ pub struct Config {
     pub env_validate_secrets: bool = false
     pub session: SessionConfig = SessionConfig {}
     pub cache: CacheConfig = CacheConfig {}
+    /// Astro `serverIslands.routePrefix`: mount path of the server-island endpoint (leading and trailing `/` added
+    /// when missing). Default `/_server-islands/`.
+    pub server_islands_route_prefix: str = "/_server-islands/"
     /// Dev server: one log line per request, errors always. `.Silent` prints nothing but crashes.
     pub log_level: LogLevel = .Info
     /// Secret for session cookies, action payloads and server islands. `BLOODSTRO_KEY` in the environment wins;

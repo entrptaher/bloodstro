@@ -667,8 +667,9 @@ pub fn Ctx.cache_invalidate_path(mut c: Ctx, path: str) { c.cache_drop_paths.pus
 
 // ---------------------------------------------------------------- gate and seal
 
-fn is_asset_path(path: str, assets_dir: str) -> bool {
-    path.starts_with("/_bs/") || (!assets_dir.is_empty() && path.starts_with("/$assets_dir/")) || path.starts_with("/_actions") || path.starts_with("/_server-islands") || ext_of(path) != ""
+fn is_asset_path(path: str, assets_dir: str, si_prefix: str) -> bool {
+    let si_root = strip_trailing_slash(server_island_prefix(si_prefix))
+    path.starts_with("/_bs/") || (!assets_dir.is_empty() && path.starts_with("/$assets_dir/")) || path.starts_with("/_actions") || path.starts_with(si_root) || ext_of(path) != ""
 }
 
 /// What happens before the middleware: origin check, i18n routing (locale of the request, default-locale redirect,
@@ -685,7 +686,7 @@ pub fn State.gate(st: State, mut ctx: Ctx, idx: u64) -> Option<http.Response> ne
         ctx.locale = i.current_locale(path.clone())
         // Astro post-processes page responses only (not endpoints, error pages or server islands)
         let is_page = idx == NO_ROUTE_IDX || (idx < st.router.routes.len() && st.router.routes[idx].def.kind == 0)
-        if is_page && !is_asset_path(strip_base_path(path.clone(), st.cfg.base.clone()), st.cfg.build_assets.clone()) && !ctx.rewritten {
+        if is_page && !is_asset_path(strip_base_path(path.clone(), st.cfg.base.clone()), st.cfg.build_assets.clone(), st.cfg.server_islands_route_prefix) && !ctx.rewritten {
             match i.route_check(path.clone(), false) {
                 .Redirect { to, status } => return .Some(redirect_response(status, to)),
                 .NotFound { location } => {
