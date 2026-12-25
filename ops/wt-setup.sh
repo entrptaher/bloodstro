@@ -15,7 +15,11 @@ export E2E_TMP="$BS_ROOT/e2e"
 export CONF_RUN_ID="wt-$NAME"
 # XDG_CACHE_HOME must NOT be overridden: blood package provenance receipts live in ~/.cache/blood.
 mkdir -p "$BS_ROOT" "$BS_WS" "$BLOODSTRO_STORE" "$E2E_TMP"
-if [ ! -e "$ROOT/_work" ] && [ -d "$MAIN/_work" ]; then ln -s "$MAIN/_work" "$ROOT/_work"; fi
+if [ ! -e "$ROOT/_work" ] && [ -d "$MAIN/_work" ]; then
+    ln -s "$MAIN/_work" "$ROOT/_work"
+elif [ -d "$ROOT/_work" ] && [ ! -e "$ROOT/_work/bin" ] && [ -d "$MAIN/_work/bin" ]; then
+    ln -s "$MAIN/_work/bin" "$ROOT/_work/bin"
+fi
 if [ ! -e "$ROOT/astro-compare/node_modules" ] && [ -d "$MAIN/astro-compare/node_modules" ]; then
     ln -s "$MAIN/astro-compare/node_modules" "$ROOT/astro-compare/node_modules"
 fi
