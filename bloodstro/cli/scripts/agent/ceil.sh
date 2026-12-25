@@ -1,33 +1,90 @@
-#!/bin/bash
-# BLOOD=<compiler binary> (default `blood`); ceiling of the incremental-staging win: seeded cold site compile vs. same compile on a warm db with a body-only edit
+#!/usr/bin/env bash
+# Ceiling of an incremental-staging win on the seeded generated workspace:
+# seeded cold compile vs warm same vs body-only edit vs new plain fn in an existing file vs new plain-fn file.
+# BLOOD=<compiler binary> (default `blood` on PATH). Run under bsrun.
+# Env:
+#   GEN      generated workspace dir containing site.main  (default ~/.cache/bs-build/perf/site/.bloodstro/gen)
+#   C        scratch dir for this run                        (default ~/.cache/bs-build/ceil[bin suffix])
+#   SEEDPATH seed DB dir copied to C/db                      (default ~/.cache/bloodstro/seed/site-extras)
+#   EDITF    relative path of a page source under GEN         (default auto: first site/c/*.blood holding TARGET)
+#   TARGET   literal replaced once for the body-only edit     (default auto: first string literal on a long line)
 set -u
 export PATH=$HOME/.blood/bin:$PATH
-P=~/.cache/bs-build/perf; C=~/.cache/bs-build/ceil${BLOOD:+-patched}; rm -rf $C; mkdir -p $C
-cp -r $P/site/.bloodstro/gen $C/gen
-cd $C/gen
-prof() { /usr/bin/time -f "$1 wall %e cpu %U+%S rss %M KB" ${BLOOD:-blood} --db $C/db --self-profile-json build site.main -o $C/out-$1 > $C/$1.json 2> $C/$1.log; tail -1 $C/$1.log; python3 -c "
-import json,sys
-d=json.load(open('$C/$1.json'))
-def walk(o):
-  if isinstance(o,dict):
-    for k,v in o.items():
-      if k=='fallback': print('  fallback',v)
-      walk(v)
-  elif isinstance(o,list):
-    for v in o: walk(v)
-walk(d)" 2>&1 | sort | uniq -c | head; }
-# 1: seeded cold (seed db copy, content-addressed hard links not needed here)
-cp -r ~/.cache/bs-build/seed/site-extras $C/db
+P=${P:-$HOME/.cache/bs-build/perf}
+GEN=${GEN:-$P/site/.bloodstro/gen}
+SEEDPATH=${SEEDPATH:-$HOME/.cache/bloodstro/seed/site-extras}
+BIN=${BLOOD:-blood}
+C=${C:-$HOME/.cache/bs-build/ceil$(basename "$BIN" | tr -c 'A-Za-z0-9_' _)}
+
+[ -d "$GEN" ] || { echo "GEN missing: $GEN (run a cold bloodstro build of the demo first)" >&2; exit 2; }
+rm -rf "$C"; mkdir -p "$C"
+cp -r "$GEN" "$C/gen"
+cd "$C/gen"
+
+if [ -z "${EDITF:-}" ]; then
+  for cand in site/c/pages__styles__plain.blood site/c/pages__about.blood $(ls site/c/*.blood | head -5); do
+    if grep -q '"' "$cand" 2>/dev/null; then EDITF=$cand; break; fi
+  done
+fi
+if [ -z "${TARGET:-}" ]; then
+  TARGET=$(python3 - "$EDITF" <<'PY'
+import re, sys
+for line in open(sys.argv[1]):
+    for m in re.findall(r'"([^"]{10,60})"', line):
+        print(m)
+        raise SystemExit
+PY
+)
+fi
+[ -n "$TARGET" ] || { echo "no TARGET literal found in $EDITF" >&2; exit 2; }
+export TARGET
+
+prof() {
+  local lbl=$1 rc
+  /usr/bin/time -f "$lbl wall %e user %U sys %S maxrss_kb %M" -o "$C/$1.time" \
+    "$BIN" --db "$C/db" --self-profile-json build site.main -o "$C/out-$lbl" ${BUILD_FLAGS:-} > "$C/$1.json" 2> "$C/$1.log"
+  rc=$?
+  cat "$C/$1.time"
+  python3 - "$C" "$lbl" "$rc" <<'PY'
+import sys, os, json, re
+c, lbl, rc = sys.argv[1], sys.argv[2], sys.argv[3]
+out = open(os.path.join(c, lbl + ".json")).read()
+fb = re.findall(r'"fallback"\s*:\s*"([a-z_]+)"', out)
+print("  rc=%s fallbacks=%s" % (rc, sorted(set(fb)) or ["none-report"]))
+log = open(os.path.join(c, lbl + ".log")).read()
+i = log.find('{"profile"')
+if i >= 0:
+    d = json.JSONDecoder().raw_decode(log[i:])[0]
+    for st in d.get("stages", []):
+        name = st.get("stage", "")
+        if name in ("Stage", "Close", "Emit", "FallbackFullStage") or "tage" in name or "mit" in name or "lose" in name:
+            print("  stage %-22s %8.0f ms rss %+6d MB peak %s MB" % (
+                name, st.get("total_ns", 0) / 1e6,
+                st.get("rss_delta_bytes", 0) >> 20, (st.get("rss_peak_bytes") or 0) >> 20))
+    for k in ("fallback", "admit_path"):
+        if k in d:
+            print("  %s %s" % (k, str(d[k])[:200]))
+PY
+}
+
+cp -r "$SEEDPATH" "$C/db"
 prof cold
-# 2: same project again, no change
 prof same
-# 3: body-only edit of one page fn
-f=site/c/pages__styles__plain.blood; echo "edit $f"
-sed -i '0,/Plain HTML | Field/s/Plain HTML | Field/Plain HTML! | Field/' "$f"; grep -c 'Plain HTML!' "$f"
+
+f=$EDITF
+echo "edit $f (target: $TARGET)"
+python3 - "$f" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+t = __import__("os").environ["TARGET"]
+assert s.count(t) >= 1
+open(p, "w").write(s.replace(t, t + "!", 1))
+PY
 prof body
-# 4: one new plain fn in an existing file (born declaration outside an added file)
-printf '\npub fn bs_probe_x() -> u64 { 3 }\n' >> site/c/pages__styles__plain.blood
+
+printf '\npub fn bs_probe_x() -> u64 { 3 }\n' >> "$f"
 prof newfn
-# 5: one new file holding one plain fn (the admitted case)
-printf 'namespace site.c.bs_probe_file\n\npub fn bs_probe_y() -> u64 { 4 }\n' > site/c/bs_probe_file.blood
+
+printf 'namespace ceilprobe\n\npub fn bs_probe_y() -> u64 { 4 }\n' > site/c/bs_ceil_probe_file.blood
 prof newfile

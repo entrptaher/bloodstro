@@ -13,11 +13,13 @@ the copy here, so this directory is the only source. Heavy commands go through `
 | `round4.sh` | e2e + `build_cli` on the existing tree |
 | `clean.sh` | clean HEAD checkout (git archive only), CLI build, `build_cli` + `build_deploy` |
 | `moved.sh` | server fixture built, `dist/` moved elsewhere, project deleted, server started from `/` (content store next to the binary) |
-| `ceil.sh` | memory ceiling of a blood incremental-staging patch (cli/BUILD_PERF.md "What incremental staging would win") |
+| `ceil.sh` | incremental-staging ceiling on a seeded generated workspace: cold / same / body edit / new plain fn in existing file / new plain-fn file (`BLOOD=<binary>`; run under bsrun) |
+| `patches/blood-staging-v0.0.19.py` (+ `.diff`) | idempotent v0.0.19 incremental-staging fix: admits unmatched plain fns/tests in edited files (`pending`), runs admission when only existing files changed, refreshes catalog digest (`catalog_changed`) and lifts `.Image` layout early return; fails closed on non-plain items |
 | `perf-wrap.sh` + `bwrap/blood` | perf.sh with each `blood` call's CPU/RSS logged (island vs site share) |
 | `isl-share.sh` | tree build + `perf.sh cold` |
 | `isl5.sh`, `site1.sh` | island builds alone / one seeded site compile, for flag experiments |
-| `blood-build.sh` | builds the blood compiler from `~/.cache/bs-build/blood-src` (a copy of `_ref/blood`) with a memory watchdog; not completed (see BUILD_PERF.md) |
+| `blood-build.sh` | LEAD IDLE WINDOW ONLY (`BS_IDLE_WINDOW=1`, re-execs under bsrun): `git archive` of `v0.0.19` into private SRC, optional `PATCH=<patch.py>`, `blood --dev build` with setsid-process-group-only watchdog on MemAvailable / swap delta / disk caps; never touches `_ref/blood`, `~/.blood` or `~/.cache/blood` |
+| `deploy-blood-staging.sh` | installs a built private compiler binary into a private `~/.blood`-layout toolchain home (`$HOME/.cache/bs-build/blood-staging-tc`) and writes `env.sh` to source (private `HOME` + `pkgs` copy, real seed via `BLOODSTRO_SEED`) |
 | `flaky5.sh` | 5 consecutive test.sh runs under load |
 | `devbench.py` | dev start and CSS edit latency, Bloodstro vs Astro dev |
 | `round5.sh` | tree + both rt patches, CLI build, unit tests, e2e, `perf.sh devstart` with `seed-tree` |
