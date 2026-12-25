@@ -36,7 +36,7 @@ def probe_bs(page):
 
 
 def probe_astro(page):
-    page.goto(f"http://127.0.0.1:{port}/", wait_until="networkidle")
+    page.goto(f"http://127.0.0.1:{port}/media/", wait_until="networkidle")
     btn0 = page.locator("astro-island:nth-of-type(1) button")
     btn1 = page.locator("astro-island:nth-of-type(2) button")
     # wide island (index 1) hydrates at 1280px; click until its count increments
