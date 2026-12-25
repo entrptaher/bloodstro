@@ -362,17 +362,36 @@ sed -i 's/compress_html: false/view_transitions: true\n        prefetch: "hover"
 rm -rf $SD/dist
 (cd $SD && "$BIN" build >$T/e2e-static-build4.log 2>&1)
 AB=$(cat $SD/dist/about/index.html)
-RJ=$(echo "$AB" | grep -o '/_bs/bs-router\.[0-9a-f]*\.js' | head -1)
+# the router ships inside a linked /_bs/ file (bs-page.<hash>.js: router + the page's script or loader, or the shared
+# bs-router.<hash>.js), guarded by globalThis.__bsRouter, and exactly once per page: a page with two copies or none fails
+GUARD='if(!globalThis.__bsRouter){globalThis.__bsRouter=1;'
+{ printf '%s' "$GUARD"; cat "$HERE/../../extras/assets/dist/bs-router.min.js"; printf '\n}\n'; } > $T/e2e-router-expected.js
+router_count() { # page html -> number of router copies over the page's distinct linked /_bs/ scripts
+  local n=0 f
+  for f in $(echo "$1" | grep -oE '<script[^>]*src="/_bs/[^"]+\.js"' | grep -oE '/_bs/[^"]+\.js' | sort -u); do
+    [ -f "$SD/dist$f" ] && n=$((n + $(grep -oF "$GUARD" "$SD/dist$f" | wc -l)))
+  done
+  echo $n
+}
+RJ=$(echo "$AB" | grep -oE '/_bs/bs-(page|router)\.[0-9a-f]+\.js' | head -1)
 PJ=$(echo "$AB" | grep -o '/_bs/bs-prefetch\.[0-9a-f]*\.js' | head -1)
-has "router script in head" "$AB" '<script type="module" src="/_bs/bs-router.'
+has "router script in head" "$AB" '<script type="module" src="/_bs/bs-'
+eq "router linked from a bs-page or bs-router file" "$([ -n "$RJ" ] && echo yes || echo no)" yes
 has "view-transition meta" "$AB" '<meta name="view-transition" content="same-origin">'
 has "prefetch meta" "$AB" '<meta name="bs-prefetch" content="hover">'
 has "prefetch script in head" "$AB" '<script type="module" src="/_bs/bs-prefetch.'
 eq "router asset written" "$([ -s $SD/dist$RJ ] && echo yes || echo no)" yes
 eq "prefetch asset written" "$([ -s $SD/dist$PJ ] && echo yes || echo no)" yes
-# the written router is the extras bs-router.min.js wrapped in the once-only guard (gen.blood router_bytes)
-{ printf '%s' 'if(!globalThis.__bsRouter){globalThis.__bsRouter=1;'; cat "$HERE/../../extras/assets/dist/bs-router.min.js"; printf '\n}\n'; } > $T/e2e-router-expected.js
-eq "router asset is extras bs-router.min.js in the once-only guard" "$(cmp -s $SD/dist$RJ $T/e2e-router-expected.js && echo same || echo differ)" same
+eq "router present exactly once on the page" "$(router_count "$AB")" 1
+eq "router once on every page with view transitions" "$(for h in $(grep -l 'name="view-transition"' $(find $SD/dist -name index.html)); do c=$(router_count "$(cat $h)"); [ "$c" = 1 ] || echo "$h=$c"; done | head -3 | tr '\n' ' ')" ""
+# the router bytes inside the file are exactly the extras bs-router.min.js in the once-only guard (gen.blood router_bytes)
+eq "router asset holds extras bs-router.min.js in the once-only guard" "$(python3 -c 'import sys;f=open(sys.argv[1],"rb").read();r=open(sys.argv[2],"rb").read();print("same" if f.count(r)==1 else "differ")' "$SD/dist$RJ" $T/e2e-router-expected.js)" same
+# the checker itself must be strong: none and two copies are rejected
+printf '<script src="/_bs/nope.js"></script>' > $T/e2e-r0.html
+eq "router check: page without router fails" "$(router_count "$(cat $T/e2e-r0.html)")" 0
+mkdir -p $SD/dist/_bs; cat $T/e2e-router-expected.js $T/e2e-router-expected.js > $SD/dist/_bs/e2e-twice.js
+eq "router check: page with two copies counts 2" "$(router_count '<script type="module" src="/_bs/e2e-twice.js"></script>')" 2
+rm -f $SD/dist/_bs/e2e-twice.js
 lacks "endpoint json untouched" "$(cat $SD/dist/api/posts.json)" 'bs-router'
 # dist files are world-readable (nginx as another user)
 eq "dist files not mode 0600" "$(find $SD/dist -type f ! -perm -o=r | head -1)" ""
