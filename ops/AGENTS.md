@@ -29,3 +29,6 @@ Machine: 16 cores, 32 GB. bsrun has 6 slots, BLOOD_JOBS=2, BLOOD_CACHE_MAX_GB=40
 | visual-prep | D | Playwright + Chromium in islands/.venv; BS_VISUAL=1 on one area only | 4480-4489 | 9000 |
 
 Lead only: idle-machine bench/final.sh, full conformance, SCOREBOARD, user reports.
+
+## Limits learned
+- 2026-12-25: with 15 Kiro sessions at once the provider answered "sending requests faster than your rate limit allows" (review-runtime-2 failed at start). Keep at most 12 concurrent agents; queue the rest. Queued: review-runtime-2 (db, extras, actions parser, server islands, image endpoint, request limits).
