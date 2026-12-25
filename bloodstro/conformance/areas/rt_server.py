@@ -102,6 +102,12 @@ def suites():
     su5.t("server.headers on an endpoint (preview)", SH, "X-Dev-Header: on", sh("/api/who"))
     su5.t("allowedHosts: a foreign Host gets 403 in preview (Vite's message)", "docs.astro.build/en/reference/configuration-reference/#serverallowedhosts",
           "403 Blocked request", lambda s: (lambda r: (r.status == 403 and "Blocked request" in r.text, "%d %r" % (r.status, r.text[:80])))(s.req("/", headers={"Host": "evil.test"})))
+    def blocked(path, **kw):
+        return lambda s: (lambda r: (r.status == 403 and "Blocked request" in r.text, "%d %r" % (r.status, r.text[:60])))(s.req(path, headers={"Host": "evil.test"}, **kw))
+    su5.t("allowedHosts: a foreign Host is refused on the reserved /_image route too (ZERO-GAPS #47)", "docs.astro.build/en/reference/configuration-reference/#serverallowedhosts",
+          "403 Blocked request", blocked("/_image"))
+    su5.t("allowedHosts: a foreign Host is refused on an on-demand page and an endpoint", "same",
+          "403 Blocked request", lambda s: (lambda a, b: (a[0] and b[0], a[1] + " / " + b[1]))(blocked("/")(s), blocked("/api/who")(s)))
     out.append(su5)
 
     s3 = Site("rt-server-csp", FILES, output="server", config_extra="        csp: .Some(bloodstro.rt.security.Csp.strict())")
