@@ -223,9 +223,9 @@ pub fn IntegrationLogger.fork(l: IntegrationLogger, label: str) -> IntegrationLo
 pub fn emit_writes(writes: Vec<LogWrite>) needs { std.sys.Stdio } {
     for w in writes {
         if w.sink == "error" || w.sink == "stderr" {
-            std.sys.Stdio.write_err_bytes(std.bytes.of_str(w.text.clone()))
+            let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str(w.text.clone()))? } catch { _ => () }
         } else {
-            std.sys.Stdio.write_out(std.bytes.of_str(w.text.clone()))
+            let _ = try { std.sys.Stdio.write_out(std.bytes.of_str(w.text.clone()))? } catch { _ => () }
         }
     }
 }
