@@ -20,3 +20,14 @@ if [ ! -e "$ROOT/astro-compare/node_modules" ] && [ -d "$MAIN/astro-compare/node
     ln -s "$MAIN/astro-compare/node_modules" "$ROOT/astro-compare/node_modules"
 fi
 bash "$ROOT/bloodstro/extras/scripts/build-assets.sh"
+
+cat > "$BS_ROOT/env.sh" <<EOF
+export PATH="\$HOME/.bun/bin:\$HOME/.local/bin:\$HOME/.blood/bin:\$PATH"
+export BLOOD_CACHE_MAX_GB=40
+export BS_AGENT="$NAME"
+export BS_ROOT="$BS_ROOT"
+export BS_WS="$BS_WS"
+export BLOODSTRO_STORE="$BLOODSTRO_STORE"
+export E2E_TMP="$E2E_TMP"
+export CONF_RUN_ID="$CONF_RUN_ID"
+EOF
