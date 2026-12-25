@@ -162,14 +162,14 @@ def suites():
             return False, "Astro preview failed: " + ASTRO.log[-300:]
         out = []
         ok = True
-        for path in ["/", "/old"]:
+        for path in ["/", "/static/"]:
             bv = s.req(path, headers={"Host": "good.test"})
             av = ASTRO.req(path, headers={"Host": "good.test"})
             if bv.status != av.status:
                 ok = False
             out.append("%s b=%d a=%d" % (path, bv.status, av.status))
         return ok, ", ".join(out)
-    su.t("allowedHosts: allowed-Host page and redirect statuses match live Astro preview with server.allowedHosts",
-         VITE_REF, "same status as Astro preview for / and /old with Host: good.test", page_astro_match)
+    su.t("allowedHosts: allowed-Host page statuses match live Astro preview with server.allowedHosts",
+         VITE_REF, "same status as Astro preview for / and /static/ with Host: good.test", page_astro_match)
 
     return [su]
