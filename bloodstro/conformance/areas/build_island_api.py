@@ -10,8 +10,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PY = os.path.join(HERE, "..", "..", "islands", ".venv", "bin", "python")
 if not os.path.exists(PY):
     PY = "/home/ubuntu/dev/bloodstro/islands/.venv/bin/python"
-DEMO = "/home/ubuntu/dev/bloodstro-demo"
-WS = os.path.expanduser("~/.cache/bs-platform/demo-ws")
+DEV = os.environ.get("BS_DEMO_SRC") or "/home/ubuntu/dev"
+DEMO = DEV + "/bloodstro-demo"
+WS = os.path.expanduser(os.environ.get("BS_DEMO_WS") or "~/.cache/bs-platform/demo-ws")
 AREA = "build_island_api"
 SUSPECT = "islands/client/ctx.blood (focus, clipboard_node, on_key), islands/assets/bloodstro-islands.js, bloodstro-demo/src/islands/{CopyCode,Search}.island.blood"
 
@@ -36,7 +37,8 @@ class IslandApiSuite:
         stage = WS + ".src"
         shutil.rmtree(stage, ignore_errors=True)
         os.makedirs(stage)
-        subprocess.run("git -C /home/ubuntu/dev archive HEAD bloodstro-demo | tar -x -C %s --strip-components=1" % stage, shell=True, check=True)
+        archive = subprocess.run(["git", "-C", DEV, "archive", "HEAD", "bloodstro-demo"], capture_output=True, check=True).stdout
+        subprocess.run(["tar", "-x", "-C", stage, "--strip-components=1"], input=archive, check=True)
         subprocess.run(["rsync", "-a", "--delete", "--exclude", "dist", "--exclude", ".bloodstro", stage + "/", WS + "/"], check=True)
         shutil.rmtree(stage, ignore_errors=True)
         # demo HEAD vs rt HEAD: prerender_paths now fails with PrerenderError; keep the probe working until the demo handles it
@@ -66,9 +68,10 @@ class IslandApiSuite:
             "the search field is the active element and stays empty", out.get("focused") == "q" and out.get("typed") == "",
             json.dumps({k: out.get(k) for k in ("focused", "typed")}))
         rec("islands mount again after /about -> /blog -> Back", "Astro islands survive history navigation (client router restores the page)",
-            "the Counter hydrates after Back, + increments the count by one, the theme button clicks, no console errors",
-            out.get("back_after") is not None and out.get("back_before") is not None and int(out["back_after"]) == int(out["back_before"]) + 1 and out.get("back_errors") == [],
-            json.dumps({k: out.get(k) for k in ("back_before", "back_after", "back_errors")})[:600])
+            "the Counter hydrates after Back, + increments the count by one, the theme button toggles the theme, no console errors",
+            out.get("back_after") is not None and out.get("back_before") is not None and int(out["back_after"]) == int(out["back_before"]) + 1
+            and out.get("theme_after") not in (None, out.get("theme_before")) and out.get("back_errors") == [],
+            json.dumps({k: out.get(k) for k in ("back_before", "back_after", "theme_before", "theme_after", "back_errors")})[:600])
 
 
 def suites():
