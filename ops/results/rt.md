@@ -152,3 +152,17 @@ Branch commit proven: `816e2019a47bcc9517c09f96aa92f4e469d16da8` (`CONF_FW=HEAD`
 | L72 duplicate `x_*.blood` | `rt/scripts/check-extras-sync.sh` single-source sync green (10 `x_*.blood` generated from `extras/src`, never edited alone) | sync check green | already on master | n/a (static sync check) |
 
 Also re-verified in same HEAD run: `rt_container` 2/2 and legacy `rt_fetch` (`fetch(mut ctx, next)`) 4/4 (backward compatibility with `src/fetch.blood` that does not use `site.routes.Steps`).
+
+## U11 `astro:actions` client/server helpers — DONE & VERIFIED on HEAD (`b06b5b3`)
+
+Branch commit proven: `b06b5b3b37db4db45240c59ab230f869bb13d485` (`CONF_FW=HEAD`, `CONF_PORT_OFFSET=6000`, `JOBS=1`, `BLOODSTRO` set to rebuilt worktree CLI; log `/tmp/rt-u11-head.log` -> `== 39 pass, 0 fail, 0 skipped ==`, `hermetic` PASS).
+
+Changes (all in owned `bloodstro/rt/src/actions.blood` + new owned `bloodstro/conformance/areas/rt_r6_actions.py`; NO cross-owner hunks, NO `cli/src` changes):
+- Canonical `getAction` path check (`encodeActionPathKey` over decoded segments equals raw path, `FORBIDDEN_PATH_KEYS` `__proto__`/`constructor`/`prototype` refused) for both RPC `/_actions/...` and form `?_action=...`; non-canonical (`%68i`, `a%2eb`) and prototype keys return 404 `ActionNotFoundError` payload. Previously Blood accepted aliases and decoded `%2E`/`%252E` inconsistently.
+- Trailing-slash policy (`shouldAppendForwardSlash` from `trailingSlash` x `build.format`) applied to action lookup names (`action.name` with one trailing `/` removed iff append-forward-slash), while `getActionContext` keeps raw percent-encoded RPC name.
+- `Ctx.get_action_context(trailing_slash, build_format)` (`getActionContext`: `calledFrom` `rpc`/`form`, POST-only, suppressed once payload stashed in `action_name`, `null` name on non-action), `Ctx.set_action_result(name, ActionResult)` (sets serialized `_actionPayload` equivalent; `handle_action` form branch and `handle_action` RPC branch both route through canonical check + `set_action_result`; middleware `before` interception short-circuits handler).
+- `get_action_path_from_string` (`getActionPathFromString`), `action_query_string` (`getActionQueryString` via `URLSearchParams` form encoding), `encode_action_path_key` (`encodeActionPathKey`), `is_action_error_value` / `is_input_error_value` (`isActionError` / `isInputError`), `ActionResult.or_throw` (throws `error` when error result).
+
+| Row | Area / check | Pass count vs Astro 7.5.3 | Code commit | HEAD-proof commit |
+|---|---|---|---|---|
+| U11 `astro:actions` | `rt_r6_actions` pure Node-oracle matrices (7/7: `getActionPathFromString` 4x2x6, `getActionQueryString` 10, `encodeActionPathKey` 10, `shouldAppendForwardSlash` 3x3, `getAction` canonical+forbidden 13, `getActionContext` 10 cases x 3 ts/fmt, `isActionError`/`isInputError` 8 values) + live `@astrojs/node` twin checks driven by real `createActionsProxy` from `astro/dist/actions/runtime/client.js` (6/6: RPC `actions.x()` results, errors + `.orThrow()` rejection payloads, proxy metadata `.queryString`/`toString`/`$$FORM_ACTION`/`getActionPath`, non-canonical/prototype 404 rejections, middleware `getActionContext` `X-Action-Ctx` parity, middleware `setActionResult` short-circuit rendering `ok:from-mw`); regression `rt_actions` 21/21 and `rt_r6_middleware` 4/4 green in same run | 13/13 (+21/21, 4/4) | `b06b5b3b37db4db45240c59ab230f869bb13d485` | `b06b5b3b37db4db45240c59ab230f869bb13d485` |
