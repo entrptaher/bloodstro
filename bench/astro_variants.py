@@ -16,8 +16,13 @@ import os, re, shutil, subprocess
 
 BUN_HOME = os.environ.get('BUN_HOME', os.path.expanduser('~/.cache/bs-perf/bun'))
 import shutil as _sh
-BUN = os.environ.get('BUN') or _sh.which('bun') or f'{BUN_HOME}/bin/bun'
-VARIANT_KEYS = ['astro-bun-build', 'astro-bun-runtime', 'astro-bun-adapter', 'astro-bun-compile', 'astro-bun-compile-aot', 'astro-bun-static']
+# ZERO-GAPS #44: the 1.5 binary in ~/.bun/bin is the one measured (the system bun may be older); BUN= overrides
+_USER_BUN = os.path.expanduser('~/.bun/bin/bun')
+BUN = os.environ.get('BUN') or (_USER_BUN if os.access(_USER_BUN, os.X_OK) else None) or _sh.which('bun') or f'{BUN_HOME}/bin/bun'
+AOT_KINDS = [('aot', '--aot'), ('aot-trim', '--aot --trim --minify'), ('aot-order', '--aot --trim --minify')]  # the last one adds --aot-order
+VARIANT_KEYS = ['astro-bun-build', 'astro-bun-runtime', 'astro-bun-adapter', 'astro-bun-compile', 'astro-bun-compile-aot', 'astro-bun-static',
+                'astro-a6-node-aot', 'astro-a6-node-aot-trim', 'astro-a6-node-aot-order',
+                'astro-a6-bunad-aot', 'astro-a6-bunad-aot-trim', 'astro-a6-bunad-aot-order']
 LABELS = {
     'astro-bun-build': 'Astro built with Bun (A2)',
     'astro-bun-runtime': 'Astro node adapter on the Bun runtime (A3)',
@@ -25,6 +30,12 @@ LABELS = {
     'astro-bun-compile': 'Astro server, bun build --compile (A4)',
     'astro-bun-compile-aot': 'Astro server, bun build --compile --minify --bytecode (A4 AOT)',
     'astro-bun-static': 'Astro static output on Bun.serve (A5)',
+    'astro-a6-node-aot': 'Astro node adapter, bun build --compile --aot (A6)',
+    'astro-a6-node-aot-trim': 'Astro node adapter, --compile --aot --trim --minify (A6)',
+    'astro-a6-node-aot-order': 'Astro node adapter, --compile --aot --trim --minify --aot-order (A6)',
+    'astro-a6-bunad-aot': 'Astro @nurodev/astro-bun, bun build --compile --aot (A6)',
+    'astro-a6-bunad-aot-trim': 'Astro @nurodev/astro-bun, --compile --aot --trim --minify (A6)',
+    'astro-a6-bunad-aot-order': 'Astro @nurodev/astro-bun, --compile --aot --trim --minify --aot-order (A6)',
 }
 
 
@@ -90,7 +101,11 @@ def community_adapter_site(F, astro):
     t = open(cfg).read()
     t2 = re.sub(r"import node from '@astrojs/node';", "import bun from '@nurodev/astro-bun';", t)
     t2 = re.sub(r"node\(\{ mode: 'standalone' \}\)", "bun()", t2)
-    if t2 == t or 'bun()' not in t2:
+    # Astro 7 leaves the adapter's server module external; its start code walks up from import.meta.url until a directory is named
+    # like the build's server folder, which never happens from node_modules (an endless loop at start, the server never listens).
+    # Bundling the adapter into dist-ssr/server fixes that (the same way Astro 5 shipped it).
+    t2 = t2.replace("output: ssr ? 'server' : 'static',", "output: ssr ? 'server' : 'static',\n  vite: { ssr: { noExternal: ['@nurodev/astro-bun'] } },", 1)
+    if t2 == t or 'bun()' not in t2 or 'noExternal' not in t2:
         F.fail('astro-bun-adapter: could not rewrite astro.config.mjs for the community adapter')
         return None
     open(cfg, 'w').write(t2)
@@ -120,12 +135,159 @@ def probe(F, site, cmd, port, secs=6):
         F.killg(p)
 
 
+
+# ---------------------------------------------------------------- A6: bun build --compile --aot (ZERO-GAPS #44)
+def bun_major_minor():
+    v = bun_version() or '0.0'
+    try:
+        return tuple(int(x) for x in v.split('.')[:2])
+    except ValueError:
+        return (0, 0)
+
+
+def aot_compile(F, s, d, entry_rel, out, flags, extra=''):
+    """`bun build --compile <flags>` of one server entry. The entry URL is pinned to the build location because @astrojs/node
+    finds dist/client by walking up from import.meta.url, which is virtual inside a compiled binary (the binary runs in place and
+    reads the client files from disk, as A4 does). Returns (ok, seconds, size, warnings) where warnings are the --aot diagnostics."""
+    import time
+    entry_url = f'file://{d}/{entry_rel}'
+    t0 = time.perf_counter()
+    r = subprocess.run(f'{BUN} build --compile {flags} {extra} --define \'import.meta.url="{entry_url}"\' {entry_rel} --outfile {out}',
+                       shell=True, cwd=d, env=s['env'], capture_output=True, text=True)
+    secs = time.perf_counter() - t0
+    if r.returncode != 0:
+        return False, secs, 0, (r.stderr or r.stdout)[-600:]
+    warns = sorted(set(re.findall(r'warn: (TS\d+)', r.stderr + r.stdout)))
+    return True, secs, os.path.getsize(out), {'codes': warns, 'text': (r.stderr + r.stdout)[-1500:]}
+
+
+def reference_snapshot(F, astro, port):
+    """Answers of the Node build (A1) to every bench URL and every client file: what each variant must reproduce byte for byte."""
+    import astro_identity
+    p = F.spawn(astro['ssr_start'](port), astro['dir'], astro['env'], f'{F.WORK}/astro-ref.log', F.SRV_CORES)
+    try:
+        if F.wait_ready(port, 60) is None:
+            F.fail('A6: the Node reference server did not start')
+            return None
+        routes = [u for u, _ in F.ROUTES]
+        snap = astro_identity.snapshot(port, routes, f'{astro["dir"]}/{astro["ssr_client"]}')
+        snap.update(astro_identity.snapshot(port, astro_identity.extra_urls(port), None))
+        return snap
+    finally:
+        F.killg(p)
+
+
+def identity_gate(F, s, cmd, port, ref, client_dir):
+    """Start `cmd` and compare its answers with the reference. True only when every URL matches (status, content type, md5 of the
+    body with nonces stripped)."""
+    import astro_identity
+    p = F.spawn(cmd, s['dir'], s['env'], f'{F.WORK}/{s["key"]}-identity.log', F.SRV_CORES)
+    try:
+        if F.wait_ready(port, 60) is None:
+            F.fail(f'{s["key"]}: server did not start for the identity check; see {F.WORK}/{s["key"]}-identity.log')
+            return False, ['no start']
+        got = astro_identity.snapshot(port, [u for u, _ in F.ROUTES], client_dir)
+        got.update(astro_identity.snapshot(port, [u for u in ref if u not in got], None))
+        bad = astro_identity.diff(ref, got)
+        if bad:
+            F.fail(f'{s["key"]}: {len(bad)} of {len(ref)} urls differ from the Node build, first: {bad[0]}')
+        return not bad, bad
+    finally:
+        F.killg(p)
+
+
+def order_file_for(F, s, d, entry_rel, ref, tag):
+    """Profile-guided layout: build a recording executable (--aot-record-order), run the bench URL mix once against it, stop it with
+    SIGTERM so it writes the order file (BUN_AOT_ORDER_OUT). Returns the path or None."""
+    import signal, time
+    rec = f'{d}/dist-ssr/server-{tag}-rec'
+    ok, secs, size, info = aot_compile(F, s, d, entry_rel, rec, '--aot --trim --minify --aot-record-order')
+    if not ok:
+        F.fail(f'{tag}: recording build failed: {info}')
+        return None
+    order = f'{F.WORK}/{tag}.order'
+    try:
+        os.remove(order)
+    except OSError:
+        pass
+    port = 4518
+    env = dict(s['env'], BUN_AOT_ORDER_OUT=order, HOST='127.0.0.1', PORT=str(port))
+    p = F.spawn(f'./dist-ssr/{os.path.basename(rec)}', d, env, f'{F.WORK}/{tag}-rec.log', F.SRV_CORES)
+    try:
+        if F.wait_ready(port, 60) is None:
+            F.fail(f'{tag}: the recording executable did not start')
+            return None
+        import astro_identity
+        astro_identity.snapshot(port, [u for u, _ in F.ROUTES], f'{d}/dist-ssr/client')  # the bench URL mix, once
+    finally:
+        try:
+            os.killpg(os.getpgid(p.pid), signal.SIGTERM)
+        except Exception:
+            pass
+        try:
+            p.wait(10)
+        except Exception:
+            F.killg(p)
+    for _ in range(50):
+        if os.path.exists(order) and os.path.getsize(order) > 0:
+            break
+        time.sleep(0.1)
+    try:
+        os.remove(rec)
+    except OSError:
+        pass
+    if not (os.path.exists(order) and os.path.getsize(order) > 0):
+        F.fail(f'{tag}: no order file was written (BUN_AOT_ORDER_OUT)')
+        return None
+    return order
+
+
+def a6_variants(F, astro, SR, serve_ssr, ref, site_dir, entry_rel, tagp, port_base):
+    """The three A6 builds of one server entry (node adapter: tagp 'node'; community Bun adapter: 'bunad')."""
+    import astro_identity
+    order = None
+    for kind, flags in AOT_KINDS:
+        key = f'astro-a6-{tagp}-{kind}'
+        s = derive(astro, key, port_base, dir=site_dir, env=dict(astro['env'], PATH=f'{os.path.dirname(BUN)}:' + astro['env'].get('PATH', ''),
+                                                                    ASTRO_TELEMETRY_DISABLED='1'))
+        extra = ''
+        if kind == 'aot-order':
+            order = order_file_for(F, s, site_dir, entry_rel, ref, f'a6-{tagp}')
+            if not order:
+                SR[key]['status'] = 'no order file'
+                continue
+            extra = f'--aot-order={order}'
+        out = f'{site_dir}/dist-ssr/server-{key}'
+        ok, secs, size, info = aot_compile(F, s, site_dir, entry_rel, out, flags, extra)
+        rec = {'bun': bun_version(), 'flags': f'--compile {flags} {extra}'.replace('  ', ' ').strip(), 'build_s': round(secs, 2)}
+        SR[key]['aot'] = rec
+        if not ok:
+            rec['status'] = 'build failed'
+            F.fail(f'{key}: bun build --compile {flags} failed: {info}')
+            continue
+        rec.update(binary_bytes=size, warning_codes=info['codes'], allow_code_from_disk=False)
+        if order:
+            rec['order_file_bytes'] = os.path.getsize(order) if kind == 'aot-order' else None
+        ok_id, bad = identity_gate(F, s, f'HOST=127.0.0.1 PORT={port_base + 6} ./dist-ssr/server-{key}', port_base + 6, ref, f'{site_dir}/dist-ssr/client')
+        rec['identical_to_node'] = ok_id
+        rec['urls_checked'] = len(ref)
+        if not ok_id:
+            rec['status'] = f'differs from the Node build on {len(bad)} urls: {bad[0]}'
+            continue
+        s2 = dict(s, deploy_ssr=['dist-ssr/client'])
+        serve_ssr(s2, lambda port, key=key, sd=site_dir: f'cd {sd} && HOST=127.0.0.1 PORT={port} ./dist-ssr/server-{key}')
+        SR[key]['ssr']['compiled_server_bytes'] = size
+        sz = SR[key]['ssr']['size']
+        sz['bytes_client'], sz['bytes'], sz['files'] = sz['bytes'], sz['bytes'] + size, sz['files'] + 1
+
+
 def run(F, astro, SR, SKIP):
     v = bun_version()
     if not v:
         F.fail(f'variants: bun not found at {BUN} (final.sh installs it)')
         return
     F.NOTES.append(f'Astro competitor variants run on Bun {v} ({BUN}); community adapter @nurodev/astro-bun (MIT)')
+    F.NOTES.append(f'bun --version = {v}; node --version = {subprocess.run(["node", "--version"], capture_output=True, text=True).stdout.strip()}')
     for k in VARIANT_KEYS:
         SR[k] = {'label': LABELS[k]}
     done = []
@@ -196,7 +358,16 @@ def run(F, astro, SR, SKIP):
         sz['bytes_client'], sz['bytes'], sz['files'] = sz['bytes'], sz['bytes'] + size, sz['files'] + 1
     if ssr_ok and 'ssr' not in SKIP:
         step('A4 bun build --compile', lambda: a4('astro-bun-compile', ''))
-        step('A4 bun build --compile --minify --bytecode', lambda: a4('astro-bun-compile-aot', '--minify --bytecode'))
+        step('A4 bun build --compile --minify --bytecode', lambda: a4('astro-bun-compile-aot', '--minify --bytecode --format=esm'))
+
+    # ---- A6: bun build --compile --aot of the node adapter's entry (flags, identity gate and measurement per variant)
+    ref = None
+    if ssr_ok and 'ssr' not in SKIP and bun_major_minor() >= (1, 5):
+        ref = reference_snapshot(F, astro, 4519)
+        if ref:
+            step('A6 node adapter AOT', lambda: a6_variants(F, astro, SR, serve_ssr, ref, astro['dir'], 'dist-ssr/server/entry.mjs', 'node', 4510))
+    elif ssr_ok and 'ssr' not in SKIP:
+        F.fail(f'A6 needs bun >= 1.5 (--aot), found {bun_version()} at {BUN}')
 
     remove_proof(astro)
 
@@ -218,6 +389,26 @@ def run(F, astro, SR, SKIP):
                     F.fail('astro-bun-adapter: no server entry in dist-ssr')
                     return
                 entry = os.path.relpath(cands[0], d)
+            # @nurodev/astro-bun 2.1.2 targets Astro 5. Three text patches in the bundled entry make it work with Astro 7.5.3 (the
+            # identity gate below proves the answers are the Node build's; without them it dies at start, then 404s every client file,
+            # then answers an unmatched URL with a plain-text 404 instead of the site's 404 page):
+            #  1. App#getAdapterLogger() was replaced by the `adapterLogger` getter
+            #  2. App#removeBase() keeps its leading slash, so `new URL('/x.css', clientDir)` pointed at the file system root
+            #  3. a URL that is neither a route nor a client file goes to Astro's renderer (the 404 page), as @astrojs/node does
+            ep = f'{d}/{entry}'
+            src = open(ep).read()
+            p1 = 'new App(t).getAdapterLogger()'
+            p2 = 'new URL(r.removeBase(a.pathname), n)'
+            p3 = ("let e = new URL(`./${r.removeBase(a.pathname)}/index.html`, n);\n\t\t\t\treturn s(a.pathname, e, n, t);")
+            if all(x in src for x in (p1, p2, p3, 'return async (e, a) => {')):
+                src = src.replace(p1, 'new App(t).adapterLogger')
+                src = src.replace(p2, 'new URL(r.removeBase(a.pathname).replace(/^\\/+/, ``), n)')
+                src = src.replace(p3, "let u = new URL(`./${r.removeBase(a.pathname).replace(/^\\/+/, ``)}/index.html`, n);\n\t\t\t\tif (!(await Bun.file(u).exists())) return r.render(e, { addCookieHeader: !0, clientAddress: SRV.requestIP(e)?.address });\n\t\t\t\treturn s(a.pathname, u, n, t);")
+                src = src.replace('return async (e, a) => {', 'return async (e, a) => {\n\t\tconst SRV = a;', 1)
+                open(ep, 'w').write(src)
+                F.NOTES.append(f'astro-bun-adapter: @nurodev/astro-bun {adapter_version(F)} needs 3 patches to run on Astro 7.5.3 (getAdapterLogger -> adapterLogger; removeBase leading slash; unmatched URL -> Astro 404 page) plus vite.ssr.noExternal (its start code walks up from import.meta.url); measured only because the identity gate passes')
+            else:
+                F.NOTES.append('astro-bun-adapter: the adapter entry differs from the one the compat patches were written for; running it unpatched')
             cmd = lambda port: f'HOST=127.0.0.1 PORT={port} {BUN} {entry}'
             ok, why = probe(F, s, cmd(s['base'] + 2), s['base'] + 2)
             if not ok:
@@ -225,7 +416,15 @@ def run(F, astro, SR, SKIP):
                 SR[s['key']]['status'] = 'incompatible: ' + msg
                 F.NOTES.append('astro-bun-adapter: ' + msg)
                 return
+            if ref:
+                ok_id, bad = identity_gate(F, s, cmd(s['base'] + 6), s['base'] + 6, ref, f'{d}/dist-ssr/client')
+                SR[s['key']]['identical_to_node'] = ok_id
+                if not ok_id:
+                    SR[s['key']]['status'] = f'differs from the Node build on {len(bad)} urls: {bad[0]}'
+                    return
             serve_ssr(s, cmd)
+            if ref and bun_major_minor() >= (1, 5):
+                step('A6 community adapter AOT', lambda: a6_variants(F, astro, SR, serve_ssr, ref, d, entry, 'bunad', 4510))
         finally:
             remove_proof(s)
     if 'ssr' not in SKIP:
