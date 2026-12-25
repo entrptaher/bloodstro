@@ -222,7 +222,7 @@ class CliSuite:
             anames = [p["name"] for p in ja["phases"]]
             md = os.path.join(pj, "page.md")
             rp = subprocess.run(["python3", os.path.join(sd, "phases_page.py"), pj, md, os.path.join(pj, "page.json")], capture_output=True, text=True, timeout=60)
-            page = read(pj, "page.md") or ""
+            page = open(md).read() if os.path.exists(md) else ""
             ok = (r.returncode == 0 and j["exit"] == 0 and all(n in names for n in need)
                   and all(p["peak_rss_mb"] >= 0 and "cpu_s" in p for p in j["phases"])
                   and j["peak_rss_mb"] > 0 and abs(cpu_sum - j["cpu_s"]) < 0.05 and abs(wall_sum - j["wall_s"]) < 0.05
