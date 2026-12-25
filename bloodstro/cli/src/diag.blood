@@ -30,12 +30,47 @@ fn location_of(t: str) -> Option<(str, u64, u64)> {
     .Some((file, line, col))
 }
 
+/// One compact lint line from `blood check`'s lint pass (`file:line[:col]: warning lint[rule] (sym): msg`
+/// or `: advice lint[...]`), where Blood `advice` is Bloodstro's `hint` severity.
+fn compact_lint_one(t: str, mark: str, sev: str) -> Option<Diagnostic> {
+    let m = index_from(t, mark, 0)
+    if m >= t.len() { return .None }
+    let head = sub(t, 0, m)
+    let parts = head.split(":")
+    if parts.len() < 2 { return .None }
+    let file = head.clone()
+    let ln = std.num.parse_u64(parts[parts.len() - 1].trim()) ?? 0
+    let col: u64 = 1
+    if parts.len() >= 3 {
+        if location_of(head) is .Some(x) {
+            file = x.0.clone()
+            ln = x.1
+            col = x.2
+        }
+    }
+    if ln == 0 { return .None }
+    let body_start = m + mark.len()
+    let close = index_from(sub(t, body_start, t.len()), "): ", 0)
+    let msg_start = if close < t.len() - body_start { body_start + close + 3 } else { body_start }
+    let body = sub(t, msg_start, t.len())
+    let fix = index_from(body, " | fix:", 0)
+    let raw_msg: str = if fix < body.len() { sub(body, 0, fix) } else { body.clone() }
+    let msg = raw_msg.trim()
+    .Some(Diagnostic { file: file, line: ln, col: col, severity: sev.clone(), message: msg })
+}
+
+fn compact_lint(t: str) -> Option<Diagnostic> {
+    if compact_lint_one(t, ": warning lint[", "warning") is .Some(d) { return .Some(d.clone()) }
+    compact_lint_one(t, ": advice lint[", "hint")
+}
+
 /// Diagnostics in (remapped) `blood check` output: one per `[stage] rejected kind: message ... at file:line:col` line,
-/// plus `warning:` lines.
+/// compact lint `file:line:col: warning/advice lint[...]` lines, plus `warning:` lines.
 pub fn parse_check_output(out: str) -> Vec<Diagnostic> {
     let ds: Vec<Diagnostic> = []
     for l in out.split("\n") {
         let t = l.trim()
+        if compact_lint(t) is .Some(cd) { ds.push(cd); continue }
         let rj = index_from(t, "] rejected ", 0)
         let is_warning = t.starts_with("warning:") || t.starts_with("[warn")
         if rj >= t.len() && !is_warning { continue }
@@ -160,6 +195,20 @@ fn check_once(root: str) -> Vec<Diagnostic> needs { std.sys.Fs, std.sys.Process,
     if !exit_ok(o) && ds.len() == 0 { ds.push(Diagnostic { file: "", line: 0, col: 0, severity: "error", message: text.trim().clone() }) }
     let isl = finish_islands(root)?
     if !isl.is_empty() { ds.push(Diagnostic { file: "", line: 0, col: 0, severity: "error", message: isl.trim().clone() }) }
+    // On an error-free project, `blood lint` findings on user `.bstro` source lines become warning/hint diagnostics
+    // (symbol-only and generated-support-module findings are dropped so clean projects stay clean).
+    if ds.len() == 0 {
+        let lo = run_cmd("blood", ["--db", cache_path(root, "check-store"), "--store-branch", "check", "lint", "site"], gen_dir, false)?
+        let ltext = remap_output(gen_dir, "${lo.stdout}\n${lo.stderr}")
+        for d in parse_check_output(ltext) {
+            if !d.file.ends_with(".bstro") || d.severity == "error" { continue }
+            let x = d.clone()
+            let src = try { std.sys.Fs.read_text(phys(root, x.file))? } catch { _ => "" }
+            let lines = src.split("\n")
+            if x.line > 0 && x.line <= lines.len() { x.col = source_col(lines[x.line - 1], x.message) }
+            ds.push(x)
+        }
+    }
     ds
 }
 
@@ -237,6 +286,26 @@ test "json output and failing severity" {
     assert check_status(ds, "error") == 0
     assert check_status(ds, "warning") == 1
     assert check_status(ds, "hint") == 1
+}
+
+test "compact blood lint warnings and advices parse and obey minimum failing severity" {
+    let out = "src/pages/index.bstro:2:5: warning lint[unused_local] (site.c.render): local `unused_probe` is never read | fix: rename to `_unused_probe`\nsrc/pages/index.bstro:3:5: advice lint[clone_in_loop] (site.c.render): clone inside loop\n"
+    let ds = parse_check_output(out)
+    assert ds.len() == 2
+    assert ds[0].file == "src/pages/index.bstro" && ds[0].line == 2 && ds[0].col == 5
+    assert ds[0].severity == "warning"
+    assert ds[0].message == "local `unused_probe` is never read"
+    assert ds[1].severity == "hint" && ds[1].line == 3 && ds[1].col == 5
+    assert check_status(ds, "error") == 0
+    assert check_status(ds, "warning") == 1
+    assert check_status(ds, "hint") == 1
+    let warn_only = parse_check_output("src/pages/index.bstro:2:5: warning lint[unused_local] (site.c.render): local `x` is unused\n")
+    assert check_status(warn_only, "") == 0
+    assert check_status(warn_only, "error") == 0
+    assert check_status(warn_only, "warning") == 1
+    let hint_only = parse_check_output("src/pages/index.bstro:2:5: advice lint[clone_in_loop] (site.c.render): clone\n")
+    assert check_status(hint_only, "warning") == 0
+    assert check_status(hint_only, "hint") == 1
 }
 
 test "source column of the identifier the message names" {

@@ -24,14 +24,16 @@ FILES = {
     "src/scripts/t.txt": "hello\n",
     "src/scripts/i.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>\n",
     "src/scripts/s.css": "body { color: red }\n",
+    "src/scripts/inline.css": "/* c */\n.a { color: red; padding: 0 10px; }\n.b { margin: 1px 2px; }\n",
     "src/pages/a.bstro": page('import { twice } from "../scripts/lib.js"\n// comment\nconsole.log("a", twice(4))'),
     "src/pages/b.bstro": page('import lib, { n } from "../scripts/lib.js"\nconsole.log("b", lib, n)'),
     "src/pages/c.bstro": page('console.log("c")'),
     "src/pages/d.bstro": page('import { twice } from "../scripts/lib.js"\nconst x: number = twice(5)\nconsole.log("d", x)', ' lang="ts"'),
     "src/pages/e.bstro": page('import txt from "../scripts/t.txt?raw"\nimport u from "../scripts/i.svg?url"\nconsole.log("e", txt.trim(), u.startsWith("/_bs/i."))'),
     "src/pages/f.bstro": page('import "../scripts/s.css"\nconsole.log("f")'),
+    "src/pages/g.bstro": page('import css from "../scripts/inline.css?inline"\nconsole.log("g", css)'),
 }
-EXPECT = {"a": "a 8", "b": "b D 2", "c": "c", "d": "d 10", "e": "e hello true", "f": "f"}
+EXPECT = {"a": "a 8", "b": "b D 2", "c": "c", "d": "d 10", "e": "e hello true", "f": "f", "g": "g .a{color:red;padding:0 10px}.b{margin:1px 2px}"}
 
 
 def fetch_tree(site, html, root):
@@ -73,14 +75,17 @@ def suites():
     site = Site("cscripts", FILES, output="static")
     su = Suite(site, "compiler_scripts", SUSPECT)
 
-    for name in "abcdef":
+    for name in "abcdefg":
         def fn(s, name=name):
             if name == "d" and not _es:
                 return False, "esbuild not installed: cannot compile TypeScript"
             out, html, seen, _ = run_page(s, name)
+            if name == "g" and re.search(r'<link[^>]+inline', html):
+                return False, "?inline css leaked into a stylesheet link: " + html[:300]
             return out == EXPECT[name], out[:200]
         what = {"a": "relative import of a named export", "b": "default and named import", "c": "plain script",
-                "d": 'lang="ts" with a relative import', "e": "?raw and ?url imports", "f": "css import from a script"}[name]
+                "d": 'lang="ts" with a relative import', "e": "?raw and ?url imports", "f": "css import from a script",
+                "g": "?inline css import returns css text without a stylesheet link"}[name]
         su.t("script %s: %s" % (name, what), "docs.astro.build/en/guides/client-side-scripts#script-processing",
              "prints %r like the unbundled source" % EXPECT[name], fn)
 
