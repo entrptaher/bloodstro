@@ -1,10 +1,10 @@
 {
  "astro_version": "7.5.3",
- "source_commit": "c6959d2",
- "source_date": "2026-12-25T05:01:53Z",
- "weights_commit": "c6959d2",
- "weights_date": "2026-12-25T05:01:53Z",
- "weights_cli": "c6959d2",
+ "source_commit": "0a57943",
+ "source_date": "2026-12-25T10:11:43Z",
+ "weights_commit": "0a57943",
+ "weights_date": "2026-12-25T10:11:43Z",
+ "weights_cli": "0a57943",
  "pages": [
   {
    "route": "/",
@@ -2059,7 +2059,7 @@
        "path": "src/pages/sitemap-index.xml.blood",
        "snap": "bs__src_pages_sitemap-index.xml.blood.txt",
        "lines": 11,
-       "bytes": 735,
+       "bytes": 752,
        "lang": "blood",
        "lang_shiki": "rust"
       }
@@ -2075,7 +2075,7 @@
        "path": "src/pages/sitemap-0.xml.blood",
        "snap": "bs__src_pages_sitemap-0.xml.blood.txt",
        "lines": 11,
-       "bytes": 727,
+       "bytes": 744,
        "lang": "blood",
        "lang_shiki": "rust"
       }
@@ -5850,15 +5850,15 @@
  "weights": {
   "dist": {
    "bs": {
-    "bytes": 1208832,
+    "bytes": 1209238,
     "files": 137,
-    "bytes_no_precompressed": 1208832,
+    "bytes_no_precompressed": 1209238,
     "files_no_precompressed": 137
    },
    "astro": {
-    "bytes": 1209431,
+    "bytes": 1209821,
     "files": 126,
-    "bytes_no_precompressed": 1209431,
+    "bytes_no_precompressed": 1209821,
     "files_no_precompressed": 126
    }
   },
@@ -5875,7 +5875,7 @@
      "html": {
       "raw": 26005,
       "gzip": 6367,
-      "br": 5277
+      "br": 5274
      },
      "css": {
       "raw": 23812,
@@ -5883,8 +5883,8 @@
       "br": 6089
      },
      "js": {
-      "raw": 8344,
-      "gzip": 3716,
+      "raw": 8352,
+      "gzip": 3718,
       "br": 3310
      },
      "wasm": {
@@ -5893,9 +5893,9 @@
       "br": 1998
      },
      "total": {
-      "raw": 62359,
-      "gzip": 19173,
-      "br": 16674
+      "raw": 62367,
+      "gzip": 19175,
+      "br": 16671
      },
      "requests": 5,
      "inline_css": {
@@ -5925,9 +5925,9 @@
       ],
       "js": [
        {
-        "url": "/_bs/bs-page.73bca1569f.js",
-        "raw": 8344,
-        "gzip": 3716,
+        "url": "/_bs/bs-page.9565a4c0a0.js",
+        "raw": 8352,
+        "gzip": 3718,
         "br": 3310
        }
       ],
@@ -6029,7 +6029,7 @@
      "html": {
       "raw": 9321,
       "gzip": 3121,
-      "br": 2510
+      "br": 2513
      },
      "css": {
       "raw": 18448,
@@ -6037,8 +6037,8 @@
       "br": 4545
      },
      "js": {
-      "raw": 8344,
-      "gzip": 3716,
+      "raw": 8352,
+      "gzip": 3718,
       "br": 3310
      },
      "wasm": {
@@ -6047,9 +6047,9 @@
       "br": 2025
      },
      "total": {
-      "raw": 39912,
-      "gzip": 14118,
-      "br": 12390
+      "raw": 39920,
+      "gzip": 14120,
+      "br": 12393
      },
      "requests": 4,
      "inline_css": {
@@ -6073,9 +6073,9 @@
       ],
       "js": [
        {
-        "url": "/_bs/bs-page.73bca1569f.js",
-        "raw": 8344,
-        "gzip": 3716,
+        "url": "/_bs/bs-page.9565a4c0a0.js",
+        "raw": 8352,
+        "gzip": 3718,
         "br": 3310
        }
       ],
@@ -6299,7 +6299,7 @@
      "present": true,
      "html": {
       "raw": 11967,
-      "gzip": 4086,
+      "gzip": 4085,
       "br": 3291
      },
      "css": {
@@ -6308,8 +6308,8 @@
       "br": 4864
      },
      "js": {
-      "raw": 8344,
-      "gzip": 3716,
+      "raw": 8352,
+      "gzip": 3718,
       "br": 3310
      },
      "wasm": {
@@ -6318,8 +6318,8 @@
       "br": 1556
      },
      "total": {
-      "raw": 41315,
-      "gzip": 15034,
+      "raw": 41323,
+      "gzip": 15035,
       "br": 13021
      },
      "requests": 5,
@@ -6350,9 +6350,9 @@
       ],
       "js": [
        {
-        "url": "/_bs/bs-page.73bca1569f.js",
-        "raw": 8344,
-        "gzip": 3716,
+        "url": "/_bs/bs-page.9565a4c0a0.js",
+        "raw": 8352,
+        "gzip": 3718,
         "br": 3310
        }
       ],
@@ -6859,7 +6859,7 @@
      "html": {
       "raw": 11940,
       "gzip": 3503,
-      "br": 2840
+      "br": 2847
      },
      "css": {
       "raw": 18448,
@@ -6867,9 +6867,9 @@
       "br": 4545
      },
      "js": {
-      "raw": 8437,
-      "gzip": 3775,
-      "br": 3361
+      "raw": 8445,
+      "gzip": 3778,
+      "br": 3355
      },
      "wasm": {
       "raw": 4655,
@@ -6877,9 +6877,9 @@
       "br": 2270
      },
      "total": {
-      "raw": 43480,
-      "gzip": 14840,
-      "br": 13016
+      "raw": 43488,
+      "gzip": 14843,
+      "br": 13017
      },
      "requests": 4,
      "inline_css": {
@@ -6903,10 +6903,10 @@
       ],
       "js": [
        {
-        "url": "/_bs/bs-page.c4f6d8ced8.js",
-        "raw": 8437,
-        "gzip": 3775,
-        "br": 3361
+        "url": "/_bs/bs-page.4abe5980af.js",
+        "raw": 8445,
+        "gzip": 3778,
+        "br": 3355
        }
       ],
       "wasm": [
@@ -9305,9 +9305,9 @@
    "bs": {
     "pages": 19,
     "total": {
-     "raw": 674675,
-     "gzip": 222168,
-     "br": 191360
+     "raw": 674707,
+     "gzip": 222176,
+     "br": 191361
     },
     "median": {
      "raw": 32930,
@@ -9315,9 +9315,9 @@
      "br": 9021
     },
     "js_total": {
-     "raw": 112147,
-     "gzip": 50259,
-     "br": 43957
+     "raw": 112179,
+     "gzip": 50268,
+     "br": 43951
     },
     "js_median": {
      "raw": 4980,
@@ -9336,8 +9336,8 @@
     },
     "html_total": {
      "raw": 210084,
-     "gzip": 65136,
-     "br": 52799
+     "gzip": 65135,
+     "br": 52806
     },
     "css_total": {
      "raw": 336897,
@@ -9345,9 +9345,9 @@
      "br": 86755
     },
     "script_total": {
-     "raw": 141716,
-     "gzip": 66261,
-     "br": 57620
+     "raw": 141748,
+     "gzip": 66270,
+     "br": 57614
     },
     "script_median": {
      "raw": 5718,
@@ -9435,7 +9435,7 @@
    "/gallery",
    "/docs"
   ],
-  "bs_dist": "/data/home/.cache/bs-compare/demo/dist",
-  "astro_dist": "/data/home/.cache/bs-compare/astro/dist-static"
+  "bs_dist": "/data/home/.cache/bs-leadmerge/compare-ws/demo/dist",
+  "astro_dist": "/data/home/.cache/bs-leadmerge/compare-ws/astro/dist-static"
  }
 }

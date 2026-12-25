@@ -1,9 +1,9 @@
 {
  "astro_version": "7.5.3",
- "source_commit": "c6959d2",
- "source_date": "2026-12-25T05:01:53Z",
- "weights_commit": "c6959d2",
- "weights_date": "2026-12-25T05:01:53Z",
+ "source_commit": "0a57943",
+ "source_date": "2026-12-25T10:11:43Z",
+ "weights_commit": "0a57943",
+ "weights_date": "2026-12-25T10:11:43Z",
  "pages": [
   {
    "slug": "home",
@@ -18,7 +18,7 @@
    "astro_files": 8,
    "astro_lines": 353,
    "weighed": true,
-   "bs_br": 16674,
+   "bs_br": 16671,
    "astro_br": 17975,
    "bs_script_br": 5614,
    "astro_script_br": 5868
@@ -36,7 +36,7 @@
    "astro_files": 3,
    "astro_lines": 130,
    "weighed": true,
-   "bs_br": 12390,
+   "bs_br": 12393,
    "astro_br": 13775,
    "bs_script_br": 5641,
    "astro_script_br": 5699
@@ -144,9 +144,9 @@
    "astro_files": 3,
    "astro_lines": 154,
    "weighed": true,
-   "bs_br": 13016,
+   "bs_br": 13017,
    "astro_br": 14319,
-   "bs_script_br": 5937,
+   "bs_script_br": 5931,
    "astro_script_br": 5952
   },
   {
