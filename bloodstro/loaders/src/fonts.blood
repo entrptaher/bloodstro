@@ -3,16 +3,19 @@ namespace bloodstro.loaders.fonts
 // Downloaded font providers for `bloodstro.extras.fonts` (Astro `fontProviders.google()` / `fontsource()`): at build
 // time the provider's CSS is fetched, every `@font-face` file is downloaded into `dir`, and the faces come back as
 // `FontVariant`s for `render_family` (which then hashes, copies, preloads and computes fallback metrics as for local
-// fonts). Requests are sent without a browser User-Agent, so Google answers with TrueType files and the fallback
-// metrics can be read.
+// fonts). The stylesheet request carries a current Chrome User-Agent, as Astro's unifont does, so Google answers with
+// WOFF2 files (the metrics reader handles WOFF and WOFF2).
 
 pub struct ProviderError {
     pub url: str
     pub message: str
 }
 
+const UA: str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
 fn get_text(url: str) -> str needs { http.Client } fails { ProviderError } {
-    let resp = try { http.Client.execute(http.ClientRequest.get(url))? } catch { _ => fail ProviderError { url: url.clone(), message: "request failed" } }
+    let req = try { http.ClientRequest.get(url).with_header("User-Agent", UA)? } catch { _ => fail ProviderError { url: url.clone(), message: "invalid header" } }
+    let resp = try { http.Client.execute(req)? } catch { _ => fail ProviderError { url: url.clone(), message: "request failed" } }
     if !resp.is_ok() { fail ProviderError { url: url.clone(), message: "HTTP ${resp.status}" } }
     try { resp.text()? } catch { _ => fail ProviderError { url: url.clone(), message: "body is not UTF-8" } }
 }
@@ -39,6 +42,8 @@ pub struct Face {
     pub unicode_range: str
     /// The `/* latin */` comment before the face ("" when none).
     pub subset: str
+    /// `format('woff2')` of the src ("" when absent): the file's type when the URL has no extension (Google's `/l/font?kit=`).
+    pub format: str = ""
 }
 
 /// Parse the `@font-face` blocks of a CSS text (Google Fonts css2 / Fontsource format).
@@ -68,7 +73,10 @@ pub fn parse_faces(css: str) -> Vec<Face> {
         let u0 = bloodstro.content.find_bytes(sb, 0, "url(") ?? sb.len()
         let u1 = bloodstro.content.find_bytes(sb, u0, ")") ?? sb.len()
         let url = if u0 < sb.len() { src[u0 + 4..u1].trim().replace("\"", "").replace("'", "") } else { "" }
-        out.push(Face { weight: prop(block, "font-weight"), style: prop(block, "font-style"), url, unicode_range: prop(block, "unicode-range"), subset: subset.clone() })
+        let f0 = bloodstro.content.find_bytes(sb, u1, "format(") ?? sb.len()
+        let f1 = bloodstro.content.find_bytes(sb, f0, ")") ?? sb.len()
+        let fmt = if f0 < sb.len() && f1 < sb.len() { src[f0 + 7..f1].trim().replace("\"", "").replace("'", "") } else { "" }
+        out.push(Face { weight: prop(block, "font-weight"), style: prop(block, "font-style"), url, unicode_range: prop(block, "unicode-range"), subset: subset.clone(), format: fmt })
         subset = ""
         at = bc + 1
     }
@@ -98,7 +106,8 @@ pub fn download_faces(faces: Vec<Face>, dir: str, subsets: Vec<str>) -> Vec<bloo
             for s in subsets { if s == f.subset { keep = true } }
             if !keep { continue }
         }
-        let name = "${bloodstro.extras.util.blake3_hex(std.bytes.of_str(f.url), 12)}.${ext_of_url(f.url)}"
+        let ext: str = if f.format == "woff2" { "woff2" } else if f.format == "woff" { "woff" } else if f.format == "opentype" { "otf" } else if f.format == "truetype" { "ttf" } else { ext_of_url(f.url) }
+        let name = "${bloodstro.extras.util.blake3_hex(std.bytes.of_str(f.url), 12)}.${ext}"
         let path = std.path.join(dir, name)
         let have = try { std.sys.Fs.exists(path)? } catch { _ => false }
         if !have {
@@ -144,7 +153,13 @@ pub fn fontsource(id: str, weights: Vec<str>, styles: Vec<str>, subsets: Vec<str
             let fixed: Vec<Face> = []
             for f in faces {
                 let u = if f.url.starts_with("./") { "${base}/${id}@latest/${f.url[2..f.url.len()]}" } else { f.url.clone() }
-                fixed.push(Face { url: u, ..f })
+                // the comment before a Fontsource face is `<id>-<subset>-<weight>-<style>`
+                let sb = f.subset.clone()
+                let pre = "${id}-"
+                if sb.starts_with(pre) { sb = sb[pre.len()..sb.len()].clone() }
+                let suf = "-${w}-${s}"
+                if sb.ends_with(suf) { sb = sb[0..sb.len() - suf.len()].clone() }
+                fixed.push(Face { weight: f.weight.clone(), style: f.style.clone(), url: u, unicode_range: f.unicode_range.clone(), subset: sb, format: f.format.clone() })
             }
             for v in download_faces(fixed, dir, subsets)? { all.push(v.clone()) }
         }

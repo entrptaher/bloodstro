@@ -27,11 +27,12 @@ fn out_line(mut w: std.bytes.Bytes, s: str) {
 
 /// Copies the framework packages next to the generated site so path dependencies resolve
 /// (a package path must be a real directory inside the workspace).
-fn copy_framework(fw: str, gen_dir: str, extras: bool, db: bool, redis: bool) needs { std.sys.Fs } fails { std.sys.IoError } {
+fn copy_framework(fw: str, gen_dir: str, extras: bool, db: bool, redis: bool, loaders: bool) needs { std.sys.Fs } fails { std.sys.IoError } {
     let names: Vec<str> = ["rt", "islands", "content"]
     if extras { names.push("extras") }
     if db { names.push("db"); names.push("db/hrana") }
     if redis { names.push("db/rsession") }
+    if loaders { names.push("loaders") }
     for name in names {
         let src = std.path.join(fw, name)
         let dst = std.path.join(gen_dir, "_fw/$name")
@@ -446,7 +447,13 @@ pub fn save(st: bloodstro.rt.State, mut ctx: bloodstro.rt.Ctx) needs { sql.Db, s
     let id = s.id.clone()
     if id.is_empty() || s.regenerate_id {
         if !id.is_empty() { let _ = try { bloodstro.db.session_remove(id)? } }
-        id = bloodstro.rt.random_hex(16)
+        match bloodstro.rt.random_hex(16) {
+            .Some(h) => id = h,
+            .None => {
+                ctx.random_error = "cannot create a session id: the system random source failed"
+                return
+            },
+        }
     }
     let pairs: Vec<(str, str)> = []
     for p in s.data { pairs.push((p.name.clone(), p.value.clone())) }
@@ -614,7 +621,13 @@ pub fn save(st: bloodstro.rt.State, mut ctx: bloodstro.rt.Ctx) needs { std.sys.N
     let id = s.id.clone()
     if id.is_empty() || s.regenerate_id {
         if !id.is_empty() { let _ = try { bloodstro.db.rsession.session_remove(url.clone(), id)? } }
-        id = bloodstro.rt.random_hex(16)
+        match bloodstro.rt.random_hex(16) {
+            .Some(h) => id = h,
+            .None => {
+                ctx.random_error = "cannot create a session id: the system random source failed"
+                return
+            },
+        }
     }
     let pairs: Vec<(str, str)> = []
     for p in s.data { pairs.push((p.name.clone(), p.value.clone())) }
@@ -641,6 +654,24 @@ pub fn extend_redis(text: str) -> str {
     }
     t = t.replace("    if st.gate(mut ctx, idx) is .Some(answer) { return answer }", "    site.redis_session.load(st, mut ctx)\n    if st.gate(mut ctx, idx) is .Some(answer) { return answer }")
     t = t.replace("    st.seal(mut ctx, res)", "    site.redis_session.save(st, mut ctx)\n    st.seal(mut ctx, res)")
+    t
+}
+
+/// A site that mentions `bloodstro.loaders`: generated rows also hold what the HTTP client over TLS uses (Net, Dns, Poll,
+/// TlsRoots; with redis they are there already) and Process (curl-free, but `avifenc`). The generated main provides them
+/// all through `std.sys.Host`.
+pub fn extend_net(text: str, redis: bool) -> str {
+    let add: str = if redis { "std.sys.Process" } else { "${REDIS_NEEDS}, std.sys.Process" }
+    let t = text.clone()
+    for base in [NEEDS.clone(), build_pages_needs()] {
+        for f in [base.clone(), needs_plus(base, "sql.Db")] {
+            let f2: str = if redis { needs_plus(f, REDIS_NEEDS) } else { f.clone() }
+            t = t.replace(f2, needs_plus(f2, add))
+        }
+    }
+    if !t.contains("std.sys.Dns, std.sys.TlsRoots } fails {") {
+        t = t.replace("std.sys.Process, std.os.Libc } fails {", "std.sys.Process, std.os.Libc, std.sys.Dns, std.sys.TlsRoots } fails {")
+    }
     t
 }
 
@@ -687,15 +718,20 @@ pub fn md_prerender(text: str) -> Option<bool> {
 /// `site/bs_image.blood`: the on-demand image endpoint (extras `imgsvc.respond`). `cfg_code` gives the
 /// `ImageConfig` (the config's `pub fn image()`, Astro's `image: { domains, remotePatterns }`); local sources are files
 /// of the client directory (public files and built assets).
-pub fn image_endpoint_source(cfg_code: str) -> str {
+pub fn image_endpoint_source(cfg_code: str, remote: bool) -> str {
     let s = std.bytes.Bytes.new()
     s.push_str("namespace site.bs_image\n\n")
-    s.push_str("pub fn answer(st: bloodstro.rt.State, req: http.Request) -> http.Response needs { std.sys.Fs } {\n")
+    let row: str = if remote { "std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random" } else { "std.sys.Fs" }
+    s.push_str("pub fn answer(st: bloodstro.rt.State, req: http.Request) -> http.Response needs { $row } {\n")
     s.push_str("    if req.method() != .Get && req.method() != .Head { return http.Response.status(405) }\n")
     s.push_str("    if !bloodstro.rt.raw_query(req).contains(\"href=\") { return http.Response.text(400, \"Invalid request\") }\n")
     s.push_str("    let cfg: bloodstro.extras.imgsvc.ImageConfig = $cfg_code\n")
     s.push_str("    cfg.public_dir = st.opts.client.clone()\n")
-    s.push_str("    let r = bloodstro.extras.imgsvc.respond(bloodstro.rt.raw_query(req), cfg)\n")
+    if remote {
+        s.push_str("    let r = bloodstro.loaders.net.respond(bloodstro.rt.raw_query(req), cfg)\n")
+    } else {
+        s.push_str("    let r = bloodstro.extras.imgsvc.respond(bloodstro.rt.raw_query(req), cfg)\n")
+    }
     s.push_str("    if r.status != 200 { return http.Response.text(r.status.to_u16(), r.message) }\n")
     s.push_str("    http.Response { status: 200, content_type: r.mime.clone(), headers: \"Cache-Control: public, max-age=31536000\\r\\nETag: \\\"$${r.etag}\\\"\\r\\n\", body: .Bytes(r.body.clone()) }\n")
     s.push_str("}\n")
@@ -929,6 +965,8 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     let uses_builtins = false
     // the db package (and sql, sql.sqlite) join the site build only when a file mentions it
     let uses_db = false
+    // `bloodstro.loaders` (HTTP loaders, downloaded fonts, remote images): the loaders package and the network effects join the build
+    let uses_loaders = false
     // `session: { driver: "redis" }` in the config: sessions in Redis (db/rsession over pkg/redis)
     let uses_redis = cfg_text.contains("driver: \"redis\"")
     let imported_assets: Vec<str> = []
@@ -950,6 +988,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             if uses_builtin(text) { uses_builtins = true }
             if text.contains("bloodstro.extras") { uses_extras = true }
             if text.contains("bloodstro.db") { uses_db = true }
+            if text.contains("bloodstro.loaders") { uses_loaders = true }
             units.push(Unit { file: file.clone(), compiled: c })
             if rel.starts_with("pages/") && !is_private_path(sub(rel, 6, rel.len())) {
                 pages.push(PageFile { file: file.clone(), pattern: route_pattern(sub(rel, 6, rel.len())), kind: PK_BSTRO })
@@ -991,6 +1030,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             if uses_builtin(r.bstro) { uses_builtins = true }
             if r.bstro.contains("bloodstro.extras") { uses_extras = true }
             if r.bstro.contains("bloodstro.db") { uses_db = true }
+            if r.bstro.contains("bloodstro.loaders") { uses_loaders = true }
             units.push(Unit { file: file.clone(), compiled: c })
             pages.push(PageFile { file: file.clone(), pattern: route_pattern(sub(rel, 6, rel.len())), kind: if rel.ends_with(".mdx") { PK_MDX } else { PK_MD } })
         } else if rel.ends_with(".blood") {
@@ -999,6 +1039,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             let btext = try { std.sys.Fs.read_text(full)? } catch { std.Malformed { .. } => "", _ => ? }
             if btext.contains("bloodstro.extras") { uses_extras = true }
             if btext.contains("bloodstro.db") { uses_db = true }
+            if btext.contains("bloodstro.loaders") { uses_loaders = true }
             if rel.starts_with("pages/") && !is_private_path(sub(rel, 6, rel.len())) {
                 pages.push(PageFile { file: file.clone(), pattern: route_pattern(sub(rel, 6, rel.len())), kind: PK_ENDPOINT })
             }
@@ -1149,6 +1190,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     let srv_ns = ""
     let fetch_hook = false
     let fetch_ns = ""
+    let fetch_steps = false
     let mw_on_request = false
     let act_server = false
     let act_ns = ""
@@ -1171,6 +1213,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         if rel == "fetch.blood" && has_fn(text, "fetch") {
             fetch_hook = true
             fetch_ns = ub.1.clone()
+            fetch_steps = text.contains("site.routes.Steps")
         }
         if rel == "server.blood" && has_fn(text, "handle") {
             srv_handle = true
@@ -1756,13 +1799,15 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "")
     // Astro's `/_image` endpoint: `<base>/<build.assets>/image?href=..&w=..` resizes images on demand in server output
     let cfg_has_image = cfg_text.contains("fn image(")
-    if cfg_has_image { uses_extras = true }
+    if cfg_has_image { uses_extras = true; uses_loaders = true }
     let mount_image = cfg.server && uses_extras
     if mount_image {
-        gen_files.push(("site/bs_image.blood", image_endpoint_source(if cfg_has_image { "$cfg_ns.image()" } else { "bloodstro.extras.imgsvc.ImageConfig {}" })))
+        gen_files.push(("site/bs_image.blood", image_endpoint_source(if cfg_has_image { "$cfg_ns.image()" } else { "bloodstro.extras.imgsvc.ImageConfig {}" }, cfg_has_image)))
     }
     out_line(mut r, "/// What `handle` answers without rendering (router answers, files, prerendered pages), for the reactor; `None` otherwise.")
     out_line(mut r, "pub fn quick(st: bloodstro.rt.State, req: http.Request) -> Option<http.Response> $NEEDS {")
+    // the host check comes first: a configured redirect, a server island or /_image must not answer a refused Host
+    out_line(mut r, "    if st.host_gate(req) is .Some(r) { return .Some(r) }")
     if has_deferred { out_line(mut r, "    if st.server_island_path(req) { return .None }") }
     out_line(mut r, "    let resolved = st.router.resolve(req)")
     out_line(mut r, "    match resolved { .Answer { response } => { if response.status != 308 { return .Some(response.clone()) } }, _ => {} }")
@@ -1771,6 +1816,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "}")
     out_line(mut r, "")
     out_line(mut r, "pub fn handle(st: bloodstro.rt.State, mut req: http.Request) -> http.Response $NEEDS {")
+    out_line(mut r, "    if st.host_gate(req) is .Some(r) { return r }")
     if bundle.uses_env {
         // `astro:env/client` for bundled scripts: the validated public client values as a classic script
         out_line(mut r, "    if bloodstro.rt.raw_path(req) == ${blood_str(page_pattern_with_base(base, "/$aseg/env-client.js"))} {")
@@ -1821,7 +1867,8 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             out_line(mut r, "            std.Malformed { .. } => return st.server_error(ctx, \"malformed data while rendering server island ${defer_names[k]}\"),")
             out_line(mut r, "            std.json.Bad { .. } => return st.server_error(ctx, \"bad JSON while rendering server island ${defer_names[k]}\"),")
             out_line(mut r, "        }")
-            out_line(mut r, "        return bloodstro.rt.server_island_response(out.finish().into_str())")
+            out_line(mut r, "        if !ctx.random_error.is_empty() { return st.server_error(ctx, ctx.random_error.clone()) }")
+        out_line(mut r, "        return bloodstro.rt.server_island_response(out.finish().into_str())")
             out_line(mut r, "    }")
         }
         out_line(mut r, "    http.Response.status(404)")
@@ -1831,7 +1878,11 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "fn dispatch(st: bloodstro.rt.State, req: http.Request, idx: u64) -> http.Response $NEEDS {")
     out_line(mut r, "    let ctx = st.make_ctx(req, idx)")
     if fetch_hook {
-        out_line(mut r, "    let res = $fetch_ns.fetch(mut ctx, { mut c => dispatch_ctx(st, req, idx, mut c) })")
+        if fetch_steps {
+            out_line(mut r, "    let res = $fetch_ns.fetch(st, mut ctx, Steps { req: req.clone(), idx: idx })")
+        } else {
+            out_line(mut r, "    let res = $fetch_ns.fetch(mut ctx, { mut c => dispatch_ctx(st, req, idx, mut c) })")
+        }
     } else {
         out_line(mut r, "    let res = dispatch_ctx(st, req, idx, mut ctx)")
     }
@@ -1840,6 +1891,11 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "")
     out_line(mut r, "fn dispatch_ctx(st: bloodstro.rt.State, req: http.Request, idx: u64, mut ctx: bloodstro.rt.Ctx) -> http.Response $NEEDS {")
     out_line(mut r, "    if st.gate(mut ctx, idx) is .Some(answer) { return answer }")
+    out_line(mut r, "    run_mw(st, req, idx, mut ctx, { mut c => run_route(st, req, idx, mut c) })")
+    out_line(mut r, "}")
+    out_line(mut r, "")
+    out_line(mut r, "/// `middleware.blood` around `next` (Astro: `middleware(state, next)`).")
+    out_line(mut r, "fn run_mw(st: bloodstro.rt.State, req: http.Request, idx: u64, mut ctx: bloodstro.rt.Ctx, next: (mut bloodstro.rt.Ctx) -> http.Response) -> http.Response $NEEDS {")
     if mw_before {
         out_line(mut r, "    if $mw_ns.before(mut ctx) is .Some(early) {")
         out_line(mut r, "        if ctx.rewrite_to.is_empty() {")
@@ -1850,9 +1906,9 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     // `ctx.rewrite(path)` (middleware or page) serves another route under the same URL
     if mw_on_request {
         // Astro onRequest(context, next): next runs the route (and any rewrite) with the context the handler passes
-        out_line(mut r, "    let res = $mw_ns.on_request(mut ctx, { mut c => run_route(st, req, idx, mut c) })")
+        out_line(mut r, "    let res = $mw_ns.on_request(mut ctx, next)")
     } else {
-        out_line(mut r, "    let res = run_route(st, req, idx, mut ctx)")
+        out_line(mut r, "    let res = next(mut ctx)")
     }
     if mw_after {
         out_line(mut r, "    let sent = ctx.headers.len()")
@@ -1863,6 +1919,11 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "")
     out_line(mut r, "fn run_route(st: bloodstro.rt.State, req: http.Request, idx: u64, mut ctx: bloodstro.rt.Ctx) -> http.Response $NEEDS {")
     if act_server { out_line(mut r, "    if st.handle_action(mut ctx, { mut c, n => $act_ns.server(mut c, n) }) is .Some(answer) { return answer }") }
+    out_line(mut r, "    run_pages(st, req, idx, mut ctx)")
+    out_line(mut r, "}")
+    out_line(mut r, "")
+    out_line(mut r, "/// Route dispatch with rewrites (Astro: `pages(state)`).")
+    out_line(mut r, "fn run_pages(st: bloodstro.rt.State, req: http.Request, idx: u64, mut ctx: bloodstro.rt.Ctx) -> http.Response $NEEDS {")
     out_line(mut r, "    let ridx = if ctx.rewrite_to.is_empty() { idx } else { st.apply_rewrite(mut ctx) }")
     out_line(mut r, "    let res = route(st, req, ridx, mut ctx)")
     out_line(mut r, "    let hops: u64 = 0")
@@ -1873,6 +1934,29 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "    }")
     out_line(mut r, "    res")
     out_line(mut r, "}")
+    out_line(mut r, "")
+    // the steps of the pipeline, for a `src/fetch.blood` that composes them (Astro: `astro/fetch`)
+    out_line(mut r, "/// The pipeline of one request as steps for `src/fetch.blood` (Astro `astro/fetch`).")
+    out_line(mut r, "pub struct Steps {")
+    out_line(mut r, "    pub req: http.Request")
+    out_line(mut r, "    pub idx: u64")
+    out_line(mut r, "}")
+    out_line(mut r, "")
+    out_line(mut r, "/// Everything: gate, middleware, actions, pages (Astro: `astro(state)`).")
+    out_line(mut r, "pub fn Steps.astro(s: Steps, st: bloodstro.rt.State, mut ctx: bloodstro.rt.Ctx) -> http.Response $NEEDS { dispatch_ctx(st, s.req, s.idx, mut ctx) }")
+    out_line(mut r, "/// Trailing slash, redirects, i18n, route cache and 404 decisions; `Some` answers the request (Astro: `trailingSlash`, `redirects`, `notFound`).")
+    out_line(mut r, "pub fn Steps.gate(s: Steps, st: bloodstro.rt.State, mut ctx: bloodstro.rt.Ctx) -> Option<http.Response> $NEEDS { st.gate(mut ctx, s.idx) }")
+    out_line(mut r, "/// `middleware.blood` around `next` (Astro: `middleware(state, next)`).")
+    out_line(mut r, "pub fn Steps.middleware(s: Steps, st: bloodstro.rt.State, mut ctx: bloodstro.rt.Ctx, next: (mut bloodstro.rt.Ctx) -> http.Response) -> http.Response $NEEDS { run_mw(st, s.req, s.idx, mut ctx, next) }")
+    if act_server {
+        out_line(mut r, "/// `/_actions/*` RPC calls; `Some` answers the request (Astro: `actions(state)`).")
+        out_line(mut r, "pub fn Steps.actions(s: Steps, st: bloodstro.rt.State, mut ctx: bloodstro.rt.Ctx) -> Option<http.Response> $NEEDS { st.handle_action(mut ctx, { mut c, n => $act_ns.server(mut c, n) }) }")
+    } else {
+        out_line(mut r, "/// Without `src/actions.blood` there is nothing to answer (Astro: `actions(state)`).")
+        out_line(mut r, "pub fn Steps.actions(s: Steps, st: bloodstro.rt.State, mut ctx: bloodstro.rt.Ctx) -> Option<http.Response> $NEEDS { .None }")
+    }
+    out_line(mut r, "/// Route dispatch with rewrites (Astro: `pages(state)`).")
+    out_line(mut r, "pub fn Steps.pages(s: Steps, st: bloodstro.rt.State, mut ctx: bloodstro.rt.Ctx) -> http.Response $NEEDS { run_pages(st, s.req, s.idx, mut ctx) }")
     out_line(mut r, "")
     // a page whose r_N would only render (no segment split, 404 status, static-paths guard or method check) is called directly
     let plain_pg: Vec<bool> = []
@@ -2150,8 +2234,9 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             write_if_changed(std.path.join(sdir, "${strings_id(u.file)}.txt"), strings_file(u.compiled.strings))?
         }
     }
-    gen_files.push(("site/caps.blood", "namespace site.caps\n\n// the host services every generated function needs, named once\npub bundle site.caps.Sys = { std.sys.SystemFs, std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live }\n"))
+    gen_files.push(("site/caps.blood", "namespace site.caps\n\n// the host services every generated function needs, named once\npub bundle site.caps.Sys = { std.sys.SystemFs, std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, std.sys.SystemProcess }\n"))
     gen_files.push(("site/bs_attrs.blood", attrs_source_with(all_text.contains("site.bs_attrs.slot_render("), all_text.contains("site.bs_attrs.strs("))))
+    if uses_loaders { uses_extras = true }
     if uses_builtins {
         uses_extras = true
         gen_files.push(("site/builtins_code.blood", builtin_code_source()))
@@ -2166,7 +2251,8 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     let ex_member: str = if uses_extras { "\"_fw/extras\", " } else { "" }
     let db_member: str = if uses_db { "\"_fw/db\", \"_fw/db/hrana\", " } else { "" }
     let redis_member: str = if uses_redis { "\"_fw/db/rsession\", " } else { "" }
-    out_line(mut ws, "    members: [\"_fw/rt\", \"_fw/islands\", \"_fw/content\", $ex_member$db_member$redis_member\"site\"]")
+    let loaders_member: str = if uses_loaders { "\"_fw/loaders\", " } else { "" }
+    out_line(mut ws, "    members: [\"_fw/rt\", \"_fw/islands\", \"_fw/content\", $ex_member$db_member$redis_member$loaders_member\"site\"]")
     out_line(mut ws, "    grants: [")
     out_line(mut ws, "        Grant { via: [\"http\", \"schedule\"], caps: [.Clock] }")
     out_line(mut ws, "        Grant { via: [\"http\", \"tls\"], caps: [.Fs] }")
@@ -2195,6 +2281,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         out_line(mut pk, "        Dep { name: \"sql.pg\", source: .Blood, caps: [.Clock, .Fs, .Net, .Random] }")
         out_line(mut pk, "        Dep { name: \"bloodstro.db.hrana\", source: .Path { path: \"../_fw/db/hrana\" }, caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio] }")
     }
+    if uses_loaders { out_line(mut pk, "        Dep { name: \"bloodstro.loaders\", source: .Path { path: \"../_fw/loaders\" }, caps: $CAPS }") }
     if uses_redis {
         out_line(mut pk, "        Dep { name: \"bloodstro.db.rsession\", source: .Path { path: \"../_fw/db/rsession\" }, caps: [.Clock, .Fs, .Net, .Random, .Env] }")
         out_line(mut pk, "        Dep { name: \"redis\", source: .Blood, caps: [.Clock, .Fs, .Net, .Random] }")
@@ -2203,7 +2290,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut pk, "    ]")
     out_line(mut pk, "}")
 
-    copy_framework(fw, gen_dir, uses_extras, uses_db, uses_redis)?
+    copy_framework(fw, gen_dir, uses_extras, uses_db, uses_redis, uses_loaders)?
     write_if_changed(std.path.join(gen_dir, "workspace.blood"), ws.to_str() ?? "")?
     write_if_changed(std.path.join(gen_dir, "site/package.blood"), pk.to_str() ?? "")?
     // remove stale generated files
@@ -2249,6 +2336,13 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         }
         gen_files = rx
         gen_files.push(("site/redis_session.blood", REDIS_SESSION_SRC.clone()))
+    }
+    if uses_loaders {
+        let nx: Vec<(str, str)> = []
+        for g in gen_files {
+            if g.0.starts_with("site/") && !g.0.starts_with("site/u/") { nx.push((g.0.clone(), extend_net(g.1, uses_redis))) } else { nx.push((g.0.clone(), g.1.clone())) }
+        }
+        gen_files = nx
     }
     // pages may propagate `bloodstro.extras.img.Error` (get_image) with `?` when the site uses extras: it joins every
     // generated fails row and the generated catches answer it (route: 500, prerender: build failure)

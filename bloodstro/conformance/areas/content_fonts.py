@@ -6,8 +6,14 @@ from lib import *
 
 SUSPECT = "extras/src/fonts.blood"
 FD = "/usr/share/fonts/truetype/freefont/"
+DJ = "/usr/share/fonts/truetype/dejavu/"
 FILES = {"FreeSans.ttf": FD + "FreeSans.ttf", "FreeSansBold.ttf": FD + "FreeSansBold.ttf", "FreeSerif.ttf": FD + "FreeSerif.ttf",
          "FreeSerifItalic.ttf": FD + "FreeSerifItalic.ttf", "FreeMono.ttf": FD + "FreeMono.ttf"}
+if not all(os.path.exists(p) for p in FILES.values()):
+    # hosts without GNU FreeFont: the files are only fixtures (committed nothing), DejaVu stands in under the same names
+    FD = DJ
+    FILES = {"FreeSans.ttf": DJ + "DejaVuSans.ttf", "FreeSansBold.ttf": DJ + "DejaVuSans-Bold.ttf", "FreeSerif.ttf": DJ + "DejaVuSerif.ttf",
+             "FreeSerifItalic.ttf": DJ + "DejaVuSansMono-Oblique.ttf", "FreeMono.ttf": DJ + "DejaVuSansMono.ttf"}
 
 ASTRO_CONFIG = """
 import { defineConfig, fontProviders } from 'astro/config';
@@ -55,7 +61,7 @@ def suites():
         return []
     import io
     from fontTools.ttLib import TTFont
-    f = TTFont(FD + "FreeSans.ttf")
+    f = TTFont(FILES["FreeSans.ttf"])
     f.flavor = "woff2"
     wb = io.BytesIO()
     f.save(wb)

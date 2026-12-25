@@ -388,12 +388,12 @@ pub fn render_family(family: FontFamily, opts: FontOptions) -> FontOutput needs 
             srcs.push(if fmt.is_empty() { "url(\"$url\")" } else { "url(\"$url\") format(\"$fmt\")" })
             files.push(name.clone())
             if idx == 0 {
-                if family.preload { preloads.push("<link rel=\"preload\" href=\"$url\" as=\"font\" type=\"${mime_of(ext)}\" crossorigin>") }
+                if family.preload { let tag = "<link rel=\"preload\" href=\"$url\" as=\"font\" type=\"${mime_of(ext)}\" crossorigin>"; if !preloads.contains(tag) { preloads.push(tag) } }
                 first_bytes.push(bytes)
             }
             idx += 1
         }
-        let props: Vec<(str, str)> = [("src", std.text.join(srcs, ", ")), ("font-display", if v.display.is_empty() { family.display.clone() } else { v.display.clone() }), ("unicode-range", v.unicode_range.clone()), ("font-weight", v.weight.clone()), ("font-style", v.style.clone())]
+        let props: Vec<(str, str)> = [("src", std.text.join(srcs, ", ")), ("font-display", if v.display.is_empty() { family.display.clone() } else { v.display.clone() }), ("unicode-range", v.unicode_range.replace(", ", ",")), ("font-weight", v.weight.clone()), ("font-style", v.style.clone())]
         css.push(font_face(uname, props))
     }
     let stack: Vec<str> = [uname.clone()]
@@ -438,7 +438,7 @@ pub fn render_family(family: FontFamily, opts: FontOptions) -> FontOutput needs 
                     // sizeAdjust = (pn/pd) / (fn/fd)
                     let sa_n = pref_ratio_n * fb_ratio_d
                     let sa_d = pref_ratio_d * fb_ratio_n
-                    let props: Vec<(str, str)> = [("src", "local(\"${font}\")"), ("font-display", if v.display.is_empty() { family.display.clone() } else { v.display.clone() }), ("unicode-range", v.unicode_range.clone()), ("font-weight", wt), ("font-style", v.style.clone())]
+                    let props: Vec<(str, str)> = [("src", "local(\"${font}\")"), ("font-display", if v.display.is_empty() { family.display.clone() } else { v.display.clone() }), ("font-weight", wt), ("font-style", v.style.clone())]
                     let adj_n = pm.units * sa_n
                     let adj_d = sa_d
                     if sa_n != sa_d && sa_n != 0 && sa_d != 0 { props.push(("size-adjust", round4(sa_n, sa_d))) }

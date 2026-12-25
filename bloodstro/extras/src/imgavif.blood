@@ -53,10 +53,33 @@ pub fn Optimizer.transform_avif(o: Optimizer, src: [u8], stem: str, tw: u32, th:
     let .Some(b) = bin else {
         return (o.transform(src, stem, tw, th, .Webp, opts)?, "avifenc not found (set BLOODSTRO_AVIFENC or put avifenc on PATH): wrote WebP instead of AVIF")
     }
-    let (png, w, h, _f) = render(src, tw, th, .Png, opts)?
-    let enc = avif_encode_with(b, png, opts.quality, std.path.join(o.cache_dir, "avif-tmp"))
-    let .Some(bytes) = enc else {
-        return (o.transform(src, stem, tw, th, .Webp, opts)?, "avifenc failed: wrote WebP instead of AVIF")
+    // the encode cache: identical requests never run avifenc again (the file and its "<w> <h>" sidecar)
+    let key = param_key(bloodstro.extras.util.blake3_hex(src, 24), tw, th, .Avif, opts)
+    let cpath = std.path.join(o.cache_dir, "${key}.avif")
+    let dpath = "${cpath}.dim"
+    let cached: Vec<u8> = try { std.sys.Fs.read(cpath)? } catch { _ => [] }
+    let dim_t: str = try { std.sys.Fs.read_text(dpath)? } catch { _ => "" }
+    let dims = dim_t.trim().split(" ")
+    let w: u32 = 0
+    let h: u32 = 0
+    let bytes: Vec<u8> = []
+    if !cached.is_empty() && dims.len() == 2 && is_avif(cached.view_of()) {
+        bytes = cached
+        w = (std.num.parse_u64(dims[0]) catch { _ => 0 }).to_u32()
+        h = (std.num.parse_u64(dims[1]) catch { _ => 0 }).to_u32()
+    }
+    if w == 0 || h == 0 {
+        let (png, rw, rh, _f) = render(src, tw, th, .Png, opts)?
+        let enc = avif_encode_with(b, png, opts.quality, std.path.join(o.cache_dir, "avif-tmp"))
+        let .Some(eb) = enc else {
+            return (o.transform(src, stem, tw, th, .Webp, opts)?, "avifenc failed: wrote WebP instead of AVIF")
+        }
+        bytes = eb
+        w = rw
+        h = rh
+        try { std.sys.Fs.make_dir_all(o.cache_dir)? } catch { _ => () }
+        let _ = write_if_missing(cpath, bytes.clone())
+        try { std.sys.Fs.write(dpath, std.bytes.of_str("${w} ${h}"))? } catch { _ => () }
     }
     let digest = bloodstro.extras.util.blake3_hex(bytes.clone(), 10)
     let name = "${safe_stem(stem)}-${digest}-${w}x${h}.avif"

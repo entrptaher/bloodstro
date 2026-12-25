@@ -1,0 +1,57 @@
+namespace bloodstro.loaders.net
+
+// Build-time wrappers for a generated site: the same functions as `bloodstro.loaders`, `.fonts` and `.images`, with the
+// HTTP client provided inside (`http.ClientFetch` over TLS, system DNS), so a page's frontmatter can call them with the
+// effects of its own row (a site that mentions `bloodstro.loaders` gets Net, Dns, Poll, TlsRoots and Process added to
+// every generated row, cli/src/gen.blood `extend_net`). Astro fetches loaders, fonts and remote images at build time
+// without a host filter, so private addresses and `http://` are allowed here; the on-demand `/_bs/image` endpoint keeps
+// its allowlist (`image.domains`, `remotePatterns`) in front of every fetch.
+
+pub fn fetch_config() -> http.ClientFetchConfig {
+    http.ClientFetchConfig { allow_http: true, allow_private_ips: true }
+}
+
+pub fn json_api(o: bloodstro.loaders.JsonApi) -> Vec<bloodstro.content.RawEntry> needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random } fails { bloodstro.loaders.LoaderError } {
+    provide { http.DnsLookup, http.ClientFetch(fetch_config()) } { bloodstro.loaders.json_api(o)? }
+}
+
+pub fn feed(url: str) -> Vec<bloodstro.content.RawEntry> needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random } fails { bloodstro.loaders.LoaderError } {
+    provide { http.DnsLookup, http.ClientFetch(fetch_config()) } { bloodstro.loaders.feed(url)? }
+}
+
+pub fn github_releases(owner: str, repo: str, token: str, api: str) -> Vec<bloodstro.content.RawEntry> needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random } fails { bloodstro.loaders.LoaderError } {
+    provide { http.DnsLookup, http.ClientFetch(fetch_config()) } { bloodstro.loaders.github_releases(owner, repo, token, api)? }
+}
+
+pub fn notion_database(database: str, token: str, api: str) -> Vec<bloodstro.content.RawEntry> needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random } fails { bloodstro.loaders.LoaderError } {
+    provide { http.DnsLookup, http.ClientFetch(fetch_config()) } { bloodstro.loaders.notion_database(database, token, api)? }
+}
+
+pub fn airtable(base: str, table: str, token: str, api: str) -> Vec<bloodstro.content.RawEntry> needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random } fails { bloodstro.loaders.LoaderError } {
+    provide { http.DnsLookup, http.ClientFetch(fetch_config()) } { bloodstro.loaders.airtable(base, table, token, api)? }
+}
+
+pub fn pocketbase(url: str, collection: str, token: str) -> Vec<bloodstro.content.RawEntry> needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random } fails { bloodstro.loaders.LoaderError } {
+    provide { http.DnsLookup, http.ClientFetch(fetch_config()) } { bloodstro.loaders.pocketbase(url, collection, token)? }
+}
+
+pub fn google_font(family: str, weights: Vec<str>, styles: Vec<str>, subsets: Vec<str>, dir: str, api: str) -> Vec<bloodstro.extras.fonts.FontVariant> needs { std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random } fails { bloodstro.loaders.fonts.ProviderError } {
+    provide { http.DnsLookup, http.ClientFetch(fetch_config()) } { bloodstro.loaders.fonts.google(family, weights, styles, subsets, dir, api)? }
+}
+
+pub fn fontsource_font(id: str, weights: Vec<str>, styles: Vec<str>, subsets: Vec<str>, dir: str, cdn: str) -> Vec<bloodstro.extras.fonts.FontVariant> needs { std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random } fails { bloodstro.loaders.fonts.ProviderError } {
+    provide { http.DnsLookup, http.ClientFetch(fetch_config()) } { bloodstro.loaders.fonts.fontsource(id, weights, styles, subsets, dir, cdn)? }
+}
+
+pub fn infer_remote_size(url: str, cfg: bloodstro.extras.imgsvc.ImageConfig) -> (u32, u32, str) needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random } fails { bloodstro.loaders.images.RemoteError } {
+    provide { http.DnsLookup, http.ClientFetch(fetch_config()) } { bloodstro.loaders.images.infer_remote_size(url, cfg)? }
+}
+
+pub fn fetch_remote(url: str, cfg: bloodstro.extras.imgsvc.ImageConfig, max_bytes: u64) -> Vec<u8> needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random } fails { bloodstro.loaders.images.RemoteError } {
+    provide { http.DnsLookup, http.ClientFetch(fetch_config()) } { bloodstro.loaders.images.fetch_remote(url, cfg, max_bytes)? }
+}
+
+/// The on-demand endpoint: `respond_with_fetch` checks the allowlist first (403) and fetches only a listed URL.
+pub fn respond(query: str, cfg: bloodstro.extras.imgsvc.ImageConfig) -> bloodstro.extras.imgsvc.Reply needs { std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random } {
+    provide { http.DnsLookup, http.ClientFetch(fetch_config()) } { bloodstro.loaders.images.respond_with_fetch(query, cfg) }
+}

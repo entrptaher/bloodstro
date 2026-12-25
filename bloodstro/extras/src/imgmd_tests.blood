@@ -22,7 +22,7 @@ fn put_bytes(path: str, b: Vec<u8>) needs { std.sys.Fs } {
 
 struct Out { html: str, rep: Report }
 
-fn run(html: str, dir: str, root: str, mo: Options) -> Out needs { std.sys.Fs } {
+fn run(html: str, dir: str, root: str, mo: Options) -> Out needs { std.sys.Fs, std.sys.Process } {
     let op = bloodstro.extras.img.Optimizer { out_dir: std.path.join(root, "dist/_bs/img"), cache_dir: std.path.join(root, "cache") }
     let (h, r) = optimize_html_images(html, dir, op, mo)
     Out { html: h, rep: r }

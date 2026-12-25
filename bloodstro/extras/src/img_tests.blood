@@ -36,7 +36,7 @@ fn pl(sw: u32, sh: u32, o: Options) -> P {
     P { tw: a, th: b, ws: c, ok: true }
 }
 
-fn hi(op: Optimizer, src: [u8], stem: str, o: Options) -> H needs { std.sys.Fs } {
+fn hi(op: Optimizer, src: [u8], stem: str, o: Options) -> H needs { std.sys.Fs, std.sys.Process } {
     let (a, b) = op.img(src, stem, o) catch { _ => return H { html: "", vs: [] } }
     H { html: a, vs: b }
 }
@@ -45,7 +45,7 @@ fn rd(path: str) -> Vec<u8> needs { std.sys.Fs } {
     std.sys.Fs.read(path) catch { _ => [] }
 }
 
-fn pic(op: Optimizer, src: [u8], o: Options) -> H needs { std.sys.Fs } {
+fn pic(op: Optimizer, src: [u8], o: Options) -> H needs { std.sys.Fs, std.sys.Process } {
     let fm: Vec<Fmt> = [.Webp]
     let (a, b) = op.picture(src, "p", o, fm, .Jpeg) catch { _ => return H { html: "", vs: [] } }
     H { html: a, vs: b }

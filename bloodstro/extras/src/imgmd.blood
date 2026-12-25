@@ -163,7 +163,7 @@ fn safe(stem: str) -> str {
 }
 
 /// Rewritten `<img>` for one source, or `.None` when the file cannot be used.
-fn rewrite_one(attrs: Vec<Attr>, src: str, full: str, op: bloodstro.extras.img.Optimizer, mo: Options, mut rep: Report) -> Option<str> needs { std.sys.Fs } {
+fn rewrite_one(attrs: Vec<Attr>, src: str, full: str, op: bloodstro.extras.img.Optimizer, mo: Options, mut rep: Report) -> Option<str> needs { std.sys.Fs, std.sys.Process } {
     let .Some(bytes) = read_file(full) else {
         rep.warnings.push("image not found: $src (looked for $full)")
         return .None
@@ -236,7 +236,7 @@ fn lexical_path(p: str) -> str {
 
 /// Rewrite the local images in `html`. `base_dir` is the directory of the file the text came from; relative
 /// `src` values resolve against it. Output files go to `op.out_dir` (served under `op.url_prefix`).
-pub fn optimize_html_images(html: str, base_dir: str, op: bloodstro.extras.img.Optimizer, mo: Options) -> (str, Report) needs { std.sys.Fs } {
+pub fn optimize_html_images(html: str, base_dir: str, op: bloodstro.extras.img.Optimizer, mo: Options) -> (str, Report) needs { std.sys.Fs, std.sys.Process } {
     let rep = Report { rewritten: 0, files: [], warnings: [] }
     let b: [u8] = html
     let n = b.len()
@@ -294,7 +294,7 @@ pub fn optimize_html_images(html: str, base_dir: str, op: bloodstro.extras.img.O
 /// Called by pages compiled from `.md`: rewrite one `<img>` tag whose `src` is relative to `dir` (the page's directory
 /// from the project root). Files go to `<out_dir>/_bs/img/` and are served under `<base>/_bs/img/`. A missing or
 /// unsupported image leaves the tag unchanged.
-pub fn page_img(out_dir: str, base: str, dir: str, tag: str) -> str needs { std.sys.Fs } {
+pub fn page_img(out_dir: str, base: str, dir: str, tag: str) -> str needs { std.sys.Fs, std.sys.Process } {
     let op = bloodstro.extras.img.Optimizer { out_dir: "${out_dir}/_bs/img", url_prefix: "${base}/_bs/img/", cache_dir: ".bloodstro/cache/img" }
     optimize_html_images(tag, dir, op, Options {}).0
 }
@@ -321,7 +321,7 @@ fn unlit(s: str) -> str {
 /// every `<Fragment set:html={bloodstro.extras.imgmd.page_img(ctx.out_dir, ctx.base, "<dir>", "<img ...>")} />` in a
 /// compiled `.md` page becomes a static `<Fragment set:html={"<optimized img>"} />`. `root` is the project root (the
 /// `<dir>` values are relative to it), images are written to `out_dir` and linked as `url_prefix<name>`.
-pub fn resolve_page_images(bstro: str, root: str, out_dir: str, url_prefix: str) -> (str, Report) needs { std.sys.Fs } {
+pub fn resolve_page_images(bstro: str, root: str, out_dir: str, url_prefix: str) -> (str, Report) needs { std.sys.Fs, std.sys.Process } {
     let rep = Report { rewritten: 0, files: [], warnings: [] }
     let head = "<Fragment set:html={bloodstro.extras.imgmd.page_img(ctx.out_dir, ctx.base, \""
     let b: [u8] = bstro
