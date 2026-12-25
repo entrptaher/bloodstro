@@ -71,3 +71,69 @@ Commits: `737e2358a2ae2f09f70485aa21ab33d274ac9f72` (implementation + `rt_sec_li
 ```
 2. `bloodstro/rt/src/server_islands.blood` (already in this branch for lead reference): `.Post` branch adds
    `if raw.len() > body_limit_or_default(st.cfg.server_island_body_size_limit) { return .None }` after `req.body_bytes()`, plus `pub fn State.server_island_error`.
+
+## Round 6 U2 / U7 / U13 — DONE & VERIFIED on HEAD (`dcc1303`)
+
+Commits: `5b620e6d900f7e592b9930ae8e7ad3896e0adb4e` (implementation + area files) and `dcc130314fd31b835dd5a213fafe7631ad471c21` (`mw_context` `.clone()` + endpoint JSON key quoting fixes). `rt_container.py` `needs` fix is also in `dcc1303` (`rt_container` now **2/2** again).
+
+Proof on `CONF_FW=HEAD` (git archive snapshot of `dcc1303`, `CONF_PORT_OFFSET=6000` `JOBS=4`, and `CONF_PORT_OFFSET=9000` `JOBS=1` for `rt_i18n` which shares one Astro port between its own sub-suites): **104 pass, 0 fail** and **36 pass, 0 fail**.
+- **U2** (`serverIslands.routePrefix`): `rt_r6_si_prefix` **4/4** vs live Astro 7.5.3 `@astrojs/node` server with `serverIslands: { routePrefix: '/app1/_internal-islands/' }` and i18n `prefixDefaultLocale: true` (Blood config given `"app1/_internal-islands"` without slashes -> normalized). Custom prefix URLs emitted and hide props, island endpoint renders `Secret Island-5`, old `/_server-islands/` 404 on both, missing params 400 on both. `config.blood` adds `server_islands_route_prefix`; `ctx.blood` `si_prefix`; `server.blood`/`gate.blood` pass prefix through.
+- **U7** (`astro:i18n` helpers): `rt_r6_i18n` **7/7** vs `astro/dist/i18n/index.js` + `path.js` — `pathHasLocale`, `getRelativeLocaleUrlList`, `getAbsoluteLocaleUrlList`, `toCodes`, `toPaths` across 6 configs (plain/path/mixed locales, domains, base, trailingSlash, format) + live `Ctx` wrappers (`ctx.path_has_locale`, `ctx.locale_urls`, `ctx.locale_absolute_urls`, `ctx.locale_codes`, `ctx.locale_paths`), plus `normalizeTheLocale` (9 inputs) and mixed `toCodes`/`toPaths`. Also fixed `extras/src/i18n.blood` `absolute_url` to pass `isBuild=true` (`absolute_url_build`) and synced `x_i18n.blood`. `rt_i18n` **35/35** (serial) confirms no regression.
+- **U13** (`astro:middleware`): `rt_r6_middleware` **4/4** vs `astro/dist/core/middleware/index.js` and `core/routing/rewrite.js` — `createContext` fields (`rt/src/mw_context.blood` `create_context_fields`, 12 URL/locale cases), `setOriginPathname`/`getOriginPathname` (54 trailingSlash x format cases + raw percent-encoded and stored-override paths; `server.blood` `origin_pathname_of`), `trySerializeLocals` (11 JSON values + `undefined` refusal with exact message `"The passed value can't be serialized."`).
+- Regressions in the same `CONF_FW=HEAD` runs: `rt_sec_limits` 9/9 (U8), `rt_server` 31/31, `rt_actions` 21/21, `rt_server_islands` 7/7, `compiler_reserved` 8/8, `compiler_serverisland` 5/5, `rt_middleware` 5/5, `rt_container` 2/2.
+
+Propose lead tick: U2, U7, U13. Note `rt_i18n` internal parallel port race is pre-existing (not a product bug); run `ONLY=rt_i18n JOBS=1` when verifying in parallel batches.
+
+### Cross-owner hunk for U2 (`bloodstro/rt/src/server_islands.blood`, committed in `5b620e6`)
+
+```diff
+diff --git a/bloodstro/rt/src/server_islands.blood b/bloodstro/rt/src/server_islands.blood
+index 144df7f..724f1ce 100644
+--- a/bloodstro/rt/src/server_islands.blood
++++ b/bloodstro/rt/src/server_islands.blood
+@@ -17,6 +17,15 @@ struct SiBody {
+ }
+ 
+ const SI_SEGMENT: str = "/_server-islands/"
++
++/// `serverIslands.routePrefix` normalized to a leading and trailing `/` (empty falls back to `/_server-islands/`).
++pub fn server_island_prefix(p: str) -> str {
++    let s = if p.is_empty() { SI_SEGMENT } else { p.clone() }
++    if !s.starts_with("/") { s = "/$s" }
++    if !s.ends_with("/") { s = "$s/" }
++    s
++}
++
+ /// Longer URLs are sent as a POST body (proxies and browsers cap URL length).
+ const SI_MAX_URL: u64 = 2000
+ 
+@@ -46,7 +55,8 @@ pub fn server_island(mut out: http.HtmlBuf, mut ctx: Ctx, name: str, props_json:
+         },
+     }
+     let base = strip_trailing_slash(ctx.base.clone())
+-    let url = "$base${SI_SEGMENT}$name"
++    let seg = server_island_prefix(ctx.si_prefix)
++    let url = "$base${seg}$name"
+     out.raw("<!--[if astro]>server-island-start<![endif]-->")
+     out.raw(fallback_html)
+     if !ctx.si_helper {
+@@ -76,13 +86,15 @@ fn last_segment(url: str) -> str {
+ /// True when the request path is below `<base>/_server-islands/`.
+ pub fn State.server_island_path(st: State, req: http.Request) -> bool {
+     let base = strip_trailing_slash(st.cfg.base.clone())
+-    raw_path(req).starts_with("$base${SI_SEGMENT}")
++    let seg = server_island_prefix(st.cfg.server_islands_route_prefix)
++    raw_path(req).starts_with("$base$seg")
+ }
+ 
+ /// Name and (decrypted) props of the island the request asks for; `None` for a bad name, method, token or key.
+ pub fn State.open_server_island(st: State, req: http.Request) -> Option<ServerIslandCall> {
+     let base = strip_trailing_slash(st.cfg.base.clone())
+-    let prefix = "$base${SI_SEGMENT}"
++    let seg = server_island_prefix(st.cfg.server_islands_route_prefix)
++    let prefix = "$base$seg"
+     let path = raw_path(req)
+     if !path.starts_with(prefix) { return .None }
+     let name: str = path[prefix.len()..path.len()].clone()
+```
+(plus a 7-line unit `test "server island route prefix normalization"` after `finish_server_island`.)
