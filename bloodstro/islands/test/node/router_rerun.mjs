@@ -103,7 +103,7 @@ const search = async (label) => {
 await nav("/search");
 const sdoc = fs.readFileSync(file("/search"), "utf8");
 const smods = [...sdoc.matchAll(/<script type="module" src="([^"]+)"/g)].map((m) => m[1]);
-ok(smods.length === 2 && smods.some((m) => /bs-router/.test(m)) && !/bloodstro-island|\.wasm/.test(sdoc), "/search ships the router and its page script, no island, no wasm: " + smods);
+ok(smods.length === 1 && /bs-page/.test(smods[0]) && /site-search/.test(fs.readFileSync(file(smods[0]), "utf8")) && !/bloodstro-island|\.wasm/.test(sdoc), "/search ships ONE file with the router and its page script, no island, no wasm: " + smods);
 ok(smods.every((m) => ran.get(m) >= 1), "/search: its scripts ran after the router navigation");
 await search("/search (first visit)");
 await nav("/blog");

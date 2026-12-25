@@ -224,12 +224,16 @@ pub fn css_output_pass(dist: str, base: str, assets_url: str, assets_path: str, 
             r.push_str("<link rel=\"stylesheet\" href=\"$assets_url$fname\">")
         }
         greps.push(r.to_str() ?? "")
-        // the one-file form of the group's island pages
-        if g_isl[g] && !shared_link.is_empty() && !ot.is_empty() {
-            let both = "${split.shared}${ot}"
-            let fname = "p.${hash_hex(std.bytes.of_str(both).view_of())}.css"
-            write_if_changed(std.path.join(assets_path, fname), both)?
-            gone.push("<link rel=\"stylesheet\" href=\"$assets_url$fname\">")
+        // the one-file form of the group's island pages: the group's CSS pruned against those pages' tokens only
+        if g_isl[g] {
+            let iu: Set<str> = Set.new()
+            for p in gpages[g] { if isl_page[p] { for t in toks[p].items_view() { iu.insert(t.clone()) } } }
+            let one = prune_css(gtexts[g], iu)
+            if one.is_empty() { gone.push("") } else {
+                let fname = "p.${hash_hex(std.bytes.of_str(one).view_of())}.css"
+                write_if_changed(std.path.join(assets_path, fname), one)?
+                gone.push("<link rel=\"stylesheet\" href=\"$assets_url$fname\">")
+            }
         } else {
             gone.push("")
         }
