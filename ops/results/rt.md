@@ -47,3 +47,27 @@ Verified on HEAD (`CONF_FW=HEAD`, `CONF_PORT_OFFSET=3000`, unit/area runs withou
 - `rt_env` **4/4** on HEAD. `astro:env/client` public env check in progress.
 - Duplicate `x_*.blood` single source: `TMPDIR=/tmp bash bloodstro/rt/scripts/check-extras-sync.sh` -> `ok: rt/src/x_*.blood match extras/src (10 files)`. (CPU/RSS half already shown N/A by build-agent in row note.)
 - Container API: existing `rt_container.py` fixture failed to compile on HEAD because its endpoint `needs` omitted `std.sys.Process` (component render `SIG` in `builtins.blood` now includes it); fixing fixture and adding `astro/container` `experimental_AstroContainer.renderToString` oracle.
+
+### Slice 1 full `test.sh` (commit `f540bf2`, code identical to `4d0d9e7` for unit/e2e)
+
+`PORT=4400 bsrun bash bloodstro/cli/scripts/test.sh` -> exit 0, unit **564 passed / 0 failed**, e2e **243 checks, 0 failed**.
+
+## U8 (`security.actionBodySizeLimit`, `security.serverIslandBodySizeLimit`) — DONE & VERIFIED
+
+Commits: `737e2358a2ae2f09f70485aa21ab33d274ac9f72` (implementation + `rt_sec_limits.py`), `6afcd162aa3eadeec8befdcc960b634193f24ace` (test curl `Expect:` header fix).
+
+- `rt/src/config.blood`: `Config.action_body_size_limit` and `Config.server_island_body_size_limit` (both default `1048576`, `0` also selects the default via `body_limit_or_default`, matching Astro `defaults.js` + `serialized.js` falsy handling).
+- `rt/src/actions.blood` `read_input`: rejects bodies over `ctx.action_body_limit` with `ActionError("CONTENT_TOO_LARGE", "Request body exceeds $limit bytes")` (status 413 via existing `ActionError` mapping — matches Astro `parseRequestBody` message verbatim). Schema-less actions still skip body reading.
+- `rt/src/supervisor.blood` `serve_options`: transport `http.Config.max_body` raised to `max(action_body_size_limit, server_island_body_size_limit)` when larger than 1 MiB (unless explicit `max_body_bytes`), so a raised action limit actually reaches the action handler rather than being refused by the transport cap.
+- `rt/src/server_islands.blood`: POST body length checked in `open_server_island`; `State.server_island_error(req)` returns 413 for oversized POST, 400 otherwise (matches Astro `endpoint.js` `getRequestData` before component lookup).
+- Proof (`CONF_FW=HEAD` snapshot at `6afcd16`, `CONF_PORT_OFFSET=0`, `ONLY=rt_sec_limits`): **10 pass, 0 fail** — `rt_sec_limits` **9/9**, `hermetic` **1/1**. Two Bloodstro sites (limits 512/256 and 2097152/2097152) vs two live `@astrojs/node` standalone Astro 7.5.3 servers: action under/over limit (1.4 MB body accepted under big limit), island POST over limit 413, small bad island POST 400 on both. Unit: **565 passed, 0 failed**. Regressions on same code: `rt_actions` 17/17, `rt_sec_host` 10/10, `rt_sec_session` 2/2, `rt_server_islands` 7/7 (earlier run). Propose ticking U8.
+
+### Cross-owner hunks for U8
+
+1. `bloodstro/cli/src/gen.blood` (line ~1840, inside `has_deferred` server-island branch in `handle` codegen):
+```diff
+-        out_line(mut r, "            .None => return http.Response.status(400),")
++        out_line(mut r, "            .None => return st.server_island_error(req),")
+```
+2. `bloodstro/rt/src/server_islands.blood` (already in this branch for lead reference): `.Post` branch adds
+   `if raw.len() > body_limit_or_default(st.cfg.server_island_body_size_limit) { return .None }` after `req.body_bytes()`, plus `pub fn State.server_island_error`.
