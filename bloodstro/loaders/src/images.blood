@@ -32,7 +32,7 @@ pub fn infer_remote_size(url: str, cfg: bloodstro.extras.imgsvc.ImageConfig) -> 
 /// `respond` with remote sources fetched (Astro's generic endpoint with an allowed remote `href`): same answers as
 /// `respond` for local files; a listed remote image is downloaded, transformed and returned; 404 when the remote
 /// answers non-2xx.
-pub fn respond_with_fetch(query: str, cfg: bloodstro.extras.imgsvc.ImageConfig) -> bloodstro.extras.imgsvc.Reply needs { std.sys.Fs, http.Client } {
+pub fn respond_with_fetch(query: str, cfg: bloodstro.extras.imgsvc.ImageConfig) -> bloodstro.extras.imgsvc.Reply needs { std.sys.Fs, std.sys.Process, http.Client } {
     let .Some(t) = bloodstro.extras.imgsvc.parse_query(query) else { return bloodstro.extras.imgsvc.fail_reply(500, "Internal Server Error") }
     if t.src.starts_with("http:") || t.src.starts_with("https:") || t.src.starts_with("//") {
         if !bloodstro.extras.imgsvc.is_remote_allowed(if t.src.starts_with("//") { "https:${t.src}" } else { t.src.clone() }, cfg) { return bloodstro.extras.imgsvc.fail_reply(403, "Forbidden") }

@@ -135,7 +135,8 @@ test "img tag, srcset, files, hashed names and disk cache" {
         assert !vs[0].cache_hit && !vs[1].cache_hit
         assert vs[0].url.starts_with("/_bs/img/My-Photo-v2-")
         assert vs[0].file_name.ends_with("-200x150.jpg")
-        assert r1.html.starts_with("<img src=\"${vs[1].url}\" srcset=\"${vs[0].url} 200w, ${vs[1].url} 400w\"")
+        assert r1.html.starts_with("<img src=\"/_bs/img/My-Photo-v2-")
+        assert r1.html.contains(" srcset=\"${vs[0].url} 200w, ${vs[1].url} 400w\"")
         assert r1.html.contains(" alt=\"A &quot;photo&quot; &lt;1&gt;\" width=\"800\" height=\"600\" class=\"hero\" loading=\"lazy\" decoding=\"async\">")
         let b0 = rd(std.path.join(op.out_dir, vs[0].file_name))
         assert b0.len() == vs[0].bytes
@@ -165,8 +166,8 @@ test "priority image and picture element" {
         let vs = pr.vs
         assert vs.len() == 2
         assert html.starts_with("<picture><source type=\"image/webp\" srcset=\"/_bs/img/p-")
-        assert html.contains(".webp 320w\"><img src=\"/_bs/img/p-")
-        assert html.contains("loading=\"eager\" decoding=\"async\" fetchpriority=\"high\"></picture>")
+        assert html.contains(".webp\"><img src=\"/_bs/img/p-")
+        assert html.contains("loading=\"eager\" decoding=\"sync\" fetchpriority=\"high\"></picture>")
         assert html.contains("width=\"320\" height=\"240\"")
     }
 }

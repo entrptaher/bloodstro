@@ -1,0 +1,55 @@
+namespace bloodstro.content
+
+priv fn bridge_try(src: str, cfg: MarkdownConfig) -> SatteriReply needs { std.sys.Fs, std.sys.Process } {
+    render_satteri(src, cfg, ".satteri-test-cache") catch { e => return SatteriReply { ok: false, html: "", headings: [], error: e.message } }
+}
+
+test "satteri bridge renders shiki, dual themes, langAlias, prism and plain code blocks like Astro" {
+    provide { std.sys.SystemFs, std.sys.SystemProcess } {
+        let src = "# Title *here*\n\n```js\nconst x = 1;\n```\n\n```mylang\nlet a = 2;\n```\n"
+        let shiki = bridge_try(src, MarkdownConfig { syntax_highlight: "shiki" })
+        assert shiki.ok
+        assert shiki.html.contains("class=\"astro-code github-dark\"")
+        assert shiki.headings.len() == 1 && shiki.headings[0].slug == "title-here" && shiki.headings[0].text == "Title here"
+
+        let dual = bridge_try(src, MarkdownConfig { syntax_highlight: "shiki", shiki_config: "{\"themes\":{\"light\":\"github-light\",\"dark\":\"github-dark\"},\"defaultColor\":false,\"langAlias\":{\"mylang\":\"js\"},\"wrap\":true}" })
+        assert dual.ok
+        assert dual.html.contains("astro-code-themes github-light github-dark")
+        assert dual.html.contains("--shiki-light:")
+        assert dual.html.contains("white-space: pre-wrap")
+
+        let prism = bridge_try(src, MarkdownConfig { syntax_highlight: "prism" })
+        assert prism.ok && prism.html.contains("<pre class=\"language-js\" data-language=\"js\"><code class=\"language-js\">")
+
+        let plain = bridge_try(src, MarkdownConfig { syntax_highlight: "false" })
+        assert plain.ok && plain.html.contains("<pre><code class=\"language-js\">const x = 1;") && !plain.html.contains("astro-code")
+    }
+}
+
+test "satteri bridge gfm and legacy remarkRehype behavior" {
+    provide { std.sys.SystemFs, std.sys.SystemProcess } {
+        let table = "| a | b |\n|---|---|\n| 1 | 2 |\n\n~~gone~~\n"
+        let on = bridge_try(table, MarkdownConfig {})
+        assert on.ok && on.html.contains("<table>") && on.html.contains("<del>gone</del>")
+        let off = bridge_try(table, MarkdownConfig { gfm: false })
+        assert off.ok && !off.html.contains("<table>") && !off.html.contains("<del>")
+
+        let legacy = bridge_try("# x\n", MarkdownConfig { remark_rehype: "{\"footnoteLabel\":\"Notes\"}" })
+        assert !legacy.ok && legacy.error == legacy_markdown_error()
+    }
+}
+
+fn sat_hook_bang(t: str) -> str { t.replace("Hey", "Yo") }
+fn sat_hook_wrap(t: str) -> str { "<div class=\"hooked\">${t}</div>" }
+fn sat_hook_id(_t: str, d: u64) -> str { "h${d}-custom" }
+
+test "render_page_md_html applies config source, heading-id and html hooks for Sätteri and built-in paths" {
+    provide { std.sys.SystemFs, std.sys.SystemProcess } {
+        let hooks = MarkdownHooks { source: [sat_hook_bang], html: [sat_hook_wrap], heading_id: .Some(sat_hook_id) }
+        let src = "---\ntitle: X\n---\n# Hey\n\nbody\n"
+        let a = render_page_md_html("p.md", src, MarkdownOptions { allow_html: true }, MarkdownConfig {}, true, hooks, ".satteri-test-cache") catch { e => "ERR:${e.message}" }
+        assert a.starts_with("<div class=\"hooked\">") && a.contains("<h1 id=\"h1-custom\">Yo</h1>")
+        let b = render_page_md_html("p.md", src, MarkdownOptions { allow_html: true }, MarkdownConfig {}, false, hooks, ".satteri-test-cache") catch { _ => "" }
+        assert b.starts_with("<div class=\"hooked\">") && b.contains("<h1 id=\"h1-custom\">Yo</h1>")
+    }
+}

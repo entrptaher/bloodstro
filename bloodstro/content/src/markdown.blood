@@ -875,7 +875,7 @@ pub fn MarkdownHooks.is_empty(h: MarkdownHooks) -> bool {
 }
 
 /// Replace the `id` of the `n`-th heading element (`<h1>`..`<h6>`) in `html`.
-priv fn replace_nth_heading_id(html: str, n: u64, new_id: str) -> str {
+pub fn replace_nth_heading_id(html: str, n: u64, new_id: str) -> str {
     let b: [u8] = html
     let at: u64 = 0
     let seen: u64 = 0
@@ -899,7 +899,7 @@ priv fn replace_nth_heading_id(html: str, n: u64, new_id: str) -> str {
     html.clone()
 }
 
-priv fn run_hooks(fs: Vec<fn(str) -> str>, t: str) -> str {
+pub fn run_hooks(fs: Vec<fn(str) -> str>, t: str) -> str {
     let cur = t.clone()
     let i: u64 = 0
     while i < fs.len() {

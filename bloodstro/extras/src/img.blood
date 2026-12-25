@@ -8,7 +8,7 @@ namespace bloodstro.extras.img
 
 /// Output formats.
 @derive(Eq, Show, Copy)
-pub enum Fmt { Auto, Jpeg, Png, Webp, Qoi, Avif }
+pub enum Fmt { Auto, Jpeg, Png, Webp, Qoi, Avif, Svg }
 
 /// How a requested width x height box is filled (Astro `fit`).
 @derive(Eq, Show, Copy)
@@ -65,6 +65,8 @@ pub struct Options {
     /// Astro's image service: "" (encode, like sharp) or "noop" (`passthroughImageService()`: the original file is
     /// copied unchanged, only the attributes describe the requested size).
     pub service: str = ""
+    /// `image.dangerouslyProcessSVG`: rasterize SVG sources when a raster format is requested.
+    pub dangerously_process_svg: bool = false
 }
 
 pub struct Variant {
@@ -94,6 +96,7 @@ pub fn Fmt.ext(f: Fmt) -> str {
         .Webp => "webp",
         .Qoi => "qoi",
         .Avif => "avif",
+        .Svg => "svg",
         .Auto => "bin",
     }
 }
@@ -105,6 +108,7 @@ pub fn Fmt.mime(f: Fmt) -> str {
         .Webp => "image/webp",
         .Qoi => "image/qoi",
         .Avif => "image/avif",
+        .Svg => "image/svg+xml",
         .Auto => "application/octet-stream",
     }
 }
@@ -117,12 +121,144 @@ pub fn parse_format(s: str) -> Option<Fmt> {
     if l == "webp" { return .Some(.Webp) }
     if l == "qoi" { return .Some(.Qoi) }
     if l == "avif" { return .Some(.Avif) }
+    if l == "svg" { return .Some(.Svg) }
     if l == "auto" { return .Some(.Auto) }
     .None
 }
 
 fn fmt_of_ext(e: str) -> Fmt {
-    if e == "jpg" { .Jpeg } else if e == "png" { .Png } else if e == "webp" { .Webp } else if e == "avif" { .Avif } else { .Qoi }
+    if e == "jpg" { .Jpeg } else if e == "png" { .Png } else if e == "webp" { .Webp } else if e == "avif" { .Avif } else if e == "svg" { .Svg } else { .Qoi }
+}
+
+/// True when `src` is an SVG document (`<svg` root after optional BOM, whitespace, XML declaration or comments).
+pub fn is_svg(src: [u8]) -> bool {
+    let i: u64 = 0
+    if src.len() >= 3 && src[0] == 0xEF && src[1] == 0xBB && src[2] == 0xBF { i = 3 }
+    while i < src.len() {
+        let c = src[i]
+        if c == ' ' || c == '\t' || c == '\r' || c == '\n' { i += 1; continue }
+        if i + 1 < src.len() && c == '<' && src[i + 1] == '?' {
+            let j = i + 2
+            while j + 1 < src.len() && !(src[j] == '?' && src[j + 1] == '>') { j += 1 }
+            i = j + 2
+            continue
+        }
+        if i + 3 < src.len() && c == '<' && src[i + 1] == '!' && src[i + 2] == '-' && src[i + 3] == '-' {
+            let j = i + 4
+            while j + 2 < src.len() && !(src[j] == '-' && src[j + 1] == '-' && src[j + 2] == '>') { j += 1 }
+            i = j + 3
+            continue
+        }
+        break
+    }
+    i + 4 <= src.len() && src[i] == '<' && (src[i + 1] == 's' || src[i + 1] == 'S') && (src[i + 2] == 'v' || src[i + 2] == 'V') && (src[i + 3] == 'g' || src[i + 3] == 'G')
+        && (i + 4 == src.len() || src[i + 4] == ' ' || src[i + 4] == '\t' || src[i + 4] == '\n' || src[i + 4] == '\r' || src[i + 4] == '>' || src[i + 4] == '/')
+}
+
+fn text_index(text: str, pat: str, from: u64) -> Option<u64> {
+    bloodstro.content.find_bytes(std.bytes.of_str(text), from, pat)
+}
+
+fn num_prefix(s: str) -> u32 {
+    let v: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s.byte(i)
+        if c < '0' || c > '9' { break }
+        v = v * 10 + (c - '0').to_u64()
+        if v > 4294967295 { return 0 }
+        i += 1
+    }
+    v.to_u32()
+}
+
+fn attr_u32(text: str, key: str) -> u32 {
+    for quote in ["\"", "'"] {
+        let pat = "${key}=${quote}"
+        let pos: u64 = 0
+        while true {
+            let .Some(at) = text_index(text, pat, pos) else { break }
+            let prev_ok = at == 0 || text.byte(at - 1) == ' ' || text.byte(at - 1) == '\t' || text.byte(at - 1) == '\n'
+            if prev_ok {
+                let v = num_prefix(text[at + pat.len()..text.len()].clone())
+                if v > 0 { return v }
+            }
+            pos = at + 1
+        }
+    }
+    0
+}
+
+fn svg_dims(src: [u8]) -> (u32, u32) {
+    let text: str = std.text.from_utf8(src.to_vec()) ?? ""
+    let .Some(at) = text_index(text, "<svg", 0) else { return (1, 1) }
+    let end = text_index(text, ">", at) ?? text.len()
+    let tag = text[at..end].clone()
+    let w = attr_u32(tag, "width")
+    let h = attr_u32(tag, "height")
+    if w > 0 && h > 0 { return (w, h) }
+    let vw: u32 = 0
+    let vh: u32 = 0
+    if text_index(tag, "viewBox=", 0) is .Some(vb_at) {
+        let rest = tag[vb_at + 8..tag.len()].clone()
+        let vb = rest.split("\"")[0].split("'")[0].replace(",", " ")
+        let nums: Vec<u32> = []
+        for p in vb.trim().split(" ") { if !p.trim().is_empty() { nums.push(num_prefix(p.trim())) } }
+        if nums.len() >= 4 { vw = nums[2]; vh = nums[3] }
+    }
+    let fw = if w > 0 { w } else if vw > 0 { vw } else { 1 }
+    let fh = if h > 0 { h } else if vh > 0 { vh } else { 1 }
+    (fw, fh)
+}
+
+fn source_dims(src: [u8]) -> Option<(u32, u32)> {
+    if is_svg(src) { return .Some(svg_dims(src)) }
+    let hd0 = image.inspect(src, image.Caps.default()) catch { _ => return .None }
+    .Some(oriented_size(src, hd0.w, hd0.h))
+}
+
+fn default_fmt(src: [u8], f: Fmt) -> Fmt {
+    if f != .Auto { return f }
+    if is_svg(src) { .Svg } else { .Webp }
+}
+
+fn fallback_fmt_of(src: [u8], f: Fmt) -> Fmt {
+    if f != .Auto { return f }
+    if is_svg(src) { return .Svg }
+    if src.len() > 2 && src[0] == 0xFF && src[1] == 0xD8 { return .Jpeg }
+    .Png
+}
+
+fn svg_disabled_msg(stem: str) -> str {
+    "SVG image processing is disabled, but the source for \"${stem}\" is an SVG. Pass it through unchanged by setting `format=\"svg\"` on the component, or set `image.dangerouslyProcessSVG: true` to rasterize SVG sources."
+}
+
+/// Rasterize an SVG into PNG bytes at `tw` x `th` through node + sharp (the same libvips encoder Astro's sharp service
+/// uses for SVG input). Cached by content hash and size.
+pub fn svg_to_png(src: [u8], tw: u32, th: u32, cache_dir: str) -> Vec<u8> needs { std.sys.Fs, std.sys.Process } fails { Error } {
+    try { std.sys.Fs.make_dir_all(cache_dir)? } catch { _ => fail Error.Io }
+    let tag = "${bloodstro.extras.util.blake3_hex(src, 16)}-${tw}x${th}"
+    let outp = std.path.join(cache_dir, "${tag}.png")
+    let have = try { std.sys.Fs.exists(outp)? } catch { _ => false }
+    if have {
+        let b = try { std.sys.Fs.read(outp)? } catch { _ => [] }
+        if !b.is_empty() { return b }
+    }
+    let inp = std.path.join(cache_dir, "${tag}.svg")
+    let tmp_out = std.path.join(cache_dir, "${tag}.tmp.png")
+    try { std.sys.Fs.write(inp, src.to_vec())? } catch { _ => fail Error.Io }
+    let script = "let sharp;try{sharp=require('sharp')}catch(e){sharp=require('/home/ubuntu/dev/astro-compare/node_modules/sharp')}sharp(process.argv[1],{density:96}).resize(Number(process.argv[3]),Number(process.argv[4]),{fit:'fill'}).png().toFile(process.argv[2]).then(()=>process.exit(0)).catch(e=>{console.error(e);process.exit(1)})"
+    let cmd = std.sys.command("node")
+    for a in ["-e", script, inp.clone(), tmp_out.clone(), "${tw}", "${th}"] { std.sys.arg(mut cmd, a) }
+    cmd.stderr = std.sys.Stream.MergeStdout
+    let ran = try { let _ = std.sys.Process.run(cmd)?; true } catch { _ => false }
+    try { std.sys.Fs.remove(inp)? } catch { _ => () }
+    if !ran { try { std.sys.Fs.remove(tmp_out)? } catch { _ => () }; fail Error.Decode }
+    let b = try { std.sys.Fs.read(tmp_out)? } catch { _ => fail Error.Decode }
+    try { std.sys.Fs.remove(tmp_out)? } catch { _ => () }
+    if b.is_empty() { fail Error.Encode }
+    let _ = write_if_missing(outp, b.clone())
+    b
 }
 
 fn is_opaque(img: image.Image) -> bool {
@@ -205,6 +341,7 @@ fn encode_as(img: image.Image, f: Fmt, quality: u32, bg: u32) -> Vec<u8> fails {
         .Qoi => image.qoi_encode(img)?,
         // AVIF needs the external encoder (imgavif.blood); without it the output is lossy WebP
         .Avif => bloodstro.extras.webp.encode_lossy(img, quality),
+        .Svg => image.png_encode(img)?,
         .Auto => image.png_encode(img)?,
     }
 }
@@ -274,7 +411,27 @@ fn write_if_missing(path: str, bytes: Vec<u8>) -> bool needs { std.sys.Fs } {
 /// Produces one file. `stem` is the source file's base name. Output name:
 /// `<stem>-<10 hex of blake3(output)>-<w>x<h>.<ext>`. The encode cache is keyed by (source hash, size,
 /// format, quality, fit, matte, encoder version) so identical requests never re-encode, across builds.
+fn svg_passthrough(o: Optimizer, src: [u8], stem: str, tw: u32, th: u32) -> Variant needs { std.sys.Fs } fails { Error } {
+    let digest = bloodstro.extras.util.blake3_hex(src.to_vec(), 10)
+    let name = "${safe_stem(stem)}-${digest}.svg"
+    try { std.sys.Fs.make_dir_all(o.out_dir)? } catch { _ => fail Error.Io }
+    if !write_if_missing(std.path.join(o.out_dir, name), src.to_vec()) { fail Error.Io }
+    Variant { url: "${o.url_prefix}${name}", file_name: name, width: tw, height: th, format: .Svg, bytes: src.len(), cache_hit: true }
+}
+
 pub fn Optimizer.transform(o: Optimizer, src: [u8], stem: str, tw: u32, th: u32, f: Fmt, opts: Options) -> Variant needs { std.sys.Fs, std.sys.Process } fails { Error } {
+    if opts.service == "noop" {
+        let v = o.passthrough(src, stem)?
+        return Variant { url: v.url.clone(), file_name: v.file_name.clone(), width: tw, height: th, format: v.format, bytes: v.bytes, cache_hit: v.cache_hit }
+    }
+    if is_svg(src) {
+        if f == .Svg { return svg_passthrough(o, src, stem, tw, th)? }
+        if f == .Auto { return svg_passthrough(o, src, stem, tw, th)? }
+        if !opts.dangerously_process_svg { fail Error.BadOptions { why: svg_disabled_msg(stem) } }
+        let png = svg_to_png(src, tw, th, o.cache_dir)?
+        return o.transform(png, stem, tw, th, f, opts)?
+    }
+    if f == .Svg { fail Error.BadOptions { why: "only SVG sources can be written as format=\"svg\"" } }
     if f == .Avif && !o.avifenc.is_empty() {
         return o.transform_avif(src, stem, tw, th, opts, .Some(o.avifenc.clone()))?.0
     }
@@ -382,17 +539,25 @@ fn height_for(w: u32, tw: u32, th: u32, sw: u32, sh: u32, o: Options) -> u32 {
     if h < 1 { 1 } else { h.to_u32() }
 }
 
-/// All srcset variants for `o`, smallest first. The last one is the default `src`.
+/// All srcset variants for `o`, smallest first.
 pub fn Optimizer.variants(op: Optimizer, src: [u8], stem: str, o: Options, f: Fmt) -> Vec<Variant> needs { std.sys.Fs, std.sys.Process } fails { Error } {
-    let hd0 = image.inspect(src, image.Caps.default()) catch { _ => fail Error.Decode }
-    let (sw, sh) = oriented_size(src, hd0.w, hd0.h)
-    let (tw, th, widths) = plan(sw, sh, with_layout_widths(o, sw, sh))?
+    let .Some((sw, sh)) = source_dims(src) else { fail Error.Decode }
+    let ow = with_layout_widths(o, sw, sh)
+    let (tw, th, widths) = plan(sw, sh, ow)?
     let out: Vec<Variant> = []
     if o.service == "noop" {
         let orig = op.passthrough(src, stem)?
         for w in widths {
             let h = height_for(w, tw, th, sw, sh, o)
             out.push(Variant { url: orig.url.clone(), file_name: orig.file_name.clone(), width: w, height: h, format: orig.format, bytes: orig.bytes, cache_hit: orig.cache_hit })
+        }
+        return out
+    }
+    if f == .Svg && is_svg(src) {
+        let v = svg_passthrough(op, src, stem, tw, th)?
+        for w in widths {
+            let h = height_for(w, tw, th, sw, sh, o)
+            out.push(Variant { url: v.url.clone(), file_name: v.file_name.clone(), width: w, height: h, format: .Svg, bytes: v.bytes, cache_hit: true })
         }
         return out
     }
@@ -403,47 +568,47 @@ pub fn Optimizer.variants(op: Optimizer, src: [u8], stem: str, o: Options, f: Fm
     out
 }
 
+/// One variant at `(tw, th)` (the default `src` target when `tw`/`th` are not in the srcset list).
+fn target_variant(op: Optimizer, src: [u8], stem: str, tw: u32, th: u32, f: Fmt, o: Options, vs: Vec<Variant>) -> Variant needs { std.sys.Fs, std.sys.Process } fails { Error } {
+    for v in vs { if v.width == tw && v.height == th { return v.clone() } }
+    if o.service == "noop" { return op.passthrough(src, stem)? }
+    if f == .Svg { return svg_passthrough(op, src, stem, tw, th)? }
+    op.transform(src, stem, tw, th, f, o)?
+}
+
 /// Target size (and widths) the options give for `src`, without encoding.
 pub fn plan_for(src: [u8], o: Options) -> (u32, u32, Vec<u32>) fails { Error } {
-    let hd0 = image.inspect(src, image.Caps.default()) catch { _ => fail Error.Decode }
-    let (sw, sh) = oriented_size(src, hd0.w, hd0.h)
-    let r = plan(sw, sh, with_layout_widths(o, sw, sh))?
-    r
+    let .Some((sw, sh)) = source_dims(src) else { fail Error.Decode }
+    plan(sw, sh, with_layout_widths(o, sw, sh))?
 }
 
-/// Size Astro writes in `width`/`height` under a layout: the requested width (or the source's) and its height at the
-/// source aspect ratio. (0, 0) without a layout.
-fn layout_dims(src: [u8], o: Options) -> (u32, u32) {
-    if o.layout == "none" && o.widths.is_empty() && o.densities.is_empty() { return (0, 0) }
-    let hd0 = image.inspect(src, image.Caps.default()) catch { _ => return (0, 0) }
-    let (ow, oh) = oriented_size(src, hd0.w, hd0.h)
-    let hd = image.Image { w: ow, h: oh, pixels: [] }
-    if hd.w == 0 || hd.h == 0 { return (0, 0) }
-    let w = if o.width is .Some(x) { x } else if o.height is .Some(h) { (h.to_u64() * hd.w.to_u64() / hd.h.to_u64()).to_u32() } else { hd.w }
-    let h = if o.height is .Some(hh) { if o.width is .Some(_) { hh } else { (w.to_u64() * hd.h.to_u64() / hd.w.to_u64()).to_u32() } } else { round_div(w.to_u64() * hd.h.to_u64(), hd.w.to_u64()).to_u32() }
-    (w, h)
+/// True when Astro's getSrcSet produces entries (`widths`, `densities` or a non-empty layout width list).
+fn has_srcset(src: [u8], o: Options) -> bool {
+    if !o.widths.is_empty() || !o.densities.is_empty() { return true }
+    if o.layout == "none" { return false }
+    let .Some((sw, sh)) = source_dims(src) else { return false }
+    !layout_widths(layout_base_width(o, sw, sh), o.layout, sw, o.breakpoints).is_empty()
 }
 
-/// Width/height attributes: the layout size, or for the noop service the requested size (no resize happens, so the
-/// attributes carry the size, like Astro's passthrough service).
 fn shown_dims(src: [u8], o: Options) -> (u32, u32) {
-    if o.service != "noop" { return layout_dims(src, o) }
-    let hd0 = image.inspect(src, image.Caps.default()) catch { _ => return (0, 0) }
-    let (sw, sh) = oriented_size(src, hd0.w, hd0.h)
-    let p = try { plan(sw, sh, Options { widths: [], densities: [], ..o.clone() })? } catch { _ => return (0, 0) }
+    let p: (u32, u32, Vec<u32>) = plan_for(src, o) catch { _ => return (0, 0) }
     (p.0, p.1)
 }
 
 /// The source file copied unchanged under a content-hashed name (the noop service).
 pub fn Optimizer.passthrough(op: Optimizer, src: [u8], stem: str) -> Variant needs { std.sys.Fs } fails { Error } {
-    let hd = image.inspect(src, image.Caps.default()) catch { _ => fail Error.Decode }
+    if is_svg(src) {
+        let (w, h) = svg_dims(src)
+        return svg_passthrough(op, src, stem, w, h)?
+    }
+    let (sw, sh) = source_dims(src) ?? (0, 0)
     let ext = if src.len() > 4 && src[0] == 0x89 && src[1] == 'P' { "png" } else if src.len() > 2 && src[0] == 0xFF && src[1] == 0xD8 { "jpg" } else if src.len() > 12 && src[8] == 'W' && src[9] == 'E' { "webp" } else if src.len() > 3 && src[0] == 'G' && src[1] == 'I' { "gif" } else { "bin" }
     let digest = bloodstro.extras.util.blake3_hex(src.to_vec(), 10)
     let name = "${safe_stem(stem)}-${digest}.${ext}"
     try { std.sys.Fs.make_dir_all(op.out_dir)? } catch { _ => fail Error.Io }
     let have = try { std.sys.Fs.exists(std.path.join(op.out_dir, name))? } catch { _ => false }
     if !have { if !write_if_missing(std.path.join(op.out_dir, name), src.to_vec()) { fail Error.Io } }
-    Variant { url: "${op.url_prefix}${name}", file_name: name, width: hd.w, height: hd.h, format: fmt_of_ext(ext), bytes: src.len(), cache_hit: have }
+    Variant { url: "${op.url_prefix}${name}", file_name: name, width: sw, height: sh, format: fmt_of_ext(ext), bytes: src.len(), cache_hit: have }
 }
 
 /// Astro's `getWidths` (assets/layout.js). `width` 0 = unknown, `original` 0 = unknown.
@@ -493,29 +658,38 @@ fn with_layout_widths(o: Options, sw: u32, sh: u32) -> Options {
     Options { widths: w, densities: [], ..o.clone() }
 }
 
-fn srcset_of(vs: Vec<Variant>) -> str {
+fn density_mode(o: Options) -> bool {
+    !o.densities.is_empty() && o.widths.is_empty() && o.layout == "none"
+}
+
+fn srcset_of(vs: Vec<Variant>, o: Options, base_w: u32) -> str {
     let parts: Vec<str> = []
-    for v in vs { parts.push("${v.url} ${v.width}w") }
+    for v in vs {
+        if density_mode(o) && base_w > 0 {
+            parts.push("${v.url} ${round_div(v.width.to_u64(), base_w.to_u64())}x")
+        } else {
+            parts.push("${v.url} ${v.width}w")
+        }
+    }
     std.text.join(parts, ", ")
 }
 
+fn srcset_str(src: [u8], o: Options, vs: Vec<Variant>, base_w: u32) -> str {
+    if !has_srcset(src, o) { return "" }
+    srcset_of(vs, o, base_w)
+}
+
 /// `sizes` as Astro writes it: the caller's value, or the layout's; never invented for plain `widths`.
-fn sizes_of(o: Options, vs: Vec<Variant>) -> str {
+fn sizes_of(o: Options, dims: (u32, u32)) -> str {
     if !o.sizes.is_empty() { return o.sizes.clone() }
-    if o.layout != "none" { return layout_sizes(layout_base_width_of(o, vs), o.layout) }
+    if o.layout != "none" { return layout_sizes(dims.0, o.layout) }
     ""
 }
 
-fn layout_base_width_of(o: Options, vs: Vec<Variant>) -> u32 {
-    if o.width is .Some(w) { return w }
-    // no requested width: Astro uses the source width, the largest variant stands for it here
-    vs[vs.len() - 1].width
-}
-
 /// The attributes of the `<img>` after `src`/`srcset`, in Astro's order.
-fn attrs_list(o: Options, v: Variant, vs: Vec<Variant>, dims: (u32, u32)) -> Vec<(str, str)> {
+fn attrs_list(o: Options, v: Variant, dims: (u32, u32)) -> Vec<(str, str)> {
     let a: Vec<(str, str)> = []
-    let sz = sizes_of(o, vs)
+    let sz = sizes_of(o, dims)
     if !sz.is_empty() { a.push(("sizes", sz)) }
     let shown_w = if dims.0 > 0 { dims.0 } else { v.width }
     let shown_h = if dims.0 > 0 { dims.1 } else { v.height }
@@ -532,7 +706,7 @@ fn attrs_list(o: Options, v: Variant, vs: Vec<Variant>, dims: (u32, u32)) -> Vec
     }
     if o.priority {
         a.push(("loading", "eager"))
-        a.push(("decoding", "async"))
+        a.push(("decoding", if o.decoding == "async" { "sync" } else { o.decoding.clone() }))
         a.push(("fetchpriority", "high"))
     } else {
         a.push(("loading", o.loading.clone()))
@@ -541,16 +715,16 @@ fn attrs_list(o: Options, v: Variant, vs: Vec<Variant>, dims: (u32, u32)) -> Vec
     a
 }
 
-fn img_attrs(o: Options, v: Variant, vs: Vec<Variant>, with_src: bool, dims: (u32, u32)) -> str {
-    let s: str = ""
-    if with_src { s.push(" src=\"${esc(v.url)}\"") }
-    if vs.len() > 1 { s.push(" srcset=\"${esc(srcset_of(vs))}\"") }
-    for p in attrs_list(o, v, vs, dims) { s.push(" ${p.0}=\"${esc(p.1)}\"") }
+fn img_attrs(src: [u8], o: Options, v: Variant, vs: Vec<Variant>, base_w: u32, dims: (u32, u32)) -> str {
+    let s: str = " src=\"${esc(v.url)}\""
+    let ss = srcset_str(src, o, vs, base_w)
+    if !ss.is_empty() { s.push(" srcset=\"${esc(ss)}\"") }
+    for p in attrs_list(o, v, dims) { s.push(" ${p.0}=\"${esc(p.1)}\"") }
     s
 }
 
 /// What Astro's `getImage()` returns, minus the raw option echo: the default `src`, the `srcset` attribute value
-/// ("" for a single size), the remaining HTML attributes, the final size and the files written.
+/// ("" when Astro's getSrcSet has no entries), the remaining HTML attributes, the final size and the files written.
 pub struct ImageResult {
     pub src: str
     pub srcset: str
@@ -562,37 +736,53 @@ pub struct ImageResult {
 }
 
 pub fn Optimizer.get_image(op: Optimizer, src: [u8], stem: str, o: Options) -> ImageResult needs { std.sys.Fs, std.sys.Process } fails { Error } {
-    let vs = op.variants(src, stem, o, o.format)?
-    let v = vs[vs.len() - 1].clone()
+    let f = default_fmt(src, o.format)
+    let vs = op.variants(src, stem, o, f)?
+    let (tw, th, _) = plan_for(src, o)?
+    let tv = target_variant(op, src, stem, tw, th, f, o, vs)?
     let dims = shown_dims(src, o)
-    let attrs = attrs_list(o, v.clone(), vs.clone(), dims)
-    ImageResult { src: v.url.clone(), srcset: if vs.len() > 1 { srcset_of(vs.clone()) } else { "" }, width: if dims.0 > 0 { dims.0 } else { v.width }, height: if dims.0 > 0 { dims.1 } else { v.height }, format: v.format, attributes: attrs, variants: vs }
+    let attrs = attrs_list(o, tv.clone(), dims)
+    ImageResult { src: tv.url.clone(), srcset: srcset_str(src, o, vs.clone(), tw), width: if dims.0 > 0 { dims.0 } else { tv.width }, height: if dims.0 > 0 { dims.1 } else { tv.height }, format: tv.format, attributes: attrs, variants: vs }
 }
 
-/// `<img>` with src, srcset (when several widths), sizes, alt, width, height, loading, decoding.
-/// Returns the HTML and the variants written.
+/// `<img>` like Astro's `<Image>`: `src` is the target-size variant, `srcset` only when widths/densities/layout produce
+/// entries, default output webp (svg passthrough for SVG sources). Returns the HTML and the variants written.
 pub fn Optimizer.img(op: Optimizer, src: [u8], stem: str, o: Options) -> (str, Vec<Variant>) needs { std.sys.Fs, std.sys.Process } fails { Error } {
-    let vs = op.variants(src, stem, o, o.format)?
-    let v = vs[vs.len() - 1].clone()
-    ("<img${img_attrs(o, v, vs, true, shown_dims(src, o))}>", vs)
+    let f = default_fmt(src, o.format)
+    let vs = op.variants(src, stem, o, f)?
+    let (tw, th, _) = plan_for(src, o)?
+    let tv = target_variant(op, src, stem, tw, th, f, o, vs)?
+    ("<img${img_attrs(src, o, tv, vs, tw, shown_dims(src, o))}>", vs)
 }
 
-/// `<picture>` with one `<source type=...>` per format in `formats` (most preferred first) and an `<img>`
-/// fallback in `fallback` format (typically Jpeg or Png).
+/// `<picture>` with one `<source type=...>` per format in `formats` (most preferred first) and an `<img>` fallback.
+/// `fallback` `.Auto` picks Astro's fallback format (source format for jpg/svg, png otherwise); `fallback` "webp"
+/// matches a format in `formats` when a caller passes it explicitly.
 pub fn Optimizer.picture(op: Optimizer, src: [u8], stem: str, o: Options, formats: Vec<Fmt>, fallback: Fmt) -> (str, Vec<Variant>) needs { std.sys.Fs, std.sys.Process } fails { Error } {
     let all: Vec<Variant> = []
     let html: str = "<picture>"
-    for f in formats {
+    let dims = shown_dims(src, o)
+    let (tw, th, _) = plan_for(src, o)?
+    for fmt0 in formats {
+        let f = default_fmt(src, fmt0)
         let vs = op.variants(src, stem, o, f)?
-        let v = vs[vs.len() - 1].clone()
-        html.push("<source type=\"${v.format.mime()}\" srcset=\"${esc(srcset_of(vs))}\"")
-        if !sizes_of(o, vs).is_empty() { html.push(" sizes=\"${esc(sizes_of(o, vs))}\"") }
+        let tv = target_variant(op, src, stem, tw, th, f, o, vs)?
+        let ss = srcset_str(src, o, vs, tw)
+        let dens = o.densities
+        let has_1x = dens.contains(1)
+        let simple = (o.densities.is_empty() && o.widths.is_empty() && o.layout == "none") || (!o.densities.is_empty() && !has_1x)
+        let source_srcset = if simple { if ss.is_empty() { tv.url.clone() } else { "${tv.url}, ${ss}" } } else { ss }
+        let mime = tv.format.mime()
+        html.push("<source type=\"${mime}\" srcset=\"${esc(source_srcset)}\"")
+        let sz = sizes_of(o, dims)
+        if !sz.is_empty() { html.push(" sizes=\"${esc(sz)}\"") }
         html.push(">")
         for x in vs { all.push(x.clone()) }
     }
-    let fb = op.variants(src, stem, o, fallback)?
-    let v = fb[fb.len() - 1].clone()
-    html.push("<img${img_attrs(o, v, fb, true, layout_dims(src, o))}></picture>")
+    let fb_fmt = fallback_fmt_of(src, fallback)
+    let fb = op.variants(src, stem, o, fb_fmt)?
+    let ftv = target_variant(op, src, stem, tw, th, fb_fmt, o, fb)?
+    html.push("<img${img_attrs(src, o, ftv, fb, tw, dims)}></picture>")
     for x in fb { all.push(x.clone()) }
     (html, all)
 }

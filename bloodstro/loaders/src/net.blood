@@ -52,6 +52,6 @@ pub fn fetch_remote(url: str, cfg: bloodstro.extras.imgsvc.ImageConfig, max_byte
 }
 
 /// The on-demand endpoint: `respond_with_fetch` checks the allowlist first (403) and fetches only a listed URL.
-pub fn respond(query: str, cfg: bloodstro.extras.imgsvc.ImageConfig) -> bloodstro.extras.imgsvc.Reply needs { std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random } {
+pub fn respond(query: str, cfg: bloodstro.extras.imgsvc.ImageConfig) -> bloodstro.extras.imgsvc.Reply needs { std.sys.Fs, std.sys.Process, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random } {
     provide { http.DnsLookup, http.ClientFetch(fetch_config()) } { bloodstro.loaders.images.respond_with_fetch(query, cfg) }
 }
