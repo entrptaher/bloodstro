@@ -225,31 +225,72 @@ fn split_cost(table: Vec<CssUnit>, seqs: Vec<Vec<u64>>, in_s: Vec<bool>) -> u64 
     c
 }
 
-/// Clears `in_s` of every unit that cannot move to the shared file: an own unit before it, or a shared unit the file
-/// would put after it, could win the cascade against it. Repeats until nothing changes.
-fn demote_fix(table: Vec<CssUnit>, mut memo: Vec<u8>, seqs: Vec<Vec<u64>>, mut in_s: Vec<bool>) {
-    let spos: Vec<u64> = []
-    for _ in 0..table.len() { spos.push(0) }
-    let changed = true
-    while changed {
-        changed = false
-        let n: u64 = 0
-        for k in 0..table.len() { spos[k] = SPEC_ANY }
-        for seq in seqs { for k in seq { if in_s[k] && spos[k] == SPEC_ANY { spos[k] = n; n += 1 } } }
+/// Clears `in_s` of every unit that cannot move to the shared file and returns the order of the shared units. A unit
+/// stays out when an own unit before it in some group could win the cascade against it. The shared file's order must
+/// keep, for every pair of conflicting shared units, the order each group has them in: a topological order, first
+/// appearance first; when the groups contradict each other the lightest of the units left (fewest pages) stays out.
+fn demote_fix(table: Vec<CssUnit>, mut memo: Vec<u8>, seqs: Vec<Vec<u64>>, count: Vec<u64>, mut in_s: Vec<bool>) -> Vec<u64> {
+    let result: Vec<u64> = []
+    let again = true
+    while again {
+        again = false
         for seq in seqs {
             let before: Vec<u64> = []
             for k in seq {
                 if in_s[k] {
-                    let bad = false
                     for o in before {
-                        if (!in_s[o] || spos[o] > spos[k]) && conflict_memo(table, mut memo, o, k) { bad = true; break }
+                        if !in_s[o] && conflict_memo(table, mut memo, o, k) { in_s[k] = false; again = true; break }
                     }
-                    if bad { in_s[k] = false; changed = true }
                 }
                 before.push(k)
             }
         }
+        if again { continue }
+        let nodes: Vec<u64> = []
+        let at: Vec<u64> = []
+        for _ in 0..table.len() { at.push(SPEC_ANY) }
+        for seq in seqs { for k in seq { if in_s[k] && at[k] == SPEC_ANY { at[k] = nodes.len(); nodes.push(k) } } }
+        let succ: Vec<Vec<u64>> = []
+        let indeg: Vec<u64> = []
+        for _ in 0..nodes.len() { succ.push([]); indeg.push(0) }
+        for seq in seqs {
+            let sh: Vec<u64> = []
+            for k in seq { if in_s[k] { sh.push(k) } }
+            for i in 0..sh.len() {
+                for j in (i + 1)..sh.len() {
+                    if conflict_memo(table, mut memo, sh[i], sh[j]) {
+                        succ[at[sh[i]]].push(at[sh[j]])
+                        indeg[at[sh[j]]] += 1
+                    }
+                }
+            }
+        }
+        let order: Vec<u64> = []
+        let done: Vec<bool> = []
+        for _ in 0..nodes.len() { done.push(false) }
+        while order.len() < nodes.len() {
+            let pick = loop (i: u64 = 0) {
+                if i >= nodes.len() { break SPEC_ANY }
+                if !done[i] && indeg[i] == 0 { break i }
+                continue(i + 1)
+            }
+            if pick == SPEC_ANY {
+                let light: u64 = SPEC_ANY
+                for i in 0..nodes.len() {
+                    if done[i] { continue }
+                    if light == SPEC_ANY || count[nodes[i]] < count[nodes[light]] { light = i }
+                }
+                in_s[nodes[light]] = false
+                again = true
+                break
+            }
+            done[pick] = true
+            order.push(nodes[pick])
+            for v in succ[pick] { indeg[v] -= 1 }
+        }
+        if !again { result = order }
     }
+    result
 }
 
 /// Splits the pruned texts of the page groups (`weights` = pages per group) into one shared text and the rest per group.
@@ -286,7 +327,7 @@ pub fn split_shared(texts: Vec<str>, weights: Vec<u64>, pct: u64, unions: Vec<Se
     let memo: Vec<u8> = []
     for _ in 0..(nt * nt) { memo.push(0) }
     // shared order: first appearance over the groups; demote units until every group's order is kept where it matters
-    demote_fix(table, mut memo, seqs, mut in_s)
+    let order0 = demote_fix(table, mut memo, seqs, count, mut in_s)
     // A unit most pages use can stay in its own files only because a rarely used unit before it in some group could win
     // the cascade against it (`.sr-only` before `.mark`): then the unit and everything behind it that conflicts is repeated
     // in every group's own file. Moving such a blocker to the shared file too (a few bytes on pages that never match it)
@@ -312,7 +353,7 @@ pub fn split_shared(texts: Vec<str>, weights: Vec<u64>, pct: u64, unions: Vec<Se
             let trial_q: Vec<bool> = qual.clone()
             trial_q[o] = true
             let trial: Vec<bool> = trial_q.clone()
-            demote_fix(table, mut memo, seqs, mut trial)
+            let tord = demote_fix(table, mut memo, seqs, count, mut trial)
             if !trial[o] { continue }
             let c = split_cost(table, seqs, trial)
             if c < best_cost { best = o; best_cost = c; best_in = trial.clone() }
@@ -322,8 +363,7 @@ pub fn split_shared(texts: Vec<str>, weights: Vec<u64>, pct: u64, unions: Vec<Se
         spent += unit_bytes(table, best)
         in_s = best_in
     }
-    let order: Vec<u64> = []
-    for seq in seqs { for k in seq { if in_s[k] && !order.contains(k) { order.push(k) } } }
+    let order = demote_fix(table, mut memo, seqs, count, mut in_s)
     if order.is_empty() { return none }
     let rests: Vec<Vec<u64>> = []
     for seq in seqs {
@@ -577,4 +617,16 @@ test "a rarely used blocker moves to the shared file when that unblocks rules ma
     assert on.shared == ".s{width:1px}.m{width:2px;height:2px}.n{color:red;margin:0}"
     assert on.own[0] == ".a{top:0}"
     assert on.own[1] == ".b{top:1px}"
+}
+
+test "the shared file keeps the order of conflicting units that the groups have in different first appearance order" {
+    // g0 has .b first, g1 and g2 have .a before .b: one file order .a, .b serves them all
+    let g0 = ".b{margin:1px}.k{color:red}"
+    let g1 = ".a{margin:0}.b{margin:1px}.k{color:red}"
+    let none: Set<str> = Set.new()
+    let u: Vec<Set<str>> = [none.clone(), none.clone(), none.clone()]
+    let s = split_shared([g0.clone(), g1.clone(), g1.clone()], [1, 1, 1], 60, u, 0, 0)
+    assert s.shared == ".k{color:red}.a{margin:0}.b{margin:1px}"
+    assert s.own[0] == ""
+    assert s.own[1] == ""
 }
