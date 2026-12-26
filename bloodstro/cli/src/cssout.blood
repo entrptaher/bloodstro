@@ -371,7 +371,7 @@ pub fn css_output_pass(dist: str, base: str, assets_url: str, assets_path: str, 
         st.before += css.len()
         st.after += pruned.len()
         let link = "<link rel=\"stylesheet\" href=\"${hrefs[k]}\">"
-        // only a file a single page links is inlined: a shared one stays one cached request (shared vs page stylesheet fix, 3293d3e)
+        // only a file a single page links is inlined: a shared one stays one cached request
         if css_inline(cfg, pruned.len()) && users[k].len() == 1 {
             st.inlined += 1
             for p in users[k] { new_texts[p] = new_texts[p].replace(link, if pruned.is_empty() { "" } else { "<style>$pruned</style>" }) }

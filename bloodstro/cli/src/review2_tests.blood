@@ -1,7 +1,6 @@
 namespace bloodstro.cli
 
-// review-build-2: one assertion per finding. Each test fails on the code before 8b78680 (findings 2 and 3 of review-build)
-// or on HEAD before the csssplit prop-family fix.
+// Regression tests for CSS pruning (`page_tokens` / `prune_css`) and shared-stylesheet splitting (`split_shared`).
 
 fn r2_toks(html: str, scripts: str) -> Set<str> {
     let t: Set<str> = Set.new()

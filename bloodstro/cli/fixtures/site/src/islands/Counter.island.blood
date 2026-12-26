@@ -10,7 +10,7 @@ const DEC: u32 = 1
 const INC: u32 = 2
 const RESET: u32 = 3
 
-/// Server markup this island adopts (see `counter_ssr` in the demo and the browser test page):
+/// Server markup this island adopts (see the demo's `Counter.bstro` and the browser test page):
 ///   <button data-bs="dec">-</button> <output data-bs="count">0</output> <button data-bs="inc">+</button> <button data-bs="reset">reset</button>
 pub struct Counter {
     n: i64

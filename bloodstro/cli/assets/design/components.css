@@ -1,4 +1,4 @@
-/* Bloodstro components. Needs tokens.css and fonts/fonts.css. Reused by design-site, starter template, error overlay. */
+/* Bloodstro components. Needs tokens.css and fonts/fonts.css. Reused by the starter template and the dev error overlay. */
 @import url("./tokens.css");
 @import url("./fonts/fonts.css");
 

@@ -1,4 +1,4 @@
-/* Bloodstro design tokens, matched to blood-lang.org (Home.css). Seed file: agents may extend, never rename. */
+/* Bloodstro design tokens, matched to blood-lang.org (Home.css). Seed file: extend it, never rename a token. */
 :root {
   --bs-ground: #0a0a0a;   /* page background */
   --bs-panel:  #141414;   /* code/command panels */

@@ -193,7 +193,7 @@ fn wait_ready(root: str, g: Generation) -> bool needs { std.sys.Fs, std.sys.Cloc
 /// nobody connects to (`bloodstro.rt.quiet_listener`), and every new connection goes to the new worker. The
 /// connections the old worker accepted before that are read on its following turns; the drain (stop file) starts
 /// 100 ms after the answer, and its tick comes later still. A worker that does not answer within 3 s (an older
-/// runtime) is retired as before. `BLOODSTRO_DEV_SWAP_QUIET=0` skips this step (for the swapstress control run).
+/// runtime) is retired as before. `BLOODSTRO_DEV_SWAP_QUIET=0` skips this step.
 fn stop_accepting(g: Generation) needs { std.sys.Process, std.sys.Fs, std.sys.Clock, std.sys.Env } {
     if (std.sys.Env.var("BLOODSTRO_DEV_SWAP_QUIET") ?? "") == "0" { return }
     let q = "${g.stop_file}.quiet"
@@ -329,7 +329,7 @@ fn open_listener(host: str, port: u16) -> i32 needs { std.sys.Net, std.os.Libc }
     std.os.into_raw(l)
 }
 
-/// SCOREBOARD #15: a cold `bloodstro dev` (no binary from an earlier session) first compiles only `/` (gen reads
+/// bench/SCOREBOARD.md row 15: a cold `bloodstro dev` (no binary from an earlier session) first compiles only `/` (gen reads
 /// `<cacheDir>/dev-subset`: that page and the components it imports, every other URL answers 503 "building") and
 /// serves it, like Vite compiling on demand; the full route set builds next in the same database and replaces it
 /// (the browser reloads on the new build id). `.None` (and the normal start) when `BLOODSTRO_DEV_QUICK=0`, the
