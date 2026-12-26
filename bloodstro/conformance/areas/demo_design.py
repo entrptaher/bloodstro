@@ -1,7 +1,7 @@
 """Demo: the Bloodstro design system on both twins (probe in _demo_design_browser.py, islands/.venv python).
 Bench bar labels sit outside the fills, every <use> resolves in its sprite, favicons and the manifest serve 200, no page
 overflows horizontally at 390 or 320 px, and prefers-reduced-motion leaves no running animation (while the default has some).
-Mirrors design/checks; a negative suite proves the probe fails on a broken page."""
+A negative suite proves the probe fails on a broken page."""
 import json, os, subprocess
 from lib import *
 import _demo
@@ -32,7 +32,7 @@ def suites():
         return []
     s = _demo.DemoSite()
     tw = _demo.AstroTwin()
-    su = Suite(s, "demo_design", "bloodstro-demo/src/styles/global.css, public/icons.svg, design/gen_blood.py")
+    su = Suite(s, "demo_design", "bloodstro-demo/src/styles/global.css, public/icons.svg, design/site/global.src.css")
     cache = {}
 
     def each(f, keys):
