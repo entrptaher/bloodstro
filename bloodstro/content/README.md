@@ -238,8 +238,8 @@ That is about 0.12 ms per file cold. For reference, Astro 7.5.3's markdown proce
 excluded) took 2,284 ms (2,222-2,588), producing 10.78 MB of HTML. The comparison is not like for like:
 Shiki is a TextMate engine with inline-colored output, `pkg/syntax` is a line lexer with CSS classes.
 
-Reproduce: `bench/run.sh` (builds the benchmark in a throwaway workspace, `$BS_BENCH_WS`, and runs it), then
-`node bench/astro_md.mjs` for the Astro number (reads the posts directory `run.sh` wrote, by default
+Reproduce: `bloodstro/content/bench/run.sh` (builds the benchmark in a throwaway workspace, `$BS_BENCH_WS`, and runs it), then
+`node bloodstro/content/bench/astro_md.mjs` for the Astro number (reads the posts directory the benchmark wrote, by default
 `/tmp/bs-bench-posts`; pass a directory to change it).
 
 ## Known limits
