@@ -65,7 +65,7 @@ Starting from a copy of the seed database:
 | the demo's 37 files moved into those 64 slots | 1046 ms | yes, 809 ms | 554 MB |
 
 So any new declaration re-stages every package, which is why mapping generated files onto fixed slot names
-does not help and why the cold peak stays around 555 MB (GAPS.md). Islands: 5 demo islands cost 3.4 s CPU in
+does not help and why the cold peak stays around 555 MB (../GAPS.md). Islands: 5 demo islands cost 3.4 s CPU in
 blood (the first 1.3 s with a full re-stage, then about 0.7 s each) plus 0.17 s each in wasm-opt; BLOOD_THREADS=1 and
 BLOOD_JOBS=1 do not change it. A cold seeded demo build is therefore about 4 s CPU for the site, 4.2 s for the
 islands and 1 s for the rest (9.2 s total, 3.4-4.4 s wall).
@@ -87,7 +87,7 @@ The seeded cold compile peaks at 704 MB (stage +315 MB kept until `release_for_e
 staging added declarations incrementally would save the 1.6 s `fallback_full_stage` CPU but at most about 20 MB of
 the cold peak, which cannot reach the 450 MB target. The memory floor is emit: for a one-literal edit it grows
 by 525 MB, far more than the changed shard, and `emit_build_fn_shards` (`compiler/emit/shard/plan.blood:406`)
-receives the whole closed program (`ClosedBundle`). That is the ask in GAPS.md.
+receives the whole closed program (`ClosedBundle`). That is the ask in ../GAPS.md.
 
 ## Dev text edits: static markup in a strings file
 
@@ -162,7 +162,7 @@ Measured, no gain:
   peak would stay.
 - `blood check` before `blood build` on the seeded db: check 838 MB (`cold_store`), the build still `layout_changed`,
   996 MB.
-Remaining levers are upstream (GAPS.md): admit added files with nominal items into a frozen checkout
+Remaining levers are upstream (../GAPS.md): admit added files with nominal items into a frozen checkout
 under `blood build`, and bound emit by shard instead of the closed program.
 
 ## Can a site build reuse a prebuilt framework library? (2026-12-24 19:30, blood 0.0.19)
@@ -183,7 +183,7 @@ with and without an unused dependency (a separate database and blood cache per c
 So a dependency that is already built costs nothing extra only for body edits. Any added declaration in the app
 re-stages every package it declares, whether its code is reached or not (http declared but unused: +125 MB), and
 the re-stage costs more than the cold stage. A new site always adds declarations relative to the seed, so "stage only
-the 288 KB of generated code" is out of reach without the upstream staging fix (GAPS.md). The demo
+the 288 KB of generated code" is out of reach without the upstream staging fix (../GAPS.md). The demo
 now (seeded, `--dev`, stage breakdown from `--self-profile`): stage +415..431 MB, close +150, emit +87, peak 915-938 MB; with the seed the
 framework objects are reused (5,749 of 8,030 emit shards hit), only staging is redone.
 A seed project built with server output gives release builds of the demo

@@ -1,4 +1,4 @@
-"""content: remote image `inferSize` (PARITY_PLAN row 95) — loaders `infer_remote_size` / `remote_source` and the
+"""content: remote image `inferSize` (docs/PARITY_PLAN.md L95) — loaders `infer_remote_size` / `remote_source` and the
 `/_image` endpoint make real HTTP fetches against a local mock origin with hit counters, following allowlisted
 redirects per hop and refusing disallowed initial URLs / disallowed redirect targets with ZERO requests to them.
 Compared against live Astro 7.5.3 (static `<Image inferSize>` / `getImage` build and live server `/_image`).

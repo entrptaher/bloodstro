@@ -1,4 +1,4 @@
-"""Compiler: built-in components `<Debug>`, `<ResponsiveImage>`, `<ResponsivePicture>` (PARITY_PLAN row 85), each snippet
+"""Compiler: built-in components `<Debug>`, `<ResponsiveImage>`, `<ResponsivePicture>` (docs/PARITY_PLAN.md L85), each snippet
 diffed against real Astro 7.5.3 output (`astro:components` Debug, `astro/components/Responsive*.astro`)."""
 import os, re, shutil
 from lib import *

@@ -545,7 +545,7 @@ rm -f $T/e2e-quiet.out
 kill -TERM $DEVCLI
 waitfor 30 "[ \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PD/)\" = 000 ]"
 eq "dev: port released on SIGTERM" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PD/)" 000
-# cold `bloodstro dev` (SCOREBOARD #15, dev.blood quick_generation + gen's dev-subset): `/` is compiled and served
+# cold `bloodstro dev` (bench/SCOREBOARD.md row 15, dev.blood quick_generation + gen's dev-subset): `/` is compiled and served
 # first, other URLs answer 503 "building", every route follows in a second generation on the same socket
 DQ=$T/e2e-devquick-site; PQ=$((PORT + 9))
 rm -rf $DQ; "$BIN" new $DQ >/dev/null 2>&1

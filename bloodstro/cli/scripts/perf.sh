@@ -8,7 +8,7 @@
 # devstart: bench/SCOREBOARD.md row 15 like bench/run.py: ${RUNS:-3} cold starts of `bloodstro dev` (project cache, store
 # and blood cache removed before each, downloaded pkgs kept, the seed as configured) timed from spawn to the first 200 on
 # /, then one restart with unchanged sources; over budget when the median cold start > ${START_BUDGET:-3} s.
-# phases: docs/PARITY_PLAN.md row 131 bench page: a cold build and a one-page edit rebuild of the demo and of its Astro
+# phases: docs/PARITY_PLAN.md L131 bench page: a cold build and a one-page edit rebuild of the demo and of its Astro
 # 7.5.3 twin (private copy of astro-compare at HEAD, node_modules hard-linked), each under phasemon.py (CPU and RSS per
 # phase); writes ${PHASES_OUT:-<framework>/cli/BUILD_PHASES.md} and .json via phases_page.py. Not a budget check.
 # Exits 1 when the build is over budget (docs/PARITY_PLAN.md build budgets): cold user+sys CPU > ${CPU_BUDGET:-5} s or

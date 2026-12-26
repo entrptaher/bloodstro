@@ -1,4 +1,4 @@
-"""Compiler: reserved route names (PARITY_PLAN row 138), diffed against a live Astro 7.5.3 @astrojs/node server.
+"""Compiler: reserved route names (docs/PARITY_PLAN.md L138), diffed against a live Astro 7.5.3 @astrojs/node server.
 Project: a catch-all `[...rest]` page (on demand), a page file `_image` (underscore files are not routes), an index, an
 action and a server island. Astro answers `/_image`, `/_actions/*` (POST) and `/_server-islands/*` from the framework
 before any user route; everything else, including a `/_x` path, reaches the catch-all. Bloodstro must answer the same."""

@@ -1,4 +1,4 @@
-"""Demo: Lighthouse 100/100/100/100 on every page of both twins, mobile and desktop (SCOREBOARD #16). Visual phase only
+"""Demo: Lighthouse 100/100/100/100 on every page of both twins, mobile and desktop (bench/SCOREBOARD.md row 16). Visual phase only
 (BS_VISUAL=1): bloodstro-demo/scripts/parity/lh-all.mjs (Lighthouse from bench/node_modules, one headless Chrome) over every
 page of the twin's static sitemap plus the 404 page, against the static builds. Before that phase, demo_audit checks the
 Lighthouse audits that only need the HTML."""

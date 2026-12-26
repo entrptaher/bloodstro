@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Per-phase CPU and RSS of a build command (docs/PARITY_PLAN.md row 131, cli/BUILD_PHASES.md).
+"""Per-phase CPU and RSS of a build command (docs/PARITY_PLAN.md L131, cli/BUILD_PHASES.md).
 
 usage: phasemon.py --kind bloodstro|astro --out <json> [--interval 0.02] -- <command...>
 

@@ -208,7 +208,7 @@ class CliSuite:
         t("add <name> edits the config, is idempotent, rejects unknown names", "`astro add <integration>`: updates the config file and installs the integration (output adapter, tailwind, ...)",
           "no name exits 2 with usage; standalone/static switch output; prefetch sets the strategy once; robots lists one entry and writes integrations/; unknown name exits non-zero", add_cmd)
 
-        # build phase profile (PARITY row 131): phasemon.py splits a build at its [phase] lines into CPU/RSS per phase,
+        # build phase profile (docs/PARITY_PLAN.md L131): phasemon.py splits a build at its [phase] lines into CPU/RSS per phase,
         # phases_page.py writes the bench page next to Astro's numbers (cli/BUILD_PHASES.md)
         def phase_profile():
             sd = os.path.join(os.environ["BLOODSTRO_HOME"], "cli", "scripts")

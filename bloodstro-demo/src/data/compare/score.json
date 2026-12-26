@@ -283,7 +283,7 @@
    "stamp": "not yet",
    "date": "2026-12-26T03:47:17Z",
    "commit": "42a01f8",
-   "source": "ops/PARITY_PLAN.md at HEAD",
+   "source": "docs/PARITY_PLAN.md at HEAD",
    "note": "checkbox lines `- [x]`, `- [~]`, `- [ ]`",
    "astro_variant": "",
    "astro_node": "definition",

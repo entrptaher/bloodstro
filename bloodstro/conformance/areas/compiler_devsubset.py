@@ -1,4 +1,4 @@
-"""Compiler: dev first generation (SCOREBOARD #15). `.bloodstro/dev-subset` lists route patterns; `bloodstro dev` compiles only
+"""Compiler: dev first generation (bench/SCOREBOARD.md row 15). `.bloodstro/dev-subset` lists route patterns; `bloodstro dev` compiles only
 those pages and the components they import first (the first answer comes after a small build), every other URL answers 503
 "building" until the full generation replaces it."""
 import os, time
@@ -32,12 +32,12 @@ class DevSubset:
             files = sorted(os.listdir(gen)) if os.path.isdir(gen) else []
             ok1 = bool(started) and home.status == 200 and "<p>home</p>" in home.text and about.status == 503 and "Building" in about.text
             record("compiler_devsubset", "first dev generation: the listed route answers, others answer 503 building",
-                   "REQUESTS #15 (dev start on demand, like Vite); `.bloodstro/dev-subset`",
+                   "Astro dev compiles a route on demand (Vite); `.bloodstro/dev-subset`",
                    "/ is 200 with its page, /about is 503", ok1,
                    "started=%s home=%s about=%s" % (started, home and home.status, about and about.status), "", "cli/src/gen.blood (dev subset)")
             ok2 = "pages__about.blood" not in files and "components__OnlyAbout.blood" not in files and "pages__index.blood" in files
             record("compiler_devsubset", "the subset generation holds only the listed pages and what they import",
-                   "REQUESTS #15", "no code for /about or its own component", ok2, "c/ = %s" % files, "", "cli/src/gen.blood (dev subset)")
+                   "Astro dev compiles routes on demand (Vite)", "no code for /about or its own component", ok2, "c/ = %s" % files, "", "cli/src/gen.blood (dev subset)")
             # the full generation: remove the marker, touch a source file; dev rebuilds and swaps without a restart
             os.remove(os.path.join(s.dir, ".bloodstro", "dev-subset"))
             with open(os.path.join(s.dir, "src", "pages", "index.bstro"), "a") as f:
@@ -52,7 +52,7 @@ class DevSubset:
                 time.sleep(2)
             ok3 = full is not None and "only-about" in full.text and s.get("/").status == 200
             record("compiler_devsubset", "after the marker is gone the next dev build holds every page",
-                   "REQUESTS #15", "/about answers 200 with its component, / still 200", ok3,
+                   "Astro dev compiles routes on demand (Vite)", "/about answers 200 with its component, / still 200", ok3,
                    "about=%s" % (full.status if full else None), "", "cli/src/gen.blood (dev subset)")
         finally:
             s.stop()
@@ -72,7 +72,7 @@ class DevSubsetUnknown:
         try:
             started = s.start()
             r = s.get("/about") if started else None
-            record("compiler_devsubset", "a subset naming no page is ignored", "REQUESTS #15", "/about answers 200 from the first generation",
+            record("compiler_devsubset", "a subset naming no page is ignored", "Astro dev compiles routes on demand (Vite)", "/about answers 200 from the first generation",
                    bool(started) and r.status == 200, "started=%s about=%s" % (started, r and r.status), "", "cli/src/gen.blood (dev subset)")
         finally:
             s.stop()

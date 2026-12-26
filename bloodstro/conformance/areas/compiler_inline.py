@@ -1,4 +1,4 @@
-"""Compiler: `build.inlineStylesheets` always | auto | never (PARITY_PLAN row 136), diffed against real Astro 7.5.3 builds of
+"""Compiler: `build.inlineStylesheets` always | auto | never (docs/PARITY_PLAN.md L136), diffed against real Astro 7.5.3 builds of
 the same project. Per page we compare the form of the stylesheet: inlined `<style>` or linked `<link rel=stylesheet>`.
 `auto` decides per stylesheet by size (assetsInlineLimit 4096 B). Astro measures the whole imported file, Bloodstro the
 rules a page can match (pruned), so a big sheet of which a page uses a few rules is the one documented difference
