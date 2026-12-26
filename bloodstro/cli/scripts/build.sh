@@ -13,6 +13,7 @@ done
 cp "$FW/workspace.blood" "$WS/workspace.blood"
 cp "$FW/package.lock" "$WS/package.lock"
 cd "$WS"
+blood pkg fetch
 blood build bloodstro.cli.main -o "$WS/cli/out/bloodstro" "$@"
 mkdir -p "$FW/cli/out"
 cp "$WS/cli/out/bloodstro" "$FW/cli/out/bloodstro.new" && mv -f "$FW/cli/out/bloodstro.new" "$FW/cli/out/bloodstro"
