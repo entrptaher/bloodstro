@@ -21,7 +21,7 @@ fn auth_gate(mut ctx: bloodstro.rt.Ctx, next: (mut bloodstro.rt.Ctx) -> http.Res
     next(mut ctx)
 }
 
-/// The timer is the first (outermost) step: steps passed to `sequenceN` cannot use the clock (FRAMEWORK_BUGS #25), so it
+/// The timer is the first (outermost) step: steps passed to `sequenceN` cannot use the clock, so it
 /// wraps the sequence of the other two here; the twin runs `sequence(timing, requestId, authGate)`, the same order.
 pub fn on_request(mut ctx: bloodstro.rt.Ctx, next: (mut bloodstro.rt.Ctx) -> http.Response) -> http.Response needs { std.sys.Clock } {
     ctx.set_local("chain", "timing")

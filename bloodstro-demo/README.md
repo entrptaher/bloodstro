@@ -1,103 +1,127 @@
 # Field Notes: the Bloodstro demo
 
-The same site as `../astro-compare` (URLs, text and equivalent HTML), built with Bloodstro. Content files in `src/content/blog` are copied unchanged
-from the Astro twin. `FRAMEWORK_BUGS.md` lists the framework problems found while building it.
+A content site built with Bloodstro. It serves the same URLs, text and equivalent HTML as the Astro 7.5.3 twin in
+`../astro-compare`, so the two can be compared page by page: rendered HTML, browser behavior and benchmarks.
+The posts in `src/content/blog` are copied unchanged from the twin.
 
-```
-bloodstro.config.blood      site, trailing_slash: .Never, redirect /posts/[slug] -> /blog/[slug]
-src/lib/posts.blood         collection loading, sorting, tags, dates, reading time, TOC filter
-src/layouts                 Base (head/SEO/OpenGraph), Post (MDX layout)
-src/components              Header, Footer, PostCard, TagList, Callout, Article
-src/islands                 Counter (client:visible), ThemeToggle (client:load), Search (client:idle): .bstro markup + .island.blood (wasm)
-src/pages                   index, about, search, 404, blog/index, blog/[slug], blog/page/[page], tags/[tag], api/posts.json, rss.xml, sitemap.xml
-src/middleware.blood        X-Powered-By: bloodstro, X-Request-Id
-scripts/build.sh            static | server build (see below)
-scripts/sync-mdx.sh         copies the 2 MDX posts into src/pages/blog with a `layout:` line (generated files, committed)
-scripts/compare.py          text/head parity of every page against the Astro twin
-test/routes.sh, test/islands.py
+## What it demonstrates
+
+- Content collections: 14 posts (12 Markdown, 2 MDX) with tags, reading time, a table of contents, RSS and sitemaps
+- Dynamic routes: `blog/[slug]`, paginated `blog/page/[page]`, `tags/[tag]`, rest routes under `routes/` and `docs/[...slug]`
+- Layouts, slots and components, scoped styles, view transitions and the client router
+- Islands: Counter (`client:visible`), ThemeToggle (`client:load`), BenchCard and CopyCode are `.bstro` templates with a
+  `.island.blood` module compiled to WebAssembly; `/search` is a hand-written custom element
+- Endpoints: `/api/posts.json`, `/rss.xml`, `/sitemap.xml`, `/sitemap-index.xml` with `/sitemap-0.xml`, `/docs/search.json`, `/api/time.json`
+- Middleware: `X-Powered-By`, `X-Request-Id`, `Server-Timing` and a cookie gate on `/admin`
+- Data loading: JSON glob, YAML and TOML files, raw imports and Markdown source hooks
+- i18n (`en` and `fr`, fallback `fr` to `en`) and redirects from `/posts/[slug]` to `/blog/[slug]`
+- On-demand pages in `ondemand/`: cookies with a per-page Content-Security-Policy, sessions, live collections, route cache
+  rules, a validated action form, a guestbook over the local database, a `server:defer` island and the auth gate
+
+## Project structure
+
+```text
+bloodstro.config.blood      site, output: .Static, trailing_slash: .Never, i18n, redirects, session and cache rules
+src/
+  middleware.blood          X-Powered-By, X-Request-Id, Server-Timing, auth gate
+  layouts/                  Base, Post, Docs, Md
+  components/               Header, Footer, PostCard, TagList, Callout, Article, LangSwitch, Ledger, Swatch, Greeting
+  islands/                  Counter, ThemeToggle, BenchCard, CopyCode (.bstro + .island.blood), Search (script)
+  lib/                      posts.blood, docs.blood, sitemap.blood, compare.blood
+  content/blog/             14 posts (12 Markdown, 2 MDX), unchanged from the Astro twin
+  content/docs/             6 docs pages
+  data/                     authors/, notes/, bench.json, palette.toml, tags.yaml, hooks.md, parity.json, compare/
+  assets/                   fonts, gallery
+  styles/                   global, demo, home, post, docs, cards, search, showcase, bench, notfound
+  scripts/ink.ts            bundled TypeScript module
+  directives/hover.js       custom client:hover directive
+  pages/                    index, about, search, 404, showcase, data, fonts, directives, hooks, scripts, slots, hello
+                            blog/ (index, [slug], page/[page], 2 generated MDX copies), tags/[tag], paginate/[...page],
+                            docs/ ([...slug], search.json), routes/ (static, [slug], [...rest], docs/[...rest]),
+                            gallery/ (index, notes.md), styles/ (index, plain.html), transitions/, fr/hello,
+                            api/posts.json, rss.xml, sitemap.xml, sitemap-index.xml, sitemap-0.xml, compare/
+ondemand/                   server-only pages, actions, guestbook library and database schema (ondemand/README.md)
+frameworks/                 /react and /tailwind pages, not part of the main build (frameworks/README.md)
+public/                     favicons, icons, webmanifest, fonts
+scripts/build.sh            static | server build
+scripts/sync-mdx.sh         copies the 2 MDX posts into src/pages/blog with a layout: line
+scripts/compare.py          text and head parity of every page against the Astro twin
+scripts/parity.py           writes src/data/parity.json from the check results and screenshot diffs
+test/routes.sh              status and a content marker per route (static and server)
+test/islands.py             browser checks of the islands
 ```
 
 ## Build and run
 
-```bash
-export PATH=$HOME/.blood/bin:$PATH
-scripts/build.sh static && ../bloodstro/cli/out/bloodstro preview --port 4412     # dist/
-scripts/build.sh server && ./dist/server --port 4411                               # dist/server + dist/client
-test/routes.sh http://127.0.0.1:4411 server
-../bloodstro/islands/.venv/bin/python test/islands.py http://127.0.0.1:4411
-python3 scripts/compare.py                                                         # needs ../astro-compare/dist-static
+```text
+export PATH=$HOME/.blood/bin:$PATH            # the blood toolchain
+scripts/build.sh static                       # output: .Static, result in dist/
+bloodstro preview --port 4412                 # serve dist/
+scripts/build.sh server                       # output: .Server, result in dist/server + dist/client
+./dist/server --port 4411                     # run the built site
+test/routes.sh http://127.0.0.1:4411 server   # status and a content marker per route (also: static)
+python3 test/islands.py http://127.0.0.1:4411 # browser checks; needs Playwright (bloodstro/islands/.venv)
+python3 scripts/compare.py                    # text and head parity against ../astro-compare/dist-static
 ```
 
-`scripts/build.sh server` builds a staged copy in `.ssr/` because the CLI has no `--output` flag and `output: .Server` still prerenders every page
-(FRAMEWORK_BUGS #3, #4): the copy gets `output: .Server` and `export prerender = false` in every `.bstro` page. Pages are therefore rendered per request.
-`/api/posts.json`, `/rss.xml`, `/sitemap.xml` and the two MDX posts stay prerendered files in server output (FRAMEWORK_BUGS #8; MDX pages cannot take `export prerender`).
+`scripts/build.sh static` runs `bloodstro build` with the project's own `output: .Static`.
+
+`scripts/build.sh server` builds a staged copy in `.ssr/`: it overlays the sources in `ondemand/` (pages, `src` and the
+guestbook database schema) that a static build does not take, builds that copy with `bloodstro build --output server` and
+copies the result to `dist/`. It also copies the prepared database to `.bloodstro/content.db`, because the binary opens it
+relative to the directory it runs in. In server output a page is rendered per request unless it sets
+`export prerender = true` (or `pub const prerender: bool = true` in an endpoint).
+
+Both modes run `scripts/sync-mdx.sh` first. In a git checkout `scripts/build.sh` also refreshes the snapshot that the
+`/compare` pages render, which reads the sources of both twins. `<script lang="ts">` in `src/pages/scripts.bstro` needs
+esbuild on `PATH` or in `$ESBUILD`.
 
 ## Route table
 
+Checked against a static build (44 routes, 120 files in `dist/`) and a server build (55 routes, 48 files prerendered
+into `dist/client`).
+
 | Route | Static output | Server output | Notes |
 |---|---|---|---|
-| `/` | works | works (on demand) | hero, 3 latest posts, tag cloud |
-| `/about` | works | works | Counter island (`client:visible`) |
-| `/blog`, `/blog/page/2`, `/blog/page/3` | works | works | 5 per page, `/blog/page/9` and `/blog/page/1` give the 404 page with status 404 |
-| `/blog/[slug]` (12 Markdown posts) | works | works | highlighted code (CSS classes, not Shiki inline colors), TOC, reading time |
-| `/blog/callouts-in-mdx` | works | prerendered file | `<Callout>` imported in MDX |
-| `/blog/mixing-components-and-data` | partial | prerendered file | Callout works. The exported list renders, but the `<ul>`/`</ul>` tags show as literal text and the content file's JS arrow `(item) => <li/>` had to be rewritten to a Blood closure in the generated page copy (FRAMEWORK_BUGS #1, #2) |
-| `/tags/[tag]` (9 tags) | works | works | unknown tag: 404 page |
-| `/rss.xml`, `/sitemap.xml` | works | prerendered file | `bloodstro.content` feeds; RSS links have no trailing slash, the Astro twin's have one |
-| `/api/posts.json` | works | prerendered file | same JSON as the twin |
-| `/search` | works | works | Search island (`client:idle`) over `/api/posts.json` |
-| `/404`, unknown paths | `404.html` (host decides the status; `/404` itself returns 200 on a static host) | 404 | |
-| `/posts/<slug>` redirect | **missing**: no redirect page is written (FRAMEWORK_BUGS #6) | 301 to `/blog/<slug>` | |
-| middleware headers | not applicable (no runtime) | works | `X-Powered-By: bloodstro`, `X-Request-Id` |
+| `/` | file | prerendered file | hero, three latest posts, tag cloud |
+| `/about` | file | on demand | Counter island (`client:visible`) |
+| `/blog`, `/blog/page/2`, `/blog/page/3` | file | on demand | five posts per page; `/blog/page/9` answers the 404 page with status 404 |
+| `/blog/[slug]` (12 Markdown posts) | file | on demand | highlighted code, table of contents, reading time |
+| `/blog/callouts-in-mdx`, `/blog/mixing-components-and-data` | file | on demand | the two MDX posts: `<Callout>` imported in MDX, exported list and `<ul>` rendered as HTML |
+| `/tags/[tag]` (9 tags) | file | on demand | unknown tag: the 404 page |
+| `/search` | file | on demand | custom element over `/api/posts.json` |
+| `/rss.xml`, `/sitemap.xml` | file | on demand | |
+| `/api/posts.json`, `/docs/search.json` | file | on demand | |
+| `/sitemap-index.xml`, `/sitemap-0.xml` | file | prerendered file | every prerendered page: 99 URLs in static output, 44 in server output |
+| `/docs/*` (6 pages) | file | prerendered file | |
+| `/data`, `/fonts`, `/gallery`, `/showcase`, `/compare/*` | file | prerendered file | read project files while rendering |
+| `/hello`, `/fr/hello`, `/transitions`, `/routes`, `/paginate`, `/slots`, `/directives`, `/scripts`, `/hooks`, `/styles`, `/styles/plain`, `/gallery/notes` | file | on demand | |
+| `/404` and unknown paths | `404.html` (the host decides the status; `/404` itself answers 200 on a static host) | status 404 with the 404 page | |
+| `/posts/<slug>` (14) | one meta-refresh page per post | 301 to `/blog/<slug>` | |
+| `/cookies`, `/session`, `/live`, `/cache`, `/cache/now`, `/api/time.json`, `/contact`, `/guestbook`, `/island`, `/admin`, `/middleware` | not built (they live in `ondemand/`) | on demand | `/admin` answers 401 without the `bs_user` cookie |
+| middleware headers | not applicable | works | `X-Powered-By: bloodstro`, `X-Request-Id`, `Server-Timing` |
 
-## Differences from the Astro twin (visible in the HTML)
+## Differences from the Astro twin
 
-* Scoped CSS uses `:where(.bs-hash)` classes; Astro uses `[data-astro-cid-hash]` attributes.
-* CSS: the framework inlines the merged stylesheet (3.7 KB, under the 4 KB `inline_limit`) in `<head>`; the twin links four files.
-* Code blocks: both use the default highlighting, Shiki's github-dark with inline colors (`pre.astro-code.github-dark`); token boundaries differ where the Bloodstro lexer and Shiki's grammars split differently. The docs use `css-variables` (their loader has hooks).
-* Smart punctuation, heading ids and table markup follow Astro's processor (`bloodstro/content/scripts/parity.sh`).
-* Islands are Blood compiled to wasm (about 30-40 KB each) plus a 2 KB loader; the twin uses custom elements in a few hundred bytes of JS.
+- Scoped styles: this site sets `scoped_style_strategy: .Attribute`, so a component's elements carry `data-bs-cid-<hash>`
+  attributes where the twin carries `data-astro-cid-<hash>`. The default strategy writes `:where(.bs-<hash>)` classes.
+- Islands: Counter, ThemeToggle, BenchCard and CopyCode ship a WebAssembly module (3 to 5 KB each here) plus a page
+  script, so a page with an island is heavier than the twin's custom elements in a few hundred bytes of JavaScript.
+  `/search` is hand-written JavaScript in both.
+- Code blocks use the same theme (`pre.astro-code.github-dark` with inline colors); token boundaries differ where the
+  Bloodstro lexer and Shiki's grammars split differently.
+- `/guestbook` has no twin: Astro 7 has no database integration.
+- An on-demand route that reads project files needs the project directory. Started from another directory the server
+  binary serves prerendered pages, bundled content and assets, and renders `/blog`, `/rss.xml`, `/api/posts.json` and
+  `/gallery/notes` as usual, but `/docs/search.json` (a collection with a custom loader) and `/guestbook` answer 500.
 
-## Benchmarks
+## Checks and benchmarks
 
-`../bench/all-bloodstro.sh` (static, then server output) writes `../bench/results/bloodstro-*.json`; `../bench/RESULTS.md` compares them with Astro 7.5.3.
-Short version from that run (6 vCPU Haswell, 64 connections, 30 s): cold build 13.1 s vs Astro 2.9 s (Bloodstro compiles the runtime from an empty store; Astro wins),
-warm and one-post rebuilds 0.5 to 0.9 s vs about 2 s, SSR `/` 1,721 req/s vs 1,231 at 6.9 MB vs 343 MB RSS, but page weight is higher (33.6 KB vs 7.7 KB on `/`)
-because every island ships a 22 to 30 KB wasm module plus the loader. Details and caveats are in `RESULTS.md`.
+Every page here has a twin in `../astro-compare` and a check in `bloodstro/conformance/areas/` that builds this demo and
+the twin and compares what a visitor gets: HTML text, head, headers and behavior in Chromium. Run one with
+`ONLY=demo_routes bash bloodstro/conformance/run.sh`. The home page's "Parity with Astro" table is `src/data/parity.json`,
+written by `scripts/parity.py` from those results and full-page screenshot diffs.
 
-## Parity showcase pages (round 3)
-
-Each page has a twin in `../astro-compare` and a check in `bloodstro/conformance/areas/demo_*.py`. Each check builds the real demo and the
-real twin in `~/.cache/bs-demo/` and compares what a visitor gets: HTML text, head, headers, and behavior in Chromium.
-On-demand pages live in `ondemand/pages/` (a static build refuses them, as Astro does without an adapter) and are copied into `src/pages`
-for server builds only (`scripts/build.sh server`, the conformance `SsrDemo`); the twin's `astro.config.mjs` injects the same routes when
-`ASTRO_OUTPUT=server`. The home page's "Parity with Astro" table is `src/data/parity.json`, written by `scripts/parity.py` from the check
-results and full-page screenshot diffs at 1280 and 390 px (`scripts/parity/shots-all.sh`, `fullshot.py`). A row is green only when
-its checks pass and, for pages with a twin, every diff is at most 0.5% of the pixels. The demo checks copy only git-tracked files.
-
-| Page | Feature | Check |
-|---|---|---|
-| `/transitions`, `/transitions/<slug>` | `transition:name`, `animate`, `persist`, client router | `demo_transitions` 6/6 |
-| `/directives` | `client:load/idle/visible` with options, custom `client:hover`, `client:only` fallback | `demo_directives` 3/3 |
-| `/routes/*` | route priority: static, `[slug]`, `[...rest]`, `docs/[...rest]` | `demo_routes` 10/10 |
-| `/paginate/[...page]` | Astro-shaped `paginate()` | `demo_paginate` 5/5 |
-| `/cookies` (on demand) | cookie counter, per-page CSP with hashes | `demo_cookies` 6/6 |
-| `/hello`, `/fr/hello` | i18n, `locale_url` switcher, fallback fr -> en | `demo_i18n` 4/4 |
-| `/scripts` | bundled TypeScript module (needs esbuild), `import_glob_raw` | `demo_scripts` 3/3 |
-| `/data` | JSON glob, YAML `file()` with `reference()`, TOML `file()` | `demo_data` 3/3 |
-| `/island` (on demand) | `server:defer` greeting from the visitor cookie | `demo_island` 4/4 |
-| `/session` (on demand) | session visit counter, regenerate, destroy | `demo_session` 4/4 |
-| `/gallery`, `/gallery/notes` | `<Picture>`, Markdown images, `get_image()` thumbnail | `demo_gallery` 5/5 |
-| `/sitemap-index.xml`, `/sitemap-0.xml` (static output; in server output nothing is prerendered, so the list is empty) | every prerendered page (`site.routes.prerender_paths`), i18n alternates; byte-equal to `@astrojs/sitemap` | `demo_sitemap` 3/3 |
-| `/hooks` | Markdown source, HTML and heading-id hooks (twin: Sätteri plugins acting on the same markers) | `demo_hooks` 3/3 |
-| `/fonts` | local font via the Fonts API (`render_family` / `<Font>`), preload | `demo_fonts` 3/3 |
-| `/slots` | function slot rendered per item with `slots.render(name, args)`, named slot as a string | `demo_slots` 2/2 |
-| `/styles`, `/styles/plain` | `scoped_style_strategy: .Attribute` (site-wide), `define:vars`, `.html` page | `demo_styles` 2/3 (#19) |
-| `/docs/*` | Starlight-like docs theme: `docs` collection, grouped sidebar, On this page, `:::note` asides and `::::tabs` via Markdown hooks, build-time `/docs/search.json` + search box. Astro twin: a `docs` content collection of MDX files with `<Aside>` and `<Tabs>` components (plain Astro, no Starlight: installing it would change the shared `node_modules`); same 6 pages and `/docs/search.json`; checked against Starlight's documented behavior | `demo_docs` 6/6 |
-| server build from another cwd | every page equal to the run from the project dir; home/bench data via build-time `import_raw` | `demo_cwd` 1/3 (#22, #23) |
-| footer (every page) | typed public env `PUBLIC_EDITION` (set it in the build environment; default "first edition") | `demo_env` 1/1 |
-| `/live` (on demand) | live collection: loader per request, cache tags, errors as values | `demo_live` 5/6 (#20) |
-| `/cache` (on demand) | route cache rules, `X-Astro-Cache` | `demo_cache` 1/4 (#18) |
-
-Run one check: `ONLY=demo_routes bash ../bloodstro/conformance/run.sh`. Or via `bash bloodstro-demo/scripts/parity/conf.sh demo_routes`
-with a CLI built from HEAD.
+The Astro feature matrix is in `../docs/guides/parity.md`, and known framework problems with their workarounds are in
+`../docs/guides/troubleshooting.md`. Build times, request rates and page weight against Astro 7.5.3 are in
+`../bench/RESULTS.md`.

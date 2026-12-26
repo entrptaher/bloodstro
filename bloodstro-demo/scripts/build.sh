@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # usage: scripts/build.sh [static|server]
 #   static: `bloodstro build` (output: .Static), result in dist/
-#   server: builds a staged copy (.ssr/) with `output: .Server` and `export prerender = false` in every
-#           .bstro page (FRAMEWORK_BUGS.md #3, #4), then copies the result to dist/ (dist/server + dist/client).
+#   server: builds a staged copy (.ssr/) that overlays the on-demand sources a static build refuses, with
+#           `bloodstro build --output server`, then copies the result to dist/ (dist/server + dist/client).
 set -eu
 export PATH="$HOME/.blood/bin:$PATH"
 # <script lang="ts"> and .ts imports (src/pages/scripts.bstro) need esbuild; use the npx copy when none is on PATH
@@ -23,18 +23,16 @@ if [ "$mode" = static ]; then
   exec "$BS" build
 fi
 mkdir -p .ssr
-rsync -a --delete --exclude dist --exclude .bloodstro --exclude .ssr src public .ssr/
+rsync -a --delete --exclude dist --exclude .bloodstro --exclude .ssr src public bloodstro.config.blood .ssr/
 # on-demand pages exist only in the server build (ondemand/README.md)
 rsync -a ondemand/pages/ .ssr/src/pages/
 rsync -a ondemand/src/ .ssr/src/
 # the guestbook database schema and seed (bloodstro build prepares it when db/config.blood exists)
 rsync -a --delete ondemand/db/ .ssr/db/
-sed 's/output: \.Static/output: .Server/' bloodstro.config.blood > .ssr/bloodstro.config.blood
-find .ssr/src/pages -name '*.bstro' | while read -r f; do
-  awk 'BEGIN{n=0} {print} $0=="---" && n==0 {n=1; print "export prerender = false"; next}' "$f" > "$f.tmp"
-  # the first `---` line opens the frontmatter; insert after it
-  mv "$f.tmp" "$f"
-done
-(cd .ssr && "$BS" build)
+(cd .ssr && "$BS" build --output server)
 rm -rf dist
 cp -a .ssr/dist dist
+# the binary opens the guestbook database at .bloodstro/content.db relative to the directory it runs in
+mkdir -p .bloodstro
+cp .ssr/.bloodstro/content.db .bloodstro/content.db
+rm -f .bloodstro/content.db-wal .bloodstro/content.db-shm

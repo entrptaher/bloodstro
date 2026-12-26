@@ -14,7 +14,7 @@ chk /blog/page/2 200 "Page 2 of 3"
 chk /blog/page/3 200 "Page 3 of 3"
 chk /blog/why-static-first 200 "Why Static First Still Wins"
 chk /blog/islands-explained 200 'aria-label="Table of contents"'
-chk /blog/syntax-highlighting 200 'class="bs-code"'
+chk /blog/syntax-highlighting 200 'class="astro-code github-dark"'
 chk /blog/callouts-in-mdx 200 'class="callout info'
 chk /blog/mixing-components-and-data 200 "Verify the output"
 chk /tags/css 200 "Tag: css"
