@@ -3,6 +3,7 @@ name: release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -17,16 +18,24 @@ jobs:
             asset: bloodstro-linux-x64
           - os: ubuntu-24.04-arm
             asset: bloodstro-linux-arm64
-          - os: macos-14
+          - os: macos-15
             asset: bloodstro-macos-arm64
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Install clang and lld
+        run: |
+          if [ "$(uname -s)" = Linux ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq clang lld
+          else
+            brew install lld
+          fi
       - name: Install the Blood toolchain
         run: |
-          curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
-          sh install.sh
+          curl -fsSL --retry 3 -o blood-install.sh https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
+          sh blood-install.sh --version 0.0.19
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - name: Build the CLI
         run: bash bloodstro/cli/scripts/build.sh
@@ -38,6 +47,7 @@ jobs:
           path: ${{ matrix.asset }}
 
   publish:
+    if: startsWith(github.ref, 'refs/tags/')
     needs: build
     runs-on: ubuntu-latest
     steps:

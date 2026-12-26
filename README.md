@@ -162,7 +162,7 @@ Common global flags: `--root <dir>`, `--config <path>`, `--mode <name>` (loads `
 git clone https://github.com/entrptaher/bloodstro.git
 cd bloodstro
 
-curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh
+curl -fsSL -o blood-install.sh https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh blood-install.sh --version 0.0.19
 export PATH="$HOME/.blood/bin:$PATH"
 
 bash bloodstro/cli/scripts/build.sh

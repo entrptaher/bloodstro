@@ -14,6 +14,8 @@ set -eu
 
 REPO=entrptaher/bloodstro
 BLOOD_INSTALL_URL=https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
+# The toolchain the committed package.lock pins (refs/tags/v0.0.19); a newer one rejects those ref pins.
+BLOOD_VERSION=0.0.19
 BIN_DIR=${BLOODSTRO_BIN_DIR:-$HOME/.blood/bin}
 SRC=$HOME/.bloodstro/src
 ROOT=$(cd "$(dirname "$0")" && pwd)
@@ -25,8 +27,8 @@ install_blood() {
   if have blood; then return 0; fi
   say "Installing the Blood toolchain..."
   btmp=$(mktemp -d)
-  curl -fsSL "$BLOOD_INSTALL_URL" -o "$btmp/install.sh"
-  sh "$btmp/install.sh"
+  curl -fsSL --retry 3 "$BLOOD_INSTALL_URL" -o "$btmp/install.sh"
+  sh "$btmp/install.sh" --version "$BLOOD_VERSION"
   rm -rf "$btmp"
   PATH="$HOME/.blood/bin:$PATH"
   export PATH
