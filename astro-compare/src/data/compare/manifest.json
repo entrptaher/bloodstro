@@ -9436,7 +9436,7 @@
    "/gallery",
    "/docs"
   ],
-  "bs_dist": "/data/home/.cache/bs-lead/clean-compare-ws/demo/dist",
-  "astro_dist": "/data/home/.cache/bs-lead/clean-compare-ws/astro/dist-static"
+  "bs_dist": "bloodstro-demo/dist",
+  "astro_dist": "astro-compare/dist-static"
  }
 }
