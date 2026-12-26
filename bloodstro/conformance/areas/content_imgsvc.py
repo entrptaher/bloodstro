@@ -62,7 +62,7 @@ def img_attrs(html, div):
 def suites():
     png = make_png(1200, 800)
     tw = Twin("cimgsvc")
-    tw.build({}, {"i": ".astro"} if False else {})
+    tw.build({}, {})
     os.makedirs(os.path.join(tw.dir, "src", "assets"), exist_ok=True)
     open(os.path.join(tw.dir, "src", "assets", "x.png"), "wb").write(png)
     open(os.path.join(tw.dir, "src", "assets", "l.svg"), "w").write(SVG)

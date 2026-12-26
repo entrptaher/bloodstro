@@ -32,7 +32,6 @@ OUTER_BLOOD = (
     '<Card server:defer title="nested" n={9} /></div>'
 )
 
-WI_ASTRO = "---\nconst { label } = Astro.props;\n---\n"
 WITH_ISL_BLOOD = (
     "---\nimport Counter from \"../islands/Counter.bstro\"\nstruct Props { label: str }\nlet { label } = props\n---\n"
     '<div class="wi"><span>{label}</span><Counter client:load start={5} /><div class="s"><slot /></div></div>'

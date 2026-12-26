@@ -1,7 +1,7 @@
 """Shared helpers for the db_* areas: a private workspace of bloodstro/db (~/.cache/bs-db/ws), the `bsdb` tool binary built
 from it, and the real @astrojs/db 0.21.3 install (~/.cache/bs-db/astro-db) used as reference. Astro 7 removed the
 integration, so the last published release is the only reference there is."""
-import os, subprocess, shutil
+import os, subprocess
 import lib
 from lib import ENV
 

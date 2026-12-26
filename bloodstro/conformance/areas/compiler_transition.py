@@ -149,7 +149,6 @@ PREP_KEYS = ["type", "detailUndef", "cancelable", "bubbles", "isCE", "isEv", "fr
              "infoK", "sigAbort", "loaderType", "instPrep", "hasVTProp"]
 SWAP_KEYS = ["type", "detailUndef", "cancelable", "bubbles", "isCE", "isEv", "fromP", "toP", "dir", "navType", "newDocNode",
              "vtType", "vtSkip", "swapType", "hasFD", "hasLoader", "instSwap"]
-Astro_SEQ = ["astro:before-preparation", "astro:after-preparation", "astro:before-swap", "astro:after-swap", "astro:page-load"]
 
 
 def _pick(d, keys):

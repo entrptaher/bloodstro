@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Runs all conformance areas in parallel (fixtures build concurrently). A full run writes RESULTS.md and FAILURES.md here;
-an ONLY=<areas> run writes them to out/ (partial runs must not overwrite the committed files). Browser checks are SKIPs
+an ONLY=<areas> run writes them to out/ (partial runs must not overwrite the top-level files). Browser checks are SKIPs
 (counted separately) unless BS_VISUAL=1 and Playwright Chromium are there (lib.browser_ready).
 
 Hermetic: everything a run writes (fixtures, CLI workspace, compile store, locks, logs, TMPDIR) lives in
@@ -108,7 +108,7 @@ nskip = sum(1 for r in R if r.get("skip"))
 npass = sum(r["ok"] for r in R)
 nfail = len(R) - npass - nskip
 RES = lambda r: "PASS" if r["ok"] else ("SKIP" if r.get("skip") else "**FAIL**")
-# Only a full run writes the committed RESULTS.md / FAILURES.md; ONLY= runs write to out/ (partial runs
+# Only a full run writes the top-level RESULTS.md / FAILURES.md; ONLY= runs write to out/ (partial runs
 # must not overwrite them).
 OUT = os.environ.get("CONF_OUT") or (HERE if not only else os.path.join(HERE, "out"))
 os.makedirs(OUT, exist_ok=True)

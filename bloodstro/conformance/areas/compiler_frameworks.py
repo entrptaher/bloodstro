@@ -6,7 +6,6 @@ import json, os, re, subprocess
 from lib import *
 import lib
 import build_frameworks as bf
-import _cmp
 
 AREA = "compiler_frameworks"
 SUSPECT = "cli/src/codegen.blood gen_framework_island, gen.blood resolve_fw_markers"

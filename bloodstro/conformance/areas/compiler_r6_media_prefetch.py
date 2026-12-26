@@ -15,7 +15,6 @@ import re
 import shutil
 import subprocess
 import tempfile
-from urllib.parse import urlsplit
 from lib import *
 
 AREA = "compiler_r6_media_prefetch"

@@ -2,7 +2,7 @@
 unpacked under ~/.cache/bs-db/sqld; port 4466) with Ed25519 JWT auth. Our Hrana client runs its steps; then the two
 implementations share one database: `bloodstro db push/execute` writes, `astro db shell --remote` (@astrojs/db 0.21.3 over
 @libsql/client) reads it, `astro db execute --remote` writes and `bloodstro db shell --remote` reads that."""
-import json, os, shutil, subprocess, time, socket
+import os, shutil, subprocess, time, socket
 from lib import record
 import _db, _db_astro, _db_scenario as S, db_hrana
 

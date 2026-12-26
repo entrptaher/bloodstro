@@ -308,7 +308,7 @@ def suites():
         if k == "weight.json":
             return v if label == "weights" else None
         if k in ("history.json", "score.json"):
-            return None  # history is append-only, score also reads bench/parity at HEAD; both have their own test
+            return None  # history is append-only, score also reads bench/results and docs/PARITY_PLAN.md at HEAD; both have their own test
         return v if label == "source" else None
 
     def same_as_fresh(site, label):

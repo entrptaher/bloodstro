@@ -1,4 +1,4 @@
-"""Shared helpers for the compiler_*.py areas . Not an area itself (leading underscore)."""
+"""Shared helpers for the compiler_*.py areas. Not an area itself (leading underscore)."""
 import lib
 
 

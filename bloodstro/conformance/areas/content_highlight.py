@@ -26,8 +26,6 @@ SAMPLES = {
     "sql": "select a, count(*) from t where b = 1 group by a",
     "blood": "fn main() {\n    let a = 1\n}",
 }
-# languages where Shiki and our lexer must agree on the text, and where classes must appear
-NOCLASS = ()
 
 
 def suites():
@@ -68,7 +66,7 @@ def suites():
         m = re.search(r"<pre[^>]*>", html)
         if not m:
             return None
-        # attribute order of compiled .md output is a compiler matter (REQUESTS: attribute order); compare as a set
+        # attribute order of compiled .md output is a compiler matter; compare as a set
         return "<pre " + " ".join(sorted(re.findall(r'[\w-]+="[^"]*"', m.group(0)))) + ">"
 
     def mkshape(k):

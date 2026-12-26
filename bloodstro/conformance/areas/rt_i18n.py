@@ -76,7 +76,7 @@ def astro_helpers():
 
 
 def blood_helpers(ns):
-    body = "\\n".join("%s=${%s}" % (l, b.replace('"', '\\"') if False else b) for l, _, b in HELPERS)
+    body = "\\n".join("%s=${%s}" % (l, b) for l, _, b in HELPERS)
     return ("namespace site.%s\n\npub const prerender: bool = false\n\n"
             "pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response {\n"
             "    http.Response.text(200, \"%s\")\n}\n" % (ns, body))

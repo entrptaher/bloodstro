@@ -6,7 +6,7 @@ standalone tailwindcss binary). The pages live in bloodstro-demo/frameworks/ and
 node_modules (the same react) and tailwindcss version (the binary's) the Bloodstro side uses too.
 Compared without a browser: page text and head, the client:only island (empty, react, props), the shipped React bundle, and
 the Tailwind CSS rule for rule (tailwindcss + lightningcss on both sides). In Chromium (BS_VISUAL=1): the counter mounts at 3 and counts, the utilities' computed styles."""
-import glob, html, json, os, re, shutil, subprocess
+import glob, html, json, os, re, subprocess
 import lib
 from lib import *
 import _demo

@@ -81,9 +81,6 @@ def make_server(path, token, port):
                 except sqlite3.Error as e:
                     results.append({"type": "error", "error": {"message": str(e), "code": "SQLITE_ERROR"}})
             new_baton = None
-            if closed or not conn.in_transaction:
-                if closed or True:
-                    pass
             if closed:
                 conn.close()
             elif conn.in_transaction:

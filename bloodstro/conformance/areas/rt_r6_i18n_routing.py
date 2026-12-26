@@ -1,6 +1,6 @@
 """rt: i18n.domains, i18n.routing 'manual' and astro:i18n middleware(), diffed against live Astro 7.5.3 (@astrojs/node)
 servers with the same config plus executable Node oracles of astro's i18n routing/domain/error functions."""
-import json, os, re, shutil, subprocess
+import json, os, re, subprocess
 from lib import *
 from _twin import AstroServer
 

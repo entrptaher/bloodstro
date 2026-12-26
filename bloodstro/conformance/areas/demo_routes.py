@@ -1,7 +1,6 @@
 """Demo: route priority page (`/routes/*`). Five files can answer overlapping URLs (`about`, `[slug]`, `docs/intro`,
 `docs/[...rest]`)., `[...rest]` (next to `routes/index`, FRAMEWORK_BUGS #12 fixed in 636663b). The real demo and the real Astro twin are built; each URL must be answered by the same file
 (the page says which one) with equal text and head fields, and an unmatched URL is a 404 on both."""
-import os
 from lib import *
 import _demo
 

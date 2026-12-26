@@ -3,7 +3,7 @@ update, delete, hostile text as a value) runs in a Blood page through bloodstro.
 (`astro:db`, @astrojs/db 0.21.3); the printed rows must be the same. Also the page-level behaviours of the Blood side: a
 failing query is a 500 (not a crash), and a row value is never interpreted as SQL."""
 import html, re
-from lib import record, Site
+from lib import record
 import _db, _db_astro, _db_scenario as S
 
 AREA = "db_query"
@@ -18,12 +18,6 @@ def astro_lines():
     page = open(_db_astro.PROJ + "/dist/index.html").read()
     m = re.search(r"<pre>(.*?)</pre>", page, re.S)
     return html.unescape(m.group(1)).split("\n"), log
-
-
-def blood_lines(site):
-    r = site.get("/")
-    m = re.search(r"<pre>(.*?)</pre>", r.text, re.S)
-    return (html.unescape(m.group(1)).split("\n") if m else None), r
 
 
 class Suite:

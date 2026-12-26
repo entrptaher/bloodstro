@@ -2,7 +2,7 @@
 (`astro/container`) running in a live @astrojs/node server: default options, props, default + named slots with slot
 fallbacks, request url/headers/method, params, locals, explicit routeType 'page' and 'endpoint', plus addServerRenderer /
 addClientRenderer validation errors from the real astro/container module."""
-import atexit, json, os, re, shutil, signal, socket, subprocess, time
+import json, os, re, shutil, signal, socket, subprocess, time
 from lib import *
 
 REF = ("astro/container experimental_AstroContainer.renderToString (astro/dist/container/index.js renderToResponse): "

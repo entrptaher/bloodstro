@@ -147,10 +147,6 @@ def build_blood_endpoint():
     return "\n".join(lines) + "\n"
 
 
-def qs_lit(s):
-    return "qs(%s)" % blood_q(s)
-
-
 def node_script():
     return """
 import * as I from './node_modules/astro/dist/i18n/index.js';

@@ -122,7 +122,6 @@ B_CLASSES = " ".join("rule-%d" % i for i in range(300, 400))
 SMALL = ".card{padding:1px}.card:hover{opacity:.5}.never{x:y}"
 ONLY_A = ".only-a{color:blue}.gone-a{color:green}"
 LAYOUT_B = '---\nimport "../styles/big.css"\nimport "../styles/small.css"\n---\n<html><head><title>t</title></head><body><slot /></body></html>\n'
-LAYOUT_A = '---\nimport "../styles/big.css";\nimport "../styles/small.css";\n---\n<html><head><title>t</title></head><body><slot /></body></html>\n'
 
 
 class CssForm:

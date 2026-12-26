@@ -13,7 +13,7 @@ Compares against real Astro 7.5.3:
 `createApp` (Vite `virtual:astro:app` factory) and `astro/hono` (Hono `Context` middleware factories) have no runtime
 in Bloodstro and are documented as `[N/A?]` proposals with source citations.
 """
-import json, os, shutil, signal, socket, subprocess, time, types, urllib.request
+import json, os, shutil, signal, socket, subprocess, time, types
 from lib import *
 
 AREA = "build_r6_app"

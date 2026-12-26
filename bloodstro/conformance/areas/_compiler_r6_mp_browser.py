@@ -5,7 +5,6 @@ import functools
 import http.server
 import json
 import os
-import sys
 from playwright.sync_api import sync_playwright
 
 bs_url = os.environ["MP_BS_URL"]

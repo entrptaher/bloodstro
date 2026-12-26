@@ -3,7 +3,7 @@
 Each fixture is a tiny project generated into a temp dir, built with the real CLI, served with
 `bloodstro preview` (or `dev`) and probed with curl / raw sockets.
 """
-import os, re, socket, subprocess, sys, shutil, time, json, threading, signal, itertools
+import os, re, socket, subprocess, sys, shutil, time, json, threading, signal
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -157,7 +157,7 @@ def run_path(*parts):
 def link_node_modules(src, dst):
     """node_modules for a twin project: a real directory of symlinks to the entries of `src`. A plain symlink to the shared
     directory made every twin build write its .astro/data-store.json and .vite cache into the SAME place (a real race
-    between parallel agents); here those two are created fresh inside the run."""
+    between parallel runs); here those two are created fresh inside the run."""
     os.makedirs(dst, exist_ok=True)
     for e in os.listdir(src):
         if e in (".astro", ".vite", ".cache"):
@@ -474,8 +474,6 @@ class Site:
                 chunks.append(b)
                 if not read_all:
                     break
-                if b"\r\n\r\n" in b"".join(chunks) and b"content-length" not in b"".join(chunks).lower() and False:
-                    break
                 # stop once headers + declared body arrived
                 joined = b"".join(chunks)
                 if b"\r\n\r\n" in joined:
@@ -488,11 +486,6 @@ class Site:
         finally:
             s.close()
         return b"".join(chunks)
-
-    def raw_status(self, payload, **kw):
-        d = self.raw(payload, **kw)
-        m = re.match(rb"HTTP/\S+ (\d+)", d)
-        return int(m.group(1)) if m else 0
 
     def alive(self):
         try:
@@ -708,11 +701,6 @@ def lacks(text, needle):
     return needle not in text, ("absent" if needle not in text else "unexpected %r in %r" % (needle, text[:400]))
 
 
-def status_is(resp, code, extra=None):
-    ok = resp.status == code and (extra is None or extra(resp))
-    return ok, "status %d, headers %r, body %r" % (resp.status, {k: v for k, v in list(resp.headers.items())[:8]}, resp.text[:160])
-
-
 def eq(got, want):
     return got == want, repr(got)
 
@@ -723,7 +711,6 @@ def norm(s):
 
 # ---------------------------------------------------------------- semantic HTML canonical form (for Astro diffs)
 from html.parser import HTMLParser
-import html as _html
 
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 

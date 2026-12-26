@@ -2,7 +2,7 @@
 Astro's own output needs an adapter and encrypts props with its own key, so the endpoint contract is checked directly:
 sealed props, rejection of tampered or foreign tokens, the POST transport Astro uses for long props, base paths and a
 fresh start of several worker processes without BLOODSTRO_KEY (all workers must share one key)."""
-import json, os, re
+import json, re
 from lib import *
 
 DOC = "docs.astro.build/en/guides/server-islands/"

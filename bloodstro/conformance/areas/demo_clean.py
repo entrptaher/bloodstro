@@ -3,7 +3,7 @@ built router assets extras/assets/dist, as a fresh clone gets them from extras/s
 ~/.cache/bs-demo/clean, `scripts/build.sh server` with the CLI under test, then every page of the twin's static sitemap and
 every on-demand page is fetched from the server binary: each must answer 200 (redirect pages 301), and the home page must
 show the parity rows and the benchmarks. This catches files that only exist in a working tree."""
-import json, os, re, shutil, signal, socket, subprocess, time
+import json, os, re, shutil, socket, subprocess, time
 from lib import *
 import _demo
 

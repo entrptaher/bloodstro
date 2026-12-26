@@ -1,7 +1,7 @@
 """A real Astro DB project (astro 6 + @astrojs/db 0.21.3) with the same schema and seed as runner/src/{config,seed}.blood.
 `build_astro(variant)` runs `astro build` (which recreates .astro/content.db and seeds it, like the dev server) and returns
 the path of the database file."""
-import os, subprocess, shutil
+import os, subprocess
 import _db
 
 PROJ = os.path.join(_db.ASTRO_DB, "proj")

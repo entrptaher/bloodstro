@@ -33,7 +33,7 @@ class IslandApiSuite:
     def run(self):
         s = self.site
         os.makedirs(WS, exist_ok=True)
-        # the demo as committed at HEAD: other agents' unfinished demo edits need framework changes that may not be committed yet
+        # the demo as committed at HEAD: unfinished demo edits need framework changes that may not be committed yet
         stage = WS + ".src"
         shutil.rmtree(stage, ignore_errors=True)
         os.makedirs(stage)
