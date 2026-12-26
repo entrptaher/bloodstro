@@ -115,6 +115,17 @@ into `dist/client`).
   binary serves prerendered pages, bundled content and assets, and renders `/blog`, `/rss.xml`, `/api/posts.json` and
   `/gallery/notes` as usual, but `/docs/search.json` (a collection with a custom loader) and `/guestbook` answer 500.
 
+## Known framework differences
+
+Two differences that the guides do not cover yet:
+
+- Middleware steps passed to `sequence2`..`sequence5` cannot use effects: a step that needs the clock is refused, both as a
+  named function and as a closure literal. The timing step therefore wraps `sequence2(request_id, auth_gate)` inside
+  `on_request`, where the twin runs `sequence(timing, requestId, authGate)`.
+- Content-Security-Policy: Bloodstro hashes every inline script of the page, `is:inline` ones included, so the layout's
+  theme snippet runs under the policy of `/cookies`. Astro's `security.csp` leaves `is:inline` scripts out of `script-src`,
+  which is why the twin adds that one hash by hand in `astro.config.mjs`.
+
 ## Checks and benchmarks
 
 Every page here has a twin in `../astro-compare` and a check in `bloodstro/conformance/areas/` that builds this demo and
