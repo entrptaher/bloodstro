@@ -1,6 +1,6 @@
 # Bloodstro design assets
 
-Brand logos, README graphics, showcase screenshots, design tokens, shared CSS components and open-licensed fonts.
+Brand logos, showcase screenshots, design tokens, shared CSS components and open-licensed fonts.
 
 The look: `#0a0a0a` ground, `#dc1f3a` brand red, lowercase monospace body copy, keywords in red stamps, uppercase letter-spaced headings, tabs with a red underline, benchmark bars with the labels outside the track, and the Bloodstro drop mark.
 
@@ -9,13 +9,12 @@ The look: `#0a0a0a` ground, `#dc1f3a` brand red, lowercase monospace body copy, 
 | path | contents |
 |---|---|
 | `brand/` | `logo.svg` (drop mark and wordmark), `mark.svg` (drop mark alone), `favicon.svg` |
-| `img/` | README graphics: `hero.svg`, `features.svg`, `drip.svg`, `strip-*.svg`, `nav-*.svg`, and the benchmark cards `bench-*.svg` |
-| `shots/` | Showcase screenshots: Bloodstro next to Astro at 1280 and 390 px (`home`, `post`, `search`), plus the animated `islands.webp` and `dev-loop.webp` |
+| `shots/` | Showcase screenshots as SVG: Bloodstro next to Astro at 1280 and 390 px (`home`, `post`, `search`), plus the animated `islands.svg` and `dev-loop.svg` |
 | `tokens.css` | Colour, spacing and font-stack custom properties (`--bs-*`); the seed file, tokens are never renamed |
 | `components.css` | Shared component classes; imports `tokens.css` and `fonts/fonts.css` |
 | `fonts/` | WOFF2 subsets, `fonts.css` (`@font-face` rules and the font-stack tokens) and the license texts |
 | `site/global.src.css` | Source stylesheet of the two demo sites; `split_css.py` splits it into their per-feature stylesheets |
-| `tools/` | `css_prune.py` and `CSS_PRUNE.md`: reference implementation and notes for build-time unused-CSS removal |
+| `tools/` | `css_split.py`, `css_prune.py` and `CSS_PRUNE.md`: stylesheet splitting, and the reference implementation and notes for build-time unused-CSS removal |
 
 ## Tokens and components in a site
 
@@ -68,8 +67,6 @@ Every font in `fonts/` is licensed under the SIL Open Font License 1.1, with the
 | command | what it does |
 |---|---|
 | `python3 gen_brand.py` | Regenerates `brand/logo.svg`, `brand/mark.svg` and `brand/favicon.svg`. |
-| `python3 gen_graphics.py` | Regenerates the README graphics in `img/` (`hero`, `features`, `drip`, `strip-*`, `nav-*`). |
-| `python3 gen_bench_svg.py` | Regenerates `img/bench-*.svg` and the benchmark table in the root `README.md` from `bench/results/*.json`. |
 | `python3 design/gen_fonts.py` | Rebuilds the font subsets and their copies in both demo sites; needs `fonttools` and `brotli`. |
 | `python3 design/split_css.py` | Splits `site/global.src.css` into the per-feature stylesheets of `bloodstro-demo/src/styles/` and `astro-compare/src/styles/`. |
 | `python3 design/tools/css_split.py` | Runs `split_css.py`, then adds the per-page stylesheet imports to both sites. |
