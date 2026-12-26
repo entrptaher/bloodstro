@@ -320,7 +320,7 @@ const MAX_DIST: u64 = 4194288
 /// Brotli stream for `input` (RFC 7932). Verified by `brotli -d` and `pkg/brotli` in the tests.
 pub fn brotli(input: [u8]) -> Vec<u8> { brotli_encode.compress(input) }
 
-/// The previous single-strategy encoder (about 20% larger output); kept for its tests and `BrotliOptions`.
+/// The previous single-strategy encoder (about 20% larger output); kept for `BrotliOptions`.
 pub fn brotli_legacy(input: [u8]) -> Vec<u8> { brotli_with(input, BrotliOptions {}) }
 
 pub fn brotli_with(input: [u8], o: BrotliOptions) -> Vec<u8> {

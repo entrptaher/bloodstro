@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Minifies assets/bs-router.js and assets/bs-prefetch.js into assets/dist/ (committed) and prints sizes.
+# Minifies assets/bs-router.js and assets/bs-prefetch.js into assets/dist/ and prints sizes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=${1:-assets/dist}; mkdir -p "$OUT"
