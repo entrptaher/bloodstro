@@ -157,7 +157,7 @@ contains: >No tags</p>
 
 ## What has no equivalent yet (or is partial)
 
-Most of the features older versions of this page listed here now exist and have executable checks:
+These Astro features have Bloodstro equivalents with executable checks:
 `ctx.rewrite`, server islands (`server:defer`), actions (`src/actions.blood`), sessions (`session` config),
 typed env (`env_schema`, `ctx.env_*`, `astro:env/*` virtual modules), i18n routing (`i18n` config),
 Blood integrations (`Config.integrations`), React/Preact/Vue-render-fn/Solid-precompiled framework islands,

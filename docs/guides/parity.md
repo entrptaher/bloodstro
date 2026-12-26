@@ -1,7 +1,7 @@
 # Astro parity
 
 Every row of the Astro 7.5.3 feature matrix (`bench/ASTRO_FEATURES.md`, 91 rows), with Bloodstro's state at
-mainline state at `70f369e` plus the dev-strings merge `ef6d816`. **works**: the Astro behavior is there, apart from syntax
+`70f369e` and `ef6d816`. **works**: the Astro behavior is there, apart from syntax
 differences and any difference named in the row. **partial**: usable, with the remaining gaps named.
 **missing**: not available from a Bloodstro project. **N/A**: the feature does not apply to a Blood codebase
 or is deliberately not matched.
@@ -16,11 +16,9 @@ or is deliberately not matched.
   docs/check.sh`) or the `PARITY_PLAN.md` line whose conformance test result backs the row. Snippets
   in this page's own [#proofs](#proofs) section are executed on every `docs/check.sh` run; `expect` blocks
   marked `GET` run against `bloodstro preview`.
-- **Conformance snapshot vs full run**: the committed `bloodstro/conformance/RESULTS.md` (generated
-  2026-12-24 01:53:11) is a **partial 17-area snapshot** reporting **449 pass, 0 fail, 449 total**. The suite
-  in `bloodstro/conformance/areas/` contains **148 non-underscore `*.py` area scripts**, run all together by
-  `bash bloodstro/conformance/run.sh` (`python3 bloodstro/conformance/run.py`). This documentation refresh
-  ran `docs/check.sh`, **not** a full 148-area conformance run that regenerates `RESULTS.md`.
+- **Conformance suite**: `bloodstro/conformance/areas/` contains **148 non-underscore `*.py` area scripts**,
+  run all together by `bash bloodstro/conformance/run.sh` (`python3 bloodstro/conformance/run.py`); the
+  `RESULTS.md` and `FAILURES.md` reports a full run writes are local test output, not committed.
 - Nothing on this page claims Python is part of building or running a site: the compiler, runtime, content
   pipeline and bundler are Blood. `docs/check.py` is only the Python harness that extracts and executes the
   Markdown snippets.
@@ -182,21 +180,19 @@ by the last snippet on this page.
 
 ## Open items
 
-All open checkbox rows of `PARITY_PLAN.md` at this refresh (`147` `[x]`, `10` `[~]`, `4` `[ ]`) are listed here with their line numbers. Nothing
+All open checkbox rows of `PARITY_PLAN.md` (`147` `[x]`, `10` `[~]`, `4` `[ ]`) are listed here with their line numbers. Nothing
 below is claimed as done by this page.
 
 ### Unchecked rows (`[ ]`, 4 rows)
 
 - **L50 (`PARITY_PLAN.md:50`)** — verbatim: `refresh docs/guides/parity.md from the code (verified), docs/check.sh, conformance full run`.
-  The prose and proof refresh and `docs/check.sh` are the work of this branch. The remaining phrase,
-  `conformance full run`, refers to a single full run over **all 148 areas** in `conformance/areas/`
-  (`bash bloodstro/conformance/run.sh` / `run.py`) writing a full `RESULTS.md`, not the committed 17-area
-  snapshot (449 pass) and not `docs/check.sh`. This refresh ran `docs/check.sh` only, so L50 stays `[ ]` until a single full 148-area run is
-  executed. The row-refresh row **L107** is now `[x]` on the strength of the 91 refreshed rows above and
-  a clean `docs/check.sh` run.
+  The prose and proofs are refreshed and `docs/check.sh` is clean, so the row-refresh row **L107** is `[x]`.
+  The remaining phrase, `conformance full run`, means a single full run over **all 148 areas** in
+  `conformance/areas/` (`bash bloodstro/conformance/run.sh` / `run.py`) writing a full `RESULTS.md`, which
+  has not been run, so L50 stays `[ ]`.
 - **L51 (`PARITY_PLAN.md:51`)** — quiet-machine benchmark, regenerated charts/screenshots and push. **Not
-  done**: benchmarks on a shared non-idle host are recorded in L43/L103, and `bench/RESULTS.md` is not an
-  quiet-machine run refreshed here. No charts or screenshots were regenerated.
+  done**: the benchmarks in L43/L103 were measured on a shared non-idle host, and `bench/RESULTS.md` is not
+  a quiet-machine run.
 - **L102 (`PARITY_PLAN.md:102`)** — cold build `<5 s` CPU and `<450 MB` peak RSS on the demo: **UNMET**.
   3-run median CPU is **21.27 s** (budget 5 s) and peak RSS **945.96 MiB** (budget 450 MiB); seed kept. Blood
   v0.0.19's cold full-stage compile itself peaks around 935–951 MiB. See L43 below for wall-time and 1-page
@@ -337,7 +333,7 @@ done
 echo unknown ok
 ```
 
-Template features that older versions of this page listed as missing now compile and render: style objects
+Template features that compile and render: style objects
 (kebab-cased properties), `is:raw` literal braces, dynamic `<Tag>` names, and `?:` ternaries (also checked in
 [components](components.md)):
 

@@ -46,7 +46,7 @@ Write `let n: u64 = 3`.
 spread. Spreads are also refused on framework islands, on `server:defer` components, and alongside
 `client:*` directives.
 
-**Two spreads on one component**: merge them in frontmatter — a component takes at most one spread attribute (`{...spread}`). pass two spreads merged in frontmatter instead.
+**Two spreads on one component**: merge them in frontmatter — a component takes at most one spread attribute (`{...spread}`).
 
 **`unknown component <X>`**: import it in the frontmatter (`import X from "../components/X.bstro"`).
 For a dynamic tag name in a variable, bind `let Tag = "h2"` (a capitalized variable in scope is treated as

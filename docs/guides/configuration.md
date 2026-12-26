@@ -264,7 +264,3 @@ literal before `Config` is built — it is not a `Config` struct field.
   the `MarkdownConfig.remark_plugins`/`rehype_plugins`/`remark_rehype` fields and answers with Astro 7.5.3's
   own "install `@astrojs/markdown-remark`" compatibility error, matching Astro 7.5.3 without that package.
   Use `markdown_hooks()` for Blood functions instead.
-
-Everything else that used to be listed here (`srcDir`/`publicDir`/`outDir`/`cacheDir`, `build.format`,
-`build.assets`/`assetsPrefix`, `integrations`, `i18n`, `env`, `session`, `checkOrigin`/`csp`,
-`scopedStyleStrategy`, `fonts`, `logger`/`log_level`, `cache`) is now a `Config` field above.

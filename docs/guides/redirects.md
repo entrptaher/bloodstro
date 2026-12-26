@@ -102,5 +102,3 @@ GET /go?to=/about
 status: 302
 header: Location: /about
 ```
-
-`ctx.rewrite` (serve another route under the same URL) does not exist.
