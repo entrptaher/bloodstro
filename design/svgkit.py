@@ -72,26 +72,24 @@ STAMP_FILTER = (
     '<feTurbulence type="fractalNoise" baseFrequency="0.9 0.35" numOctaves="2" seed="7" result="n"/>'
     '<feDisplacementMap in="SourceGraphic" in2="n" scale="2.4" xChannelSelector="R" yChannelSelector="G"/></filter>')
 
-# Bloodstro drop: curved-flank drop with a hollow highlight and a satellite droplet. 100x100 box.
-DROP_D = ("M50 3C47 22 17 44 17 66A33 33 0 0 0 83 66C83 44 53 22 50 3Z"
-          "M30 68A20 20 0 0 0 49 87C37 86 29 78 30 68Z")
-SAT_D = "M88 10C87 16 80 20 80 25A8 8 0 0 0 96 25C96 20 89 16 88 10Z"
+# Bloodstro drop: the full teardrop of the `drop` symbol in the demo icon sprite (24x24 box: rounded
+# tip, straight flanks, circular bottom). Its ink spans x 4.6..19.4, y 1.69..22.48.
+DROP_D = "M10.9 2.3a1.3 1.3 0 0 1 2.2 0l5.2 8.9a7.4 7.4 0 1 1-12.6 0z"
+DROP_INK = (4.6, 1.69, 19.4, 22.48)
 
 def drop(x, y, h, fill=RED):
-    """Drop mark scaled so its box is h tall, top-left at x,y."""
-    s = h / 100.0
-    return (f'<g transform="translate({f2(x)} {f2(y)}) scale({f2(s)})" fill="{fill}">'
-            f'<path fill-rule="evenodd" d="{DROP_D}" transform="rotate(-8 50 50)"/><path d="{SAT_D}"/></g>')
+    """Drop mark with its ink box h tall, top-left at x,y."""
+    s = h / (DROP_INK[3] - DROP_INK[1])
+    return (f'<path transform="translate({f2(x - DROP_INK[0] * s)} {f2(y - DROP_INK[1] * s)}) scale({f2(s)})"'
+            f' d="{DROP_D}" fill="{fill}"/>')
 
-def lockup_body(x, y, h, fill=RED, fid="ink"):
+def lockup_body(x, y, h, fill=RED):
     """Drop + BLOODSTRO. h = drop height. Returns (svg fragment, width, height)."""
     cap = cap_height("anton-400")
     size = h * 0.98 / cap * 0.80    # cap height ~ 0.78 of drop
-    capmm = cap * size
     base = y + h * 0.90
     d, w = text_uses("anton-400", "BLOODSTRO", size, x + h * 1.12, base, 0.015)
-    frag = (f'<g filter="url(#{fid})" fill="{fill}">{drop(x, y, h, fill)}{d}</g>')
-    return frag, h * 1.12 + w, h
+    return f'{drop(x, y, h, fill)}<g fill="{fill}">{d}</g>', h * 1.12 + w, h
 
 def stamp(x, y, label, size=15, pad=0.55, fid="rough", bg=RED, fg=GROUND, spacing=0.06):
     """Stamp (red box, dark uppercase text). x,y = top-left. Returns (fragment, width)."""
@@ -133,9 +131,11 @@ HATCH_DEFS = (
 
 def svg(w, h, body, defs="", title="", desc=""):
     t = f"<title>{title}</title>" if title else ""
+    d = f"<desc>{desc}</desc>" if desc else ""
     gl = "".join(f'<path id="{k}" d="{v}"/>' for k, v in _used.items()); _used.clear()
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img">{t}'
-            f'<defs>{defs}{gl}</defs>{body}</svg>\n')
+    df = f"<defs>{defs}{gl}</defs>" if defs or gl else ""
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img">'
+            f'{t}{d}{df}{body}</svg>\n')
 
 def grain_defs():
     return ('<filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.8" '

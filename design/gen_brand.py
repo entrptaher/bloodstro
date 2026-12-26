@@ -4,17 +4,15 @@ import os
 from svgkit import *
 OUT = os.path.join(HERE, "brand"); os.makedirs(OUT, exist_ok=True)
 
-# logo (red on transparent, for dark backgrounds) and logo on ground
+def centred(w, y, h, fill=RED):
+    """Drop of ink height h, centred in a box w wide, top at y."""
+    return drop((w - (DROP_INK[2] - DROP_INK[0]) * h / (DROP_INK[3] - DROP_INK[1])) / 2, y, h, fill)
+
 H = 100
 frag, w, h = lockup_body(10, 10, H)
-logo = svg(int(w + 30), H + 20, frag, INK_FILTER("ink", "0.012 0.02", 2.6), "Bloodstro")
-open(f"{OUT}/logo.svg", "w").write(logo)
-
-mark = svg(120, 120, f'<g filter="url(#ink)">{drop(8, 8, 104)}</g>', INK_FILTER("ink", "0.02 0.03", 2.0), "Bloodstro drop")
-open(f"{OUT}/mark.svg", "w").write(mark)
-
-fav = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>Bloodstro</title>'
-       f'<rect width="64" height="64" rx="12" fill="{GROUND}"/>'
-       f'<g transform="translate(8 6) scale(.48)" fill="{RED}"><path fill-rule="evenodd" d="{DROP_D}" transform="rotate(-8 50 50)"/>'
-       f'<path d="{SAT_D}"/></g></svg>\n')
-open(f"{OUT}/favicon.svg", "w").write(fav)
+open(f"{OUT}/logo.svg", "w").write(svg(int(w + 30), H + 20, frag, "", "Bloodstro"))
+open(f"{OUT}/mark.svg", "w").write(svg(120, 120, centred(120, 8, 104), "", "Bloodstro drop"))
+open(f"{OUT}/favicon.svg", "w").write(
+    f'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img">'
+    f'<title>Bloodstro</title><rect width="64" height="64" rx="12" fill="{GROUND}"/>'
+    f'{centred(64, 12, 40)}</svg>\n')
