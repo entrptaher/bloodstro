@@ -1,0 +1,28 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Python syntax check
+        run: |
+          python3 -m compileall -q bench bloodstro/conformance bloodstro-demo/scripts scripts docs/check.py
+      - name: Shell syntax check
+        run: |
+          git ls-files '*.sh' | xargs -n 20 bash -n
+      - name: Referee score unit tests
+        run: python3 bloodstro-demo/scripts/compare/score_test.py
+      - name: Markdown link check
+        run: python3 scripts/check_links.py
