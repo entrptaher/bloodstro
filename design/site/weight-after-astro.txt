@@ -1,6 +1,0 @@
-route                          raw    gzip  brotli   parts (raw/br)
-/                            22113    6596    5582   html 8276/2004  Base.BkQH_y_V. 13837/3578
-/about                       17420    5640    4784   html 3583/1206  Base.BkQH_y_V. 13837/3578
-/blog                        18615    5928    4985   html 4778/1407  Base.BkQH_y_V. 13837/3578
-/blog/why-static-first       19457    6403    5358   html 5620/1780  Base.BkQH_y_V. 13837/3578
-/search                      17246    5586    4739   html 3409/1161  Base.BkQH_y_V. 13837/3578

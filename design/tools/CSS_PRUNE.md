@@ -11,8 +11,8 @@
 | split + this prune | **3.8 / 5.2 KB** |
 | Astro twin (same split, no prune) | 5.7 / 8.8 KB (several files per page) |
 
-Validation: `design/tools/prunecheck.sh` builds one snapshot, takes full-page screenshots of 30 pages at 1280 and 390 px
-(reduced motion), prunes the dist in place and shoots again: **0.000% pixel difference on every page at both widths**.
+Validation: one built snapshot, full-page screenshots of 30 pages at 1280 and 390 px (reduced motion), the dist pruned in
+place and shot again: **0.000% pixel difference on every page at both widths**.
 
 ## Algorithm (per HTML page)
 
@@ -36,7 +36,7 @@ Not a structural matcher on purpose: no combinator or `:nth-child` evaluation, s
 
 ## Where the CSS goes
 
-- simplest (what prunecheck tests): one pruned stylesheet per page (`/_pruned/<page>.css`); loses cross-page caching.
+- simplest (what the screenshot validation tested): one pruned stylesheet per page (`/_pruned/<page>.css`); loses cross-page caching.
 - better: group pages with the same token signature into shared files, or inline the pruned CSS into a `<style>` (one request
   less per page, SCORE #8; the CSP builder must hash it like the other inline blocks).
 - client router: the head merge in `bs-router.js` already swaps stylesheets per page.

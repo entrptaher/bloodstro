@@ -1,6 +1,0 @@
-route                          raw    gzip  brotli   parts (raw/br)
-/                            42575   17208   15252   html 7829/1855  89e01b259e.css 13943/3570  bloodstro-isla 2737/1227  BenchCard.c80f 9238/4364  ThemeToggle.fd 8828/4236
-/about                       38835   16806   15022   html 3148/1081  89e01b259e.css 13943/3570  bloodstro-isla 2737/1227  Counter.862a27 10179/4908  ThemeToggle.fd 8828/4236
-/blog                        30196   11892   10415   html 4688/1382  89e01b259e.css 13943/3570  bloodstro-isla 2737/1227  ThemeToggle.fd 8828/4236
-/blog/why-static-first       30988   12355   10789   html 5480/1756  89e01b259e.css 13943/3570  bloodstro-isla 2737/1227  ThemeToggle.fd 8828/4236
-/search                      41850   18334   16384   html 2814/943  89e01b259e.css 13943/3570  bloodstro-isla 2737/1227  Search.4683e92 13528/6408  ThemeToggle.fd 8828/4236

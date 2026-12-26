@@ -1,6 +1,0 @@
-route                          raw    gzip  brotli   parts (raw/br)
-/                             7931    2820    2203   html 5570/1236  Base.CwXIv9l7. 1628/579  TagList.Ccxpm3 244/134  index.DV_7gQ9v 234/124  PostCard.CpH46 255/130
-/about                        5194    2205    1689   html 3332/985  Base.CwXIv9l7. 1628/579  about.Cl_Pb478 234/125
-/blog                         7733    2725    2097   html 5606/1254  Base.CwXIv9l7. 1628/579  TagList.Ccxpm3 244/134  PostCard.CpH46 255/130
-/blog/why-static-first        7846    3244    2495   html 5592/1627  Base.CwXIv9l7. 1628/579  TagList.Ccxpm3 244/134  _slug_.LL1i4ju 382/155
-/search                       5045    2163    1657   html 3159/942  Base.CwXIv9l7. 1628/579  search.B1GJxSI 258/136

@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """SCORE #9: per-page CSS. Splits global.css (design/split_css.py) and Adds stylesheet imports so each page loads the shared core (global.css, from Base) plus only
 the feature files it uses (design/split_css.py writes them). Idempotent. Run from the repo root:
-  python3 design/tools/css_split.py            (repo)   or   python3 design/tools/css_split.py ~/.cache/bs-design (workspace)
-Needs are measured, not guessed: design/scripts/cssusage.py + cssneeds.py on a built site."""
+  python3 design/tools/css_split.py            (repo)   or   python3 design/tools/css_split.py ~/.cache/bs-design (workspace)"""
 import pathlib, re, sys, subprocess
 REPO = pathlib.Path(__file__).resolve().parents[2]
 R = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else REPO   # repo root, or a workspace with demo/ + astro/
