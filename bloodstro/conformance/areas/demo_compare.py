@@ -101,7 +101,7 @@ class Twins(lib.Site):
                         exp + "/bloodstro-demo/", self.dir + "/"], check=True)
         subprocess.run(["rsync", "-a", "-c", "--delete", "--exclude", "dist*", "--exclude", "node_modules", "--exclude", ".astro",
                         exp + "/astro-compare/", self.astro + "/"], check=True)
-        # the framework of the same commit (BLOODSTRO_HOME), plus its gitignored built client assets (as demo_clean does)
+        # the framework of the same commit (BLOODSTRO_HOME), plus the working tree's minified router assets (as demo_clean does)
         self.fw = os.path.join(WS, "fw")
         os.makedirs(self.fw, exist_ok=True)
         subprocess.run(["rsync", "-a", "-c", "--delete", exp + "/bloodstro/", self.fw + "/"], check=True)

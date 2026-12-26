@@ -19,7 +19,6 @@ out/
 *.wasm
 *.vsix
 bloodstro/islands/build/
-bloodstro/extras/assets/dist/
 bloodstro/conformance/out/
 
 # Generated staging copy for the demo's server build (bloodstro-demo/scripts/build.sh server)

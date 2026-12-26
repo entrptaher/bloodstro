@@ -10,7 +10,7 @@ The package depends on `image`, `brotli` and `bloodstro.content` (read-only, for
 
 ```text
 bash bloodstro/extras/scripts/standalone.sh test extras   # blood test in a private workspace copy of extras + content
-bash bloodstro/extras/scripts/build-assets.sh             # minify the router and prefetch scripts (needs esbuild)
+bash bloodstro/extras/scripts/build-assets.sh             # re-minify the router and prefetch scripts after editing them (needs esbuild)
 bash bloodstro/extras/test/browser/run.sh                 # router and prefetch in headless Chromium
 ```
 
@@ -65,8 +65,9 @@ Never upscales; `fit`: Cover, Contain, Fill, Inside; `width`/`height` attrs alwa
 
 ### Client router and prefetch (`<ClientRouter />`, `data-astro-prefetch`)
 The sources are `assets/bs-router.js` and `assets/bs-prefetch.js`; `scripts/build-assets.sh` minifies them into
-`assets/dist/bs-router.min.js` (1999 B gzip) and `assets/dist/bs-prefetch.min.js` (1119 B gzip), which are build
-output and not committed, so run it once before a build that uses the router or prefetch.
+`assets/dist/bs-router.min.js` (7.2 KB raw, 3.1 KB gzip) and `assets/dist/bs-prefetch.min.js` (2.9 KB raw, 1.4 KB gzip).
+Both minified files are committed, so a build that uses the router or prefetch needs no extra step; run the script
+again after editing either source.
 Core copies the minified files to fingerprinted `/_bs/bs-router.<hash>.js` (wrapped in a once-only guard) and
 `/_bs/bs-prefetch.<hash>.js`, and emits
 `<script src="..."></script>` in `<head>` of pages whose layout uses `<ClientRouter />` / enables prefetch.

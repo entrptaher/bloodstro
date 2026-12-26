@@ -101,7 +101,7 @@ echo "benchmarking $SRC_REV ($REV) (working tree has $DIRTY uncommitted changes 
 H="$BENCH_WORK/head"
 rm -rf "$H"; mkdir -p "$H"
 git -C "$ROOT" archive "$SRC_REV" bloodstro bloodstro-demo astro-compare bench/proof | tar -x -C "$H" || { echo "git archive failed" >&2; exit 2; }
-# built assets git does not track (extras/scripts/build-assets.sh output)
+# minified router assets from the working tree (tracked; only differs after a local re-minify)
 [ -d "$ROOT/bloodstro/extras/assets/dist" ] && rsync -a "$ROOT/bloodstro/extras/assets/dist/" "$H/bloodstro/extras/assets/dist/"
 if [ -n "${BLOODSTRO_PREBUILT:-}" ]; then
   mkdir -p "$H/bloodstro/cli/out"

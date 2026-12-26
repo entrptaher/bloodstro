@@ -28,7 +28,7 @@ rsync -a -c --delete --exclude dist --exclude .bloodstro --exclude .ssr "$WS/exp
 rsync -a -c --delete --exclude 'dist*' --exclude node_modules --exclude .astro "$WS/export.tmp/astro-compare/" "$WS/astro/"
 mkdir -p "$WS/fw"
 rsync -a -c --delete "$WS/export.tmp/bloodstro/" "$WS/fw/"
-# gitignored, built client assets the framework copies into dist (as demo_clean does)
+# minified router assets from the working tree, in case they were re-minified since HEAD (as demo_clean does)
 rsync -a "$DEV/bloodstro/extras/assets/dist/" "$WS/fw/extras/assets/dist/"
 rm -rf "$WS/export.tmp"
 export BLOODSTRO_HOME="$WS/fw"

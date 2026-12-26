@@ -39,7 +39,7 @@ os.environ.setdefault("TMPDIR", os.path.join(RUN_DIR, "tmpdir"))     # mktemp / 
 # failed 107 checks in one run), so a run uses its own copy in RUN_DIR/fw, taken once at the start:
 #   CONF_FW=worktree (default)  rsync of the working tree (your uncommitted edits included)
 #   CONF_FW=<git rev>, e.g. HEAD  `git archive <rev>` (committed code only; other uncommitted edits cannot leak in),
-#                                 plus the untracked build products FW_PRODUCTS from the working tree
+#                                 plus the build products FW_PRODUCTS from the working tree
 # With a <git rev>, run.py re-executes the snapshot's own conformance/run.py (areas, lib and fixtures of that rev too) and
 # writes its RESULTS.md / FAILURES.md to this checkout's conformance/out (CONF_OUT). An explicit BLOODSTRO_HOME skips the snapshot. The CLI binary is copied to RUN_DIR/fw/cli/out/bloodstro too (another run
 # may replace conformance/out/bloodstro mid-run).

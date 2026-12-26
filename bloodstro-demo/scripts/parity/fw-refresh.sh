@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # usage: scripts/parity/fw-refresh.sh   builds the CLI under test from COMMITTED HEAD of bloodstro/ into $BS_DEMO_WS/fw
 # (default ~/.cache/bs-demo/fw), so uncommitted framework edits never reach the demo checks.
-# Builds into a fresh fw.new (never extract over the old tree: deleted files would survive), copies the untracked build
-# outputs the CLI needs (extras/assets/dist, islands/build, the seed), then keeps the old tree as fw-<old head>.
+# Builds into a fresh fw.new (never extract over the old tree: deleted files would survive), copies the build outputs
+# HEAD does not carry (islands/build, the seed), then keeps the old tree as fw-<old head>.
 # Heavy: builds the CLI with BLOOD_JOBS=1 at lower scheduling priority.
 set -eu
 DEV=$(cd "$(dirname "$0")/../../.." && pwd)
