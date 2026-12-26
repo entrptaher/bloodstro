@@ -2,17 +2,17 @@
 # Cold-build profile like bench/final.py: private copy of bloodstro-demo, private BLOODSTRO_STORE and XDG_CACHE_HOME
 # (only downloaded `pkgs` are kept). Prints user+sys CPU, max RSS and wall, plus the load average.
 # usage: perf.sh [cold|warm|edit] [workdir]   (env BS=bloodstro binary, BLOODSTRO_HOME=framework tree, SITE=project)
-# devedit: what a user feels in `bloodstro dev` (SCOREBOARD #14, same method as cli/scripts/devedit.sh): start dev on
-# the project, change the <h1> text of about.bstro ${EDITS:-4} times and time each edit until the new text is served;
-# over budget when the slowest edit > ${EDIT_BUDGET:-0.5} s. Sets up a fresh site like cold (dev starts cold too).
-# devstart: SCOREBOARD #15 like bench/run.py: ${RUNS:-3} cold starts of `bloodstro dev` (project cache, store and blood
-# cache removed before each, downloaded pkgs kept, the seed as configured) timed from spawn to the first 200 on /,
-# then one restart with unchanged sources; over budget when the median cold start > ${START_BUDGET:-3} s.
-# phases: PARITY row 131 bench page: a cold build and a one-page edit rebuild of the demo and of its Astro 7.5.3 twin
-# (private copy of astro-compare at HEAD, node_modules hard-linked), each under phasemon.py (CPU and RSS per phase);
-# writes ${PHASES_OUT:-<framework>/cli/BUILD_PHASES.md} and .json via phases_page.py. Not a budget check.
-# Exits 1 when the build is over budget (PARITY_PLAN round 3): cold user+sys CPU > ${CPU_BUDGET:-5} s or peak RSS
-# > ${RSS_BUDGET_MB:-450} MB; edit/warm wall > ${EDIT_BUDGET:-0.5} s; disk (store + blood cache without package
+# devedit: what a user feels in `bloodstro dev` (bench/SCOREBOARD.md row 14, same method as cli/scripts/devedit.sh): start
+# dev on the project, change the <h1> text of about.bstro ${EDITS:-4} times and time each edit until the new text is
+# served; over budget when the slowest edit > ${EDIT_BUDGET:-0.5} s. Sets up a fresh site like cold (dev starts cold too).
+# devstart: bench/SCOREBOARD.md row 15 like bench/run.py: ${RUNS:-3} cold starts of `bloodstro dev` (project cache, store
+# and blood cache removed before each, downloaded pkgs kept, the seed as configured) timed from spawn to the first 200 on
+# /, then one restart with unchanged sources; over budget when the median cold start > ${START_BUDGET:-3} s.
+# phases: docs/PARITY_PLAN.md row 131 bench page: a cold build and a one-page edit rebuild of the demo and of its Astro
+# 7.5.3 twin (private copy of astro-compare at HEAD, node_modules hard-linked), each under phasemon.py (CPU and RSS per
+# phase); writes ${PHASES_OUT:-<framework>/cli/BUILD_PHASES.md} and .json via phases_page.py. Not a budget check.
+# Exits 1 when the build is over budget (docs/PARITY_PLAN.md build budgets): cold user+sys CPU > ${CPU_BUDGET:-5} s or
+# peak RSS > ${RSS_BUDGET_MB:-450} MB; edit/warm wall > ${EDIT_BUDGET:-0.5} s; disk (store + blood cache without package
 # sources + the project's .bloodstro) > ${DISK_BUDGET_MB:-600} MB. BUDGET=0 only reports.
 # The old CLI kept island and lock caches next to the store, so the store lives in $W/cache/store and cold removes $W/cache.
 set -eu

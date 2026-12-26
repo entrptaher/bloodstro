@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regression test for compile-store growth: runs the e2e suite twice (fresh scratch dir each time, as agents do) against
+# Regression test for compile-store growth: runs the e2e suite twice (fresh scratch dir each time) against
 # a private store and fails when the second run leaves more than one extra project database behind.
 # Scratch projects must not leak databases: e2e keeps its own in the scratch dir, and auto-prune removes databases
 # whose project is gone. usage: store-growth.sh   (env BLOODSTRO=binary; takes two e2e runs)

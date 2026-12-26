@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Writes the build phase bench page (PARITY row 131) from the JSON files `perf.sh phases` leaves in its work dir
-(phasemon.py output: phases-<tool>-<case>.json). usage: phases_page.py <workdir> <out.md> [<out.json>]
+"""Writes the build phase bench page (docs/PARITY_PLAN.md row 131) from the JSON files `perf.sh phases` leaves in its
+work dir (phasemon.py output: phases-<tool>-<case>.json). usage: phases_page.py <workdir> <out.md> [<out.json>]
 The page lists, for each case (cold build, one-page edit rebuild), every phase of Bloodstro and of Astro 7.5.3 with its
 wall time, CPU seconds and peak RSS, and the totals side by side."""
 import json, os, sys, time

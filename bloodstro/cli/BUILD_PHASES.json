@@ -16,7 +16,7 @@
      "nice",
      "-n",
      "10",
-     "/data/home/.cache/bs-build/head/bloodstro/cli/out/bloodstro",
+     "cli/out/bloodstro",
      "build"
     ],
     "exit": 0,
@@ -213,7 +213,7 @@
      "nice",
      "-n",
      "10",
-     "/data/home/.cache/bs-build/head/bloodstro/cli/out/bloodstro",
+     "cli/out/bloodstro",
      "build"
     ],
     "exit": 0,
