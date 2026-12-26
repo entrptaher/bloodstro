@@ -1,4 +1,4 @@
-"""Network content at build time (PARITY_PLAN rows 160, 95, 96, 40, 97): HTTP loaders (generic JSON API checked against a real Astro
+"""Network content at build time (PARITY_PLAN L160, L95, L96, L40, L97): HTTP loaders (generic JSON API checked against a real Astro
 loader, RSS/Atom, GitHub releases, Notion, Airtable, PocketBase against a local fixture server), `bloodstro.loaders.net`
 from a page's frontmatter (the site gets the loaders package, TLS client and Net/Dns effects), inferSize and remote
 images for the image service, and the on-demand /_bs/image endpoint fetching an allowlisted remote image.
