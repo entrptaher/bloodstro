@@ -132,7 +132,7 @@ parse Markdown per request.
 - `draft: true` entries are dropped.
 - Raw HTML in collection Markdown is **escaped** by default (Astro passes it through).
 - Frontmatter can be YAML (`---`) or TOML (`+++`).
-- Data collections (`content_data` 8/8 vs Astro's content layer, `PARITY_PLAN.md` rows 34/89): JSON, YAML and
+- Data collections: JSON, YAML and
   TOML files in a directory load with `bloodstro.content.data_collection<T>(dir)?` (glob), a single JSON/YAML/TOML
   file with `file_collection<T>(path)?` (Astro's `file()` loader), or your own function returning
   `Vec<bloodstro.content.RawEntry>` passed to `collection_from<T>(raw)?` (custom loader). Schema references to

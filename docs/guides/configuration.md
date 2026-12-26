@@ -257,8 +257,8 @@ literal before `Config` is built — it is not a `Config` struct field.
 
 ## Still not available
 
-- `vite` config passthrough and `getViteConfig` — a user-approved N/A row in `PARITY_PLAN.md` (Bloodstro
-  uses its own compiler and bundling, with esbuild for TypeScript/framework islands, not Vite).
+- `vite` config passthrough and `getViteConfig` — not available: Bloodstro uses its own compiler and
+  bundling, with esbuild for TypeScript/framework islands, not Vite.
 - `build.concurrency` — not a `Config` field.
 - Astro's legacy `remarkPlugins` / `rehypePlugins` / `remarkRehype` config booleans/strings — Bloodstro sets
   the `MarkdownConfig.remark_plugins`/`rehype_plugins`/`remark_rehype` fields and answers with Astro 7.5.3's

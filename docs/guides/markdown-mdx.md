@@ -143,7 +143,6 @@ An expression inside a heading (`# {fm_title}`) renders the value but derives th
 source text (`id="{fm_title}"`); keep expressions out of headings for now.
 
 Element overrides are supported by exporting `export const components = { h1: H1, a: L }` at the top
-level of an `.mdx` file (with `H1` and `L` imported components); `content_mdx` diffs this against
-`@astrojs/mdx` for custom `h1`/`a`. Passing `components={...}` at a `<Content />` use site is not
-expressible in `.bstro` (row 92). Other JavaScript beyond Blood expressions and `export const` bindings
-(`export function`, `await`, ...) is not supported.
+level of an `.mdx` file (with `H1` and `L` imported components). Passing `components={...}` at a
+`<Content />` use site is not expressible in `.bstro`. Other JavaScript beyond Blood expressions and
+`export const` bindings (`export function`, `await`, ...) is not supported.

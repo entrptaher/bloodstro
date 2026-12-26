@@ -140,7 +140,7 @@ A directive on a plain element is a compile error:
 - Props to Blood islands are plain JSON (Blood has no native `Date`/`Map`/`Set`/`BigInt` literal types).
   For framework islands, `tagged:props={bloodstro.islands.tagged_props(...)}` with `tag_date` / `tag_map` /
   `tag_set` / `tag_bigint` / `tag_url` sends Astro's tagged `[type, value]` encoding, and default/named
-  `<astro-slot>` slots reach the framework component (`build_island_props` 2/2 + `build_frameworks` 5/5).
+  `<astro-slot>` slots reach the framework component.
 - `client:visible={{ rootMargin: "..." }}` and `client:idle={{ timeout: ... }}` options and a fallback slot
   on `client:only` are supported; `client:only="react|preact|vue|solid"` selects a framework renderer.
 - Server islands are supported with `<C server:defer prop="x"><p slot="fallback">...</p></C>` in server

@@ -103,7 +103,7 @@ More than the basics above:
   when `avifenc` is not installed.
 - **EXIF orientation** is applied to JPEG photos when rotating/resizing.
 - **Markdown images** (`![pic](./x.png)` in `.md`/collections) are processed and emitted as fingerprinted
-  assets (see `PARITY_PLAN.md` rows 35/217).
+  assets.
 - **On-demand and remote images** are served by the image endpoint (`/_image` by default, set by
   `image().endpoint_route`) with remote hosts restricted by `image().domains` and `image().remote_patterns`.
   Custom image services implement the image service trait via `image().service`, and a `noop` passthrough

@@ -4,46 +4,9 @@ Bloodstro is a web framework in the style of Astro, written in Blood. Pages are 
 Blood frontmatter block), they render to static HTML by default, and interactive parts are small islands
 compiled to WebAssembly.
 
-## Requirements
+Install the `bloodstro` CLI first: [Install](install.md).
 
-| Needs | Why |
-|---|---|
-| Linux x86-64 or arm64 (glibc 2.27+) or macOS 15+ on Apple Silicon | what the Blood toolchain supports |
-| Clang 16+ | Blood links native code with it |
-| `wasm-ld` | only for projects with islands (they compile to `wasm32`) |
-| `brotli` command (optional) | smaller `.br` files in `dist/` (a built-in encoder is used otherwise) |
-
-## 1. Install Blood
-
-```text
-curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh
-export PATH="$HOME/.blood/bin:$PATH"
-```
-
-Bloodstro is built against Blood 0.0.19. Check the install:
-
-```sh run prints="blood 0.0.19"
-blood --version
-```
-
-## 2. Build bloodstro
-
-The framework lives in one Blood workspace with the members `rt`, `islands`, `content`, `cli` (and `extras`).
-The `cli` package produces the `bloodstro` binary. From the framework checkout:
-
-```text
-bash cli/scripts/build.sh        # writes cli/out/bloodstro
-export PATH="$PWD/cli/out:$PATH"
-```
-
-`build.sh` builds in a private copy of the workspace so another member cannot break the compiler build.
-Check that the binary runs:
-
-```sh run prints="bloodstro 0.1.0"
-bloodstro version 2>&1
-```
-
-## 3. Create a project
+## 1. Create a project
 
 ```sh run in=project prints="Hello Bloodstro"
 find . -path ./.bloodstro -prune -o -type f -print | sort
@@ -125,7 +88,7 @@ The first start compiles the whole site (several seconds); later edits rebuild i
 log prints `rebuilt in <ms> ms` (dev timings on a shared machine vary; the sub-0.5 s warm budget applies to
 production `bloodstro build`, not dev — see [Parity](parity.md)).
 
-## 4. Your first page
+## 2. Your first page
 
 Add `src/pages/about.bstro`. The `---` fenced block is Blood code that runs on every render; the markup
 below it is the template. `{expr}` is HTML-escaped.

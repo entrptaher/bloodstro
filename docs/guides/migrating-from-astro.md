@@ -166,10 +166,9 @@ page streaming (`stream: true` default).
 
 Remaining gaps and partial areas: **Svelte** components and `.vue`/`.svelte` SFC compilers (write render-fn
 `.js`/`.ts` Vue components or precompile), a nanostores-equivalent store library (use DOM events or
-`localStorage`), full Astro `getImage` result-shape equality and `inferSize` network fetching in sites
-(row 95 `[~]`), mapping Markdoc tags directly to Blood components (row 158 `[~]`), loader `ctx.watcher` in
-dev (row 159 `[~]`), user `markdown_hooks()` on page `.mdx` files in `src/pages` (row 162 caveat), full
-`astro:config` field diff coverage for `i18n`/`srcDir` (row 213 `[~]`), `vite` passthrough (user-approved
-N/A), and TextMate grammars (the highlighter uses Blood lexers). Also note build-speed budgets
-(`<5 s` / `<450 MB` cold, `<0.5 s` warm `build` edit) are still unmet on the demo. The full list with states
-and proofs is on the [Parity](parity.md) page.
+`localStorage`), full Astro `getImage` result-shape equality and `inferSize` network fetching in sites,
+mapping Markdoc tags directly to Blood components, loader `ctx.watcher` in dev, user `markdown_hooks()` on
+page `.mdx` files in `src/pages`, full `astro:config` field diff coverage for `i18n`/`srcDir`, `vite`
+passthrough (a deliberate N/A), and TextMate grammars (the highlighter uses Blood lexers). Also note
+build-speed budgets (`<5 s` / `<450 MB` cold, `<0.5 s` warm `build` edit) are still unmet on the demo. The
+full list with states and proofs is on the [Parity](parity.md) page.

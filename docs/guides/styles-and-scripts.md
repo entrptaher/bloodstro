@@ -130,7 +130,7 @@ except document head content, `html`/`body` included). Variables merge with any 
 A plain `<script>` is hoisted: its text goes into fingerprinted ES modules under `/_bs/`, loaded with
 `<script type="module">` in `<head>` (module scripts run after the document is parsed). The same script
 used by several components on a page is included once. Relative imports inside scripts are bundled, with
-a shared chunk when two pages import the same module (`compiler_scripts`). Plain JavaScript scripts need
+a shared chunk when two pages import the same module. Plain JavaScript scripts need
 no external tool; `<script lang="ts">` / TypeScript in scripts is compiled with esbuild (`$ESBUILD` or
 `esbuild` on PATH).
 

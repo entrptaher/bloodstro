@@ -1,7 +1,7 @@
 # Troubleshooting
 
-Known problems and their workarounds, collected from [bloodstro/GAPS.md](../../bloodstro/GAPS.md) and
-the documentation checks. Framework bugs that have a workaround are marked **bug**.
+Known problems and their workarounds, collected from [bloodstro/GAPS.md](../../bloodstro/GAPS.md).
+Framework bugs that have a workaround are marked **bug**.
 
 ## Build and toolchain
 
@@ -50,7 +50,7 @@ spread. Spreads are also refused on framework islands, on `server:defer` compone
 
 **`unknown component <X>`**: import it in the frontmatter (`import X from "../components/X.bstro"`).
 For a dynamic tag name in a variable, bind `let Tag = "h2"` (a capitalized variable in scope is treated as
-a dynamic tag name via `sanitize_tag`, not looked up as a component import).
+a dynamic tag name, not looked up as a component import).
 
 **`rejected missing_struct_field: name`**: a required prop (a `Props` field without a default) was not
 passed.
@@ -65,7 +65,7 @@ cloned for you.
 ## Output that looks wrong
 
 **`<script define:vars={{ a: a }}>` sets `const a = {"a":1}`** (bug), a JSON object of the binding's
-name and value instead of the bare value (`codegen.blood`). Pass values through `data-*` attributes and read
+name and value instead of the bare value. Pass values through `data-*` attributes and read
 them with `dataset` instead, which works reliably.
 
 **A component's `define:vars` custom properties are missing on a child component's inner element.**
@@ -75,8 +75,8 @@ elements you style, or pass CSS variables through a `style` string on the child.
 
 **A stylesheet is still linked despite a large `inline_limit` (or inlined despite `inline_stylesheets: "never"`).**
 Check `inline_stylesheets`: when set to `"never"` it disables inlining, and when unset `inline_limit: 0`
-means auto (< 4096 B pruned group). Note CSS is pruned and split per page group before the limit is checked
-(`cssout`, `css_inline`), so the byte count tested against `inline_limit` is the pruned group size, not the
+means auto (< 4096 B pruned group). Note CSS is pruned and split per page group before the limit is checked,
+so the byte count tested against `inline_limit` is the pruned group size, not the
 raw source CSS size.
 
 **An MDX heading with an expression gets a strange id** (bug): `# {fm_title}` gives
@@ -104,7 +104,7 @@ modes in `dist/`. Fix the modes (`chmod -R a+rX dist`, or `COPY --chmod=a+rX` in
 
 **500 pages vs a native trap.** Caught render errors (I/O, JSON decode, SQL or content errors) answer
 status 500 with `Cache-Control: no-store` and the body of `src/pages/500.bstro` (written to `500.html`) when
-present (`rt/src/server.blood`). An uncaught native trap (index out of bounds, failed unwrap in unguarded
+present. An uncaught native trap (index out of bounds, failed unwrap in unguarded
 code) still aborts that shard process instead of returning 500; with the default `--shards` the other
 processes keep serving. Run under a supervisor that restarts it (systemd `Restart=on-failure`, Docker
 `--restart`).
