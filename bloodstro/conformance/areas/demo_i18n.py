@@ -9,7 +9,7 @@ from demo_cookies import SsrDemo, SsrTwin
 
 DOC = "docs.astro.build/en/guides/internationalization/"
 ROUTING_PATHS = ["/fr/about", "/fr/hello", "/hello", "/fr/nope", "/fr"]
-# prerendered pages in server output (FRAMEWORK_BUGS #16, fixed in HEAD)
+# prerendered pages in server output
 DETAIL_PATHS = ["/fr/about?x=1", "/en/hello"]
 
 
@@ -57,7 +57,7 @@ def suites():
          "/fr/about -> 302 /about on both; every listed path equal", routing)
     sv.t("server routing details: query kept on the fallback redirect, Location on the default-prefix 404", DOC + "#fallback",
          "/fr/about?x=1 -> /about?x=1; /en/hello -> 404 with Location /hello (Astro 7.5.3)", lambda site: routing(site, DETAIL_PATHS),
-         suspect="FRAMEWORK_BUGS #16, rt/src/gate.blood (prerendered pages in server output)")
+         suspect="rt/src/gate.blood (prerendered pages in server output)")
 
     orig = sv.run
     def run():

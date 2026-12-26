@@ -57,7 +57,7 @@ def suites():
         theirs = open(tw.dist + "/styles/plain/index.html", "rb").read() if tw.build() else b""
         return r.body == want and theirs == want, "ours equal=%s (%d bytes, starts %r) astro equal=%s" % (r.body == want, len(r.body), r.body[:60], theirs == want)
     su.t(".html page served as written", "docs.astro.build/en/basics/astro-pages/#html-pages", "both byte for byte the source", plain,
-         suspect="FRAMEWORK_BUGS #19: cli/src/gen.blood injects the router head before <!doctype> and minifies .html pages")
+         suspect="cli/src/gen.blood injects the router head before <!doctype> and minifies .html pages")
     return [su]
 
 

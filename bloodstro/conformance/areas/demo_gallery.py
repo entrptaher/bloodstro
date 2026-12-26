@@ -75,7 +75,7 @@ def suites():
         sa, sb = "sizes=" in re.search(r"<picture>.*?</picture>", a, re.S).group(0), "sizes=" in (re.search(r"<picture>.*?</picture>", b, re.S) or re.search("", "")).group(0)
         return sa == sb, "sizes attribute: ours=%s astro=%s" % (sa, sb)
     su.t("no sizes attribute without an image layout", "Astro 7.5.3 writes sizes only for layout=constrained/full-width (getSizesAttribute)", "same as Astro",
-         sizes, suspect="FRAMEWORK_BUGS #17, extras/src/img.blood")
+         sizes, suspect="extras/src/img.blood")
 
     def md(site):
         a, b = site.get("/gallery/notes").text, twin("/gallery/notes")

@@ -1,5 +1,5 @@
 """Compiler: failures pages propagate with `?`. A failing `get_image()` (`bloodstro.extras.img.Error`) fails the build
-like Astro's `getImage`, and a working one is usable with `?` (no try/catch needed). FRAMEWORK_BUGS #21."""
+like Astro's `getImage`, and a working one is usable with `?` (no try/catch needed)."""
 import struct, zlib
 from lib import *
 

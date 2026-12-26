@@ -2,7 +2,7 @@
 (`output: .Server`) and of the real Astro twin (`ASTRO_OUTPUT=server`, @astrojs/node, `security.csp`) are compared:
 the visit counter reads and re-sets a cookie with the same attributes, `?reset=1` expires it, the CSP header has the same
 base directives and hashes every inline executable script and style of its own page, and Chromium loads both pages with
-no CSP violation. Bloodstro's static output drops the page without an error (FRAMEWORK_BUGS #14)."""
+no CSP violation. Bloodstro's static output drops the page without an error."""
 import base64, hashlib, json, os, re, signal, socket, subprocess, time
 from lib import *
 import _demo

@@ -85,10 +85,10 @@ def suites():
     su.t("from another cwd with --client <abs dist/client>: every page the same (the demo reads no files at request time)",
          "Astro server output carries its data (build-time imports)",
          "same status, <main> text, font faces, preloads, images and stylesheets for every page", same(True),
-         suspect="FRAMEWORK_BUGS #22: on-demand .md pages optimize their images at request time (content/extras imgmd)")
+         suspect="on-demand .md pages optimize their images at request time (content/extras imgmd)")
     su.t("from another cwd with no flags: every page the same (the server finds dist/client next to itself)",
          "node dist-ssr/server/entry.mjs resolves its client dir from its own location", "same as above", same(False),
-         suspect="FRAMEWORK_BUGS #23: rt RunOpts.client defaults to cwd-relative dist/client")
+         suspect="rt RunOpts.client defaults to cwd-relative dist/client")
 
     def home(site):
         h = [x for x in both(site, True) if x[0] == "/"]

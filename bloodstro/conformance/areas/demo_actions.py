@@ -3,7 +3,7 @@
 with .refine rules) are given the same inputs: the RPC endpoint answers with the same status and field errors, the no-JS form
 post (`?_action=contact`) renders the same page, and in Chromium the enhanced form shows the same errors and thanks text
 without a reload. Several bad fields at once: every failing field with Zod's issues, as Astro's z.object reports them (the demo's action
-decodes optional fields and builds the issues in schema order; FRAMEWORK_BUGS #24 asks rt for a library helper)."""
+decodes optional fields and builds the issues in schema order)."""
 import json, os, re, subprocess
 from lib import *
 import _demo
