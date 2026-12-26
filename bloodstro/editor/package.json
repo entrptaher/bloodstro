@@ -7,7 +7,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://example.invalid/bloodstro.git"
+    "url": "https://github.com/entrptaher/bloodstro.git"
   },
   "engines": {
     "vscode": "^1.70.0"
