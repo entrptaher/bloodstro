@@ -1,8 +1,8 @@
 # Tuned Astro track
 
-The strongest honest Astro deployment a skilled user would ship on this 16-core machine, measured against Bloodstro with the same cores
+The strongest honest Astro deployment a skilled user would ship, measured against Bloodstro with the same cores
 (server on 0-2, wrk on 3-5), the same wrk settings (64 connections, same URL mix) and the same machine. Everything here is a script, the
-output is produced by `bench/final.sh --track tuned`, nothing is edited by hand.
+output is produced by `bench/final.sh --track tuned`, nothing is edited by hand. This track has not been run yet.
 
 Rule: **same site, same bytes.** Every tuned server must answer the 15 bench URLs, `/gallery`, `/fonts`, `/hooks`, every `/_image` URL of the
 gallery and every file of `dist-ssr/client` exactly like the Node build (status, media type, md5 of the body after nonces are stripped;

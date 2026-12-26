@@ -1,10 +1,11 @@
 # Benchmark harness
 
-One command: `./final.sh` (about 1 to 1.5 h; `QUICK=1 ./final.sh` is a short smoke run). It snapshots both sites into `work/`
-(so other agents can keep editing `astro-compare` and `bloodstro-demo`), rebuilds them, measures, writes `results/final.json`, renders
-`RESULTS.md`, and exits non-zero if any correctness check fails.
+One command, from the repository root: `bash bench/final.sh` (about 1 to 1.5 h; `bash bench/final.sh --quick` is a
+short smoke run). It snapshots both sites into `work/` (so `astro-compare` and `bloodstro-demo` can keep changing while a
+run is in progress), rebuilds them, measures, writes `results/final.json`, renders `RESULTS.md`, and exits non-zero if any
+correctness check fails.
 
-Files: `final.sh` (entry), `final.py` (harness), `render.py` (JSON to markdown), `lua/load.lua` (wrk script: single and mixed routes),
+Files, relative to `bench/`: `final.sh` (entry), `final.py` (harness), `render.py` (JSON to markdown), `lua/load.lua` (wrk script: single and mixed routes),
 `proof/` (harness-only SSR token endpoints, copied in for SSR builds only), `weight.mjs`, `lh.mjs`, `devreload.mjs` (Playwright dev reload probe),
 `tools/oha` (downloaded by final.sh), `work/` (snapshots, stores, nginx dirs; gitignored).
 
@@ -15,8 +16,8 @@ Env knobs are listed at the top of `final.py`. `.running` exists while a run is 
 
 ## Final run
 
-`bench/final.sh` refuses to start unless the 1-minute load average is <= 0.5 and no other agent is compiling, testing,
-serving or holding a build lock. It snapshots `git archive HEAD` into `work/head` (uncommitted changes are not measured),
+`bench/final.sh` refuses to start unless the 1-minute load average is <= 0.5 and nothing else on the machine is compiling,
+testing, serving or holding a build lock. It snapshots `git archive HEAD` into `work/head` (uncommitted changes are not measured),
 builds the bloodstro CLI and its seed from that snapshot, runs `final.py`, renders `RESULTS.md` and writes
 `results/bench.json` (the demo's home bench / the home benchmark card: build cold, warm and one-edit wall, CPU and peak RSS; SSR
 time to ready, first byte p50/p95, latency under load p50/p99, server RSS idle and under load; deploy size with and
@@ -46,4 +47,4 @@ Bun 1.5.0 is installed per user by `final.sh` into `~/.cache/bs-perf/bun` (overr
 `export.py` scores Bloodstro against the best Astro per row: every `results/bench.json` row has `astro` (the best value), `astro_variant`
 (the site key that produced it, absent = `astro`), `blood`, `verdict`, `win`; `bench.md` has a "best Astro (variant)" column.
 `results/final.json` keeps all variants: field names for the compare page are `sites["astro-bun-*"]` (labels in `sites[k].label`).
-Dry run: `NO_LOAD=1 BENCH_DRY=1 QUICK=1 BENCH_FIXTURE=bench/fixture/tiny ONLY=astro ONLY_VARIANTS=1 python3 final.py` starts and route-checks every variant without load.
+Dry run, from the repository root: `NO_LOAD=1 BENCH_DRY=1 QUICK=1 BENCH_FIXTURE=bench/fixture/tiny ONLY=astro ONLY_VARIANTS=1 python3 bench/final.py` starts and route-checks every variant without load.
