@@ -5,6 +5,8 @@ All notable changes to Bloodstro are documented in this file. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-26
+
 ### Added
 
 - Static site generation (`build --output static`) and native SSR server output (`build --output server`),
