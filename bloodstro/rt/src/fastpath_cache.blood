@@ -1,6 +1,6 @@
 namespace bloodstro.rt.fastpath
 
-// Per-process cache of the decoded content store . Every `site.content_store.collection` call used to read
+// Per-process cache of the decoded content store. Every `site.content_store.collection` call used to read
 // the store file and decode its netstrings; on the demo's SSR `/` that was the largest cost left after zero-runtime
 // minify. Blood has no globals and `collection` must keep `needs { std.sys.Fs }` (user code like `all_posts() needs
 // { std.sys.Fs }` calls it), so the handle travels through the one capability the call already has:

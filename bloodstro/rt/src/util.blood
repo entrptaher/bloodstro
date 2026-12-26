@@ -89,7 +89,6 @@ pub fn fingerprint(bytes: [u8]) -> str {
     s[0..10].clone()
 }
 
-/// Media type for a file extension (without the dot, lowercase).
 /// Content type of a static file by extension, as @astrojs/node's static server (`send` + mime-db) sends it:
 /// `charset=utf-8` on text types and JSON, none on XML feeds, manifests and binary types.
 pub fn mime_for_ext(ext: str) -> str {
