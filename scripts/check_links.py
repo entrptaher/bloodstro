@@ -3,7 +3,6 @@
 
 Usage: python3 scripts/check_links.py
 """
-import os
 import re
 import subprocess
 import sys
@@ -53,7 +52,7 @@ def main():
             if not file_part or "*" in file_part or "<" in file_part:
                 continue
             checked += 1
-            dest = (path.parent / file_part).resolve() if not file_part.startswith("/") else root / file_part.lstrip("/")
+            dest = (path.parent / file_part).resolve()
             if not dest.exists():
                 bad.append("%s -> %s" % (rel, target))
     if bad:

@@ -9,7 +9,7 @@ Bloodstro is an Astro-style web framework written in Blood. The framework lives 
 ## Prerequisites
 
 - Blood toolchain (`blood` on `PATH`, installed in `~/.blood`). Bloodstro is built against Blood 0.0.19;
-  see [Getting started](docs/guides/getting-started.md) or the [README quickstart](README.md#quickstart).
+  see [Getting started](docs/guides/getting-started.md) or the [README quickstart](README.md#get-started).
 - Clang 16+ and `wasm-ld` (`apt install clang lld` on Debian/Ubuntu).
 - Python 3 and Node (for conformance, browser tests and benchmarks). `npm` and `bun` are both used by
   parts of the benchmark and variant harness.
@@ -60,8 +60,7 @@ builds its own private CLI copy unless `NOBUILD=1` is set.
 
 - Limit parallel compiler jobs with `BLOOD_JOBS` (for example `BLOOD_JOBS=2` on smaller machines) and
   cap Blood build cache growth with `BLOOD_CACHE_MAX_GB` (for example `BLOOD_CACHE_MAX_GB=10`).
-- `build.sh` stages in `BS_WS` (default `~/.cache/bs-build/core-ws`); point `BS_WS` at a local disk
-  directory with enough free space if you override it.
+- Point `BS_WS` at a local disk directory with enough free space if you override the default staging path.
 - Full `bash docs/check.sh` and full conformance runs build many small sites and can take a while; give
   them generous timeouts and stop any dev or preview servers you started when finished
   (`bloodstro dev stop` / `bloodstro preview stop`).

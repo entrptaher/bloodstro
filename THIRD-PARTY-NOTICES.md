@@ -7,8 +7,6 @@ Bloodstro depends on Blood's standard library and packages (`std`, `pkg/http`, `
 - Copyright (c) 2026 Anomaly
 - License: MIT; see https://github.com/anomalyco/blood/blob/main/LICENSE and Blood's own THIRD-PARTY-NOTICES.md for the works it incorporates.
 
-<!-- reuse-scout and owners add entries below, one per adopted project, in the commit that adopts it -->
-
 ## Fonts — SIL Open Font License 1.1
 Shipped in `bloodstro-demo/public/fonts`, `astro-compare/public/fonts`, `design/fonts` and the `/fonts` demo font in both `src/assets/fonts`. Full license texts: `design/fonts/OFL-*.txt`, `*/src/assets/fonts/OFL.txt`.
 - IBM Plex Mono 400/500/600, Copyright 2017 IBM Corp., with Reserved Font Name "Plex". Latin subsets, renamed "Bloodstro Mono" in CSS and in the name tables (design/gen_fonts.py).
