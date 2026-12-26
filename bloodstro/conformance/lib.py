@@ -35,10 +35,10 @@ os.environ.setdefault("TMPDIR", os.path.join(RUN_DIR, "tmpdir"))     # mktemp / 
 
 # ---------------------------------------------------------------- framework snapshot
 # The CLI compiles every fixture against the framework sources (rt/, islands/, content/, extras/, cli/assets) of
-# BLOODSTRO_HOME. The live checkout is edited by other agents while a run goes on (a half-written rt/src/util.blood
+# BLOODSTRO_HOME. The live checkout can change while a run goes on (a half-written rt/src/util.blood
 # failed 107 checks in one run), so a run uses its own copy in RUN_DIR/fw, taken once at the start:
 #   CONF_FW=worktree (default)  rsync of the working tree (your uncommitted edits included)
-#   CONF_FW=<git rev>, e.g. HEAD  `git archive <rev>` (committed code only; other agents' uncommitted edits cannot leak in),
+#   CONF_FW=<git rev>, e.g. HEAD  `git archive <rev>` (committed code only; other uncommitted edits cannot leak in),
 #                                 plus the untracked build products FW_PRODUCTS from the working tree
 # With a <git rev>, run.py re-executes the snapshot's own conformance/run.py (areas, lib and fixtures of that rev too) and
 # writes its RESULTS.md / FAILURES.md to this checkout's conformance/out (CONF_OUT). An explicit BLOODSTRO_HOME skips the snapshot. The CLI binary is copied to RUN_DIR/fw/cli/out/bloodstro too (another run
@@ -281,7 +281,7 @@ class PortInUse(RuntimeError):
 
 def kill_leftovers(port, under):
     """SIGKILLs processes started with `--port <port>` whose cwd is under `under` (sharded server children that outlived the
-    CLI). Matches by exact arguments and working directory, never by pattern, so another agent's process cannot be hit."""
+    CLI). Matches by exact arguments and working directory, never by pattern, so another run's process cannot be hit."""
     me = os.getpid()
     for d in os.listdir("/proc"):
         if not d.isdigit() or int(d) == me:

@@ -4,7 +4,7 @@
 set -eu
 export PATH=$HOME/.blood/bin:$PATH
 FW=$(cd "$(dirname "$0")/../.." && pwd)
-WS=${BS_WS:-$HOME/.cache/bs-build/core-ws}  # not /tmp: it is RAM (tmpfs) shared by every agent
+WS=${BS_WS:-$HOME/.cache/bs-build/core-ws}  # not /tmp: it is RAM (tmpfs) shared by every build
 mkdir -p "$WS"
 for m in rt islands content extras cli; do
   mkdir -p "$WS/$m"

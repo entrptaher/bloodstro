@@ -108,7 +108,7 @@ nskip = sum(1 for r in R if r.get("skip"))
 npass = sum(r["ok"] for r in R)
 nfail = len(R) - npass - nskip
 RES = lambda r: "PASS" if r["ok"] else ("SKIP" if r.get("skip") else "**FAIL**")
-# Only a full run writes the committed RESULTS.md / FAILURES.md; ONLY= runs write to out/ (partial runs of several agents
+# Only a full run writes the committed RESULTS.md / FAILURES.md; ONLY= runs write to out/ (partial runs
 # must not overwrite them).
 OUT = os.environ.get("CONF_OUT") or (HERE if not only else os.path.join(HERE, "out"))
 os.makedirs(OUT, exist_ok=True)

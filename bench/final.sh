@@ -10,7 +10,7 @@
 # bench.md. 'tuned' = Bloodstro against the tuned Astro deployment (bench/astro-tuned/README.md: clusters on Node 24 / Bun 1.5 / Bun AOT,
 # precompressed static); results/final-tuned.json, bench-tuned.json, bench-tuned.md. results/SCOREBOARD.md has one section per track and
 # every row is Bloodstro against the best Astro of that track. Bun: BUN=~/.bun/bin/bun (1.5.x, `bun --version` is recorded in the JSON).
-# Steps: refuse unless the machine is idle (1-min load <= 0.5, no other agent's builds, tests, servers or build locks);
+# Steps: refuse unless the machine is idle (1-min load <= 0.5, no other builds, tests, servers or build locks);
 # snapshot HEAD into work/head; build the bloodstro CLI from that snapshot; run final.py (cold/warm/edit builds with
 # wall, CPU and peak RSS; SSR time to ready, first byte p50/p95, latency and RSS under load with wrk and oha; deploy size
 # with and without precompressed copies; per-page HTML/CSS/JS/wasm weight in Chromium; dev edit-to-served);
@@ -51,7 +51,7 @@ others=$(ps -eo pid=,ppid=,args= | awk -v me=$$ '
 [ -n "$others" ] && busy="$busy\n  other processes are running:\n$(echo "$others" | sed 's/^/    /')"
 for l in /tmp/bloodstro-build.lock /tmp/bloodstro-build.1.lock /tmp/bloodstro-build.2.lock; do
   [ -e "$l" ] || continue
-  if ! flock -n "$l" true 2>/dev/null; then busy="$busy\n  build lock $l is held (an agent is building)"; fi
+  if ! flock -n "$l" true 2>/dev/null; then busy="$busy\n  build lock $l is held (a build is running)"; fi
 done
 if [ -n "$busy" ]; then
   if [ $QUICK = 1 ]; then

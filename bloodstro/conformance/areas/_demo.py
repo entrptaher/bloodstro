@@ -42,7 +42,7 @@ lib._cleanup = _keep_demo_ws
 
 def sync_tracked(repo_dir, dst, keep=("dist", ".bloodstro", ".ssr", "node_modules"), delete=True):
     """Copies the files git tracks (committed or staged) under DEV/<repo_dir> into dst and removes everything else there
-    except build output: another agent's untracked work in the same directory does not leak into the checks."""
+    except build output: untracked work in the same directory does not leak into the checks."""
     out = subprocess.run(["git", "-C", DEV, "ls-files", "-z", repo_dir], capture_output=True, check=True).stdout.decode()
     files = [f[len(repo_dir) + 1:] for f in out.split("\0") if f and os.path.exists(os.path.join(DEV, f))]
     os.makedirs(dst, exist_ok=True)

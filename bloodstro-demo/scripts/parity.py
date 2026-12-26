@@ -13,7 +13,7 @@ ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 WS = os.path.expanduser(os.environ.get("BS_DEMO_WS", "~/.cache/bs-demo"))
 RES = ARGS[0] if ARGS else os.path.join(WS, "results")
 HERE = os.path.dirname(os.path.abspath(__file__))
-# the repo's parity.json files are written only from the default workspace or with --write; another agent's run writes
+# the repo's parity.json files are written only from the default workspace or with --write; another run writes
 # $BS_DEMO_WS/parity.json and leaves the committed tables alone
 REPO = "--write" in sys.argv or "BS_DEMO_WS" not in os.environ or os.path.realpath(WS) == os.path.realpath(os.path.expanduser("~/.cache/bs-demo"))
 OUTS = ([os.path.join(HERE, "..", "src", "data", "parity.json"), os.path.join(HERE, "..", "..", "astro-compare", "src", "data", "parity.json")]

@@ -18,8 +18,8 @@ elif [ -f "$SEED/toolchain" ] && [ "$(cat "$SEED/toolchain")" = "$(blood --versi
 fi
 # early exits remove a scratch dir we created (cleanup below replaces this trap)
 trap '[ -n "${RM_T:-}" ] && rm -rf "$T"' EXIT
-# PORT..PORT+9 are used. Unset: a free block chosen at random, so agents running this suite at once never collide
-# (set PORT to pin it, e.g. to your agent's range).
+# PORT..PORT+9 are used. Unset: a free block chosen at random, so several runs of this suite at once never collide
+# (set PORT to pin it, e.g. to a fixed range).
 if [ -z "${PORT:-}" ]; then
   PORT=$(python3 -c '
 import random, socket
