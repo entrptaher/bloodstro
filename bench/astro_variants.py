@@ -4,9 +4,10 @@
   A2 astro-bun-build        the same project built with `bun --bun astro build` (build rows: cold/warm/edit time, CPU, RAM)
   A3 astro-bun-runtime      @astrojs/node standalone output served by `bun dist-ssr/server/entry.mjs`
   A3c astro-bun-adapter     the community adapter @nurodev/astro-bun (MIT), built with node, served by bun
-  A4 astro-bun-compile      the SSR server compiled with `bun build --compile` (plain) and with --minify --bytecode ("Bun AOT");
-                            dist-ssr/client is embedded when the compiled server can serve it, otherwise it sits beside the binary
+  A4 astro-bun-compile      the SSR server compiled with `bun build --compile` (plain, --bytecode, --minify --bytecode);
+                            dist-ssr/client stays beside the binary (Astro's static handler reads it from disk)
   A5 astro-bun-static       the static build served by Bun.serve (bench/bun-static.js) next to nginx
+  A6 astro-a6-*             `bun build --compile --aot` of the node adapter entry and of the community adapter entry
 
 Called from final.py main() with the module itself as `F` so every variant uses the harness' build, load and gate code.
 Results land in final.json under their own site key (astro-bun-build, ...), with the same paths as 'astro' (build.static.cold,
@@ -15,10 +16,9 @@ Bun is installed per user by final.sh (~/.cache/bs-perf/bun, no system changes);
 import os, re, shutil, subprocess
 
 BUN_HOME = os.environ.get('BUN_HOME', os.path.expanduser('~/.cache/bs-perf/bun'))
-import shutil as _sh
 # the 1.5 binary in ~/.bun/bin is the one measured (the system bun may be older); BUN= overrides
 _USER_BUN = os.path.expanduser('~/.bun/bin/bun')
-BUN = os.environ.get('BUN') or (_USER_BUN if os.access(_USER_BUN, os.X_OK) else None) or _sh.which('bun') or f'{BUN_HOME}/bin/bun'
+BUN = os.environ.get('BUN') or (_USER_BUN if os.access(_USER_BUN, os.X_OK) else None) or shutil.which('bun') or f'{BUN_HOME}/bin/bun'
 AOT_KINDS = [('aot', '--aot'), ('aot-trim', '--aot --trim --minify'), ('aot-order', '--aot --trim --minify')]  # the last one adds --aot-order
 VARIANT_KEYS = ['astro-bun-build', 'astro-bun-runtime', 'astro-bun-adapter', 'astro-bun-compile', 'astro-bun-compile-bytecode', 'astro-bun-compile-aot', 'astro-bun-static',
                 'astro-a6-node-aot', 'astro-a6-node-aot-trim', 'astro-a6-node-aot-order', 'astro-a6-node-aot-restruct',

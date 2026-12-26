@@ -1,5 +1,5 @@
 // Same launcher as cluster.mjs, for `bun build --compile --aot`: the worker's import has a constant path, so the compiler can follow it.
-// tuned.py copies this file to dist-ssr/server/ and compiles it; the Astro entry is ./entry.mjs beside it.
+// astro_tuned.py copies this file to dist-ssr/server/ and compiles it; the Astro entry is ./entry.mjs beside it.
 import cluster from 'node:cluster';
 import os from 'node:os';
 

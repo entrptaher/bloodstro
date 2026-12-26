@@ -3,7 +3,7 @@
 Writes results/final.json. Exit code 1 when any correctness check fails (the JSON is still written).
 Env: QUICK=1 (tiny smoke run), RUNS (serve repeats, default 5), BUILD_RUNS (default 10), DUR (seconds per load run, default 10),
 WARM (warmup seconds, default 5), DEV_RUNS (default 5), ONLY=astro|bloodstro, SKIP=comma list of build,dev,static,ssr,weight,lighthouse,variants
-(ONLY_VARIANTS=1 runs only those; variants = the Astro-at-its-best competitors A2..A5 of astro_variants.py: Bun build, Bun runtime, community Bun adapter, bun build --compile, Bun static server)."""
+(ONLY_VARIANTS=1 runs only those; variants = the Astro-at-its-best competitors A2..A6 of astro_variants.py: Bun build, Bun runtime, community Bun adapter, bun build --compile, Bun static server, bun build --compile --aot)."""
 import hashlib, json, shlex, math, os, re, resource, shutil, signal, socket, statistics, subprocess, sys, time, urllib.error, urllib.request, uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -21,7 +21,7 @@ VISUAL = os.environ.get('BS_VISUAL') == '1'
 if not VISUAL:
     SKIP |= {'weight', 'lighthouse', 'devreload'}
 # TRACK=stock: Bloodstro against stock Astro (A1) and every Astro competitor variant (astro_variants.py: A2..A6).
-# TRACK=tuned: Bloodstro against the tuned Astro deployments (astro_tuned.py, ); serving rows only (no build, no dev).
+# TRACK=tuned: Bloodstro against the tuned Astro deployments (astro_tuned.py); serving rows only (no build, no dev).
 TRACK = os.environ.get('TRACK', 'stock')
 if TRACK == 'tuned':
     SKIP |= {'build', 'dev'}
@@ -180,7 +180,7 @@ def quiet_gate(label, thresh=0.3):
 
 
 def _quiet_gate(label, thresh=0.3):
-    """Block until the rest of the machine (other agents) has used < thresh cores for QUIET_S seconds, up to GATE_WAIT.
+    """Block until the rest of the machine (other processes) has used < thresh cores for QUIET_S seconds, up to GATE_WAIT.
     Returns what it saw. /proc/loadavg is recorded too, but it includes our own previous runs, so it cannot be the criterion."""
     t0 = time.time()
     streak = None
@@ -234,7 +234,7 @@ def _phase_gate(label):
 
 
 def redo_if_noisy(fn):
-    """Re-run a measurement (max 2 extra times) when other agents used > FOREIGN_MAX cores during it.
+    """Re-run a measurement (max 2 extra times) when other processes used > FOREIGN_MAX cores during it.
     Rejected attempts are kept in the result under `rejected_attempts`; nothing is dropped silently."""
     def wrap(*a, **k):
         rejected = []

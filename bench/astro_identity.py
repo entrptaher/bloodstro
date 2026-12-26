@@ -1,4 +1,4 @@
-"""Byte-identity gate for the Astro serving variants (serving variants).
+"""Byte-identity gate for the Astro serving variants.
 
 A variant is measured only after it answers every bench URL (final.py ROUTES) and every file of dist-ssr/client with the same status,
 content-type and body md5 as the reference server (the Node build, A1), after per-request values are stripped:

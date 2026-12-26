@@ -43,7 +43,7 @@ done
 busy=""
 load1=$(cut -d' ' -f1 /proc/loadavg)
 awk "BEGIN{exit !($load1 > 0.5)}" && busy="$busy\n  1-min load average is $load1 (must be <= 0.5)"
-# other agents' heavy work: compiles, tests, conformance, dev/preview servers, browsers, package installs
+# other heavy work: compiles, tests, conformance, dev/preview servers, browsers, package installs
 others=$(ps -eo pid=,ppid=,args= | awk -v me=$$ '
   $1 == me || $2 == me { next }
   /blood (build|test|check)|bloodstro (build|dev|preview|check)|dist\/server( |$)|bin\/site( |$)|astro (build|dev|preview)|npm (ci|install|run)|e2e\.sh|test\.sh|conformance\/run|run\.py|chrome|playwright|esbuild|tailwindcss|wrk |oha / { print }' \

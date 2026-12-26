@@ -12,7 +12,7 @@ Static variants (the prerendered build, precompressed .br/.gz, Bun.serve reusePo
   astro-tuned-static-bun        bench/astro-tuned/static-server.js on the Bun runtime
   astro-tuned-static-bun-aot    the same file compiled with --aot
 Results go to results/final-tuned.json under these keys (export.py TRACK=tuned takes the best per row)."""
-import hashlib, os, re, shutil, subprocess, time
+import hashlib, os, shutil, subprocess, time
 
 import astro_variants as V
 import astro_identity
@@ -53,9 +53,9 @@ def tune_site(astro, key, base):
     return s
 
 
-def static_gate(F, s, port, root, aux_port=None):
+def static_gate(F, s, port, root):
     """Static answers must equal the files on disk (identity encoding), and br / gzip answers must decode to the same bytes."""
-    import gzip, zlib
+    import gzip
     bad = []
     base = f'http://127.0.0.1:{port}'
 
@@ -169,10 +169,7 @@ def run(F, astro, SR, SKIP):
     # ------------------------------------------------------------ SSR
     def ssr():
         V.install_proof(F, astro)
-        try:
-            F.rebuild(astro, 'ssr')
-        finally:
-            pass
+        F.rebuild(astro, 'ssr')
         ref = V.reference_snapshot(F, dict(astro, ssr_start=lambda p: f'NODE_ENV=production HOST=127.0.0.1 PORT={p} node dist-ssr/server/entry.mjs'), BASE + 9)
         if not ref:
             return

@@ -1,7 +1,7 @@
 // Usage: node weight.mjs <baseUrl> <path,path,...>
 // Loads each page in headless Chromium (scrolls to bottom to trigger visible/idle islands), records every
 // response: type, raw bytes, gzip(-9) bytes, brotli(q11) bytes, and the bytes actually transferred.
-// Also runs generic island checks (see README section "Island selectors").
+// Also runs generic island checks.
 import { chromium } from 'playwright';
 import zlib from 'node:zlib';
 

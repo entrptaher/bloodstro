@@ -6,9 +6,8 @@ cold start to first 200 (median of COLD runs, each on a fresh port), and the siz
 
   bench/perf.py --label compiled --cwd /srv --cmd './app --shards 3' --path / --path /_bs/x.css [--out results/perf.json]
 Env: DUR (s, default 10), WARM (default 3), COLD (default 7), SRV_CORES, LOAD_CORES, BASE_PORT (default 4500).
-Run directly and label the numbers "profiling"; final benchmark runs go through
-the final numbers on an idle machine."""
-import argparse, json, os, re, shlex, signal, statistics, subprocess, sys, time, urllib.request
+Run directly and label the numbers "profiling"; the final numbers come from final.py on an idle machine."""
+import argparse, json, os, re, shlex, signal, statistics, subprocess, time, urllib.request
 
 DUR = int(os.environ.get('DUR', 10))
 WARM = int(os.environ.get('WARM', 3))

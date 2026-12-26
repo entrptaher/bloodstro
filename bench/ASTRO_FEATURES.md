@@ -150,7 +150,7 @@ processor (unified is opt-in via `@astrojs/markdown-remark`), Shiki 4 for highli
 | Integration API | `astro.config` `integrations: [fn()]` returning `{name, hooks}`. Hooks: `astro:config:setup` (updateConfig, addRenderer, addClientDirective, addMiddleware, injectRoute, injectScript, addWatchFile, addDevToolbarApp), `astro:route:setup`, `astro:routes:resolved`, `astro:config:done`, `astro:server:setup/start/done`, `astro:build:start/setup/ssr/generated/done`, custom hooks. | Blood has no dynamic loading, so extensions = compile-time packages: a trait with the same hook points (`config_setup`, `routes_resolved`, `build_done`, `inject_route`). Needed in practice for sitemap/rss/mdx to be "integrations". | P1 |
 | `astro add` | Installs and wires integrations. | `bloodstro add` writing a dep into `package.blood`. | P2 |
 | Container, testing | Vitest via `getViteConfig`, `astro/container`. | `blood test` + `render_to_string`. | P1 |
-| Editor tooling | Language server (`@astrojs/language-server`), VS Code extension, Prettier plugin, TS plugin. | tree-sitter grammar for `.bstro` (the repo has `sync-tree-sitter.yml`). | P2 |
+| Editor tooling | Language server (`@astrojs/language-server`), VS Code extension, Prettier plugin, TS plugin. | tree-sitter grammar for `.bstro`. | P2 |
 | TypeScript | Three base tsconfigs (`base|strict|strictest`). | N/A | N/A |
 
 ## 11. Minimum observable HTML/HTTP contract (what the benchmark and the demo compare)
