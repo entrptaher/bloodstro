@@ -13,7 +13,7 @@ pub struct Fm {
 /// All posts, newest first, ties by id.
 pub fn all_posts() -> Vec<bloodstro.content.Entry<Fm>> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
     // default options, like the Astro twin (Shiki github-dark). `collection()` is what the build snapshots into server output;
-    // a custom Loader would be read from src/ per request there (FRAMEWORK_BUGS #22)
+    // a custom Loader would be read from src/ per request there
     let posts: Vec<bloodstro.content.Entry<Fm>> = bloodstro.content.collection<Fm>("src/content/blog")?
     bloodstro.content.sort_by_date(mut posts, true)
     posts

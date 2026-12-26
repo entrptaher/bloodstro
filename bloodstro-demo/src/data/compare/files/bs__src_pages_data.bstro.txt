@@ -1,7 +1,7 @@
 ---
 import "../styles/demo.css"
 // reads project files (data, images, fonts) while rendering: built once even in server output, so the server needs
-// no source tree (FRAMEWORK_BUGS #22)
+// no source tree
 export prerender = true
 import Base from "../layouts/Base.bstro"
 @derive(std.Json)

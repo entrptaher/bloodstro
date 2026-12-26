@@ -1,7 +1,7 @@
 {
  "astro_version": "7.5.3",
- "source_commit": "1e1ea5e",
- "source_date": "2026-12-26T03:52:31Z",
+ "source_commit": "1ccd80d",
+ "source_date": "2026-12-26T05:17:45Z",
  "weights_commit": "1e1ea5e",
  "weights_date": "2026-12-26T03:52:31Z",
  "pages": [
@@ -517,7 +517,7 @@
   "code_files": 92,
   "code_loc": 2668,
   "content_files": 39,
-  "content_loc": 1173,
+  "content_loc": 1175,
   "asset_files": 14,
   "files": 145
  },

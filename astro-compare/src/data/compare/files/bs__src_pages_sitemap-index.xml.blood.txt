@@ -1,6 +1,6 @@
 namespace site.sitemap_index
 
-// written at build time also in server output (Astro's sitemap is a build artifact); the page list reads src/ (FRAMEWORK_BUGS #22)
+// written at build time also in server output (Astro's sitemap is a build artifact); the page list reads src/
 pub const prerender: bool = true
 
 // sitemap-index.xml, the same file @astrojs/sitemap writes (site.lib.sitemap.sitemap_parts)

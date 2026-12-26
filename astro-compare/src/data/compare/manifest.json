@@ -1,7 +1,7 @@
 {
  "astro_version": "7.5.3",
- "source_commit": "1e1ea5e",
- "source_date": "2026-12-26T03:52:31Z",
+ "source_commit": "1ccd80d",
+ "source_date": "2026-12-26T05:17:45Z",
  "weights_commit": "1e1ea5e",
  "weights_date": "2026-12-26T03:52:31Z",
  "weights_cli": "1e1ea5e",
@@ -1582,7 +1582,7 @@
        "path": "src/pages/data.bstro",
        "snap": "bs__src_pages_data.bstro.txt",
        "lines": 41,
-       "bytes": 2385,
+       "bytes": 2364,
        "lang": "bstro",
        "lang_shiki": "astro"
       }
@@ -1729,7 +1729,7 @@
        "path": "src/pages/fonts.bstro",
        "snap": "bs__src_pages_fonts.bstro.txt",
        "lines": 18,
-       "bytes": 1531,
+       "bytes": 1510,
        "lang": "bstro",
        "lang_shiki": "astro"
       }
@@ -1989,7 +1989,7 @@
        "path": "src/pages/gallery/index.bstro",
        "snap": "bs__src_pages_gallery_index.bstro.txt",
        "lines": 22,
-       "bytes": 2124,
+       "bytes": 2103,
        "lang": "bstro",
        "lang_shiki": "astro"
       }
@@ -2059,7 +2059,7 @@
        "path": "src/pages/sitemap-index.xml.blood",
        "snap": "bs__src_pages_sitemap-index.xml.blood.txt",
        "lines": 11,
-       "bytes": 752,
+       "bytes": 731,
        "lang": "blood",
        "lang_shiki": "rust"
       }
@@ -2075,7 +2075,7 @@
        "path": "src/pages/sitemap-0.xml.blood",
        "snap": "bs__src_pages_sitemap-0.xml.blood.txt",
        "lines": 11,
-       "bytes": 744,
+       "bytes": 723,
        "lang": "blood",
        "lang_shiki": "rust"
       }
@@ -2808,7 +2808,7 @@
      "path": "src/lib/posts.blood",
      "snap": "bs__src_lib_posts.blood.txt",
      "lines": 226,
-     "bytes": 7097,
+     "bytes": 7076,
      "lang": "blood",
      "lang_shiki": "rust"
     }
@@ -2841,7 +2841,7 @@
      "path": "src/middleware.blood",
      "snap": "bs__src_middleware.blood.txt",
      "lines": 32,
-     "bytes": 1699,
+     "bytes": 1678,
      "lang": "blood",
      "lang_shiki": "rust"
     }
@@ -2948,7 +2948,7 @@
      "path": "src/lib/posts.blood",
      "snap": "bs__src_lib_posts.blood.txt",
      "lines": 226,
-     "bytes": 7097,
+     "bytes": 7076,
      "lang": "blood",
      "lang_shiki": "rust"
     }
@@ -4170,7 +4170,7 @@
      "code_files": 16,
      "code_loc": 348,
      "content_files": 1,
-     "content_loc": 3,
+     "content_loc": 5,
      "asset_files": 0,
      "files": 17
     },
@@ -4423,7 +4423,7 @@
      "code_files": 0,
      "code_loc": 0,
      "content_files": 1,
-     "content_loc": 3,
+     "content_loc": 5,
      "asset_files": 0,
      "files": 1
     },
@@ -4531,7 +4531,7 @@
     "code_files": 92,
     "code_loc": 2668,
     "content_files": 39,
-    "content_loc": 1173,
+    "content_loc": 1175,
     "asset_files": 14,
     "files": 145
    }

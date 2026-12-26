@@ -1152,7 +1152,7 @@
     "code_files": 16,
     "code_loc": 348,
     "content_files": 1,
-    "content_loc": 3,
+    "content_loc": 5,
     "asset_files": 0,
     "files": 17
    },
@@ -1405,7 +1405,7 @@
     "code_files": 0,
     "code_loc": 0,
     "content_files": 1,
-    "content_loc": 3,
+    "content_loc": 5,
     "asset_files": 0,
     "files": 1
    },
@@ -1513,7 +1513,7 @@
    "code_files": 92,
    "code_loc": 2668,
    "content_files": 39,
-   "content_loc": 1173,
+   "content_loc": 1175,
    "asset_files": 14,
    "files": 145
   }
