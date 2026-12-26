@@ -67,6 +67,8 @@ Every font in `fonts/` is licensed under the SIL Open Font License 1.1, with the
 | command | what it does |
 |---|---|
 | `python3 gen_brand.py` | Regenerates `brand/logo.svg`, `brand/mark.svg` and `brand/favicon.svg`. |
+| `python3 gen_shots.py` | Regenerates the six static shots in `shots/` (`home`, `post`, `search` at 1280 and 390 px). |
+| `python3 gen_shots_animated.py` | Regenerates the animated `shots/islands.svg` and `shots/dev-loop.svg`. |
 | `python3 design/gen_fonts.py` | Rebuilds the font subsets and their copies in both demo sites; needs `fonttools` and `brotli`. |
 | `python3 design/split_css.py` | Splits `site/global.src.css` into the per-feature stylesheets of `bloodstro-demo/src/styles/` and `astro-compare/src/styles/`. |
 | `python3 design/tools/css_split.py` | Runs `split_css.py`, then adds the per-page stylesheet imports to both sites. |
