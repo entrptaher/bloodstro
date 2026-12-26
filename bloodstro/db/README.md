@@ -48,7 +48,7 @@ let gone = bloodstro.db.delete_from("Comment").filter(bloodstro.db.eq("author", 
 Predicates: `eq ne gt gte lt lte like is_null is_not_null in_array not_in_array and or`; ordering `asc desc`. Integer literals need a type (`4i64`). `update` and `delete_from` without `.filter` fail with `Usage` unless you write `.all_rows()`. `bloodstro.db.now_iso()` is `new Date().toISOString()`.
 
 These functions need `sql.Db`. Seed files, `db execute` files and tests already have it. A site gets this package (and
-`sql`, `sql.sqlite`) when one of its sources mentions `bloodstro.db`: `cli/src/gen.blood` copies `db` and `db/hrana`
+`sql`, `sql.sqlite`) when one of its sources mentions `bloodstro.db`: `bloodstro/cli/src/gen.blood` copies `db` and `db/hrana`
 into the generated project and adds them to its workspace. The generated main opens one pool per server process
 (`.bloodstro/content.db`, or `BLOODSTRO_DATABASE_FILE`) and every page, prerendered or on demand, runs inside it.
 Page frontmatter queries directly, and a failure answers 500:
@@ -94,7 +94,7 @@ A built server reads its database provider when the process starts (generated ma
 
 ## Sessions in Redis
 
-`session: SessionConfig { enabled: true, driver: "redis" }` keeps each session in one Redis key (`bloodstro:session:<id>`, JSON value, expiry = `ttl_seconds`, renewed on every write). The URL comes from `BLOODSTRO_REDIS_URL`, else `REDIS_URL`, else `redis://127.0.0.1:6379/0` (`rediss://` for TLS). It needs no database in the site. If Redis is down, pages still answer and the failed read or write is logged. Package `db/rsession`; with `driver: "redis"` in the config, `cli/src/gen.blood` copies that package into the generated project, writes `site/redis_session.blood` (which calls `bloodstro.db.rsession`) and makes the generated server load a session before the gate and save it before the response is sealed. Conformance area: `db_redis.py`.
+`session: SessionConfig { enabled: true, driver: "redis" }` keeps each session in one Redis key (`bloodstro:session:<id>`, JSON value, expiry = `ttl_seconds`, renewed on every write). The URL comes from `BLOODSTRO_REDIS_URL`, else `REDIS_URL`, else `redis://127.0.0.1:6379/0` (`rediss://` for TLS). It needs no database in the site. If Redis is down, pages still answer and the failed read or write is logged. Package `db/rsession`; with `driver: "redis"` in the config, `bloodstro/cli/src/gen.blood` copies that package into the generated project, writes `site/redis_session.blood` (which calls `bloodstro.db.rsession`) and makes the generated server load a session before the gate and save it before the response is sealed. Conformance area: `db_redis.py`.
 
 ## Tests
 

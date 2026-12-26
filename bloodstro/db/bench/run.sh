@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Query latency and memory of bloodstro.db (bsqlite) vs @astrojs/db's client stack (libSQL + drizzle) on the same seed:
-# 10,000 rows, 5 operations, median of 5 runs each, peak RSS from /usr/bin/time. Numbers are from a shared machine.
+# 10,000 rows, 5 operations, median of 5 runs each, peak RSS from /usr/bin/time.
 # usage: bash run.sh <dbbench binary> <astro-db dir>
 set -eu
 BIN=$1; ASTRO=$2

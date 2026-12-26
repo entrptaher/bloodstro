@@ -1,8 +1,8 @@
 namespace bloodstro.db.hrana
 
 // A `sql.Db` over libSQL's HTTP protocol (Hrana over HTTP, `POST /v2/pipeline`): what `libsql://` / `http(s)://` remotes
-// of Astro DB (ASTRO_DB_REMOTE_URL + ASTRO_DB_APP_TOKEN) speak. Cleartext http:// only: the client in pkg/http writes
-// plain HTTP
+// of Astro DB (ASTRO_DB_REMOTE_URL + ASTRO_DB_APP_TOKEN) speak. The caller passes the base URL: `libsql://` and `wss://`
+// become `https://`, plain `http://` is used only for a loopback host.
 // Statements outside a transaction use one stream each (baton null, closed after the request); `begin` keeps the
 // stream open and its baton until `commit` or `rollback`.
 
