@@ -5,6 +5,7 @@
 #   ./install.sh doctor   report missing prerequisites and how to install them
 #   ./install.sh build    build the CLI from this checkout
 #
+# A downloaded release binary is checked against the release SHA256SUMS when they are published.
 # Environment: BLOODSTRO_BIN_DIR (default ~/.blood/bin), BLOODSTRO_FROM_SOURCE=1 (skip the prebuilt binary)
 set -eu
 
@@ -66,6 +67,27 @@ build_from_source() {
   cp "$ROOT/bloodstro/cli/out/bloodstro" "$BIN_DIR/bloodstro"
 }
 
+verify_checksum() {
+  file=$1
+  asset=$2
+  sums=$(curl -fsSL "https://github.com/$REPO/releases/latest/download/SHA256SUMS" 2>/dev/null) || return 0
+  want=$(printf '%s\n' "$sums" | awk -v a="$asset" '$2 == a || $2 == "*" a { print $1; exit }')
+  [ -n "$want" ] || return 0
+  if have sha256sum; then
+    got=$(sha256sum "$file" | cut -d' ' -f1)
+  elif have shasum; then
+    got=$(shasum -a 256 "$file" | cut -d' ' -f1)
+  else
+    say "note: no sha256sum or shasum found; skipping checksum verification"
+    return 0
+  fi
+  if [ "$want" != "$got" ]; then
+    say "error: checksum mismatch for $asset"
+    rm -f "$file"
+    exit 1
+  fi
+}
+
 install_prebuilt() {
   if [ "${BLOODSTRO_FROM_SOURCE:-0}" = "1" ]; then return 1; fi
   asset=""
@@ -77,6 +99,7 @@ install_prebuilt() {
   esac
   mkdir -p "$BIN_DIR"
   curl -fsSL "https://github.com/$REPO/releases/latest/download/$asset" -o "$BIN_DIR/bloodstro.tmp" || return 1
+  verify_checksum "$BIN_DIR/bloodstro.tmp" "$asset"
   chmod +x "$BIN_DIR/bloodstro.tmp"
   mv "$BIN_DIR/bloodstro.tmp" "$BIN_DIR/bloodstro"
 }
