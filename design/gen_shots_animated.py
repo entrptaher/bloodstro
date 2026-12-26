@@ -121,7 +121,6 @@ def wrap(s, cols):
 ISL_DUR = 7.0
 ISL_FRAMES = 84
 BODY, PEN = 13.333, 29.8          # body text: 16 CSS px at 5/6, content box x 30..690
-DROP_SOLID = "M50 3C47 22 17 44 17 66A33 33 0 0 0 83 66C83 44 53 22 50 3Z"
 
 NAV = [("HOME", 420.0), ("BLOG", 468.0), ("SEARCH", 515.0), ("ABOUT", 578.0)]
 NAV_SIZE, NAV_SP, NAV_BASE = 10.67, 0.14, 36.3
@@ -167,7 +166,7 @@ BTN, BTN_Y, BTN_W, BTN_H = ((479.8, "-"), (547.7, "+")), 337.1, 28.7, 24.1
 
 
 def header(th, current, hover):
-    out = ['<path d="%s" transform="translate(31.4 23.2) scale(0.167)" fill="%s"/>' % (DROP_SOLID, th["red"])]
+    out = [k.drop(34.24, 23.7, 16.03, th["red"])]
     out.append(text("anton-400", "FIELD NOTES", 26.2, 57, 42.6, 0.03, th["red"], "ink")[0])
     for name, x in NAV:
         cur = name == current
