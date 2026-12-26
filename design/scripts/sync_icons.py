@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Adds a `c-<check>` alias symbol to public/icons.svg for every check in parity.json that has none (default: drop).
-Run after demo-agent adds a parity row, then commit both sprites (identical bytes)."""
+Run after adding a parity row, then commit both sprites (identical bytes)."""
 import json, pathlib, re
 root = pathlib.Path(__file__).resolve().parents[2]
 ALIAS = {"demo_history": "clock", "demo_theme": "drop"}

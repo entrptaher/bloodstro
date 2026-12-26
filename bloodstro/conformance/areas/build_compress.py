@@ -6,7 +6,7 @@ element children (kept as written), slot fallback, svg text and the document's o
 from lib import *
 
 AREA = "build_compress"
-SUSPECT = "cli/src/codegen.blood (compress_text, compress_component_text; patch cli/scripts/patches/codegen-compress-jsx.py), cli/src/post.blood (minify_html_dir)"
+SUSPECT = "cli/src/codegen.blood (compress_text, compress_component_text), cli/src/post.blood (minify_html_dir)"
 
 # name -> page body (same text for .astro and .bstro); `{x}` is the frontmatter string "X"
 CASES = [

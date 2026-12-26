@@ -82,7 +82,7 @@ fn framework_home() -> str needs { std.sys.Env, std.sys.Fs } {
             if !c.is_empty() && has { return c.clone() }
         }
     }
-    "/home/ubuntu/dev/bloodstro"
+    "bloodstro"
 }
 
 const SEED_STUB: str = "namespace db.seed\n\npub fn seed() needs { sql.Db } fails { sql.Error } {}\n"

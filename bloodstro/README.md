@@ -32,8 +32,8 @@ bloodstro dev                             # http://127.0.0.1:4321, live reload
 bloodstro build                           # dist/
 ```
 
-Documentation: [docs/README.md](docs/README.md). What matches Astro and what does not:
-[docs/guides/parity.md](docs/guides/parity.md).
+Documentation: [docs/README.md](../docs/README.md). What matches Astro and what does not:
+[docs/guides/parity.md](../docs/guides/parity.md).
 
 ## Repository layout
 

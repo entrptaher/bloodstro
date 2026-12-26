@@ -6,7 +6,7 @@ import filecmp, json
 from lib import *
 HERE_AREAS = os.path.dirname(os.path.abspath(__file__))
 import lib
-# Browser checks (Chromium) run only in the final visual phase: BS_VISUAL=1 (RESUME.md PHASES) with Playwright Chromium; otherwise SKIP.
+# Browser checks (Chromium) run only in the final visual phase: BS_VISUAL=1 (the browser test phase) with Playwright Chromium; otherwise SKIP.
 VISUAL = lib.browser_ready()
 
 SUSPECT = "islands/src/partytown.blood, islands/src/integration.blood (copy_vendor, vendor_text), cli/src/integrations.blood"
@@ -179,7 +179,7 @@ class EcosystemSuite:
             h = read(ad2, "dist/index.html") or ""
             keep = 'x-data="{ n: 0 }"' in h and 'x-bind:class="n > 0 ? \'on\' : \'off\'"' in h.replace("&#39;", "\'") and 'x-on:click="n++"' in h
             src = re.findall(r'<script type="module" src="(/_bs/alpine\.[0-9a-f]+\.js)"></script>', h)
-            vend = open("/home/ubuntu/dev/bloodstro/islands/vendor/alpine.min.js", "rb").read()
+            vend = open(os.path.join(lib.REPO_ROOT, "bloodstro", "islands", "vendor", "alpine.min.js"), "rb").read()
             same = bool(src) and os.path.exists(os.path.join(ad2, "dist", src[0].lstrip("/"))) and open(os.path.join(ad2, "dist", src[0].lstrip("/")), "rb").read() == vend
             return abr.returncode == 0 and keep and same, "rc=%d attrs verbatim=%s script=%s identical to alpinejs 3.17.6 cdn build=%s %s" % (abr.returncode, keep, src, same, tail(abr.stderr, 200))
         t("alpine: x-data attributes reach the page unchanged and the Alpine build is loaded as one module script", "@astrojs/alpinejs: attributes untouched, Alpine bundled into a page script",
@@ -200,7 +200,7 @@ class EcosystemSuite:
                         time.sleep(0.1)
                 py = os.path.join(HERE_AREAS, "..", "..", "islands", ".venv", "bin", "python")
                 if not os.path.exists(py):
-                    py = "/home/ubuntu/dev/bloodstro/islands/.venv/bin/python"
+                    py = lib.BROWSER_PY
                 r = subprocess.run([py, os.path.join(HERE_AREAS, "_alpine_browser.py"), "http://127.0.0.1:%d" % port], capture_output=True, text=True, timeout=120)
                 out = json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 else {"fail": (r.stderr or r.stdout)[-300:]}
             finally:
@@ -215,7 +215,7 @@ class EcosystemSuite:
           "+1 on /, `x-text` 5 -> 6 and x-bind:class `on` on /two, +1 again on / after Back, no console errors", alpine_browser)
         if not VISUAL: lib.skip(AREA, "alpine: x-data counters work on the first page, after a router navigation and after Back")
         # ---- extended hooks and the dev toolbar (one project with an island)
-        DEMO_ISL = "/home/ubuntu/dev/bloodstro-demo/src/islands/"
+        DEMO_ISL = os.path.join(lib.REPO_ROOT, "bloodstro-demo", "src", "islands") + "/"
         EXT_CFG = """namespace site.config
 
 pub fn config() -> bloodstro.rt.Config {
@@ -297,7 +297,7 @@ pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {
                         time.sleep(0.2)
                 py = os.path.join(HERE_AREAS, "..", "..", "islands", ".venv", "bin", "python")
                 if not os.path.exists(py):
-                    py = "/home/ubuntu/dev/bloodstro/islands/.venv/bin/python"
+                    py = lib.BROWSER_PY
                 r = subprocess.run([py, os.path.join(HERE_AREAS, "_toolbar_browser.py"), "http://127.0.0.1:%d" % port], capture_output=True, text=True, timeout=180)
                 out = json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 else {"fail": (r.stderr or r.stdout)[-300:]}
             finally:

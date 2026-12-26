@@ -1,6 +1,6 @@
 # usage: fullset.py <tag> <base> <w> : full-page reduced-motion shots of a fixed page list -> ~/.cache/bs-design/full/<tag>/<w>/<name>.png
 import os as _os, sys as _sys
-if _os.environ.get("BS_VISUAL") != "1": _sys.exit("browser check: runs only with BS_VISUAL=1 (lead's visual phase)")
+if _os.environ.get("BS_VISUAL") != "1": _sys.exit("browser check: runs only with BS_VISUAL=1 (browser check)")
 import sys, os
 from playwright.sync_api import sync_playwright
 tag, base, W = sys.argv[1], sys.argv[2].rstrip("/"), int(sys.argv[3])

@@ -247,7 +247,7 @@ pub fn svg_to_png(src: [u8], tw: u32, th: u32, cache_dir: str) -> Vec<u8> needs 
     let inp = std.path.join(cache_dir, "${tag}.svg")
     let tmp_out = std.path.join(cache_dir, "${tag}.tmp.png")
     try { std.sys.Fs.write(inp, src.to_vec())? } catch { _ => fail Error.Io }
-    let script = "let sharp;try{sharp=require('sharp')}catch(e){sharp=require('/home/ubuntu/dev/astro-compare/node_modules/sharp')}sharp(process.argv[1],{density:96}).resize(Number(process.argv[3]),Number(process.argv[4]),{fit:'fill'}).png().toFile(process.argv[2]).then(()=>process.exit(0)).catch(e=>{console.error(e);process.exit(1)})"
+    let script = "let sharp;try{sharp=require('sharp')}catch(e){sharp=require((process.env.ASTRO_DIR||'astro-compare')+'/node_modules/sharp')}sharp(process.argv[1],{density:96}).resize(Number(process.argv[3]),Number(process.argv[4]),{fit:'fill'}).png().toFile(process.argv[2]).then(()=>process.exit(0)).catch(e=>{console.error(e);process.exit(1)})"
     let cmd = std.sys.command("node")
     for a in ["-e", script, inp.clone(), tmp_out.clone(), "${tw}", "${th}"] { std.sys.arg(mut cmd, a) }
     cmd.stderr = std.sys.Stream.MergeStdout

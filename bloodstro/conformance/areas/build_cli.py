@@ -326,7 +326,7 @@ class CliSuite:
             shutil.rmtree(g, ignore_errors=True)
             os.makedirs(g)
             env = dict(ENV, BLOODSTRO_STORE=os.path.join(g, "store"), BLOODSTRO_GC_INTERVAL_S="0")
-            seed = "/home/ubuntu/dev/bloodstro/cli/out/seed"
+            seed = os.path.join(lib.REPO_ROOT, "bloodstro", "cli", "out", "seed")
             if os.path.exists(os.path.join(seed, "toolchain")):
                 env["BLOODSTRO_SEED"] = seed
             else:

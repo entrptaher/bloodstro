@@ -7,7 +7,9 @@ Writes _work/shots/demo-<name>-{bs,astro}-{full,390}.webp and $BS_DEMO_WS/result
 extra rows of the taller page all count as differing. prefers-reduced-motion is set so animations do not decide the result."""
 import fcntl, io, json, os, subprocess, sys
 
-SHOTS = "/home/ubuntu/dev/_work/shots"
+import os
+SHOTS = os.environ.get("SHOTS_DIR") or os.path.expanduser("~/.cache/bloodstro-design/shots")
+os.makedirs(SHOTS, exist_ok=True)
 RES = os.path.join(os.path.expanduser(os.environ.get("BS_DEMO_WS", "~/.cache/bs-demo")), "results")
 
 
@@ -59,7 +61,7 @@ def main():
             for label, width in (("full", 1280), ("390", 390)):
                 for side, url in (("bs", bs + pb), ("astro", astro + pa)):
                     ctx = b.new_context(viewport={"width": width, "height": 900}, reduced_motion="reduce", device_scale_factor=1)
-                    ctx.add_init_script("document.documentElement.dataset.shot = ''")   # design-agent's still mode
+                    ctx.add_init_script("document.documentElement.dataset.shot = ''")   # still-frame mode
                     pg = ctx.new_page()
                     pg.goto(url, wait_until="networkidle")
                     # scroll through the page so client:visible islands start, then wait until every island has hydrated

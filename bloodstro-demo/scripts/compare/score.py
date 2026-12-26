@@ -2,19 +2,19 @@
 """The referee: every row of SCOREBOARD.md with the Astro value, the Bloodstro value, the winner, and the date and commit of the
 measurement, built only from measured data:
   * the /compare snapshot (src/data/compare/manifest.json + weight.json): shipped script, requests, CSS, HTML, static folder,
-  * the benchmark: bench/results/final.json (the lead's final run) when it exists at git HEAD, else the earlier per-site runs
+  * the benchmark: bench/results/final.json (final benchmark run) when it exists at git HEAD, else the earlier per-site runs
     bench/results/{astro,bloodstro}-{static,ssr}.json (also at HEAD),
-  * bloodstro-demo/src/data/parity.json (demo checks) and PARITY_PLAN.md (feature rows), both at git HEAD.
+  * bloodstro-demo/src/data/parity.json (demo checks) and docs/PARITY_PLAN.md (feature rows), both at git HEAD.
 A row without a measurement says "not measured"; nothing is typed by hand. Writes score.json into each given compare data dir
-and, with --lead, /home/ubuntu/dev/_work/score.json.
-usage: score.py --data DIR [--out DIR ...] [--lead]   (DIR holds manifest.json and weight.json; default out = DIR)"""
+and, with --write-score-json, _work/score.json (under the repo root).
+usage: score.py --data DIR [--out DIR ...] [--write-score-json]   (DIR holds manifest.json and weight.json; default out = DIR)"""
 import argparse, json, os, re, statistics, subprocess, sys
 from pathlib import Path
 
 # the repo (a copy of this script in an exported tree, e.g. demo_compare's workspace, still reads git from the repo)
-DEV = Path(__file__).resolve().parents[3]
+DEV = Path(os.environ.get("BS_DEMO_SRC") or Path(__file__).resolve().parents[3])
 if not (DEV / ".git").exists():
-    DEV = Path(os.environ.get("BS_DEV", "/home/ubuntu/dev"))
+    DEV = Path(os.environ.get("BS_DEV") or Path.cwd())
 
 
 def git(*a):
@@ -91,7 +91,7 @@ def bench_source():
 #   size: sites[<site>]["ssr"]["size"]   dev: sites[<site>]["dev"]
 # Every site key starting "astro" (astro, astro-bun, ...) is an Astro candidate, every key starting "bloodstro" a Bloodstro one.
 # A value that is a stats dict uses its "median". final.json may also carry "best_astro": {<metric key>: {"value", "variant"}}
-# (perf-agent's own pick); then that wins over the discovery below.
+# (explicit override); then that wins over the discovery below.
 METRICS = {
     "rps": ("ssr", ("load", "single:/", "wrk", "rps"), "higher"),
     "p99": ("ssr", ("load", "single:/", "wrk", "p99_ms"), "lower"),
@@ -213,8 +213,8 @@ STAMP = {"bloodstro": "Bloodstro wins", "astro": "Astro wins", "tie": "tie", "sp
 
 
 def scoreboard_rows():
-    """(n, metric, target, owner) for every row of SCOREBOARD.md at HEAD."""
-    t = git("show", "HEAD:SCOREBOARD.md") or ""
+    """(n, metric, target, owner) for every row of bench/SCOREBOARD.md at HEAD."""
+    t = git("show", "HEAD:bench/SCOREBOARD.md") or ""
     rows = []
     for line in t.splitlines():
         m = re.match(r"\|\s*(\d+)\s*\|(.*)\|$", line)
@@ -232,10 +232,10 @@ def build(data):
     rows_w = wt.get("rows", [])
     kind, bd, bdate, bcommit = bench_source()
     bv = bench_values(kind, bd) if kind else {}
-    bsrc = "bench/results/final.json (final run)" if kind == "final" else "bench/results/*-{static,ssr}.json (earlier run, before the final idle-machine run)"
+    bsrc = "bench/results/final.json (final run)" if kind == "final" else "bench/results/*-{static,ssr}.json (earlier benchmark run)"
     par = head_json("bloodstro-demo/src/data/parity.json") or {}
-    pc, pd = last_commit("PARITY_PLAN.md")
-    plan = git("show", "HEAD:PARITY_PLAN.md") or ""
+    pc, pd = last_commit("docs/PARITY_PLAN.md")
+    plan = git("show", "HEAD:docs/PARITY_PLAN.md") or ""
     R = {}
 
     def put(n, astro, bs, winner, date, commit, source, note="", astro_variant="", astro_node=None, bs_variant=""):
@@ -312,7 +312,7 @@ def build(data):
     # parity rows: Astro is the definition, so the row is won only when complete
     marks = re.findall(r"^\s*- \[([x~ ])\]", plan, re.M)
     x, t, o = marks.count("x"), marks.count("~"), marks.count(" ")
-    put(17, "definition", "%d ticked / %d [~] / %d open of %d" % (x, t, o, len(marks)), "tie" if marks and x == len(marks) else "open", pd, pc, "PARITY_PLAN.md at HEAD",
+    put(17, "definition", "%d ticked / %d [~] / %d open of %d" % (x, t, o, len(marks)), "tie" if marks and x == len(marks) else "open", pd, pc, "docs/PARITY_PLAN.md at HEAD",
         "checkbox lines `- [x]`, `- [~]`, `- [ ]`")
     if par:
         put(18, "definition", "%d/%d checks, %d/%d rows green" % (par.get("passed", 0), par.get("total", 0), par.get("green", 0), len(par.get("pages", []))),
@@ -320,7 +320,7 @@ def build(data):
             par.get("generated", ""), par.get("framework", ""), "bloodstro-demo/src/data/parity.json at HEAD")
     else:
         put(18, "not measured", "not measured", "none", "", "", "")
-    put(19, "definition", "not measured", "none", "", "", "", "_work/integrations-audit.md is a read-only audit, not a measurement")
+    put(19, "definition", "not measured", "none", "", "", "", "integration support is documented in docs/guides/plugins.md and docs/guides/parity.md, not a single measured score")
 
     out = []
     for n, metric, target, owner in scoreboard_rows():
@@ -336,7 +336,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True)
     ap.add_argument("--out", action="append")
-    ap.add_argument("--lead", action="store_true")
+    ap.add_argument("--write-score-json", action="store_true")
     a = ap.parse_args()
     data = Path(a.data)
     s = build(data)
@@ -344,7 +344,7 @@ def main():
     for o in (a.out or [str(data)]):
         Path(o).mkdir(parents=True, exist_ok=True)
         (Path(o) / "score.json").write_text(text)
-    if a.lead:
+    if a.write_score_json:
         (DEV / "_work").mkdir(exist_ok=True)
         (DEV / "_work/score.json").write_text(text)
     print("score: %d rows, %s" % (s["total"], ", ".join("%s %d" % (k, v) for k, v in s["counts"].items() if v)))

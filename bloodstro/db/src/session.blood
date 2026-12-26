@@ -2,7 +2,7 @@ namespace bloodstro.db
 
 // Session storage for `session: { driver: "sql" }` (Astro sessions with a database driver): one row per session in
 // `_bloodstro_sessions` of the site database, so sessions survive server restarts and are shared by every worker
-// process. The generated site code (db/patches/gen-db-scope.py) loads and saves `ctx.session` through these.
+// process. The generated site code (generated code) loads and saves `ctx.session` through these.
 
 pub const SESSION_TABLE: str = "_bloodstro_sessions"
 

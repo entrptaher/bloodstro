@@ -1,4 +1,4 @@
-# Lighthouse 4 categories, mobile, one run per page, shared machine, 2026-12-24 ~10:50 UTC, design-agent workspace build (split CSS + 600 preload), before the contrast fixes
+# Lighthouse 4 categories, mobile, one run per page, 2026-12-24 ~10:50 UTC, workspace build (split CSS + 600 preload), before the contrast fixes
 ## Bloodstro (4480)
 / {"perf":100,"a11y":100,"bp":100,"seo":100,"cls":0,"lcp":751,"fails":[]}
 /blog {"perf":100,"a11y":100,"bp":100,"seo":100,"cls":0,"lcp":758,"fails":[]}

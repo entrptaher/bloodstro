@@ -1,10 +1,10 @@
 // usage: node lh-all.mjs <baseUrl> <path,path,...>   -> one JSON line: Lighthouse scores of every page, mobile and desktop.
 // All four categories (performance, accessibility, best-practices, seo); one headless Chrome for the whole run.
-// Visual phase only (BS_VISUAL=1). Modules come from /home/ubuntu/dev/bench/node_modules (lighthouse, chrome-launcher, playwright).
+// Visual checks (BS_VISUAL=1). Modules come from bench/node_modules (lighthouse, chrome-launcher, playwright).
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 
-const req = createRequire('/home/ubuntu/dev/bench/package.json');
+const req = createRequire(new URL('../../../bench/package.json', import.meta.url));
 const load = async (name) => import(pathToFileURL(req.resolve(name)).href);
 const lighthouse = (await load('lighthouse')).default;
 const chromeLauncher = await load('chrome-launcher');

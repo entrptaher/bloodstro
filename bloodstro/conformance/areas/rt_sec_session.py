@@ -1,4 +1,4 @@
-"""rt: ZERO-GAPS #53 bounded sweep of expired file-session files on session_write (at most once per 10 min per host via
+"""rt: bounded sweep of expired file-session files on session_write (at most once per 10 min per host via
 the shared .bs-sweep marker mtime; mtime+ttl expiry; only <hex id>.json regular files touched)."""
 import os, time
 from lib import *

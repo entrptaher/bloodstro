@@ -1,4 +1,4 @@
-"""db: the per-request database scope (item 9, needs db/patches/gen-db-scope.py in the CLI). With output: server:
+"""db: the per-request database scope (item 9, db scope wiring in the generated code). With output: server:
   * a page's frontmatter queries with `?` and no `provide` of its own (the process-wide pool is in scope);
   * an endpoint (user Blood file with `needs { sql.Db }`) inserts rows in a POST handler, the next GET sees them;
   * a POST that writes two rows in `sql.tx_write` and then fails answers 500 and leaves no row behind (rollback);

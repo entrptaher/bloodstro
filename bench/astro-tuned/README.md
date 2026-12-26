@@ -1,4 +1,4 @@
-# Tuned Astro track (ZERO-GAPS #45)
+# Tuned Astro track
 
 The strongest honest Astro deployment a skilled user would ship on this 16-core machine, measured against Bloodstro with the same cores
 (server on 0-2, wrk on 3-5), the same wrk settings (64 connections, same URL mix) and the same machine. Everything here is a script, the

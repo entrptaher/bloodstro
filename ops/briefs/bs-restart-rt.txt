@@ -1,5 +1,0 @@
-Restart. You were interrupted. Re-read your brief (/tmp/bs-rt.txt) and continue as the same agent, in the background.
-
-Before any new item, re-evaluate: (1) `git -C /home/ubuntu/dev status --short` and `git log --oneline -15`; finish, test and commit any uncommitted work in your owned paths (since your interruption: compiler-agent landed 08ca88b applying the rt gen-hooks patch; rt-agent has uncommitted rt/src/ctx.blood, rt/src/server.blood and new rt/src/server_islands.blood). (2) Re-verify every row in your PARITY_PLAN.md section that is committed but unticked, by running its test and conformance check; tick it with the hash only if it passes, otherwise fix it. (3) Check each ticked/claimed feature behaves like Astro 7.5.3 (astro-compare/node_modules/astro, docs.astro.build), not a partial lookalike; reopen it if not. Then continue with remaining items.
-
-Obey the new CPU/RAM rule in RESUME.md (flock /tmp/bloodstro-build.lock around every build/test). Every ~30-60 minutes, or after each commit, append one line to /home/ubuntu/dev/_work/progress-rt.md: time, commit hash, item, proof command, next item. The lead reads these files to report to the user.

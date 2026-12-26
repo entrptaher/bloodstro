@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reference implementation of build-time unused-CSS removal (SCORE #9), for compiler-agent / build-agent to port to Blood.
+"""Reference implementation of build-time unused-CSS removal (SCORE #9), documenting the pruning algorithm.
 
 Per page: collect the tokens the page can ever match (tag names, class names, ids, attribute names in the HTML, plus every
 identifier-like word in the page's scripts, inline and linked, so classes/attributes toggled by islands survive), then keep
@@ -114,7 +114,7 @@ def main():
             p = os.path.join(wr, os.path.relpath(f, dist) + ".css"); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w").write(pr)
     print(f"{len(before)} pages  brotli per page: before median {statistics.median(before)/1024:.1f} KB max {max(before)/1024:.1f}  ->  after median {statistics.median(after)/1024:.1f} KB max {max(after)/1024:.1f}")
 def modules(dist, inline_max):
-    """The lead's chosen form (REQUESTS 4f36e14): every shared stylesheet is pruned against the union of the tokens of the
+    """Pruning form: every shared stylesheet is pruned against the union of the tokens of the
     pages that link it; a pruned module under inline_max bytes is inlined into those pages, the rest stay files."""
     users, toks_of = {}, {}
     for f in glob.glob(os.path.join(dist, "**", "*.html"), recursive=True):

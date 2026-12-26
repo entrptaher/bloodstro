@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 const dir = process.argv[2] ?? '/tmp/bs-bench-posts';
-const astro = process.argv[3] ?? '/home/ubuntu/dev/astro-compare';
+const astro = process.argv[3] ?? process.env.ASTRO_DIR ?? new URL('../../../astro-compare', import.meta.url).pathname;
 const mod = await import(pathToFileURL(path.join(astro, 'node_modules/@astrojs/markdown-satteri/dist/index.js')).href);
 const files = fs.readdirSync(dir).filter((f) => f.endsWith('.md')).sort();
 const bodies = files.map((f) => {

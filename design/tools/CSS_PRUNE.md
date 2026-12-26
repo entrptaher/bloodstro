@@ -1,4 +1,4 @@
-# Build-time unused-CSS removal (SCORE #9): reference for compiler-agent / build-agent
+# Build-time unused-CSS removal (SCORE #9): reference implementation notes
 
 `design/tools/css_prune.py` is a working reference (Python) of the step; port it to Blood in the build's post-render phase.
 

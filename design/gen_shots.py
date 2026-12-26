@@ -25,7 +25,7 @@ def pair(page, vw, out_w_each, crop_h):
 jobs = [("home", 1280, 640, 1100), ("post", 1280, 640, 1100), ("search", 1280, 640, 900),
         ("home", 390, 300, 1000), ("post", 390, 300, 1000), ("search", 390, 300, 800)]
 for page, vw, w, ch in jobs:
-    c = pair(page, vw, w, ch); png = f"/home/ubuntu/rc/{page}-{vw}.png"; c.save(png)
+    c = pair(page, vw, w, ch); _d = __import__("os").path.join(__import__("tempfile").gettempdir(), "bloodstro-shots"); __import__("os").makedirs(_d, exist_ok=True); png = f"{_d}/{page}-{vw}.png"; c.save(png)
     out = f"{DST}/{page}-{vw}.webp"
     for q in (80, 70, 60, 50):
         subprocess.check_call(["cwebp", "-quiet", "-q", str(q), png, "-o", out])

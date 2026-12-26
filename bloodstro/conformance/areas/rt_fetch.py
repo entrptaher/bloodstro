@@ -128,7 +128,7 @@ class FetchSuite:
                     continue
                 theirs, ours = outcome(a.req(p)), outcome(s.req(p))
                 record("rt_fetch", name, DOC + " (live Astro server)", theirs, ours == theirs, ours, "fixture %s vs %s" % (s.dir, a.dir),
-                       "rt/patches/04-gen-fetch.py")
+                       "cli/src/gen.blood, rt/src/fetch.blood")
         finally:
             s.stop()
             a.stop()

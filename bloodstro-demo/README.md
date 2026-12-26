@@ -1,7 +1,7 @@
 # Field Notes: the Bloodstro demo
 
 The same site as `../astro-compare` (URLs, text and equivalent HTML), built with Bloodstro. Content files in `src/content/blog` are copied unchanged
-from the Astro twin. `FRAMEWORK_BUGS.md` lists every framework problem found while building it, `PROGRESS.md` the per-route proof commands.
+from the Astro twin. `FRAMEWORK_BUGS.md` lists the framework problems found while building it.
 
 ```
 bloodstro.config.blood      site, trailing_slash: .Never, redirect /posts/[slug] -> /blog/[slug]
@@ -99,5 +99,5 @@ its checks pass and, for pages with a twin, every diff is at most 0.5% of the pi
 | `/live` (on demand) | live collection: loader per request, cache tags, errors as values | `demo_live` 5/6 (#20) |
 | `/cache` (on demand) | route cache rules, `X-Astro-Cache` | `demo_cache` 1/4 (#18) |
 
-Run one check: `ONLY=demo_routes bash ../bloodstro/conformance/run.sh`. The demo-agent uses `~/.cache/bs-demo/conf.sh demo_routes`
+Run one check: `ONLY=demo_routes bash ../bloodstro/conformance/run.sh`. Or via `bash bloodstro-demo/scripts/parity/conf.sh demo_routes`
 with a CLI built from HEAD.

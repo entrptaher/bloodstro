@@ -13,7 +13,7 @@ from lib import *
 
 AREA = "build_r6_hooks"
 SUSPECT = "islands/src/integration.blood (set_adapter, add_renderer, create_codegen_dir, refresh_content), cli/src/integrations.blood (runner, protocol)"
-BSRUN = os.environ.get("BSRUN") or "/data/workspace/dev/_work/bin/bsrun"
+BSRUN = os.environ.get("BSRUN") or "/usr/bin/env"
 CAPS = "[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]"
 NS_MAP = [
     ("staticOutput", "static_output"), ("hybridOutput", "hybrid_output"), ("serverOutput", "server_output"),

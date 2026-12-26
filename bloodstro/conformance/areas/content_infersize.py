@@ -4,7 +4,7 @@ redirects per hop and refusing disallowed initial URLs / disallowed redirect tar
 Compared against live Astro 7.5.3 (static `<Image inferSize>` / `getImage` build and live server `/_image`).
 
 The compiler `<Image inferSize>` template wiring lives in cli/src/builtins.blood + gen.blood (cross-owner files);
-`INFERSIZE_TPL=1` adds the full `<Image>` template suites once the patch in ops/results/infer-ctx.md is applied.
+`INFERSIZE_TPL=1` adds the full `<Image>` template suites when the compiler supports inferSize.
 """
 import html
 import http.server
@@ -566,7 +566,7 @@ def tpl_suites(mport, eport):
 
     class TplSuite(Suite):
         def __init__(self, site):
-            super().__init__(site, "content_infersize", "cli/src/builtins.blood image_body + gen.blood uses_loaders (lead patch)")
+            super().__init__(site, "content_infersize", "cli/src/builtins.blood image_body + gen.blood uses_loaders (allowlist wiring)")
             self.a_ok = False
             self.alog = ""
             self.ahtml = ""
@@ -633,7 +633,7 @@ def tpl_suites(mport, eport):
         r = s0.get(bt["a"].get("src", "/missing"))
         return r.status == 200 and r.h("content-type").startswith("image/"), "all dims/alts match; variant fetch %d %s" % (r.status, r.h("content-type"))
     ts.t("<Image inferSize> in templates matches Astro <Image inferSize> width/height/alt (incl. redirect + explicit width)",
-         DOC + " (requires lead patch in ops/results/infer-ctx.md)", "identical width/height/alt for a, b, c and 200 local variant", cmp_tpl)
+         DOC + " (requires compiler inferSize support)", "identical width/height/alt for a, b, c and 200 local variant", cmp_tpl)
 
     def neg_build(s0):
         ev = EvilMock(eport).start()
@@ -649,5 +649,5 @@ def tpl_suites(mport, eport):
             ev.stop()
         return not ok_b and ev_hits == 0, "blood_negative_build_failed=%s evil_hits=%d" % (not ok_b, ev_hits)
     ts.t("<Image inferSize> on disallowed host fails Blood build like Astro with 0 fetches to the host",
-         DOC + " (requires lead patch)", "build fails, 0 requests to unlisted origin", neg_build)
+         DOC + " (uses allowlist wiring)", "build fails, 0 requests to unlisted origin", neg_build)
     return [ts]

@@ -8,7 +8,8 @@ set -u
 H=$(cd "$(dirname "$0")" && pwd)
 WS=${BS_DEMO_WS:-$HOME/.cache/bs-demo}
 areas=("$@")
-[ ${#areas[@]} -gt 0 ] || areas=($(ls /home/ubuntu/dev/bloodstro/conformance/areas/demo_*.py | xargs -n1 basename | sed 's/\.py$//'))
+[ ${#areas[@]} -gt 0 ] || REPO=$(cd "$H/../../.." && pwd)
+[ ${#areas[@]} -gt 0 ] || areas=($(ls "$REPO/bloodstro/conformance/areas"/demo_*.py | xargs -n1 basename | sed 's/\.py$//'))
 rc=0
 mkdir -p "$WS/results"
 for a in "${areas[@]}"; do

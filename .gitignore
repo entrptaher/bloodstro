@@ -39,6 +39,7 @@ bench/work/
 # Editors, OS, secrets
 .DS_Store
 .idea/
+.qoder/
 *.swp
 .env
 .env.*

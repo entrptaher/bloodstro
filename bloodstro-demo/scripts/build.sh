@@ -7,12 +7,12 @@ set -eu
 export PATH="$HOME/.blood/bin:$PATH"
 # <script lang="ts"> and .ts imports (src/pages/scripts.bstro) need esbuild; use the npx copy when none is on PATH
 command -v esbuild >/dev/null || export ESBUILD=${ESBUILD:-$(ls "$HOME"/.npm/_npx/*/node_modules/esbuild/bin/esbuild 2>/dev/null | head -1)}
-BS=${BLOODSTRO:-/home/ubuntu/dev/bloodstro/cli/out/bloodstro}
+REPO_ROOT=$(cd "$(dirname "$0")/../.." && pwd); BS=${BLOODSTRO:-$REPO_ROOT/bloodstro/cli/out/bloodstro}
 cd "$(dirname "$0")/.."
 mode=${1:-static}
 scripts/sync-mdx.sh
 # the /compare pages render the source files of both twins: refresh their snapshot first (sources only; the shipped weights
-# are measured by compare-agent from finished builds). The snapshot reads HEAD with git archive, so an exported tree
+# are measured from finished builds). The snapshot reads HEAD with git archive, so an exported tree
 # (no .git, demo_clean) builds with the committed snapshot.
 if git rev-parse --git-dir >/dev/null 2>&1; then
   python3 scripts/compare/snapshot.py --no-weights

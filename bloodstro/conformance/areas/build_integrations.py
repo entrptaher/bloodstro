@@ -414,7 +414,7 @@ pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {
         def before_hydration():
             """injectScript('before-hydration'): Astro puts it in the hydration bundle, so it runs on pages with islands,
             before they hydrate, and pages without islands do not get it."""
-            isl = "/home/ubuntu/dev/bloodstro-demo/src/islands/"
+            isl = os.path.join(lib.REPO_ROOT, "bloodstro-demo", "src", "islands") + "/"
             mod = """namespace site.integrations.bh
 
 pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {

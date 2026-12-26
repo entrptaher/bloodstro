@@ -388,7 +388,7 @@ def suites():
       "exact per-scenario prefetched path sets from the served script in Node DOM harness", t_prefetch_runtime)
 
     def t_prefetch_all_false(site):
-        # prefetchAll=false configuration check via cross-owner field is noted in ops/results/compiler.md; here verify
+        # prefetchAll=false configuration check via cross-owner field; here verify
         # meta default without bs-prefetch-all is what bs-prefetch.js reads for bare data-bs-prefetch="" links (covered above).
         # Also verify prefetch disabled (default "") emits neither meta nor script.
         s_off = Site("r6mp-off", {"src/pages/index.bstro": "<p>x</p>"}, output="static")

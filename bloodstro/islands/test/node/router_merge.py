@@ -20,7 +20,7 @@ for h in sorted(glob.glob(d + "/**/*.html", recursive=True)):
         if len(mods) != 1 or len(pages) != 1 or meta.get("__loader") != pages[0]:
             bad.append((h, "island page must link exactly its bs-page file", mods, meta.get("__loader")))
     elif len(mods) != 1:
-        # the router file, or a bs-page file (router + the page's own small script, ZERO-GAPS 40): one request either way
+        # the router file, or a bs-page file (router + the page's own small script): one request either way
         bad.append((h, "page without islands must link exactly one router file", mods))
 for f in glob.glob(d + "/_bs/bs-page.*.js") + glob.glob(d + "/_bs/bs-router.*.js"):
     t = open(f).read()

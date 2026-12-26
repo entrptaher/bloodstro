@@ -11,10 +11,10 @@ import lib
 
 AREA = "build_island_props"
 SUSPECT = ("islands/assets/bloodstro-islands.js (framework branch), islands/src/props.blood; codegen side "
-           "islands/patches/platform-fw-slots-props.py (compiler-agent), build side platform-fw-slots-build.py (build-agent)")
-DEPS = os.path.expanduser("~/.cache/bs-build/fw-deps/node_modules")      # react, react-dom (build-agent's cache)
+           "islands/src/integration.blood, cli/src/integrations.blood")
+DEPS = os.environ.get("FW_DEPS_NM") or os.path.join(lib.ASTRO_DIR, "node_modules")      # react, react-dom
 ASTRO_NM = os.path.expanduser("~/.cache/bs-build/astro-fw/node_modules")  # astro 7.5.3 + @astrojs/react
-ISLANDS = os.path.join(os.environ.get("BLOODSTRO_HOME", "/home/ubuntu/dev/bloodstro"), "islands")
+ISLANDS = os.path.join(os.environ["BLOODSTRO_HOME"], "islands")
 ESB = os.environ.get("ESBUILD") or shutil.which("esbuild") or next(iter(glob.glob(os.path.expanduser("~/.npm/_npx/*/node_modules/esbuild/bin/esbuild"))), "")
 
 CARD = """export default function Card({ when, tags, seen, big, home, children, footer }: any) {

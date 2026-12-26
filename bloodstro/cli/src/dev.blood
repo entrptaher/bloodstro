@@ -185,7 +185,7 @@ fn wait_ready(root: str, g: Generation) -> bool needs { std.sys.Fs, std.sys.Cloc
     false
 }
 
-/// First step of a swap (ZERO-GAPS #19b). pkg/http's drain closes a connection that it accepted but whose
+/// First step of a swap. pkg/http's drain closes a connection that it accepted but whose
 /// request it has not read yet (it looks like an idle keep-alive), so an old worker that still accepts when
 /// its drain begins drops that client ("empty reply"/"connection reset"). Both generations share the listening
 /// socket and the new one is ready, so the old worker first stops accepting: this writes `quiet` into

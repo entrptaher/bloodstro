@@ -33,7 +33,7 @@ def suites():
     files = {"src/server.blood": SERVER, "src/pages/index.bstro": PAGE, "src/pages/about.bstro": PAGE,
              "src/pages/static.bstro": STATIC, "src/pages/api/ping.blood": EP, "public/robots.txt": "User-agent: *\n"}
     s = Site("rt-embed", files, output="server", base="/app")
-    su = Suite(s, "rt_embed", "rt/src/container.blood path_under, rt/patches/05-gen-server.py")
+    su = Suite(s, "rt_embed", "rt/src/container.blood path_under")
 
     def chk(path, status, text, outer):
         def f(s):

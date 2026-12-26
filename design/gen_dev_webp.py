@@ -4,10 +4,10 @@ Starts nothing: needs `bloodstro dev --port 4490` running in a scratch site dir 
 import sys, os, subprocess, glob, shutil, re
 from playwright.sync_api import sync_playwright
 url = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:4490"
-site = sys.argv[2] if len(sys.argv) > 2 else "/home/ubuntu/rc/devsite"
+site = sys.argv[2] if len(sys.argv) > 2 else __import__("os").path.join(__import__("tempfile").gettempdir(), "bloodstro-devsite")
 page_file = f"{site}/src/pages/index.bstro"
 orig = open(page_file).read()
-H = os.path.dirname(os.path.abspath(__file__)); tmp = "/home/ubuntu/rc/vid2"; shutil.rmtree(tmp, ignore_errors=True)
+H = os.path.dirname(os.path.abspath(__file__)); tmp = __import__("os").path.join(__import__("tempfile").gettempdir(), "bloodstro-vid2"); shutil.rmtree(tmp, ignore_errors=True)
 html = f"""<body style="margin:0;background:#0a0a0a;color:#e3e1dd;font:14px 'IBM Plex Mono',monospace;display:flex;height:100vh">
 <div style="width:42%;padding:16px;box-sizing:border-box"><div style="color:#0a0a0a;background:#dc1f3a;display:inline-block;padding:2px 8px;font-weight:700;letter-spacing:.08em">SRC/PAGES/INDEX.BSTRO</div>
 <pre id=src style="white-space:pre-wrap;line-height:1.5"></pre></div>

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""perf-agent harness: one server command, same method as final.py (server pinned to cores 0-2, wrk on 3-5, keep-alive).
+"""Load harness: one server command, same method as final.py (server pinned to cores 0-2, wrk on 3-5, keep-alive).
 
 Rows per target: req/s and p50/p99 at c=64 and c=256 for each path, idle and peak RSS (sum over the process group),
 cold start to first 200 (median of COLD runs, each on a fresh port), and the size of the executable.
 
   bench/perf.py --label compiled --cwd /srv --cmd './app --shards 3' --path / --path /_bs/x.css [--out results/perf.json]
 Env: DUR (s, default 10), WARM (default 3), COLD (default 7), SRV_CORES, LOAD_CORES, BASE_PORT (default 4500).
-Run under `_work/bin/bsrun` on the shared dev machine and label the numbers "profiling, shared machine"; the lead runs
+Run directly and label the numbers "profiling"; final benchmark runs go through
 the final numbers on an idle machine."""
 import argparse, json, os, re, shlex, signal, statistics, subprocess, sys, time, urllib.request
 

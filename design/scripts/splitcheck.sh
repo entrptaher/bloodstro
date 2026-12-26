@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # splitcheck.sh: same source snapshot built twice (monolith, then split), full-page shots of both twins at 1280 and 390, diffs.
-[ "$BS_VISUAL" = 1 ] || { echo "browser check: runs only with BS_VISUAL=1 (lead's visual phase)" >&2; exit 1; }
-D=/home/ubuntu/dev; PY=$D/bloodstro/islands/.venv/bin/python
+[ "$BS_VISUAL" = 1 ] || { echo "browser check: runs only with BS_VISUAL=1" >&2; exit 1; }
+D=$(cd "$(dirname "$0")/../.." && pwd); PY=$D/bloodstro/islands/.venv/bin/python
 cd $D
 shoot() { design/scripts/serve.sh start; for w in 1280 390; do $PY design/scripts/fullset.py $1-bs http://127.0.0.1:4480 $w; $PY design/scripts/fullset.py $1-astro http://127.0.0.1:4481 $w; done; design/scripts/serve.sh stop; }
 design/scripts/site.sh build | tail -1; shoot mono

@@ -33,7 +33,7 @@ fn pack_lc(s: str, a: u64, n: u64) -> u64 {
 
 /// True when the tag name `s[a..a + n]` is one of the block-level names of the minifier (case-insensitive).
 /// Names of up to 8 bytes compare as one packed u64 (`pack_lc`; the literals are those names packed, generated
-/// by bench/perf-scripts/gen_block_table.py); the two longer names compare byte by byte.
+/// by bench/gen_block_table.py); the two longer names compare byte by byte.
 fn is_block_at(s: str, a: u64, n: u64) -> bool {
     if n == 0 || n > 10 { return false }
     if n > 8 { return n == 10 && (eq_lit(s, a, "figcaption") || eq_lit(s, a, "blockquote")) }

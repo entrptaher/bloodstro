@@ -30,8 +30,9 @@ test "garbage woff2 is rejected, not a crash" {
 test "woff and woff2 give the same metrics as the ttf" {
     provide { std.sys.Host } {
         let ttf = std.sys.Fs.read("/usr/share/fonts/truetype/freefont/FreeSans.ttf") catch { _ => [] }
-        let w1 = std.sys.Fs.read("/home/ubuntu/.cache/bs-content/fonts/FreeSans.woff") catch { _ => [] }
-        let w2 = std.sys.Fs.read("/home/ubuntu/.cache/bs-content/fonts/FreeSans.woff2") catch { _ => [] }
+        let home = std.sys.Env.var("HOME") ?? ""
+        let w1 = std.sys.Fs.read("$home/.cache/bs-content/fonts/FreeSans.woff") catch { _ => [] }
+        let w2 = std.sys.Fs.read("$home/.cache/bs-content/fonts/FreeSans.woff2") catch { _ => [] }
         if ttf.len() > 0 && w1.len() > 0 && w2.len() > 0 {
             let a = read_metrics(ttf.view_of()) ?? Metrics { ascent: 0, descent: 0, line_gap: 0, units: 0, x_avg: 0 }
             let b = read_metrics((to_sfnt(w1.view_of()) ?? []).view_of()) ?? Metrics { ascent: 1, descent: 0, line_gap: 0, units: 0, x_avg: 0 }

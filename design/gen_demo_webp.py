@@ -4,7 +4,7 @@ Needs the Bloodstro demo preview running. usage: gen_demo_webp.py [base_url]"""
 import sys, os, subprocess, glob, shutil
 from playwright.sync_api import sync_playwright
 base = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:4481"
-H = os.path.dirname(os.path.abspath(__file__)); tmp = "/home/ubuntu/rc/vid"; shutil.rmtree(tmp, ignore_errors=True)
+H = os.path.dirname(os.path.abspath(__file__)); tmp = __import__("os").path.join(__import__("tempfile").gettempdir(), "bloodstro-vid"); shutil.rmtree(tmp, ignore_errors=True)
 with sync_playwright() as p:
     b = p.chromium.launch()
     ctx = b.new_context(viewport={"width": 900, "height": 520}, record_video_dir=tmp, record_video_size={"width": 900, "height": 520})

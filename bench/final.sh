@@ -5,7 +5,7 @@
 #                                  proves the pipeline end to end, its numbers mean nothing
 #   bench/final.sh --write-demo    also copy results/bench.json into both sites' src/data/bench.json
 #   bench/final.sh --track stock|tuned|both   (default both) which Astro track(s) to run, each with its own result JSON
-# Tracks (ZERO-GAPS #44, #45): 'stock' = Bloodstro against stock Astro (A1 Node) and the competitor variants A2..A6 (Bun build, Bun runtime,
+# Tracks : 'stock' = Bloodstro against stock Astro (A1 Node) and the competitor variants A2..A6 (Bun build, Bun runtime,
 # community adapter, `bun build --compile`, Bun static, `--compile --aot` with --trim/--minify/--aot-order); results/final.json, bench.json,
 # bench.md. 'tuned' = Bloodstro against the tuned Astro deployment (bench/astro-tuned/README.md: clusters on Node 24 / Bun 1.5 / Bun AOT,
 # precompressed static); results/final-tuned.json, bench-tuned.json, bench-tuned.md. results/SCOREBOARD.md has one section per track and

@@ -1,6 +1,6 @@
 namespace bloodstro.cli
 
-// Wiring of db-agent's `bsdb` tool (bloodstro/db, Astro DB parity): `build` and `dev` prepare the local database when
+// Wiring of the `bsdb` tool (bloodstro/db, Astro DB parity): `build` and `dev` prepare the local database when
 // the project has `db/config.blood` (as `astro build`/`astro dev` do), dev again when `db/config.blood` or
 // `db/seed.blood` change (Astro reseeds on seed edits), and `bloodstro db <cmd> [args]` runs `bsdb <cmd> --root <root>`.
 // `BLOODSTRO_DATABASE_FILE` reaches bsdb through the inherited environment.

@@ -1,4 +1,4 @@
-"""db: session driver "sql" (item 10; needs db/patches/gen-db-scope.py in gen and db/patches/rt-session-sql.py in rt).
+"""db: session driver "sql" (item 10; SQL session scope wiring in gen and rt).
 A login endpoint writes `ctx.session`, the cookie it sets is replayed after the server restarts and the session is still
 there (the memory driver loses it), the row is in `_bloodstro_sessions` of the site database, logout destroys it, and a
 forged cookie gets nothing. Astro reference: sessions with a persistent driver (docs.astro.build/en/guides/sessions/)."""

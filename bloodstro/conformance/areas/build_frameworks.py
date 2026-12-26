@@ -1,9 +1,9 @@
 """Build: UI framework islands like Astro 7.5.3 with @astrojs/react 7 / @astrojs/preact 6 (vue, solid client side).
 Bloodstro bundles components with esbuild (ESBUILD env or PATH) from the project's node_modules and server-renders
 non-`only` islands in one `node` process after prerendering (cli/src/fwbundle.blood, cli/src/ssr.blood).
-Until compiler-agent emits framework islands from `<C client:load />`, the fixture page writes the island placeholder
+When testing placeholder pages directly, the fixture page writes the island placeholder
 the compiler will emit (`<bloodstro-island framework=... data-bs-ssr=<component file>>`) and a stand-in for the
-loader call platform-agent adds (import component-url, call its default export with the element and props).
+loader call (import component-url, call its default export with the element and props).
 Oracle: an Astro twin with the same components (~/.cache/bs-build/astro-fw: astro 7.5.3, @astrojs/react, @astrojs/preact)."""
 import glob, json, re
 from lib import *
@@ -15,7 +15,7 @@ DEPS = os.path.expanduser("~/.cache/bs-build/fw-deps/node_modules")     # react,
 ASTRO_FW = os.path.expanduser("~/.cache/bs-build/astro-fw")
 FW_PKGS = ["react", "react-dom", "preact", "preact-render-to-string", "vue", "solid-js@1"]
 TWIN_PKGS = ["astro@7.5.3", "@astrojs/react", "@astrojs/preact", "react", "react-dom", "preact"]
-PY = "/home/ubuntu/dev/bloodstro/islands/.venv/bin/python"
+PY = lib.BROWSER_PY
 
 REACT = '''import { useState } from "react";
 export default function Counter({ start = 0 }: { start?: number }) {

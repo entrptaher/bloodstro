@@ -1,7 +1,7 @@
 // Oracle: Astro 7.5.3's own route parser, comparator and Router decide which route serves each path.
 // stdin: {"routes":[{"file":"[a]/y.astro","type":"page|endpoint"}], "paths":["/x"]}  stdout: [{"path":..,"file":..,"params":{..}}|null]
 import { pathToFileURL } from "node:url";
-const root = "/home/ubuntu/dev/astro-compare/node_modules/astro/dist/core/routing/";
+const root = process.env.ASTRO_DIR ? process.env.ASTRO_DIR + "/node_modules/astro/dist/core/routing/" : new URL("../../../astro-compare/node_modules/astro/dist/core/routing/", import.meta.url).pathname;
 const { parseRoute } = await import(pathToFileURL(root + "parse-route.js"));
 const { Router } = await import(pathToFileURL(root + "router.js"));
 let input = "";

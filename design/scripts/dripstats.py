@@ -34,8 +34,8 @@ for k in range(N):
     prev = cur
 ev = [t for t in tracks if t["p"][-1][1] - t["p"][0][1] >= 80 and t["w"] >= 6]
 print(f"{name}: falling-drop events={len(ev)} in {N/4:.0f} s", [(round(t['f0']/4, 2), int(t["p"][0][0]), int(t["p"][-1][1] - t["p"][0][1])) for t in ev])
-out = f"/home/ubuntu/dev/_work/shots/design-{name}.webp"
+outdir = __import__("os").path.expanduser("~/.cache/bloodstro-design/shots"); __import__("os").makedirs(outdir, exist_ok=True); out = f"{outdir}/design-{name}.webp"
 subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-framerate", "8", "-i", f"{tmp}/f%03d.png", "-c:v", "libwebp", "-loop", "0", "-q:v", "70", out], check=True)
 still = (ev[0]["f0"] + 1) if ev else 0
-shutil.copy(f"{tmp}/f{still:03d}.png", f"/home/ubuntu/dev/_work/shots/design-{name}-still.png")
+shutil.copy(f"{tmp}/f{still:03d}.png", f"{outdir}/design-{name}-still.png")
 print(out)

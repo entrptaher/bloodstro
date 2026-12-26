@@ -306,7 +306,7 @@ test "ctx op table and island ops" {
 test "the demo islands' op lists match islands/tools/opsets.py" {
     provide { std.sys.Host } {
         // fixture: the real client runtime and two demo islands, read from the framework tree when it is there
-        let fw = "/home/ubuntu/dev/bloodstro"
+        let fw = std.sys.Env.var("BLOODSTRO_HOME") ?? "bloodstro"
         let ctx_src = try { std.sys.Fs.read_text("$fw/islands/client/ctx.blood")? } catch { _ => return }
         let ops_src = try { std.sys.Fs.read_text("$fw/islands/client/ops.blood")? } catch { _ => return }
         let t = ctx_op_table(ctx_src, ops_src)

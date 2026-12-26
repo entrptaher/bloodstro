@@ -1,7 +1,7 @@
 """GHSA / CVE advisory sweep for Astro 7.5.3 and @astrojs/* (Task 1).
 
 Default mode (CONF_FW=HEAD, SEC_PATCHED unset) passes on committed unpatched HEAD and records observed responses;
-SEC_PATCHED=1 additionally enforces the strict fixes supplied by security/patches. Where applicable requests are
+SEC_PATCHED=1 additionally enforces the strictest assertions. Where applicable requests are
 issued against a live Astro 7.5.3 (@astrojs/node) twin and two local HTTP mock servers with request counters.
 """
 import os
@@ -13,7 +13,7 @@ from lib import *
 import _twin
 from _sec_common import MockServer, SEC_PATCHED, PNG_A, SECRET_BODY
 
-SUSPECT = "security sweep: rt/src/{router,server,forwarded,middleware}.blood, extras/src/imgsvc.blood, loaders/src/{images,net}.blood, security/patches"
+SUSPECT = "security sweep: rt/src/{router,server,forwarded,middleware}.blood, extras/src/imgsvc.blood, loaders/src/{images,net}.blood"
 
 MW = r'''namespace site.middleware
 
@@ -536,7 +536,7 @@ def suites():
                "no local source/package file leaked, server alive", local_traversal)
 
     # ---------------- slash redirects / base / dev suites ----------------
-    slash_su = Suite(s_slash, "security_advisories", "rt/src/router.blood, rt/src/server.blood (slash redirects, security/patches)")
+    slash_su = Suite(s_slash, "security_advisories", "rt/src/router.blood, rt/src/server.blood (slash redirects)")
 
     def slash_redirect(s0):
         raw1 = s0.raw(b"GET //evil.com HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")

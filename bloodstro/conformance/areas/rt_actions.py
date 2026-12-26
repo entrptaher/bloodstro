@@ -269,7 +269,7 @@ class ActionsSuite:
                     theirs = fn(a.req(path, method=method, headers=ha, data=data))
                     ours = fn(s.req(path, method=method, headers=hb, data=data))
                     record("rt_actions", name, DOC + " (live Astro server)", theirs, ours == theirs, ours,
-                           "fixture %s vs %s" % (s.dir, a.dir), "rt/src/actions.blood, rt/patches/03-gen-actions.py")
+                           "fixture %s vs %s" % (s.dir, a.dir), "rt/src/actions.blood")
         finally:
             s.stop()
             a.stop()

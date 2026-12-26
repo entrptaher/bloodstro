@@ -2,7 +2,7 @@
 # Compare Bloodstro's markdown HTML with Astro 7's for every .md file in a directory.
 # Code blocks and images are masked (highlighter markup and image handling differ by design).
 # Usage: parity.sh [dir]   (default: the Astro twin's blog content)
-IN=${1:-/home/ubuntu/dev/astro-compare/src/content/blog}
+IN=${1:-$(cd "$(dirname "$0")/../../.." && pwd)/astro-compare/src/content/blog}
 HERE=$(cd "$(dirname "$0")" && pwd)
 rm -rf /tmp/bs-in /tmp/bs-out /tmp/astro-out; mkdir -p /tmp/bs-in /tmp/astro-out
 cp "$IN"/*.md /tmp/bs-in/

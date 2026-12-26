@@ -180,7 +180,7 @@ class MwSuite:
                     continue
                 theirs, ours = outcome(a.req(p)), outcome(s.req(p))
                 record("rt_middleware", name, DOC + " (live Astro server)", theirs, ours == theirs, ours,
-                       "fixture %s vs %s" % (s.dir, a.dir), "rt/src/middleware.blood, cli/src/gen.blood (on_request; rt/patches/02-gen-on-request.py)")
+                       "fixture %s vs %s" % (s.dir, a.dir), "rt/src/middleware.blood, cli/src/gen.blood (on_request)")
         finally:
             s.stop()
             a.stop()

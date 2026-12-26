@@ -3,7 +3,7 @@ namespace bloodstro.cli
 // `client:only` UI framework components (Astro 7.5.3 @astrojs/react, preact, vue, solid-js renderers, client side):
 // a `.jsx/.tsx/.js/.ts` component imported by a page is bundled with its framework from the project's node_modules
 // by esbuild (`$ESBUILD`, else PATH), behind a generated entry whose default export mounts it:
-// `mount(element, props)`. The island loader (islands/assets, platform-agent) imports the bundle for
+// `mount(element, props)`. The island loader (islands/assets) imports the bundle for
 // `<bloodstro-island client="only" framework="...">` and calls it. No server rendering (that needs a JS runtime; see
 // the optional node worker). Vue components are plain objects/`defineComponent` (no SFC: compiling .vue needs the
 // Vue compiler), Solid components must be precompiled (solid's JSX transform is a Babel plugin).

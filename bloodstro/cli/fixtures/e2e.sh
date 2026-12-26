@@ -163,7 +163,7 @@ eq "wasm magic" "$(curl -s $B$WASM | head -c4 | od -An -tx1 | tr -d ' \n')" 0061
 CHROME=""
 if [ "${BS_VISUAL:-}" = 1 ]; then
 CHROME=$(command -v chromium chromium-browser google-chrome 2>/dev/null | head -1)
-[ -z "$CHROME" ] && CHROME=$(ls /home/ubuntu/.cache/ms-playwright/chromium-*/chrome-linux*/chrome 2>/dev/null | head -1)
+[ -z "$CHROME" ] && CHROME=$(ls "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux*/chrome 2>/dev/null | head -1)
 fi
 if [ -n "$CHROME" ]; then
   PW=${PLAYWRIGHT_PY:-$HERE/../../islands/.venv/bin/python}
@@ -328,7 +328,7 @@ eq "--output static: files in dist/" "$([ -e $SD/dist/index.html ] && echo yes |
 eq "--output static: pages prerendered by default" "$([ -e $SD/dist/dyn/index.html ] && echo yes || echo no)" yes
 has "static redirect page for each target path" "$(cat $SD/dist/legacy/one/index.html $SD/dist/legacy/two/index.html 2>&1)" 'url=/blog/two'
 # Astro writes the canonical absolute from `site` (https://fixture.test/blog/one); ours becomes absolute with
-# compiler-agent's rt/patches/06-gen-redirect-pages.py, relative until then (tighten to the absolute form after 06)
+# redirect page paths (checked in absolute form below)
 eq "static redirect page canonical" "$(grep -oE '<link rel="canonical" href="(https://fixture\.test)?/blog/one">' $SD/dist/legacy/one/index.html | head -1 | grep -c canonical)" 1
 has "static build compresses too" "$(cat $SD/dist/ws/index.html)" '<p>two    spaces   inside</p>'
 # files copied from public/ stay byte for byte (Astro compressHTML only touches rendered pages)
@@ -431,7 +431,7 @@ eq "static build has no precompressed copies (Astro)" "$(find $SD/dist -name '*.
 (cd $SD && PATH=$T/e2e-nobrotli:$PATH "$BIN" build --precompress >$T/e2e-static-build5.log 2>&1)
 has "extras brotli fallback: .br written" "$(ls $SD/dist/about 2>&1)" 'index.html.br'
 eq "extras brotli fallback: decodes" "$(/usr/bin/brotli -dc $SD/dist/index.html.br 2>&1 | cmp - $SD/dist/index.html && echo same)" same
-# config `precompress: true` does what --precompress does (rt Config field from cli/scripts/patches/rt-precompress.py)
+# config `precompress: true` does what --precompress does (rt Config field)
 if grep -q "pub precompress: bool" "$HERE/../../rt/src/config.blood"; then
   rm -rf $SD/dist
   sed -i 's/build_format: .Directory/build_format: .Directory\n        precompress: true/' $SD/bloodstro.config.blood
@@ -492,7 +492,7 @@ touch $T/e2e-poll.stop; sleep 0.3; kill $POLL 2>/dev/null; wait $POLL 2>/dev/nul
 POLLS=$(grep -c . $T/e2e-poll.txt)
 eq "dev: poller made requests" "$([ $POLLS -gt 20 ] && echo many || echo "few:$POLLS")" many
 eq "dev: no refused or dropped connection across two swaps and two failed builds" "$(grep -vc ' 0$' $T/e2e-poll.txt)" 0
-# ZERO-GAPS #19b: the first step of a swap makes the old worker stop accepting (`<stop file>.quiet`: quiet -> off);
+# the first step of a swap makes the old worker stop accepting (`<stop file>.quiet`: quiet -> off);
 # pkg/http's drain would drop a connection it accepted but had not read. A connection made while the only worker
 # is quiet must not be answered by it; it waits in the socket queue and the next generation answers it.
 # (a swap still retiring its old generation has two pid files for a moment)

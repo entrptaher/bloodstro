@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# usage: _work/bin/bsrun scripts/compare/build.sh [WS]     (heavy: builds both twins; run it through bsrun, one at a time)
+# usage: bash scripts/compare/build.sh [WS]     (heavy: builds both twins)
 # Regenerates src/data/compare/** of both twins from real builds of the COMMITTED tree (git archive HEAD of the demo, the twin
 # AND the framework, used through BLOODSTRO_HOME), so other agents' in-progress edits never end up in the snapshot:
 #   1. export HEAD of bloodstro-demo and astro-compare into WS (default ~/.cache/bs-compare), synced into WS/demo and WS/astro;

@@ -1,7 +1,7 @@
 """Security injection and uncovered-code checks (Task 1/2): spread/dynamic-tag XSS, slot/script/style/transition
 escaping, multipart boundary smuggling and field-count caps, action body limits, double-encoded action names,
 and live server-island tamper/replay/error-leak rejection (SEC_PATCHED=1 runs the strict fix assertions on a tree
-with security/patches applied; default mode passes on committed unpatched HEAD and records the before-fix output)."""
+on committed HEAD)."""
 import json
 import os
 import re
@@ -10,7 +10,7 @@ from urllib.parse import quote
 from lib import *
 from _sec_common import SEC_PATCHED
 
-SUSPECT = "rt/src/actions.blood, rt/src/render.blood, rt/src/server_islands.blood, cli/src/codegen.blood, security/patches"
+SUSPECT = "rt/src/actions.blood, rt/src/render.blood, rt/src/server_islands.blood, cli/src/codegen.blood"
 
 ACTIONS = r'''namespace site.actions
 

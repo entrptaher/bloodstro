@@ -3,7 +3,7 @@
 Sources: the installed package (`astro-compare/node_modules/astro`, v7.5.3, exports map and `components/`), the official docs at
 docs.astro.build (configuration reference, routing, content collections, markdown, MDX, framework components, server islands, endpoints,
 middleware, view transitions, actions, images, fonts, prefetch, env, i18n, sessions, caching, on-demand rendering, adapter and integration
-references, `@astrojs/node`), and the demo site built in `/home/ubuntu/dev/astro-compare`. Items marked **[observed]** were confirmed by
+references, `@astrojs/node`), and the demo site built in `astro-compare`. Items marked **[observed]** were confirmed by
 building and curling that site. Everything else comes from the docs. Where the docs and my observation disagree, the observation wins.
 
 Priority: **P0** = needed for the demo site and for credible "Astro parity". **P1** = expected by real users, build soon after.

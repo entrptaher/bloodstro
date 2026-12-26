@@ -11,7 +11,7 @@ Compares against real Astro 7.5.3:
 - Part 3 (Node bridge + pure app exports): real `NodeApp.createRequest` / `NodeApp.writeResponse` on a live Node HTTP
   exchange, `NodeApp` subclass relation to `App`, and `toRoutingStrategy`/`fromRoutingStrategy` round-trips.
 `createApp` (Vite `virtual:astro:app` factory) and `astro/hono` (Hono `Context` middleware factories) have no runtime
-in Bloodstro and are documented as `[N/A?]` proposals in `ops/results/platform.md` with source citations.
+in Bloodstro and are documented as `[N/A?]` proposals with source citations.
 """
 import json, os, shutil, signal, socket, subprocess, time, types, urllib.request
 from lib import *

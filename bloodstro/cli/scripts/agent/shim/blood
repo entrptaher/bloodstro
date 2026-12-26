@@ -1,6 +1,0 @@
-#!/bin/bash
-# profiling shim: time + self profile of every blood build/check call (only for ~/.cache/bs-build/ds.sh)
-L=$HOME/.cache/bs-build/ds/blood-calls
-mkdir -p $L; n=$(date +%s%N)
-case " $* " in *" build "*|*" check "*) echo "$PWD $*" > $L/$n.args; exec /usr/bin/time -o $L/$n.time -f "%e %U %S %M" $HOME/.blood/bin/blood --self-profile-json "$@" 2>$L/$n.prof ;; esac
-exec $HOME/.blood/bin/blood "$@"

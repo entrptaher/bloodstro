@@ -1,3 +1,3 @@
-demo-agent workspace. fw/ = git archive HEAD of bloodstro + built CLI (fw/cli/out/bloodstro, seed symlinked); refresh with
-  git -C /home/ubuntu/dev archive HEAD bloodstro | tar -x -C fw --strip-components=1  then  BS_WS=~/.cache/bs-demo/cliws bsrun bash fw/cli/scripts/build.sh
-run.sh (sync+build demo and twin), conf.sh demo_x (one area), shot.sh name path [astro-path] (screens + pixel diff)
+Workspace for the demo parity scripts. `fw/` holds an exported copy of bloodstro plus its built CLI (fw/cli/out/bloodstro).
+Refresh it with `bash bloodstro-demo/scripts/parity/fw-refresh.sh`.
+run.sh (sync+build demo and twin), conf.sh demo_x (one area), shot.sh name path [astro-path] (screens + pixel diff).

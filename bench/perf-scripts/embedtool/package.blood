@@ -1,8 +1,0 @@
-Package {
-    name: "embedtool"
-    version: "0.1.0"
-    entry: "embedtool.main"
-    src: "src"
-    ffi: Ffi { symbols: ["fcntl"] }
-    deps: []
-}

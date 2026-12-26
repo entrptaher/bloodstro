@@ -396,5 +396,5 @@ class BuildPagesNoStream:
         parts = txt.split(",") if txt else []
         ok = "/about" in parts and "/" in parts
         record("compiler_routes", "build_pages lists the pages without the caller declaring Stream",
-               "REQUESTS (compare-agent, build_pages API): the generated API provides Stream.Off", "an endpoint with the plain needs row builds and lists /, /about",
+               "the generated API provides Stream.Off", "an endpoint with the plain needs row builds and lists /, /about",
                ok, "built=%s file=%r log=%s" % (built, txt, tail(self.site.build_log, 500) if not built else ""), "", "cli/src/gen.blood (build_pages)")

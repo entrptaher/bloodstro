@@ -188,10 +188,10 @@ pub struct DemoPost {
     tags: Vec<str>
 }
 
-/// Runs against the Astro twin's content when it exists (the astro agent owns those files).
+/// Runs against the Astro twin's content when it exists.
 test "astro-compare demo content loads, sorts and converts" {
     provide { std.sys.Host } {
-        let dir = "/home/ubuntu/dev/astro-compare/src/content/blog"
+        let dir = std.path.join(std.sys.Env.var("ASTRO_DIR") ?? "../astro-compare", "src/content/blog")
         let ex = std.sys.Fs.exists(dir) ?? false
         if !ex { return }
         let es: Vec<Entry<DemoPost>> = collection<DemoPost>(dir)?

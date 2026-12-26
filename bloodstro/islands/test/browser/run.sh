@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export PATH="$HOME/.blood/bin:$PATH"
-# browser work runs only in the final visual phase (RESUME.md PHASES)
+# browser work runs only in the final visual phase (the browser test phase)
 [ "${BS_VISUAL:-}" = 1 ] || { echo "skipped: browser tests run with BS_VISUAL=1 (final visual phase)"; exit 0; }
 [ -x .venv/bin/python ] || { echo "missing .venv (see header)"; exit 2; }
 # lean = the shipped loader (lifecycle scenarios skipped); full = the long loader, every scenario

@@ -3,7 +3,7 @@
 #   bash conformance/run.sh            build the CLI privately, run every area
 #   ONLY=routing,render bash ...       run selected areas (file names in areas/)
 #   NOBUILD=1                          reuse conformance/out/bloodstro (copied into the run)
-# Hermetic (ZERO-GAPS #39; details in lib.py and PROGRESS.md "Run isolation"): CONF_RUN_ID (default <pid>-<timestamp>) names
+# Hermetic (details in lib.py): CONF_RUN_ID (default <pid>-<timestamp>) names
 # ~/.cache/bs-conformance-runs/<id>, which holds the framework snapshot (CONF_FW=worktree|<git rev>), the CLI workspace (BS_WS),
 # fixtures (CONF_TMP), the compile store (BLOODSTRO_STORE), locks, logs and TMPDIR; it is removed after a run without
 # failures. CONF_PORT_OFFSET (default 0; 3000, 6000 or 9000 for a second, third, fourth run) shifts every port.

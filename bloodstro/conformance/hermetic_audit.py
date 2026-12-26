@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hermetic audit of the conformance suite (ZERO-GAPS #39 (d)): no area writes outside its run directory
+"""Hermetic audit of the conformance suite: no area writes outside its run directory
 (~/.cache/bs-conformance-runs/<CONF_RUN_ID>, see lib.py) except through a declared output.
 
 Static part: every string literal in lib.py, run.py and areas/*.py that names a location outside the run directory
@@ -9,7 +9,7 @@ Static part: every string literal in lib.py, run.py and areas/*.py that names a 
   output  a declared output of the suite (results files, the CLI binaries run.sh refreshes)
 or be listed in NOT_A_PATH (URL routes, sample text). A new literal fails the audit until it is declared here.
 
-Dynamic part (--since <file>, manual only: agents editing area files at the same time would show up): files under the
+Dynamic part (--since <file>, optional): files under the
 conformance directory changed after <file> that are not declared outputs (run.py writes nothing else there).
 
 run.py records the static part as one check of area `hermetic` in every run (ONLY= runs too).
@@ -21,7 +21,7 @@ import ast, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
-DEV = "/home/ubuntu/dev"
+DEV = os.path.dirname(os.path.dirname(HERE))
 
 DECLARED = [
     # inputs (read only)
@@ -33,8 +33,7 @@ DECLARED = [
     (DEV + "/bloodstro/db", "input", "db sources (_db.py syncs them into its cache workspace)"),
     (DEV + "/bloodstro-demo", "input", "demo sources (synced into the demo caches below)"),
     (DEV + "/bloodstro", "input", "framework checkout (BLOODSTRO_HOME fallback; runs use the snapshot RUN_DIR/fw)"),
-    (DEV + "/_work/bin/bsrun", "input", "slot wrapper"),
-    (DEV, "input", "repository root (demo areas sync tracked files from it)"),
+        (DEV, "input", "repository root (demo areas sync tracked files from it)"),
     ("~/.blood/bin", "input", "the Blood toolchain on PATH"),
     ("~/.npm/_npx/", "input", "esbuild from the npx cache"),
     ("~/.cache/ms-playwright", "input", "Chromium (browser checks only)"),
@@ -44,11 +43,10 @@ DECLARED = [
     ("~/.cache/bs-build/astro-fw", "cache", "Astro + framework integrations twin install"),
     ("~/.cache/bs-build/astro-tw", "cache", "Astro + tailwind twin install"),
     ("~/.cache/bs-build/lcss", "cache", "lightningcss-cli install"),
-    ("~/.cache/bs-platform/", "cache", "platform-agent installs: adapter/ecosystem node_modules, tailwind npm CLI, demo workspace"),
-    ("~/.cache/bs-demo", "cache", "demo-agent's reused demo/twin workspaces ($BS_DEMO_WS)"),
-    ("~/.cache/bs-compare", "cache", "compare-agent's workspace (scripts/compare/build.sh)"),
-    ("~/.cache/bs-perf/brout", "input", "perf-agent's precompressed output (read only)"),
-    ("~/.cache/bs-db", "cache", "db-agent's workspace, bsdb binary, private PostgreSQL/Redis/sqld"),
+    ("~/.cache/bs-platform/", "cache", "integration test installs: adapter/ecosystem node_modules, tailwind npm CLI, demo workspace"),
+    ("~/.cache/bs-demo", "cache", "reused demo/twin workspaces ($BS_DEMO_WS)"),
+    ("~/.cache/bs-compare", "cache", "compare workspace (scripts/compare/build.sh)"),
+        ("~/.cache/bs-db", "cache", "db workspace, bsdb binary, private PostgreSQL/Redis/sqld"),
     ("~/.cache/bloodstro/seed", "input", "per-user seed copy"),
     # outputs
     ("~/.cache/bs-conformance-runs", "output", "the run directories themselves (lib.RUN_ROOT)"),

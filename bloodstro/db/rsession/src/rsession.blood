@@ -2,7 +2,7 @@ namespace bloodstro.db.rsession
 
 // Session storage for `session: { driver: "redis" }`: one key per session (`bloodstro:session:<id>`, a JSON value with
 // a Redis expiry), so sessions survive server restarts and are shared by every worker process and every server behind
-// the same Redis. The generated site code (db/patches/gen-redis-session.py) loads and saves `ctx.session` through these.
+// the same Redis. The generated site code (generated session code) loads and saves `ctx.session` through these.
 // One connection per operation (a `redis.Client` is a single blocking connection, requests run on many tasks).
 
 pub const KEY_PREFIX: str = "bloodstro:session:"

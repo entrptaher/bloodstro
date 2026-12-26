@@ -1,4 +1,4 @@
-"""Helpers for areas that diff against real Astro 7.5.3 (compiler-agent): a scratch Astro project built from a file map,
+"""Helpers for areas that diff against real Astro 7.5.3 : a scratch Astro project built from a file map,
 optionally served by @astrojs/node. Not an area (leading underscore)."""
 import os, shutil, signal, socket, subprocess, time
 from lib import *

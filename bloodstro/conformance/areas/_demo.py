@@ -1,13 +1,13 @@
-"""Shared helpers for the demo_*.py areas (demo-agent). Builds the REAL demo (bloodstro-demo/) and the REAL Astro twin
+"""Shared helpers for the demo_*.py areas . Builds the REAL demo (bloodstro-demo/) and the REAL Astro twin
 (astro-compare/) into $BS_DEMO_WS (default ~/.cache/bs-demo; one reused workspace each) and serves both. Not an area
 (leading underscore). Ports: $BS_DEMO_PORT .. +3, default the 4 fixed ports of this block in lib.py (shifted by CONF_PORT_OFFSET)."""
 import http.server, os, re, subprocess, threading, html
 import lib
 
-DEV = os.environ.get("BS_DEMO_SRC") or "/home/ubuntu/dev"
+DEV = os.environ.get("BS_DEMO_SRC") or lib.REPO_ROOT
 WS = os.path.expanduser(os.environ.get("BS_DEMO_WS", "~/.cache/bs-demo"))
 PORTS = [int(os.environ["BS_DEMO_PORT"]) + k for k in range(4)] if os.environ.get("BS_DEMO_PORT") else [lib.fixed_port("_demo", k) for k in range(4)]
-# Browser checks (Chromium/Playwright) run only in the lead's final visual phase: BS_VISUAL=1 (RESUME.md PHASES).
+# Browser checks (Chromium/Playwright) run only when BS_VISUAL=1.
 # Without it each one is recorded as SKIP (skip=True, ok=False): counted separately, never as a pass and never as a failure.
 VISUAL = lib.browser_ready()   # BS_VISUAL=1 and Playwright Chromium (lib.browser_ready); else every browser check is a SKIP
 
@@ -32,7 +32,7 @@ _orig_cleanup = lib._cleanup
 
 
 def _keep_demo_ws(site, area, names):
-    """Demo workspaces under $BS_DEMO_WS are reused between runs (RESUME.md); other fixtures keep lib's rule."""
+    """Demo workspaces under $BS_DEMO_WS are reused between runs (worktree reuse rule); other fixtures keep lib's rule."""
     if not site.dir.startswith(WS + os.sep):
         _orig_cleanup(site, area, names)
 

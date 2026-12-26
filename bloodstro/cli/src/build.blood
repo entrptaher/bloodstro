@@ -162,7 +162,7 @@ fn project_db_name(root: str, kind: str) -> str {
     if kind == "site" { "p${b.to_str() ?? "x"}" } else { "p${b.to_str() ?? "x"}-$kind" }
 }
 
-/// ZERO-GAPS 41: the wasm Blood emits carries file ids in its bounds-check traps (`call $trap(file id, line)`), and the id of a
+/// the wasm Blood emits carries file ids in its bounds-check traps (`call $trap(file id, line)`), and the id of a
 /// file depends on the files its database saw before it (verified: a database that first saw one island file and then
 /// four gives other ids than one that saw four from the start, a long-lived shared database a third set, the seed
 /// a fourth; content edits, edit and revert and the order of the builds change nothing). So an island database is a
@@ -190,17 +190,16 @@ pub fn reset_island_db(key: str, layout: str) needs { std.sys.Fs, std.sys.Env, s
 pub fn prefetch_seed_dbs(root: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
     let .Some(d) = valid_seed() else { return }
     let jobs = std.bytes.Bytes.new()
-    // no island seed (ZERO-GAPS 41): an island database must start empty, see `reset_island_db`
+    // no island seed: an island database must start empty, see `reset_island_db`
     let pairs: Vec<(str, str)> = [(cache_path(root, "gen"), "site")]
     for pr in pairs {
         let key = pr.0.clone()
         let kind = pr.1.clone()
         let db = std.path.join(std.path.join(store_dir(), "db"), project_db_name(key, kind))
-        if std.sys.Fs.exists(db.clone())? || std.sys.Fs.exists("$db.pending")? { continue }
+        if std.sys.Fs.exists(db.clone())? || seed_pending_active(db.clone())? { continue }
         ensure_parent(db.clone())?
-        std.sys.Fs.write_atomic("$db.pending", std.bytes.of_str("copying\n"))?
         let seeds: Vec<str> = if kind == "site" { ["site", "site-extras"] } else { [kind] }
-        jobs.push_str("( ")
+        jobs.push_str("( echo $$BASHPID > '$db.pending'; ")
         for sd in seeds {
             let src = std.path.join(d.clone(), sd)
             if !std.sys.Fs.exists(src.clone())? { continue }
@@ -210,7 +209,28 @@ pub fn prefetch_seed_dbs(root: str) needs { std.sys.Env, std.sys.Fs, std.sys.Pro
         jobs.push_str("rm -f '$db.pending' ) </dev/null >/dev/null 2>&1 & ")
     }
     if jobs.len() == 0 { return }
-    let _ = run_cmd("/bin/sh", ["-c", "${jobs.to_str() ?? ""}", SEED_COPY_SH], "", false)?
+    let _ = run_cmd("/bin/bash", ["-c", "${jobs.to_str() ?? ""}", SEED_COPY_SH], "", false)?
+}
+
+/// Parses `<db>.pending`: 0 when the marker is legacy `copying` text or malformed.
+pub fn pending_pid(text: str) -> u64 {
+    let t = text.trim()
+    if t.is_empty() { return 0 }
+    let n = try { std.num.parse_u64(t)? } catch { _ => return 0 }
+    if n == 0 { 0 } else { n }
+}
+
+/// True only when `<db>.pending` names a background seed-copy subshell that is still alive.
+/// Stale markers from killed builds (dead pid, or old non-pid format) are removed so builds never stall on them.
+fn seed_pending_active(db: str) -> bool needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let p = "$db.pending"
+    if !std.sys.Fs.exists(p.clone())? { return false }
+    let pid = pending_pid(try { std.sys.Fs.read_text(p.clone())? } catch { _ => "" })
+    if pid == 0 || !std.sys.Fs.exists("/proc/$pid")? {
+        try { std.sys.Fs.remove(p)? } catch { _ => {} }
+        return false
+    }
+    true
 }
 
 /// Removes the seed copies `prefetch_seed_dbs` made for this project that nothing claimed (an island database of a
@@ -221,7 +241,7 @@ pub fn drop_unclaimed_seed_copies(root: str) needs { std.sys.Env, std.sys.Fs, st
     let dbdir = std.path.join(store_dir(), "db")
     for kind in ["site", "isl"] {
         let db = std.path.join(dbdir.clone(), project_db_name(cache_path(root, if kind == "site" { "gen" } else { "isl" }), kind))
-        let busy = try { std.sys.Fs.exists("$db.pending")? } catch { _ => true }
+        let busy = try { seed_pending_active(db.clone())? } catch { _ => true }
         if busy { continue }
         let base = std.path.file_name(db.clone()) ?? ""
         for e in (try { std.sys.Fs.list(dbdir.clone())? } catch { _ => [] }) {
@@ -230,12 +250,11 @@ pub fn drop_unclaimed_seed_copies(root: str) needs { std.sys.Env, std.sys.Fs, st
     }
 }
 
-/// Waits for a background seed copy of `db` (`prefetch_seed_dbs`, at most 60 s) and moves the copy of seed `sd` into
-/// place. True when `db` exists afterwards.
+/// Waits for a live background seed copy of `db` (`prefetch_seed_dbs`, at most 15 s, in one shell loop) and moves the
+/// copy of seed `sd` into place. True when `db` exists afterwards.
 fn claim_prefetched_db(db: str, sd: str) -> bool needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
-    for _i in 0..6000 {
-        if !std.sys.Fs.exists("$db.pending")? { break }
-        let _ = run_cmd("sleep", ["0.01"], "", false)?
+    if seed_pending_active(db.clone())? {
+        let _ = run_cmd("/bin/sh", ["-c", "i=0; while [ -e '$db.pending' ] && [ $$i -lt 300 ]; do sleep 0.05; i=$((i+1)); done"], "", false)?
     }
     let pre = "$db.seed-$sd"
     let ok = std.sys.Fs.exists(pre.clone())? && (try { std.sys.Fs.rename(pre, db.clone())?; true } catch { _ => false })
@@ -252,7 +271,7 @@ fn project_db_at(root: str, kind: str) -> (str, str) needs { std.sys.Env, std.sy
     let name = project_db_name(root, kind)
     let db = std.path.join(std.path.join(store_dir(), "db"), name.clone())
     if std.sys.Fs.exists(db.clone())? { return (db, kind.clone()) }
-    // island databases are never seeded and never shared (ZERO-GAPS 41): see `reset_island_db`
+    // island databases are never seeded and never shared: see `reset_island_db`
     if kind == "isl" { return (db, kind.clone()) }
     // `BLOODSTRO_OWN_DB` (used by cli/scripts/seed.sh): a database of its own even without a seed
     let .Some(d) = valid_seed() else {
@@ -285,7 +304,7 @@ pub fn blood_args_job(key: str, kind: str, verb: Vec<str>) -> (Vec<str>, str) ne
         seed_std()?
         let a: Vec<str> = ["--db", db.clone(), "--store-branch", kind.clone()]
         for v in verb { a.push(v.clone()) }
-        return (a, "while [ -e '$db.pending' ]; do sleep 0.02; done; [ -d '$db' ] || mv '$db.seed-$kind' '$db' 2>/dev/null\n")
+        return (a, "i=0; while [ -e '$db.pending' ] && [ $$i -lt 1500 ]; do sleep 0.02; i=$((i+1)); done; [ -d '$db' ] || mv '$db.seed-$kind' '$db' 2>/dev/null\n")
     }
     (blood_args_in(key, kind, verb)?, "")
 }
@@ -416,7 +435,7 @@ test "cli config overrides strip build_redirects and set site/base" {
 }
 
 /// Framework directory: `$BLOODSTRO_HOME`, else the directory above this binary's `cli/` or `bin/`,
-/// else `/home/ubuntu/dev/bloodstro`.
+/// `bloodstro` relative to the working directory.
 pub fn framework_home() -> str needs { std.sys.Env, std.sys.Fs } {
     if std.sys.Env.var("BLOODSTRO_HOME") is .Some(h) { return h }
     // this binary is <fw>/cli/out/bloodstro or <fw>/bin/bloodstro
@@ -429,7 +448,7 @@ pub fn framework_home() -> str needs { std.sys.Env, std.sys.Fs } {
             if !c.is_empty() && has_rt { return c.clone() }
         }
     }
-    "/home/ubuntu/dev/bloodstro"
+    "bloodstro"
 }
 
 /// Maps a generated `site/...blood:LINE:COL` position in one line of compiler output back to the
@@ -741,4 +760,13 @@ test "compressible extensions" {
     assert compressible("x.CSS")
     assert !compressible("x.png")
     assert !compressible("x")
+}
+
+test "seed pending marker pid parsing" {
+    assert pending_pid("12345\n") == 12345
+    assert pending_pid(" 42 ") == 42
+    assert pending_pid("copying\n") == 0
+    assert pending_pid("") == 0
+    assert pending_pid("0") == 0
+    assert pending_pid("-3") == 0
 }

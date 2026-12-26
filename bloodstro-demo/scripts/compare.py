@@ -2,8 +2,9 @@
 """Compares the visible text of <main> and key head fields of every route between the Astro twin's
 static output and the Bloodstro demo's static output. usage: compare.py [astro_dist] [demo_dist]"""
 import re, sys, pathlib, html
-a = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "/home/ubuntu/dev/astro-compare/dist-static")
-b = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else "/home/ubuntu/dev/bloodstro-demo/dist")
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+a = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "astro-compare/dist-static")
+b = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else ROOT / "bloodstro-demo/dist")
 def text(h):
     m = re.search(r"<main[^>]*>(.*)</main>", h, re.S)
     t = m.group(1) if m else ""

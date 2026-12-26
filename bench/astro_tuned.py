@@ -1,4 +1,4 @@
-"""The 'tuned Astro' track (ZERO-GAPS #45): the strongest honest Astro deployment a skilled user would ship on this machine,
+"""The 'tuned Astro' track: the strongest honest Astro deployment a skilled user would ship on this machine,
 measured against Bloodstro on the same cores with the same wrk settings. Every tuning and its reason: bench/astro-tuned/README.md.
 
 Same site, same bytes: every tuned server must answer the bench URLs exactly like the Node build (astro_identity.py) before it is

@@ -1,4 +1,4 @@
-"""db: session driver "redis" (item 10; needs db/patches/gen-redis-session.py in gen and db/patches/rt-session-redis.py in rt).
+"""db: session driver "redis" (item 10; generated Redis session wiring).
 A site that does not use the database at all keeps its sessions in Redis (a private Redis 8 on 4468, ~/.cache/bs-db/redis.sh):
 the login cookie is replayed after the server restarts, the session is a key with an expiry, logout deletes it, a forged cookie
 gets nothing, and an unreachable Redis does not take pages down. Astro reference: sessions with a persistent driver

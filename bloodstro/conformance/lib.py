@@ -7,8 +7,10 @@ import os, re, socket, subprocess, sys, shutil, time, json, threading, signal, i
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.environ.get("BS_REPO_ROOT") or os.path.dirname(os.path.dirname(HERE))
+os.environ.setdefault("BS_REPO_ROOT", REPO_ROOT)
 
-# ---------------------------------------------------------------- hermetic run directory (ZERO-GAPS #39)
+# ---------------------------------------------------------------- hermetic run directory
 # Every run owns one directory ~/.cache/bs-conformance-runs/<CONF_RUN_ID>: fixtures (CONF_TMP), the CLI workspace (BS_WS),
 # the compile store (BLOODSTRO_STORE, with its gc.lock flock file), TMPDIR, logs and lock files. Two runs with different
 # CONF_RUN_IDs share nothing. CONF_RUN_ID defaults to <pid>-<timestamp>; run.sh and run.py export it so child processes agree.
@@ -102,7 +104,7 @@ if os.path.realpath(_bin_src) != os.path.realpath(BIN) and os.path.isfile(_bin_s
         BIN = _bin_src
 os.environ["BLOODSTRO"] = BIN
 TMP = os.environ["CONF_TMP"]
-ASTRO_DIR = "/home/ubuntu/dev/astro-compare"
+ASTRO_DIR = os.environ.get("ASTRO_DIR") or os.path.join(REPO_ROOT, "astro-compare")
 ENV = dict(os.environ, PATH=os.path.expanduser("~/.blood/bin") + ":" + os.environ["PATH"])
 # esbuild (TypeScript in scripts): the CLI needs the binary. Found once here so every area sees it (before, only compiler_scripts and
 # demo_compare looked, and a demo_* area run alone failed to build); an explicit ESBUILD wins.
@@ -504,13 +506,13 @@ class Site:
 
 
 # ---------------------------------------------------------------- recording
-# Browser checks (Chromium/Playwright) run only with BS_VISUAL=1 (RESUME.md PHASES) and only when a browser driver exists;
+# Browser checks (Chromium/Playwright) run only with BS_VISUAL=1 (the browser test phase) and only when a browser driver exists;
 # otherwise each one is recorded as a SKIP (skip=True, ok=False): counted separately, never a pass and never a failure.
 VISUAL = os.environ.get("BS_VISUAL") == "1"
 SKIP_WHY = "needs a browser: set BS_VISUAL=1"
 BROWSER_PY = os.path.join(HERE, "..", "islands", ".venv", "bin", "python")
 if not os.path.exists(BROWSER_PY):
-    BROWSER_PY = "/home/ubuntu/dev/bloodstro/islands/.venv/bin/python"
+    BROWSER_PY = os.path.join(REPO_ROOT, "bloodstro", "islands", ".venv", "bin", "python")
 
 
 def _have_chromium():
@@ -529,7 +531,7 @@ def browser_skip_why():
     return "needs a browser: set BS_VISUAL=1 (set, but no Playwright Chromium: %s or ~/.cache/ms-playwright missing)" % BROWSER_PY
 
 
-# ---------------------------------------------------------------- one headless Chromium at a time, with a memory cap (ZERO-GAPS #50)
+# ---------------------------------------------------------------- one headless Chromium at a time, with a memory cap
 # Every area runs its browser probe as subprocess.run([<islands/.venv python>, ...]). With BS_VISUAL=1 such calls (and only those)
 # go through _browser_run: a flock on RUN_DIR/locks/browser.lock (one probe, so one Chromium, at a time), no DISPLAY (headless
 # only), its own session so the whole process group can be killed, and a watchdog that kills the group when its summed RSS
@@ -837,7 +839,7 @@ def twin_suites(area, name, shared_astro, shared_blood, items, suspect="", extra
                     return False, "Astro twin did not build: " + tail(tw.log)
                 theirs = canon(want_astro)
                 return ours == theirs, "ours=%s | astro=%s" % (ours, theirs)
-            suite.t(it["id"], it.get("cite", "Astro 7.5.3 output of the same template, built from /home/ubuntu/dev/astro-compare/node_modules"),
+            suite.t(it["id"], it.get("cite", "Astro 7.5.3 output of the same template, built from the astro-compare twin"),
                     "same canonical HTML as Astro" if "expect" not in it else "literal: " + it["expect"][:120], fn,
                     suspect=it.get("suspect", suspect))
 

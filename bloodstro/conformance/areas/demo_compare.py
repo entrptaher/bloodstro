@@ -1,23 +1,23 @@
-"""Demo: the /compare section (compare-agent). The demo and the Astro twin show the source of every showcase page side by side,
+"""Demo: the /compare section. The demo and the Astro twin show the source of every showcase page side by side,
 both project trees and the shipped weight of every page, all read from bloodstro-demo/src/data/compare/** (and its copy in
 astro-compare/src/data/compare/**), which bloodstro-demo/scripts/compare/snapshot.py writes.
 
 The snapshot records two commits (manifest): source_commit, whose files it holds (the demo build refreshes it from git HEAD with
 `snapshot.py`, no measuring), and weights_commit, whose builds it measured (`scripts/compare/build.sh`). This check exports the
 source commit (files, no build) and the weights commit of the demo, twin and framework (`git archive`, with the compare pages,
-scripts and data from HEAD), so neither uncommitted edits nor later commits of other agents turn it red; it builds
+scripts and data from HEAD), so neither uncommitted edits nor later commits turn it red; it builds
 both (static) in ~/.cache/bs-compare/ (the workspace of scripts/compare/build.sh), then
   * every showcase page has a compare page in both builds,
   * every file the snapshot lists exists in the repo and the snapshot holds its current text (no stale copy), in both twins,
   * a fresh snapshot of the repo plus the two fresh builds equals the committed one, weights included (re-measured),
   * the code shown on every compare page is exactly the file text (both highlighters keep the source),
   * both twins render the same text on every compare page.
-No server is started (static files only). Ports 4490-4499 are compare-agent's, unused here."""
+No server is started (static files only). Ports 4490-4499 are reserved for the compare area."""
 import html, importlib.util, json, os, re, shutil, subprocess
 import lib
 from lib import Suite, record, tail
 
-DEV = os.environ.get("BS_DEMO_SRC") or "/home/ubuntu/dev"
+DEV = os.environ.get("BS_DEMO_SRC") or lib.REPO_ROOT
 # the same workspace as scripts/compare/build.sh (demo/, astro/, fw/), so both reuse one Blood store and build incrementally
 WS = os.path.expanduser(os.environ.get("BS_COMPARE_WS") or "~/.cache/bs-compare")
 DEMO = DEV + "/bloodstro-demo"
@@ -46,7 +46,7 @@ _prev_cleanup = lib._cleanup
 
 
 def _keep_compare_ws(site, area, names):
-    """lib deletes a fixture dir after a passing run; this workspace is reused between runs (RESUME.md), so keep it."""
+    """lib deletes a fixture dir after a passing run; this workspace is reused between runs (worktree reuse rule), so keep it."""
     if not site.dir.startswith(WS + os.sep):
         _prev_cleanup(site, area, names)
 
@@ -91,7 +91,7 @@ class Twins(lib.Site):
         subprocess.run(["rsync", "-a", "-c", "--delete", tmp + "/", src + "/"], check=True)
         shutil.rmtree(tmp, ignore_errors=True)
         self.src_demo, self.src_twin = os.path.join(src, "bloodstro-demo"), os.path.join(src, "astro-compare")
-        # the build the weights were measured on: that commit of demo, twin and framework, with compare-agent's own committed
+        # the build the weights were measured on: that commit of demo, twin and framework, with the compare area's committed
         # files (pages, scripts, data) from HEAD
         subprocess.run("git -C %s archive %s bloodstro-demo astro-compare bloodstro | tar -x -C %s" % (DEV, self.wcommit, exp), shell=True, check=True)
         for o in OWNED:  # replace, not merge: files HEAD deleted must go
@@ -162,7 +162,7 @@ class Twins(lib.Site):
         return os.path.join(self.astro, "dist-static")
 
 
-# compare-agent's paths: taken from HEAD even when the snapshot's source commit is older
+# Files owned by the compare area: taken from HEAD even when the snapshot's source commit is older
 # src/lib/compare.blood: the JSON shapes the compare pages share (a5d9494), so it travels with them
 OWNED = ["bloodstro-demo/src/pages/compare", "bloodstro-demo/src/lib/compare.blood", "bloodstro-demo/scripts/compare", "bloodstro-demo/src/data/compare",
          "astro-compare/src/pages/compare", "astro-compare/src/data/compare"]
@@ -272,7 +272,8 @@ def suites():
             else:
                 args = ["--bs", D(), "--astro", T(), "--commit", site.wcommit, "--date", site.wdate, "--bs-dist", site.bs_dist, "--astro-dist", site.astro_dist,
                         "--cli", site.cli_commit]
-            r = subprocess.run(["python3", D() + "/scripts/compare/snapshot.py", "--out", out] + args, capture_output=True, text=True, timeout=600)
+            e = dict(env(), BS_DEMO_SRC=DEV)
+            r = subprocess.run(["python3", D() + "/scripts/compare/snapshot.py", "--out", out] + args, capture_output=True, text=True, timeout=600, env=e)
             fresh[label] = out
             fresh["log"] = r.stdout + r.stderr
         return fresh[label]
@@ -343,6 +344,7 @@ def suites():
         _sp = importlib.util.spec_from_file_location("bs_compare_score_chk", D() + "/scripts/compare/score.py")
         sm = importlib.util.module_from_spec(_sp)
         _sp.loader.exec_module(sm)
+        sm.DEV = snapshot.Path(DEV)
         got = json.loads(read(os.path.join(D(), DATA, "score.json")))
         again = sm.build(snapshot.Path(D()) / DATA)
         board = [r[0] for r in sm.scoreboard_rows()]

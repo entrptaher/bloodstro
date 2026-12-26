@@ -1,6 +1,6 @@
 # layout-shift sources on / and /blog (preview on 4480): bloodstro/islands/.venv/bin/python design/scripts/cls_probe.py
 import os as _os, sys as _sys
-if _os.environ.get("BS_VISUAL") != "1": _sys.exit("browser check: runs only with BS_VISUAL=1 (lead's visual phase)")
+if _os.environ.get("BS_VISUAL") != "1": _sys.exit("browser check: runs only with BS_VISUAL=1 (browser check)")
 from playwright.sync_api import sync_playwright
 import sys
 with sync_playwright() as p:

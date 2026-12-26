@@ -21,7 +21,7 @@ VISUAL = os.environ.get('BS_VISUAL') == '1'
 if not VISUAL:
     SKIP |= {'weight', 'lighthouse', 'devreload'}
 # TRACK=stock: Bloodstro against stock Astro (A1) and every Astro competitor variant (astro_variants.py: A2..A6).
-# TRACK=tuned: Bloodstro against the tuned Astro deployments (astro_tuned.py, ZERO-GAPS #45); serving rows only (no build, no dev).
+# TRACK=tuned: Bloodstro against the tuned Astro deployments (astro_tuned.py, ); serving rows only (no build, no dev).
 TRACK = os.environ.get('TRACK', 'stock')
 if TRACK == 'tuned':
     SKIP |= {'build', 'dev'}
@@ -212,7 +212,7 @@ def phase_gate(label):
 
 
 def _phase_gate(label):
-    """Start of a measured phase: wait until the 1-minute load average is < 1.0 for QUIET_S seconds (lead's rule); record it.
+    """Start of a measured phase: wait until the 1-minute load average is < 1.0 for QUIET_S seconds (quiet-window rule); record it.
     Inside a phase our own runs raise loadavg, so quiet_gate (foreign CPU from /proc/stat) is used there."""
     t0, streak = time.time(), None
     ok = False

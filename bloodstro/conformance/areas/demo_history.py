@@ -1,6 +1,6 @@
 """Demo: Back/Forward through the client router (review item). On both twins: the /about counter island counts after a
 router round trip and history Back, Forward works, and /transitions still navigates after Back. Bloodstro is expected to fail
-here until platform-agent's router fix lands (islands are not re-mounted after a history swap)."""
+here when islands are not re-mounted after a history swap."""
 import json, os, subprocess
 from lib import *
 import _demo

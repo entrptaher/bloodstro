@@ -1,7 +1,7 @@
 # bloodstro.extras
 
 Astro-parity extras that sit beside the core runtime. Everything here is library code that core (rt/cli) calls;
-nothing in this package starts a server. Every item has a test (see `PROGRESS.md` for the proving command).
+nothing in this package starts a server. Every item has a test under `test/` (run them with `scripts/standalone.sh test extras`).
 
 Run Blood tests with `scripts/standalone.sh test extras` (a private workspace copy of extras + content, so the
 shared `package.lock` is untouched). Browser tests: `test/browser/run.sh` (Python Playwright, venv in `../islands/.venv`).

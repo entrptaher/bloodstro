@@ -1,7 +1,7 @@
 // usage: node design/scripts/lh4.mjs <base> <path,...>  -> per page: 4 category scores + failing audits (score < 1), one run, mobile default
-if (process.env.BS_VISUAL !== '1') { console.error("browser check: runs only with BS_VISUAL=1 (lead's visual phase)"); process.exit(1); }
+if (process.env.BS_VISUAL !== '1') { console.error("browser check: runs only with BS_VISUAL=1 (browser check)"); process.exit(1); }
 import { createRequire } from 'module';
-const require = createRequire('/home/ubuntu/dev/bench/package.json');
+const require = createRequire(new URL('../../bench/package.json', import.meta.url));
 const lighthouse = (await import(require.resolve('lighthouse'))).default;
 const chromeLauncher = await import(require.resolve('chrome-launcher'));
 const pw = await import(require.resolve('playwright')); const chromium = pw.chromium || pw.default.chromium;

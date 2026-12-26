@@ -76,11 +76,11 @@ verified by `bloodstro/cli/fixtures/e2e.sh` and the demo's tests. [`STATUS.md`](
 | **content** | Markdown with GFM, heading ids, a table of contents and build-time syntax highlighting. typed frontmatter, content collections, MDX pages, RSS and sitemap |
 | **islands** | `client:load`, `client:idle`, `client:visible`, `client:media`, `client:only`. hydration adopts the server-rendered DOM nodes instead of re-creating them |
 | **output** | static: `dist/` with precompressed `.br` and `.gz`. server: a single native binary with ETag, 304, HEAD, immutable caching for `/_bs/` assets, and br/gz negotiation |
-| **dev** | `bloodstro dev` rebuilds incrementally, restarts the server and reloads the browser over SSE. there is no HMR |
+| **dev** | `bloodstro dev` rebuilds incrementally, restarts the server and reloads the browser over SSE. CSS-only edits swap stylesheets without a full page reload |
 | **editor** | `bloodstro/editor`: a TextMate grammar, a VS Code extension and a small LSP server |
 
 <details>
-<summary><b>extras</b> (<code>bloodstro/extras</code>): some are not wired into the build yet</summary>
+<summary><b>extras</b> (<code>bloodstro/extras</code>): images, router, i18n, security and more</summary>
 
 - image optimization
 - view-transitions client router and prefetch
@@ -123,7 +123,7 @@ bash bloodstro/cli/scripts/test.sh            # compiler/runtime unit tests + en
 (cd bloodstro/islands && blood test)           # islands native tests
 bash bloodstro/islands/test/browser/run.sh     # headless Chromium island tests
 bash bloodstro/conformance/run.sh              # Astro-behavior conformance suite
-bash bloodstro/docs/check.sh                   # run every documentation snippet
+bash docs/check.sh                   # run every documentation snippet
 ```
 
 </details>
@@ -186,14 +186,20 @@ Bloodstro wins most rows. it loses the rest, and the cards say so: Astro builds 
 | [`bloodstro/content`](bloodstro/content) | Markdown, frontmatter, collections, highlighting, MDX, RSS and sitemap ([README](bloodstro/content/README.md)) |
 | [`bloodstro/islands`](bloodstro/islands) | island SSR markup, browser loader, wasm ABI and client library ([README](bloodstro/islands/README.md)) |
 | [`bloodstro/extras`](bloodstro/extras) | images, client router, prefetch, i18n, env, security, minify and compression ([README](bloodstro/extras/README.md)) |
+| [`bloodstro/loaders`](bloodstro/loaders) | content loaders, including remote fetch and remote images |
+| [`bloodstro/db`](bloodstro/db) | local SQLite and remote database driver, sessions ([README](bloodstro/db/README.md)) |
 | [`bloodstro/editor`](bloodstro/editor) | grammar, VS Code extension and LSP |
-| [`bloodstro/docs`](bloodstro/docs) | user documentation. every snippet is executed by `docs/check.sh` |
+| [`docs`](docs) | user documentation (every snippet is executed by `docs/check.sh`), [PARITY_PLAN.md](docs/PARITY_PLAN.md) and [guides/parity.md](docs/guides/parity.md) |
 | [`bloodstro/conformance`](bloodstro/conformance) | black-box tests of Astro behaviors against the built CLI |
+| [`bloodstro/STATUS.md`](bloodstro/STATUS.md) / [`GAPS.md`](bloodstro/GAPS.md) | what works, with proof commands, and known gaps / Blood limitations |
+| [`bloodstro/CONTRACT.md`](bloodstro/CONTRACT.md) | the design contract between the packages |
 | [`bloodstro-demo`](bloodstro-demo) | "Field Notes", a blog demo built with Bloodstro ([README](bloodstro-demo/README.md)) |
 | [`astro-compare`](astro-compare) | the same site built with Astro 7.5.3, for comparison |
-| [`bench`](bench) | benchmark harness and results ([README](bench/README.md), [results](bench/RESULTS.md)) |
+| [`bench`](bench) | benchmark harness, results and [SCOREBOARD.md](bench/SCOREBOARD.md) ([README](bench/README.md), [results](bench/RESULTS.md)) |
 | [`design`](design) | brand, fonts, README graphics and the CSS design system ([README](design/README.md)) |
-| [`CONTRACT.md`](CONTRACT.md) | the design contract between the packages |
+
+contributing: see [CONTRIBUTING.md](CONTRIBUTING.md) (build, tests, conformance, pull-request rules).
+security: see [SECURITY.md](SECURITY.md) for reporting vulnerabilities and our security posture. changes are tracked in [CHANGELOG.md](CHANGELOG.md).
 
 <a name="license"></a>
 <img src="design/img/strip-license.svg" width="100%" alt="license">

@@ -1,4 +1,4 @@
-"""Demo: the Bloodstro design system on both twins (design-agent; probe in _demo_design_browser.py, islands/.venv python).
+"""Demo: the Bloodstro design system on both twins (probe in _demo_design_browser.py, islands/.venv python).
 Bench bar labels sit outside the fills, every <use> resolves in its sprite, favicons and the manifest serve 200, no page
 overflows horizontally at 390 or 320 px, and prefers-reduced-motion leaves no running animation (while the default has some).
 Move both files to bloodstro/conformance/areas/ to enable."""

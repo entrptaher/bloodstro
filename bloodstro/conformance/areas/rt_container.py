@@ -3,7 +3,7 @@ bloodstro.rt.render_to_string gives the same HTML as the same component with the
 import os, re
 from lib import *
 
-# with rt/patches/08-codegen-stream.py applied, compiled components need bloodstro.rt.Stream like every page
+# compiled streaming components need bloodstro.rt.Stream like every page
 _CG = os.path.join(os.environ.get("BLOODSTRO_HOME", os.path.join(HERE, "..")), "cli", "src", "codegen.blood")
 STREAM = ", bloodstro.rt.Stream" if os.path.exists(_CG) and "head_here_streamed" in open(_CG).read() else ""
 

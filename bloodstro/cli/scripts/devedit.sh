@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # dev text-edit latency on a private copy of bloodstro-demo: edit about.bstro text, time until the new text is served
 set -u
-source /home/ubuntu/.cache/bs-compiler/env.sh
-W=/home/ubuntu/.cache/bs-compiler/devedit; P=4416
-rm -rf $W; mkdir -p $W; git -C /home/ubuntu/dev archive ${REV:-1baf66d} bloodstro-demo | tar -x -C $W --strip-components=1
+REPO=${REPO:-$(cd "$(dirname "$0")/../../.." && pwd)}
+W=${TMPDIR:-$HOME/.cache}/bloodstro-devedit; P=${PORT:-4416}
+rm -rf $W; mkdir -p $W; git -C "$REPO" archive ${REV:-HEAD} bloodstro-demo | tar -x -C $W --strip-components=1
 command -v esbuild >/dev/null || export ESBUILD=$(ls $HOME/.npm/_npx/*/node_modules/esbuild/bin/esbuild | head -1)
 cd $W
 nice -n 10 $BLOODSTRO dev --port $P > $W/dev.log 2>&1 &

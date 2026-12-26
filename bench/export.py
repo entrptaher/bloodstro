@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""results/final.json -> results/bench.json (the demo's home bench and the lead's card, same schema as
+"""results/final.json -> results/bench.json (the demo's home bench and the home benchmark card, same schema as
 design/site/gen-bench.py writes: {"title", "tabs": [{"id", "label", "rows": [{name, verdict, win, blood, astro,
 blood_pct, astro_pct}], "note"}]}) and results/bench.md (one table, every number with its unit and the run count).
 Every row is lower-is-better. A row whose measurement is missing is left out and listed under "missing".

@@ -21,7 +21,7 @@ FW=$(cd "$(dirname "$0")/../.." && pwd)
 BS=${BS:-$FW/cli/out/bloodstro}
 mode=${1:-cold}
 W=${2:-$HOME/.cache/bs-build/perf}
-SITE=${SITE:-}   # default: bloodstro-demo as committed at HEAD (other agents' work in progress is not measured)
+SITE=${SITE:-}   # default: bloodstro-demo as committed at HEAD (uncommitted changes are not measured)
 mkdir -p "$W"
 if [ "$mode" = cold ] || [ "$mode" = devedit ] || [ "$mode" = devstart ] || [ "$mode" = phases ]; then
   rm -rf "$W/site" "$W/cache" "$W/xdg"
@@ -29,7 +29,7 @@ if [ "$mode" = cold ] || [ "$mode" = devedit ] || [ "$mode" = devstart ] || [ "$
   if [ -n "$SITE" ]; then
     rsync -a --exclude dist --exclude .bloodstro --exclude .ssr "$SITE/" "$W/site/"
   else
-    git -C "${REPO:-/home/ubuntu/dev}" archive HEAD bloodstro-demo | tar -x -C "$W/site" --strip-components=1
+    git -C "${REPO:-$(cd "$(dirname "$0")/../../.." && pwd)}" archive HEAD bloodstro-demo | tar -x -C "$W/site" --strip-components=1
   fi
   # PKGS: where the downloaded package trees come from (read only)
   rsync -a --exclude '.*blood-tmp-*' "${PKGS:-$HOME/.cache/blood/pkgs}" "$W/xdg/blood/"
@@ -57,7 +57,7 @@ if [ "$mode" = phases ]; then
   HERE=$FW/cli/scripts
   MON="python3 $HERE/phasemon.py"
   OUTMD=${PHASES_OUT:-$FW/cli/BUILD_PHASES.md}
-  REPO=${REPO:-/home/ubuntu/dev}
+  REPO=${REPO:-$(cd "$(dirname "$0")/../../.." && pwd)}
   rm -f "$W"/phases-*.json
   lb=$(cut -d' ' -f1-3 /proc/loadavg)
   BLOODSTRO_TIMING=1 $MON --kind bloodstro --out "$W/phases-bloodstro-cold.json" -- nice -n 10 "$BS" build >/dev/null || echo "bloodstro cold build failed (see $W/phases-bloodstro-cold.json)" >&2

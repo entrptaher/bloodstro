@@ -1,7 +1,7 @@
-"""Demo: the Bloodstro design system on both twins (design-agent; probe in _demo_design_browser.py, islands/.venv python).
+"""Demo: the Bloodstro design system on both twins (probe in _demo_design_browser.py, islands/.venv python).
 Bench bar labels sit outside the fills, every <use> resolves in its sprite, favicons and the manifest serve 200, no page
 overflows horizontally at 390 or 320 px, and prefers-reduced-motion leaves no running animation (while the default has some).
-Adopted by demo-agent from design/checks; a negative suite proves the probe fails on a broken page."""
+Mirrors design/checks; a negative suite proves the probe fails on a broken page."""
 import json, os, subprocess
 from lib import *
 import _demo

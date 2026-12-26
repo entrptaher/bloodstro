@@ -1,6 +1,6 @@
 namespace bloodstro.rt
 
-// Dev swaps (ZERO-GAPS #19b). `bloodstro dev` runs a new generation on the same listening socket, then retires
+// Dev swaps. `bloodstro dev` runs a new generation on the same listening socket, then retires
 // the old one. pkg/http's drain closes a connection that was accepted but not read yet (it cannot tell it from
 // an idle keep-alive), so an old worker must stop accepting before its drain starts. pkg/http has no call for
 // that, and a descriptor cannot be taken out of another process, so the old worker does it itself: when

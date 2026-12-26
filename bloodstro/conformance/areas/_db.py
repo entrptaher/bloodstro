@@ -2,6 +2,7 @@
 from it, and the real @astrojs/db 0.21.3 install (~/.cache/bs-db/astro-db) used as reference. Astro 7 removed the
 integration, so the last published release is the only reference there is."""
 import os, subprocess, shutil
+import lib
 from lib import ENV
 
 HOME = os.path.expanduser("~")
@@ -12,8 +13,8 @@ STORE_ROOT = os.path.join(CACHE, "store")
 STORE = os.path.join(STORE_ROOT, "unit")
 ASTRO_DB = os.path.join(CACHE, "astro-db")
 BSDB = os.path.join(CACHE, "bsdb")
-SRC = "/home/ubuntu/dev/bloodstro/db"
-BSRUN = "/home/ubuntu/dev/_work/bin/bsrun"
+SRC = os.path.join(lib.REPO_ROOT, "bloodstro", "db")
+BSRUN = os.environ.get("BSRUN") or "/usr/bin/env"
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -93,7 +94,7 @@ def dump(path):
     return out
 
 
-# the bloodstro CLI the db fixtures build with: $BLOODSTRO_DB_CLI (a CLI that applies db/patches/gen-uses-db.py), else the
+# the bloodstro CLI the db fixtures build with: $BLOODSTRO_DB_CLI, else the
 # conformance CLI
 def cli():
     c = os.environ.get("BLOODSTRO_DB_CLI") or os.environ.get("BLOODSTRO") or os.path.join(HERE, "..", "out", "bloodstro")
@@ -106,7 +107,7 @@ def cli():
 
 def site(name, files, output="static", prepare=True, **kw):
     """A lib.Site fixture whose build first runs `bsdb prepare` (the db hook of `bloodstro build`) when prepare=True; the
-    hook belongs to the CLI (REQUESTS: build-agent), which makes prepare=False enough once it is wired."""
+    hook belongs to the CLI."""
     import lib
     lib.BIN = cli()
 

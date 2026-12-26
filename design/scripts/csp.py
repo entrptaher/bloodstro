@@ -1,6 +1,6 @@
 # usage: csp.py <base-url>...  -> CSP console violations per page (server builds)
 import os as _os, sys as _sys
-if _os.environ.get("BS_VISUAL") != "1": _sys.exit("browser check: runs only with BS_VISUAL=1 (lead's visual phase)")
+if _os.environ.get("BS_VISUAL") != "1": _sys.exit("browser check: runs only with BS_VISUAL=1 (browser check)")
 import sys
 from playwright.sync_api import sync_playwright
 pages = ["/cookies", "/island", "/session", "/"]

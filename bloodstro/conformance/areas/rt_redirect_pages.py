@@ -63,7 +63,7 @@ class RedirectSuite:
                 return
             la, lb = ls(ad), ls(bd)
             record("rt_redirect_pages", "/posts/* pages: one per target getStaticPaths path; a static page the pattern matches (blog/intro.md) gets none, as in Astro", DOC,
-                   str(la), la == lb, str(lb), s.dir, "rt/patches/06-gen-redirect-pages.py, rt/src/prerender.blood redirect_from_static")
+                   str(la), la == lb, str(lb), s.dir, "rt/src/prerender.blood redirect_from_static")
             for rel in ["posts/alpha/index.html", "posts/beta/index.html", "old/index.html", "gone/index.html"]:
                 fa, fb = os.path.join(ad, rel), os.path.join(bd, rel)
                 ta = open(fa, "rb").read() if os.path.exists(fa) else None

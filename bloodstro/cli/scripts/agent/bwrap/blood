@@ -1,3 +1,0 @@
-#!/bin/bash
-# logs each blood invocation's cpu/rss (island vs site share)
-exec /usr/bin/time -a -o "$HOME/.cache/bs-build/bwrap/calls.log" -f "%U+%S cpu %e wall %M KB :: $*" "$HOME/.blood/bin/blood" "$@"

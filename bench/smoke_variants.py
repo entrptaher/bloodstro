@@ -8,8 +8,8 @@ Measures, per variant, on cores 0-2 (server) and 3-5 (wrk, 64 connections, keep-
   - 10 s wrk on the 15-route SSR mix, one CSS bundle and one .woff2 font
 Bloodstro's own server is measured in the same window (before and after the Astro variants) for a head-to-head reference.
 
-Not an idle-machine benchmark: loadavg and foreign CPU cores (from /proc/stat minus our server and load processes) are recorded
-per variant and per load run. Full idle benchmark remains `bench/final.sh` run by the lead.
+Not a controlled benchmark: loadavg and foreign CPU cores (from /proc/stat minus our server and load processes) are recorded
+per variant and per load run. Full benchmark is `bench/final.sh`.
 
 Usage:
   BENCH_WORK=$HOME/.cache/bs-perfkmodel/work python3 bench/smoke_variants.py [--only node,bunad,tuned,blood] [--out bench/results/<name>.json]
@@ -269,7 +269,7 @@ def main():
                          'body md5 exact after nonce="..." -> nonce="" (CSP nonces are random per request); URLs = 15 bench routes '
                          '+ all dist-ssr/client files + /gallery,/fonts,/hooks and all /_image URLs in /gallery',
         'compress_html_default_true': 'compressHTML' in open(f'{ad}/node_modules/astro/dist/core/config/schemas/base.js').read(),
-        'bloodstro_rev': '8b8a458 (33de9c7^; HEAD 4aa5da4 fails demo SSR codegen - see ops/results/perf.md)',
+        'bloodstro_rev': '8b8a458 (33de9c7^; HEAD 4aa5da4 fails demo SSR codegen)',
         'bloodstro_binary_bytes': os.path.getsize(os.path.expanduser('~/.cache/bs-perfkmodel/bs-demo-ssr-dist/server')),
     }, 'variants': [], 'bloodstro': []}
 

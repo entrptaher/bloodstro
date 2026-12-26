@@ -252,7 +252,7 @@ if all(w for _, w in W):
             for key in ('score', 'fcp', 'lcp', 'tbt', 'cls'):
                 L.append(f'| `{p}` | {key} | ' + ' | '.join(f"{x['pages'][p][key]:.3g}" for _, x in LH) + ' |')
 
-L += ['', '## Reproduce', '', '```', 'cd /home/ubuntu/dev/bench && ./final.sh', '```', '',
+L += ['', '## Reproduce', '', '```', 'cd bench && ./final.sh', '```', '',
       'Smoke run: `QUICK=1 ./final.sh`. Raw data with every run: `results/final.json`.', '']
 open(out, 'w').write('\n'.join(L))
 print('wrote', out)

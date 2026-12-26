@@ -1,6 +1,6 @@
 namespace bloodstro.db
 
-// Which database a running site reads, chosen when the process starts (generated main, db/patches/gen-db-remote.py):
+// Which database a running site reads, chosen when the process starts (generated main):
 //   BLOODSTRO_DB_REMOTE_URL (alias DATABASE_URL) unset or a file:/sqlite: URL   the local SQLite file (`db_file`)
 //   postgres:// or postgresql://                                                PostgreSQL (sql.pg pool)
 //   libsql://, http(s)://, wss://                                               libSQL over HTTP (Hrana), token BLOODSTRO_DB_APP_TOKEN

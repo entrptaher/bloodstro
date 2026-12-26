@@ -550,7 +550,7 @@ pub fn head_here(mut ctx: Ctx, mut out: http.HtmlBuf) {
 }
 
 /// `head_here` on a streaming server: the response head and the document so far leave here (`stream_flush`). The
-/// compiler calls this one once rt/patches/08-codegen-stream.py is applied (render functions then need `Stream`).
+/// compiler calls this for streaming render functions (which take `Stream`).
 pub fn head_here_streamed(mut ctx: Ctx, mut out: http.HtmlBuf) needs { Stream } {
     if ctx.head_done { return }
     head_here(mut ctx, mut out)

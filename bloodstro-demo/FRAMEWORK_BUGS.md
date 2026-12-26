@@ -1,6 +1,6 @@
 # Framework bugs and gaps found while building the demo
 
-Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubuntu/dev/bloodstro/cli/out/bloodstro` (0.1.0).
+Each item: where, repro, expected. Found with `bloodstro` built from `bloodstro/cli/out/bloodstro` (0.1.0).
 
 ## 1. MDX expressions must be Blood: JS arrow closures are rejected (blocks an unchanged content file)
 - File: `bloodstro/content/src/mdx.blood` + `bloodstro/cli/src/codegen.blood` (`gen_markup_code`).
@@ -65,7 +65,7 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   `index`, `/r/a/b` from `[...rest]` (a rest param may be empty, but a static route has priority).
 - Repro: a project with only `index.bstro`, `r/index.bstro`, `r/[...rest].bstro` (get_static_paths `rest=x/y`): `bloodstro build`
   prints `prerender failed for / (500)`; `.bloodstro/bin/site --port N` logs `route conflict`. Without `r/index` it builds.
-- Still fails with a CLI built from HEAD (re-checked). Demo workaround: `/routes` has no `routes/[...rest]` (only `routes/docs/[...rest]`, which has no `docs/index`). Requested from compiler-agent.
+- Still fails with a CLI built from HEAD (re-checked). Demo workaround: `/routes` has no `routes/[...rest]` (only `routes/docs/[...rest]`, which has no `docs/index`)..
 
 ## 13. FIXED in HEAD (stale shared CLI): bare first page of `[...page]` gets `ctx.path` with a trailing slash
 - `src/pages/paginate/[...page].bstro` with `paginate_data_paths`: the page written to `paginate/index.html` sees `ctx.path == "/paginate/"`,
@@ -76,7 +76,7 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
 - With `output: .Static`, `src/pages/cookies.bstro` (`export prerender = false`) builds without a message and `dist/` has no
   `/cookies`; `bloodstro preview` still answers it on demand through `.bloodstro/bin/site --static`, with an empty `ctx.site`
   (canonical `/cookies`). A static host would 404. Astro 7.5.3 fails the build ("NoAdapterInstalled") for the same page.
-- Demo: `/cookies` is checked against a server build (`demo_cookies.py` builds the demo with `output: .Server`). Requested from build-agent.
+- Demo: `/cookies` is checked against a server build (`demo_cookies.py` builds the demo with `output: .Server`)..
 
 ## 15. Not a bug, a difference: CSP hashes `is:inline` scripts
 - Bloodstro hashes every inline script of the final page, so the layout's `<script is:inline>` theme snippet runs under the policy.
@@ -92,7 +92,7 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
 - `<Picture src=... widths={[480, 960]} formats="webp" fallback="png" />` writes `sizes="(max-width: 960px) 100vw, 960px"` on the `<source>` and
   `<img>`. Astro 7.5.3 writes `sizes` only for `layout: "constrained" | "full-width"` (getSizesAttribute); with plain `widths` it has none.
   Everything else of the picture is equal (`demo_gallery.py`: types, srcset widths, fallback, alt, width/height, lazy/async; 12 files served at their widths).
-- Requested from content-agent (low priority: the browser result is the same for full-width images).
+- Known cosmetic difference (low priority: the browser result is the same for full-width images).
 
 ## 18. CLOSED: the endpoint part was a demo bug (header pile-up fixed in rt e53733b): route cache: HIT responses are stored again, `X-Astro-Cache` headers pile up; endpoints never refresh after STALE
 - Rule `/cache/now` (page) and `/api/time.json` (endpoint), `max_age: 5, swr: 30`, server output, CLI built from 1289ce0. Per request (all
@@ -100,29 +100,29 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   The bodies are right for the page (stale copy, then the refreshed one). The endpoint after STALE still serves the first body (Astro: the refreshed one).
 - Looks like `State.seal` runs `cache_store` on the response `cache_lookup` returned (it already carries `X-Astro-Cache: HIT`), so each hit is
   re-stored with one more header. `rt_cache.py` reads only the first header (`r.h()`), so it does not see this.
-- Proof: `demo_cache.py` (page and endpoint sequences, Chromium button). Requested from rt-agent.
+- Proof: `demo_cache.py` (page and endpoint sequences, Chromium button)..
 - After e53733b (CLI from 583c1f0): one header, page sequence equals Astro. Still open: the endpoint after STALE keeps serving the first body
   (`MISS new, HIT, HIT, STALE copy#0, HIT copy#0`; Astro's last is the refreshed body). Re-requested.
 - That remainder was the demo's endpoint: `http.Response.json(200, "{...}")` JSON-encodes the STRING, so every body was a quoted
-  string without a `render` field and `demo_cache` read each response as "copy of #0" (rt-agent's analysis, REQUESTS.md e004347).
+  string without a `render` field and `demo_cache` read each response as "copy of #0".
   The endpoint now sends the text with `application/json`, and `demo_cache` requires a JSON object: 3/3 (MISS, HIT, HIT, STALE old, HIT new).
 
 ## 19. FIXED (5b53753 + b3491a2; demo_styles 3/3): `.html` pages are not served as written: router head injected before `<!doctype>`, markup minified
 - `src/pages/styles/plain.html` with `view_transitions: true`: `dist/styles/plain/index.html` starts with
   `<meta name="view-transition" content="same-origin"><script type="module" src="/_bs/bs-router....js"></script><!doctype html>`
   (content before the doctype puts the page in quirks mode) and newlines are removed (804 vs 698 bytes). Astro 7.5.3 writes the file byte for byte.
-- Expected: no head injection and no minify for `.html` pages (or at least inject inside `<head>`). Proof: `demo_styles.py` ".html page served as written". Requested from compiler-agent.
+- Expected: no head injection and no minify for `.html` pages (or at least inject inside `<head>`). Proof: `demo_styles.py` ".html page served as written"..
 
 ## 20. FIXED (c165d11, demo uses `LiveLoad.thrown`): live collection loader error: message lacks Astro's prefix
 - `get_live_collection` with `LiveLoad { error: "blood bank offline" }` gives `LiveCollectionError` with message `blood bank offline`.
   Astro 7.5.3, for a `loadCollection` that throws `new Error('blood bank offline')`: `LiveCollectionError` with message
   `Unexpected error loading collection bank: blood bank offline`. (A loader that *returns* `{ error }` gets its own error back unchanged.)
-- Proof: `demo_live.py` "/live?t=fail". Requested from content-agent.
+- Proof: `demo_live.py` "/live?t=fail"..
 
 ## 21. FIXED (5b53753; the gallery uses `op.get_image(...)?`): a page cannot propagate `bloodstro.extras.img.Error` from `get_image()`
 - `let r = op.get_image(...)?` in a `.bstro` frontmatter is refused: `bloodstro.extras.img.Error` is not in the generated render function's
   `fails` row (std and content errors are). The gallery wraps it in `try`/`catch` with an empty result. Astro: a failing `getImage` fails the build.
-- Requested from compiler-agent (add the extras error kinds to the page `fails` row, like `bloodstro.content.ContentError`).
+-.
 
 ## 22. FIXED (content 3685ce1 + compiler 0eb9e6e for .md images; data, images and fonts stay `prerender = true` like Astro; demo_cwd 3/3): On-demand pages read project files at request time (data collections, get_image, fonts, Markdown images)
 - In server output every page renders on demand, and `data_collection`/`file_collection` (glob_raw/file_raw), `Optimizer.get_image` (`Fs.read` of
@@ -131,14 +131,13 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   `src="../../assets/gallery/arterial.png"`. Astro bundles these at build time, so its server runs from anywhere.
 - Demo: `/data`, `/gallery`, `/fonts` now `export prerender = true` (built once, also in server output); the home page and BenchCard read their
   JSON with build-time `import_raw`. Left: `.md` pages cannot be prerendered from frontmatter, so `/gallery/notes` still depends on the cwd.
-- Proof: `demo_cwd.py` "--client <abs dist/client>" (66/67 paths equal, /gallery/notes differs). Requested from content-agent (snapshot data
-  collections and optimized assets into the build like md collections) and compiler-agent (`prerender` for .md pages).
+- Proof: `demo_cwd.py` "--client <abs dist/client>" (66/67 paths equal, /gallery/notes differs). and `prerender` for .md pages.
 
 ## 23. The server binary looks for `dist/client` relative to the working directory
 - `cd elsewhere && /path/to/dist/server --port N`: every static file 404s (`/_bs/<css>`, `/favicon.svg`) and prerendered pages are not served
   (`/data` falls through to an on-demand render, 500). `rt/src/config.blood` says the default is "dist/client next to the binary", but
   `RunOpts.client` is the cwd-relative string `"dist/client"`. Astro's `entry.mjs` resolves its client dir from its own location.
-- Proof: `demo_cwd.py` "from another cwd with no flags" (4 pages differ; with `--client` set they do not). Requested from rt-agent.
+- Proof: `demo_cwd.py` "from another cwd with no flags" (4 pages differ; with `--client` set they do not)..
 
 ## 24. FIXED (82b28e6, demo switched to `bloodstro.rt.action_validated`): actions field rules cannot report several fields, and do not run when another field fails decoding
 - `/contact` posts `name=&email=x&message=`. Astro 7.5.3 (Zod `z.object` with `.refine` rules) answers 400 with three fields:
@@ -146,7 +145,7 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   Bloodstro answers with the two decode errors only: the handler, where the rules live, never runs when decoding fails, and
   `ActionError.input(field, message)` holds one field, so even a handler could not return all three.
 - Ask: a way to give an action per-field rules that run on the decoded fields next to the type errors (Zod's object
-  semantics), or at least `ActionError.inputs(Vec<(field, message)>)`. Proof: `demo_actions.py` "every field bad" (10/11). rt-agent.
+  semantics), or at least `ActionError.inputs(Vec<(field, message)>)`. Proof: `demo_actions.py` "every field bad" (10/11). the runtime.
 - Demo now: the contact action decodes every field as `Option<str>` and builds Zod's issues itself (invalid_type for a missing
   field, custom for a failed rule, schema order) into one `ActionError` (its fields are public). Body equal to Astro's, issues
   included: `demo_actions.py` 10/10. A helper in rt would save every site this code.
@@ -156,14 +155,14 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   ("cannot pass named fn ... declares needs"), and a closure wrapper is refused too (fn callbacks capture no services).
   Astro's middleware steps are ordinary async functions (`performance.now()` in a timing step works).
 - Demo: the timer wraps `sequence2(request_id, auth_gate)` inside `on_request` (which may use the clock); the twin uses
-  `sequence(timing, requestId, authGate)` so the order is the same. Requested from rt-agent.
+  `sequence(timing, requestId, authGate)` so the order is the same..
 
 ## 26. FIXED (c902ef7; demo_gallery 5/5): Markdown images come out as PNG where Astro writes WebP
 - `/gallery/notes` (`![..](../../assets/gallery/arterial.png)`): Bloodstro writes `/_bs/img/arterial-<h>-960x640.png` (14225 B), Astro 7.5.3
   writes `/_astro/arterial.<h>.webp`. `imgmd.Options.format` defaults to `.Auto`, which picks the smallest of JPEG, lossless WebP and PNG
   (lossless WebP is 44862 B here), so a flat drawing stays PNG. Astro's default output format for local images, Markdown ones included, is
   WebP (lossy, quality 80), and the lossy encoder exists since 7264cfe. Seen with af022b3 and HEAD 7078d79; it passed (webp) with the CLI before.
-- Proof: `demo_gallery.py` "Markdown images: same attributes (... webp) and text" (4/5). Requested from content-agent.
+- Proof: `demo_gallery.py` "Markdown images: same attributes (... webp) and text" (4/5)..
 
 ## 27. FIXED (8fa74e5, lightningcss like Vite; demo_frameworks needs no target normalization): Tailwind output minified for other browser targets than Astro's
 - `/tailwind`: the tailwindcss binary's `--minify` output differs from @tailwindcss/vite in an Astro 7.5.3 build in three places:
@@ -171,4 +170,4 @@ Each item: where, repro, expected. Found with `bloodstro` built from `/home/ubun
   (Astro: `@media (width>=40rem)`), and Astro ends the file with a newline. Rules, selectors and declarations are otherwise equal
   (6932 B vs 6889 B). Lightning CSS targets differ (Vite's build target vs the binary's defaults).
 - Proof: `demo_frameworks.py` "the Tailwind CSS equals @tailwindcss/vite's rule for rule" normalizes exactly these two forms (the check
-  passes only with that normalization). Requested from build-agent (pass Astro's targets, or note it in GAPS.md).
+  passes only with that normalization)..

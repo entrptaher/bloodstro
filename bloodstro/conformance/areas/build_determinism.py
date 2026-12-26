@@ -1,4 +1,4 @@
-"""Build/determinism (ZERO-GAPS #41): the output of a build is a pure function of the sources. The same site built in two fresh
+"""Build/determinism: the output of a build is a pure function of the sources. The same site built in two fresh
 compile stores, and in a store that was reused after an edit-and-revert (islands added and removed again, an island edited and
 restored), gives byte-identical dist trees (`find dist -type f | sort | xargs sha256sum`).
 Cause of the gap: the wasm Blood emits carries file ids in its bounds-check traps (`call $trap(file id, line)`) and the id of a
@@ -12,7 +12,7 @@ import lib
 
 AREA = "build_determinism"
 SUSPECT = "cli/src/build.blood (reset_island_db, project_db_at), cli/src/islands.blood (build_islands cache key)"
-FIXTURE = os.path.join(os.environ.get("BLOODSTRO_HOME", "/home/ubuntu/dev/bloodstro"), "cli", "fixtures", "site")
+FIXTURE = os.path.join(os.environ["BLOODSTRO_HOME"], "cli", "fixtures", "site")
 CFG = "namespace site.config\n\npub fn config() -> bloodstro.rt.Config {\n    bloodstro.rt.Config {\n        site: \"https://fixture.test\"\n        output: .Static\n    }\n}\n"
 LAYOUT = ("---\nstruct Props { title: str }\nlet { title } = props\n---\n<html><head><title>{title}</title></head><body><slot /></body></html>\n")
 

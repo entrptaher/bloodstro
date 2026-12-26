@@ -1,4 +1,4 @@
-"""rt: ZERO-GAPS #51 host check before router answers (configured redirects), server islands and `/_image`.
+"""rt: host check before router answers (configured redirects), server islands and `/_image`.
 Diffs foreign-Host 403s against live Astro 7.5.3 preview (server.allowedHosts -> Vite preview hostValidationMiddleware,
 which Vite mounts before configurePreviewServer/SSR, so every path answers the same 403)."""
 import atexit, os, shutil, signal, socket, subprocess, time

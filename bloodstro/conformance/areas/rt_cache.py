@@ -26,7 +26,7 @@ PAGES = {
 }
 # Scenarios that cache a page with maxAge 2 / swr 3 get a page of their own (p1, p2, p3, pt, pp, all tagged with the id).
 # A shared /p let the entry of one scenario age into the next one: on a loaded machine the two servers disagreed about
-# whether it was still fresh, stale or gone (rt-agent, ZERO-GAPS #14), and Astro's background revalidation after a
+# whether it was still fresh, stale or gone , and Astro's background revalidation after a
 # STALE answer lands after the response.
 for _id in ("p1", "p2", "p3", "pt", "pp"):
     PAGES[_id] = (PAGES["p"][0].replace("tags: ['p']", "tags: ['%s']" % _id),

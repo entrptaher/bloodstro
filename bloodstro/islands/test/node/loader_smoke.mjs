@@ -1,4 +1,4 @@
-// Node test of the lean loader without a browser (RESUME.md PHASES: browsers run only in the final visual phase): a fake
+// Node test of the lean loader without a browser (the browser test phase: browsers run only in the final visual phase): a fake
 // DOM, the demo's real ThemeToggle wasm, two clicks. The second click only works when the loader sends the island's
 // history and the module replays it (ABI 3, islands/client/island.blood dispatch). usage: node loader_smoke.mjs LOADER WASM
 import fs from "node:fs";

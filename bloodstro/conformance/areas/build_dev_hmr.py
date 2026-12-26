@@ -7,8 +7,8 @@ import lib
 
 SUSPECT = "cli/src/dev.blood (classify_change, build id kind), rt/src/server.blood (dev_head client)"
 AREA = "build_dev_hmr"
-PY = "/home/ubuntu/dev/bloodstro/islands/.venv/bin/python"
-FIX = "/home/ubuntu/dev/bloodstro/cli/fixtures/site/src/islands"
+PY = lib.BROWSER_PY
+FIX = os.path.join(lib.REPO_ROOT, "bloodstro", "cli", "fixtures", "site", "src", "islands")
 
 FILES = {
     "src/pages/index.bstro": "---\nimport Counter from \"../islands/Counter.bstro\"\n---\n<html><head><title>h</title></head><body>"

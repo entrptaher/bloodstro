@@ -16,7 +16,7 @@ import os, re, shutil, subprocess
 
 BUN_HOME = os.environ.get('BUN_HOME', os.path.expanduser('~/.cache/bs-perf/bun'))
 import shutil as _sh
-# ZERO-GAPS #44: the 1.5 binary in ~/.bun/bin is the one measured (the system bun may be older); BUN= overrides
+# the 1.5 binary in ~/.bun/bin is the one measured (the system bun may be older); BUN= overrides
 _USER_BUN = os.path.expanduser('~/.bun/bin/bun')
 BUN = os.environ.get('BUN') or (_USER_BUN if os.access(_USER_BUN, os.X_OK) else None) or _sh.which('bun') or f'{BUN_HOME}/bin/bun'
 AOT_KINDS = [('aot', '--aot'), ('aot-trim', '--aot --trim --minify'), ('aot-order', '--aot --trim --minify')]  # the last one adds --aot-order
@@ -161,7 +161,7 @@ def probe(F, site, cmd, port, secs=6):
 
 
 
-# ---------------------------------------------------------------- A6: bun build --compile --aot (ZERO-GAPS #44)
+# ---------------------------------------------------------------- A6: bun build --compile --aot
 def bun_major_minor():
     v = bun_version() or '0.0'
     try:
