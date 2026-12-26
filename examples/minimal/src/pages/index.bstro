@@ -1,0 +1,12 @@
+---
+import Base from "../layouts/Base.bstro"
+import Greeting from "../components/Greeting.bstro"
+let topics = ["Pages and layouts", "Components and props", "Global CSS"]
+---
+<Base title="Minimal — Bloodstro">
+  <h1>Minimal Bloodstro site</h1>
+  <p>A static page with a layout, a component, and global CSS.</p>
+  <Greeting name="World" role="visitor" />
+  <h2>What is inside</h2>
+  <ul>{topics.map { t => <li>{t}</li> }}</ul>
+</Base>

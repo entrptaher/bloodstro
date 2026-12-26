@@ -1,0 +1,13 @@
+---
+export prerender = true
+import Base from "../layouts/Base.bstro"
+---
+<Base title="About" description="A page built once at build time, even in server output.">
+  <h1>About</h1>
+  <p>
+    This page has <code>export prerender = true</code>, so the build writes it to
+    <code>dist/client/about/index.html</code> and the server sends that file. Pages without the export
+    are rendered per request.
+  </p>
+  <p><a href="/">Back to the on-demand page</a></p>
+</Base>

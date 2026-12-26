@@ -1,0 +1,19 @@
+---
+import Base from "../layouts/Base.bstro"
+import Counter from "../islands/Counter.bstro"
+
+/// No `export prerender`: with `output: .Server` this page is rendered per request.
+let name = ctx.query_param("name") ?? "world"
+---
+<Base title="Server-rendered page">
+  <h1>Hello, {name}</h1>
+  <p>This page is rendered on demand by the native binary in <code>dist/server</code>. Try <a href="/?name=Bloodstro">/?name=Bloodstro</a>.</p>
+  <h2>JSON endpoint</h2>
+  <p>
+    <a href={"/api/greeting.json?name=${name}"}>/api/greeting.json?name={name}</a> answers the same
+    request as JSON.
+  </p>
+  <h2>Island</h2>
+  <p>The counter below is Blood compiled to WebAssembly; it starts when it scrolls into view.</p>
+  <Counter client:visible start={1} />
+</Base>

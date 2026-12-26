@@ -1,0 +1,12 @@
+namespace site.api.greeting
+
+@derive(std.Json)
+pub struct Greeting {
+    message: str
+    method: str
+}
+
+pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response {
+    let name = ctx.query_param("name") ?? "world"
+    http.Response.json(200, Greeting { message: "hello $name", method: ctx.method.clone() })
+}

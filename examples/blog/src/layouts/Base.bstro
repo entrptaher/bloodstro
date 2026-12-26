@@ -1,0 +1,26 @@
+---
+import "../styles/global.css"
+struct Props { title: str, description: str = "A blog built with Bloodstro" }
+let { title, description } = props
+---
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content={description}>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="alternate" type="application/rss+xml" title="Notebook" href="/rss.xml">
+    <title>{title}</title>
+  </head>
+  <body>
+    <header class="site-head">
+      <a class="brand" href="/">Notebook</a>
+      <nav>
+        <a href="/">Posts</a>
+        <a href="/rss.xml">RSS</a>
+      </nav>
+    </header>
+    <main class="wrap"><slot /></main>
+    <footer class="site-foot">Built with Bloodstro</footer>
+  </body>
+</html>

@@ -1,0 +1,8 @@
+---
+struct Props { name: str, role: str = "reader" }
+let { name, role } = props
+---
+<article class="card">
+  <h2>Hello, {name}</h2>
+  <p>Rendered at build time for a {role}.</p>
+</article>

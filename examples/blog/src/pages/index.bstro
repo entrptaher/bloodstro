@@ -1,0 +1,9 @@
+---
+import Base from "../layouts/Base.bstro"
+import PostCard from "../components/PostCard.bstro"
+let posts = site.lib.posts.all()?
+---
+<Base title="Notebook" description="Short posts about building sites with Bloodstro.">
+  <h1>Latest posts</h1>
+  {posts.map { post => <PostCard post={post} /> }}
+</Base>

@@ -1,0 +1,9 @@
+---
+struct Props { post: bloodstro.content.Entry<site.lib.posts.Post> }
+let { post } = props
+---
+<article class="post-card">
+  <h2><a href={"/blog/${post.slug}"}>{post.data.title}</a></h2>
+  <p class="meta">{post.data.pubDate} · {post.reading_minutes} min read</p>
+  <p>{post.data.description}</p>
+</article>

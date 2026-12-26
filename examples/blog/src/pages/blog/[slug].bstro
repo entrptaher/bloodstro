@@ -1,0 +1,29 @@
+---
+import Base from "../../layouts/Base.bstro"
+
+/// One page per post in src/content/blog.
+pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } fails { bloodstro.content.ContentError, std.sys.IoError } {
+    let paths: Vec<bloodstro.rt.StaticPath> = []
+    for post in site.lib.posts.all()? {
+        paths.push(bloodstro.rt.StaticPath.of("slug", post.slug))
+    }
+    paths
+}
+
+let slug = ctx.param("slug")
+let matches: Vec<bloodstro.content.Entry<site.lib.posts.Post>> = []
+for post in site.lib.posts.all()? {
+    if post.slug == slug { matches.push(post.clone()) }
+}
+---
+{matches.map { post =>
+  <Base title={post.data.title.clone()} description={post.data.description.clone()}>
+    <article class="post">
+      <h1>{post.data.title.clone()}</h1>
+      <p class="meta">{post.data.pubDate.clone()} · {post.reading_minutes} min read</p>
+      <Fragment set:html={post.body_html.clone()} />
+      <ul class="tags">{post.data.tags.clone().map { tag => <li>{tag}</li> }}</ul>
+    </article>
+    <p><a href="/">All posts</a></p>
+  </Base>
+}}

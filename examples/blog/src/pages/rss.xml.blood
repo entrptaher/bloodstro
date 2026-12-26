@@ -1,0 +1,20 @@
+namespace site.rss
+
+pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Fs } {
+    let posts = try { site.lib.posts.all()? } catch { _ => return http.Response.text(500, "content error") }
+    let items: Vec<bloodstro.content.RssItem> = []
+    for post in posts {
+        items.push(bloodstro.content.RssItem {
+            title: post.data.title.clone(),
+            link: "/blog/${post.slug}",
+            pub_date: post.data.pubDate.clone()
+        })
+    }
+    let site = bloodstro.content.Site {
+        title: "Notebook",
+        description: "Short posts about building sites with Bloodstro.",
+        url: ctx.site.clone()
+    }
+    let xml = try { bloodstro.content.rss(site, items)? } catch { _ => return http.Response.text(500, "feed error") }
+    http.Response.text(200, xml).with_content_type("application/xml")
+}

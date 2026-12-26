@@ -1,0 +1,17 @@
+namespace site.lib.posts
+
+/// The frontmatter schema of every file in src/content/blog.
+@derive(std.Json)
+pub struct Post {
+    title: str
+    pubDate: str
+    description: str
+    tags: Vec<str> = []
+}
+
+/// Every post, newest first.
+pub fn all() -> Vec<bloodstro.content.Entry<Post>> needs { std.sys.Fs } fails { bloodstro.content.ContentError, std.sys.IoError } {
+    let posts: Vec<bloodstro.content.Entry<Post>> = bloodstro.content.collection<Post>("src/content/blog")?
+    bloodstro.content.sort_by_date(mut posts, true)
+    posts
+}

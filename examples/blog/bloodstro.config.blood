@@ -1,0 +1,9 @@
+namespace site.config
+
+pub fn config() -> bloodstro.rt.Config {
+    bloodstro.rt.Config {
+        site: "https://example.com"
+        output: .Static
+        sitemap: .Some(bloodstro.rt.SitemapConfig { changefreq: "weekly" })
+    }
+}
