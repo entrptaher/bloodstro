@@ -1,3 +1,0 @@
-Workspace for the demo parity scripts. `fw/` holds an exported copy of bloodstro plus its built CLI (fw/cli/out/bloodstro).
-Refresh it with `bash bloodstro-demo/scripts/parity/fw-refresh.sh`.
-run.sh (sync+build demo and twin), conf.sh demo_x (one area), shot.sh name path [astro-path] (screens + pixel diff).

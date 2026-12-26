@@ -115,7 +115,7 @@ out = dict(generated=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), framewo
            passed=sum(r["passed"] for r in rows), total=sum(r["total"] for r in rows), green=sum(1 for r in rows if r["ok"]), pages=rows)
 for path in OUTS:
     with open(path, "w") as f:
-        # compact: the pages embed this file at build time (import_raw), so its bytes are generated code (SCORE #12)
+        # compact: the pages embed this file at build time (import_raw), so its bytes are generated code
         json.dump(out, f, separators=(",", ":"), ensure_ascii=False)
         f.write("\n")
 print("%d/%d checks, %d/%d rows green -> %s" % (out["passed"], out["total"], out["green"], len(rows), ", ".join(OUTS)))

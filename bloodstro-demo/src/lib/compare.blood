@@ -1,7 +1,7 @@
 namespace site.lib.compare
 
 // Shapes of src/data/compare/*.json (written by scripts/compare/snapshot.py) used by more than one /compare page.
-// One declaration each, so the JSON decoders exist once (SCORE #12: generated code and check time).
+// One declaration each, so the JSON decoders exist once.
 
 /// Bytes of one kind of file: raw, gzip and brotli.
 @derive(std.Json)
