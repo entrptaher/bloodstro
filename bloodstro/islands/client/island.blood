@@ -1,7 +1,7 @@
 namespace bsclient
 
-/// Version of the contract between `bloodstro-islands.js` and an island module. The loader reads it
-/// from the `bs_abi` export and refuses a module that reports another.
+/// Version of the contract between `bloodstro-islands.js` and an island module: an ABI 3 module exports
+/// `bs_event` only and mounts with `count` 0 (see `src/entry.blood`).
 pub const ABI_VERSION: u32 = 3
 
 /// The `bs_event` token that means "props changed".

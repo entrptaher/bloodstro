@@ -4,7 +4,7 @@ Measure: `python3 bloodstro-demo/scripts/weight.py bloodstro-demo/dist` (static 
 
 | item | state | proof |
 |---|---|---|
-| lean wasm runtime ABI 2 (bs_mount + bs_event only) | done | `cd bloodstro/islands && blood test` |
+| lean wasm runtime ABI 3 (`bs_event` only) | done | `cd bloodstro/islands && blood test` |
 | cli entry exports ABI 3 | done | `ls -l bloodstro-demo/dist/_bs/*.wasm` |
 | lean loader 2.7 KB raw / 1.45 KB gz / 1.23 KB br; long one is `assets/bloodstro-islands.full.js` | done, misses the 1 KB gz target | `gzip -9c bloodstro/islands/assets/bloodstro-islands.min.js \| wc -c` |
 | ThemeToggle 4.2 KB br, Counter 4.9 KB br, Search 6.4 KB br | done | `scripts/weight.py` |
