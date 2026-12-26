@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks a built site (dist dir) for the router + page loader merge (patches/platform-router-merge.py): a page with
+"""Checks a built site (dist dir) for the router + page loader merge: a page with
 islands links one `bs-page.<hash>.js` (guarded router + its loader, `__loader` names it) and no other router/loader file;
 a page without islands links the guarded router only; every merged file parses as an ES module. No browser.
 usage: router_merge.py <dist> [--min-island-pages N]"""
