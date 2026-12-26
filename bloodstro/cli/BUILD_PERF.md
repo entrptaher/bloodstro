@@ -1,6 +1,6 @@
 # Build time and memory
 
-Profile with `bash cli/scripts/perf.sh cold|warm|edit` (private copy of bloodstro-demo, private store and
+Profile with `bash bloodstro/cli/scripts/perf.sh cold|warm|edit` (a scratch copy of the demo site, its own store and
 `XDG_CACHE_HOME`, only downloaded `pkgs` kept). It prints user+sys CPU and peak RSS from `/usr/bin/time -v`, which
 are robust to load; `BLOODSTRO_TIMING=1` adds per-phase timers (`[phase] ...`). These are profiling numbers, not the
 final benchmark.
@@ -13,7 +13,7 @@ compiles island wasm after the site binary.
 
 ## Changes
 
-- Seed (`cli/scripts/seed.sh`, output `cli/out/seed`, ~290 MB, ~40 s, keyed by the `blood --version` line):
+- Seed (`bloodstro/cli/scripts/seed.sh`, output `bloodstro/cli/out/seed`, ~290 MB, ~40 s, keyed by the `blood --version` line):
   databases of three minimal projects (plain site, site with extras, one island) after a build, plus `k2-std` and the
   lock cache. A new project database starts as a copy of the matching seed database (`project_db` in
   src/build.blood), so the framework is already checked and compiled. A seed from another toolchain is ignored;
@@ -35,8 +35,7 @@ compiles island wasm after the site binary.
 | cold, seed, BLOOD_JOBS=1 | 3.9 s | 8.5 s | 518 MB |
 | one-page edit after a cold seeded build | 1.4 to 2.0 s | 1.9 to 2.1 s | 290 MB |
 
-Targets (PARITY_PLAN.md): cold < 5 s (met with a seed), peak RSS < 450 MB (not met), warm one-page rebuild < 0.5 s
-(not met).
+Targets: cold < 5 s (met with a seed), peak RSS < 450 MB (not met), warm one-page rebuild < 0.5 s (not met).
 
 ## Where the rest goes (`blood --self-profile`, seeded cold site compile alone)
 
@@ -71,9 +70,9 @@ blood (the first 1.3 s with a full re-stage, then about 0.7 s each) plus 0.17 s 
 BLOOD_JOBS=1 do not change it. A cold seeded demo build is therefore about 4 s CPU for the site, 4.2 s for the
 islands and 1 s for the rest (9.2 s total, 3.4-4.4 s wall).
 
-### What incremental staging would win (ceiling, measured without patching blood)
+### What incremental staging would win (measured ceiling)
 
-a staging-ceiling benchmark script (blood 0.0.19, BLOOD_JOBS=1, the perf demo's generated workspace, one database, each case
+A staging benchmark (blood 0.0.19, BLOOD_JOBS=1, the demo's generated workspace, one database, each case
 after the previous one, `blood --self-profile-json build site.main` under `/usr/bin/time`; 2026-12-24):
 
 | case | `fallback` | stage | emit | process peak RSS | CPU |
@@ -84,10 +83,9 @@ after the previous one, `blood --self-profile-json build site.main` under `/usr/
 | one new file with one plain `pub fn` | `layout_changed` | +316 MB (full) | +79 MB | 437 MB | 3.3 s |
 
 The seeded cold compile peaks at 704 MB (stage +315 MB kept until `release_for_emit`, dispatch +242 MB, close
-+113 MB). A compile with no fallback at all still peaks at 700 MB once it has page code to emit, in `emit`. So a
-blood patch that staged added declarations incrementally would save the 1.6 s `fallback_full_stage` CPU but at
-most about 20 MB of the cold peak. I did not build a patched blood: the compiler is 1.49M lines and this ceiling
-already shows the patch cannot reach the 450 MB target. The memory floor is emit: for a one-literal edit it grows
++113 MB). A compile with no fallback at all still peaks at 700 MB once it has page code to emit, in `emit`. So
+staging added declarations incrementally would save the 1.6 s `fallback_full_stage` CPU but at most about 20 MB of
+the cold peak, which cannot reach the 450 MB target. The memory floor is emit: for a one-literal edit it grows
 by 525 MB, far more than the changed shard, and `emit_build_fn_shards` (`compiler/emit/shard/plan.blood:406`)
 receives the whole closed program (`ClosedBundle`). That is the ask in GAPS.md.
 
@@ -95,15 +93,15 @@ receives the whole closed program (`ClosedBundle`). That is the ask in GAPS.md.
 
 In `bloodstro dev` the compiler writes each unit's static markup to `<cacheDir>/strings/<unit>.txt` (outside the Blood
 package; `<len>:<bytes>` chunks) and the page code reads it at render (`site.bs_strs.load(id, n)`), so a text-only
-edit produces identical generated Blood and the dev loop skips `blood build` (62f6988). Production builds keep the
+edit produces identical generated Blood and the dev loop skips `blood build`. Production builds keep the
 markup as literals (the server binary must not depend on the project's cache directory).
 
-Measured with `bloodstro/cli/scripts/devedit.sh` (private copy of bloodstro-demo at 1baf66d, `bloodstro dev`, edit the
+Measured with `bloodstro/cli/scripts/devedit.sh` (a scratch copy of the demo site, `bloodstro dev`, edit the
 `<h1>` of about.bstro, time until the new text is served; 4 edits, load ~2, nice 10, BLOOD_JOBS=2, 2026-12-24):
 
 | CLI | edit -> served | dev log |
 |---|---|---|
-| before (HEAD 9b8e0f3) | 9.0 s, then 3.7 s, 3.7 s, 3.7 s | `rebuilt in 3614-8985 ms` (blood build each time) |
+| before | 9.0 s, then 3.7 s, 3.7 s, 3.7 s | `rebuilt in 3614-8985 ms` (blood build each time) |
 | after | 0.16 s, 0.30 s, 0.32 s, 0.17 s | `blood build skipped`, `rebuilt in 266-457 ms` |
 
 `perf.sh edit` measures `bloodstro build` (production), which still compiles literals, so its number does not move
@@ -117,16 +115,15 @@ next to the running binary, then the cache path). The generated unit is now 2.6 
 depends only on the collection names, so a markdown edit leaves the generated Blood identical.
 Measured on the demo (perf workdir after `perf.sh cold`, load ~7, 2026-12-24): after a one-line edit of a blog post,
 `blood build` takes 75-82 ms (whole `bloodstro build` 3.6-3.9 s wall, the rest is outside blood). The before value
-was not re-measured (CPU limits); BUILD_PERF above has 1.06 s for a one-literal change, and the old content store
+was not re-measured (CPU limits); the table above has 1.06 s for a one-literal change, and the old content store
 regenerated on every content edit.
 Deploy: `dist/server` needs `dist/server.content.json` (copy of the cache file) when it runs on another machine or
-path; tracked in `PARITY_PLAN.md` build budgets.
+path.
 
 ## Blood 0.0.22 evaluated against 0.0.19 (2026-12-24)
 
-Private toolchain (installed into a private prefix with its own HOME and `.cache/blood`, leaving `~/.blood` and
-the shared cache untouched), same tree, a fresh seed per toolchain, alternating `perf.sh cold` runs on the demo
-(shared machine, load about 4), plus `--self-profile` of the seeded site compile from phase self-profiles:
+A separate toolchain install (its own prefix, `HOME` and `.cache/blood`), the same tree, a fresh seed per toolchain,
+alternating `perf.sh cold` runs on the demo (load about 4), plus `--self-profile` of the seeded site compile:
 
 | | 0.0.19 | 0.0.22 |
 |---|---|---|
@@ -136,18 +133,19 @@ the shared cache untouched), same tree, a fresh seed per toolchain, alternating 
 | check / stage / `fallback_full_stage` | 8.64 s / +315 MB / 1.40 s | 9.00 s / +339 MB / 1.61 s |
 
 0.0.22 still re-stages every package on a new declaration (`fallback_full_stage` present, stage +339 MB), so the
-#13 memory floor is unchanged; peak RSS is 1-4% lower, CPU and wall equal within noise. Breaking changes that hit
-bloodstro: both committed `package.lock` files pin official packages to `refs/tags/v0.0.19` (`blood pkg update`
-moves them to v0.0.22; kit has the updated locks), and pkg/http adds the body variant `SizedEmpty`, which makes the
-exhaustive match in rt/src/middleware.blood `response_text` fail (`blood-0.0.22/rt-sizedempty.py`, a catch-all arm
-that also compiles on 0.0.19). A project's generated `package.lock` from the old toolchain used to be reused after
-an upgrade (it is only redone when a manifest is newer), which fails the build; the lock is now stamped with the
-toolchain and its cache key includes it (build.blood `ensure_lock`, integrations runner lock). With those three
-changes: CLI builds, unit 503/503, e2e 216/216 (including a project still holding a 0.0.19 lock).
+memory floor is unchanged; peak RSS is 1-4% lower, CPU and wall equal within noise. Three breaking changes have to
+be handled: both committed `package.lock` files pin official packages to `refs/tags/v0.0.19` (`blood pkg update`
+moves them to v0.0.22); pkg/http adds the body variant `SizedEmpty`, which makes the exhaustive match in
+rt/src/middleware.blood `response_text` fail (a catch-all arm compiles on both toolchains); and a project's
+generated `package.lock` from the old toolchain used to be reused after an upgrade (it is only redone when a
+manifest is newer), which fails the build, so the lock is now stamped with the toolchain and its cache key
+includes it (build.blood `ensure_lock`, integrations runner lock). With those three changes the CLI builds, the
+unit tests pass (503/503) and the end-to-end suite passes (216/216), including a project still holding a 0.0.19
+lock.
 
-## Build peak RAM (SCOREBOARD #13), 2026-12-24 17:30, 16-core machine
+## Build peak RAM, 2026-12-24 17:30, 16 cores
 
-Cold demo build, HEAD 97c99cf, fresh seed: `BUDGET=0 bash cli/scripts/perf.sh cold` -> 14.26 s wall, 17.85 s CPU,
+Cold demo build, fresh seed: `BUDGET=0 bash bloodstro/cli/scripts/perf.sh cold` -> 14.26 s wall, 17.85 s CPU,
 peak 934 MB (704 MB at the 11:18 measurement; the demo and framework grew since). Per stage
 (seeded site compile alone with `--self-profile-json`): stage +447 MB (fallback_full_stage:
 `layout_changed`), close +154 MB (peak 940 MB), release_for_emit -508 MB, emit peak 1075 MB without an object cache.
@@ -155,8 +153,8 @@ The site's own generated code is 288 KB of 7.6 MB staged Blood source (http 2.6 
 tls 0.6 MB, md 0.4 MB, rt 0.4 MB, brotli 0.3 MB, content 0.3 MB, syntax 0.3 MB, yaml 0.2 MB), so the peak is set by
 re-staging and closing the framework and packages, not by the site.
 
-Tried, no gain:
-- `blood-staging-experiment.py` (ask (a)) built into a private 0.0.19 compiler (`~/.cache/bs-build/blood-dev`; it needs
+Measured, no gain:
+- A staging experiment built into a separate 0.0.19 compiler (`~/.cache/bs-build/blood-dev`; it needs
   its own std-store: `blood-dev build --std-store DIR` in the source copy, 116 s / 1.3 GB, then `BLOOD_STD_STORE=DIR`):
   "pub fn appended" and "new file" still end in `pending_decl` + fallback_full_stage. The seeded build takes the
   frozen-index branch (`edit.blood:471-484`, `checkout_bind_admit_added_indexed`), which the experiment does not change.
@@ -164,15 +162,15 @@ Tried, no gain:
   peak would stay.
 - `blood check` before `blood build` on the seeded db: check 838 MB (`cold_store`), the build still `layout_changed`,
   996 MB.
-Remaining levers are upstream (GAPS.md [build/blood]): admit added files with nominal items into a frozen checkout
+Remaining levers are upstream (GAPS.md): admit added files with nominal items into a frozen checkout
 under `blood build`, and bound emit by shard instead of the closed program.
 
-## #20 spike: can a site build reuse a prebuilt framework library? (2026-12-24 19:30, blood 0.0.19)
+## Can a site build reuse a prebuilt framework library? (2026-12-24 19:30, blood 0.0.19)
 
 Blood has no prebuilt Blood-library artifact. `blood build --emit` knows exe, dylib (a hot-reload image for an
 `--export-rt` host), cdylib/staticlib (C ABI) and ir; dependencies are always source (`.Blood`, `.Path`, `.Git`;
 docs/guide/packages.md). What a built dependency saves was measured with staged builds
-with and without an unused dependency (private db and blood cache per case, BLOOD_JOBS=2, `/usr/bin/time` peak, `--self-profile-json` stages):
+with and without an unused dependency (a separate database and blood cache per case, BLOOD_JOBS=2, `/usr/bin/time` peak, `--self-profile-json` stages):
 
 | case | wall | CPU | peak | stage |
 |---|---|---|---|---|
@@ -185,19 +183,19 @@ with and without an unused dependency (private db and blood cache per case, BLOO
 So a dependency that is already built costs nothing extra only for body edits. Any added declaration in the app
 re-stages every package it declares, whether its code is reached or not (http declared but unused: +125 MB), and
 the re-stage costs more than the cold stage. A new site always adds declarations relative to the seed, so "stage only
-the 288 KB of generated code" is out of reach without the upstream staging fix (GAPS [build/blood] ask (a)). The demo
-now (seeded, `--dev`, `a self-profile stage breakdown`): stage +415..431 MB, close +150, emit +87, peak 915-938 MB; with the seed the
-framework objects are reused (5,749 of 8,030 emit shards hit), only staging is redone. No large refactor started.
-A seed project built with server output (built from a release-output seed project) gives release builds of the demo
-7,219 of 8,040 shard hits (a `--dev` seed gives 0), but its peak was 1,138 MB and the release timings I took mixed
+the 288 KB of generated code" is out of reach without the upstream staging fix (GAPS.md). The demo
+now (seeded, `--dev`, stage breakdown from `--self-profile`): stage +415..431 MB, close +150, emit +87, peak 915-938 MB; with the seed the
+framework objects are reused (5,749 of 8,030 emit shards hit), only staging is redone.
+A seed project built with server output gives release builds of the demo
+7,219 of 8,040 shard hits (a `--dev` seed gives 0), but its peak was 1,138 MB and the release timings mixed
 shared and private blood caches, so no release number is claimed here; the demo builds with `--dev` (static).
 
-Measurement trap found on the way: `valid_seed()` treats any value of `BLOODSTRO_NO_SEED` as "no seed", so
-`BLOODSTRO_NO_SEED=0` also disables the seed (my 19:20 "seed vs no seed: no difference" runs were all unseeded:
-25-27 s, 1.22-1.27 GB; seeded: 8.9-9.8 s, 942-1,000 MB). Also: blood auto-prunes `~/.cache/blood` (pkgs included) over
+Measurement trap: `valid_seed()` treats any value of `BLOODSTRO_NO_SEED` as "no seed", so
+`BLOODSTRO_NO_SEED=0` also disables the seed; an earlier set of "seed vs no seed: no difference" runs was therefore
+unseeded (25-27 s, 1.22-1.27 GB; seeded: 8.9-9.8 s, 942-1,000 MB). Also: blood auto-prunes `~/.cache/blood` (pkgs included) over
 `BLOOD_CACHE_MAX_GB` (10 GB default); perf.sh now takes `PKGS=<complete pkgs dir>`.
 
-## #15 dev cold start: the remaining seconds (2026-12-24 19:50)
+## Dev cold start: the remaining seconds (2026-12-24 19:50)
 
 Profile of the quick build (measured with a timing shim around `blood`, phases from BLOODSTRO_TIMING):
 generate 558 ms (parse 234, copy_framework 188), islands planning 213-281 ms (of it the island seed database copy,
@@ -209,7 +207,7 @@ close 0.4 s, link 0.3 s). Cut on the bloodstro side:
 - `prefetch_seed_dbs` (build.blood) starts both seed database copies in the background at the top of `prepare`;
   the site build claims its copy (`<db>.seed-site[-extras]`), island jobs wait for theirs inside the job script
   (`blood_args_job`): islands planning 213 -> 18-24 ms, no copy left on the critical path.
-Result, `PKGS=... RUNS=3 BUDGET=0 bash cli/scripts/perf.sh devstart` at load 4.9: first 200 on / 2.78 / 2.82 / 2.80 s,
+Result, `PKGS=... RUNS=3 BUDGET=0 bash bloodstro/cli/scripts/perf.sh devstart` at load 4.9: first 200 on / 2.78 / 2.82 / 2.80 s,
 median 2.80 s (3.83 s at load 2.6 before these changes, same harness), all routes 8.9-10.9 s (11.5-15.0 s), restart
 0.16 s. Astro dev: 3.29 s. What is left is blood itself (stage fallback and check of the quick subset: upstream).
 Cold build (`perf.sh cold`, seeded): 8.9-9.8 s wall, 16.1-17.1 s CPU, 942-1,000 MB peak; RAM unchanged (staging floor).

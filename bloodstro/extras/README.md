@@ -1,13 +1,21 @@
 # bloodstro.extras
 
 Astro-parity extras that sit beside the core runtime. Everything here is library code that core (rt/cli) calls;
-nothing in this package starts a server. Every item has a test under `test/` (run them with `scripts/standalone.sh test extras`).
-
-Run Blood tests with `scripts/standalone.sh test extras` (a private workspace copy of extras + content, so the
-shared `package.lock` is untouched). Browser tests: `test/browser/run.sh` (Python Playwright, venv in `../islands/.venv`).
+nothing in this package starts a server.
 
 Namespaces: `bloodstro.extras.{i18n,env,security,cookies,minify,compress,img,code,util}`.
 The package depends on `image`, `brotli` and `bloodstro.content` (read-only, for the highlighter).
+
+## Testing
+
+```text
+bash bloodstro/extras/scripts/standalone.sh test extras   # blood test in a private workspace copy of extras + content
+bash bloodstro/extras/scripts/build-assets.sh             # minify the router and prefetch scripts (needs esbuild)
+bash bloodstro/extras/test/browser/run.sh                 # router and prefetch in headless Chromium
+```
+
+`standalone.sh` leaves the shared `package.lock` untouched. The browser tests use Python Playwright with the
+virtualenv in `../islands/.venv`.
 
 ## How core should call each piece
 
@@ -48,14 +56,19 @@ let (html, variants) = op.picture(src_bytes, "hero", opts, [.Webp], .Jpeg)
 ```
 Needs `std.sys.Fs`. Files are `<stem>-<10 hex blake3 of output>-<w>x<h>.<ext>` under `/_bs/img/` (immutable-cacheable);
 re-encodes are skipped through the disk cache keyed by source hash + size + format + quality + fit + matte.
-`render(...)` is the pure (no files) variant. Formats: output jpeg (lossy 4:2:0), png, webp (**lossless only**), qoi, and `Auto`
-(smallest of jpeg/webp/png); input png, jpeg, gif (first frame), webp, bmp, qoi, ppm. No AVIF, no EXIF rotation.
+`render(...)` is the pure (no files) variant. Formats: output jpeg (lossy 4:2:0), png, webp (lossy VP8 from
+`imgwebp.blood`, lossless VP8L at quality 100), qoi, and `Auto` (smallest of jpeg/webp/png); input png, jpeg, gif
+(first frame), webp, bmp, qoi, ppm. AVIF needs the optional `avifenc` binary (`BLOODSTRO_AVIFENC`, else `PATH`);
+without it an `.Avif` request writes lossy WebP and a warning. EXIF orientation of a JPEG is applied before resizing.
 Never upscales; `fit`: Cover, Contain, Fill, Inside; `width`/`height` attrs always emitted (no layout shift);
 `loading="lazy" decoding="async"` by default, `priority: true` gives `eager` + `fetchpriority="high"`.
 
 ### Client router and prefetch (`<ClientRouter />`, `data-astro-prefetch`)
-`assets/dist/bs-router.min.js` (1999 B gzip) and `assets/dist/bs-prefetch.min.js` (1119 B gzip); rebuild with `scripts/build-assets.sh`.
-Core copies them to fingerprinted `/_bs/router.<hash>.js` / `/_bs/prefetch.<hash>.js` and emits
+The sources are `assets/bs-router.js` and `assets/bs-prefetch.js`; `scripts/build-assets.sh` minifies them into
+`assets/dist/bs-router.min.js` (1999 B gzip) and `assets/dist/bs-prefetch.min.js` (1119 B gzip), which are build
+output and not committed, so run it once before a build that uses the router or prefetch.
+Core copies the minified files to fingerprinted `/_bs/bs-router.<hash>.js` (wrapped in a once-only guard) and
+`/_bs/bs-prefetch.<hash>.js`, and emits
 `<script src="..."></script>` in `<head>` of pages whose layout uses `<ClientRouter />` / enables prefetch.
 - Router: intercepts same-origin `<a>` clicks, GET/POST forms, back/forward; opt out with `data-bs-reload`; keep an element
   across pages with `data-bs-persist="id"`; keep a head element with `data-bs-keep`; scripts run once per page load unless

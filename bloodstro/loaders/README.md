@@ -16,4 +16,29 @@ and return `Vec<bloodstro.content.RawEntry>`. Validate with `bloodstro.content.c
 write them into a persisted store with `into_store(mut ctx, entries)` (`bloodstro.content.LoaderContext`).
 Failures are `LoaderError { url, status, message }`.
 
-Tests: `scripts/standalone.sh test loaders` (private workspace with content; the http grants are in the script).
+## Fonts (`fonts.blood`)
+
+`google(family, weights, styles, subsets, dir, api)` and `fontsource(id, weights, styles, subsets, dir, cdn)` fetch
+the provider's stylesheet with a current Chrome User-Agent, download every `@font-face` file into `dir` and return
+`Vec<bloodstro.extras.fonts.FontVariant>` for `render_family`. `parse_faces(css)` reads a stylesheet without
+downloading anything and `download_faces(faces, dir, subsets)` does the download. Failures are
+`ProviderError { url, message }`.
+
+## Remote images (`images.blood`)
+
+`fetch_remote(url, cfg, max_bytes)`, `remote_source(url, cfg)` (bytes, width, height, format),
+`infer_remote_size(url, cfg)` (Astro's `inferSize`) and `respond_with_fetch(query, cfg)` for the image endpoint with
+a remote `href`. Every hop of a redirect is checked against `image.domains` / `image.remotePatterns`, non-2xx
+answers and bodies over `max_bytes` are refused, and failures are `RemoteError { url, status, message }`.
+
+## Build-time wrappers (`net.blood`)
+
+`bloodstro.loaders.net` holds the same functions with the HTTP client provided inside (`http.ClientFetch` over TLS,
+system DNS), so a page's frontmatter can call them with the effects of its own row. Build-time fetches allow
+`http://` and private addresses, as Astro's do; the on-demand image endpoint keeps its allowlist in front of every
+fetch.
+
+## Tests
+
+`bash bloodstro/loaders/scripts/standalone.sh test loaders` runs them in a private workspace copy (loaders, content
+and extras; the http grants are in the script).

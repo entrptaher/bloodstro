@@ -4,8 +4,18 @@ Markdown, frontmatter, content collections, MDX conversion, RSS and sitemap for 
 Package `bloodstro.content`, namespace `bloodstro.content`. Deps: `md`, `yaml`, `syntax` (all pure
 Blood, no capabilities). Test dep: `xml`. Collections need `std.sys.Fs`.
 
-Run the tests (55+ tests): `scripts/standalone.sh test` (copies the package to `/tmp/bs-content-ws`
-so it works without the sibling workspace members), or `blood test` from the workspace.
+## Testing
+
+```text
+bash bloodstro/content/scripts/standalone.sh test   # blood test in a private copy of the package
+bash bloodstro/content/scripts/parity.sh            # markdown output against Astro 7.5.3's processor
+bash bloodstro/content/scripts/xmllint_feeds.sh     # xmllint --noout on generated feeds and sitemaps
+```
+
+`standalone.sh` copies the package to a scratch workspace (`$BS_CONTENT_WS`, default `/tmp/bs-content-ws`) so it
+runs without the sibling workspace members; `blood test` from the workspace works too. `parity.sh` compares the
+Markdown of a directory (default: the Astro twin's blog content) with Astro 7's processor and needs Node;
+`xmllint_feeds.sh` needs `libxml2-utils`.
 
 ## API
 
@@ -49,6 +59,18 @@ Feeds (`feeds.blood`)
 - `iso_to_rfc822(iso)`, `iso_to_epoch(iso)`, `absolute_url(site_url, link)`, `encode_url`, `cdata`
 
 All of these `fails { ContentError }` helpers are intended to be called with `?` from generated code.
+
+Other modules:
+
+- `loader.blood`: the Content Layer loader API (`LoaderContext`, `ctx.store`, `ctx.log`). The store persists
+  between builds and keeps a digest per entry, so `store.set` reports whether an entry really changed.
+- `live.blood`: live collections (`LiveLoad`, `get_live_collection<T>`, `get_live_entry`): entries fetched at
+  request time, validated against `T`, returned in Astro's result shapes with `error` instead of a throw.
+- `sanitize.blood`: an HTML sanitiser with `sanitize-html`'s defaults, for RSS `content`.
+- `mdoc.blood`: Markdoc (`.mdoc`): tags, variables, `if`/`else`, annotations and partials, with tags mapped to
+  HTML elements by `MarkdocConfig`.
+- `satteri.blood`: renders a non-default `markdown()` config through Astro's own processor in node at build
+  time, with a disk cache keyed by content and options.
 
 ## Markdown behavior
 
@@ -216,10 +238,11 @@ That is about 0.12 ms per file cold. For reference, Astro 7.5.3's markdown proce
 excluded) took 2,284 ms (2,222-2,588), producing 10.78 MB of HTML. The comparison is not like for like:
 Shiki is a TextMate engine with inline-colored output, `pkg/syntax` is a line lexer with CSS classes.
 
-Reproduce: `bench/run.sh` (builds the benchmark in a throwaway workspace and runs it),
-`node bench/astro_md.mjs` for the Astro number (reads the files `run.sh` wrote to `/tmp/bs-bench-posts`).
+Reproduce: `bench/run.sh` (builds the benchmark in a throwaway workspace, `$BS_BENCH_WS`, and runs it), then
+`node bench/astro_md.mjs` for the Astro number (reads the posts directory `run.sh` wrote, by default
+`/tmp/bs-bench-posts`; pass a directory to change it).
 
 ## Known limits
 
-See `../GAPS.md`. The highlighter is a line lexer, not a TextMate engine; MDX
+See [../GAPS.md](../GAPS.md). The highlighter is a line lexer, not a TextMate engine; MDX
 expressions are Blood, not JavaScript; `mdx_to_bstro` has no JS `export function` support.

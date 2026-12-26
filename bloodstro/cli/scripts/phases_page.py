@@ -53,10 +53,10 @@ def main():
              "from /proc; Bloodstro phases end at its `[phase]` lines, Astro phases at its own build log lines). "
              "Do not edit by hand: rerun the script.", "",
              "- date: %s" % meta.get("date", time.strftime("%Y-%m-%d %H:%M")),
-             "- site: bloodstro-demo vs its Astro twin astro-compare (%s)" % meta.get("rev", "?"),
+             "- site: bloodstro-demo vs its Astro twin astro-compare",
              "- machine: %s; load before %s, after %s" % (meta.get("machine", "?"), meta.get("load_before", "?"), meta.get("load_after", "?")),
              "- blood %s, node %s" % (meta.get("blood", "?"), meta.get("node", "?")),
-             "- shared machine numbers: compare the two columns of one run, not runs of different days", ""]
+             ""]
     summary = ["| case | Bloodstro wall s | Astro wall s | Bloodstro CPU s | Astro CPU s | Bloodstro peak RSS MB | Astro peak RSS MB |",
                "|---|---:|---:|---:|---:|---:|---:|"]
     body = []

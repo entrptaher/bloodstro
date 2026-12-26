@@ -8,7 +8,7 @@ compiled to WebAssembly, started by a 2 KB loader according to a `client:*` dire
 | SSR wrapper: `open`, `close`, `Manifest`, `loader_tag`, `inject_loader`, wasm entry generators | `src/` (package `bloodstro.islands`) | server, native |
 | Browser loader (`<bloodstro-island>`) | `assets/bloodstro-islands.js`, minified `assets/bloodstro-islands.min.js` | browser |
 | Client runtime and wasm ABI: `Island` trait, `Ctx`, op stream, JSON reader, in-memory DOM for tests | `client/` (package `bloodstro.islands.client`) | wasm32, and native in tests |
-| Reference islands Counter, ThemeToggle, Search | `examples/<name>/` (logic + tests) and `examples/<name>/wasm/` (exports) | wasm32 |
+| Reference islands Counter, ThemeToggle, Search, Shortcuts | `examples/<name>/` (logic + tests) and `examples/<name>/wasm/` (exports) | wasm32 |
 | Test site (Blood server using the SSR API) and Chromium tests | `examples/site/`, `test/browser/` | native + headless Chromium |
 
 `client/` is not `src/client/`: a wasm module may only contain one package's exports, and `src/` is
@@ -187,40 +187,41 @@ depends on `bloodstro.islands.client`) and `P/wasm` (generated entry). In a work
 
 ## Tests and how to run them
 
-```sh
+```text
 export PATH=$HOME/.blood/bin:$PATH
-cd islands && blood test        # 52 native tests: SSR (16), json (6), entry (2), Counter (8), ThemeToggle (7), Search (13)
-blood check && blood lint       # clean; the lint output is advice from dependencies
-test/browser/run.sh             # builds wasm + site, runs 12 Chromium scenarios
+cd bloodstro/islands && blood test        # native tests: SSR wrapper, client runtime, entry generators, reference islands
+blood check && blood lint                 # clean; the lint output is advice from dependencies
+BS_VISUAL=1 test/browser/run.sh           # builds wasm + site, runs the Chromium scenarios (add --only NAME for a subset)
 ```
 
 Native island tests use `bsclient.MemDoc`, a Blood interpreter of the same op stream with fake storage, media
 queries, fetch responses and input values, and `Page<T>` (`mount`, `fire`, `change_props`, `settle`). They
 assert `created == 0` for hydration, `text_writes`, adoption, bubbling, bad props and missing nodes.
 
-`test/browser/run.py` (Python Playwright, headless Chromium 161, no Node) starts `examples/site` (Blood, built
+`test/browser/run.py` (Python Playwright, headless Chromium, no Node) starts `examples/site` (Blood, built
 with the SSR API above) and checks, by network requests and DOM state:
 
-1. a page without islands makes exactly one request, has no script and no custom element;
-2. server HTML is present with JavaScript disabled and in the raw response;
-3. `load`, `idle` and `only` start at once; `visible` makes no wasm or data request until scrolled to, `media` none until the viewport matches; the search module is requested before its data;
-4. hydration adopts nodes (identity stamps), adds and removes no elements, writes no text; clicks change only the count node, still the same element;
-5. ThemeToggle: `data-theme`, `localStorage`, reload persistence, `prefers-color-scheme` fallback not persisted;
-6. Search: fetch `/api/posts.json` once, filtering, ordering, links, Enter does not navigate, text typed before the island hydrated is kept;
-7. `client:only` renders the full tree; two islands of one component stay independent;
-8. `bloodstro:rehydrate` / `unmount()` / `hydrate()` / props attribute / element removal; a wasm module fetched once;
-9. a missing module reports `bloodstro:error` and keeps the server HTML.
+- a page without islands makes exactly one request, has no script and no custom element;
+- server HTML is present with JavaScript disabled and in the raw response;
+- `load`, `idle` and `only` start at once; `visible` makes no wasm or data request until scrolled to, `media` none until the viewport matches; the search module is requested before its data;
+- hydration adopts nodes (identity stamps), adds and removes no elements, writes no text; clicks change only the count node, still the same element;
+- ThemeToggle: `data-theme`, `localStorage`, reload persistence, `prefers-color-scheme` fallback not persisted;
+- Search: fetch `/api/posts.json` once, filtering, ordering, links, Enter does not navigate, text typed before the island hydrated is kept;
+- `client:only` renders the full tree; two islands of one component stay independent;
+- `bloodstro:rehydrate` / `unmount()` / `hydrate()` / props attribute / element removal; a wasm module fetched once; unmount removes the global listeners;
+- a framework island mounts its bundle and receives props; islands remount after a client router navigation drops the manifest;
+- the focus, clipboard, key and scroll ops;
+- a missing module reports `bloodstro:error` and keeps the server HTML.
 
-Sensitivity check: replacing "write only when different" with an unconditional write in the loader
-fails scenario 4 (`window.__text` records the count node).
-
-One-time setup: `python3 -m venv .venv && .venv/bin/pip install playwright && .venv/bin/playwright install --with-deps chromium`.
-`tools/build.sh [OUT]` builds the three modules (`--opt z`, then `wasm-opt -Oz` when present) and the minified
-loader (esbuild from `$ESBUILD`, `PATH` or `npx`).
+`test/browser/run.sh` exits 0 with `skipped` unless `BS_VISUAL=1` is set. One-time setup:
+`python3 -m venv .venv && .venv/bin/pip install playwright && .venv/bin/playwright install --with-deps chromium`.
+`tools/build.sh [OUT]` builds the four reference modules (`--opt z`, then `wasm-opt -Oz` when present) and the
+minified loader (esbuild from `$ESBUILD`, `PATH` or `npx`).
 
 ## Sizes
 
-Lean demo islands built by the cli (`bloodstro-demo/src/islands`; `bloodstro-demo/scripts/weight.py dist`), level-9 gzip, brotli q11:
+Lean demo islands built by the cli (`../../bloodstro-demo/src/islands`, measured with
+`../../bloodstro-demo/scripts/weight.py dist`), level-9 gzip, brotli q11:
 
 | file | raw | gzip | brotli |
 |---|---:|---:|---:|
@@ -234,7 +235,7 @@ integer formatting (30 KB or more each). The demo islands read props as bytes (`
 
 Two loaders: `assets/bloodstro-islands.js` (lean, shipped; no `unmount`/`rehydrate`, no `bloodstro:*` events,
 no missing-node warning) and `assets/bloodstro-islands.full.js` (everything described above). `test/browser/run.sh`
-runs the scenarios against both; the two lifecycle scenarios run only against the full one.
+runs the scenarios against both; the unmount, rehydrate and missing-module scenarios run only against the full one.
 
 ## What does not work, or only partly
 

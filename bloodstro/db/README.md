@@ -1,6 +1,6 @@
 # bloodstro.db
 
-Astro DB for Bloodstro, on Blood's own `sql`, `bsqlite` (pure-Blood SQLite) and `pg` packages. Astro 7 removed `@astrojs/db`; this follows its last release, 0.21.3 (`~/.cache/bs-db/astro-db` holds a real install that the conformance areas diff against).
+Astro DB for Bloodstro, on Blood's own `sql`, `bsqlite` (pure-Blood SQLite) and `pg` packages. Astro 7 removed `@astrojs/db`; this follows its last release, 0.21.3.
 
 ## Project layout
 
@@ -47,7 +47,11 @@ let gone = bloodstro.db.delete_from("Comment").filter(bloodstro.db.eq("author", 
 
 Predicates: `eq ne gt gte lt lte like is_null is_not_null in_array not_in_array and or`; ordering `asc desc`. Integer literals need a type (`4i64`). `update` and `delete_from` without `.filter` fail with `Usage` unless you write `.all_rows()`. `bloodstro.db.now_iso()` is `new Date().toISOString()`.
 
-These functions need `sql.Db`. Seed files, `db execute` files and tests already have it. A site gets this package (and `sql`, `sql.sqlite`) when a file mentions `bloodstro.db` (`patches/gen-uses-db.py`). With `patches/gen-db-scope.py` in the CLI, the generated code also opens one SQLite pool per server process (`.bloodstro/content.db`, or `BLOODSTRO_DATABASE_FILE`), and every page, prerendered or on demand, runs inside it. Page frontmatter queries directly, and a failure answers 500:
+These functions need `sql.Db`. Seed files, `db execute` files and tests already have it. A site gets this package (and
+`sql`, `sql.sqlite`) when one of its sources mentions `bloodstro.db`: `cli/src/gen.blood` copies `db` and `db/hrana`
+into the generated project and adds them to its workspace. The generated main opens one pool per server process
+(`.bloodstro/content.db`, or `BLOODSTRO_DATABASE_FILE`) and every page, prerendered or on demand, runs inside it.
+Page frontmatter queries directly, and a failure answers 500:
 
 ```
 ---
@@ -73,24 +77,31 @@ let n = sql.tx_write(|mut tx: sql.Tx| -> i64 {
 })?
 ```
 
-`bloodstro.db.batch([..])` runs built queries in one transaction. Without the scope patch, a page opens the database itself: `bloodstro.db.page(try { provide { sql.sqlite.Open(bloodstro.db.db_file(), .{}) } { ... } })?`, where `page` logs a database failure and turns it into a 500.
+`bloodstro.db.batch([..])` runs built queries in one transaction. A page that runs outside the generated main (a
+standalone Blood program, a test) opens the database itself: `bloodstro.db.page(try { provide { sql.sqlite.Open(bloodstro.db.db_file(), .{}) } { ... } })?`, where `page` logs a database failure and fails, which generated site code answers with a 500.
 
 Typed rows: `bsdb structs --root <project>` writes `.bloodstro/db/rows.blood` with one `@derive(sql.Row)` struct per table (`db.rows.Comment`).
 
 ## The `bsdb` driver
 
-`bash db/scripts/build.sh` builds `db/out/bsdb`. `bsdb <command> --root <project>` generates a workspace for the project's `db/config.blood` and `db/seed.blood` in `$BLOODSTRO_STORE/dbtool/ws`, builds it with `blood` (the first build on a machine takes about 45 s, later ones a few seconds) and runs it. Commands: `prepare` (recreate the local database and seed it), `ddl` (print the recreate statements), `structs`, `push [--dry-run] [--force-reset]`, `verify [--json]`, `execute <file> [--remote]`, `shell --query <sql> [--remote]`. Remotes come from `BLOODSTRO_DB_REMOTE_URL` (or `DATABASE_URL`): a SQLite file (`file:x.db`), PostgreSQL (`postgres://user:password@host/db`), or libSQL over HTTP (`libsql://`, `https://`, `http://`, with the token in `BLOODSTRO_DB_APP_TOKEN`).
+`bash bloodstro/db/scripts/build.sh` builds `bloodstro/db/out/bsdb`. `bsdb <command> --root <project>` generates a workspace for the project's `db/config.blood` and `db/seed.blood` under `<store>/dbtool/<framework key>/ws` (the store is `$BLOODSTRO_STORE`, else `~/.cache/bloodstro/store`), builds it with `blood` (the first build on a machine takes about 45 s, later ones a few seconds) and runs it. Commands: `prepare` (recreate the local database and seed it), `ddl` (print the recreate statements), `structs`, `push [--dry-run] [--force-reset]`, `verify [--json]`, `execute <file> [--remote]`, `shell --query <sql> [--remote]`. Remotes come from `BLOODSTRO_DB_REMOTE_URL` (or `DATABASE_URL`): a SQLite file (`file:x.db`), PostgreSQL (`postgres://user:password@host/db`), or libSQL over HTTP (`libsql://`, `https://`, `http://`, with the token in `BLOODSTRO_DB_APP_TOKEN`).
 
-Performance on a shared machine (`bash db/bench/run.sh`, 10,000 rows, median of 5, compared with @astrojs/db's libSQL + drizzle on the same file, both in WAL mode): a point select takes 6.4 µs (vs 118 µs), a 100-row range 61 µs (vs 749 µs), an autocommit insert 17 µs (vs 99 µs), and peak RSS is 9.4 MB (vs 322 MB).
+Performance (`bash bloodstro/db/bench/run.sh <dbbench binary> <astro-db dir>`: 10,000 rows, median of 5, compared with @astrojs/db's libSQL + drizzle on the same file, both in WAL mode): a point select takes 6.4 µs (vs 118 µs), a 100-row range 61 µs (vs 749 µs), an autocommit insert 17 µs (vs 99 µs), and peak RSS is 9.4 MB (vs 322 MB).
 
 ## Pages on a remote database
 
-A built server reads its database provider when the process starts (generated main): `BLOODSTRO_DB_REMOTE_URL` (or `DATABASE_URL`) unset or `file:` uses the local SQLite file; `postgres://...` a PostgreSQL pool (`sql.pg`); `libsql://`, `https://`, `http://` libSQL over HTTP with `BLOODSTRO_DB_APP_TOKEN`. The same pages and endpoints run on all three. `bloodstro build` prerenders against the remote when the variable is set during the build. Push the schema first with `bloodstro db push` (same variable). An unreachable remote answers 500 and logs a database error; the server keeps running. Proof: `conf.sh db_remote`.
+A built server reads its database provider when the process starts (generated main): `BLOODSTRO_DB_REMOTE_URL` (or `DATABASE_URL`) unset or `file:` uses the local SQLite file; `postgres://...` a PostgreSQL pool (`sql.pg`); `libsql://`, `https://`, `http://` libSQL over HTTP with `BLOODSTRO_DB_APP_TOKEN`. The same pages and endpoints run on all three. `bloodstro build` prerenders against the remote when the variable is set during the build. Push the schema first with `bloodstro db push` (same variable). An unreachable remote answers 500 and logs a database error; the server keeps running. Conformance area: `db_remote.py`.
 
 ## Sessions in Redis
 
-`session: SessionConfig { enabled: true, driver: "redis" }` keeps each session in one Redis key (`bloodstro:session:<id>`, JSON value, expiry = `ttl_seconds`, renewed on every write). The URL comes from `BLOODSTRO_REDIS_URL`, else `REDIS_URL`, else `redis://127.0.0.1:6379/0` (`rediss://` for TLS). It needs no database in the site. If Redis is down, pages still answer and the failed read or write is logged. Package `db/rsession`, wired by `ops/patches/db/gen-redis-session.py` (generator) and `ops/patches/db/rt-session-redis.py` (rt). Proof: `conf.sh db_redis`.
+`session: SessionConfig { enabled: true, driver: "redis" }` keeps each session in one Redis key (`bloodstro:session:<id>`, JSON value, expiry = `ttl_seconds`, renewed on every write). The URL comes from `BLOODSTRO_REDIS_URL`, else `REDIS_URL`, else `redis://127.0.0.1:6379/0` (`rediss://` for TLS). It needs no database in the site. If Redis is down, pages still answer and the failed read or write is logged. Package `db/rsession`; with `driver: "redis"` in the config, `cli/src/gen.blood` copies that package into the generated project, writes `site/redis_session.blood` (which calls `bloodstro.db.rsession`) and makes the generated server load a session before the gate and save it before the response is sealed. Conformance area: `db_redis.py`.
 
 ## Tests
 
-`TEST=1 bash db/scripts/build.sh` runs the unit tests. Conformance: `~/.cache/bs-db/conf.sh db_schema db_local db_query` (see `conformance/areas/db_*.py`).
+```text
+TEST=1 bash bloodstro/db/scripts/build.sh                              # unit tests, from a private workspace copy
+ONLY=db_schema,db_local,db_query bash bloodstro/conformance/run.sh     # black-box areas (conformance/areas/db_*.py)
+```
+
+`build.sh` also builds `bloodstro/db/out/bsdb`; the conformance areas diff against a real `@astrojs/db` 0.21.3
+install kept in `~/.cache/bs-db/astro-db`.

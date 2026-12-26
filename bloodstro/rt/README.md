@@ -1,6 +1,7 @@
 # bloodstro.rt
 
 Runtime used by generated code and by the site binary (`--prerender`, `--dev`, `--static`, `--port`, `--client`).
+Package `bloodstro.rt`, namespace `bloodstro.rt`; its only dependency is `http`.
 
 - `Ctx`: `param`, `query_param`, `header`, `cookie`, `body_text`, `body_json<T>`, `set_status`, `add_header`, `redirect`, `set_local`/`local`, `url`, `absolute_url`, `path`.
 - `Config` (`bloodstro.config.blood`, `pub fn config()`): `site`, `base`, `output` (`.Static|.Server`), `trailing_slash`, `redirects`, `port`, `host`.
@@ -9,3 +10,23 @@ Runtime used by generated code and by the site binary (`--prerender`, `--dev`, `
 - Endpoints: `src/pages/**/name.ext.blood`; middleware: `src/middleware.blood`.
 - Static serving: ETag/304, HEAD, `Cache-Control: immutable` on `/_bs/*`, `.br`/`.gz` negotiation, `application/wasm`.
 - Dev: `/_bs/dev` SSE stream carries the build id; the page reloads when it changes.
+
+## Generated code
+
+`bloodstro build` writes the site packages under `<project>/.bloodstro/gen`; what they call in this package is
+emitted by `cli/src/gen.blood` (see [../CONTRACT.md](../CONTRACT.md) for the contract). The site binary is built
+from that tree and links this package; `--prerender` renders every static page, otherwise it serves on-demand
+routes and the prerendered files.
+
+## Shared helpers
+
+`rt/src/x_*.blood` are copies of the dependency-free helpers in `extras/src` (`util`, `cookies`, `i18n`, `env`,
+`security`) with the namespace rewritten, because rt cannot depend on extras. Edit them in `extras/src` and run
+`bash bloodstro/rt/scripts/sync-extras.sh`; do not edit the copies.
+
+## Testing
+
+```text
+bash bloodstro/cli/scripts/test.sh                # builds the CLI, runs `blood test` (rt, islands, content, cli), then the e2e suite
+bash bloodstro/rt/scripts/check-extras-sync.sh    # fails when rt/src/x_*.blood drift from extras/src
+```

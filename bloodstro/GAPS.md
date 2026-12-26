@@ -1,95 +1,252 @@
-- [content] pkg/md has no footnotes, smart punctuation, GitHub-slugger unique heading ids, external-link attrs or code highlighting: implemented in bloodstro.content/markdown.blood as an HTML post-pass over md.to_html_with(gfm).
-- [content] pkg/syntax is a 10-language line lexer; content/src/lex.blood adds css/scss, html/xml, yaml, toml/ini, markdown, go, java, c#, kotlin, swift as line lexers. Shiki-level accuracy (context-scoped names such as `const a` binding or TS types) needs a TextMate/tree-sitter engine, which Blood has no package for (pkg/tree_sitter holds only a GSS parser core, no grammars or highlighter).
-- [content] std.json.Bad reports only the innermost field name (no dotted path, no byte-to-YAML-line map), so ContentError finds the line by searching the YAML for the top-level key; nested-field errors point at the nested field's name with the line of its parent key or the fence.
-- [content] Blood has no string concatenation operator and no `++`; builders use std.bytes.Bytes and "$x" interpolation.
-- [content] `blood test` in a workspace refuses the whole run while any member (rt/cli/islands) has an empty src dir ("matched no files"); content tests run via content/scripts/standalone.sh (private copy of the package).
-- [content] Package `Dep { source: .Path }` needs a workspace holding both packages, so content/bench builds in a throwaway workspace (bench/run.sh).
-- [content] Symlinked `src` dirs are refused by the store ("package path is a real directory"), so tooling must copy.
-- [content] MDX expressions and `export const` are passed to the .bstro compiler verbatim and must be Blood; JS-only constructs (arrow functions, object literals, `export function`) are not translated.
-- [content/cli contract] mdx_to_bstro assumes the cli accepts: `import X from "p.bstro"` lines, `let fm_<key>` and `let frontmatter_json: str = r#".."#` in the frontmatter block, `{"{"}` string-literal expressions in markup, and a layout component named MdLayout receiving frontmatter_json/title/description props. Adjust content/src/mdx.blood if the compiler contract differs.
-- [content] Raw HTML in markdown is escaped by default (Astro passes it through); MarkdownOptions.allow_html restores Astro behavior.
-- [content] TOML (frontmatter `+++` and data files) is parsed by content/src/toml.blood, a purpose-built converter, because adding pkg/toml needs a new package.lock entry (workspace lockfile) and a network fetch.
-- [islands] `Dep { source: .Path }` needs a workspace holding both packages, and `workspace.blood` is shared by the root workspace, so islands has its own nested workspace (islands/workspace.blood) for client + examples; the root workspace sees only islands/src (16 SSR tests) and ignores the nested one.
-- [islands] The wasm client library lives in islands/client (package bloodstro.islands.client), not islands/src/client: a wasm module may only contain one package's exports, and src/ is compiled natively by the SSR package, which must not link wasm imports.
-- [islands] An `extern service` can only be `provide`d in a package that itself declares `ffi` (`.Ffi` cap; `.Unsafe` is not grantable), so every island's wasm entry package declares `ffi: Ffi { symbols: ["bs_*"] }` and wraps each export in `provide { bsclient.Sys }`.
-- [islands] `common: Link { ld_flags: ["--allow-undefined"] }` is also applied to native test links (clang rejects it), so each island is two packages: islands/examples/<n> (logic + native tests) and islands/examples/<n>/wasm (exports + link flag).
-- [islands] Traits cannot declare `needs` ("traits are strictly pure"), so island code cannot call an extern service directly; the Island trait records DOM operations into a Ctx byte stream that the runtime flushes through the single `bs_flush` import. Reads (localStorage, matchMedia, input value, fetch) are therefore asynchronous events.
-- [islands] `blood test` cannot run extern-service code natively ("host effects require native execution", wasm symbols do not link), so islands are tested natively against bsclient.MemDoc, a Blood interpreter of the same op stream, and for real in Chromium.
-- [islands] Blood has no mutable global; per-instance wasm state lives in `std.hot.box_*` (blake3-tagged slots), whose u64 handle crosses to JS as BigInt.
-- [islands] Wasm floor is about 30 KB raw (14 KB gzip) per island module: std allocator, UTF-8 validation, i64 formatting and hot-box code are linked into every module and wasm has no shared runtime; `std.json` derive added 30 KB more, so bsclient.json_* is a 5 KB hand-written reader. wasm-opt (binaryen) takes 6-8% more off.
-- [islands] `blood build --lto full` fails for wasm32 (no output); `--opt z` is what the build script uses.
-- [islands] A package depending on `bloodstro.islands` must repeat the http caps in its `Dep` (`caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]`), otherwise the manifest check says the dependency "hands bloodstro.islands the capability 'Clock' it may not reach".
-- [islands] `blood check`/`blood test` run from a sub-package directory create stray `.blood/` store dirs there; islands/.gitignore ignores them.
-- [islands] Python Playwright is used for browser tests (no Node needed): `python3 -m venv .venv && .venv/bin/pip install playwright && .venv/bin/playwright install --with-deps chromium`; esbuild (via npx or $ESBUILD) is the only Node tool and only minifies the loader.
-- [islands] Correction to the --lto line above: `--lto=full` is a usage error for wasm32 builds and `--lto=thin --opt=z` builds but comes out larger (counter 41.5 KB vs 36.1 KB after wasm-opt); the build script uses `--opt z` plus wasm-opt -Oz.
-- [islands] Second correction: `--lto=thin` produces a byte-identical 41,541-byte counter module to no LTO (so it does nothing for wasm32); only `--lto=full` is rejected. wasm-opt -Oz then gives 36,127 bytes.
-- [core] `blood test` at the workspace root is refused while `extras` is a member whose package.lock lacks `image` ("dep has no locked entry"); use `cli/scripts/test.sh` (private copy without extras).
-- [core] `pkill -f <pattern>` in a tool shell matches its own command line and kills the shell; the e2e script cleans up by narrow patterns, and `bloodstro preview` leaves its `dist/server` child alive when only the parent is killed.
-- [core] Island wasm output differs byte-for-byte between identical builds (same size, different hash), so the cli keys its wasm cache on a digest of island + client sources, not on the compiler's output.
-- [core] define:vars on `<style>` writes custom properties on `:root` (global), not on the element as Astro does.
-- [extras] The shared `bloodstro/package.lock` has no entries for extras' `image` and `brotli` deps ("`image` exceeds its package.blood edge: the dep has no locked entry"), so `blood test` from the root workspace refuses extras until maintainers run `blood pkg lock`; extras/scripts/standalone.sh tests in a private workspace copy instead.
-- [extras] pkg/brotli is decode-only and std.compress.gzip is decode-only: extras ships its own RFC 7932 brotli encoder (LZ77 hash chains, one Huffman code per meta-block, no context modeling, no static dictionary, no block splitting) and gzip framing over std deflate. Result on 56 real pages: brotli 59.6 KB vs gzip -9 59.3 KB vs reference `brotli -q 11` 45.0 KB (24% larger than the reference). A context-modeling/dictionary encoder is the missing piece.
-- [extras] pkg/image has no AVIF or lossy WebP encoder: extras ships a lossy VP8 encoder (extras/src/imgwebp.blood, DC prediction only, no loop filter: larger files than libwebp at equal quality) and runs the optional external `avifenc` for AVIF (falls back to WebP with a warning). EXIF orientation is applied (imgexif.blood).
-- [extras] `str` helpers that take one `str` and return `str` make `fn f(s: str) -> str` helpers borrow-tied to `s`; callers must `.clone()` slices before passing them (lowered via `.clone()` throughout extras). Tests that `catch { _ => [] }` need a typed binding, so tests use small result structs.
-- [extras] Blood test bodies cannot return early while holding a `TempDir` (linear); tests use `defer std.r#test.TempDir.close_quiet(move t)`.
-- [extras] The router cannot be tested with Blood's own test runner; browser tests use a Python http.server fixture site, not a Blood server (`extras/test/browser/run.py`).
-- [core] `http.App` layers are not `Shareable` and layers can only be provided at `main`, so threads cannot share one app across reactors; the server serves from N processes on one port (SO_REUSEPORT) instead, workers started via `sh` and stopped by polling the parent pid.
-- [core] Blood has no mutable global, so typed content entries cannot be cached across requests; the build-time store keeps rendered HTML as string literals and decodes frontmatter JSON into T per call.
-- editor: VS Code client (src/client.js) packaged but not exercised in a real VS Code; no formatter; check diagnostics only on open/save
-- [docs] A blood store accepts only the first `--store-branch` that uses it, so `bloodstro` projects at different paths cannot share the default store (`error: this store belongs to another branch`); docs/check.py reuses one project path and a private store.
-- [core] Blood cannot catch traps, so a panic in an on-demand page ends its shard process; worker shards are restarted by their supervisor shell, the primary shard is not.
-- [core] `blood check` only admits the store branch that owns it, so `bloodstro check` uses `<project>/.bloodstro/check-store`.
-- [core-compiler] Blood resolves a method `T.f` only when it is declared in T's own package: generated site code cannot add `StaticPath.with_prop` / `Ctx.prop` to rt types (refused with `dot_call`), so getStaticPaths props need the two rt functions .
+# Known gaps and limitations
 
-## Compiler limitations
-- Function slots (`<C>{(a, b) => <p>{a}</p>}</C>` + `slots.render(name, [args])`): Blood cannot store closures, so the slot body is rendered once with argument markers and `slots.render` substitutes the HTML-escaped args. Arguments are `str` and can be written as values (`{a}`, `class={a}`) but cannot drive expressions in the slot body (`{a.len() > 2 ? ..}`, loops over an argument). Matches Astro output for interpolation (conformance compiler_slots).
-- Script bundling: `<script lang="ts">` and imported `.ts` modules shell out to esbuild (`ESBUILD` env var or PATH); a TypeScript type stripper is not practical in Blood. Plain JS needs no tool. A script that has local imports cannot use top-level `await` (modules are wrapped in functions); scripts without imports can.
+What Bloodstro does not do, or does differently from Astro 7.5.3, and which of those come from Blood itself.
+The feature-by-feature state is in [../docs/guides/parity.md](../docs/guides/parity.md); the build time and
+memory measurements behind the build section are in [cli/BUILD_PERF.md](cli/BUILD_PERF.md).
 
-## content: markdown plugin hooks reach pages only through the library API
-`MarkdownHooks` (`source`, `html`, `heading_id` functions) work with `render_markdown_hooked` and `Loader.hooks` (collections), proved by `ONLY=content_hooks` against Astro 7's Sätteri plugins. `.md`/`.mdx` files under `src/pages` are converted by `mdx_compile` inside the CLI binary at compile time, which cannot call user Blood functions, so a hook list in `bloodstro.config.blood` cannot apply to page `.md` files. Workaround: render in a page or collection (`render_markdown_hooked`). Fix needs build-time user code execution (the CLI building a small helper binary from config hooks) or hook rendering at request/prerender time; not attempted.
-- `server:defer`: props are sent as flat JSON and decoded into the component's `Props` (`@derive(std.Json)` is added to it), so a prop type must be JSON-able (str, numbers, bool, Option, Vec of those); a call that omits a required `Props` field is a 400 from the island endpoint at request time (not a compile error). Only `slot="fallback"` content is accepted; default/named slots of a deferred component are an error. Static output with a server island fails the build; the page must be on demand.
-- `transition:animate`: `"fade"`, `"slide"`, `"none"`, `"initial"` and `fade({ duration })` / `slide({ duration })` (string or milliseconds) match Astro (compiler_transition 16/16). Arbitrary animation objects (`{ forwards: { old: {...}, new: {...} } }`) and `transition:persist-props` are not supported (the persisted element is kept as a whole, so its props are never replaced).
-- Island props: `Date`, `Map`, `Set`, `URL` and `BigInt` have no Blood value type; island props stay flat JSON (str, numbers, bool). Named slots into client islands need a slot element in the islands runtime (islands/src), which does not exist; `<C client:load>` with children is not supported.
-- [build/blood] Cold-build memory and CPU floor (blood 0.0.19, `_ref/blood` 0263e03; unchanged in 0.0.22, cli/BUILD_PERF.md "Blood 0.0.22 evaluated"). Two limits, measured in cli/BUILD_PERF.md ("What incremental staging would win"). (1) Staging: a new top-level declaration falls back to a full stage of every package (`fallback_full_stage` 1.6 s CPU, stage +315 MB). A new `pub fn` in an existing file leaves the bind pending (`compiler/drive/session/edit.blood:660-662` and `:685-687`, `QueryFallback.PendingDecl` at `compiler/drive_core/measure/profile.blood:89`), because `checkout_admit_added` only admits files absent from the catalog (`compiler/ingest/checkout.blood:239`) that hold only plain fns/tests (`checkout_plain_item`, `checkout.blood:294-306`). A new file never gets that far under `blood build`: a changed layout with `demand is .Image` returns at `edit.blood:297-299` (`LayoutChanged`), and `checkout_edit_finish` keeps the lazy path only with no added files (`edit.blood:865`); `compiler/drive/session/execute.blood:385-388` documents the resulting full-stage fallback. (2) Emit: a compile with no fallback at all (one string literal edited, stage +32 MB) still peaks at 700 MB because `emit` grows by 525 MB; `emit_build_fn_shards` (`compiler/emit/shard/plan.blood:406`) receives the whole `ClosedBundle`. The seeded cold demo compile peaks at 704 MB, so fixing (1) alone saves about 1.6 s CPU and at most about 20 MB. Upstream ask: (a) admit born plain fns in edited files and added files under `blood build` (lift the `.Image` early return at `edit.blood:299` and the `added.contains(path)` filter at `checkout.blood:239`), for the CPU; (b) bound emit memory by the shards being emitted instead of the closed program, which the < 450 MB peak RSS target needs. No bloodstro-side flag moves either: BLOOD_JOBS/BLOOD_THREADS/BLOOD_QUERY_CACHE_MB/BLOOD_WORKERS stay within 507-563 MB. Update 2026-12-24 17:30 (cli/BUILD_PERF.md "Build peak RAM"): cold demo peak now 934 MB (stage +447, close +154; the site is 288 KB of 7.6 MB staged source); the staging experiment built into a private compiler still falls back (`pending_decl`, frozen-index branch not covered), and `blood check` before the build does not avoid `layout_changed`.
+## Language and toolchain
 
-## Config reading (b2be850)
-`cli/src/project.blood` reads `bloodstro.config.blood` with a Blood-aware tokenizer (comments, strings, raw strings, char literals, nested braces, top-level `const` names). It does not run the config: a field computed by a function call, arithmetic, a `let` binding or an environment read is invisible to the CLI (the compiled server still sees the real value). Running the config at build time would need a compile+run step of the config package before generation, which doubles cold build cost.
+- Blood has no mutable global. Island state lives in `std.hot` boxes, and typed content entries cannot be
+  cached across requests: the build-time content store is a data file the binary reads, and frontmatter JSON
+  is decoded into `T` on every call.
+- Blood cannot catch traps. A panic in an on-demand page ends the worker process that served it; the
+  supervisor restarts worker shards, and the request that trapped gets a reset connection rather than a 500.
+- Closures cannot be stored or returned, and fn-pointer and closure types cannot declare `needs`. This is
+  what limits function slots, middleware steps and the `astro/fetch` steps (see below).
+- Blood resolves a method `T.f` only when it is declared in `T`'s own package, so generated site code cannot
+  add `StaticPath.with_prop` or `Ctx.prop` to rt types (`dot_call` is refused). `getStaticPaths` props go
+  through the two rt functions instead.
+- Blood has no string concatenation operator; builders use `std.bytes.Bytes` and `"$x"` interpolation.
+- A `str` helper that takes one `str` and returns `str` is borrow-tied to its argument, so callers clone
+  slices first. Test bodies cannot return early while holding a linear `TempDir`; they use
+  `defer std.r#test.TempDir.close_quiet(move t)`.
+- `std.json.Bad` reports only the innermost field name, with no dotted path and no byte-to-line map, so
+  `ContentError` finds its line by searching the YAML for the top-level key. A nested-field error points at
+  the nested field with the line of its parent key or the fence.
+- A store accepts only the first `--store-branch` that uses it, so two projects cannot share one store
+  (`this store belongs to another branch`). `bloodstro check` uses `<project>/.bloodstro/check-store`, and
+  `docs/check.py` reuses one project path with a private store.
+- `blood test` refuses a whole workspace run while a member has an empty `src` dir (`matched no files`), and
+  at the workspace root while `extras` is a member whose `package.lock` lacks `image` (`dep has no locked
+  entry`). Use `cli/scripts/test.sh`, or a package's `scripts/standalone.sh`.
+- A `Dep { source: .Path }` needs a workspace that holds both packages, so `content/bench` and
+  `islands/client` build in workspaces of their own. Symlinked `src` directories are refused by the store
+  (`package path is a real directory`), so tooling copies instead.
+- `blood check` and `blood test` run from a sub-package directory leave a `.blood/` store dir there;
+  `islands/.gitignore` ignores them.
 
-## Config keys (325c695)
-`build_assets` renames the fingerprinted directory for CSS, scripts, islands and imported assets; the image optimizer (`builtins.blood`: `/_bs/img`) and rt's immutable `Cache-Control` rule still use `_bs`. `assets_prefix` is not applied to optimized images either. `cache_dir` does not move `.bloodstro/config-path` and the `--silent/--timings` run flags (read before the config is known). Those paths do not apply the keys yet.
+## Build time and memory
 
-## content: image service and fonts, remaining gaps
-- [extras] `imgsvc.respond` / `bloodstro.loaders.images.respond_with_fetch` (remote hrefs over pkg/http incl. TLS) are library functions; mounting them at `/_bs/image` and providing `http.Client` in sites still needs wiring.
-- [extras] Fonts: local provider plus `bloodstro.loaders.fonts.google`/`fontsource` (need `http.Client` at build time, not wired in sites yet); TTF/OTF/WOFF/WOFF2 metrics are read for fallbacks. Weight/style are not inferred from the file; family/file hashes differ from Astro's xxhash ids.
-- rt (astro:env): a secret that is missing or invalid in the production server environment is left unset (ctx.env_str gives None) and reported once at server start. Astro throws when the page that imports it from astro:env/server is evaluated (500 for that page). Blood accessors cannot throw. Build and dev behave like Astro (rt_env).
+- **Incremental staging falls back to a full compile when declarations or the layout change.** A new
+  top-level declaration re-stages every package: a new `pub fn` in an existing file leaves the bind pending,
+  and a new file makes `blood build` return early on a changed layout. Mapping generated files onto fixed
+  slot names therefore does not help, and a site's first build always re-stages. The upstream ask is to admit
+  added declarations and added files incrementally under `blood build`.
+- **Emit holds the whole closed program, so peak RSS stays high.** A compile with no staging fallback at all
+  (one string literal edited) still peaks around 700 MB, because `emit` grows by about 525 MB and
+  `emit_build_fn_shards` receives the whole `ClosedBundle`. The memory floor is emit, not staging: fixing
+  staging alone would save about 1.6 s CPU and at most about 20 MB of the cold peak. The upstream ask is to
+  bound emit memory by the shards being emitted.
+- A cold build of the demo site peaks at about 940 MB against a 450 MB target. `BLOOD_JOBS`,
+  `BLOOD_THREADS`, `BLOOD_QUERY_CACHE_MB` and `BLOOD_WORKERS` move it only between 507 and 563 MB, so the
+  remaining memory is the size of the program Blood holds (generated site, rt, content, islands and the
+  `http` package), not parallelism.
+- A warm rebuild costs about 0.46 s when nothing changed, 0.19 s for a comment-only change and 1.06 s for a
+  change in one page's static markup, because that markup is a string literal in compiled code. `bloodstro
+  dev` writes static markup to `<cacheDir>/strings/<unit>.txt` so a text-only edit skips `blood build`;
+  production builds keep the literals, since the server binary must not depend on the project's cache
+  directory.
+- An already built dependency costs nothing extra only for body edits: any added declaration re-stages every
+  package it declares, whether or not its code is reached.
 
-## Integrations (a77bcc1)
-Hooks: config:setup, config:done, routes:resolved, server:setup/start/done, build:start, build:done. Not supported: `page-ssr` scripts, `updateConfig`, `addRenderer`, `addClientDirective`, `addDevToolbarApp`, `route:setup`, `build:setup/ssr/generated`. `before-hydration` scripts are placed on every page (Astro only where a component hydrates). `addMiddleware` supports one injected middleware, and none when the project has `src/middleware.blood` (chaining needs rt `sequence`). Integrations are compiled into a runner binary (`<cacheDir>/integ`, about 1 s warm) only when the config lists some.
-- [content] Shiki transformers (notation diff/highlight, meta highlight) and excludeLangs are implemented as MarkdownOptions flags; other transformers (focus, error level, word highlight) are not. Token colors come from content's lexers, not TextMate grammars.
-- rt (actions): an empty action result answers 204 with `Content-Type: text/plain; charset=utf-8`; Astro sends no Content-Type. The Blood `http` package writes a Content-Type on every response (http/app/routes.blood write_response). Status and empty body match (rt_actions).
-- rt (streaming SSR, [~]): on-demand pages stream since rt/src/stream.blood (the earlier entry here was wrong: `_ref/blood/pkg/http/server/exchange.blood` has `Outcome.Pull` at :145, `PullStep.Wait` at :131 and `Exchange.pull` at :183, so a body can leave in chunks after the handler returns, and `ServerHandle.wake` (server/server.blood:210) resumes it). Pages render synchronously, so `serve_streaming` runs them on one render task beside the reactor; `head_here` sends the head and the document up to `</head>` and the rest follows when the page returns (`rt_stream` /slow: first chunk 10 ms, end 500 ms; Astro 4 ms / 504 ms). Streaming through slots is done (`rt_stream` 5/5): a call whose slot bodies hold a component renders the component first and the bodies after it (`Slots.start_lazy`/`splice`, codegen emits the call before the bodies; the layout writes markers `\u{3}<n>:<name>\u{4}`, a layout that reads slot content itself, i.e. its source mentions `slots`, refuses and is called again with eager slots; `stream_flush` holds the head back while a marker is in it). Deferral applies only while the head is unsent on a live stream. What is still missing: (2) flush points inside the body (Astro also sends everything before the first pending await, e.g. `<h1>before</h1>`): needs the compiler to call an rt flush before component renders that write into the page buffer. (3) streaming endpoint responses (a `ReadableStream` body): endpoints return a whole `http.Response`. (4) cost: handing a page to the render task costs about 9 us per page request (a 5 us page: 89k -> 50k req/s on 6 cores, endpoints and 404s unchanged since they stay on the reactor); `Config.stream: false` serves without it. Upstream ask that would remove both the render task and its cost: a writer the handler can flush during `Exchange.handle`, e.g. `fn handle(meta, mut req, body, mut sink: ResponseSink) -> Outcome` with `sink.begin(head)` / `sink.write(bytes)` sent on the connection before `handle` returns (today `tx` is written only after `handle` returns, exchange.blood:757-830).
-- rt (context): `ctx.status_text` is kept on the context only; the HTTP status line always carries the standard reason phrase (Blood `http` writes it from the code). `ctx.generator()` is `Bloodstro v<version>` (Astro: `Astro v7.5.3`). `ctx.route_pattern` is empty for pages served through the ordered dynamic catch-all (`/[...__d]`, when one segment mixes params); the compiler would have to set it in `dyn_pick`.
-- [content] Markdoc tags render to HTML elements named in MarkdocConfig (render, attrs, defaults); mapping a tag to a Blood component would need the CLI to compile .mdoc to .bstro like MDX (not done). Built-in functions (equals, and, or, not, default) and the table tag are implemented; custom functions are not.
+## The `.bstro` compiler
 
-## Platform — round 5 notes
-`injectScript('page-ssr')` is refused: pages have no per-page server module. `update_config` rewrites the config literal text (a patched copy is compiled), so only keys that are literal fields can change. `before-hydration` goes on every page. `add tailwind|markdoc` are refused (no Tailwind compiler or Markdoc renderer without Node); `add mdx|rss` only explain that they are built in. `_routes.json` is not emitted for cloudflare (static output has no worker). The vercel adapter writes static output only (no functions); `trailing_slash` other than ignore is not mapped to Vercel's option. Partytown `lib`/`resolveUrl` options are not configurable (forward list only).
-- [build/frameworks] Framework islands (cli/src/fwbundle.blood, ssr.blood): Solid islands are client:only (server rendering needs solid's compiler hydration markers, which a plain bundle does not produce), Vue components cannot be single-file components (.vue needs the Vue compiler), and islands on pages rendered on demand are mounted on the client (server rendering per request would need a resident node process); prerendered pages get node-rendered HTML.
-- [build/tailwind] Tailwind CSS byte parity needs the optional standalone `lightningcss` binary (npm lightningcss-cli, `$LIGHTNINGCSS` or PATH): Astro's CSS gets a second Lightning CSS minify in Vite with no browser targets, which drops copies such as `-webkit-text-decoration` and writes `(width>=40rem)`; cli/src/tailwind.blood runs that pass when the binary exists (matches an Astro 7.5.3 + @tailwindcss/vite build byte for byte on the same sources, build_tailwind). Without it the tailwindcss binary's own targets stay (`-webkit-` copies, `(min-width:40rem)`; FRAMEWORK_BUGS #27). Not a Blood limit: Lightning CSS is a Rust library with no Blood port.
-- rt (advanced routing, [~]): `src/fetch.blood` `pub fn fetch(mut ctx, next)` wraps the whole pipeline (Astro `astro(state)`), rt_fetch 4/4. The separate `astro/fetch` steps (`trailingSlash`, `redirects`, `sessions`, `middleware(state, next)`, `actions`, `pages`, `i18n`, `cache`, `notFound`) are not offered: Blood closures are second class (cannot be stored or returned), so the generated pipeline cannot hand user code a set of step values to recombine.
-- rt (embedding, partly): the site can be mounted inside an outer Blood http handler compiled into the same binary (`src/server.blood` handle(st, req, app) + routes(b), rt_embed 9/9). A separately built host program cannot import the site: the site is generated code under .bloodstro/gen, not a package another Blood project can depend on (the @astrojs/node middleware mode imports dist/server/entry.mjs from another app).
-- rt (middleware steps): a step passed to `sequence2..5` is a `fn(mut Ctx, (mut Ctx) -> http.Response) -> http.Response` pointer; Blood fn-pointer and closure types cannot declare `needs { ... }` and closures cannot use services, so a step cannot read `std.sys.Clock` (or Fs, Random). `on_request` itself may declare `needs` and can time or log around the whole chain (bloodstro-demo does this). Astro steps are async functions with full access.
+- **Function slots.** Blood cannot store closures, so a slot body is rendered once with argument markers and
+  `slots.render(name, [args])` substitutes the HTML-escaped arguments. Arguments are `str` and can be written
+  as values (`{a}`, `class={a}`) but cannot drive expressions in the slot body (no comparisons, no loops over
+  an argument). Interpolation matches Astro's output.
+- **Script bundling.** `<script lang="ts">` and imported `.ts` modules shell out to esbuild (`ESBUILD` or
+  `PATH`); a TypeScript type stripper is not practical in Blood. Plain JS needs no tool. A script with local
+  imports cannot use top-level `await`, because modules are wrapped in functions; a script without imports
+  can.
+- `define:vars` on `<style>` writes custom properties on `:root`, not on the element as Astro does.
+- `compress_html: false` (Astro `compressHTML: false`) still compresses template text like the default
+  `jsx` mode, because codegen compresses text at generation time, before the config is known.
+  `compressHTML: true` (`html` mode) is not offered.
+- `rt/src/minify.blood` is a copy of `extras/src/minify.blood` with the namespace rewritten, because rt
+  cannot depend on extras. The other shared helpers are generated by `rt/scripts/sync-extras.sh`, and
+  `rt/scripts/check-extras-sync.sh` fails when the copies drift.
 
-## Platform updates
-- Config reading: resolved (a0e9b1f): expression values are evaluated by compiling `config()`.
-- Integrations: addMiddleware chains up to 5 handlers (8c171f7); before-hydration runs on island pages only (2ff594b); Tailwind is supported through the Tailwind CLI (`bloodstro add tailwind`). Still not supported: `page-ssr` (Bloodstro pages are compiled Blood with no per-page server module to inject into; `add_middleware` covers the server-side per-request case), `addRenderer` (UI frameworks are build-agent's esbuild bundles), Markdoc (no Markdoc renderer in Blood).
+## Routing, rendering and the request context
 
-## pkg/http: no borrowed or shared response body (upstream ask)
-`http.Body` is `Empty | Text(str) | Bytes(Vec<u8>) | SizedEmpty(u64)`; `str` and `Vec<u8>` clones are deep copies (45 KB: 1.2 us,
-a local micro-benchmark). A static file therefore costs two full copies per request: `Store.respond` clones the stored body
-(profile: 6.3% of the CSS path) and `write_response` copies it into the connection's tx buffer (8.7%). Ask upstream: a body variant
-that references immutable shared bytes (e.g. `Body.Shared(SharedBytes)` with a non-linear refcounted bytes type, or a `ReadMap`
-range) and a vectored send in the io_uring reactor so prebuilt head + body go out without the tx copy. Measured locally: doubling
-the clone moves CSS/woff2 req/s within run-to-run noise (1 worker 61-63k / 83-89k, 3 workers 112-120k / 127-153k), i.e. removing it
-alone is below the 8% bar for vendoring a patched pkg/http (7.5 MB, 74k lines), so it stays an upstream ask.
-- [build/compress] `compress_html: false` (Astro `compressHTML: false`): template text is still compressed like the default "jsx" (codegen compress_text runs at generation, before the config is known); Astro writes it raw. `compressHTML: true` ("html" mode: runs collapsed to one space, newlines kept) is not offered; Bloodstro's bool maps to Astro's default "jsx" (97c99cf, conformance build_compress).
-- [build/dev] CLOSED on the bloodstro side 2026-12-24 : the old worker stops accepting before its drain (rt/src/quiet.blood, dev.blood stop_accepting, generated main provides bloodstro.rt.FdSys); swapstress 0 failures in 6 runs incl. 2 under load, control 4/4310. The upstream ask below stays valid for any other pkg/http user that drains while accepting. Was: dev swap drops a connection now and then (repro: 4 of 4704 requests over 10 swaps, curl 52/56): pkg/http's drain (server/reactor.blood:690-735, server/uring_reactor.blood:981-1002) closes connections that `is_idle_keepalive` (reactor.blood:769) calls idle, which includes a connection accepted in the same loop turn whose request is not read yet. Upstream ask: only connections that already answered a request (`ReqState.count > 0`) are idle keep-alive. pkg/http has no pause-accept API; bloodstro works around it by replacing the worker's listener descriptor with dup2.
+- **Streaming.** On-demand pages send `<head>` and the document up to `</head>` before the body
+  (`rt/src/stream.blood`). Pages render synchronously, so they run on one render task beside the reactor.
+  Missing: flush points inside the body (Astro also flushes everything before the first pending `await`),
+  and streaming endpoint responses, since an endpoint returns a whole `http.Response`. Handing a page to the
+  render task costs about 9 us per request; `Config.stream: false` serves without it. The upstream ask is a
+  writer the handler can flush during `Exchange.handle`.
+- **Context.** `ctx.status_text` is kept on the context only; the status line always carries the standard
+  reason phrase. `ctx.generator()` is `Bloodstro v<version>`. `ctx.route_pattern` is empty for pages served
+  through the ordered dynamic catch-all when one segment mixes params.
+- **Middleware steps.** A step passed to `sequence2..5` cannot declare `needs`, so it cannot read
+  `std.sys.Clock`, `Fs` or `Random`; `on_request` itself may declare `needs` and can time or log around the
+  whole chain. Astro steps are async functions with full access.
+- **Fetch steps.** `src/fetch.blood` `pub fn fetch(mut ctx, next)` wraps the whole pipeline. The separate
+  `astro/fetch` steps (`trailingSlash`, `redirects`, `sessions`, `middleware`, `actions`, `pages`, `i18n`,
+  `cache`, `notFound`) are not offered, because the generated pipeline cannot hand user code a set of step
+  values to recombine.
+- **Embedding.** A site can be mounted inside an outer Blood `http` handler compiled into the same binary
+  (`src/server.blood`), but a separately built host program cannot import a site: a site is generated code
+  under `.bloodstro/gen`, not a package another project can depend on.
+- **Actions.** An empty action result answers 204 with `Content-Type: text/plain; charset=utf-8`; Astro sends
+  no `Content-Type`, because the Blood `http` package writes one on every response. Status and empty body
+  match.
+- **Env.** A secret that is missing or invalid in the production server environment is left unset and
+  reported once at server start; Astro throws when the page that imports it is evaluated. Blood accessors
+  cannot throw. Build and dev behave like Astro.
+- `bloodstro preview` leaves its `dist/server` child running when only the parent process is killed.
+
+## Content: Markdown, MDX, highlighting, collections
+
+- `pkg/md` has no footnotes, smart punctuation, unique heading ids, external-link attributes or code
+  highlighting. `content/src/markdown.blood` adds them as one HTML post-pass over `md.to_html_with(gfm)`.
+- Raw HTML in Markdown is escaped by default, where Astro passes it through; `MarkdownOptions.allow_html`
+  restores Astro's behavior. Dangerous URL schemes (`javascript:`) are refused in both modes.
+- Highlighting is a set of line lexers, not TextMate grammars: `pkg/syntax` covers ten languages and
+  `content/src/lex.blood` adds CSS/SCSS, HTML/XML, YAML, TOML/INI, Markdown, Go, Java, C#, Kotlin and Swift.
+  Names and types that a TextMate grammar scopes by context (a `const` binding, TypeScript types) differ
+  from Shiki. Blood has no grammar engine to fix this: `pkg/tree_sitter` holds a parser core with no
+  grammars and no highlighter.
+- Shiki transformers for notation diff and highlight, and `excludeLangs`, are `MarkdownOptions` flags; other
+  transformers (focus, error level, word highlight) are not.
+- MDX expressions and `export const` reach the `.bstro` compiler verbatim and must be Blood. JavaScript-only
+  constructs (arrow functions, object literals, `export function`) are not translated.
+- `mdx_to_bstro` assumes a compiler contract: `import X from "p.bstro"` lines, `let fm_<key>` and
+  `let frontmatter_json: str = r#".."#` in the frontmatter block, `{"{"}` string-literal expressions in
+  markup, and a layout component named `MdLayout` that receives `frontmatter_json`, `title` and
+  `description`.
+- **Markdown hooks.** `MarkdownHooks` (`source`, `html`, `heading_id`, `frontmatter`) work through
+  `render_markdown_hooked` and `Loader.hooks`, and the config's `markdown_hooks()` applies to page `.md`
+  files. Page `.mdx` files are converted inside the CLI binary at compile time, which cannot call user Blood
+  functions, so hooks do not reach them.
+- TOML frontmatter (`+++`) and TOML data files are parsed by `content/src/toml.blood`, a purpose-built
+  converter, because adding `pkg/toml` needs a new lockfile entry and a network fetch.
+- **Markdoc.** Tags render to the HTML elements named in `MarkdocConfig` (render, attrs, defaults). Mapping a
+  tag to a Blood component would need the CLI to compile `.mdoc` to `.bstro` the way it does for MDX, which
+  is not done. The built-in functions (`equals`, `and`, `or`, `not`, `default`) and the table tag are
+  implemented; custom functions are not.
+
+## Islands
+
+- `client/` is not `src/client/`: a wasm module may only contain one package's exports, and `src/` is
+  compiled natively by the SSR package, which must not link wasm imports.
+- An `extern service` can only be provided in a package that itself declares `ffi` (the `.Ffi` cap; `.Unsafe`
+  is not grantable), so every island's wasm entry package declares `ffi: Ffi { symbols: ["bs_*"] }` and wraps
+  each export in `provide { bsclient.Sys }`.
+- `common: Link { ld_flags: ["--allow-undefined"] }` also applies to native test links, which clang rejects,
+  so an island is two packages: `islands/examples/<n>` (logic and native tests) and
+  `islands/examples/<n>/wasm` (exports and the link flag).
+- Traits cannot declare `needs`, so island code never calls the DOM: the `Island` trait records operations
+  into a `Ctx` byte stream that the runtime flushes through the single `bs_flush` import. Reads
+  (`localStorage`, `matchMedia`, an input's value, `fetch`) are therefore asynchronous events.
+- `blood test` cannot run extern-service code natively, so islands are tested against `bsclient.MemDoc`, a
+  Blood interpreter of the same op stream, and for real in Chromium.
+- A package that depends on `bloodstro.islands` must repeat the http caps in its `Dep`, or the manifest
+  check refuses it.
+- Island wasm output differs byte for byte between identical builds (same size, different hash), so the CLI
+  keys its wasm cache on a digest of the island and client sources, not on the compiler's output.
+- `--lto full` is a usage error for wasm32 and `--lto thin` produces output identical to no LTO, so island
+  builds use `--opt z` and `wasm-opt -Oz` (`islands/tools/build.sh`).
+- Props are flat JSON in an attribute: `Date`, `Map`, `Set`, `URL` and `BigInt` have no Blood value type.
+  Named slots into client islands need a slot element in the islands runtime, which does not exist, so
+  `<C client:load>` with children is not supported.
+- **`server:defer`.** Props are flat JSON decoded into the component's `Props` (`@derive(std.Json)` is added
+  to it), so a prop type must be JSON-able. A call that omits a required field is a 400 from the island
+  endpoint at request time, not a compile error. Only `slot="fallback"` content is accepted; default and
+  named slots are an error. Static output with a server island fails the build, so the page must be on
+  demand.
+- **`transition:animate`.** `"fade"`, `"slide"`, `"none"`, `"initial"` and `fade({ duration })` /
+  `slide({ duration })` match Astro. Arbitrary animation objects (`{ forwards: { old: {...}, new: {...} } }`)
+  and `transition:persist-props` are not supported: the persisted element is kept as a whole, so its props
+  are never replaced.
+- Browser tests use Python Playwright (no Node); esbuild (from `npx` or `$ESBUILD`) is the only Node tool and
+  only minifies the loader.
+
+## Extras: images, compression, fonts, CSS
+
+- `pkg/brotli` and `std.compress.gzip` decode only, so extras writes its own gzip framing over std deflate
+  and encodes brotli with the vendored `brotli_encode` (level 11, 4 MiB window). That encoder comes within
+  0.3% of `brotli -q 11` on the demo's text files, at about 2.1 s for them, which is build time only. The
+  previous in-package encoder (`brotli_with`, kept for its tests) is about 20% larger, and neither uses
+  context modeling or the static dictionary.
+- `pkg/image` has no AVIF and no lossy WebP encoder. Extras ships a lossy VP8 encoder
+  (`extras/src/imgwebp.blood`: DC prediction and one key frame, no segments, larger files than libwebp at
+  equal quality) and runs the optional external `avifenc` for AVIF (`BLOODSTRO_AVIFENC` or `PATH`), falling
+  back to lossy WebP with a warning. EXIF orientation is applied before resizing.
+- The image service and the font providers are library functions: `imgsvc.respond` and
+  `bloodstro.loaders.images.respond_with_fetch` (remote hrefs over `pkg/http`, TLS included) are not mounted
+  at `/_bs/image` for a site, and `bloodstro.loaders.fonts.google` / `fontsource` need an `http.Client` at
+  build time, which sites do not wire yet. TTF/OTF/WOFF/WOFF2 metrics are read for fallbacks; weight and
+  style are not inferred from the file, and family and file hashes differ from Astro's xxhash ids.
+- The client router cannot be tested with Blood's own test runner; its browser tests use a Python
+  `http.server` fixture site (`extras/test/browser/run.py`), not a Blood server.
+- Tailwind CSS byte parity needs the optional standalone `lightningcss` binary (`$LIGHTNINGCSS` or `PATH`):
+  Astro's CSS gets a second Lightning CSS minify in Vite with no browser targets, which drops copies such as
+  `-webkit-text-decoration` and writes `(width>=40rem)`, and `cli/src/tailwind.blood` runs that pass when the
+  binary exists. Without it the Tailwind binary's own targets stay. This is not a Blood limit: Lightning CSS
+  is a Rust library with no Blood port.
+
+## Integrations and deployment adapters
+
+- Hooks the CLI runs: `config:setup`, `route:setup`, `routes:resolved`, `config:done`, `server:setup`,
+  `server:start`, `server:done` (dev), `build:start`, `build:setup`, `build:ssr`, `build:generated`,
+  `build:done`. An integration is a Blood module under `<root>/integrations/`, listed in the config; the CLI
+  compiles the listed modules with a generated `main` into a runner binary in `<cacheDir>/integ` and runs it
+  once per hook. Only `config:setup` may inject (routes, scripts, middleware).
+- `inject_script('page-ssr')` runs stylesheet imports only (`import "<file>.css"`); anything else fails the
+  build, because a Bloodstro page is compiled Blood with no per-page server module.
+- `update_config` rewrites the config literal text and the build compiles the changed copy, so only keys
+  that are literal fields can change.
+- `add_renderer` is recorded in Astro's order (`astro:jsx` last) but does not install a renderer: UI
+  framework islands are bundled by the CLI itself.
+- `add_middleware` merges the integrations' middleware and the project's `src/middleware.blood` into one
+  chain in Astro's order (`pre` integrations, the project, `post` integrations), up to five handlers.
+- `before-hydration` scripts are written as one module asset for the islands loader, so they run on island
+  pages only.
+- `add tailwind` is supported through the Tailwind CLI; `add markdoc` is refused (there is no Markdoc
+  renderer without Node) and `add mdx` / `add rss` only explain that they are built in.
+- `_routes.json` is not emitted for Cloudflare, since static output has no worker. The Vercel adapter writes
+  static output only, and `trailing_slash` other than `ignore` is not mapped to Vercel's option. Partytown
+  `lib` and `resolveUrl` are not configurable (forward list only).
+- **Framework islands** (`cli/src/fwbundle.blood`, `cli/src/ssr.blood`): Solid islands are `client:only`,
+  because server rendering needs solid's hydration markers and a plain bundle does not produce them; Vue
+  components cannot be single-file components; and islands on pages rendered on demand are mounted on the
+  client, while prerendered pages get node-rendered HTML.
+
+## Configuration and the CLI
+
+- The CLI does not run `bloodstro.config.blood`: it reads the file with a Blood-aware tokenizer (comments,
+  strings, raw strings, nested braces, top-level `const` names) and evaluates non-literal values by
+  compiling `config()`. Running the config for every field would need a compile-and-run step before
+  generation, which doubles the cold build cost.
+- `build_assets` renames the fingerprinted directory for CSS, scripts, islands and imported assets, but the
+  image optimizer (`/_bs/img` in `builtins.blood`) and rt's immutable `Cache-Control` rule still use `_bs`,
+  and `assets_prefix` is not applied to optimized images either. `cache_dir` does not move
+  `.bloodstro/config-path` or the `--silent` / `--timings` run flags, which are read before the config is
+  known.
+- `http.App` layers are not `Shareable` and layers can only be provided at `main`, so threads cannot share
+  one app across reactors. The server runs worker processes instead: a supervisor owns the listening socket
+  and runs no page code, and each worker inherits that socket (`--shards N`, else the CPU count, at most 8,
+  one under `--dev`; see `rt/src/supervisor.blood`).
+- `pkg/http` has no pause-accept API and no borrowed response body. Bloodstro works around the first by
+  replacing a worker's listener descriptor with `dup2` (`rt/src/quiet.blood`) so the old worker stops
+  accepting before it drains; upstream, a connection accepted in the same loop turn should not count as idle
+  keep-alive. The second stays an upstream ask: a static file costs two full copies per request, but
+  removing one of them alone measured below the bar for vendoring a patched `pkg/http`.
+
+## Tooling: editor, docs, tests
+
+- The VS Code client (`editor/src/client.js`) is packaged but not exercised in a real VS Code; there is no
+  formatter, and diagnostics run only on open and save.
+- `docs/check.py` executes the snippets in `docs/**/*.md` and `bloodstro/README.md` against one project path
+  and a private store, because a store belongs to the first branch that uses it.
