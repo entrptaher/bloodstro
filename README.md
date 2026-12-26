@@ -14,7 +14,7 @@ an [Astro](https://astro.build)-style web framework written in [Blood](https://g
 
 pages are server-rendered html. the interactive bits are islands written in Blood and compiled to wasm. a site builds to static files, or to one native server binary.
 
-> **status: pre-alpha, work in progress.** Blood itself has no backward compatibility before 1.0, and its TLS and crypto are unaudited. do not use either in production. [`bloodstro/STATUS.md`](bloodstro/STATUS.md) lists what works, with the command that proves each item. [`bloodstro/GAPS.md`](bloodstro/GAPS.md) lists known gaps and Blood limitations.
+> **status: pre-alpha, work in progress.** Blood itself has no backward compatibility before 1.0, and its TLS and crypto are unaudited. do not use either in production. [`bloodstro/GAPS.md`](bloodstro/GAPS.md) lists known gaps and Blood limitations.
 
 <img src="design/img/drip.svg" width="100%" alt="">
 
@@ -67,7 +67,7 @@ islands live (search filtering, counter, theme toggle), and the dev loop (save a
 
 <p align="center"><img src="design/img/features.svg" width="860" alt="routing, components, content, islands, output, as stamps"></p>
 
-verified by `bloodstro/cli/fixtures/e2e.sh` and the demo's tests. [`STATUS.md`](bloodstro/STATUS.md) has the full list and its current state.
+verified by `bloodstro/cli/fixtures/e2e.sh` and the demo's tests.
 
 | | |
 |---|---|
@@ -191,7 +191,7 @@ Bloodstro wins most rows. it loses the rest, and the cards say so: Astro builds 
 | [`bloodstro/editor`](bloodstro/editor) | grammar, VS Code extension and LSP |
 | [`docs`](docs) | user documentation (every snippet is executed by `docs/check.sh`), [PARITY_PLAN.md](docs/PARITY_PLAN.md) and [guides/parity.md](docs/guides/parity.md) |
 | [`bloodstro/conformance`](bloodstro/conformance) | black-box tests of Astro behaviors against the built CLI |
-| [`bloodstro/STATUS.md`](bloodstro/STATUS.md) / [`GAPS.md`](bloodstro/GAPS.md) | what works, with proof commands, and known gaps / Blood limitations |
+| [`bloodstro/GAPS.md`](bloodstro/GAPS.md) | known gaps and Blood limitations |
 | [`bloodstro/CONTRACT.md`](bloodstro/CONTRACT.md) | the design contract between the packages |
 | [`bloodstro-demo`](bloodstro-demo) | "Field Notes", a blog demo built with Bloodstro ([README](bloodstro-demo/README.md)) |
 | [`astro-compare`](astro-compare) | the same site built with Astro 7.5.3, for comparison |
