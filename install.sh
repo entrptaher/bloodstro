@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
-# Installs the bloodstro CLI.
+# Installs the bloodstro CLI together with the framework tree it reads at build time.
 #
-#   ./install.sh          install the CLI (prebuilt release when there is one, otherwise build from source)
+#   ./install.sh          install (prebuilt release when there is one, otherwise build from source)
 #   ./install.sh doctor   report missing prerequisites and how to install them
-#   ./install.sh build    build the CLI from this checkout
+#   ./install.sh build    build from this checkout
 #
-# A downloaded release binary is checked against the release SHA256SUMS when they are published.
-# Environment: BLOODSTRO_BIN_DIR (default ~/.blood/bin), BLOODSTRO_FROM_SOURCE=1 (skip the prebuilt binary)
+# The CLI reads the runtime, islands, content and extras sources from a framework tree, so the installer keeps a
+# shallow checkout in ~/.bloodstro/src, puts the binary in <framework>/cli/out and writes a launcher into
+# $BLOODSTRO_BIN_DIR (default ~/.blood/bin). A downloaded release binary is checked against the release SHA256SUMS.
+# Environment: BLOODSTRO_HOME (use your own framework tree, nothing is fetched), BLOODSTRO_BIN_DIR,
+#              BLOODSTRO_FROM_SOURCE=1 (skip the prebuilt binary)
 set -eu
 
 REPO=entrptaher/bloodstro
 BLOOD_INSTALL_URL=https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
 BIN_DIR=${BLOODSTRO_BIN_DIR:-$HOME/.blood/bin}
+SRC=$HOME/.bloodstro/src
 ROOT=$(cd "$(dirname "$0")" && pwd)
 
 say() { printf '%s\n' "$*"; }
@@ -20,13 +24,24 @@ have() { command -v "$1" >/dev/null 2>&1; }
 install_blood() {
   if have blood; then return 0; fi
   say "Installing the Blood toolchain..."
-  tmp=$(mktemp -d)
-  curl -fsSL "$BLOOD_INSTALL_URL" -o "$tmp/install.sh"
-  sh "$tmp/install.sh"
-  rm -rf "$tmp"
+  btmp=$(mktemp -d)
+  curl -fsSL "$BLOOD_INSTALL_URL" -o "$btmp/install.sh"
+  sh "$btmp/install.sh"
+  rm -rf "$btmp"
   PATH="$HOME/.blood/bin:$PATH"
   export PATH
   have blood || { say "error: blood is still not on PATH after installing it"; exit 1; }
+}
+
+# Sets $FW, the framework tree the CLI will read. $1 = "checkout" lets this directory's checkout win over a fetch.
+resolve_fw() {
+  if [ -n "${BLOODSTRO_HOME:-}" ]; then
+    FW=$BLOODSTRO_HOME
+  elif [ "${1:-}" = checkout ] && [ -f "$ROOT/bloodstro/cli/scripts/build.sh" ]; then
+    FW=$ROOT/bloodstro
+  else
+    FW=$SRC/bloodstro
+  fi
 }
 
 doctor() {
@@ -44,6 +59,12 @@ doctor() {
   else
     say "optional brotli not found (only used for smaller .br files)"
   fi
+  if [ -d "$FW/rt/src" ]; then
+    say "ok       framework ($FW)"
+  else
+    say "missing  framework tree at $FW (run ./install.sh to fetch it)"
+    missing=1
+  fi
   if [ "$missing" -eq 1 ]; then
     say ""
     say "Blood:   curl -fsSLO $BLOOD_INSTALL_URL && sh install.sh"
@@ -52,19 +73,42 @@ doctor() {
   fi
 }
 
-ensure_checkout() {
-  if [ -f "$ROOT/bloodstro/cli/scripts/build.sh" ]; then return 0; fi
-  tmp=$(mktemp -d)
-  git clone --depth 1 "https://github.com/$REPO.git" "$tmp/bloodstro"
-  ROOT=$tmp/bloodstro
+# Fresh shallow clone into $SRC, replacing an earlier install (never a tree with local changes).
+fetch_tree() {
+  have git || { say "error: git is required to fetch the framework tree"; return 1; }
+  if [ -e "$SRC" ]; then
+    if [ ! -d "$SRC/.git" ]; then
+      say "error: $SRC exists and is not a bloodstro checkout; move it away and run again"
+      return 1
+    fi
+    if [ -n "$(git -C "$SRC" status --porcelain)" ]; then
+      say "error: $SRC has local changes; move it away and run again"
+      return 1
+    fi
+  fi
+  ctmp=$(mktemp -d)
+  if [ -n "${1:-}" ]; then
+    git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$1" "https://github.com/$REPO.git" "$ctmp/src" \
+      || { rm -rf "$ctmp"; return 1; }
+  else
+    git clone --quiet --depth 1 "https://github.com/$REPO.git" "$ctmp/src" || { rm -rf "$ctmp"; return 1; }
+  fi
+  mkdir -p "$(dirname "$SRC")"
+  rm -rf "$SRC"
+  mv "$ctmp/src" "$SRC" || return 1
+  rm -rf "$ctmp"
 }
 
 build_from_source() {
-  ensure_checkout
+  if [ -z "${BLOODSTRO_HOME:-}" ] && [ ! -f "$ROOT/bloodstro/cli/scripts/build.sh" ]; then
+    say "Fetching the framework sources into $SRC..."
+    fetch_tree "" || exit 1
+  fi
+  resolve_fw checkout
+  [ -f "$FW/cli/scripts/build.sh" ] || { say "error: no framework build script at $FW/cli/scripts/build.sh"; exit 1; }
+  have rsync || { say "error: rsync is required to build from source"; exit 1; }
   say "Building bloodstro from source (a few minutes the first time)..."
-  bash "$ROOT/bloodstro/cli/scripts/build.sh"
-  mkdir -p "$BIN_DIR"
-  cp "$ROOT/bloodstro/cli/out/bloodstro" "$BIN_DIR/bloodstro"
+  bash "$FW/cli/scripts/build.sh"
 }
 
 verify_checksum() {
@@ -88,37 +132,75 @@ verify_checksum() {
   fi
 }
 
+# Tag of the newest release, from the redirect of /releases/latest.
+release_tag() {
+  url=$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null) || return 1
+  case "$url" in
+    */releases/tag/*) printf '%s\n' "${url##*/}" ;;
+    *) return 1 ;;
+  esac
+}
+
 install_prebuilt() {
-  if [ "${BLOODSTRO_FROM_SOURCE:-0}" = "1" ]; then return 1; fi
+  if [ "${BLOODSTRO_FROM_SOURCE:-0}" = "1" ]; then
+    say "BLOODSTRO_FROM_SOURCE=1: skipping the prebuilt binary."
+    return 1
+  fi
   asset=""
   case "$(uname -s):$(uname -m)" in
     Linux:x86_64) asset=bloodstro-linux-x64 ;;
     Linux:aarch64|Linux:arm64) asset=bloodstro-linux-arm64 ;;
     Darwin:arm64) asset=bloodstro-macos-arm64 ;;
-    *) return 1 ;;
+    *) say "No prebuilt binary for $(uname -s) $(uname -m); building from source."; return 1 ;;
   esac
+  ptmp=$(mktemp -d)
+  if ! curl -fsSL "https://github.com/$REPO/releases/latest/download/$asset" -o "$ptmp/$asset"; then
+    rm -rf "$ptmp"
+    say "No prebuilt release binary could be downloaded; building from source."
+    return 1
+  fi
+  verify_checksum "$ptmp/$asset" "$asset"
+  if [ -z "${BLOODSTRO_HOME:-}" ]; then
+    # the framework tree has to be the one the binary was built from
+    tag=$(release_tag) || { rm -rf "$ptmp"; say "error: could not resolve the release tag of the newest release"; exit 1; }
+    say "Fetching the framework tree of $tag..."
+    fetch_tree "$tag" || { rm -rf "$ptmp"; exit 1; }
+  fi
+  resolve_fw ""
+  mkdir -p "$FW/cli/out" || { rm -rf "$ptmp"; return 1; }
+  chmod +x "$ptmp/$asset"
+  mv "$ptmp/$asset" "$FW/cli/out/bloodstro" || { rm -rf "$ptmp"; return 1; }
+  rm -rf "$ptmp"
+}
+
+write_launcher() {
   mkdir -p "$BIN_DIR"
-  curl -fsSL "https://github.com/$REPO/releases/latest/download/$asset" -o "$BIN_DIR/bloodstro.tmp" || return 1
-  verify_checksum "$BIN_DIR/bloodstro.tmp" "$asset"
-  chmod +x "$BIN_DIR/bloodstro.tmp"
-  mv "$BIN_DIR/bloodstro.tmp" "$BIN_DIR/bloodstro"
+  cat > "$BIN_DIR/bloodstro.new" <<EOF
+#!/bin/sh
+# bloodstro launcher written by install.sh: points the CLI at its framework tree.
+BLOODSTRO_HOME=\${BLOODSTRO_HOME:-$FW}
+export BLOODSTRO_HOME
+exec "$FW/cli/out/bloodstro" "\$@"
+EOF
+  chmod +x "$BIN_DIR/bloodstro.new"
+  mv "$BIN_DIR/bloodstro.new" "$BIN_DIR/bloodstro"
 }
 
 case "${1:-}" in
-  doctor) doctor; exit $? ;;
-  build) install_blood; build_from_source ;;
+  doctor) resolve_fw checkout; doctor; exit $? ;;
+  build) install_blood; build_from_source; write_launcher ;;
   "")
     install_blood
     if ! install_prebuilt; then
-      say "No prebuilt binary for this platform; building from source."
       build_from_source
     fi
+    write_launcher
     ;;
   *) say "usage: ./install.sh [doctor|build]"; exit 2 ;;
 esac
 
 say ""
-say "Installed $BIN_DIR/bloodstro"
+say "Installed $BIN_DIR/bloodstro (framework tree: $FW)"
 say "Add it to your PATH:  export PATH=\"$BIN_DIR:\$PATH\""
 say ""
 say "  bloodstro new my-site && cd my-site && bloodstro dev"
