@@ -57,7 +57,6 @@ with open(os.path.join(SHIM, "curl"), "w") as f: f.write('#!/bin/sh\nexec "%s" -
 os.chmod(os.path.join(SHIM, "curl"), 0o755)
 
 LISTING = {"text", "txt", "console", "tree", "output", "html", "css", "json", "xml", "diff", "yaml", "toml", "js", "ts", "nginx", "dockerfile", "ini", "make"}
-EXEC_LANGS = {"bstro", "blood", "md", "mdx", "sh", "bash", "expect"}
 
 
 def parse(path):
