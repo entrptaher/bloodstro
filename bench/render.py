@@ -99,7 +99,7 @@ L += ['', f"Parameters: {P['serve_runs']} load runs per scenario of {P['load_sec
       '- One nginx config (hash prefix above) serves both static outputs: `sendfile`, `tcp_nopush`, `open_file_cache`, `gzip_static on`, 3 workers, '
       'server pinned to cores 0-2. wrk and oha are pinned to cores 3-5. Neither load generator sends `Accept-Encoding`, so bodies are identity encoded.',
       '- "Foreign cores" is machine CPU (user+nice+system) minus what the server and load generator used, averaged over the run. The machine is shared with '
-      'other agents that compile continuously; each measurement waits up to `GATE_WAIT` s for foreign load below 0.5 cores and then proceeds anyway. '
+      'other builds; each measurement waits up to `GATE_WAIT` s for foreign load below 0.5 cores and then proceeds anyway. '
       'High foreign load widens ranges, which is why overlapping ranges get no winner.',
       '- Cold build deletes build output, `.astro`/`node_modules/.astro`/`node_modules/.vite` (Astro) or `.bloodstro`, `.ssr`, the Blood store, and the shared Blood user cache '
       '(`XDG_CACHE_HOME` points at a private dir re-created with only the downloaded `pkgs`, the analog of `node_modules`) for Bloodstro. Warm builds run again with every cache kept.',

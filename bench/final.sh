@@ -57,7 +57,7 @@ if [ -n "$busy" ]; then
   if [ $QUICK = 1 ]; then
     printf "note: a full run would refuse now:%b\n(--quick continues anyway)\n" "$busy" >&2
   else
-    printf "refusing to benchmark, the machine is not idle:%b\nStop the other agents and wait until the load settles.\n" "$busy" >&2
+    printf "refusing to benchmark, the machine is not idle:%b\nStop the other work on the machine and wait until the load settles.\n" "$busy" >&2
     exit 2
   fi
 fi
@@ -156,7 +156,7 @@ for name, fin in (('stock', 'final.json'), ('tuned', 'final-tuned.json')):
     if not os.path.exists(p):
         continue
     R = json.load(open(p))
-    R['run'] = {'quick': True, 'idle_machine': False, 'load1_at_start': load1, 'head': rev, 'note': 'dry run on the tiny fixture at low load, 2 s per load test, other agents active: numbers are not measurements'}
+    R['run'] = {'quick': True, 'idle_machine': False, 'load1_at_start': load1, 'head': rev, 'note': 'dry run on the tiny fixture at low load, 2 s per load test, machine not idle: numbers are not measurements'}
     json.dump(R, open(f'results/quick-{name}-{stamp}.json', 'w'), indent=1)
     print(f'wrote results/quick-{name}-{stamp}.json')
 PY
