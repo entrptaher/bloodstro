@@ -2,12 +2,12 @@
 BLOODSTRO_DB_APP_TOKEN (Astro: ASTRO_DB_REMOTE_URL / ASTRO_DB_APP_TOKEN), DATABASE_URL as an alias. The server is
 _hrana_mock.py over a real SQLite file, read back with sqlite3."""
 import os, sqlite3, threading
-from lib import record
+from lib import record, fixed_port
 import _db, _hrana_mock, _db_scenario as S
 
 AREA = "db_hrana_cli"
 DOC = "docs.astro.build/en/guides/astro-db/#connect-a-libsql-database-for-production"
-PORT = int(os.environ.get("DB_HRANA_PORT", "4467"))
+PORT = int(os.environ.get("DB_HRANA_PORT") or fixed_port(AREA, 0))
 EXEC = '''namespace db.exec
 
 pub fn run() needs { sql.Db } fails { sql.Error } {

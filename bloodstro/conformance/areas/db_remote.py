@@ -2,7 +2,7 @@
 PostgreSQL (BLOODSTRO_DB_REMOTE_URL=postgres://... at start) and on a libSQL/Hrana server (BLOODSTRO_DB_REMOTE_URL=http://...
 + BLOODSTRO_DB_APP_TOKEN). The provider is chosen when the process starts (generated main), so the same binary
 renders the same HTML from each. Needs gen-uses-db, gen-db-scope and gen-db-remote in the CLI. PostgreSQL is the private one of
-~/.cache/bs-db/pg.sh (port 4469); the Hrana server is _hrana_mock.py (port 4467). Also: an endpoint writes to the remote, a
+~/.cache/bs-db/pg.sh (port 4469); the Hrana server is _hrana_mock.py on a fixed port of this area. Also: an endpoint writes to the remote, a
 prerendered page reads the remote at build time, an unreachable remote answers 500."""
 import os, re, subprocess, socket, threading, time, signal
 from lib import record
@@ -11,7 +11,7 @@ import lib, _db, _db_scenario as S, _hrana_mock
 AREA = "db_remote"
 DOC = "docs.astro.build/en/guides/astro-db/#connect-to-a-libsql-database-with-astro-db (remote database chosen by environment)"
 PG_URL = "postgres://bs:bspass@127.0.0.1:4469/postgres?sslmode=disable"
-HRANA_PORT = 4467
+HRANA_PORT = lib.fixed_port(AREA, 0)
 HRANA_URL = "http://127.0.0.1:%d" % HRANA_PORT
 HRANA_DB = os.path.join(_db.CACHE, "hrana-site.db")
 

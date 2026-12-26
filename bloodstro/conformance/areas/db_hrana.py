@@ -3,12 +3,12 @@ binding, row decoding (integers, floats, NULL, text with quotes and non-ASCII), 
 one against a local Hrana server (_hrana_mock.py: the protocol on a real SQLite file). The file the server owns is read back
 with sqlite3 to prove the effects."""
 import os, sqlite3, threading
-from lib import record
+from lib import record, fixed_port
 import _db, _hrana_mock
 
 AREA = "db_hrana"
 DOC = "docs.turso.tech/sdk/http/reference (Hrana over HTTP) as used by @libsql/client for ASTRO_DB_REMOTE_URL"
-PORT = int(os.environ.get("DB_HRANA_PORT", "4468"))
+PORT = int(os.environ.get("DB_HRANA_PORT") or fixed_port(AREA, 0))
 BIN = os.path.join(_db.CACHE, "hranatest")
 
 
