@@ -24,6 +24,10 @@
   <a href="#docs">Docs</a>
 </p>
 
+<p align="center">
+  <img src="design/shots/home-1280.svg" alt="The Field Notes demo site built with Bloodstro, next to the same site built with Astro 7.5.3">
+</p>
+
 ## Quickstart
 
 You need Linux x86-64 or arm64 (glibc 2.27+) or macOS 15+ on Apple Silicon, Clang 16+ and `wasm-ld` (`apt install clang lld` on Debian/Ubuntu), plus `git`. Bloodstro is built against Blood 0.0.19, which it fetches for you. Python 3 and Node are only needed for the test and benchmark suites.
@@ -37,6 +41,8 @@ npx --yes github:entrptaher/bloodstro new my-site
 cd my-site
 npx --yes github:entrptaher/bloodstro dev
 ```
+
+<img src="design/shots/terminal.svg" alt="A trimmed transcript of a first run: npx installs the CLI once, creates a site, builds it in about ten seconds and starts the dev server" width="720">
 
 Or install it once and call `bloodstro` directly:
 
@@ -52,7 +58,7 @@ bloodstro dev
 
 `bloodstro info` shows which toolchain and framework tree the CLI actually used, and `rm -rf ~/.bloodstro ~/.blood/bin/bloodstro` removes the install again.
 
-On the machine we tested, installing took about 10 seconds and the first build of a new site about 9; a second project built in 0.4 seconds and an unchanged rebuild of the demo site in 0.9. Precompiling the framework once (`bash ~/.bloodstro/src/bloodstro/cli/scripts/seed.sh`, about 38 seconds and 321 MB) brings that first build down to 3.6 seconds; [Install](docs/guides/install.md) covers it.
+On the machine we tested, installing took 10 to 20 seconds depending on the load, and the first build of a new site about 10; a second project built in 0.4 seconds and an unchanged rebuild of the demo site in 0.9. Precompiling the framework once (`bash ~/.bloodstro/src/bloodstro/cli/scripts/seed.sh`, about 38 seconds and 321 MB) brings that first build down to 3.6 seconds; [Install](docs/guides/install.md) covers it.
 
 `bloodstro new` starts a minimal site. `--template blog|docs|app` gives you a blog with RSS and sitemap, a docs site with a sidebar, or a server-rendered app with middleware and a JSON API, and `--docker` adds a Dockerfile. `bloodstro build` writes the site and `bloodstro preview` serves it.
 
@@ -111,13 +117,13 @@ Feature parity against Astro 7.5.3 is tracked as checklist rows in [`docs/PARITY
 
 ## Screenshots
 
-| Home page, side by side with the Astro twin | Blog post, side by side with the Astro twin |
+| Blog post, side by side with the Astro twin | Islands: search, counter and theme toggle |
 | --- | --- |
-| <img src="design/shots/home-1280.svg" alt="Home page: Bloodstro and Astro side by side" width="640"> | <img src="design/shots/post-1280.svg" alt="Blog post: Bloodstro and Astro side by side" width="640"> |
+| <img src="design/shots/post-1280.svg" alt="Blog post: Bloodstro and Astro side by side" width="640"> | <img src="design/shots/islands.svg" alt="Islands running in the browser: search filtering, counter and theme toggle" width="640"> |
 
-| Islands: search, counter and theme toggle | Dev loop: live reload while editing |
+| Dev loop: live reload while editing | Home page on a phone, side by side with the Astro twin |
 | --- | --- |
-| <img src="design/shots/islands.svg" alt="Islands running in the browser: search filtering, counter and theme toggle" width="640"> | <img src="design/shots/dev-loop.svg" alt="Dev server rebuilding and reloading the browser after an edit" width="640"> |
+| <img src="design/shots/dev-loop.svg" alt="Dev server rebuilding and reloading the browser after an edit" width="640"> | <img src="design/shots/home-390.svg" alt="Home page on a phone: Bloodstro and Astro side by side" width="320"> |
 
 ## Commands
 

@@ -9,7 +9,8 @@ The look: `#0a0a0a` ground, `#dc1f3a` brand red, lowercase monospace body copy, 
 | path | contents |
 |---|---|
 | `brand/` | `logo.svg` (drop mark and wordmark), `mark.svg` (drop mark alone), `favicon.svg` |
-| `shots/` | Showcase screenshots as SVG: Bloodstro next to Astro at 1280 and 390 px (`home`, `post`, `search`), plus the animated `islands.svg` and `dev-loop.svg` |
+| `shots/` | Showcase screenshots as SVG: Bloodstro next to Astro at 1280 and 390 px (`home`, `post`, `search`), the animated `islands.svg` and `dev-loop.svg`, and `terminal.svg` (a first-run CLI transcript for the README) |
+| `gen_terminal.py` | Draws `shots/terminal.svg` from a real first-run transcript; text is outlined with `svgkit.py` |
 | `tokens.css` | Colour, spacing and font-stack custom properties (`--bs-*`); the seed file, tokens are never renamed |
 | `components.css` | Shared component classes; imports `tokens.css` and `fonts/fonts.css` |
 | `fonts/` | WOFF2 subsets, `fonts.css` (`@font-face` rules and the font-stack tokens) and the license texts |
