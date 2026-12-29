@@ -47,7 +47,8 @@ What the installer does:
    from source instead;
 3. keeps a shallow checkout of the matching framework sources in `~/.bloodstro/src`, because the CLI
    compiles every site against those sources;
-4. writes a `bloodstro` launcher into `~/.blood/bin` that points the CLI at that framework tree.
+4. writes a `bloodstro` launcher into `~/.blood/bin` that points the CLI at that framework tree and puts
+   the Blood toolchain on its `PATH`, so `bloodstro` works without exporting anything else.
 
 Check the install:
 
@@ -72,6 +73,15 @@ Any other argument prints the usage line and exits with status 2.
 | `BLOODSTRO_HOME` | use your own framework tree; nothing is fetched |
 | `BLOODSTRO_BIN_DIR` | directory the launcher is written to (default `~/.blood/bin`) |
 | `BLOODSTRO_FROM_SOURCE=1` | skip the prebuilt binary and build from source |
+| `BLOODSTRO_TMP` | where downloads are staged (default `~/.bloodstro/tmp`, so a small or RAM-backed `/tmp` cannot break the install) |
+
+## Uninstall
+
+```text
+rm -rf ~/.bloodstro ~/.blood/bin/bloodstro
+```
+
+The Blood toolchain in `~/.blood` is left alone; remove it too if nothing else on your machine uses it.
 
 ## Next
 
