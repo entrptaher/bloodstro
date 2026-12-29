@@ -53,9 +53,12 @@ What the installer does:
 Check the install:
 
 ```text
-bloodstro version
-blood --version
+bloodstro version   # the CLI version
+bloodstro info      # toolchain, framework tree, compile store and build seed
 ```
+
+`bloodstro info` is also the first thing to look at when a build misbehaves: it shows which toolchain
+and framework tree the CLI actually used.
 
 ## Other commands
 
@@ -74,6 +77,23 @@ Any other argument prints the usage line and exits with status 2.
 | `BLOODSTRO_BIN_DIR` | directory the launcher is written to (default `~/.blood/bin`) |
 | `BLOODSTRO_FROM_SOURCE=1` | skip the prebuilt binary and build from source |
 | `BLOODSTRO_TMP` | where downloads are staged (default `~/.bloodstro/tmp`, so a small or RAM-backed `/tmp` cannot break the install) |
+| `BLOODSTRO_NO_PREFETCH=1` | skip the package prefetch; the first build then downloads the packages itself |
+
+## Build times
+
+The installer prefetches the framework's packages, so the first build of a new machine takes about 9
+seconds instead of 16. Every later build is incremental: on the machine we measured, a second project
+built in 0.4 seconds and an unchanged rebuild of the demo site in 0.9 seconds.
+
+For an even faster first build you can precompile the framework once:
+
+```text
+cd ~/.bloodstro/src/bloodstro && bash cli/scripts/seed.sh
+```
+
+That takes about 38 seconds and 321 MB, and brings the first build down to 3.6 seconds. It is worth
+it when you create many projects; for one site the plain install is faster overall. Rerun it after a
+toolchain or framework update, otherwise it only saves less.
 
 ## Uninstall
 

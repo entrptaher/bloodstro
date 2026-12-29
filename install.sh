@@ -9,7 +9,8 @@
 # shallow checkout in ~/.bloodstro/src, puts the binary in <framework>/cli/out and writes a launcher into
 # $BLOODSTRO_BIN_DIR (default ~/.blood/bin). A downloaded release binary is checked against the release SHA256SUMS.
 # Environment: BLOODSTRO_HOME (use your own framework tree, nothing is fetched), BLOODSTRO_BIN_DIR,
-#              BLOODSTRO_FROM_SOURCE=1 (skip the prebuilt binary), BLOODSTRO_TMP (download staging directory)
+#              BLOODSTRO_FROM_SOURCE=1 (skip the prebuilt binary), BLOODSTRO_TMP (download staging directory),
+#              BLOODSTRO_NO_PREFETCH=1 (skip the package prefetch that speeds up the first build)
 set -eu
 
 REPO=entrptaher/bloodstro
@@ -198,14 +199,25 @@ EOF
   mv "$BIN_DIR/bloodstro.new" "$BIN_DIR/bloodstro"
 }
 
+# The first build of a machine downloads the framework's packages; doing it here keeps that wait inside
+# the install instead of the user's first `bloodstro build` (measured: 16 s -> 9 s).
+prefetch_packages() {
+  if [ "${BLOODSTRO_NO_PREFETCH:-0}" = "1" ] || ! have blood; then
+    return 0
+  fi
+  say "Fetching the compiler's packages so the first build is quick..."
+  (cd "$FW" && blood pkg fetch) || say "note: package prefetch failed; the first build will fetch them itself"
+}
+
 case "${1:-}" in
   doctor) resolve_fw checkout; doctor; exit $? ;;
-  build) install_blood; build_from_source; write_launcher ;;
+  build) install_blood; build_from_source; prefetch_packages; write_launcher ;;
   "")
     install_blood
     if ! install_prebuilt; then
       build_from_source
     fi
+    prefetch_packages
     write_launcher
     ;;
   *) say "usage: ./install.sh [doctor|build]"; exit 2 ;;
