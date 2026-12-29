@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-const INSTALL_URL = "https://raw.githubusercontent.com/entrptaher/bloodstro/main/install.sh";
+const INSTALL_URL = "https://raw.githubusercontent.com/entrptaher/bloodstro/HEAD/install.sh";
 const QUICKSTART = "https://github.com/entrptaher/bloodstro#quickstart";
 
 if (process.platform !== "linux" && process.platform !== "darwin") {

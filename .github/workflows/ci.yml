@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # A newer push on the same branch makes an in-flight run pointless.
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   checks:
     # Pushes to main and pull requests from this repository by a collaborator only, so a fork
