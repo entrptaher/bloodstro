@@ -9,7 +9,7 @@
 # shallow checkout in ~/.bloodstro/src, puts the binary in <framework>/cli/out and writes a launcher into
 # $BLOODSTRO_BIN_DIR (default ~/.blood/bin). A downloaded release binary is checked against the release SHA256SUMS.
 # Environment: BLOODSTRO_HOME (use your own framework tree, nothing is fetched), BLOODSTRO_BIN_DIR,
-#              BLOODSTRO_FROM_SOURCE=1 (skip the prebuilt binary)
+#              BLOODSTRO_FROM_SOURCE=1 (skip the prebuilt binary), BLOODSTRO_TMP (download staging directory)
 set -eu
 
 REPO=entrptaher/bloodstro
@@ -19,6 +19,11 @@ BLOOD_VERSION=0.0.19
 BIN_DIR=${BLOODSTRO_BIN_DIR:-$HOME/.blood/bin}
 SRC=$HOME/.bloodstro/src
 ROOT=$(cd "$(dirname "$0")" && pwd)
+# Stage downloads on disk next to the install: /tmp is often a small RAM disk that a toolchain archive
+# does not fit in, and the Blood installer honours TMPDIR.
+TMPDIR=${BLOODSTRO_TMP:-$HOME/.bloodstro/tmp}
+mkdir -p "$TMPDIR"
+export TMPDIR
 
 say() { printf '%s\n' "$*"; }
 have() { command -v "$1" >/dev/null 2>&1; }
@@ -69,7 +74,7 @@ doctor() {
   fi
   if [ "$missing" -eq 1 ]; then
     say ""
-    say "Blood:   curl -fsSLO $BLOOD_INSTALL_URL && sh install.sh"
+    say "Blood:   curl -fsSL -o blood-install.sh $BLOOD_INSTALL_URL && sh blood-install.sh --version $BLOOD_VERSION"
     say "Clang:   install clang 16+ and lld from your package manager (for example: sudo apt-get install clang lld)"
     return 1
   fi
