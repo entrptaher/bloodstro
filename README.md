@@ -11,6 +11,7 @@
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
   <a href="https://github.com/anomalyco/blood"><img alt="Written in Blood" src="https://img.shields.io/badge/written_in-Blood-dc1f3a.svg"></a>
   <a href="docs/guides/getting-started.md"><img alt="Linux and macOS" src="https://img.shields.io/badge/platform-Linux_%26_macOS-lightgrey.svg"></a>
+  <a href="https://codespaces.new/entrptaher/bloodstro"><img alt="Open in GitHub Codespaces" src="https://github.com/codespaces/badge.svg"></a>
 </p>
 
 <p align="center">
@@ -34,6 +35,8 @@ npx --yes github:entrptaher/bloodstro dev
 ```
 
 `npx` takes the CLI straight from GitHub, so no npm account or registry is involved.
+
+Nothing to install at all: open the repository in a [GitHub Codespace](https://codespaces.new/entrptaher/bloodstro) and `bloodstro` is ready in its terminal.
 
 Or install it once and call `bloodstro` directly:
 

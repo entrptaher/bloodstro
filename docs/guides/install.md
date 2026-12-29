@@ -15,6 +15,13 @@ npx --yes github:entrptaher/bloodstro dev
 runs the same `install.sh` described below, so the prerequisites are the same; after that the CLI
 starts straight away.
 
+## Try it without installing anything
+
+Open the repository in a [GitHub Codespace](https://codespaces.new/entrptaher/bloodstro). The
+devcontainer in `.devcontainer/devcontainer.json` installs the native tools and runs `install.sh`
+when the codespace is created, so `bloodstro` is ready in the terminal and port 4321 is forwarded
+for `bloodstro dev`.
+
 ## Prerequisites
 
 | Needs | Why |

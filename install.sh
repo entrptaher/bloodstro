@@ -209,9 +209,23 @@ prefetch_packages() {
   (cd "$FW" && blood pkg fetch) || say "note: package prefetch failed; the first build will fetch them itself"
 }
 
+# The install itself needs neither, so a missing linker only shows up as a confusing compile error later.
+warn_missing_linkers() {
+  missing=""
+  for tool in clang wasm-ld; do
+    have "$tool" || missing="$missing $tool"
+  done
+  if [ -n "$missing" ]; then
+    say ""
+    say "Heads up:$missing not found. Builds that link native code or islands need them:"
+    say "  sudo apt-get install clang lld    # Debian and Ubuntu"
+    say "  brew install llvm lld             # macOS"
+  fi
+}
+
 case "${1:-}" in
   doctor) resolve_fw checkout; doctor; exit $? ;;
-  build) install_blood; build_from_source; prefetch_packages; write_launcher ;;
+  build) install_blood; build_from_source; prefetch_packages; write_launcher; warn_missing_linkers ;;
   "")
     install_blood
     if ! install_prebuilt; then
@@ -219,6 +233,7 @@ case "${1:-}" in
     fi
     prefetch_packages
     write_launcher
+    warn_missing_linkers
     ;;
   *) say "usage: ./install.sh [doctor|build]"; exit 2 ;;
 esac
