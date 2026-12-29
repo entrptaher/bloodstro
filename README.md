@@ -36,7 +36,7 @@ npx --yes github:entrptaher/bloodstro dev
 
 `npx` takes the CLI straight from GitHub, so no npm account or registry is involved.
 
-Nothing to install at all: open the repository in a [GitHub Codespace](https://codespaces.new/entrptaher/bloodstro) and `bloodstro` is ready in its terminal.
+Nothing to install locally: open the repository in a [GitHub Codespace](https://codespaces.new/entrptaher/bloodstro) and the devcontainer sets up `bloodstro` for you.
 
 Or install it once and call `bloodstro` directly:
 

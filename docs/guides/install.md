@@ -19,7 +19,7 @@ starts straight away.
 
 Open the repository in a [GitHub Codespace](https://codespaces.new/entrptaher/bloodstro). The
 devcontainer in `.devcontainer/devcontainer.json` installs the native tools and runs `install.sh`
-when the codespace is created, so `bloodstro` is ready in the terminal and port 4321 is forwarded
+when the codespace is created, so `bloodstro` is set up in the terminal and port 4321 is forwarded
 for `bloodstro dev`.
 
 ## Prerequisites
