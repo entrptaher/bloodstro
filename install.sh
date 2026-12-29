@@ -182,11 +182,16 @@ install_prebuilt() {
 
 write_launcher() {
   mkdir -p "$BIN_DIR"
+  # The CLI runs the Blood compiler, so the launcher has to put the toolchain on PATH itself:
+  # a user who never exported it should still be able to run bloodstro.
+  blood_bin=$(dirname "$(command -v blood || echo "$HOME/.blood/bin/blood")")
   cat > "$BIN_DIR/bloodstro.new" <<EOF
 #!/bin/sh
-# bloodstro launcher written by install.sh: points the CLI at its framework tree.
+# bloodstro launcher written by install.sh: points the CLI at its framework tree and Blood toolchain.
 BLOODSTRO_HOME=\${BLOODSTRO_HOME:-$FW}
 export BLOODSTRO_HOME
+PATH=$blood_bin:\$PATH
+export PATH
 exec "$FW/cli/out/bloodstro" "\$@"
 EOF
   chmod +x "$BIN_DIR/bloodstro.new"
