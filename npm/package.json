@@ -1,0 +1,30 @@
+{
+  "name": "bloodstro",
+  "version": "0.1.0",
+  "description": "Run the Bloodstro web framework CLI through npx; it installs itself on first use.",
+  "license": "MIT",
+  "bin": {
+    "bloodstro": "bin/bloodstro.js"
+  },
+  "files": [
+    "bin/bloodstro.js",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/entrptaher/bloodstro.git",
+    "directory": "npm"
+  },
+  "keywords": [
+    "bloodstro",
+    "blood",
+    "astro",
+    "framework",
+    "static-site",
+    "ssr",
+    "islands"
+  ]
+}
