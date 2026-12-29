@@ -1,7 +1,8 @@
 name: install
 
-# Smoke test of the install path: a fresh home with no Blood, a fresh home that already has another
-# Blood on PATH, and the npx entry point. It runs only when the installer or the npx wrapper change.
+# Smoke test of the install path: a fresh home with no Blood, a home that already has another Blood on
+# PATH, the npx wrapper from this checkout, a second install into the same home, and npx from GitHub.
+# It runs only when the installer, the npx wrapper or what they pin changes.
 
 on:
   push:
@@ -10,12 +11,16 @@ on:
       - 'install.sh'
       - 'package.json'
       - 'npm/**'
+      - 'bloodstro/package.lock'
+      - 'bloodstro/cli/scripts/build.sh'
       - '.github/workflows/install.yml'
   pull_request:
     paths:
       - 'install.sh'
       - 'package.json'
       - 'npm/**'
+      - 'bloodstro/package.lock'
+      - 'bloodstro/cli/scripts/build.sh'
       - '.github/workflows/install.yml'
   workflow_dispatch:
 
@@ -68,7 +73,7 @@ jobs:
           bash install.sh 2>&1 | tee "$RUNNER_TEMP/install-other.log"
           grep -q 'installing that toolchain next to it' "$RUNNER_TEMP/install-other.log"
           test ! -e "$HOME/.blood/bin/blood"
-          grep -q "PATH=$HOME/.blood/toolchains/v0.0.19:" "$HOME/.blood/bin/bloodstro"
+          grep -q "PATH=\"$HOME/.blood/toolchains/v0.0.19:" "$HOME/.blood/bin/bloodstro"
           info=$("$HOME/.blood/bin/bloodstro" info)
           printf '%s\n' "$info"
           grep -q 'blood 0\.0\.19' <<< "$info"
@@ -77,8 +82,25 @@ jobs:
           cd smoke
           "$HOME/.blood/bin/bloodstro" build
           test -f dist/index.html
-      # npx resolves the wrapper from the default branch, so on a pull request this says nothing
-      # about the branch under test.
+      - name: The npx wrapper, from this checkout
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/home-wrapper"
+          mkdir -p "$HOME"
+          node npm/bin/bloodstro.js version
+          info=$("$HOME/.blood/bin/bloodstro" info)
+          printf '%s\n' "$info"
+          grep -q 'blood 0\.0\.19' <<< "$info"
+      - name: A second install into the same home
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/home-plain"
+          bash install.sh 2>&1 | tee "$RUNNER_TEMP/install-again.log"
+          # the tree is already at the release tag, so it is kept instead of cloned again
+          grep -q 'already at' "$RUNNER_TEMP/install-again.log"
+          "$HOME/.blood/bin/bloodstro" version
+      # npx resolves the package from the default branch, so on a pull request this says nothing about
+      # the branch under test; the wrapper step above covers that.
       - name: npx from GitHub
         if: github.event_name != 'pull_request'
         run: |

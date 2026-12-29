@@ -105,7 +105,11 @@ if os.path.realpath(_bin_src) != os.path.realpath(BIN) and os.path.isfile(_bin_s
 os.environ["BLOODSTRO"] = BIN
 TMP = os.environ["CONF_TMP"]
 ASTRO_DIR = os.environ.get("ASTRO_DIR") or os.path.join(REPO_ROOT, "astro-compare")
-ENV = dict(os.environ, PATH=os.path.expanduser("~/.blood/bin") + ":" + os.environ["PATH"])
+# The toolchain package.lock pins wins; ~/.blood/bin is the fallback, so another default Blood version
+# cannot shadow it.
+_PINNED = os.path.expanduser("~/.blood/toolchains/v0.0.19")
+_BLOOD_BIN = _PINNED if os.path.isfile(os.path.join(_PINNED, "blood")) else os.path.expanduser("~/.blood/bin")
+ENV = dict(os.environ, PATH=_BLOOD_BIN + ":" + os.environ["PATH"])
 # esbuild (TypeScript in scripts): the CLI needs the binary. Found once here so every area sees it (before, only compiler_scripts and
 # demo_compare looked, and a demo_* area run alone failed to build); an explicit ESBUILD wins.
 if not ENV.get("ESBUILD"):

@@ -13,7 +13,14 @@
 # Output: $BLOODSTRO_SEED, else <framework>/cli/out/seed. Takes about 20 s. Rerun after a toolchain or framework change
 # (an older seed still works, it only saves less).
 set -eu
-export PATH=$HOME/.blood/bin:$PATH
+# The toolchain package.lock pins wins; ~/.blood/bin is the fallback, so another default Blood
+# version cannot shadow it (the seed records the toolchain it was built with).
+PINNED=$HOME/.blood/toolchains/v0.0.19
+if [ -x "$PINNED/blood" ]; then
+  export PATH=$PINNED:$PATH
+else
+  export PATH=$HOME/.blood/bin:$PATH
+fi
 HERE=$(cd "$(dirname "$0")/../.." && pwd)
 FW=${BLOODSTRO_HOME:-$HERE}
 BS=${BLOODSTRO:-$HERE/cli/out/bloodstro}

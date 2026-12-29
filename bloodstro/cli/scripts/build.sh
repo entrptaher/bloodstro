@@ -2,7 +2,14 @@
 # Builds cli/out/bloodstro from a private copy of the workspace (members rt, islands, content, extras, cli),
 # so other members (e.g. extras) cannot break the compiler build.
 set -eu
-export PATH=$HOME/.blood/bin:$PATH
+# The toolchain package.lock pins wins; ~/.blood/bin is the fallback, so another default Blood
+# version cannot shadow it.
+PINNED=$HOME/.blood/toolchains/v0.0.19
+if [ -x "$PINNED/blood" ]; then
+  export PATH=$PINNED:$PATH
+else
+  export PATH=$HOME/.blood/bin:$PATH
+fi
 FW=$(cd "$(dirname "$0")/../.." && pwd)
 WS=${BS_WS:-$HOME/.cache/bs-build/core-ws}  # not /tmp: it is RAM (tmpfs) shared by every build
 mkdir -p "$WS"

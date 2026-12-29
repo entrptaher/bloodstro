@@ -30,7 +30,7 @@
 
 ## Quickstart
 
-You need Linux x86-64 or arm64 (glibc 2.27+) or macOS 15+ on Apple Silicon, Clang 16+ and `wasm-ld` (`apt install clang lld` on Debian/Ubuntu), plus `git`. Bloodstro is built against Blood 0.0.19, which it installs for you next to any other Blood version and without changing that version's default. Python 3 and Node are only needed for the test and benchmark suites.
+You need Linux x86-64 or arm64 with glibc 2.34 or newer (Ubuntu 22.04, Debian 12, RHEL 9) or macOS 15+ on Apple Silicon, Clang 16+ and `wasm-ld` (`apt install clang lld` on Debian/Ubuntu), plus `git` and `curl`. Bloodstro is built against Blood 0.0.19, which it installs for you next to any other Blood version and without changing that version's default. The `npx` path needs Node 18+; Python 3 and Node are otherwise only needed for the test and benchmark suites.
 
 Nothing to install locally: open the repository in a [GitHub Codespace](https://codespaces.new/entrptaher/bloodstro) and the devcontainer sets up `bloodstro` for you.
 
@@ -187,7 +187,7 @@ Common global flags: `--root <dir>`, `--config <path>`, `--mode <name>` (loads `
 git clone https://github.com/entrptaher/bloodstro.git
 cd bloodstro
 
-curl -fsSL -o blood-install.sh https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh blood-install.sh --version 0.0.19
+curl -fsSL -o blood-install.sh https://github.com/anomalyco/blood/raw/refs/tags/v0.0.19/tools/install/install.sh && sh blood-install.sh --version 0.0.19
 export PATH="$HOME/.blood/bin:$PATH"
 
 bash bloodstro/cli/scripts/build.sh

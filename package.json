@@ -9,7 +9,8 @@
   },
   "files": [
     "npm/bin/bloodstro.js",
-    "npm/README.md"
+    "npm/README.md",
+    "install.sh"
   ],
   "engines": {
     "node": ">=18"

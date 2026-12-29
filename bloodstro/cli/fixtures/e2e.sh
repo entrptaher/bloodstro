@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
 # Builds the fixture site and checks every routing/rendering feature over HTTP. Exits non-zero on failure.
 set -u
-export PATH=$HOME/.blood/bin:$PATH
+# The toolchain package.lock pins wins; ~/.blood/bin is the fallback, so another default Blood
+# version cannot shadow it.
+PINNED=$HOME/.blood/toolchains/v0.0.19
+if [ -x "$PINNED/blood" ]; then
+  export PATH=$PINNED:$PATH
+else
+  export PATH=$HOME/.blood/bin:$PATH
+fi
 # the defaults are under test: a precompress or output mode from the caller's environment would change them
 unset BLOODSTRO_PRECOMPRESS BLOODSTRO_OUTPUT
 HERE=$(cd "$(dirname "$0")" && pwd)

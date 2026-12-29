@@ -8,7 +8,14 @@
 # fixtures (CONF_TMP), the compile store (BLOODSTRO_STORE), locks, logs and TMPDIR; it is removed after a run without
 # failures. CONF_PORT_OFFSET (default 0; 3000, 6000 or 9000 for a second, third, fourth run) shifts every port.
 set -u
-export PATH=$HOME/.blood/bin:$PATH
+# The toolchain package.lock pins wins; ~/.blood/bin is the fallback, so another default Blood
+# version cannot shadow it.
+PINNED=$HOME/.blood/toolchains/v0.0.19
+if [ -x "$PINNED/blood" ]; then
+  export PATH=$PINNED:$PATH
+else
+  export PATH=$HOME/.blood/bin:$PATH
+fi
 HERE=$(cd "$(dirname "$0")" && pwd)
 export CONF_RUN_ID=${CONF_RUN_ID:-$$-$(date +%Y%m%d-%H%M%S)}
 EXPORTS=$(python3 "$HERE/lib.py" --exports) || exit 2

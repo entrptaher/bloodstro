@@ -10,30 +10,59 @@
 # $BLOODSTRO_BIN_DIR (default ~/.blood/bin). A downloaded release binary is checked against the release SHA256SUMS.
 # The Blood toolchain the package.lock pins is installed under ~/.blood/toolchains when it is missing, next to any
 # other Blood version and without changing that version's default; the launcher puts it first on the CLI's PATH.
-# Environment: BLOODSTRO_HOME (use your own framework tree, nothing is fetched), BLOODSTRO_BIN_DIR,
+# Environment: BLOODSTRO_HOME (use your own framework tree; the CLI is then built from it), BLOODSTRO_BIN_DIR,
 #              BLOODSTRO_FROM_SOURCE=1 (skip the prebuilt binary), BLOODSTRO_TMP (download staging directory),
-#              BLOODSTRO_NO_PREFETCH=1 (skip the package prefetch that speeds up the first build)
+#              BLOODSTRO_NO_PREFETCH=1 (skip the package prefetch that speeds up the first build),
+#              BLOODSTRO_ALLOW_UNVERIFIED=1 (install a release binary whose checksum cannot be verified)
 set -eu
 
 REPO=entrptaher/bloodstro
-BLOOD_INSTALL_URL=https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
 # The toolchain the committed package.lock pins (refs/tags/v0.0.19); a newer one rejects those ref pins.
 BLOOD_VERSION=0.0.19
-BLOOD_TOOLCHAIN=$HOME/.blood/toolchains/v$BLOOD_VERSION
+# Pinned to that tag: this installer is executed, so it must not move under us.
+BLOOD_INSTALL_URL=https://github.com/anomalyco/blood/raw/refs/tags/v$BLOOD_VERSION/tools/install/install.sh
+BLOOD_ROOT=$HOME/.blood
+BLOOD_TOOLCHAIN=$BLOOD_ROOT/toolchains/v$BLOOD_VERSION
 BIN_DIR=${BLOODSTRO_BIN_DIR:-$HOME/.blood/bin}
 SRC=$HOME/.bloodstro/src
-ROOT=$(cd "$(dirname "$0")" && pwd)
+# $0 is the shell itself when this script is piped in (curl | sh), and then there is no checkout to build from.
+ROOT=
+case "$0" in
+  */*|*.sh) [ -f "$0" ] && ROOT=$(cd "$(dirname "$0")" && pwd) ;;
+esac
 # Stage downloads on disk next to the install: /tmp is often a small RAM disk that a toolchain archive
 # does not fit in, and the Blood installer honours TMPDIR.
 TMPDIR=${BLOODSTRO_TMP:-$HOME/.bloodstro/tmp}
 mkdir -p "$TMPDIR"
 export TMPDIR
+STAGE=$(mktemp -d "$TMPDIR/stage.XXXXXX")
+trap 'rm -rf "$STAGE"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 say() { printf '%s\n' "$*"; }
 have() { command -v "$1" >/dev/null 2>&1; }
+have_checkout() { [ -n "$ROOT" ] && [ -f "$ROOT/bloodstro/cli/scripts/build.sh" ]; }
+
+# The same completeness test the Blood installer applies: a directory holding only the binary is a broken install.
+toolchain_ok() {
+  [ -x "$BLOOD_TOOLCHAIN/blood" ] && [ -s "$BLOOD_TOOLCHAIN/std-store/sysroot.k2" ]
+}
+
+# The prebuilt CLI is linked against glibc 2.34; an older system has to build it from source instead.
+glibc_ok() {
+  [ "$(uname -s)" = Linux ] || return 0
+  v=$(getconf GNU_LIBC_VERSION 2>/dev/null | awk '{print $2}') || return 0
+  [ -n "$v" ] || return 0
+  major=${v%%.*}
+  minor=${v#*.}
+  minor=${minor%%.*}
+  [ "$major" -gt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -ge 34 ]; }
+}
 
 install_blood() {
-  if [ ! -x "$BLOOD_TOOLCHAIN/blood" ]; then
+  have curl || { say "error: curl is required to download the Blood toolchain"; exit 1; }
+  if ! toolchain_ok; then
     if have blood; then
       say "Blood is on PATH, but Bloodstro needs $BLOOD_VERSION; installing that toolchain next to it..."
       blood_flags=--no-default
@@ -41,13 +70,12 @@ install_blood() {
       say "Installing the Blood toolchain..."
       blood_flags=
     fi
-    btmp=$(mktemp -d)
-    curl -fsSL --retry 3 "$BLOOD_INSTALL_URL" -o "$btmp/install.sh"
+    curl -fsSL --retry 3 "$BLOOD_INSTALL_URL" -o "$STAGE/blood-install.sh"
+    # --root keeps an exported BLOOD_HOME from installing the toolchain where the launcher cannot find it.
     # shellcheck disable=SC2086
-    sh "$btmp/install.sh" --version "$BLOOD_VERSION" $blood_flags
-    rm -rf "$btmp"
+    sh "$STAGE/blood-install.sh" --version "$BLOOD_VERSION" --root "$BLOOD_ROOT" $blood_flags
   fi
-  [ -x "$BLOOD_TOOLCHAIN/blood" ] || { say "error: $BLOOD_TOOLCHAIN/blood is missing after installing the toolchain"; exit 1; }
+  toolchain_ok || { say "error: $BLOOD_TOOLCHAIN is missing or incomplete after installing the toolchain"; exit 1; }
   # Everything below (package prefetch, a build from source, the launcher) runs the pinned toolchain.
   PATH=$BLOOD_TOOLCHAIN:$PATH
   export PATH
@@ -57,7 +85,7 @@ install_blood() {
 resolve_fw() {
   if [ -n "${BLOODSTRO_HOME:-}" ]; then
     FW=$BLOODSTRO_HOME
-  elif [ "${1:-}" = checkout ] && [ -f "$ROOT/bloodstro/cli/scripts/build.sh" ]; then
+  elif [ "${1:-}" = checkout ] && have_checkout; then
     FW=$ROOT/bloodstro
   else
     FW=$SRC/bloodstro
@@ -66,7 +94,7 @@ resolve_fw() {
 
 doctor() {
   missing=0
-  for tool in clang wasm-ld; do
+  for tool in git curl clang; do
     if have "$tool"; then
       say "ok       $tool ($(command -v "$tool"))"
     else
@@ -74,16 +102,27 @@ doctor() {
       missing=1
     fi
   done
-  if [ -x "$BLOOD_TOOLCHAIN/blood" ]; then
+  for tool in wasm-ld rsync brotli; do
+    if have "$tool"; then
+      say "ok       $tool ($(command -v "$tool"))"
+    else
+      case "$tool" in
+        wasm-ld) say "optional wasm-ld not found (only projects with islands need it)" ;;
+        rsync) say "optional rsync not found (only a build from source needs it)" ;;
+        brotli) say "optional brotli not found (only used for smaller .br files)" ;;
+      esac
+    fi
+  done
+  if toolchain_ok; then
     say "ok       blood ($BLOOD_TOOLCHAIN/blood)"
   else
     say "missing  the pinned Blood v$BLOOD_VERSION toolchain at $BLOOD_TOOLCHAIN (run ./install.sh to install it)"
     missing=1
   fi
-  if have brotli; then
-    say "ok       brotli (optional)"
+  if glibc_ok; then
+    say "ok       glibc"
   else
-    say "optional brotli not found (only used for smaller .br files)"
+    say "old      glibc is older than 2.34; the prebuilt CLI cannot run here, so install.sh builds from source"
   fi
   if [ -d "$FW/rt/src" ]; then
     say "ok       framework ($FW)"
@@ -93,40 +132,71 @@ doctor() {
   fi
   if [ "$missing" -eq 1 ]; then
     say ""
-    say "Blood:   curl -fsSL -o blood-install.sh $BLOOD_INSTALL_URL && sh blood-install.sh --version $BLOOD_VERSION"
+    blood_hint_flags=
+    have blood && blood_hint_flags=" --no-default"
+    say "Blood:   curl -fsSL -o blood-install.sh $BLOOD_INSTALL_URL && sh blood-install.sh --version $BLOOD_VERSION --root $BLOOD_ROOT$blood_hint_flags"
     say "Clang:   install clang 16+ and lld from your package manager (for example: sudo apt-get install clang lld)"
     return 1
   fi
 }
 
-# Fresh shallow clone into $SRC, replacing an earlier install (never a tree with local changes).
+# Fresh shallow clone into $SRC. An earlier tree is swapped out only once the new one is in place, and a tree
+# with local changes is kept as $SRC.old.<timestamp> instead of blocking the install.
 fetch_tree() {
   have git || { say "error: git is required to fetch the framework tree"; return 1; }
-  if [ -e "$SRC" ]; then
-    if [ ! -d "$SRC/.git" ]; then
-      say "error: $SRC exists and is not a bloodstro checkout; move it away and run again"
-      return 1
-    fi
-    if [ -n "$(git -C "$SRC" status --porcelain)" ]; then
-      say "error: $SRC has local changes; move it away and run again"
-      return 1
+  if [ -e "$SRC" ] && [ ! -d "$SRC/.git" ]; then
+    say "error: $SRC exists and is not a bloodstro checkout; move it away and run again"
+    return 1
+  fi
+  dirty=$(git -C "$SRC" status --porcelain 2>/dev/null || true)
+  if [ -n "${1:-}" ] && [ -z "$dirty" ] && [ -d "$SRC/.git" ]; then
+    # Already at the wanted tag: keep the tree, and with it a promoted seed and a running dev server.
+    want=$(git ls-remote "https://github.com/$REPO.git" "refs/tags/$1^{}" 2>/dev/null | cut -f1)
+    [ -n "$want" ] || want=$(git ls-remote "https://github.com/$REPO.git" "refs/tags/$1" 2>/dev/null | cut -f1)
+    if [ -n "$want" ] && [ "$want" = "$(git -C "$SRC" rev-parse HEAD 2>/dev/null || echo none)" ]; then
+      say "Framework tree is already at $1."
+      return 0
     fi
   fi
-  ctmp=$(mktemp -d)
-  if [ -n "${1:-}" ]; then
-    git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$1" "https://github.com/$REPO.git" "$ctmp/src" \
-      || { rm -rf "$ctmp"; return 1; }
-  else
-    git clone --quiet --depth 1 "https://github.com/$REPO.git" "$ctmp/src" || { rm -rf "$ctmp"; return 1; }
+  if [ -n "$dirty" ]; then
+    say "note: $SRC has local changes; they are kept in $SRC.old.*"
   fi
   mkdir -p "$(dirname "$SRC")"
-  rm -rf "$SRC"
-  mv "$ctmp/src" "$SRC" || return 1
-  rm -rf "$ctmp"
+  rm -rf "$STAGE/src"
+  if [ -n "${1:-}" ]; then
+    git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$1" "https://github.com/$REPO.git" "$STAGE/src" || return 1
+  else
+    git clone --quiet --depth 1 "https://github.com/$REPO.git" "$STAGE/src" || return 1
+  fi
+  # One updater at a time: two installs swapping the same tree would leave neither in place.
+  lock=$SRC.lock
+  if ! mkdir "$lock" 2>/dev/null; then
+    pid=$(cat "$lock/pid" 2>/dev/null || echo 0)
+    case "$pid" in ''|*[!0-9]*) pid=0 ;; esac
+    if [ "$pid" -gt 0 ] && kill -0 "$pid" 2>/dev/null; then
+      say "error: another install (pid $pid) is updating $SRC; wait for it and run again"
+      return 1
+    fi
+    rm -rf "$lock"
+    mkdir "$lock" 2>/dev/null || return 1
+  fi
+  echo $$ > "$lock/pid"
+  old=
+  if [ -e "$SRC" ]; then
+    old=$SRC.old.$(date +%s)
+    mv "$SRC" "$old" || { rm -rf "$lock"; return 1; }
+  fi
+  if ! mv "$STAGE/src" "$SRC"; then
+    [ -n "$old" ] && mv "$old" "$SRC"
+    rm -rf "$lock"
+    return 1
+  fi
+  [ -n "$old" ] && rm -rf "$old"
+  rm -rf "$lock"
 }
 
 build_from_source() {
-  if [ -z "${BLOODSTRO_HOME:-}" ] && [ ! -f "$ROOT/bloodstro/cli/scripts/build.sh" ]; then
+  if [ -z "${BLOODSTRO_HOME:-}" ] && ! have_checkout; then
     say "Fetching the framework sources into $SRC..."
     fetch_tree "" || exit 1
   fi
@@ -137,18 +207,41 @@ build_from_source() {
   bash "$FW/cli/scripts/build.sh"
 }
 
+# A binary whose checksum cannot be checked is only installed when the user asks for exactly that.
+unverified() {
+  file=$1
+  asset=$2
+  why=$3
+  if [ "${BLOODSTRO_ALLOW_UNVERIFIED:-0}" = "1" ]; then
+    say "warning: $why; installing $asset unverified because BLOODSTRO_ALLOW_UNVERIFIED=1"
+    return 0
+  fi
+  say "error: $why, so $asset cannot be verified"
+  say "       set BLOODSTRO_ALLOW_UNVERIFIED=1 to install it anyway, or BLOODSTRO_FROM_SOURCE=1 to build from source"
+  rm -f "$file"
+  exit 1
+}
+
+# $3 is the release the asset came from, so the sums cannot come from a different release than the binary.
 verify_checksum() {
   file=$1
   asset=$2
-  sums=$(curl -fsSL "https://github.com/$REPO/releases/latest/download/SHA256SUMS" 2>/dev/null) || return 0
+  base=$3
+  if ! sums=$(curl -fsSL --retry 3 "$base/SHA256SUMS" 2>/dev/null); then
+    unverified "$file" "$asset" "$base/SHA256SUMS could not be downloaded"
+    return 0
+  fi
   want=$(printf '%s\n' "$sums" | awk -v a="$asset" '$2 == a || $2 == "*" a { print $1; exit }')
-  [ -n "$want" ] || return 0
+  if [ -z "$want" ]; then
+    say "$base/SHA256SUMS does not list $asset; not installing an unverified binary."
+    return 1
+  fi
   if have sha256sum; then
     got=$(sha256sum "$file" | cut -d' ' -f1)
   elif have shasum; then
     got=$(shasum -a 256 "$file" | cut -d' ' -f1)
   else
-    say "note: no sha256sum or shasum found; skipping checksum verification"
+    unverified "$file" "$asset" "no sha256sum or shasum on this machine"
     return 0
   fi
   if [ "$want" != "$got" ]; then
@@ -172,6 +265,10 @@ install_prebuilt() {
     say "BLOODSTRO_FROM_SOURCE=1: skipping the prebuilt binary."
     return 1
   fi
+  if [ -n "${BLOODSTRO_HOME:-}" ]; then
+    say "BLOODSTRO_HOME is set; building the CLI from $BLOODSTRO_HOME instead of installing a release binary."
+    return 1
+  fi
   asset=""
   case "$(uname -s):$(uname -m)" in
     Linux:x86_64) asset=bloodstro-linux-x64 ;;
@@ -179,24 +276,34 @@ install_prebuilt() {
     Darwin:arm64) asset=bloodstro-macos-arm64 ;;
     *) say "No prebuilt binary for $(uname -s) $(uname -m); building from source."; return 1 ;;
   esac
-  ptmp=$(mktemp -d)
-  if ! curl -fsSL "https://github.com/$REPO/releases/latest/download/$asset" -o "$ptmp/$asset"; then
-    rm -rf "$ptmp"
-    say "No prebuilt release binary could be downloaded; building from source."
+  if ! glibc_ok; then
+    say "glibc is older than 2.34, which the prebuilt CLI needs; building from source instead."
     return 1
   fi
-  verify_checksum "$ptmp/$asset" "$asset"
-  if [ -z "${BLOODSTRO_HOME:-}" ]; then
-    # the framework tree has to be the one the binary was built from
-    tag=$(release_tag) || { rm -rf "$ptmp"; say "error: could not resolve the release tag of the newest release"; exit 1; }
-    say "Fetching the framework tree of $tag..."
-    fetch_tree "$tag" || { rm -rf "$ptmp"; exit 1; }
+  # One release for everything: binary, checksums and framework tree come from the same tag.
+  tag=$(release_tag) || { say "No published release found; building from source."; return 1; }
+  base="https://github.com/$REPO/releases/download/$tag"
+  if ! curl -fsSL --retry 3 --retry-delay 2 "$base/$asset" -o "$STAGE/$asset"; then
+    code=$(curl -s -o /dev/null -w '%{http_code}' "$base/$asset")
+    if [ "$code" = "404" ]; then
+      say "Release $tag has no $asset; building from source."
+      return 1
+    fi
+    say "error: downloading $base/$asset failed (HTTP $code); run again, or set BLOODSTRO_FROM_SOURCE=1 to build from source"
+    exit 1
   fi
+  if ! verify_checksum "$STAGE/$asset" "$asset" "$base"; then
+    rm -f "$STAGE/$asset"
+    say "Building from source instead."
+    return 1
+  fi
+  # the framework tree has to be the one the binary was built from
+  say "Fetching the framework tree of $tag..."
+  fetch_tree "$tag" || return 1
   resolve_fw ""
-  mkdir -p "$FW/cli/out" || { rm -rf "$ptmp"; return 1; }
-  chmod +x "$ptmp/$asset"
-  mv "$ptmp/$asset" "$FW/cli/out/bloodstro" || { rm -rf "$ptmp"; return 1; }
-  rm -rf "$ptmp"
+  mkdir -p "$FW/cli/out" || return 1
+  chmod +x "$STAGE/$asset"
+  mv "$STAGE/$asset" "$FW/cli/out/bloodstro" || return 1
 }
 
 write_launcher() {
@@ -205,17 +312,18 @@ write_launcher() {
   # never exported it should still be able to run bloodstro, and another Blood version must not win.
   blood_bin=$BLOOD_TOOLCHAIN
   [ -x "$blood_bin/blood" ] || blood_bin=$(dirname "$(command -v blood || echo "$HOME/.blood/bin/blood")")
-  cat > "$BIN_DIR/bloodstro.new" <<EOF
+  tmp_launcher=$(mktemp "$BIN_DIR/.bloodstro.XXXXXX")
+  cat > "$tmp_launcher" <<EOF
 #!/bin/sh
 # bloodstro launcher written by install.sh: points the CLI at its framework tree and Blood toolchain.
-BLOODSTRO_HOME=\${BLOODSTRO_HOME:-$FW}
+BLOODSTRO_HOME=\${BLOODSTRO_HOME:-"$FW"}
 export BLOODSTRO_HOME
-PATH=$blood_bin:\$PATH
+PATH="$blood_bin:\$PATH"
 export PATH
 exec "$FW/cli/out/bloodstro" "\$@"
 EOF
-  chmod +x "$BIN_DIR/bloodstro.new"
-  mv "$BIN_DIR/bloodstro.new" "$BIN_DIR/bloodstro"
+  chmod 755 "$tmp_launcher"
+  mv "$tmp_launcher" "$BIN_DIR/bloodstro"
 }
 
 # The first build of a machine downloads the framework's packages; doing it here keeps that wait inside
@@ -238,7 +346,8 @@ warn_missing_linkers() {
     say ""
     say "Heads up:$missing not found. Builds that link native code or islands need them:"
     say "  sudo apt-get install clang lld    # Debian and Ubuntu"
-    say "  brew install llvm lld             # macOS"
+    say "  brew install llvm lld             # macOS; both are keg-only, so also put them on PATH:"
+    say "  export PATH=\"\$(brew --prefix llvm)/bin:\$PATH\""
   fi
 }
 

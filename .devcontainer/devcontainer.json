@@ -1,7 +1,7 @@
 {
   "name": "Bloodstro",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
-  "postCreateCommand": "sudo apt-get update -qq && sudo apt-get install -y -qq clang lld rsync && bash install.sh && echo 'export PATH=\"$HOME/.blood/bin:$PATH\"' >> ~/.bashrc && echo 'Ready: bloodstro new my-site && cd my-site && bloodstro dev'",
+  "postCreateCommand": "sudo apt-get update -qq && sudo apt-get install -y -qq clang lld rsync && bash install.sh build && echo 'export PATH=\"$HOME/.blood/bin:$PATH\"' >> ~/.bashrc && echo 'Ready: bloodstro new my-site && cd my-site && bloodstro dev'",
   "forwardPorts": [4321],
   "portsAttributes": {
     "4321": {

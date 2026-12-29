@@ -5,6 +5,32 @@ All notable changes to Bloodstro are documented in this file. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The installer always installs and uses the pinned Blood 0.0.19 toolchain, even when another Blood
+  version is already on `PATH`, and a build from source no longer picks up that other version. The
+  build, test, seed, e2e, conformance and docs-check entry points prefer that toolchain too.
+- `npx` runs the `install.sh` that ships in the package instead of downloading one, it checks for
+  Node 18+, `bash`, `git` and `curl` before installing, and it no longer reports success when the
+  install failed.
+- The prebuilt binary, its checksums and the framework tree now come from a single release, and an asset
+  without a published checksum is no longer installed unverified.
+- A release binary whose checksum cannot be verified at all (the sums cannot be downloaded, or the
+  machine has no `sha256sum` or `shasum`) is no longer installed silently; `BLOODSTRO_ALLOW_UNVERIFIED=1`
+  opts in.
+- The documented Linux requirement is glibc 2.34 or newer, which is what the prebuilt CLI is linked
+  against; on an older Linux the installer builds the CLI from source.
+- `install.sh` no longer builds whatever `bloodstro/` happens to be in the current directory when it is
+  piped in (`curl | sh`), the launcher it writes quotes its paths, a framework tree that is already at
+  the release tag is left alone, and `BLOODSTRO_HOME` builds the CLI from that tree instead of
+  downloading a release binary into it.
+- `./install.sh doctor` also checks `git` and `curl`, reports `wasm-ld`, `rsync` and `brotli` as
+  optional, and its Blood hint keeps another default Blood version as the default.
+- A release is published only when every Linux build succeeded, the release workflow pins the Blood
+  installer to the `v0.0.19` tag, and only the two publish jobs get write access to the repository.
+- The Codespaces devcontainer builds the CLI from the branch that was opened instead of installing the
+  latest release.
+
 ## [0.1.0] - 2026-12-26
 
 ### Added

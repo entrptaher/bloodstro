@@ -29,7 +29,11 @@ PORT = int(os.environ.get("DOCS_PORT", "4431"))
 os.makedirs(os.path.expanduser("~/.cache/bloodstro-docs"), exist_ok=True)
 WORK = tempfile.mkdtemp(prefix="work-", dir=os.path.expanduser("~/.cache/bloodstro-docs"))
 ENV = dict(os.environ)
-ENV["PATH"] = os.path.expanduser("~/.blood/bin") + ":" + os.path.dirname(BIN) + ":" + ENV["PATH"] + ":/usr/sbin:/sbin"
+# The toolchain package.lock pins wins; ~/.blood/bin is the fallback, so another default Blood version
+# cannot shadow it.
+_PINNED = os.path.expanduser("~/.blood/toolchains/v0.0.19")
+_BLOOD_BIN = _PINNED if os.path.isfile(os.path.join(_PINNED, "blood")) else os.path.expanduser("~/.blood/bin")
+ENV["PATH"] = _BLOOD_BIN + ":" + os.path.dirname(BIN) + ":" + ENV["PATH"] + ":/usr/sbin:/sbin"
 # A blood store accepts only the first --store-branch (= project path) that used it (store branch lock),
 # so every snippet runs in the same project directory PROJ with a store reserved for it.
 PROJ = os.environ.get("DOCS_PROJECT", os.path.expanduser("~/.cache/bloodstro-docs/project"))
