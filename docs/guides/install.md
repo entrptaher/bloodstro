@@ -34,7 +34,9 @@ for `bloodstro dev`.
 | `brotli` command (optional) | smaller `.br` files in `dist/` (a built-in encoder is used otherwise) |
 
 On Debian and Ubuntu the native tools come from `apt install clang lld`. Bloodstro is built against
-Blood 0.0.19; the installer installs that toolchain for you when `blood` is not on `PATH`.
+Blood 0.0.19, and the installer installs that toolchain under `~/.blood/toolchains/v0.0.19` whenever it
+is missing — next to any other Blood version you already have, and without changing which version is
+your default.
 
 ## Install
 
@@ -47,7 +49,8 @@ export PATH="$HOME/.blood/bin:$PATH"
 
 What the installer does:
 
-1. installs the Blood toolchain if `blood` is missing;
+1. installs the pinned Blood 0.0.19 toolchain when it is not there yet — with `--no-default` when
+   another `blood` is already on your `PATH`, so that version stays your default;
 2. downloads the prebuilt `bloodstro` binary for your platform from the latest GitHub release — Linux
    x86-64, Linux arm64 and macOS arm64 — and verifies it against the release `SHA256SUMS` when the
    release publishes them; on another platform, or when no binary can be downloaded, it builds the CLI
@@ -55,7 +58,8 @@ What the installer does:
 3. keeps a shallow checkout of the matching framework sources in `~/.bloodstro/src`, because the CLI
    compiles every site against those sources;
 4. writes a `bloodstro` launcher into `~/.blood/bin` that points the CLI at that framework tree and puts
-   the Blood toolchain on its `PATH`, so `bloodstro` works without exporting anything else.
+   the pinned toolchain first on its `PATH`, so `bloodstro` works without exporting anything else and
+   never picks up a different Blood version.
 
 Check the install:
 
@@ -73,6 +77,9 @@ and framework tree the CLI actually used.
 ./install.sh doctor   # report missing prerequisites and how to install them
 ./install.sh build    # build the CLI from this checkout instead of using a release binary
 ```
+
+`doctor` reports `clang`, `wasm-ld`, the pinned Blood toolchain and the framework tree; it exits with
+status 1 when one of them is missing.
 
 Any other argument prints the usage line and exits with status 2.
 

@@ -8,6 +8,8 @@
 # The CLI reads the runtime, islands, content and extras sources from a framework tree, so the installer keeps a
 # shallow checkout in ~/.bloodstro/src, puts the binary in <framework>/cli/out and writes a launcher into
 # $BLOODSTRO_BIN_DIR (default ~/.blood/bin). A downloaded release binary is checked against the release SHA256SUMS.
+# The Blood toolchain the package.lock pins is installed under ~/.blood/toolchains when it is missing, next to any
+# other Blood version and without changing that version's default; the launcher puts it first on the CLI's PATH.
 # Environment: BLOODSTRO_HOME (use your own framework tree, nothing is fetched), BLOODSTRO_BIN_DIR,
 #              BLOODSTRO_FROM_SOURCE=1 (skip the prebuilt binary), BLOODSTRO_TMP (download staging directory),
 #              BLOODSTRO_NO_PREFETCH=1 (skip the package prefetch that speeds up the first build)
@@ -17,6 +19,7 @@ REPO=entrptaher/bloodstro
 BLOOD_INSTALL_URL=https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
 # The toolchain the committed package.lock pins (refs/tags/v0.0.19); a newer one rejects those ref pins.
 BLOOD_VERSION=0.0.19
+BLOOD_TOOLCHAIN=$HOME/.blood/toolchains/v$BLOOD_VERSION
 BIN_DIR=${BLOODSTRO_BIN_DIR:-$HOME/.blood/bin}
 SRC=$HOME/.bloodstro/src
 ROOT=$(cd "$(dirname "$0")" && pwd)
@@ -30,15 +33,24 @@ say() { printf '%s\n' "$*"; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
 install_blood() {
-  if have blood; then return 0; fi
-  say "Installing the Blood toolchain..."
-  btmp=$(mktemp -d)
-  curl -fsSL --retry 3 "$BLOOD_INSTALL_URL" -o "$btmp/install.sh"
-  sh "$btmp/install.sh" --version "$BLOOD_VERSION"
-  rm -rf "$btmp"
-  PATH="$HOME/.blood/bin:$PATH"
+  if [ ! -x "$BLOOD_TOOLCHAIN/blood" ]; then
+    if have blood; then
+      say "Blood is on PATH, but Bloodstro needs $BLOOD_VERSION; installing that toolchain next to it..."
+      blood_flags=--no-default
+    else
+      say "Installing the Blood toolchain..."
+      blood_flags=
+    fi
+    btmp=$(mktemp -d)
+    curl -fsSL --retry 3 "$BLOOD_INSTALL_URL" -o "$btmp/install.sh"
+    # shellcheck disable=SC2086
+    sh "$btmp/install.sh" --version "$BLOOD_VERSION" $blood_flags
+    rm -rf "$btmp"
+  fi
+  [ -x "$BLOOD_TOOLCHAIN/blood" ] || { say "error: $BLOOD_TOOLCHAIN/blood is missing after installing the toolchain"; exit 1; }
+  # Everything below (package prefetch, a build from source, the launcher) runs the pinned toolchain.
+  PATH=$BLOOD_TOOLCHAIN:$PATH
   export PATH
-  have blood || { say "error: blood is still not on PATH after installing it"; exit 1; }
 }
 
 # Sets $FW, the framework tree the CLI will read. $1 = "checkout" lets this directory's checkout win over a fetch.
@@ -54,7 +66,7 @@ resolve_fw() {
 
 doctor() {
   missing=0
-  for tool in blood clang wasm-ld; do
+  for tool in clang wasm-ld; do
     if have "$tool"; then
       say "ok       $tool ($(command -v "$tool"))"
     else
@@ -62,6 +74,12 @@ doctor() {
       missing=1
     fi
   done
+  if [ -x "$BLOOD_TOOLCHAIN/blood" ]; then
+    say "ok       blood ($BLOOD_TOOLCHAIN/blood)"
+  else
+    say "missing  the pinned Blood v$BLOOD_VERSION toolchain at $BLOOD_TOOLCHAIN (run ./install.sh to install it)"
+    missing=1
+  fi
   if have brotli; then
     say "ok       brotli (optional)"
   else
@@ -183,9 +201,10 @@ install_prebuilt() {
 
 write_launcher() {
   mkdir -p "$BIN_DIR"
-  # The CLI runs the Blood compiler, so the launcher has to put the toolchain on PATH itself:
-  # a user who never exported it should still be able to run bloodstro.
-  blood_bin=$(dirname "$(command -v blood || echo "$HOME/.blood/bin/blood")")
+  # The CLI runs the Blood compiler, so the launcher has to put the pinned toolchain on PATH itself: a user who
+  # never exported it should still be able to run bloodstro, and another Blood version must not win.
+  blood_bin=$BLOOD_TOOLCHAIN
+  [ -x "$blood_bin/blood" ] || blood_bin=$(dirname "$(command -v blood || echo "$HOME/.blood/bin/blood")")
   cat > "$BIN_DIR/bloodstro.new" <<EOF
 #!/bin/sh
 # bloodstro launcher written by install.sh: points the CLI at its framework tree and Blood toolchain.

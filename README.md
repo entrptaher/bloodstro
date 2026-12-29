@@ -30,7 +30,7 @@
 
 ## Quickstart
 
-You need Linux x86-64 or arm64 (glibc 2.27+) or macOS 15+ on Apple Silicon, Clang 16+ and `wasm-ld` (`apt install clang lld` on Debian/Ubuntu), plus `git`. Bloodstro is built against Blood 0.0.19, which it fetches for you. Python 3 and Node are only needed for the test and benchmark suites.
+You need Linux x86-64 or arm64 (glibc 2.27+) or macOS 15+ on Apple Silicon, Clang 16+ and `wasm-ld` (`apt install clang lld` on Debian/Ubuntu), plus `git`. Bloodstro is built against Blood 0.0.19, which it installs for you next to any other Blood version and without changing that version's default. Python 3 and Node are only needed for the test and benchmark suites.
 
 Nothing to install locally: open the repository in a [GitHub Codespace](https://codespaces.new/entrptaher/bloodstro) and the devcontainer sets up `bloodstro` for you.
 
@@ -54,7 +54,7 @@ bloodstro new my-site && cd my-site
 bloodstro dev
 ```
 
-`install.sh` installs the Blood toolchain if it is missing, then the CLI: a prebuilt binary when your platform has one, otherwise a build from source. The CLI compiles a site against the framework sources, so the installer keeps a shallow checkout in `~/.bloodstro/src` and puts a launcher in `~/.blood/bin`; set `BLOODSTRO_HOME` to point at your own tree. The launcher puts the Blood toolchain on its own `PATH`, so `bloodstro` works without exporting anything else. The installer also prefetches the compiler's packages so your first build does not wait for them, stages downloads under `~/.bloodstro/tmp` so a small or RAM-backed `/tmp` cannot break the install, and tells you at the end if `clang` or `wasm-ld` is missing. In a checkout, `./install.sh doctor` reports anything missing, and [Build from source](#build-from-source) does it by hand.
+`install.sh` installs the pinned Blood 0.0.19 toolchain when it is missing, then the CLI: a prebuilt binary when your platform has one, otherwise a build from source. The CLI compiles a site against the framework sources, so the installer keeps a shallow checkout in `~/.bloodstro/src` and puts a launcher in `~/.blood/bin`; set `BLOODSTRO_HOME` to point at your own tree. The launcher puts that toolchain first on its own `PATH`, so `bloodstro` works without exporting anything else and never picks up a different Blood version. The installer also prefetches the compiler's packages so your first build does not wait for them, stages downloads under `~/.bloodstro/tmp` so a small or RAM-backed `/tmp` cannot break the install, and tells you at the end if `clang` or `wasm-ld` is missing. In a checkout, `./install.sh doctor` reports anything missing, and [Build from source](#build-from-source) does it by hand.
 
 `bloodstro info` shows which toolchain and framework tree the CLI actually used, and `rm -rf ~/.bloodstro ~/.blood/bin/bloodstro` removes the install again.
 
