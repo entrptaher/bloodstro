@@ -26,17 +26,17 @@
 
 ## Quickstart
 
-You need Linux x86-64 or arm64 (glibc 2.27+) or macOS 15+ on Apple Silicon, Clang 16+ and `wasm-ld` (`apt install clang lld` on Debian/Ubuntu), plus `git`. Bloodstro is built against Blood 0.0.19, which it fetches for you. Python 3 and Node are only needed for the test and benchmark suites. The first run downloads the Blood toolchain, a prebuilt `bloodstro` binary and the framework sources into your home directory; that took 10 seconds on the machine we tested, and later runs start immediately.
+You need Linux x86-64 or arm64 (glibc 2.27+) or macOS 15+ on Apple Silicon, Clang 16+ and `wasm-ld` (`apt install clang lld` on Debian/Ubuntu), plus `git`. Bloodstro is built against Blood 0.0.19, which it fetches for you. Python 3 and Node are only needed for the test and benchmark suites.
+
+Nothing to install locally: open the repository in a [GitHub Codespace](https://codespaces.new/entrptaher/bloodstro) and the devcontainer sets up `bloodstro` for you.
+
+Or run it straight from GitHub — no npm account, no registry, nothing installed globally:
 
 ```text
 npx --yes github:entrptaher/bloodstro new my-site
 cd my-site
 npx --yes github:entrptaher/bloodstro dev
 ```
-
-`npx` takes the CLI straight from GitHub, so no npm account or registry is involved.
-
-Nothing to install locally: open the repository in a [GitHub Codespace](https://codespaces.new/entrptaher/bloodstro) and the devcontainer sets up `bloodstro` for you.
 
 Or install it once and call `bloodstro` directly:
 
@@ -48,7 +48,11 @@ bloodstro new my-site && cd my-site
 bloodstro dev
 ```
 
-`install.sh` installs the Blood toolchain if it is missing, then the CLI: a prebuilt binary when your platform has one, otherwise a build from source. The CLI compiles a site against the framework sources, so the installer keeps a shallow checkout in `~/.bloodstro/src` and puts a launcher in `~/.blood/bin`; set `BLOODSTRO_HOME` to point at your own tree. In a checkout, `./install.sh doctor` reports anything missing, and [Build from source](#build-from-source) does it by hand.
+`install.sh` installs the Blood toolchain if it is missing, then the CLI: a prebuilt binary when your platform has one, otherwise a build from source. The CLI compiles a site against the framework sources, so the installer keeps a shallow checkout in `~/.bloodstro/src` and puts a launcher in `~/.blood/bin`; set `BLOODSTRO_HOME` to point at your own tree. The launcher puts the Blood toolchain on its own `PATH`, so `bloodstro` works without exporting anything else. The installer also prefetches the compiler's packages so your first build does not wait for them, stages downloads under `~/.bloodstro/tmp` so a small or RAM-backed `/tmp` cannot break the install, and tells you at the end if `clang` or `wasm-ld` is missing. In a checkout, `./install.sh doctor` reports anything missing, and [Build from source](#build-from-source) does it by hand.
+
+`bloodstro info` shows which toolchain and framework tree the CLI actually used, and `rm -rf ~/.bloodstro ~/.blood/bin/bloodstro` removes the install again.
+
+On the machine we tested, installing took about 10 seconds and the first build of a new site about 9; a second project built in 0.4 seconds and an unchanged rebuild of the demo site in 0.9. Precompiling the framework once (`bash ~/.bloodstro/src/bloodstro/cli/scripts/seed.sh`, about 38 seconds and 321 MB) brings that first build down to 3.6 seconds; [Install](docs/guides/install.md) covers it.
 
 `bloodstro new` starts a minimal site. `--template blog|docs|app` gives you a blog with RSS and sitemap, a docs site with a sidebar, or a server-rendered app with middleware and a JSON API, and `--docker` adds a Dockerfile. `bloodstro build` writes the site and `bloodstro preview` serves it.
 
@@ -157,6 +161,7 @@ Common global flags: `--root <dir>`, `--config <path>`, `--mode <name>` (loads `
 | [`design`](design) | Brand assets, design tokens and showcase screenshots |
 | [`scripts`](scripts) | Repository maintenance scripts, including the Markdown link checker |
 | [`npm`](npm) | The `npx` entry point: installs Bloodstro on first run, then runs the CLI |
+| [`.devcontainer`](.devcontainer) | Codespaces setup: installs the native tools and the CLI when a codespace is created |
 
 ## Docs
 
