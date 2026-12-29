@@ -25,7 +25,15 @@
 
 ## Quickstart
 
-You need Linux x86-64 or arm64 (glibc 2.27+) or macOS 15+ on Apple Silicon, Clang 16+ and `wasm-ld` (`apt install clang lld` on Debian/Ubuntu), plus `git` and `rsync` for the installer. Bloodstro is built against Blood 0.0.19, which the installer fetches for you. Python 3 and Node are only needed for the test and benchmark suites.
+You need Linux x86-64 or arm64 (glibc 2.27+) or macOS 15+ on Apple Silicon, Clang 16+ and `wasm-ld` (`apt install clang lld` on Debian/Ubuntu), plus `git`. Bloodstro is built against Blood 0.0.19, which it fetches for you. Python 3 and Node are only needed for the test and benchmark suites. The first run takes a few minutes: it downloads the Blood toolchain, a prebuilt `bloodstro` binary and the framework sources into your home directory.
+
+```text
+npx --yes github:entrptaher/bloodstro new my-site
+cd my-site
+npx --yes github:entrptaher/bloodstro dev
+```
+
+Or install it once and call `bloodstro` directly:
 
 ```text
 curl -fsSL https://raw.githubusercontent.com/entrptaher/bloodstro/main/install.sh | sh
@@ -143,6 +151,7 @@ Common global flags: `--root <dir>`, `--config <path>`, `--mode <name>` (loads `
 | [`docs`](docs) | User guides, configuration reference and parity notes |
 | [`design`](design) | Brand assets, design tokens and showcase screenshots |
 | [`scripts`](scripts) | Repository maintenance scripts, including the Markdown link checker |
+| [`npm`](npm) | The `npx` entry point: installs Bloodstro on first run, then runs the CLI |
 
 ## Docs
 

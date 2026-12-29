@@ -4,9 +4,9 @@ Runs the [Bloodstro](https://github.com/entrptaher/bloodstro) CLI through `npx`.
 Bloodstro with the repository's `install.sh`; after that the CLI starts directly.
 
 ```bash
-npx bloodstro@latest new my-site
+npx --yes github:entrptaher/bloodstro new my-site
 cd my-site
-npx bloodstro@latest dev
+npx --yes github:entrptaher/bloodstro dev
 ```
 
 ## Requirements

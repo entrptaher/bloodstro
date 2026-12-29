@@ -3,6 +3,18 @@
 Bloodstro ships as the `bloodstro` CLI plus the framework sources that the CLI compiles your site
 against. `install.sh` in the repository root sets up both.
 
+## Try it with npx
+
+```text
+npx --yes github:entrptaher/bloodstro new my-site
+cd my-site
+npx --yes github:entrptaher/bloodstro dev
+```
+
+`npx` fetches the CLI from GitHub, so there is no npm account or registry involved. The first run
+runs the same `install.sh` described below, so the prerequisites are the same; after that the CLI
+starts straight away.
+
 ## Prerequisites
 
 | Needs | Why |
