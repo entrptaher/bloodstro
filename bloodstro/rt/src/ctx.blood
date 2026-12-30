@@ -326,7 +326,7 @@ pub fn Ctx.csp_insert_script_hash(mut c: Ctx, hash: str) { c.csp_insert_directiv
 pub fn Ctx.csp_insert_style_hash(mut c: Ctx, hash: str) { c.csp_insert_directive("style-src '$hash'") }
 
 /// `Astro.generator`: `Bloodstro v<version>` (Astro: `Astro v7.5.3`).
-pub fn Ctx.generator(c: Ctx) -> str { "Bloodstro v0.1.0" }
+pub fn Ctx.generator(c: Ctx) -> str { "Bloodstro v0.1.1" }
 
 /// `Astro.originPathname`.
 pub fn Ctx.origin_pathname(c: Ctx) -> str { if c.origin_path.is_empty() { c.path.clone() } else { c.origin_path.clone() } }

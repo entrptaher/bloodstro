@@ -5,12 +5,19 @@ All notable changes to Bloodstro are documented in this file. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-30
+
 ### Added
+
+- Build-time Contentful, Strapi and Payload readers and a Dispatch magazine example with recorded responses.
+- The standalone server supports `--in-process` for direct serving without a shell supervisor.
 
 - [Stillroom](examples/storefront/README.md), a server-rendered example with native Blood accounts,
   SQLite sessions and optional Blood Shop integration for a catalog, baskets and test checkout.
 
 ### Fixed
+
+- Requests carrying credentials bypass the route cache. Remote Hrana transactions now use independent streams.
 
 - A restarted server ignores earlier route cache snapshots, including files written before the
   credential bypass fix. Stop old workers and discard any old `.bs-cache.json` before deploying.

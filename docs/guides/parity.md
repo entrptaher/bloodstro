@@ -38,7 +38,7 @@ Every row of the Astro 7.5.3 feature matrix (`bench/ASTRO_FEATURES.md`, 91 rows)
 | `<script>` | partial | Hoisted, deduplicated `type="module"` scripts and `is:inline`; relative imports resolve and code-split into shared hashed chunks with minified output, and `<script lang="ts">` compiles (plain JS uses native resolution, TS shells out to esbuild via `$ESBUILD` or PATH). Still partial for one bug: `<script define:vars>` wraps values in an object (`const a = {"a":1}`) — pass data via `data-*` attributes instead. | [scripts](styles-and-scripts.md#scripts) |
 | Components | works | Blood components imported in frontmatter, PascalCase tags, `.astro` paths read as `.bstro`, and dynamic tag names from variables (`let Tag = "h2"` then `<Tag>`). | [components](components.md), [syntax proof](#proofs) |
 | Layouts | works | Plain components with `<slot />`, nesting, and `layout:` in Markdown frontmatter. | [layouts](layouts.md) |
-| `Astro` global in components | works | Request context is `ctx`: `param`, query, headers, `cookie`/`cookie_json`/`cookie_has`, `set_cookie`/`delete_cookie` (`CookieOptions`), `body_json`/`body_text`, status, headers, redirect, locals, `session`, `cache_set`/`cache_tag`, `let _ = ctx.rewrite("/target")`, `client_address()`, `ctx.generator()` method (`"Bloodstro v0.1.0"`), `ctx.route_pattern` field and `ctx.origin_pathname()` method. | [ctx](components.md#the-ctx-object) |
+| `Astro` global in components | works | Request context is `ctx`: `param`, query, headers, `cookie`/`cookie_json`/`cookie_has`, `set_cookie`/`delete_cookie` (`CookieOptions`), `body_json`/`body_text`, status, headers, redirect, locals, `session`, `cache_set`/`cache_tag`, `let _ = ctx.rewrite("/target")`, `client_address()`, `ctx.generator()` method (`"Bloodstro v0.1.1"`), `ctx.route_pattern` field and `ctx.origin_pathname()` method. | [ctx](components.md#the-ctx-object) |
 | Built-in components | works | Built-ins `<Code>`, `<Image>`, `<Picture>`, `<Debug>` (byte-equal to Astro), `<Font>`, `<ResponsiveImage>` and `<ResponsivePicture>` without imports; client router enabled with `view_transitions: true`. | [built-ins](built-in-components.md) |
 | Streaming | partial | On-demand pages stream `<head>` before slow body work (`stream: true` default, matched against live Astro on `/slow`, `/inlayout` and `/fast`). Partial because separate streaming endpoint responses are still undiffed; page streaming is also disabled where middleware hooks run. | [configuration](configuration.md) |
 | HTML minification | works | `compress_html` (default `true`) compresses template text at codegen using Astro's `compressHTML: "jsx"` rule: line breaks and surrounding indentation collapse to one space, runs of spaces within one text line and HTML comments stay, `<pre>` is untouched. There is no whole-document static minify pass; `.html` pages are copied verbatim. | [compress_html](configuration.md#compress_html) |
@@ -178,7 +178,7 @@ by the last snippet on this page.
   `markdown_hooks()`, `image()` and `fonts()`. Astro's `vite` config and `getViteConfig` have no equivalent
   (a deliberate N/A).
 - **Context API**: `ctx` is a Blood struct of methods and fields: `ctx.param("slug")` (method), `ctx.cookie(...)`,
-  `ctx.set_cookie(...)`, `ctx.generator()` **method** returning `"Bloodstro v0.1.0"`, `ctx.route_pattern`
+  `ctx.set_cookie(...)`, `ctx.generator()` **method** returning `"Bloodstro v0.1.1"`, `ctx.route_pattern`
   **field**, and `let _ = ctx.rewrite("/target")` statement binding rather than Astro's `Astro.rewrite()`
   return value. Collection schemas are `@derive(std.Json)` structs with `Ref`/`ImageRef` fields and
   `resolve_reference`/`resolve_image`, not Zod schemas in `src/content.config.ts`.
@@ -291,7 +291,7 @@ lacks: transition:name
 ```
 
 In server output, `ctx.rewrite("/target")` serves another route at the original URL, and `ctx.generator()`
-returns `"Bloodstro v0.1.0"`:
+returns `"Bloodstro v0.1.1"`:
 
 ```blood file=bloodstro.config.blood group=server
 namespace site.config
@@ -326,7 +326,7 @@ GET /rw
 contains: <h1>rewritten target</h1>
 
 GET /gen
-contains: <p>Bloodstro v0.1.0</p>
+contains: <p>Bloodstro v0.1.1</p>
 ```
 
 Genuine compile-time refusals, each asserted to fail `bloodstro check` (or `build` with `server:defer`) with

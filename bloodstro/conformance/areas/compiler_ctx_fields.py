@@ -1,6 +1,6 @@
 """compiler: template access to route pattern (ctx.route_pattern vs Astro.routePattern), origin pathname
 (ctx.origin_pathname() vs Astro.originPathname), url pathname (ctx.path vs Astro.url.pathname), generator
-(ctx.generator() -> "Bloodstro v0.1.0" vs Astro.generator -> "Astro v7.5.3", intentional brand difference) and public
+(ctx.generator() -> "Bloodstro v0.1.1" vs Astro.generator -> "Astro v7.5.3", intentional brand difference) and public
 env values, plus secret non-leakage in HTML / client bundles, diffed against a live Astro 7.5.3 node server."""
 import html
 import os
@@ -211,14 +211,14 @@ def suites():
             return False, "Astro twin down"
         ar, br = astro.req("/blog/gen-check"), s0.req("/blog/gen-check")
         ag, bg, am, bm = field(ar.text, "g"), field(br.text, "g"), gen_meta(ar.text), gen_meta(br.text)
-        # Brand difference is intentional: rt/src/ctx.blood:327 `Bloodstro v0.1.0`, Astro: `Astro v7.5.3`.
-        ok = (ag == "Astro v7.5.3" and bg == "Bloodstro v0.1.0"
+        # Brand difference is intentional: rt/src/ctx.blood:327 `Bloodstro v0.1.1`, Astro: `Astro v7.5.3`.
+        ok = (ag == "Astro v7.5.3" and bg == "Bloodstro v0.1.1"
               and re.match(r"^Bloodstro v[0-9]+\.[0-9]+\.[0-9]+$", bg) is not None
               and am == "Astro v7.5.3" and bm == bg)
         return ok, "astro=%r (meta %r), blood=%r (meta %r)" % (ag, am, bg, bm)
-    su.t("ctx.generator() is 'Bloodstro v<version>' (exact v0.1.0, regex-checked) vs Astro 'Astro v7.5.3' brand",
+    su.t("ctx.generator() is 'Bloodstro v<version>' (exact v0.1.1, regex-checked) vs Astro 'Astro v7.5.3' brand",
          "rt/src/ctx.blood Ctx.generator; Astro generator 'Astro v' + package.json version (intentional brand difference)",
-         "Bloodstro v0.1.0 matching ^Bloodstro v\\d+\\.\\d+\\.\\d+$, Astro 'Astro v7.5.3'", generator)
+         "Bloodstro v0.1.1 matching ^Bloodstro v\\d+\\.\\d+\\.\\d+$, Astro 'Astro v7.5.3'", generator)
 
     def public_env(s0):
         if not su.a_ok:
