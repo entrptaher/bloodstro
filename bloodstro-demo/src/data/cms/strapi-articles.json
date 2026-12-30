@@ -1,0 +1,41 @@
+{
+  "data": [
+    {
+      "id": 3,
+      "documentId": "kq2rt1nb0x9p",
+      "title": "The quiet return of the newsletter",
+      "slug": "quiet-return-of-the-newsletter",
+      "summary": "Feeds rank us; a list does not. Readers who subscribe tell us what they want by opening it.",
+      "category": "Audience",
+      "author": "Tomas Lindqvist",
+      "publishedAt": "2026-12-15",
+      "readingMinutes": 4,
+      "body": "Newsletters were supposed to be a relic. Instead they became the most reliable channel we have.\n\nThe reason is simple: a feed is a ranking we do not control, a newsletter is a list we do. Readers who subscribe tell us what they want by opening it.\n\nWe write the newsletter like a letter, not like a digest. That decision alone doubled our reply rate."
+    },
+    {
+      "id": 4,
+      "documentId": "m7vd3qa8sl2e",
+      "title": "Local data, national story",
+      "slug": "local-data-national-story",
+      "summary": "The dataset was public for eleven years before anyone read it. It took a local reporter three weeks.",
+      "category": "Reporting",
+      "author": "Amara Nwosu",
+      "publishedAt": "2026-12-02",
+      "readingMinutes": 7,
+      "body": "The dataset was public for eleven years before anyone noticed what it said about the region. It took a local reporter three weeks to read it.\n\nNational coverage followed, and with it the usual mistakes about the places involved. We published the method alongside the story so anyone could check us.\n\nOpen data is not a story. It is a set of questions, and the reporting is the work of asking them."
+    },
+    {
+      "id": 5,
+      "documentId": "p4xh9zc6tw1n",
+      "title": "What we learned from 400 reader interviews",
+      "slug": "400-reader-interviews",
+      "summary": "Analytics said headlines. Readers said the people behind them.",
+      "category": "Audience",
+      "author": "Tomas Lindqvist",
+      "publishedAt": "2026-11-19",
+      "readingMinutes": 9,
+      "body": "We asked readers what they came for, and the answers were not the ones our analytics suggested. Analytics said headlines; readers said the people behind them.\n\nHalf of the interviews named a specific writer. That is a stronger signal than any scroll depth we have ever tracked.\n\nWe now introduce every story with the person who made it, and the pattern held through the next two quarters."
+    }
+  ],
+  "meta": { "pagination": { "page": 1, "pageSize": 100, "pageCount": 1, "total": 3 } }
+}

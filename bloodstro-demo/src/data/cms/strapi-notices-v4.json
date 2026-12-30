@@ -1,0 +1,18 @@
+{
+  "data": [
+    {
+      "id": 12,
+      "attributes": {
+        "title": "Office hours move to Thursdays",
+        "slug": "office-hours-move-to-thursdays",
+        "summary": "The desk holds office hours on Thursdays, 14:00 to 16:00, in the second-floor library.",
+        "category": "Notice",
+        "author": "Editorial desk",
+        "publishedAt": "2026-11-11",
+        "readingMinutes": 2,
+        "body": "Starting next week the desk holds office hours on Thursdays, 14:00 to 16:00, in the second-floor library.\n\nBring drafts, questions, or a story you are not sure about. No appointment needed."
+      }
+    }
+  ],
+  "meta": { "pagination": { "page": 1, "pageSize": 100, "pageCount": 1, "total": 1 } }
+}

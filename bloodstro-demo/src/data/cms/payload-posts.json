@@ -1,0 +1,49 @@
+{
+  "docs": [
+    {
+      "id": 1,
+      "title": "Designing the print stylesheet",
+      "slug": "designing-the-print-stylesheet",
+      "summary": "Nobody prints a website until they do. The print stylesheet is the cheapest accessibility work we have done.",
+      "category": "Design",
+      "author": "Priya Raman",
+      "publishedAt": "2026-12-12",
+      "readingMinutes": 5,
+      "createdAt": "2026-12-10T10:00:00.000Z",
+      "updatedAt": "2026-12-12T08:20:00.000Z",
+      "body": "Nobody prints a website until they do. The print stylesheet is the cheapest accessibility work we have ever done.\n\nWe keep three rules: hide the chrome, keep the address of every link, and never break a table across a page when it can be avoided.\n\nThe result is a document that reads like it was typeset, from the same HTML the browser gets."
+    },
+    {
+      "id": 2,
+      "title": "Two typefaces, one grid",
+      "slug": "two-typefaces-one-grid",
+      "summary": "A second typeface is a promise that a reader can tell what kind of thing they are reading. That is all it should do.",
+      "category": "Design",
+      "author": "Priya Raman",
+      "publishedAt": "2026-11-30",
+      "readingMinutes": 6,
+      "createdAt": "2026-11-28T16:40:00.000Z",
+      "updatedAt": "2026-11-30T09:15:00.000Z",
+      "body": "A second typeface is a promise that a reader can tell what kind of thing they are reading. That is all it should do.\n\nWe pair a serif for body text with a mono for anything that is a fact about the page: dates, sources, numbers.\n\nThe grid does the rest. Twelve columns on a wide screen, one on a phone, and the same rhythm in both."
+    },
+    {
+      "id": 3,
+      "title": "Colour is a budget",
+      "slug": "colour-is-a-budget",
+      "summary": "Every colour you add is a decision you have to make again on every page, in every state, in both themes.",
+      "category": "Design",
+      "author": "Priya Raman",
+      "publishedAt": "2026-11-14",
+      "readingMinutes": 4,
+      "createdAt": "2026-11-12T13:25:00.000Z",
+      "updatedAt": "2026-11-14T11:00:00.000Z",
+      "body": "Every colour you add is a decision you have to make again on every page, in every state, in both themes.\n\nWe allow ourselves one accent and use it for one thing: the thing a reader should do next. Everything else is ink on paper.\n\nRestraint is not a style choice here. It is what keeps the accent meaning something."
+    }
+  ],
+  "totalDocs": 3,
+  "limit": 100,
+  "totalPages": 1,
+  "page": 1,
+  "hasPrevPage": false,
+  "hasNextPage": false
+}

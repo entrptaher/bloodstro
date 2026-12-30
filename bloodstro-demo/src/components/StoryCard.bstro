@@ -1,0 +1,12 @@
+---
+import "../styles/dispatch.css"
+struct Props { source: str, label: str, id: str, title: str, slug: str, summary: str, category: str, author: str, published: str, minutes: u64 }
+let { source, label, id, title, slug, summary, category, author, published, minutes } = props
+let date_text = site.lib.posts.fmt_date(published)
+---
+<article class="story" data-source={source}>
+  <p class="story-meta"><span class="story-source">{label}</span>{!category.is_empty() && <span>{category}</span>}<time datetime={site.lib.posts.iso_datetime(published)}>{date_text}</time><span>{minutes} min</span></p>
+  <h3 class="story-title"><a href={"/dispatch/$slug"}>{title}</a></h3>
+  {!summary.is_empty() && <p class="story-summary">{summary}</p>}
+  <p class="story-byline">{author} · entry <code>{id}</code></p>
+</article>

@@ -1,0 +1,23 @@
+---
+import "../../styles/dispatch.css"
+import Base from "../../layouts/Base.bstro"
+import NotFound from "../404.bstro"
+// prerendered in the server build as well: the stories are build-time content, so no page reads a file per request
+export prerender = true
+pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, bloodstro.content.ContentError } {
+    let out: Vec<bloodstro.rt.StaticPath> = []
+    for s in site.lib.cms.all()? { out.push(bloodstro.rt.StaticPath.of("slug", s.slug.clone())) }
+    out
+}
+let found = site.lib.cms.find(site.lib.cms.all()?, ctx.param("slug"))
+let has = found.len() > 0
+if !has { ctx.set_status(404) }
+---
+{!has && <NotFound />}
+{has && found.map { s => <Base title={s.title.clone()} description={s.summary.clone()} kind="article"><article class="story-full">
+  <p class="kicker">{s.label}{!s.category.is_empty() && <span> · {s.category}</span>}</p>
+  <h1>{s.title}</h1>
+  <p class="byline">{s.author} · <time datetime={site.lib.posts.iso_datetime(s.published.clone())}>{site.lib.posts.fmt_date(s.published.clone())}</time> · {s.minutes} min read</p>
+  {site.lib.cms.paragraphs(s.body.clone()).map { p => <p>{p}</p> }}
+  <p class="src-note">Entry <code>{s.id}</code> from {s.label}. <a href="/dispatch">Back to the Dispatch</a>.</p>
+</article></Base> }}

@@ -1,0 +1,45 @@
+---
+// reads src/data/cms/*.json while rendering (not compiled into the page): prerendered in every output
+export prerender = true
+import "../../styles/dispatch.css"
+import Base from "../../layouts/Base.bstro"
+import SourceFilter from "../../islands/SourceFilter.bstro"
+import StoryCard from "../../components/StoryCard.bstro"
+let items = site.lib.cms.all()?
+let n_all = items.len()
+let n_contentful = site.lib.cms.count_of(items.clone(), "contentful")
+let n_strapi = site.lib.cms.count_of(items.clone(), "strapi")
+let n_payload = site.lib.cms.count_of(items.clone(), "payload")
+---
+<Base title="Dispatch" description="Stories from three content management systems, read with the framework's own loaders.">
+  <div class="dispatch-head">
+    <h1>Dispatch</h1>
+    <p class="lede">Stories from three content management systems, in one list. The page reads each response shape with the framework's own loaders at build time, so it needs no credentials and no network; a live site swaps the fixture read for the fetching loader and keeps the rest of the page.</p>
+  </div>
+  <h2 class="sr-only">Stories</h2>
+  <SourceFilter client:load>
+    <div class="wire-filter" data-bs="group" role="group" aria-label="Filter stories by source" hidden>
+      <button type="button" data-bs="f-all" aria-pressed="true">All <span class="n">{n_all}</span></button>
+      <button type="button" data-bs="f-contentful" aria-pressed="false">Contentful <span class="n">{n_contentful}</span></button>
+      <button type="button" data-bs="f-strapi" aria-pressed="false">Strapi <span class="n">{n_strapi}</span></button>
+      <button type="button" data-bs="f-payload" aria-pressed="false">Payload <span class="n">{n_payload}</span></button>
+    </div>
+    <p class="wire-status" data-bs="status" aria-live="polite">Every source, newest first.</p>
+    <div class="wire" id="wire" data-filter="all">
+      {items.map { s => <StoryCard source={s.source.clone()} label={s.label.clone()} id={s.id.clone()} title={s.title.clone()} slug={s.slug.clone()} summary={s.summary.clone()} category={s.category.clone()} author={s.author.clone()} published={s.published.clone()} minutes={s.minutes} /> }}
+    </div>
+  </SourceFilter>
+  <section class="sources">
+    <h2>Where the stories come from</h2>
+    <table>
+      <thead><tr><th scope="col">Source</th><th scope="col">What the loader reads</th><th scope="col">Entry id</th><th scope="col">Live call</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Contentful</th><td><code>items[].fields</code></td><td><code>sys.id</code></td><td><code>loaders.net.contentful(space, environment, content_type, token, api)</code></td></tr>
+        <tr><th scope="row">Strapi v5</th><td>the entry itself</td><td><code>documentId</code></td><td><code>loaders.net.strapi(url, collection, token)</code></td></tr>
+        <tr><th scope="row">Strapi v4</th><td><code>data[].attributes</code></td><td><code>id</code></td><td>the same call and parser</td></tr>
+        <tr><th scope="row">Payload</th><td><code>docs[]</code></td><td><code>id</code></td><td><code>loaders.net.payload(url, collection, token)</code></td></tr>
+      </tbody>
+    </table>
+    <p class="meta">The files in <code>src/data/cms</code> are the response bodies a live fetch would return. The fetching loaders are tested against an HTTP stub; nothing on this page talks to a live space or server.</p>
+  </section>
+</Base>

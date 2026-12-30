@@ -14,6 +14,8 @@ The posts in `src/content/blog` are copied unchanged from the twin.
 - Endpoints: `/api/posts.json`, `/rss.xml`, `/sitemap.xml`, `/sitemap-index.xml` with `/sitemap-0.xml`, `/docs/search.json`, `/api/time.json`
 - Middleware: `X-Powered-By`, `X-Request-Id`, `Server-Timing` and a cookie gate on `/admin`
 - Data loading: JSON glob, YAML and TOML files, raw imports and Markdown source hooks
+- A CMS-fed section: `/dispatch` reads Contentful, Strapi v4 and v5 and Payload response bodies from `src/data/cms`
+  with `bloodstro.loaders.parse_*` at build time, lists ten stories with a source filter island and links each story
 - i18n (`en` and `fr`, fallback `fr` to `en`) and redirects from `/posts/[slug]` to `/blog/[slug]`
 - On-demand pages in `ondemand/`: cookies with a per-page Content-Security-Policy, sessions, live collections, route cache
   rules, a validated action form, a guestbook over the local database, a `server:defer` island and the auth gate
@@ -25,19 +27,19 @@ bloodstro.config.blood      site, output: .Static, trailing_slash: .Never, i18n,
 src/
   middleware.blood          X-Powered-By, X-Request-Id, Server-Timing, auth gate
   layouts/                  Base, Post, Docs, Md
-  components/               Header, Footer, PostCard, TagList, Callout, Article, LangSwitch, Ledger, Swatch, Greeting
-  islands/                  Counter, ThemeToggle, BenchCard, CopyCode (.bstro + .island.blood), Search (script)
-  lib/                      posts.blood, docs.blood, sitemap.blood, compare.blood
+  components/               Header, Footer, PostCard, TagList, Callout, Article, LangSwitch, Ledger, Swatch, Greeting, StoryCard
+  islands/                  Counter, ThemeToggle, BenchCard, CopyCode, SourceFilter (.bstro + .island.blood), Search (script)
+  lib/                      posts.blood, docs.blood, sitemap.blood, compare.blood, cms.blood
   content/blog/             14 posts (12 Markdown, 2 MDX), unchanged from the Astro twin
   content/docs/             6 docs pages
-  data/                     authors/, notes/, bench.json, palette.toml, tags.yaml, hooks.md, parity.json, compare/
+  data/                     authors/, notes/, cms/, bench.json, palette.toml, tags.yaml, hooks.md, parity.json, compare/
   assets/                   fonts, gallery
-  styles/                   global, demo, home, post, docs, cards, search, showcase, bench, notfound
+  styles/                   global, demo, home, post, docs, cards, search, showcase, bench, notfound, dispatch
   scripts/ink.ts            bundled TypeScript module
   directives/hover.js       custom client:hover directive
   pages/                    index, about, search, 404, showcase, data, fonts, directives, hooks, scripts, slots, hello
                             blog/ (index, [slug], page/[page], 2 generated MDX copies), tags/[tag], paginate/[...page],
-                            docs/ ([...slug], search.json), routes/ (static, [slug], [...rest], docs/[...rest]),
+                            docs/ ([...slug], search.json), dispatch/ (index, [slug]), routes/ (static, [slug], [...rest], docs/[...rest]),
                             gallery/ (index, notes.md), styles/ (index, plain.html), transitions/, fr/hello,
                             api/posts.json, rss.xml, sitemap.xml, sitemap-index.xml, sitemap-0.xml, compare/
 ondemand/                   server-only pages, actions, guestbook library and database schema (ondemand/README.md)
@@ -78,8 +80,8 @@ esbuild on `PATH` or in `$ESBUILD`.
 
 ## Route table
 
-Checked against a static build (44 routes, 120 files in `dist/`) and a server build (55 routes, 48 files prerendered
-into `dist/client`).
+Checked against a static build (46 routes, 131 files prerendered into `dist/`) and a server build (57 routes, 59 files
+prerendered into `dist/client`).
 
 | Route | Static output | Server output | Notes |
 |---|---|---|---|
@@ -89,10 +91,12 @@ into `dist/client`).
 | `/blog/[slug]` (12 Markdown posts) | file | on demand | highlighted code, table of contents, reading time |
 | `/blog/callouts-in-mdx`, `/blog/mixing-components-and-data` | file | on demand | the two MDX posts: `<Callout>` imported in MDX, exported list and `<ul>` rendered as HTML |
 | `/tags/[tag]` (9 tags) | file | on demand | unknown tag: the 404 page |
+| `/dispatch` | file | prerendered file | ten stories from four CMS response bodies in `src/data/cms`; `SourceFilter` island (`client:load`) |
+| `/dispatch/[slug]` (10 stories) | file | prerendered file | unknown slug: the 404 page (static) or the router's short 404 (server) |
 | `/search` | file | on demand | custom element over `/api/posts.json` |
 | `/rss.xml`, `/sitemap.xml` | file | on demand | |
 | `/api/posts.json`, `/docs/search.json` | file | on demand | |
-| `/sitemap-index.xml`, `/sitemap-0.xml` | file | prerendered file | every prerendered page: 99 URLs in static output, 44 in server output |
+| `/sitemap-index.xml`, `/sitemap-0.xml` | file | prerendered file | every prerendered page: 99 URLs in static output, 44 in server output; `/dispatch` is left out (no twin) |
 | `/docs/*` (6 pages) | file | prerendered file | |
 | `/data`, `/fonts`, `/gallery`, `/showcase`, `/compare/*` | file | prerendered file | read project files while rendering |
 | `/hello`, `/fr/hello`, `/transitions`, `/routes`, `/paginate`, `/slots`, `/directives`, `/scripts`, `/hooks`, `/styles`, `/styles/plain`, `/gallery/notes` | file | on demand | |
@@ -111,13 +115,15 @@ into `dist/client`).
 - Code blocks use the same theme (`pre.astro-code.github-dark` with inline colors); token boundaries differ where the
   Bloodstro lexer and Shiki's grammars split differently.
 - `/guestbook` has no twin: Astro 7 has no database integration.
+- `/dispatch` and its ten story pages have no twin: the section reads CMS response shapes with Bloodstro's loaders,
+  so it stays out of the compared sitemap and out of `scripts/compare.py`, which walks the twin's pages.
 - An on-demand route that reads project files needs the project directory. Started from another directory the server
   binary serves prerendered pages, bundled content and assets, and renders `/blog`, `/rss.xml`, `/api/posts.json` and
   `/gallery/notes` as usual, but `/docs/search.json` (a collection with a custom loader) and `/guestbook` answer 500.
 
 ## Known framework differences
 
-Two differences that the guides do not cover yet:
+Three differences that the guides do not cover yet:
 
 - Middleware steps passed to `sequence2`..`sequence5` cannot use effects: a step that needs the clock is refused, both as a
   named function and as a closure literal. The timing step therefore wraps `sequence2(request_id, auth_gate)` inside
@@ -125,6 +131,9 @@ Two differences that the guides do not cover yet:
 - Content-Security-Policy: Bloodstro hashes every inline script of the page, `is:inline` ones included, so the layout's
   theme snippet runs under the policy of `/cookies`. Astro's `security.csp` leaves `is:inline` scripts out of `script-src`,
   which is why the twin adds that one hash by hand in `astro.config.mjs`.
+- In server output a prerendered dynamic route answers the router's own short 404 page when the parameter is unknown
+  (`/dispatch/nope` is `<h1>404</h1><p>Not found</p>`), while an on-demand route renders the site's 404 page
+  (`/blog/nope`, `/tags/nope`). Static output serves the site's `404.html` for both.
 
 ## Checks and benchmarks
 

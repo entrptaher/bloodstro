@@ -1,0 +1,125 @@
+namespace site.lib.cms
+
+// The Dispatch section reads three CMS response shapes from fixtures in src/data/cms with the framework's own loaders
+// (`bloodstro.loaders.parse_contentful`, `parse_strapi`, `parse_payload`: the same code a live fetch runs after the HTTP
+// response arrives), so the pages build without credentials or a network. A live site swaps the fixture read for
+// `bloodstro.loaders.net.contentful(...)` / `.strapi(...)` / `.payload(...)` and keeps everything below unchanged.
+
+/// One document as the CMS returns it, after the loader picked the entry's data (Contentful `fields`, Strapi v4
+/// `attributes`, Strapi v5 and Payload the document itself).
+@derive(std.Json)
+pub struct Fields {
+    pub title: str
+    pub slug: str
+    pub summary: str = ""
+    pub category: str = ""
+    pub author: str = ""
+    pub publishedAt: str = ""
+    pub readingMinutes: u64 = 0
+    pub body: str = ""
+}
+
+/// A story of the section: the document plus where it came from.
+pub struct Story {
+    /// "contentful", "strapi" or "payload": the filter key of the source buttons.
+    pub source: str
+    /// The provider's name, as shown.
+    pub label: str
+    /// The entry id the loader read (`sys.id`, Strapi `documentId`, Payload `id`).
+    pub id: str
+    pub title: str
+    pub slug: str
+    pub summary: str
+    pub category: str
+    pub author: str
+    pub published: str
+    pub minutes: u64
+    pub body: str
+}
+
+priv fn story_of(source: str, label: str, e: bloodstro.content.DataEntry<Fields>) -> Story {
+    Story {
+        source: source.clone(),
+        label: label.clone(),
+        id: e.id.clone(),
+        title: e.data.title.clone(),
+        slug: e.data.slug.clone(),
+        summary: e.data.summary.clone(),
+        category: e.data.category.clone(),
+        author: e.data.author.clone(),
+        published: e.data.publishedAt.clone(),
+        minutes: e.data.readingMinutes,
+        body: e.data.body.clone(),
+    }
+}
+
+/// A loader failure as a content error, so a page reports it with the file it came from.
+priv fn loader_error(path: str, e: bloodstro.loaders.LoaderError) -> bloodstro.content.ContentError {
+    bloodstro.content.ContentError { path: path.clone(), message: e.format(), what: "loader" }
+}
+
+priv fn read_contentful(path: str) -> Vec<Story> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, bloodstro.content.ContentError } {
+    let text = std.sys.Fs.read_text(path)?
+    let raw = try { bloodstro.loaders.parse_contentful(text, path)? } catch { e => fail loader_error(path, e) }
+    let out: Vec<Story> = []
+    for e in bloodstro.content.collection_from<Fields>(raw)? { out.push(story_of("contentful", "Contentful", e)) }
+    out
+}
+
+priv fn read_strapi(path: str) -> Vec<Story> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, bloodstro.content.ContentError } {
+    let text = std.sys.Fs.read_text(path)?
+    let raw = try { bloodstro.loaders.parse_strapi(text, path)? } catch { e => fail loader_error(path, e) }
+    let out: Vec<Story> = []
+    for e in bloodstro.content.collection_from<Fields>(raw)? { out.push(story_of("strapi", "Strapi", e)) }
+    out
+}
+
+priv fn read_payload(path: str) -> Vec<Story> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, bloodstro.content.ContentError } {
+    let text = std.sys.Fs.read_text(path)?
+    let raw = try { bloodstro.loaders.parse_payload(text, path)? } catch { e => fail loader_error(path, e) }
+    let out: Vec<Story> = []
+    for e in bloodstro.content.collection_from<Fields>(raw)? { out.push(story_of("payload", "Payload", e)) }
+    out
+}
+
+/// Every story of the three sources, newest first (ties by slug).
+pub fn all() -> Vec<Story> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, bloodstro.content.ContentError } {
+    let out: Vec<Story> = []
+    for s in read_contentful("src/data/cms/contentful-articles.json")? { out.push(s.clone()) }
+    for s in read_strapi("src/data/cms/strapi-articles.json")? { out.push(s.clone()) }
+    for s in read_strapi("src/data/cms/strapi-notices-v4.json")? { out.push(s.clone()) }
+    for s in read_payload("src/data/cms/payload-posts.json")? { out.push(s.clone()) }
+    out.sort_by { a, b =>
+        let c = b.published.cmp(a.published)
+        if c is std.Ordering.Equal { a.slug.cmp(b.slug) } else { c }
+    }
+    out
+}
+
+/// The story with `slug`, or an empty list when there is none (the page answers 404).
+pub fn find(items: Vec<Story>, slug: str) -> Vec<Story> {
+    let out: Vec<Story> = []
+    for s in items {
+        if s.slug == slug { out.push(s.clone()) }
+    }
+    out
+}
+
+/// How many stories a source contributes.
+pub fn count_of(items: Vec<Story>, source: str) -> u64 {
+    let n: u64 = 0
+    for s in items {
+        if s.source == source { n += 1 }
+    }
+    n
+}
+
+/// The paragraphs of a plain-text body (blank lines separate them).
+pub fn paragraphs(body: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for p in body.split("\n\n") {
+        let t = p.trim()
+        if !t.is_empty() { out.push(t.clone()) }
+    }
+    out
+}

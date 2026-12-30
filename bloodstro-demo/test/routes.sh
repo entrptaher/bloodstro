@@ -17,6 +17,10 @@ chk /blog/islands-explained 200 'aria-label="Table of contents"'
 chk /blog/syntax-highlighting 200 'class="astro-code github-dark"'
 chk /blog/callouts-in-mdx 200 'class="callout info'
 chk /blog/mixing-components-and-data 200 "Verify the output"
+chk /dispatch 200 "Stories from three content management systems"
+chk /dispatch/colour-is-a-budget 200 "Colour is a budget"
+# server output: the slug route is prerendered, so an unknown slug never reaches the page and the router answers its own short 404
+if [ "$MODE" = server ]; then chk /dispatch/nope 404 "Not found"; else chk /dispatch/nope 404 "404: Page not found"; fi
 chk /tags/css 200 "Tag: css"
 chk /search 200 'type="search"'
 chk /rss.xml 200 "<rss"

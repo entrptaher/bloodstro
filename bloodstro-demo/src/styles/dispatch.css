@@ -1,0 +1,27 @@
+/* Dispatch: the CMS-fed section (src/pages/dispatch). Ink on paper only; links and focus keep the accent. */
+.dispatch-head{margin:1rem 0 2rem}
+.dispatch-head .lede{color:var(--ink2);max-width:44rem}
+.wire-filter{display:flex;flex-wrap:wrap;gap:.5rem;margin:2rem 0 .5rem}
+.wire-filter[hidden]{display:none}
+.wire-filter button{cursor:pointer;background:none;color:var(--ink2);border:1px solid var(--rule);font:600 .72rem/1 var(--text);text-transform:uppercase;letter-spacing:.14em;padding:.5rem .7rem;border-radius:0}
+.wire-filter button:hover{color:var(--ink);border-color:var(--ink2)}
+.wire-filter button[aria-pressed=true]{color:var(--ink);border-color:var(--ink);background:var(--panel)}
+.wire-filter .n{color:var(--ink2);margin-left:.5ch}
+.wire-status{color:var(--ink2);font-size:.85rem;margin:.25rem 0 1.5rem}
+.wire{display:grid;gap:1.5rem 2rem;grid-template-columns:1fr}
+@media (min-width:52rem){.wire{grid-template-columns:repeat(2,1fr)}}
+.story{border-top:2px solid var(--rule);padding-top:.9rem}
+.story-meta{display:flex;flex-wrap:wrap;gap:.35rem .9rem;margin:0 0 .4rem;color:var(--ink2);font-size:.75rem;text-transform:uppercase;letter-spacing:.1em}
+.story-source{color:var(--ink)}
+.story-title{margin:.2rem 0 .5rem}
+.story-summary{margin:.4rem 0}
+.story-byline{margin:.4rem 0 0;color:var(--ink2);font-size:.85rem}
+#wire[data-filter=contentful] .story:not([data-source=contentful]),
+#wire[data-filter=strapi] .story:not([data-source=strapi]),
+#wire[data-filter=payload] .story:not([data-source=payload]){display:none}
+.sources{margin-top:3rem}
+.sources th,.sources td{font-size:.85rem}
+.sources code{white-space:nowrap}
+.story-full .kicker{margin:0;color:var(--ink2);font-size:.75rem;text-transform:uppercase;letter-spacing:.14em}
+.story-full .byline{margin:.4rem 0 2rem;color:var(--ink2);font-size:.85rem}
+.story-full .src-note{margin-top:2.5rem;padding-top:1rem;border-top:1px solid var(--rule);color:var(--ink2);font-size:.85rem}

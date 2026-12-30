@@ -1,0 +1,65 @@
+{
+  "sys": { "type": "Array" },
+  "total": 3,
+  "skip": 0,
+  "limit": 1000,
+  "items": [
+    {
+      "sys": {
+        "id": "4nQpLrT2wX",
+        "type": "Entry",
+        "contentType": { "sys": { "type": "Link", "linkType": "ContentType", "id": "article" } },
+        "createdAt": "2026-12-16T09:12:00.000Z",
+        "updatedAt": "2026-12-18T07:40:00.000Z"
+      },
+      "fields": {
+        "title": "Why our editors moved off the monolith",
+        "slug": "editors-moved-off-the-monolith",
+        "summary": "Six months after the migration, the numbers that mattered were not the ones we tracked.",
+        "category": "Operations",
+        "author": "Mara Oyelaran",
+        "publishedAt": "2026-12-18",
+        "readingMinutes": 6,
+        "body": "When we moved the newsroom off a single content system, we expected the win to be speed. Pages did get faster, but that was not what editors noticed.\n\nWhat they noticed was the draft. A story could be written, reviewed and scheduled without anyone waiting on a deploy. Publishing stopped being a meeting and became a button.\n\nThe lesson we took away: measure the workflow, not only the page. The page was never the bottleneck."
+      }
+    },
+    {
+      "sys": {
+        "id": "9TbKf2Vd7Q",
+        "type": "Entry",
+        "contentType": { "sys": { "type": "Link", "linkType": "ContentType", "id": "article" } },
+        "createdAt": "2026-12-05T11:30:00.000Z",
+        "updatedAt": "2026-12-09T08:05:00.000Z"
+      },
+      "fields": {
+        "title": "A field guide to content modelling",
+        "slug": "field-guide-to-content-modelling",
+        "summary": "Most models fail at the edges. Model for the homepage, the archive and the newsletter, and the fields stay honest.",
+        "category": "Craft",
+        "author": "Ines Duarte",
+        "publishedAt": "2026-12-09",
+        "readingMinutes": 8,
+        "body": "Most content models fail at the edges. The front page needs a headline and a picture, the archive needs a date and a title, the newsletter needs a subject line. Model for all three and the fields stay honest.\n\nWe keep one rule: a field is a fact about the story, never a place to park a layout decision. Layout belongs to the template, where it can change without a migration.\n\nEvery field we added in the last year had to answer a question a reader would ask. That question is now the field's description."
+      }
+    },
+    {
+      "sys": {
+        "id": "2WzXc8Lm5R",
+        "type": "Entry",
+        "contentType": { "sys": { "type": "Link", "linkType": "ContentType", "id": "article" } },
+        "createdAt": "2026-11-20T15:02:00.000Z",
+        "updatedAt": "2026-11-27T09:44:00.000Z"
+      },
+      "fields": {
+        "title": "Measuring what a page actually costs",
+        "slug": "measuring-what-a-page-costs",
+        "summary": "Weight is easy to measure and easy to game. What a reader feels is the wait before the page is usable.",
+        "category": "Performance",
+        "author": "Ines Duarte",
+        "publishedAt": "2026-11-27",
+        "readingMinutes": 5,
+        "body": "A page's cost is not its weight. Weight is easy to measure and easy to game; what a reader feels is the wait before the page can be used.\n\nWe track three numbers per template: time to the first byte, time to the largest visible block, and the JavaScript that has to run before a link works. The third one keeps surprising us.\n\nBudgets work when they are per template. A site-wide average hides the one page that is quietly expensive."
+      }
+    }
+  ]
+}

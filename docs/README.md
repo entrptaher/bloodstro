@@ -25,6 +25,7 @@ WebAssembly, static output or a single native server binary.
 - [Redirects](guides/redirects.md): config redirects, static redirect pages, `ctx.redirect`
 - [Rendering modes](guides/rendering.md): static vs server output, `export prerender`
 - [Plugins and integrations](guides/plugins.md): `bloodstro add` recipes, integration hooks, `IntegrationApi`, starter presets
+- [Integrations](guides/integrations.md): build-time loaders (Contentful, Strapi, Payload and others), the database, sessions, and what sign-in does not have yet
 
 ## Ship and maintain
 

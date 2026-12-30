@@ -1,0 +1,69 @@
+namespace source_filter
+
+const ALL: u32 = 1
+const CONTENTFUL: u32 = 2
+const STRAPI: u32 = 3
+const PAYLOAD: u32 = 4
+
+/// Filters the stories of the Dispatch list by source. The page renders the buttons and the list (see
+/// src/pages/dispatch/index.bstro: the island is a wrapper around its slot) and this island adopts the group
+/// `group`, the buttons `f-all`, `f-contentful`, `f-strapi`, `f-payload` and the status line `status`. It removes
+/// the `hidden` attribute the server put on the group, so a page without scripts shows every story and no dead
+/// buttons, and on a click it sets `data-filter` on the list `#wire`: the stylesheet hides the other sources.
+pub struct SourceFilter {
+    group: bsclient.Node
+    b_all: bsclient.Node
+    b_contentful: bsclient.Node
+    b_strapi: bsclient.Node
+    b_payload: bsclient.Node
+    status: bsclient.Node
+}
+
+priv fn filter_of(token: u32) -> str {
+    if token == CONTENTFUL { "contentful" } else if token == STRAPI { "strapi" } else if token == PAYLOAD { "payload" } else { "all" }
+}
+
+priv fn status_of(token: u32) -> str {
+    if token == CONTENTFUL { "Contentful only, newest first." }
+    else if token == STRAPI { "Strapi only, newest first." }
+    else if token == PAYLOAD { "Payload only, newest first." }
+    else { "Every source, newest first." }
+}
+
+impl bsclient.Island for SourceFilter {
+    fn init(props: [u8]) -> Self {
+        SourceFilter {
+            group: bsclient.Node.none(), b_all: bsclient.Node.none(), b_contentful: bsclient.Node.none(),
+            b_strapi: bsclient.Node.none(), b_payload: bsclient.Node.none(), status: bsclient.Node.none(),
+        }
+    }
+
+    fn view(mut isl: Self, mut ctx: bsclient.Ctx) {
+        let root = bsclient.root()
+        isl.group = ctx.el(root, "div", "group")
+        isl.b_all = ctx.el(isl.group, "button", "f-all")
+        isl.b_contentful = ctx.el(isl.group, "button", "f-contentful")
+        isl.b_strapi = ctx.el(isl.group, "button", "f-strapi")
+        isl.b_payload = ctx.el(isl.group, "button", "f-payload")
+        isl.status = ctx.el(root, "p", "status")
+        ctx.remove_attr(isl.group, "hidden")
+        ctx.on(isl.b_all, "click", ALL)
+        ctx.on(isl.b_contentful, "click", CONTENTFUL)
+        ctx.on(isl.b_strapi, "click", STRAPI)
+        ctx.on(isl.b_payload, "click", PAYLOAD)
+    }
+
+    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: [u8]) {
+        if token < ALL || token > PAYLOAD { return }
+        let list = ctx.query(bsclient.root(), "#wire", 0)
+        ctx.set_attr(list, "data-filter", filter_of(token))
+        ctx.set_attr(isl.b_all, "aria-pressed", if token == ALL { "true" } else { "false" })
+        ctx.set_attr(isl.b_contentful, "aria-pressed", if token == CONTENTFUL { "true" } else { "false" })
+        ctx.set_attr(isl.b_strapi, "aria-pressed", if token == STRAPI { "true" } else { "false" })
+        ctx.set_attr(isl.b_payload, "aria-pressed", if token == PAYLOAD { "true" } else { "false" })
+        ctx.set_text(isl.status, status_of(token))
+    }
+
+    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: [u8]) {
+    }
+}
