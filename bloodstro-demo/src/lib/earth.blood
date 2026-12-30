@@ -1,0 +1,44 @@
+namespace site.lib.earth
+
+@derive(std.Json)
+pub struct Frame {
+    code: str
+    width: u64
+    height: u64
+    small_width: u64
+    date: str
+    credit: str
+    name: str
+    fr_name: str
+    alt: str
+    fr_alt: str
+}
+
+@derive(std.Json)
+pub struct Chapter {
+    number: str
+    title: str
+    fr_title: str
+    lede: str
+    fr_lede: str
+    body: str
+    fr_body: str
+    frames: Vec<Frame>
+}
+
+pub fn chapters() -> Vec<bloodstro.content.DataEntry<Chapter>> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
+    let rows = bloodstro.content.data_collection<Chapter>("src/data/earth")?
+    rows.sort_by { a, b => a.data.number.cmp(b.data.number) }
+    for row in rows {
+        if row.data.frames.is_empty() { fail bloodstro.content.ContentError { path: row.path.clone(), message: "An atlas chapter needs a cover photograph" } }
+    }
+    rows
+}
+
+pub fn atlas_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
+    let paths = [bloodstro.rt.StaticPath.of("chapter", "")]
+    for c in chapters()? { paths.push(bloodstro.rt.StaticPath.of("chapter", c.id.clone())) }
+    paths
+}
+
+pub fn source(code: str) -> str { "https://images.nasa.gov/details/$code" }

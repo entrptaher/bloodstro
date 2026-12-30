@@ -1,0 +1,97 @@
+namespace handbook_search
+
+const INPUT: u32 = 1
+const LOADED: u32 = 2
+const FAILED: u32 = 3
+
+pub struct Section { title: str, url: str, text: str }
+
+pub struct HandbookSearch {
+    sections: Vec<Section>
+    results: bsclient.Node
+    status: bsclient.Node
+    shown: Vec<bsclient.Node>
+    query: str
+    loaded: bool
+    failed: bool
+}
+
+// The English index only needs ASCII case folding. Keep Unicode tables out of the island.
+priv fn lower(s: str) -> str {
+    let out: Vec<u8> = Vec.with_capacity(s.len())
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        out.push(if c >= 'A' && c <= 'Z' { c + 32 } else { c })
+    }
+    std.text.from_utf8(out) ?? s.clone()
+}
+
+priv fn matches(text: str, terms: Vec<str>) -> bool {
+    for term in terms { if !term.is_empty() && !text.contains(term) { return false } }
+    true
+}
+
+priv fn refresh(mut isl: HandbookSearch, mut ctx: bsclient.Ctx) {
+    for item in isl.shown { ctx.remove(item) }
+    isl.shown.clear()
+    if isl.failed { ctx.set_text(isl.status, "Search unavailable. Browse the chapter list below."); return }
+    if !isl.loaded { ctx.set_text(isl.status, "Loading search index…"); return }
+    if isl.query.is_empty() { ctx.set_text(isl.status, ""); return }
+    let terms = isl.query.split(" ")
+    let best: Vec<u64> = []
+    let rest: Vec<u64> = []
+    for i in 0..isl.sections.len() {
+        let s = isl.sections[i]
+        if matches(lower(s.title), terms) { best.push(i) }
+        else if matches(s.text, terms) { rest.push(i) }
+    }
+    for i in rest { best.push(i) }
+    let count = best.len()
+    if count > 10 { best.truncate(10) }
+    for i in best {
+        let item = ctx.create("li")
+        let a = ctx.create("a")
+        ctx.set_text(a, isl.sections[i].title)
+        ctx.set_attr(a, "href", isl.sections[i].url)
+        ctx.append(item, a)
+        ctx.append(isl.results, item)
+        isl.shown.push(item)
+    }
+    ctx.set_text(isl.status, if count == 0 { "No results. Try fewer words." } else if count > 10 { "Showing 10 of $count results." } else if count == 1 { "1 result." } else { "$count results." })
+}
+
+impl bsclient.Island for HandbookSearch {
+    fn init(props: [u8]) -> Self {
+        HandbookSearch { sections: [], shown: [], results: bsclient.Node.none(), status: bsclient.Node.none(), query: "", loaded: false, failed: false }
+    }
+
+    fn view(mut isl: Self, mut ctx: bsclient.Ctx) {
+        let search = ctx.el(bsclient.root(), "div", "search")
+        let input = ctx.el(search, "input", "query")
+        isl.status = ctx.el(search, "p", "status")
+        isl.results = ctx.el(search, "ul", "results")
+        ctx.on(input, "input", INPUT)
+        ctx.remove_attr(search, "hidden")
+        ctx.fetch("/docs/handbook/search.json", LOADED, FAILED)
+        refresh(mut isl, mut ctx)
+    }
+
+    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: [u8]) {
+        if token == INPUT {
+            isl.query = lower(bsclient.text(payload).trim())
+        } else if token == LOADED {
+            if bsclient.json_elems(bsclient.text(payload)) is .Some(rows) {
+                for row in rows {
+                    let title = bsclient.json_str_or(row, "title", "")
+                    let url = bsclient.json_str_or(row, "url", "")
+                    let body = bsclient.json_str_or(row, "body", "")
+                    isl.sections.push(Section { title: title.clone(), url, text: lower("$title $body") })
+                }
+                isl.loaded = true
+            } else { isl.failed = true }
+        } else if token == FAILED { isl.failed = true }
+        refresh(mut isl, mut ctx)
+    }
+
+    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: [u8]) {}
+}

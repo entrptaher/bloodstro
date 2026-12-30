@@ -1,0 +1,75 @@
+---
+import EarthFrame from "./EarthFrame.bstro"
+import "../styles/atlas.css"
+let locale = ctx.current_locale()
+let fr = locale == "fr"
+let slug = ctx.param("chapter")
+let home = slug.is_empty()
+let path = if home { "atlas" } else { "atlas/$slug" }
+let chapters = site.lib.earth.chapters()?
+let active: Vec<bloodstro.content.DataEntry<site.lib.earth.Chapter>> = []
+let title = if fr { "Atlas orbital" } else { "Orbital atlas" }
+let intro = if fr { "Quatre façons de lire la Terre depuis la Station spatiale internationale. Commencez par une ligne de côte ou par une traînée de lumière." } else { "Four ways to read the Earth from the International Space Station. Start with a coastline or a trail of light." }
+for c in chapters {
+    if c.id == slug {
+        active.push(c.clone())
+        title = if fr { c.data.fr_title.clone() } else { c.data.title.clone() }
+        intro = if fr { c.data.fr_lede.clone() } else { c.data.lede.clone() }
+    }
+}
+---
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} | Field Notes</title>
+    <meta name="description" content={intro} />
+    <link rel="canonical" href={ctx.locale_absolute_url(locale, path)} />
+    <link rel="alternate" hreflang="en" href={ctx.locale_absolute_url("en", path)} />
+    <link rel="alternate" hreflang="fr" href={ctx.locale_absolute_url("fr", path)} />
+    <link rel="alternate" hreflang="x-default" href={ctx.locale_absolute_url("en", path)} />
+    <link rel="icon" href="/favicon.svg" />
+  </head>
+  <body class="atlas">
+    <header>
+      <a class="wordmark" href="/">Field Notes</a>
+      <nav aria-label={if fr { "Langue" } else { "Language" }}>
+        <a href={ctx.locale_url("en", path)} lang="en" hreflang="en" aria-current={site.lib.posts.current(locale, "en")}>English</a>
+        <a href={ctx.locale_url("fr", path)} lang="fr" hreflang="fr" aria-current={site.lib.posts.current(locale, "fr")}>Français</a>
+      </nav>
+    </header>
+    <main>
+      <p class="atlas-label">{home && <span>{if fr { "Photographies de la NASA" } else { "Photography by NASA" }}</span>}
+        {!home && <a href={ctx.locale_url(locale, "atlas")}>← {if fr { "Atlas orbital" } else { "Orbital atlas" }}</a>}
+      </p>
+      <h1>{title}</h1>
+      <p class="atlas-intro">{intro}</p>
+      {home && <div class="atlas-covers">
+        {chapters.map { c => <a href={ctx.locale_url(locale, "atlas/${c.id}")}>
+          <EarthFrame frame={c.data.frames[0].clone()} sizes="(max-width: 44rem) 92vw, 33rem" french={fr} />
+          <h2><span>{c.data.number}</span> {if fr { c.data.fr_title } else { c.data.title }} ↗</h2>
+          <p>{if fr { c.data.fr_lede } else { c.data.lede }}</p>
+        </a> }}
+      </div>}
+      {active.map { c => <article>
+        <p>{if fr { c.data.fr_body } else { c.data.body }}</p>
+        {c.data.frames.map { f => <figure>
+          <EarthFrame frame={f.clone()} sizes="(max-width: 72rem) 92vw, 68rem" french={fr} />
+          <figcaption>
+            <strong>{if fr { f.fr_name } else { f.name }}</strong>
+            <time datetime={f.date}>{f.date}</time>
+            <a href={site.lib.earth.source(f.code)}>{f.credit} / {f.code} ↗</a>
+          </figcaption>
+        </figure> }}
+      </article> }}
+      {!home && <nav class="atlas-contents" aria-label={if fr { "Chapitres" } else { "Chapters" }}>
+        {chapters.map { c => <a href={ctx.locale_url(locale, "atlas/${c.id}")} aria-current={site.lib.posts.current(slug, c.id)}>{c.data.number} · {if fr { c.data.fr_title } else { c.data.title }}</a> }}
+      </nav>}
+    </main>
+    <footer>
+      <a href="/gallery/earth">{if fr { "Toutes les photos (en anglais)" } else { "All photographs" }} →</a>
+      <p>{if fr { "Images fournies par l’unité des sciences de la Terre et de télédétection du centre spatial Johnson de la NASA." } else { "Images courtesy of the Earth Science and Remote Sensing Unit, NASA Johnson Space Center." }}</p>
+    </footer>
+  </body>
+</html>

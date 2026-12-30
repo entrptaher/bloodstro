@@ -1,0 +1,8 @@
+---
+export prerender = true
+import Atlas from "../../../components/Atlas.bstro"
+pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
+    site.lib.earth.atlas_paths()?
+}
+---
+<Atlas />

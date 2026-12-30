@@ -1,0 +1,49 @@
+---
+export prerender = true
+import "../../../styles/docs.css"
+import "../../../styles/post.css"
+import "../../../styles/handbook.css"
+import Base from "../../../layouts/Base.bstro"
+import HandbookSearch from "../../../islands/HandbookSearch.bstro"
+pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
+    let paths: Vec<bloodstro.rt.StaticPath> = []
+    for g in site.lib.handbook.guides()? {
+        paths.push(bloodstro.rt.StaticPath.of("guide", if g.id == "index" { "" } else { g.id.clone() }))
+    }
+    paths
+}
+let pages = site.lib.handbook.guides()?
+let slug = ctx.param("guide")
+let id = if slug.is_empty() { "index" } else { slug.clone() }
+let found: Vec<bloodstro.content.Entry<site.lib.docs.DocFm>> = []
+let pos: u64 = 0
+for i in 0..pages.len() {
+    if pages[i].id == id { pos = i; found.push(pages[i].clone()) }
+}
+if found.is_empty() { ctx.set_status(404) }
+---
+{found.map { page => <Base title={if slug.is_empty() { page.data.title.clone() } else { "${page.data.title} | Handbook" }} description={page.data.description.clone()}>
+  <div class="docs handbook">
+    <nav class="docs-side" aria-label="Handbook">
+      <HandbookSearch client:load />
+      <details open>
+        <summary>Field Notes handbook</summary>
+        <ul>{pages.map { g => <li><a href={site.lib.handbook.url(g.id)} aria-current={if g.id == id { "page" } else { "false" }}>{g.data.title}</a></li> }}</ul>
+      </details>
+      <a href="/docs">Bloodstro docs →</a>
+    </nav>
+    <article class="docs-main">
+      <h1 id="_top">{page.data.title}</h1>
+      <p class="meta">{page.data.description}</p>
+      <div class="prose" set:html={page.body_html.clone()}></div>
+      <nav class="docs-pager" aria-label="Chapters">
+        {pos > 0 && <a rel="prev" href={site.lib.handbook.url(pages[pos - 1].id)}><span>Previous</span>{pages[pos - 1].data.title}</a>}
+        {pos + 1 < pages.len() && <a rel="next" href={site.lib.handbook.url(pages[pos + 1].id)}><span>Next</span>{pages[pos + 1].data.title}</a>}
+      </nav>
+    </article>
+    <aside class="docs-toc" aria-label="On this page">
+      <h2>On this page</h2>
+      <ul>{page.headings.map { h => <li class={"d${h.depth}"}><a href={"#${h.slug}"}>{h.text}</a></li> }}</ul>
+    </aside>
+  </div>
+</Base> }}

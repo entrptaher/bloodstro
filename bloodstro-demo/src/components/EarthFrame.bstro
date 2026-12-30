@@ -1,0 +1,8 @@
+---
+// NASA already provides two export sizes per frame. Keep the original JPEGs intact.
+struct Props { frame: site.lib.earth.Frame, sizes: str, french: bool = false, eager: bool = false }
+let { frame, sizes, french, eager } = props
+let src = "/earth/medium/${frame.code}.jpg"
+let small = "/earth/small/${frame.code}.jpg"
+---
+<img src={src} srcset={"$small ${frame.small_width}w, $src ${frame.width}w"} sizes={sizes} width={frame.width} height={frame.height} alt={if french { frame.fr_alt } else { frame.alt }} loading={if eager { "eager" } else { "lazy" }} decoding="async" />

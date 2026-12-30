@@ -1,0 +1,33 @@
+@font-face{font-family:AtlasMono;src:url(/fonts/bsmono-400.woff2) format("woff2");font-display:swap}
+@font-face{font-family:AtlasDisplay;src:url(/fonts/anton-400.woff2) format("woff2");font-display:swap}
+.atlas{margin:0 auto;padding:0 4vw;max-width:68rem;background:#091419;color:#f2f4ea;font:1rem/1.65 AtlasMono,monospace;overflow-wrap:anywhere}
+.atlas header,.atlas nav,.atlas figcaption{display:flex;gap:.65rem 1.5rem;align-items:baseline;flex-wrap:wrap}
+.atlas header,.atlas footer{padding:1.75rem 0;border-bottom:1px solid #485b61;justify-content:space-between}
+.atlas a{color:inherit;text-underline-offset:.35em}
+.atlas a:hover,.atlas a[aria-current=page],.atlas-label,.atlas h2 span,.atlas footer a{color:#8ce4df}
+.atlas a:focus-visible{outline:2px solid #8ce4df;outline-offset:5px}
+.atlas .wordmark,.atlas h1,.atlas h2{font:400 2rem/1.13 AtlasDisplay,sans-serif;text-decoration:none;text-transform:uppercase;letter-spacing:.025em}
+.atlas h1{font-size:clamp(2.6rem,8vw,6.6rem);margin:.65rem 0 1.5rem;text-wrap:balance}
+.atlas-label{font-size:.84rem;text-transform:uppercase;letter-spacing:.14em;margin-top:clamp(2rem,7vw,5rem)}
+.atlas-intro{font:clamp(1.3rem,3vw,2rem)/1.4 Georgia,serif;max-width:44ch}
+.atlas-covers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2.5rem;margin-block:3rem}
+.atlas-covers a{text-decoration:none}
+.atlas-covers a:hover h2{text-decoration:underline}
+.atlas-covers img{aspect-ratio:3/2;object-fit:cover}
+.atlas img{display:block;width:100%;height:auto;background:#18272e}
+.atlas h2{font-size:clamp(1.5rem,3vw,2rem);margin:1rem 0 .5rem}
+.atlas-covers p,.atlas article p,.atlas footer,.atlas figcaption{color:#b4c6ca}
+.atlas article p{max-width:68ch}
+.atlas figure{margin:3rem 0}
+.atlas figcaption{padding-top:.8rem;font-size:.84rem}
+.atlas strong{color:#f2f4ea;margin-right:auto;font-size:1rem}
+.atlas-contents{padding:1.5rem 0;font-size:.9rem}
+.atlas footer{border-top:1px solid #485b61;border-bottom:none;font-size:.85rem}
+@media(max-width:44rem){.atlas-covers{grid-template-columns:1fr;gap:1.75rem}.atlas h1{hyphens:auto}.atlas figcaption strong{width:100%}}
+/* The shared demo stylesheet also styles bare header, main and footer elements. */
+html:has(.atlas){background:#091419}
+.atlas header,.atlas main,.atlas footer{max-width:none}
+.atlas main{padding:0 0 1.5rem}
+.atlas header nav{margin:0;padding:0;flex-wrap:wrap;overflow:visible}
+.atlas header::after,.atlas h2::before,.atlas h2::after,.atlas footer a::after{display:none!important}
+.atlas footer{text-transform:none}

@@ -1,0 +1,42 @@
+namespace site.lib.handbook
+
+// The six documents in /docs are compared with the Astro twin, including their sidebar and index.
+// This collection has its own reading order. Its search also covers those six original pages.
+pub fn guides() -> Vec<bloodstro.content.Entry<site.lib.docs.DocFm>> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
+    let loader = bloodstro.content.Loader.new()
+    loader.opts.theme = bloodstro.content.THEME_CSS_VARIABLES
+    let rows = bloodstro.content.collection_with<site.lib.docs.DocFm>("src/content/handbook", mut loader)?
+    rows.sort_by { a, b => a.data.order.cmp(b.data.order) }
+    rows
+}
+
+pub fn url(id: str) -> str { if id == "index" { "/docs/handbook" } else { "/docs/handbook/$id" } }
+
+@derive(std.Json)
+pub struct Record { title: str, url: str, body: str }
+
+// One result per section. The Markdown renderer owns the anchor names, including duplicate suffixes.
+pub fn records(d: bloodstro.content.Entry<site.lib.docs.DocFm>, base: str) -> Vec<Record> {
+    let rows: Vec<Record> = []
+    let title = d.data.title.clone()
+    let link = base.clone()
+    let body = d.data.description.clone()
+    let heading: u64 = 0
+    let fenced = false
+    for line in d.raw.split("\n") {
+        if line.starts_with("```") { fenced = !fenced }
+        if !fenced && (line.starts_with("## ") || line.starts_with("### ")) && heading < d.headings.len() {
+            let h = d.headings[heading]
+            rows.push(Record { title: title.clone(), url: link.clone(), body: body.clone() })
+            title = "${d.data.title} / ${h.text}"
+            link = "$base#${h.slug}"
+            body = ""
+            heading += 1
+        } else {
+            body.push(" ")
+            body.push(line)
+        }
+    }
+    rows.push(Record { title, url: link, body })
+    rows
+}

@@ -1,0 +1,12 @@
+.handbook-search{margin:0 0 1.2rem}
+.handbook-search label{font-size:.8rem;color:var(--ink2)}
+.handbook-search input{display:block;width:100%;margin-top:.45rem;background:var(--panel);color:var(--ink);font:inherit;padding:.7rem;border:1px solid var(--rule);border-left:3px solid var(--red)}
+.handbook-search p{color:var(--ink2);font-size:.8rem}
+.handbook-search ul:not(:empty){border-bottom:1px solid var(--rule);padding-bottom:1rem}
+.handbook .prose h2{scroll-margin-block-start:3rem}
+.handbook .docs-pager a{min-width:0;overflow-wrap:anywhere}
+@media(max-width:44rem){
+  .handbook .docs-side{min-width:0}
+  .handbook .docs-side details[open] ul{max-height:10rem;overflow:auto}
+  .handbook .docs-pager{flex-direction:column}
+}

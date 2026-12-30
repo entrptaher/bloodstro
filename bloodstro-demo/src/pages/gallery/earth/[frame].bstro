@@ -1,0 +1,45 @@
+---
+import EarthFrame from "../../../components/EarthFrame.bstro"
+export prerender = true
+import "../../../styles/earth.css"
+import Base from "../../../layouts/Base.bstro"
+import NotFound from "../../404.bstro"
+pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
+    let paths: Vec<bloodstro.rt.StaticPath> = []
+    for c in site.lib.earth.chapters()? {
+        for f in c.data.frames { paths.push(bloodstro.rt.StaticPath.of("frame", f.code.clone())) }
+    }
+    paths
+}
+let frames: Vec<site.lib.earth.Frame> = []
+let selected: Vec<site.lib.earth.Frame> = []
+let chapter = ""
+let pos: u64 = 0
+for c in site.lib.earth.chapters()? {
+    for f in c.data.frames {
+        if f.code == ctx.param("frame") {
+            selected.push(f.clone())
+            chapter = c.id.clone()
+            pos = frames.len()
+        }
+        frames.push(f.clone())
+    }
+}
+if selected.is_empty() { ctx.set_status(404) }
+let total = frames.len()
+---
+{selected.is_empty() && <NotFound />}
+{selected.map { f => <Base title={f.name.clone()} description={f.alt.clone()} kind="article">
+  <p class="orbit-meta"><a href={"/gallery/earth#${f.code}"}>Earth from orbit</a> / {pos + 1} of {total}</p>
+  <h1>{f.name}</h1>
+  <figure class="orbit-frame">
+    <EarthFrame frame={f.clone()} sizes="(max-width: 54rem) 95vw, 52rem" eager={true} />
+    <figcaption>{f.alt} <time datetime={f.date}>{site.lib.posts.fmt_date(f.date)}</time></figcaption>
+  </figure>
+  <nav class="orbit-pager" aria-label="Photographs">
+    <a rel="prev" href={"/gallery/earth/${frames[(pos + total - 1) % total].code}"}>← Previous</a>
+    <a rel="next" href={"/gallery/earth/${frames[(pos + 1) % total].code}"}>Next →</a>
+  </nav>
+  <p>Read the <a href={"/atlas/$chapter"}>{chapter} chapter</a> of the atlas.</p>
+  <p class="meta">{f.credit} · <a href={site.lib.earth.source(f.code)}>{f.code}</a> · Image courtesy of the Earth Science and Remote Sensing Unit, NASA Johnson Space Center.</p>
+</Base> }}

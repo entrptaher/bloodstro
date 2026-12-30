@@ -1,0 +1,20 @@
+.orbit-meta,.orbit-grid span{color:var(--ink2);text-transform:uppercase;letter-spacing:.08em;font-size:.8rem}
+.contact-sheet{border:0;padding:0;min-width:0;margin:1.75rem 0}
+.contact-sheet input{position:absolute;opacity:0;width:1px;height:1px}
+.contact-sheet label{display:inline-block;cursor:pointer;border:1px solid var(--rule);padding:.5rem .85rem;margin:0 .4rem .45rem 0;text-transform:capitalize}
+.contact-sheet input:focus-visible+label{outline:2px solid var(--link);outline-offset:3px}
+.contact-sheet input:checked+label{color:var(--on-red);background:var(--stamp);border-color:var(--stamp)}
+.contact-sheet:has(#water:checked) .orbit-grid:not([data-section=water]),
+.contact-sheet:has(#land:checked) .orbit-grid:not([data-section=land]),
+.contact-sheet:has(#air:checked) .orbit-grid:not([data-section=air]),
+.contact-sheet:has(#night:checked) .orbit-grid:not([data-section=night]){display:none}
+.orbit-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.5rem;margin-top:1.5rem}
+.orbit-grid a{color:var(--ink);scroll-margin-top:2rem}
+.orbit-grid span{display:block}
+.orbit-frame{margin:1.5rem 0}
+.orbit-grid img,.orbit-frame img{display:block;width:100%;height:auto;margin-bottom:.6rem;background:var(--panel)}
+.orbit-grid img{aspect-ratio:3/2;object-fit:cover}
+.orbit-grid a:hover img,.orbit-grid a:target img{outline:2px solid var(--link)}
+.orbit-frame time{color:var(--ink2)}
+.orbit-pager{display:flex;justify-content:space-between;border-block:1px solid var(--rule);padding:1rem 0;margin:1.5rem 0}
+@media(max-width:40rem){.orbit-grid{grid-template-columns:1fr}}

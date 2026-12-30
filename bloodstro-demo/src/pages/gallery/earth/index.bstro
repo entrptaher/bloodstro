@@ -1,0 +1,26 @@
+---
+import EarthFrame from "../../../components/EarthFrame.bstro"
+export prerender = true
+import Base from "../../../layouts/Base.bstro"
+import "../../../styles/earth.css"
+let sections = site.lib.earth.chapters()?
+let count: u64 = 0
+for c in sections { count += c.data.frames.len() }
+---
+<Base title="Earth from orbit" description="A photographic contact sheet from the International Space Station. Browse coasts, deserts, storms and cities at night.">
+  <p class="orbit-meta"><a href="/gallery">Gallery</a> / {count} photographs</p>
+  <h1>Earth from orbit</h1>
+  <p>Pick a frame to see the full view, or read the <a href="/atlas">orbital atlas</a> in English or <a lang="fr" href="/fr/atlas">en français</a>.</p>
+  <fieldset class="contact-sheet">
+    <legend class="sr-only">Filter photographs by subject</legend>
+    <input type="radio" name="subject" id="all" checked /><label for="all">All</label>
+    {sections.map { c => <span><input type="radio" name="subject" id={c.id} /><label for={c.id}>{c.id}</label></span> }}
+    {sections.map { c => <div class="orbit-grid" data-section={c.id}>
+      {c.data.frames.map { f => <a href={"/gallery/earth/${f.code}"} id={f.code}>
+        <EarthFrame frame={f.clone()} sizes="(max-width: 40rem) 92vw, 25rem" />
+        <strong>{f.name}</strong> <span>{f.date}</span>
+      </a> }}
+    </div> }}
+  </fieldset>
+  <p class="meta">Images courtesy of the Earth Science and Remote Sensing Unit, NASA Johnson Space Center. Each frame links to its archive record. <a href="https://www.nasa.gov/nasa-brand-center/images-and-media/">NASA media guidelines</a></p>
+</Base>

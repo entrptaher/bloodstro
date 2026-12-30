@@ -1,0 +1,59 @@
+{
+  "number": "02",
+  "title": "Folds in the land",
+  "fr_title": "Les plis du relief",
+  "lede": "Look for a repeating line in each photograph. A dune casts a thin shadow. A chain of mountains divides a continent of cloud.",
+  "fr_lede": "Repérez un motif qui se répète sur chaque cliché. Une dune projette une ombre fine. Une chaîne de montagnes sépare deux mondes de part et d’autre des nuages.",
+  "body": "The crests of the Namib dunes change direction halfway across the frame. In Mauritania the lines bend into rings around the Richat Structure. Compare those curves with the sharp ridges of the Himalayas. From the other side of the range, glaciers draw pale lines down into the valleys.",
+  "fr_body": "Les crêtes des dunes du Namib changent de direction au milieu de l’image. En Mauritanie, les lignes forment des anneaux autour de la structure de Richat. Comparez ces courbes aux arêtes de l’Himalaya. De l’autre côté du massif, les glaciers tracent des lignes claires au creux des vallées.",
+  "frames": [
+    {
+      "code": "iss073e0511487",
+      "date": "2025-08-20",
+      "credit": "NASA/JSC",
+      "name": "Namib Desert",
+      "fr_name": "Désert du Namib",
+      "alt": "Rust-red dunes meet a pale strip of sand and dark outcrops in Namibia.",
+      "fr_alt": "En Namibie, des dunes rousses bordent une bande de sable clair et des rochers sombres.",
+      "width": 1279,
+      "height": 718,
+      "small_width": 639
+    },
+    {
+      "code": "iss069e005526",
+      "date": "2023-04-26",
+      "credit": "NASA/JSC",
+      "name": "Eye of the Sahara",
+      "fr_name": "Œil du Sahara",
+      "alt": "Concentric ridges show through a sweep of orange sand in Mauritania.",
+      "fr_alt": "Des crêtes concentriques émergent du sable orangé en Mauritanie.",
+      "width": 1280,
+      "height": 853,
+      "small_width": 640
+    },
+    {
+      "code": "iss069e003192",
+      "date": "2023-04-13",
+      "credit": "NASA/JSC",
+      "name": "Mount Everest",
+      "fr_name": "Mont Everest",
+      "alt": "Clouds bank against a jagged line of snowy peaks, with brown valleys beyond.",
+      "fr_alt": "Des nuages butent contre des sommets enneigés au-delà desquels on distingue des vallées brunes.",
+      "width": 1279,
+      "height": 718,
+      "small_width": 639
+    },
+    {
+      "code": "iss074e0603582",
+      "date": "2026-05-20",
+      "credit": "NASA/Jessica Meir",
+      "name": "Tibetan Plateau",
+      "fr_name": "Plateau tibétain",
+      "alt": "White glaciers snake through shadowed valleys on the northern slopes of the Himalayas.",
+      "fr_alt": "Des glaciers blancs serpentent dans les vallées à l’ombre du versant nord de l’Himalaya.",
+      "width": 1280,
+      "height": 853,
+      "small_width": 640
+    }
+  ]
+}

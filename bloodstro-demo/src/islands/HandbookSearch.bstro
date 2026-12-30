@@ -1,0 +1,8 @@
+---
+---
+<div class="handbook-search" data-bs="search" role="search" hidden>
+  <label for="handbook-query">Search the handbook and docs</label>
+  <input type="search" id="handbook-query" data-bs="query" placeholder="Try “srcset”" autocomplete="off" />
+  <p data-bs="status" role="status"></p>
+  <ul data-bs="results"></ul>
+</div>

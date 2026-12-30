@@ -1,0 +1,16 @@
+namespace site.handbook.search
+
+pub const prerender: bool = true
+
+pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { std.sys.Fs } {
+    let out: Vec<site.lib.handbook.Record> = []
+    let guides = try { site.lib.handbook.guides()? } catch { _ => return http.Response.text(500, "handbook error") }
+    let docs = try { site.lib.docs.all_docs()? } catch { _ => return http.Response.text(500, "docs error") }
+    for g in guides {
+        for r in site.lib.handbook.records(g.clone(), site.lib.handbook.url(g.id)) { out.push(r.clone()) }
+    }
+    for d in docs {
+        for r in site.lib.handbook.records(d.clone(), site.lib.docs.url_of(d.id)) { out.push(r.clone()) }
+    }
+    http.Response.json(200, out)
+}

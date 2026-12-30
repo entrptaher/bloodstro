@@ -1,0 +1,59 @@
+{
+  "number": "04",
+  "title": "A map made of light",
+  "fr_title": "Une carte de lumière",
+  "lede": "Streetlights trace the edges of a continent after dark. Follow them along three coastlines and a river valley.",
+  "fr_lede": "Quand le sol disparaît, les lampadaires redessinent les côtes. Suivez-les à travers les villes et le long d’une vallée fluviale.",
+  "body": "Find Manhattan between two dark strips of water. In Dubai a loop of light reaches out to sea, while in Miami the streets stop abruptly at the water. In Egypt, the lights of one town run into the next. Trace their path towards Cairo to find the Nile in the dark.",
+  "fr_body": "Cherchez Manhattan entre deux bandes d’eau sombre. À Dubaï, une boucle lumineuse s’avance dans la mer. À Miami, les rues s’arrêtent net au bord de l’eau. En Égypte, les lumières d’une ville rejoignent celles de la suivante. Suivez-les vers Le Caire pour retrouver le Nil dans la nuit.",
+  "frames": [
+    {
+      "code": "iss074e0003055",
+      "date": "2025-12-20",
+      "credit": "NASA/JSC",
+      "name": "New York Harbor",
+      "fr_name": "Port de New York",
+      "alt": "A narrow grid of white lights marks Manhattan among the dark waterways of New York.",
+      "fr_alt": "Un quadrillage étroit de lumières blanches dessine Manhattan entre les eaux sombres de New York.",
+      "width": 1280,
+      "height": 853,
+      "small_width": 640
+    },
+    {
+      "code": "iss072e447465",
+      "date": "2025-01-02",
+      "credit": "NASA/JSC",
+      "name": "Dubai",
+      "fr_name": "Dubaï",
+      "alt": "A bright ring off the coast of Dubai connects to the illuminated city grid.",
+      "fr_alt": "Un anneau lumineux au large de Dubaï rejoint le réseau éclairé des rues.",
+      "width": 1280,
+      "height": 853,
+      "small_width": 640
+    },
+    {
+      "code": "iss072e399013",
+      "date": "2024-12-19",
+      "credit": "NASA/JSC",
+      "name": "Miami",
+      "fr_name": "Miami",
+      "alt": "A grid of blue and amber streets runs up to the black Atlantic coast.",
+      "fr_alt": "Des rues bleues et ambrées se croisent jusqu’au littoral noir de l’Atlantique.",
+      "width": 1280,
+      "height": 853,
+      "small_width": 640
+    },
+    {
+      "code": "iss073e0422279",
+      "date": "2025-07-18",
+      "credit": "NASA/JSC",
+      "name": "Nile Valley",
+      "fr_name": "Vallée du Nil",
+      "alt": "A narrow ribbon of lights winds across Egypt and widens at Cairo.",
+      "fr_alt": "Un mince ruban lumineux serpente en Égypte et s’élargit au Caire.",
+      "width": 1280,
+      "height": 853,
+      "small_width": 640
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "number": "01",
+  "title": "Where water ends",
+  "fr_title": "Au bord de l’eau",
+  "lede": "From a runway on Great Exuma, follow the shallows out into the Atlantic. Then look for a river that never reaches the sea.",
+  "fr_lede": "Depuis la piste de Great Exuma, suivez les hauts-fonds vers le large. Cherchez ensuite un fleuve qui ne rejoint jamais la mer.",
+  "body": "In the second frame the islands shrink until the clouds seem large enough to hide them. The third frame brings the scale back down. A straight causeway divides Great Salt Lake into two colours. In the last view, follow the dark thread from the right. The Okavango spreads into a fan in the Kalahari.",
+  "fr_body": "Sur la deuxième photo, les îles sont si petites qu’un nuage pourrait les cacher. La troisième nous rapproche du sol. Une digue rectiligne sépare les eaux de deux couleurs du Grand Lac Salé. Sur la dernière, suivez le trait sombre depuis la droite. L’Okavango se déploie en éventail dans le Kalahari.",
+  "frames": [
+    {
+      "code": "iss069e033721",
+      "date": "2023-07-17",
+      "credit": "NASA/JSC",
+      "name": "Great Exuma",
+      "fr_name": "Great Exuma",
+      "alt": "A runway cuts across a thin island between pale shallows and turquoise channels.",
+      "fr_alt": "Une piste traverse une île étroite entre des hauts-fonds pâles et des chenaux turquoise.",
+      "width": 1280,
+      "height": 853,
+      "small_width": 640
+    },
+    {
+      "code": "iss071e449837",
+      "date": "2024-07-24",
+      "credit": "NASA/JSC",
+      "name": "The Bahamas",
+      "fr_name": "Les Bahamas",
+      "alt": "A turquoise shelf in the deep blue Atlantic, seen beneath a curved horizon.",
+      "fr_alt": "Un plateau turquoise dans le bleu profond de l’Atlantique sous un horizon courbe.",
+      "width": 1280,
+      "height": 853,
+      "small_width": 640
+    },
+    {
+      "code": "iss073e0865636",
+      "date": "2025-10-07",
+      "credit": "NASA/JSC",
+      "name": "Bear Lake and Great Salt Lake",
+      "fr_name": "Lac Bear et Grand Lac Salé",
+      "alt": "A small blue lake lies to the left of a larger lake split into pink and blue halves.",
+      "fr_alt": "Un petit lac bleu à gauche d’un grand lac aux eaux roses et bleues.",
+      "width": 1279,
+      "height": 718,
+      "small_width": 639
+    },
+    {
+      "code": "iss073e0604445",
+      "date": "2025-08-30",
+      "credit": "NASA/JSC",
+      "name": "Okavango Delta",
+      "fr_name": "Delta de l’Okavango",
+      "alt": "Dark channels branch like roots across a dusty plain in Botswana.",
+      "fr_alt": "Des chenaux sombres se ramifient comme des racines dans une plaine du Botswana.",
+      "width": 1279,
+      "height": 718,
+      "small_width": 639
+    }
+  ]
+}
