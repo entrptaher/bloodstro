@@ -4,6 +4,39 @@ Bloodstro's plugin model mirrors Astro's: an integration is a module with lifecy
 scripts, middleware, client directives and static files, or adjust the config. It ships either inside a project
 under `integrations/` or as one of the recipes built into `bloodstro add`.
 
+## Browse the offline catalog
+
+Run `bloodstro integrations` for the whole catalog. Search matches names, descriptions, categories,
+setup instructions and hook names, ignoring ASCII letter case. Use `--root <dir>` to inspect another
+project and `--json` to get an array for list or search, or an object for info.
+
+```sh run in=project prints="catalog ok"
+bloodstro integrations search cms | grep -q strapi
+bloodstro integrations info sitemap --json | grep -q sitemap_index_route
+bloodstro integrations install robots
+bloodstro integrations info robots | grep -q listed
+echo "catalog ok"
+```
+
+- **Recipes and project modules** can be enabled with `bloodstro integrations install <name>`.
+  This calls the existing `bloodstro add` installer. Review local code before enabling it.
+- **Settings and deployment** entries use the same installer to change settings or write files.
+  Netlify, Vercel and Cloudflare target static hosting. They do not generate serverless functions.
+- **Built-ins and loaders** are already available. Inspect a loader such as
+  `bloodstro integrations info contentful` to find its Blood function. See [remote content](integrations.md).
+- **Examples** point to the [Stillroom source](../../examples/storefront/README.md). Try
+  `bloodstro integrations info auth` for account login or `bloodstro integrations info blood-shop`
+  for ecommerce. These require application-specific setup and cannot be installed automatically.
+- **Renderers** show optional esbuild and package requirements. The catalog does not download
+  packages from npm or run a package manager. Use [Blood islands](islands.md) for native components.
+
+Listing, searching and inspecting are read-only and never execute project code. They scan
+`integrations/` for `site.integrations.<name>` modules with recognized hooks, using the same
+declaration check as the runner. Helper files with no hooks are omitted. Built-in names are reserved.
+The `listed` marker means the namespace appears in the literal `integrations` list in
+`bloodstro.config.blood`. It does not evaluate dynamic configuration or verify a build.
+For a different config file use `bloodstro add <name> --config <path>` directly.
+
 ## Add a built-in recipe or setting (`bloodstro add`)
 
 Run inside a project (or pass `[dir]` after the name):

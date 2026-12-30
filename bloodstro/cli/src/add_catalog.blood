@@ -1,0 +1,267 @@
+namespace bloodstro.cli
+
+// Offline discovery. Read only the literal config and declarations, never run project hooks.
+const CATALOG_HELP: str = """
+usage: bloodstro integrations [list | search <query> | info <name> | install <name>] [--root <dir>]
+  list             show built-ins and project integrations (default)
+  search <query>   match a name, category, description or hook
+  info <name>      show setup instructions, files and hooks
+  install <name>   apply the same recipe or local module as bloodstro add
+  --json           print machine-readable results for list, search and info
+This offline catalog does not download npm packages. Review project hooks before enabling them.
+"""
+
+@derive(std.Json)
+struct CatalogItem {
+    name: str
+    kind: str
+    summary: str
+    setup: str = ""
+    files: Vec<str> = []
+    hooks: Vec<str> = []
+    listed: bool = false
+}
+
+fn hook_names(source: str) -> Vec<str> {
+    let names: Vec<str> = []
+    for h in hooks() {
+        if has_fn(source, h.1) { names.push(h.0.clone()) }
+    }
+    names
+}
+
+fn installable(item: CatalogItem) -> bool {
+    item.kind == "recipe" || item.kind == "project" || item.kind == "setting" || item.kind == "deploy"
+}
+
+fn builtin_catalog() -> Vec<CatalogItem> {
+    let items = [
+        CatalogItem { name: "robots", kind: "recipe", summary: "Inject /robots.txt for crawlers." },
+        CatalogItem { name: "sitemap", kind: "recipe", summary: "Generate XML sitemaps using the configured site URL." },
+        CatalogItem { name: "alpine", kind: "recipe", summary: "Alpine.js browser directives (alias alpinejs)." },
+        CatalogItem { name: "partytown", kind: "recipe", summary: "Move third-party scripts into a web worker." },
+        CatalogItem { name: "tailwind", kind: "setting", summary: "Import Tailwind CSS in global.css. The build needs the tailwindcss binary.", files: ["src/styles/global.css"] },
+        CatalogItem { name: "prefetch", kind: "setting", summary: "Prefetch linked pages on hover." },
+        CatalogItem { name: "static", kind: "setting", summary: "Build static output for a file host." },
+        CatalogItem { name: "standalone", kind: "setting", summary: "Build a native server for on-demand rendering." },
+        CatalogItem { name: "netlify", kind: "deploy", summary: "Static redirects and headers for Netlify." },
+        CatalogItem { name: "vercel", kind: "deploy", summary: "Static Vercel Build Output API files." },
+        CatalogItem { name: "cloudflare", kind: "deploy", summary: "Static redirects and headers for Cloudflare Pages." },
+        CatalogItem { name: "docker", kind: "deploy", summary: "Write a container recipe for the build output.", files: ["Dockerfile", ".dockerignore"] },
+        CatalogItem { name: "systemd", kind: "deploy", summary: "Write a service unit for a standalone Linux server." },
+        CatalogItem { name: "mdx", kind: "builtin", summary: "Use .mdx pages in src/pages." },
+        CatalogItem { name: "markdoc", kind: "builtin", summary: "Use .mdoc files in content collections." },
+        CatalogItem { name: "rss", kind: "builtin", summary: "Publish a feed from an endpoint with bloodstro.content.rss." },
+        CatalogItem { name: "db", kind: "builtin", summary: "Use a SQLite database with a Blood schema.",
+            setup: "Define db/config.blood and run bloodstro db push. See docs/guides/integrations.md." },
+        CatalogItem { name: "sessions", kind: "builtin", summary: "Read and write server-side session data.",
+            setup: "Use ctx.session from a server route. See docs/guides/integrations.md." },
+        CatalogItem { name: "auth", kind: "example", summary: "Stillroom account registration, login and password changes with Argon2id and SQLite.",
+            setup: "Follow examples/storefront/README.md. Review examples/storefront/src/lib/auth.blood before reuse." },
+        CatalogItem { name: "blood-shop", kind: "example", summary: "Stillroom ecommerce catalog, basket and hosted test checkout.",
+            setup: "Connect a Blood Shop server as described in examples/storefront/README.md. See examples/storefront/src/lib/shop.blood." },
+    ]
+    for spec in [
+        ("google-fonts", "google_font", "Download Google Fonts for self-hosting."),
+        ("fontsource", "fontsource_font", "Download Fontsource fonts for self-hosting."),
+        ("remote-images", "remote_source", "Read remote image data and dimensions."),
+        ("json-api", "json_api", "Read a JSON API by array path and ID field."),
+        ("feed", "feed", "Import RSS or Atom feeds."),
+        ("github-releases", "github_releases", "Read GitHub releases by tag."),
+        ("notion", "notion_database", "Query a Notion database."),
+        ("airtable", "airtable", "Load records from an Airtable base."),
+        ("pocketbase", "pocketbase", "Read a PocketBase collection."),
+        ("contentful", "contentful", "Import CMS fields from Contentful."),
+        ("strapi", "strapi", "Import Strapi v4 or v5 CMS entries."),
+        ("payload", "payload", "Import documents from Payload CMS."),
+    ] {
+        items.push(CatalogItem { name: spec.0.clone(), kind: "loader", summary: spec.2.clone(),
+            setup: "Call bloodstro.loaders.net.${spec.1} in Blood. See bloodstro/loaders/README.md." })
+    }
+    for name in ["react", "preact", "vue", "solid-js"] {
+        let .Some(fw) = framework(name) else { continue }
+        let ssr = if fw.ssr.is_empty() { "Precompile the component for client-only rendering." }
+            else { "Prerendering needs Node and ${join_words(fw.ssr_packages)}." }
+        let detail = if name == "vue" { " Use a render function, without a .vue single-file component." } else { "" }
+        items.push(CatalogItem { name: name.clone(), kind: "renderer", summary: "Render $name islands with esbuild.",
+            setup: "Provide ${join_words(fw.packages)} in node_modules. $ssr$detail" })
+    }
+    for i in 0..items.len() {
+        let name = items[i].name.clone()
+        if installable(items[i]) { items[i].setup = "bloodstro add $name" }
+        if items[i].kind == "recipe" {
+            for file in recipe_files(name) {
+                items[i].files.push(file.0.clone())
+                for h in hook_names(file.1) { items[i].hooks.push(h.clone()) }
+            }
+        }
+    }
+    items
+}
+
+fn catalog_match(item: CatalogItem, query: str) -> bool {
+    let words = "${item.name} ${item.kind} ${item.summary} ${item.setup} ${join_words(item.hooks)}"
+    lower(words).contains(lower(query))
+}
+
+fn catalog_index(items: Vec<CatalogItem>, name: str) -> Option<u64> {
+    let key = if name == "alpinejs" { "alpine" } else if name == "solid" { "solid-js" } else { name.clone() }
+    for i in 0..items.len() { if items[i].name == key { return .Some(i) } }
+    .None
+}
+
+fn project_catalog(root: str) -> Vec<CatalogItem> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let items = builtin_catalog()
+    let config = std.path.join(root, "bloodstro.config.blood")
+    let dir = std.path.join(root, "integrations")
+    let listed: Vec<str> = []
+    if std.sys.Fs.exists(config)? { listed = parse_cfg(std.sys.Fs.read_text(config)?).integrations }
+    // A project may override a recipe or split its hooks between multiple source files.
+    let overrides: Vec<str> = []
+    if std.sys.Fs.exists(dir)? {
+        for file in list_files(dir)? {
+            if !file.ends_with(".blood") { continue }
+            let source = std.sys.Fs.read_text(std.path.join(dir, file))?
+            let .Some(ns) = declared_namespace(source) else { continue }
+            let prefix = "site.integrations."
+            if !ns.starts_with(prefix) { continue }
+            let name = sub(ns, prefix.len(), ns.len())
+            if !is_plain_ident(name) { continue }
+            let declared = hook_names(source)
+            if declared.is_empty() { continue }
+            if catalog_index(items, name) is .Some(i) {
+                if items[i].name != name { continue }
+                if items[i].kind == "recipe" && !overrides.contains(name) {
+                    items[i].hooks = []
+                    overrides.push(name.clone())
+                }
+                if items[i].kind == "recipe" || items[i].kind == "project" {
+                    let path = "integrations/$file"
+                    if !items[i].files.contains(path) { items[i].files.push(path) }
+                    for h in declared { if !items[i].hooks.contains(h) { items[i].hooks.push(h.clone()) } }
+                }
+                continue
+            }
+            items.push(CatalogItem { name: name.clone(), kind: "project", summary: "Local Blood module $ns.",
+                setup: "bloodstro add $name", files: ["integrations/$file"], hooks: declared })
+        }
+    }
+    for i in 0..items.len() {
+        if items[i].kind == "recipe" || items[i].kind == "project" {
+            items[i].listed = listed.contains("site.integrations.${items[i].name}")
+        }
+    }
+    items
+}
+
+fn catalog_text(item: CatalogItem, detail: bool) -> str {
+    let state = if item.listed { ", listed" } else { "" }
+    let line = "${item.name} [${item.kind}$state]  ${item.summary}\n"
+    if detail {
+        if !item.setup.is_empty() { line.push("  ${item.setup}\n") }
+        if !item.files.is_empty() { line.push("  Files  ${join_words(item.files)}\n") }
+        if !item.hooks.is_empty() { line.push("  Hooks  ${join_words(item.hooks)}\n") }
+    }
+    line
+}
+
+fn cmd_integrations(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let pos: Vec<str> = []
+    let dir = "."
+    let json = false
+    let i: u64 = 1
+    while i < args.len() {
+        let a = args[i].clone()
+        i += 1
+        if a == "--help" || a == "-h" { write_stdout(CATALOG_HELP)?; return 0 }
+        if a == "--json" { json = true; continue }
+        if a == "--root" || a.starts_with("--root=") {
+            if a == "--root" && i < args.len() && !args[i].starts_with("-") { dir = args[i].clone(); i += 1 }
+            else if a.starts_with("--root=") { dir = sub(a, 7, a.len()) }
+            else { dir = "" }
+            if dir.is_empty() { std.sys.Stdio.eprintln("error: --root needs a directory"); return 2 }
+            continue
+        }
+        if a.starts_with("-") { std.sys.Stdio.eprintln(CATALOG_HELP); return 2 }
+        pos.push(a)
+    }
+    let verb = if pos.is_empty() { "list" } else { pos[0].clone() }
+    let single = verb == "info" || verb == "install"
+    let valid = if verb == "list" { pos.len() <= 1 }
+        else { (single || verb == "search") && pos.len() == 2 && !pos[1].trim().is_empty() }
+    if !valid || (verb == "install" && json) {
+        std.sys.Stdio.eprintln(CATALOG_HELP)
+        return 2
+    }
+    let root = abs_dir(dir)?
+    let items = project_catalog(root)?
+    if single {
+        let name = pos[1].clone()
+        let .Some(index) = catalog_index(items, name) else {
+            std.sys.Stdio.eprintln("error: unknown integration `$name`. Try bloodstro integrations list.")
+            return 1
+        }
+        let item = items[index].clone()
+        if verb == "install" {
+            if !installable(item) {
+                std.sys.Stdio.eprintln(catalog_text(item, true))
+                return if item.kind == "renderer" || item.kind == "example" { 1 } else { 0 }
+            }
+            if !std.sys.Fs.exists(std.path.join(root, "bloodstro.config.blood"))? {
+                std.sys.Stdio.eprintln("error: no bloodstro.config.blood in $root")
+                return 1
+            }
+            set_config_file(root, "")?
+            return cmd_add(root, item.name)?
+        }
+        write_stdout(if json { "${std.json.encode(item)}\n" } else { catalog_text(item, true) })?
+        return 0
+    }
+    let results: Vec<CatalogItem> = []
+    for item in items {
+        if verb == "list" || catalog_match(item, pos[1]) { results.push(item.clone()) }
+    }
+    if json { write_stdout("${std.json.encode(results)}\n")? }
+    else if results.is_empty() { write_stdout("No matching integrations.\n")? }
+    else { for item in results { write_stdout(catalog_text(item, false))? } }
+    0
+}
+
+test "integration catalog follows recipe hooks, loaders and framework requirements" {
+    let items = builtin_catalog()
+    let sitemap = items[catalog_index(items, "sitemap") ?? items.len()]
+    assert sitemap.files.len() == 3 && sitemap.hooks.contains("config:setup")
+    assert catalog_match(sitemap, "CONFIG:SETUP")
+    assert catalog_index(items, "alpinejs") == catalog_index(items, "alpine")
+    assert catalog_index(items, "solid") == catalog_index(items, "solid-js")
+    let strapi = items[catalog_index(items, "strapi") ?? items.len()]
+    assert !installable(strapi) && catalog_match(strapi, "cms") && catalog_match(strapi, "loaders.net.strapi")
+    let preact = items[catalog_index(items, "preact") ?? items.len()]
+    assert !installable(preact) && preact.setup.contains("preact-render-to-string")
+    let shop = items[catalog_index(items, "blood-shop") ?? items.len()]
+    assert !installable(shop) && catalog_match(shop, "ECOMMERCE")
+    let auth = items[catalog_index(items, "auth") ?? items.len()]
+    assert !installable(auth) && catalog_match(auth, "login")
+    assert catalog_index(items, "@astrojs/react") is .None
+}
+
+test "integration catalog finds local hook namespaces, skips helpers and enables a module once" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bs-catalog")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let root = t.path()
+        let cfg = std.path.join(root, "bloodstro.config.blood")
+        write_if_changed(cfg, "namespace site.config\npub fn config() -> bloodstro.rt.Config { bloodstro.rt.Config { site: \"https://example.test\" } }\n")?
+        write_if_changed(std.path.join(root, "integrations/dir/file.blood"), "namespace site.integrations.local\npub fn route_setup(mut api: bloodstro.islands.IntegrationApi) {}")?
+        write_if_changed(std.path.join(root, "integrations/helper.blood"), "namespace site.integrations.helper\npub fn get() {}")?
+        let before = project_catalog(root)?
+        let idx = catalog_index(before, "local") ?? before.len()
+        assert !before[idx].listed && before[idx].hooks.contains("route:setup")
+        assert catalog_index(before, "helper") is .None
+        assert cmd_integrations(["integrations", "--root", root.clone(), "install", "local"])? == 0
+        let once = std.sys.Fs.read_text(cfg)?
+        assert project_catalog(root)?[idx].listed
+        assert cmd_integrations(["integrations", "install", "local", "--root=$root"])? == 0
+        assert std.sys.Fs.read_text(cfg)? == once
+    }
+}

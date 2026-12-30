@@ -17,7 +17,8 @@ commands:
   sync [dir]      generate the sources and content types in .bloodstro/gen without compiling
   info [dir]      print the toolchain, system and project setup
   db <cmd> [args] database commands (push, execute, shell, verify) for projects with db/config.blood
-  add <name> [dir]  static, standalone, docker, systemd (deploy files and output mode) or an integration (robots, or a module in integrations/)
+  integrations [list|search|info|install]  browse recipes, loaders, renderers and local hooks (--help for details)
+  add <name> [dir]  apply a built-in recipe or enable a project integration
   create-key      print a random BLOODSTRO_KEY (session signing, server island props)
   docs            open the Astro documentation website in a browser (or gitpod's opener)
   preferences <sub> [key] [value]  get, set, enable, disable, reset (delete), list [--json] project or --global preferences
@@ -673,6 +674,7 @@ pub fn main() -> u8 {
             return 2
         }
         try {
+            if cmd == "integrations" { return cmd_integrations(args)? }
             if cmd == "new" { return cmd_new(dir)? }
             if cmd == "create-key" { return cmd_create_key()? }
             if cmd == "cache" {
