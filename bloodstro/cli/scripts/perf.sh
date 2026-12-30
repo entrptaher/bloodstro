@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Cold-build profile like bench/final.py: private copy of bloodstro-demo, private BLOODSTRO_STORE and XDG_CACHE_HOME
 # (only downloaded `pkgs` are kept). Prints user+sys CPU, max RSS and wall, plus the load average.
-# usage: perf.sh [cold|warm|edit|textedit] [workdir]   (env BS=bloodstro binary, BLOODSTRO_HOME=framework tree, SITE=project)
+# usage: perf.sh [cold|warm|edit|textedit|sizes|units] [workdir]   (env BS=bloodstro binary, BLOODSTRO_HOME=framework tree, SITE=project)
+# sizes: generate a demo snapshot with sync, measure site/**/*.blood, and test the regression ceilings.
+# units: also profile blood check per source file. UNIT_FILES=site/routes.blood,site/main.blood selects a subset.
+# Both modes write W/units.tsv. The default 120/16 KiB optimization budgets are checked separately.
 # edit appends a comment as in the original benchmark. textedit changes the About heading,
 # then checks the rendered demo contains the new text. Both modes reuse the previous cold run.
 # devedit: what a user feels in `bloodstro dev` (bench/SCOREBOARD.md row 14, same method as cli/scripts/devedit.sh): start
@@ -25,6 +28,48 @@ mode=${1:-cold}
 W=${2:-$HOME/.cache/bs-build/perf}
 SITE=${SITE:-}   # default: bloodstro-demo as committed at HEAD (uncommitted changes are not measured)
 mkdir -p "$W"
+if [ "$mode" = sizes ] || [ "$mode" = units ]; then
+  set -o pipefail
+  W=$(cd "$W" && pwd)
+  R=$(mktemp -d "$W/generated.XXXXXX")
+  trap 'rm -rf -- "$R"' EXIT
+  mkdir -p "$R/site" "$R/helper" "$R/checks"
+  export BLOODSTRO_HOME=${BLOODSTRO_HOME:-$FW} BLOODSTRO_STORE="$R/store" BLOOD_JOBS=${BLOOD_JOBS:-1}
+  command -v esbuild >/dev/null || export ESBUILD=${ESBUILD:-$(ls "$HOME"/.npm/_npx/*/node_modules/esbuild/bin/esbuild 2>/dev/null | head -1)}
+  if [ -n "$SITE" ]; then
+    rsync -a --exclude dist --exclude .bloodstro --exclude .ssr "$SITE/" "$R/site/"
+  else
+    REPO=${REPO:-$(cd "$FW/.." && pwd)}
+    REV=$(git -C "$REPO" rev-parse HEAD)
+    echo "demo revision $REV"
+    git -C "$REPO" archive "$REV" bloodstro-demo | tar -x -C "$R/site" --strip-components=1
+  fi
+  (cd "$R/site" && "$BS" sync)
+  export DEMO_GEN="$R/site/.bloodstro/gen"
+  selected=""
+  if [ "$mode" = units ]; then
+    selected=${UNIT_FILES:-all}
+    (cd "$DEMO_GEN" && blood pkg lock --offline)
+  fi
+  cp -r "$FW/cli/scripts/units/src" "$FW/cli/scripts/units/package.blood" "$R/helper/"
+  cd "$R/helper"
+  blood --db "$W/unit-helper-db" run bloodstro.unit_report.main -- "$DEMO_GEN" "$R/checks" "$selected" >"$R/units.tsv" || {
+    cat "$R/units.tsv" >&2
+    exit 2
+  }
+  mv "$R/units.tsv" "$W/units.tsv"
+  echo "unit report: $W/units.tsv"
+  if [ -z "$SITE" ]; then
+    BLOOD_NO_VERDICT_CACHE=1 blood --db "$W/unit-helper-db" test bloodstro.unit_report
+  fi
+  if ! awk -F '	' -v total="${GEN_BUDGET_KB:-120}" -v largest="${UNIT_BUDGET_KB:-16}" '
+      NR > 1 { bytes += $2; if ($2 > peak) peak = $2 }
+      END { exit !(bytes <= 1024 * total && peak <= 1024 * largest) }' "$W/units.tsv"; then
+    echo "OVER: generated site exceeds the ${GEN_BUDGET_KB:-120} KiB total or ${UNIT_BUDGET_KB:-16} KiB per-file target"
+    [ "${BUDGET:-1}" = 0 ] || exit 1
+  fi
+  exit 0
+fi
 if [ "$mode" = cold ] || [ "$mode" = devedit ] || [ "$mode" = devstart ] || [ "$mode" = phases ]; then
   rm -rf "$W/site" "$W/cache" "$W/xdg"
   mkdir -p "$W/xdg/blood" "$W/site"
@@ -163,11 +208,11 @@ read -r wall user sys rss <<<"$(echo "$L" | awk '{print $2, $5, $8, $13}')"
 cpu=$(awk "BEGIN{print $user + $sys}")
 rss_mb=$((rss / 1024))
 disk=$(du -sb --exclude=pkgs "$W/cache" "$W/xdg" "$W/site/.bloodstro" 2>/dev/null | awk '{s+=$1} END {print int(s/1048576)}')
-gen_kb=$(find "$W/site/.bloodstro/gen/site" -name '*.blood' -printf '%s\n' 2>/dev/null | awk '{s+=$1} END {print int(s/1024)}')
-unit_kb=$(find "$W/site/.bloodstro/gen/site" -name '*.blood' -printf '%s\n' 2>/dev/null | sort -n | tail -1 | awk '{print int($1/1024)}')
+gen_kb=$(find "$W/site/.bloodstro/gen/site" -name '*.blood' -printf '%s\n' 2>/dev/null | awk '{s+=$1} END {print int((s+1023)/1024)}')
+unit_kb=$(find "$W/site/.bloodstro/gen/site" -name '*.blood' -printf '%s\n' 2>/dev/null | sort -n | tail -1 | awk '{print int(($1+1023)/1024)}')
 over=""
-[ "${gen_kb:-0}" -gt "${GEN_BUDGET_KB:-120}" ] && over="$over generated ${gen_kb}KB > ${GEN_BUDGET_KB:-120}KB;"
-[ "${unit_kb:-0}" -gt "${UNIT_BUDGET_KB:-16}" ] && over="$over largest unit ${unit_kb}KB > ${UNIT_BUDGET_KB:-16}KB;"
+[ "${gen_kb:-0}" -gt "${GEN_BUDGET_KB:-120}" ] && over="$over generated ${gen_kb}KiB > ${GEN_BUDGET_KB:-120}KiB;"
+[ "${unit_kb:-0}" -gt "${UNIT_BUDGET_KB:-16}" ] && over="$over largest unit ${unit_kb}KiB > ${UNIT_BUDGET_KB:-16}KiB;"
 [ "$disk" -gt "${DISK_BUDGET_MB:-600}" ] && over="$over disk ${disk}MB > ${DISK_BUDGET_MB:-600}MB;"
 if [ "$mode" = cold ]; then
   awk "BEGIN{exit !($cpu > ${CPU_BUDGET:-5})}" && over="$over cpu ${cpu}s > ${CPU_BUDGET:-5}s;"
@@ -175,5 +220,5 @@ if [ "$mode" = cold ]; then
 else
   awk "BEGIN{exit !($wall > ${EDIT_BUDGET:-0.5})}" && over="$over wall ${wall}s > ${EDIT_BUDGET:-0.5}s;"
 fi
-echo "budget ($mode): cpu ${cpu}s, rss ${rss_mb}MB, wall ${wall}s, disk ${disk}MB, generated ${gen_kb}KB (largest unit ${unit_kb}KB)${over:+ OVER:$over}"
+echo "budget ($mode): cpu ${cpu}s, rss ${rss_mb}MB, wall ${wall}s, disk ${disk}MB, generated ${gen_kb}KiB (largest unit ${unit_kb}KiB)${over:+ OVER:$over}"
 [ -z "$over" ] || [ "${BUDGET:-1}" = 0 ] || exit 1

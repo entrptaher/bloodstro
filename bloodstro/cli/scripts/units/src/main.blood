@@ -1,0 +1,167 @@
+namespace bloodstro.unit_report
+
+// Standalone tooling. No CLI, site, or framework imports are needed to measure generated files.
+struct Unit {
+    path: str
+    bytes: u64
+    lines: u64
+}
+
+struct Size {
+    files: u64 = 0
+    bytes: u64 = 0
+    lines: u64 = 0
+    largest: u64 = 0
+    path: str = ""
+}
+
+fn collect(root: str, rel: str, mut paths: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for e in std.sys.Fs.list(std.path.join(root, rel))? {
+        if e.name.starts_with(".") { continue }
+        let path = std.path.join(rel, e.name)
+        match e.kind {
+            .Dir => collect(root, path, mut paths)?,
+            .File => { if path.ends_with(".blood") { paths.push(path.clone()) } },
+            _ => {},
+        }
+    }
+}
+
+fn line_count(data: [u8]) -> u64 {
+    let n: u64 = 0
+    for i in 0..data.len { if data[i] == '\n' { n += 1 } }
+    if data.len > 0 && data[data.len - 1] != '\n' { n += 1 }
+    n
+}
+
+fn read_units(gen: str) -> Vec<Unit> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let paths: Vec<str> = []
+    collect(gen, "site", mut paths)?
+    paths.sort()
+    let units: Vec<Unit> = []
+    for path in paths {
+        let data = std.sys.Fs.read(std.path.join(gen, path))?
+        units.push(Unit { path: path.clone(), bytes: data.len(), lines: line_count(data.view_of()) })
+    }
+    units
+}
+
+fn totals(units: Vec<Unit>) -> Size {
+    let s = Size {}
+    for u in units {
+        s.files += 1
+        s.bytes += u.bytes
+        s.lines += u.lines
+        if u.bytes > s.largest { s.largest = u.bytes; s.path = u.path.clone() }
+    }
+    s
+}
+
+// Regression ceilings, independent of the smaller 120/16 KiB optimization targets.
+fn within_baseline(s: Size) -> bool {
+    s.files > 0 && s.files <= 105 && s.lines <= 5300 && s.bytes <= 285_000 && s.largest <= 62_000
+}
+
+@derive(std.Json)
+struct Stage { stage: str, total_ns: u64 }
+
+@derive(std.Json)
+struct Profile { wall_ns: u64, stages: Vec<Stage> }
+
+fn check_times(text: str) -> Option<(u64, u64)> {
+    for line in text.split("\n") {
+        if !line.starts_with("{") { continue }
+        let p = std.json.decode<Profile>(line) catch { _ => continue }
+        for stage in p.stages {
+            if stage.stage == "check" { return .Some((stage.total_ns, p.wall_ns)) }
+        }
+    }
+    .None
+}
+
+fn report(gen: str, db: str, selected: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let units = read_units(gen)?
+    let s = totals(units)
+    std.sys.Stdio.eprintln("generated: ${s.files} files, ${s.lines} lines, ${s.bytes} bytes, largest ${s.path} (${s.largest} bytes)")
+    if units.len() == 0 { return 2 }
+    if !selected.is_empty() && selected != "all" {
+        for name in selected.split(",") {
+            let found = false
+            for u in units { if name == u.path && name != "site/package.blood" { found = true; break } }
+            if !found { std.sys.Stdio.eprintln("not a generated source: $name"); return 2 }
+        }
+    }
+    std.sys.Stdio.write_out(std.bytes.of_str("unit\tbytes\tlines\tcheck_ns\twall_ns\tstatus\n"))?
+    let failed = false
+    for i in 0..units.len() {
+        let u = units[i].clone()
+        let row = "${u.path}\t${u.bytes}\t${u.lines}"
+        let detail = "-\t-\tskipped"
+        if u.path == "site/package.blood" {
+            detail = "-\t-\tmanifest"
+        } else if selected == "all" || selected.split(",").contains(u.path) {
+            let cmd = std.sys.command("blood")
+            for arg in ["--db", "$db/$i", "--self-profile-json", "check", u.path.clone()] { std.sys.arg(mut cmd, arg) }
+            std.sys.in_dir(mut cmd, gen)
+            cmd.stderr = std.sys.Stream.MergeStdout
+            let result = std.sys.Process.run_status(cmd)?
+            if result.status is .Code { code: 0 } && check_times(result.stdout) is .Some(times) {
+                detail = "${times.0}\t${times.1}\tok"
+            } else {
+                failed = true
+                detail = "-\t-\tfailed"
+                std.sys.Stdio.eprintln("check or profiler failed for ${u.path}: ${result.stdout}")
+            }
+        }
+        std.sys.Stdio.write_out(std.bytes.of_str("$row\t$detail\n"))?
+    }
+    if failed { return 2 }
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 3 { return 2 }
+        try { report(args[0], args[1], args[2])? } catch {
+            std.sys.IoError { path, .. } => { std.sys.Stdio.eprintln("unit report I/O failure: $path"); 2 },
+        }
+    }
+}
+
+test "demo generated Blood stays within the regression ceilings" {
+    provide { std.sys.Host } {
+        let .Some(gen) = std.sys.Env.var("DEMO_GEN") else { assert false; return }
+        let units = read_units(gen)?
+        assert units.len() > 0
+        let routes = false
+        for u in units { if u.path == "site/routes.blood" { routes = true } }
+        assert routes
+        assert within_baseline(totals(units))
+    }
+}
+
+test "size accounting includes final unterminated lines and rejects threshold overruns" {
+    assert line_count(std.bytes.of_str("")) == 0
+    assert line_count(std.bytes.of_str("a\nb")) == 2
+    assert line_count(std.bytes.of_str("a\nb\n")) == 2
+    let s = Size { files: 105, lines: 5300, bytes: 285_000, largest: 62_000 }
+    assert within_baseline(s)
+    s.files += 1
+    assert !within_baseline(s)
+    s.files -= 1
+    s.lines += 1
+    assert !within_baseline(s)
+    s.lines -= 1
+    s.bytes += 1
+    assert !within_baseline(s)
+    s.bytes -= 1
+    s.largest += 1
+    assert !within_baseline(s)
+}
+
+test "profile timing comes only from the check stage" {
+    let times = check_times("ok\n{\"wall_ns\":321,\"stages\":[{\"stage\":\"read\",\"total_ns\":20},{\"stage\":\"check\",\"total_ns\":101}]}")
+    assert times is .Some((101, 321))
+    assert check_times("{\"wall_ns\":123,\"stages\":[]}") is .None
+}

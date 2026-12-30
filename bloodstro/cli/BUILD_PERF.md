@@ -5,6 +5,50 @@ Profile with `bash bloodstro/cli/scripts/perf.sh cold|warm|edit` (a scratch copy
 are robust to load; `BLOODSTRO_TIMING=1` adds per-phase timers (`[phase] ...`). These are profiling numbers, not the
 final benchmark.
 
+## Generated code size and per-file check time
+
+Run these commands from the repository root with a built CLI and the Blood package cache populated.
+The first command measures the committed demo and runs the size regression tests. The second command
+also checks the selected files. Omit `UNIT_FILES` to check every source file, one invocation per file.
+
+```sh
+W="$PWD/_work/parity-runtime/units/perf"
+BUDGET=0 bash bloodstro/cli/scripts/perf.sh sizes "$W"
+BLOOD_JOBS=1 BUDGET=0 UNIT_FILES=site/routes.blood,site/c/pages__index.blood,site/caps.blood \
+  bash bloodstro/cli/scripts/perf.sh units "$W"
+cat "$W/units.tsv"
+```
+
+Both modes archive `bloodstro-demo` from HEAD into a temporary directory, run `bloodstro sync` and
+write a tab-separated report. The native Blood helper under `scripts/units` counts all regular
+`*.blood` files below `.bloodstro/gen/site`, including copied site modules and `package.blood`.
+The manifest counts toward the size budget and is excluded from timing. Framework dependencies,
+source maps and external strings live outside this tree. Some generated files contain absolute
+paths, so use the same work directory to compare byte counts. `SITE=/path/to/project` selects
+a different source tree and skips the demo-specific regression tests.
+
+For each selected file, `units` runs `blood --self-profile-json check site/path.blood` in the
+generated workspace with a fresh private compiler database. The report takes `check_ns` from
+the profiler's `check` stage and `wall_ns` from the whole command. Each check includes the
+file's transitive dependencies. Adding the times would count shared dependencies repeatedly.
+A skipped file has no timing. A failed check or missing profiler stage fails the report.
+
+### Demo measurement
+
+On 2026-12-30, demo revision `93f38b3`, Blood 0.0.19 and one job produced **97 files, 5,026 lines
+and 270,395 bytes**. The three selected checks below are single runs on a shared machine.
+
+| File | Bytes | Lines | Check including dependencies | Command wall time |
+|---|---:|---:|---:|---:|
+| `site/routes.blood` | 57,788 | 723 | 6,832 ms | 7,801 ms |
+| `site/c/pages__index.blood` | 5,416 | 122 | 3,348 ms | 4,388 ms |
+| `site/caps.blood` | 237 | 4 | 3.36 ms | 956 ms |
+
+The demo regression test limits growth to 105 files, 5,300 lines, 285,000 bytes total and 62,000 bytes
+per file. These ceilings allow modest changes to the measured demo. The optimization targets of
+**120 KiB total and 16 KiB per file remain unmet**. Both modes return 1 for an overrun of the
+optimization targets unless `BUDGET=0` is set. The regression test still runs with that setting.
+
 ## What a cold build spends
 
 Without a seed, a cold `bloodstro build` of the demo derives blood's std state (`k2-std`, about 9 s and 1.1 GB RSS),

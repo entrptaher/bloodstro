@@ -1,0 +1,6 @@
+Package {
+    name: "bloodstro.unit_report"
+    version: "0.1.0"
+    entry: "bloodstro.unit_report.main"
+    src: "src"
+}
