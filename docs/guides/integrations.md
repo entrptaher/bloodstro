@@ -42,24 +42,11 @@ Contentful's Delivery API normally requires a token.
 
 ### Automatic updates without a rebuild
 
-Run the [Reading room example](../../examples/cms-sync/README.md) from a source checkout with
-Blood 0.0.19 and `bloodstro` on PATH. The following commands build both native binaries and
-populate the store with one public read.
-
-```sh
-cd examples/cms-sync
-./build.sh
-bloodstro build
-CMS_URL=https://jsonplaceholder.typicode.com/posts ./out/refresh
-./dist/server --host 127.0.0.1 --in-process
-```
-
-In another terminal in the same directory, run the following command to replace those
-posts with Payload titles and refresh every 15 minutes.
-
-```sh
-CMS_PROVIDER=payload CMS_URL=https://payloadcms.com CMS_INTERVAL=900 ./out/refresh
-```
+Follow the [Reading room setup](../../examples/cms-sync/README.md#run) to build the
+native worker and server from a source checkout. Start with one public JSON read, then
+switch the worker to Payload with `CMS_INTERVAL=900` for a refresh every 15 minutes.
+The [loopback test](../../examples/cms-sync/README.md#checks) exercises updates and
+failed imports without contacting a remote service.
 
 Reload [the page](http://127.0.0.1:4412/) after a poll. The [worker](../../examples/cms-sync/worker/main.blood)
 fetches all pages, then calls `bloodstro.loaders.sync<Post>("posts", ".cms", entries)?`.
