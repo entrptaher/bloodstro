@@ -1,9 +1,8 @@
 # Integrations
 
 Bloodstro includes build-time content loaders, database support and server sessions. The
-[Stillroom storefront](../../examples/storefront/README.md) adds two optional integrations.
-Better Auth manages accounts and Blood Shop provides a catalog and hosted test checkout.
-Both dependencies stay outside the framework and its default install.
+[Stillroom storefront](../../examples/storefront/README.md) uses Blood for password accounts
+and calls the optional Blood Shop HTTP API for products, baskets and hosted test checkout.
 
 The snippets below are listings. See the [Field Notes demo](../../bloodstro-demo/README.md)
 for runnable loader and database examples.
@@ -114,16 +113,16 @@ suites check restart persistence and logout. A session store by itself cannot ve
 ## Accounts and a storefront
 
 Run [Stillroom](../../examples/storefront/README.md) to register, sign in, see active sessions,
-change a password and sign out. It uses a local Node gateway with Better Auth and SQLite.
-The gateway verifies the session before accessing a basket and passes a typed view to Bloodstro.
-Mark personalized pages `Cache-Control: private, no-store`. Keep account pages out of route
-cache rules and avoid prefetching pages with side effects.
+change a password and sign out. Its [account handlers](../../examples/storefront/src/lib/auth.blood)
+use Blood's Argon2id and the framework's SQLite connection. The server checks session expiry
+before accessing a basket. Personalized pages disable route caching and send
+`Cache-Control: private, no-store`.
 
-The optional [Blood Shop adapter](../../examples/storefront/shop.mjs) uses the upstream SDK
-for stock, prices, baskets and hosted checkout. Use a disposable store with test payments.
-The [tests](../../examples/storefront/test.mjs) exercise real HTTP calls, with additional checkout
-and Chromium checks when configured. The example has no email verification, password recovery
-or OAuth provider. Its dependencies and data belong to the example.
+The [Blood Shop adapter](../../examples/storefront/src/lib/shop.blood) uses Blood's HTTP client.
+The [Blood tests](../../examples/storefront/tests/check/store_tests.blood) launch the compiled
+server, exercise account flows across restarts and optionally open a hosted test checkout.
+Use disposable data on loopback. Blood 0.0.19's [cryptography is unaudited](https://github.com/anomalyco/blood/blob/v0.0.19/std/crypto/README.md).
+The example does not verify email ownership or implement password recovery, MFA or OAuth.
 
 Field Notes keeps a separate [middleware exercise](../../bloodstro-demo/src/middleware.blood).
 Its `/admin` page reads an unsigned `bs_user` cookie to match the Astro twin. Anyone can

@@ -7,7 +7,7 @@ All notable changes to Bloodstro are documented in this file. The format follows
 
 ### Added
 
-- [Stillroom](examples/storefront/README.md), a server-rendered example with Better Auth accounts,
+- [Stillroom](examples/storefront/README.md), a server-rendered example with native Blood accounts,
   SQLite sessions and optional Blood Shop integration for a catalog, baskets and test checkout.
 
 ### Fixed

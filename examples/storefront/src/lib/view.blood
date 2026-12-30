@@ -1,7 +1,5 @@
 namespace site.lib.view
 
-// Only presentation data crosses this boundary. Credentials, session IDs and cart tokens stay at the gateway.
-@derive(std.Json)
 pub struct Item {
     pub id: str
     pub title: str
@@ -9,7 +7,6 @@ pub struct Item {
     pub price: str
 }
 
-@derive(std.Json)
 pub struct Page {
     pub mode: str = ""
     pub email: str = ""
@@ -21,12 +18,100 @@ pub struct Page {
     pub connected: bool = false
 }
 
-pub fn read(mut ctx: bloodstro.rt.Ctx) -> Page {
-    ctx.add_header("Cache-Control", "private, no-store")
-    let key = ctx.get_secret("RENDER_KEY") ?? ""
-    if key.is_empty() || ctx.method != "POST" || (ctx.header("x-render-key") ?? "") != key {
-        ctx.set_status(403)
+fn field(fields: Vec<(str, str)>, name: str) -> str {
+    for pair in fields { if pair.0 == name { return pair.1.clone() } }
+    ""
+}
+
+fn reject(mut ctx: bloodstro.rt.Ctx, status: u16) -> Page {
+    ctx.set_status(status)
+    Page { message: if status == 503 { "Service unavailable. Please try again." } else { "Request refused." } }
+}
+
+fn go(mut ctx: bloodstro.rt.Ctx, path: str) -> Page {
+    ctx.redirect(path, 303)
+    Page {}
+}
+
+fn account(email: str, now: i64, connected: bool, message: str) -> Page needs { sql.Db } fails { sql.Error } {
+    let count = sql.scalar<i64>("SELECT count(*) FROM visits WHERE member = ? AND expires > ?", [sql.text(email), sql.int(now)])?
+    Page { mode: "account", email: email.clone(), sessions: count.to_u64(), connected, message: message.clone() }
+}
+
+fn handle(mut ctx: bloodstro.rt.Ctx, origin: str, shop: Shop) -> Page needs { sql.Db, std.sys.Clock, std.sys.Random, http.Client } fails { sql.Error, ShopError } {
+    let path = ctx.path.clone()
+    let post = ctx.method == "POST"
+    let fields: Vec<(str, str)> = []
+    if post {
+        if (ctx.header("origin") ?? "") != origin { return reject(mut ctx, 403) }
+        let ct = ctx.header("content-type") ?? ""
+        if ct.split(";")[0].trim() != "application/x-www-form-urlencoded" { return reject(mut ctx, 415) }
+        let body = ctx.body_text()
+        if body.len() > 4096 { return reject(mut ctx, 413) }
+        fields = bloodstro.rt.form_fields(ct, body)
+    } else if ctx.method != "GET" {
+        ctx.add_header("Allow", "GET, POST")
+        return reject(mut ctx, 405)
+    }
+    let connected = !shop.origin.is_empty()
+    let now = std.sys.Clock.wall().ns / 1000000000
+    schema()?
+    if post && path == "/logout" {
+        logout(mut ctx)?
         return Page {}
     }
-    try { ctx.body_json<Page>()? } catch { _ => { ctx.set_status(400); Page {} } }
+    let email = member(ctx, now)?
+    if path == "/register" || path == "/login" {
+        let mode = if path == "/login" { "login" } else { "register" }
+        if !post {
+            if !email.is_empty() { return go(mut ctx, "/account") }
+            return Page { mode }
+        }
+        let address = bloodstro.rt.lower(field(fields, "email").trim().clone())
+        let status = submit(mut ctx, mode, address, fields, now)?
+        if status == 200 { return go(mut ctx, "/account") }
+        if status == 503 { return reject(mut ctx, 503) }
+        ctx.set_status(status)
+        let message = if status == 429 { "Too many attempts. Try again later." }
+            else if mode == "login" { "Check your email and password." }
+            else { "Could not create an account. Check the details or try signing in." }
+        return Page { mode, message }
+    }
+    if post {
+        if path == "/password" {
+            if email.is_empty() { return reject(mut ctx, 401) }
+            let status = submit(mut ctx, "password", email, fields, now)?
+            ctx.set_status(status)
+            let message = if status == 200 { "Password changed. Your other sessions have ended." }
+                else if status == 429 { "Too many attempts. Try again later." }
+                else { "Could not change your password. Check both passwords and try again." }
+            return account(email, now, connected, message)?
+        }
+        if !connected || (path != "/add" && path != "/remove" && path != "/checkout") { return reject(mut ctx, 404) }
+        if email.is_empty() { return reject(mut ctx, 401) }
+        let location = change(shop, email, path, fields, origin)?
+        return go(mut ctx, location)
+    }
+    if path != "/" && path != "/account" && path != "/shop" { return reject(mut ctx, 404) }
+    if email.is_empty() { return go(mut ctx, "/login") }
+    if path == "/" { return go(mut ctx, "/account") }
+    if path == "/account" { return account(email, now, connected, "")? }
+    if !connected { return Page { mode: "shop", email } }
+    catalog(shop, email)?
+}
+
+pub fn read(mut ctx: bloodstro.rt.Ctx) -> Page needs { sql.Db, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots } {
+    ctx.cache_disable()
+    ctx.add_header("Cache-Control", "private, no-store")
+    ctx.add_header("X-Content-Type-Options", "nosniff")
+    ctx.add_header("Referrer-Policy", "same-origin")
+    let port = std.sys.Env.var("PORT") ?? "4412"
+    let host = "127.0.0.1:$port"
+    if (ctx.header("host") ?? "") != host { return reject(mut ctx, 400) }
+    let shop = Shop { origin: ctx.get_secret("SHOP_URL") ?? "", key: ctx.get_secret("SHOP_KEY") ?? "" }
+    if !valid_shop(shop) { return reject(mut ctx, 503) }
+    ctx.add_header("Content-Security-Policy", "default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' ${shop.origin}")
+    provide { http.DnsLookup, http.ClientFetch(bloodstro.loaders.net.fetch_config()) } {
+        try { handle(mut ctx, "http://$host", shop)? } catch { _ => reject(mut ctx, 503) }
+    }
 }

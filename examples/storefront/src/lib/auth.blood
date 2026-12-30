@@ -1,0 +1,119 @@
+namespace site.lib.view
+
+// The site uses bloodstro.db's SQLite pool. Use separate tables from the old Better Auth demo.
+fn schema() needs { sql.Db } fails { sql.Error } {
+    sql.exec_script("CREATE TABLE IF NOT EXISTS members (email TEXT PRIMARY KEY, salt TEXT NOT NULL, argon2id TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS visits (digest TEXT PRIMARY KEY, member TEXT NOT NULL, expires INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS by_member ON visits(member);
+        CREATE TABLE IF NOT EXISTS attempts (member TEXT NOT NULL, stamp INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS carts (shop TEXT, member TEXT, id TEXT NOT NULL, token TEXT NOT NULL, PRIMARY KEY(shop, member));")?
+}
+
+fn random_hex(n: u64) -> str needs { std.sys.Random } {
+    let .Some(bytes) = bloodstro.rt.random_bytes_checked(n) else { return "" }
+    std.enc.hex_str(bytes)
+}
+
+fn digest(token: str) -> str { std.enc.hex_str(std.crypto.sha256(token)) }
+
+fn member(ctx: bloodstro.rt.Ctx, now: i64) -> str needs { sql.Db } fails { sql.Error } {
+    let token = ctx.cookie("stillroom") ?? ""
+    if token.len() != 64 { return "" }
+    sql.scalar_opt<str>("SELECT member FROM visits WHERE digest = ? AND expires > ?",
+        [sql.text(digest(token)), sql.int(now)])? ?? ""
+}
+
+fn logout(mut ctx: bloodstro.rt.Ctx) needs { sql.Db } fails { sql.Error } {
+    let _ = sql.exec("DELETE FROM visits WHERE digest = ?", [sql.text(digest(ctx.cookie("stillroom") ?? ""))])?
+    let _ = ctx.delete_cookie("stillroom", "/")
+    ctx.redirect("/login", 303)
+}
+
+fn valid_email(email: str) -> bool {
+    if email.is_empty() || email.len() > 254 || email.contains("..") { return false }
+    let parts = email.split("@")
+    if parts.len() != 2 || parts[0].is_empty() || parts[0].len() > 64 || parts[0].starts_with(".") || parts[0].ends_with(".") { return false }
+    for i in 0..parts[0].len() {
+        let c = parts[0].byte(i)
+        if !alnum(c) && c != '.' && c != '-' && c != '_' && c != '+' { return false }
+    }
+    if !parts[1].contains(".") { return false }
+    for label in parts[1].split(".") {
+        if label.is_empty() || label.len() > 63 || label.starts_with("-") || label.ends_with("-") { return false }
+        for i in 0..label.len() { if !alnum(label.byte(i)) && label.byte(i) != '-' { return false } }
+    }
+    true
+}
+
+fn alnum(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') }
+
+// Argon2id v19, 19 MiB, two passes, one lane. Only the database representation uses hex.
+fn password_hash(password: str, salt: str) -> str {
+    let bytes = try { std.enc.hex_decode_vec(salt)? } catch { _ => return "" }
+    if bytes.len() != 16 { return "" }
+    let result = try { std.crypto.argon2id(password, bytes, 19456, 2, 1, 32)? } catch { _ => return "" }
+    std.enc.hex_str(result)
+}
+
+@derive(sql.Row)
+struct Credential { salt: str, argon2id: str }
+
+// Called inside a write transaction. The loopback server has one shared request budget,
+// plus a per-email limit on failures. Don't trust client-supplied forwarding headers.
+fn authenticate(mode: str, email: str, password: str, next: str, token: str, now: i64) -> u16 needs { sql.Db, std.sys.Random } fails { sql.Error } {
+    let _ = sql.exec("DELETE FROM attempts WHERE stamp <= ?", [sql.int(now - 60)])?
+    let _ = sql.exec("DELETE FROM visits WHERE expires <= ?", [sql.int(now)])?
+    if sql.scalar<i64>("SELECT count(*) FROM attempts", [])? >= 30 { return 429 }
+    if sql.scalar<i64>("SELECT count(*) FROM attempts WHERE member = ?", [sql.text(email)])? >= 5 { return 429 }
+    let _ = sql.exec("INSERT INTO attempts VALUES (?, ?)", [sql.text(email), sql.int(now)])?
+    let change = mode == "password"
+    let signup = mode == "register"
+    if signup || change {
+        let size = std.text.char_count(if change { next.clone() } else { password.clone() })
+        if size < 15 || size > 128 { return 400 }
+    }
+    let rows = sql.query_as<Credential>("SELECT salt, argon2id FROM members WHERE email = ?", [sql.text(email)])?
+    if !signup {
+        // Equal KDF work for an unknown account.
+        let salt = if rows.len() == 0 { "00000000000000000000000000000000" } else { rows[0].salt.clone() }
+        let hash = password_hash(password, salt)
+        if hash.is_empty() { return 503 }
+        if rows.len() != 1 || !std.crypto.ct_eq(hash, rows[0].argon2id) {
+            return if change { 400 } else { 401 }
+        }
+    }
+    if signup || change {
+        let salt = random_hex(16)
+        if salt.is_empty() { return 503 }
+        let hash = password_hash(if change { next.clone() } else { password.clone() }, salt)
+        if hash.is_empty() { return 503 }
+        if signup {
+            if rows.len() != 0 { return 422 }
+            let _ = sql.exec("INSERT INTO members VALUES (?, ?, ?)", [sql.text(email), sql.text(salt), sql.text(hash)])?
+        } else {
+            let _ = sql.exec("UPDATE members SET salt = ?, argon2id = ? WHERE email = ?", [sql.text(salt), sql.text(hash), sql.text(email)])?
+            let _ = sql.exec("DELETE FROM visits WHERE member = ?", [sql.text(email)])?
+        }
+    }
+    let _ = sql.exec("INSERT INTO visits VALUES (?, ?, ?)", [sql.text(digest(token)), sql.text(email), sql.int(now + 86400)])?
+    let _ = sql.exec("UPDATE attempts SET member = '' WHERE member = ?", [sql.text(email)])?
+    200
+}
+
+fn submit(mut ctx: bloodstro.rt.Ctx, mode: str, email: str, fields: Vec<(str, str)>, now: i64) -> u16 needs { sql.Db, std.sys.Random } fails { sql.Error } {
+    if !valid_email(email) { return 400 }
+    let token = random_hex(32)
+    if token.is_empty() { return 503 }
+    let password = field(fields, if mode == "password" { "current" } else { "password" })
+    let next = field(fields, "next")
+    let status = sql.tx_write(|mut tx: sql.Tx| -> u16 {
+        provide { sql.InTx(tx.id()) } { authenticate(mode, email, password, next, token, now)? }
+    })?
+    if status == 200 {
+        let ok = ctx.set_cookie("stillroom", token, bloodstro.rt.cookies.CookieOptions {
+            http_only: true, same_site: .Some("Lax"), max_age: .Some(86400)
+        })
+        if !ok { return 503 }
+    }
+    status
+}

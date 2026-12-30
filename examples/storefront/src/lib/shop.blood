@@ -1,0 +1,149 @@
+namespace site.lib.view
+
+// Blood Shop v1. Decode just the storefront fields. No cart token goes into a page.
+struct Shop { origin: str, key: str }
+struct ShopError {}
+@derive(sql.Row)
+struct Basket { id: str, token: str }
+@derive(std.Json)
+struct Listing { data: Vec<Summary> }
+@derive(std.Json)
+struct Summary { handle: str, requires_configuration: bool }
+@derive(std.Json)
+struct Product { title: str, variants: Vec<Variant> }
+@derive(std.Json)
+struct Variant { sku: str, title: str, price: Price, availability: Availability }
+@derive(std.Json)
+struct Availability { status: str }
+@derive(std.Json)
+struct Money { display: str }
+@derive(std.Json)
+struct Price { unit: Option<Money> }
+@derive(std.Json)
+struct Created { cart: CartId, token: str }
+@derive(std.Json)
+struct CartId { id: str }
+@derive(std.Json)
+struct Cart { status: str, lines: Vec<Line>, totals: Totals }
+@derive(std.Json)
+struct Totals { total: Option<Money> }
+@derive(std.Json)
+struct Line { id: str, title: str, variant_title: Option<str>, quantity: u64, total: Option<Money> }
+@derive(std.Json)
+struct Checkout { url: str }
+
+fn valid_shop(shop: Shop) -> bool {
+    if shop.origin.is_empty() { return shop.key.is_empty() }
+    if !shop.key.starts_with("pk_") { return false }
+    let url = try { http.parse_url(shop.origin)? } catch { _ => return false }
+    if url.port == 0 || url.host.is_empty() { return false }
+    if url.host == "localhost" && shop.origin == "http://localhost:${url.port}" { return true }
+    for i in 0..url.host.len() {
+        let c = url.host.byte(i)
+        if !alnum(c) && c != '.' && c != '-' { return false }
+    }
+    shop.origin == "https://${url.host}:${url.port}" || shop.origin == "https://${url.host}"
+}
+
+fn request(shop: Shop, method: http.Method, path: str, token: str, body: str) -> http.ClientResponse needs { http.Client, std.sys.Random } fails { ShopError } {
+    try {
+        let req = http.ClientRequest.new(method, "${shop.origin}/v1$path")
+            .with_timeout(http.ClientTimeout { total_ms: 5000 }).with_max_response_bytes(1048576)
+            .with_bearer(shop.key)?
+        if !token.is_empty() { req = req.with_header("Cart-Token", token)? }
+        if method != .Get {
+            let key = random_hex(16)
+            if key.is_empty() { fail ShopError {} }
+            req = req.with_header("Idempotency-Key", key)?
+        }
+        if !body.is_empty() { req = req.with_json_body(body) }
+        http.Client.execute(req)?
+    } catch { _ => fail ShopError {} }
+}
+
+fn decode<T: std.Json>(response: http.ClientResponse) -> T fails { ShopError } {
+    if !response.is_ok() { fail ShopError {} }
+    try { response.json<T>()? } catch { _ => fail ShopError {} }
+}
+
+fn products(shop: Shop) -> Vec<Item> needs { http.Client, std.sys.Random } fails { ShopError } {
+    let list = decode<Listing>(request(shop, .Get, "/products?limit=6", "", "")?)?
+    let items: Vec<Item> = []
+    for summary in list.data {
+        if summary.requires_configuration { continue }
+        let handle = bloodstro.rt.encode_uri_component(summary.handle)
+        let product = decode<Product>(request(shop, .Get, "/products/$handle", "", "")?)?
+        for v in product.variants {
+            let status = v.availability.status.clone()
+            if status != "in_stock" && status != "low_stock" && status != "made_to_order" { continue }
+            let .Some(unit) = v.price.unit else { continue }
+            let detail = if v.title == product.title { "" } else { v.title.clone() }
+            items.push(Item { id: v.sku.clone(), title: product.title.clone(), detail, price: unit.display.clone() })
+        }
+    }
+    items
+}
+
+// Different stores can share a host. Never reuse a cart across publishable keys.
+fn store_id(shop: Shop) -> str { "${shop.origin}/${digest(shop.key)}" }
+
+fn basket(shop: Shop, email: str) -> Option<Basket> needs { sql.Db } fails { sql.Error } {
+    let rows = sql.query_as<Basket>("SELECT id, token FROM carts WHERE shop = ? AND member = ?", [sql.text(store_id(shop)), sql.text(email)])?
+    if rows.len() == 0 { .None } else { .Some(rows[0].clone()) }
+}
+
+fn display(value: Option<Money>) -> str {
+    if value is .Some(m) { m.display.clone() } else { "Pending" }
+}
+
+fn catalog(shop: Shop, email: str) -> Page needs { http.Client, sql.Db, std.sys.Random } fails { ShopError, sql.Error } {
+    let page = Page { mode: "shop", connected: true, email: email.clone(), products: products(shop)? }
+    let .Some(row) = basket(shop, email)? else { return page }
+    let reply = request(shop, .Get, "/carts/${row.id}", row.token, "")?
+    if reply.status != 404 && reply.status != 410 {
+        let cart = decode<Cart>(reply)?
+        if cart.status != "expired" && cart.status != "completed" {
+            for line in cart.lines {
+                let name = line.variant_title ?? ""
+                let prefix = if name.is_empty() { "" } else { "$name · " }
+                page.lines.push(Item { id: line.id.clone(), title: line.title.clone(),
+                    detail: "${prefix}Qty ${line.quantity}", price: display(line.total) })
+            }
+            page.total = display(cart.totals.total)
+            return page
+        }
+    }
+    let _ = sql.exec("DELETE FROM carts WHERE shop = ? AND member = ? AND id = ?", [sql.text(store_id(shop)), sql.text(email), sql.text(row.id)])?
+    page
+}
+
+fn change(shop: Shop, email: str, path: str, fields: Vec<(str, str)>, origin: str) -> str needs { http.Client, sql.Db, std.sys.Random } fails { ShopError, sql.Error } {
+    let sku = field(fields, "sku")
+    if path == "/add" {
+        if sku.is_empty() || sku.len() > 200 { return "/shop" }
+        if basket(shop, email)? is .None {
+            let fresh = decode<Created>(request(shop, .Post, "/carts", "", "{}")?)?
+            let _ = sql.exec("INSERT INTO carts VALUES (?, ?, ?, ?) ON CONFLICT(shop, member) DO NOTHING",
+                [sql.text(store_id(shop)), sql.text(email), sql.text(fresh.cart.id), sql.text(fresh.token)])?
+        }
+    }
+    let .Some(row) = basket(shop, email)? else { return "/shop" }
+    let base = "/carts/${row.id}"
+    if path == "/checkout" {
+        let body = "{\"return_url\":${bloodstro.rt.json_str("$origin/shop")}}"
+        let link = decode<Checkout>(request(shop, .Post, "$base/checkout_link", row.token, body)?)?
+        if !link.url.starts_with("${shop.origin}/checkout/") || !http.is_valid_header("Location", link.url) { fail ShopError {} }
+        return link.url
+    }
+    if path == "/add" {
+        let body = "{\"lines\":[{\"sku\":${bloodstro.rt.json_str(sku)},\"quantity\":1}]}"
+        let reply = request(shop, .Post, "$base/lines", row.token, body)?
+        if !reply.is_ok() { fail ShopError {} }
+    } else {
+        let line = field(fields, "line")
+        if line.is_empty() || line == "." || line == ".." { return "/shop" }
+        let reply = request(shop, .Delete, "$base/lines/${bloodstro.rt.encode_uri_component(line)}", row.token, "")?
+        if !reply.is_ok() { fail ShopError {} }
+    }
+    "/shop"
+}

@@ -168,11 +168,6 @@ SOFTWARE.
 
 ## Stillroom example
 
-The example installs these dependencies separately. The framework does not bundle them.
-
-- [Better Auth](https://github.com/better-auth/better-auth), MIT, copyright 2024–present Bereket Engida.
-  Account registration, password handling and sessions.
-- [Blood Shop and its SDK](https://github.com/mattstyles333/blood-shop/tree/c9f9943d1bc9dd81601c6c8d0069543282b4f5c7),
-  MIT, copyright 2026 Blood Shop contributors. Catalog, pricing, baskets and hosted checkout.
-- [Playwright Core](https://github.com/microsoft/playwright), Apache-2.0, Microsoft Corporation.
-  Browser tests only.
+[Blood Shop](https://github.com/mattstyles333/blood-shop/tree/c9f9943d1bc9dd81601c6c8d0069543282b4f5c7),
+MIT, copyright 2026 Blood Shop contributors. Stillroom calls the optional standalone server over
+its HTTP API for products, prices, baskets and hosted checkout. No SDK or server code is bundled.

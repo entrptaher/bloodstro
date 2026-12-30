@@ -1,0 +1,167 @@
+namespace stillroom
+
+const ORIGIN: str = "http://127.0.0.1:45451"
+const ACCOUNT: str = "email=reader%40example.test&password=one+unique+test+password"
+
+fn launch(db: str) -> std.sys.IoChild needs { std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
+    let cmd = std.sys.command("../dist/server")
+    // Also retire the child if a failed assertion traps the test runner.
+    cmd.args = ["--host", "127.0.0.1", "--in-process", "--worker", "${std.sys.Process.pid()}"]
+    let vars: Vec<str> = ["PORT=45451", "BLOODSTRO_DATABASE_FILE=$db", "PATH=/no-tools"]
+    for key in ["SHOP_URL", "SHOP_KEY"] {
+        if std.sys.Env.var(key) is .Some(value) { vars.push("$key=$value") }
+    }
+    cmd.env = .Some(vars)
+    std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+}
+
+fn ready(mut app: std.sys.IoChild) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let buf = std.bytes.Bytes.new()
+    for i in 0..5 {
+        let n = app.read_stderr_within(mut buf, 2000000000)?
+        if (buf.to_str() ?? "").contains("listening on $ORIGIN") { return }
+        if n == 0 { break }
+    }
+    std.sys.Stdio.eprintln(buf.to_str() ?? "startup failed")
+    assert (buf.to_str() ?? "").contains("listening on $ORIGIN")
+}
+
+fn get(path: str, cookie: str) -> http.ClientResponse needs { http.Client } fails { http.InvalidHeader, http.ClientError } {
+    let req = http.ClientRequest.get("$ORIGIN$path").with_header("Cookie", cookie)?
+    http.Client.execute(req)?
+}
+
+fn send(path: str, body: str, cookie: str, origin: str) -> http.ClientResponse needs { http.Client } fails { http.InvalidHeader, http.ClientError } {
+    let req = http.ClientRequest.post("$ORIGIN$path").with_header("Origin", origin)?
+        .with_header("Cookie", cookie)?.with_header("Content-Type", "application/x-www-form-urlencoded")?.with_text_body(body)
+    http.Client.execute(req)?
+}
+
+fn post(path: str, body: str, cookie: str) -> http.ClientResponse needs { http.Client } fails { http.InvalidHeader, http.ClientError } {
+    send(path, body, cookie, ORIGIN)?
+}
+
+fn session(reply: http.ClientResponse) -> str {
+    let header = reply.header("set-cookie") ?? ""
+    assert header.contains("HttpOnly") && header.contains("SameSite=Lax") && header.contains("Max-Age=86400")
+    let token = header.split(";")[0].clone()
+    assert token.starts_with("stillroom=") && token.len() == 74
+    token
+}
+
+fn button(html: str, name: str) -> str {
+    let parts = html.split("name=\"$name\" value=\"")
+    assert parts.len() > 1
+    parts[1].split("\"")[0].clone()
+}
+
+fn shop_flow(shop: str, cookie: str) needs { http.Client } fails { http.InvalidHeader, http.ClientError } {
+    let catalog = get("/shop", cookie)?.text()?
+    let sku = button(catalog, "sku")
+    assert send("/add", "sku=$sku", cookie, "https://other.invalid")?.status == 403
+    assert post("/add", "sku=$sku", cookie)?.status == 303
+    let cart = get("/shop", cookie)?.text()?
+    assert cart.contains("Qty 1") && !cart.contains("ct_") && !cart.contains(cookie)
+    let other = session(post("/register", "email=other%40example.test&password=another+unique+test+password", "")?)
+    assert get("/shop", other)?.text()?.contains("Your basket is empty.")
+    let checkout = post("/checkout", "", cookie)?
+    let url = checkout.header("location") ?? ""
+    assert checkout.status == 303 && url.starts_with("$shop/checkout/")
+    // Blood Shop exchanges the single-use link for a checkout-only cookie and a relative URL.
+    let exchange = http.Client.execute(http.ClientRequest.get(url))?
+    let path = exchange.header("location") ?? ""
+    assert exchange.status == 303 && path.starts_with("/checkout/")
+    let checkout_cookie = (exchange.header("set-cookie") ?? "").split(";")[0].clone()
+    assert checkout_cookie.starts_with("bs_checkout=")
+    let hosted = http.Client.execute(http.ClientRequest.get("$shop$path").with_header("Cookie", checkout_cookie)?)?
+    assert hosted.status == 200 && hosted.text()?.contains("Secure checkout")
+    let line = button(cart, "line")
+    assert post("/remove", "line=$line", cookie)?.status == 303
+    assert get("/shop", cookie)?.text()?.contains("Your basket is empty.")
+}
+
+fn signup(db: str) -> str needs { http.Client, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { http.InvalidHeader, http.ClientError, std.sys.IoError } {
+    let app = launch(db)?
+    defer std.sys.IoChild.abort(move app)
+    ready(mut app)?
+    register_member()?
+}
+
+fn register_member() -> str needs { http.Client, std.sys.Env } fails { http.InvalidHeader, http.ClientError } {
+    assert get("/account", "bs_user=admin")?.header("location") == .Some("/login")
+    assert get("/store.css", "")?.status == 200
+    let html = get("/register", "")?.text()?
+    assert html.contains("Create account") && !html.contains("<script")
+    let wrong = http.ClientRequest.post("$ORIGIN/login").with_header("Origin", ORIGIN)?.with_json_body("{}")
+    assert http.Client.execute(wrong)?.status == 415
+    let missing = http.ClientRequest.post("$ORIGIN/login").with_header("Content-Type", "application/x-www-form-urlencoded")?.with_text_body(ACCOUNT)
+    assert http.Client.execute(missing)?.status == 403
+    assert get("/logout", "")?.status == 404
+    assert send("/register", ACCOUNT, "", "https://other.invalid")?.status == 403
+    assert post("/register", "email=reader%40example.test&password=short", "")?.status == 400
+    assert post("/register", "email=missing&password=a+unique+test+password", "")?.status == 400
+    let signup = post("/register", ACCOUNT, "")?
+    assert signup.status == 303 && signup.header("location") == .Some("/account")
+    let first = session(signup)
+    assert post("/register", ACCOUNT, "")?.status == 422
+    let replacement = if first.ends_with("0") { "1" } else { "0" }
+    assert get("/account", "${first[0..73]}$replacement")?.status == 303
+    let account = get("/account", first)?
+    assert (account.header("cache-control") ?? "").contains("no-store")
+    assert account.text()?.contains("reader@example.test")
+    assert send("/logout", "", first, "null")?.status == 403
+    first
+}
+
+fn resume(db: str, first: str) needs { http.Client, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { http.InvalidHeader, http.ClientError, std.sys.IoError } {
+    let app = launch(db)?
+    defer std.sys.IoChild.abort(move app)
+    ready(mut app)?
+    check_session(first)?
+}
+
+fn check_session(first: str) -> () needs { http.Client, std.sys.Env } fails { http.InvalidHeader, http.ClientError } {
+    assert get("/account", first)?.status == 200
+    assert post("/logout", "", first)?.status == 303
+    assert get("/account", first)?.status == 303
+    assert post("/login", "email=reader%40example.test&password=incorrect", "")?.status == 401
+    let second = session(post("/login", ACCOUNT, "")?)
+    assert second != first
+    let shop = std.sys.Env.var("SHOP_URL") ?? ""
+    if shop.is_empty() {
+        assert get("/shop", second)?.text()?.contains("shop is offline")
+        assert post("/add", "sku=A", "")?.status == 404
+    } else {
+        assert post("/add", "sku=A", "")?.status == 401
+        shop_flow(shop, second)?
+    }
+    let other = session(post("/login", ACCOUNT, "")?)
+    assert get("/account", second)?.text()?.contains("Active sessions <strong>2")
+    let change = "current=one+unique+test+password&next=a+different+test+password"
+    assert post("/password", change, "")?.status == 401
+    assert post("/password", "current=no&next=a+different+test+password", second)?.status == 400
+    let updated = post("/password", change, second)?
+    assert updated.status == 200 && updated.text()?.contains("Active sessions <strong>1")
+    assert get("/account", session(updated))?.status == 200
+    assert get("/account", second)?.status == 303
+    assert get("/account", other)?.status == 303
+}
+
+test "Stillroom through the native server" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("stillroom")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let db = std.r#test.TempDir.join(dir, "accounts.db")?
+        provide { http.DnsLookup, http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }) } {
+            let first = signup(db)?
+            resume(db, first)?
+            let app = launch(db)?
+            defer std.sys.IoChild.abort(move app)
+            ready(mut app)?
+            assert post("/login", ACCOUNT, "")?.status == 401
+            assert post("/login", "email=Reader%40example.test&password=a+different+test+password", "")?.status == 303
+            for i in 0..5 { assert post("/login", ACCOUNT, "")?.status == 401 }
+            assert post("/login", ACCOUNT, "")?.status == 429
+        }
+    }
+}
