@@ -79,12 +79,10 @@ memory measurements behind the build section are in [cli/BUILD_PERF.md](cli/BUIL
 
 ## Routing, rendering and the request context
 
-- **Streaming.** On-demand pages send `<head>` and the document up to `</head>` before the body
-  (`rt/src/stream.blood`). Pages render synchronously, so they run on one render task beside the reactor.
-  Missing: flush points inside the body (Astro also flushes everything before the first pending `await`),
-  and streaming endpoint responses, since an endpoint returns a whole `http.Response`. Handing a page to the
-  render task costs about 9 us per request; `Config.stream: false` serves without it. The upstream ask is a
-  writer the handler can flush during `Exchange.handle`.
+- **Streaming.** On-demand pages flush through `</head>` before slow body work. Text GET endpoints can
+  send a prefix, intermediate writes and a final chunk with [the streaming API](rt/README.md#stream-a-text-endpoint).
+  Page templates have no automatic flush at each body suspension. Binary streaming and backpressure are
+  still missing. Middleware, prerendering and HEAD requests buffer the response.
 - **Context.** `ctx.status_text` is kept on the context only; the status line always carries the standard
   reason phrase. `ctx.generator()` is `Bloodstro v<version>`. `ctx.route_pattern` is empty for pages served
   through the ordered dynamic catch-all when one segment mixes params.
@@ -101,9 +99,10 @@ memory measurements behind the build section are in [cli/BUILD_PERF.md](cli/BUIL
 - **Actions.** An empty action result answers 204 with `Content-Type: text/plain; charset=utf-8`; Astro sends
   no `Content-Type`, because the Blood `http` package writes one on every response. Status and empty body
   match.
-- **Env.** A secret that is missing or invalid in the production server environment is left unset and
-  reported once at server start; Astro throws when the page that imports it is evaluated. Blood accessors
-  cannot throw. Build and dev behave like Astro.
+- **Env.** Direct literal template reads of missing or secret fields are compile errors for static schemas.
+  Computed names and indirect reads can bypass the static check. Production requests that read a missing
+  or invalid required secret through a typed accessor return HTTP 500 at response finalization. The handler
+  can still run to completion. Check the returned option before performing side effects.
 - `bloodstro preview` leaves its `dist/server` child running when only the parent process is killed.
 
 ## Content: Markdown, MDX, highlighting, collections
