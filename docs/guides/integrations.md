@@ -157,6 +157,9 @@ Use disposable data on loopback. Blood 0.0.19's [cryptography is unaudited](http
 [Account setup](../../examples/storefront/AUTH.md) covers the optional local mailbox,
 verification codes, password resets and authenticator sign-in with one-use recovery codes.
 The private mailbox simulates delivery and cannot prove ownership of an internet address.
+The optional [Blood mail worker](../../examples/mail-delivery/README.md) reads that mailbox,
+checks the current code against SQLite and submits it to Resend for approved recipients.
+It runs once per invocation and defaults to off. The offline checks use a stub provider.
 OAuth and passkeys are unavailable. [Order verification](../../examples/storefront/ORDERS.md)
 covers the hosted test provider, private receipts and payment status.
 

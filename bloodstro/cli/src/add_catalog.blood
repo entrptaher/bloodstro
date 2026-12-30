@@ -58,6 +58,8 @@ fn builtin_catalog() -> Vec<CatalogItem> {
             setup: "Use ctx.session from a server route. See docs/guides/integrations.md." },
         CatalogItem { name: "cms-sync", kind: "example", summary: "Reading room polls remote content, validates a typed collection and updates server pages without a rebuild.",
             setup: "See examples/cms-sync/README.md for the native Blood worker, refresh interval and loopback tests." },
+        CatalogItem { name: "mail-delivery", kind: "example", summary: "Opt-in Resend email worker for Stillroom verification and password reset codes.",
+            setup: "See examples/mail-delivery/README.md for the recipient allowlist, private mailbox and offline tests. Delivery defaults to off." },
         CatalogItem { name: "auth", kind: "example", summary: "Stillroom registration, login, password resets and authenticator MFA with Argon2id and SQLite.",
             setup: "Start with examples/storefront/README.md. See examples/storefront/AUTH.md for verification, TOTP and recovery codes." },
         CatalogItem { name: "blood-shop", kind: "example", summary: "Stillroom ecommerce catalog, member baskets, hosted test checkout and private receipts.",
@@ -244,6 +246,8 @@ test "integration catalog follows recipe hooks, loaders and framework requiremen
     assert !installable(shop) && catalog_match(shop, "ECOMMERCE")
     let auth = items[catalog_index(items, "auth") ?? items.len()]
     assert !installable(auth) && catalog_match(auth, "login") && catalog_match(auth, "totp")
+    let mail = items[catalog_index(items, "mail-delivery") ?? items.len()]
+    assert !installable(mail) && catalog_match(mail, "resend") && catalog_match(mail, "email")
     let sync_example = items[catalog_index(items, "cms-sync") ?? items.len()]
     assert !installable(sync_example) && catalog_match(sync_example, "worker")
     assert catalog_match(shop, "payment")

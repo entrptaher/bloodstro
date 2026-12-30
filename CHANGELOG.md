@@ -9,6 +9,7 @@ All notable changes to Bloodstro are documented in this file. The format follows
 
 - The offline `bloodstro integrations` catalog supports search, local hook discovery and installation of supported recipes.
 - Stillroom adds local verification, password recovery, authenticator sign-in, recovery codes and private order receipts. Reading room refreshes a typed collection with a native Blood worker.
+- An optional Blood worker sends Stillroom codes through Resend to approved recipients. Delivery defaults to off.
 - Field Notes adds an Earth gallery, bilingual atlas, searchable handbook, guestbook dashboard and interactive component playground under [the examples index](bloodstro-demo/README.md#explore-the-examples).
 - Text endpoints can publish intermediate response chunks. Templates report direct secret or unknown literal environment reads at their source line.
 - Markdoc collections render tags through Blood functions and pure template components. Direct Markdown pages apply configured frontmatter hooks. File loaders can watch external inputs during development.

@@ -99,6 +99,7 @@ See [integration verification](docs/INTEGRATION_STATUS.md) for the tests, depend
 Build from the current source for features added after v0.1.1.
 
 - **[Stillroom storefront](examples/storefront/README.md)** uses Blood and SQLite for accounts, [local verification, password recovery and authenticator sign-in](examples/storefront/AUTH.md). Connect Blood Shop for products, member baskets, hosted test checkout and [private orders](examples/storefront/ORDERS.md). The storefront and its tests run without Node or npm.
+- **[Mail delivery](examples/mail-delivery/README.md)** can send Stillroom verification and reset codes through Resend. The Blood worker requires an explicit recipient list and defaults to off.
 - **[CMS sync](examples/cms-sync/README.md)** fetches typed collections in a Blood worker and updates server-rendered pages. Failed refreshes leave the last successful snapshot available.
 - **Standalone examples:** [`examples/`](examples) collects small buildable projects, including [`examples/minimal`](examples/minimal), [`examples/blog`](examples/blog) and [`examples/ssr`](examples/ssr), each with its own README. The four CLI presets (`minimal`, `blog`, `docs`, `app`) are also available through `bloodstro new <dir> --template <name>`.
 - **Field Notes demo:** [`bloodstro-demo/`](bloodstro-demo) is a full blog and showcase site with Markdown and MDX posts, content collections, tags, pagination, search and counter islands, theming, RSS and sitemaps, middleware, and SSR or static builds.
