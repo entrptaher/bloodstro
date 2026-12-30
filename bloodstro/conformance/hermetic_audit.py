@@ -35,6 +35,7 @@ DECLARED = [
     (DEV + "/bloodstro", "input", "framework checkout (BLOODSTRO_HOME fallback; runs use the snapshot RUN_DIR/fw)"),
         (DEV, "input", "repository root (demo areas sync tracked files from it)"),
     ("~/.blood/bin", "input", "the Blood toolchain on PATH"),
+    ("~/.blood/toolchains/", "input", "the pinned Blood toolchain lib.py and run.sh prefer over ~/.blood/bin"),
     ("~/.npm/_npx/", "input", "esbuild from the npx cache"),
     ("~/.cache/ms-playwright", "input", "Chromium (browser checks only)"),
     ("~/.cache/bs-build/bin/tailwindcss", "input", "standalone tailwindcss binary"),
