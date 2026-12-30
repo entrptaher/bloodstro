@@ -1,0 +1,75 @@
+namespace site.refresh
+
+fn env(key: str) -> str needs { std.sys.Env } {
+    std.sys.Env.var(key) ?? ""
+}
+
+// Only the worker gets the credentials. Do not include URLs, headers or
+// provider response bodies in its diagnostics.
+fn fetch(kind: str, url: str, collection: str) -> Vec<bloodstro.content.RawEntry> needs { http.Client, std.sys.Env } fails { bloodstro.loaders.LoaderError } {
+    let token = env("CMS_TOKEN")
+    if kind == "contentful" {
+        let environment = std.sys.Env.var("CMS_ENVIRONMENT") ?? "master"
+        return bloodstro.loaders.contentful(env("CMS_SPACE"), environment, collection, token, url)?
+    }
+    if kind == "strapi" { return bloodstro.loaders.strapi(url, collection, token)? }
+    if kind == "strapi-flat" { return bloodstro.loaders.strapi_flat(url, collection, token)? }
+    if kind == "payload" { return bloodstro.loaders.payload(url, collection, token)? }
+    if kind == "pocketbase" { return bloodstro.loaders.pocketbase(url, collection, token)? }
+    if kind == "feed" { return bloodstro.loaders.feed(url)? }
+    let id = std.sys.Env.var("CMS_ID") ?? "id"
+    bloodstro.loaders.json_api(bloodstro.loaders.JsonApi { url: url.clone(), items: env("CMS_ITEMS"), id })?
+}
+
+fn refresh(kind: str, url: str, collection: str) -> u8 needs { std.sys.Env, std.sys.Fs, http.Client, std.sys.Stdio } {
+    let entries = try { fetch(kind, url, collection)? } catch {
+        e => {
+            std.sys.Stdio.eprintln("[$kind] fetch failed (status ${e.status}) ${e.message}")
+            return 1
+        },
+    }
+    let report = try { bloodstro.loaders.sync<site.lib.posts.Post>(site.lib.posts.NAME, site.lib.posts.DIR, entries)? } catch {
+        e => {
+            std.sys.Stdio.eprintln("[$kind] sync failed ${e.message}")
+            return 1
+        },
+    }
+    std.sys.Stdio.eprintln("[$kind] updated=${report.updated} unchanged=${report.unchanged} removed=${report.removed} total=${report.total}")
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let kind = std.sys.Env.var("CMS_PROVIDER") ?? "json"
+        let url = env("CMS_URL")
+        let collection = std.sys.Env.var("CMS_COLLECTION") ?? "posts"
+        let seconds = std.num.parse_u64(std.sys.Env.var("CMS_INTERVAL") ?? "0") ?? 86401
+        if seconds > 86400 {
+            std.sys.Stdio.eprintln("CMS_INTERVAL must be 0 (once) or 1 to 86400 seconds")
+            return 2
+        }
+        if kind != "strapi" && kind != "strapi-flat" && kind != "payload" && kind != "contentful" && kind != "pocketbase" && kind != "feed" && kind != "json" {
+            std.sys.Stdio.eprintln("Unknown CMS_PROVIDER")
+            return 2
+        }
+        if kind == "contentful" && env("CMS_SPACE").is_empty() {
+            std.sys.Stdio.eprintln("Set CMS_SPACE for Contentful")
+            return 2
+        }
+        if (kind != "contentful" || !url.is_empty()) && !url.starts_with("https://") && !url.starts_with("http://") {
+            std.sys.Stdio.eprintln("Set CMS_URL to an HTTP or HTTPS URL")
+            return 2
+        }
+        if !env("CMS_TOKEN").is_empty() && (url.starts_with("http://") || kind == "json" || kind == "feed") {
+            std.sys.Stdio.eprintln("CMS_TOKEN requires an HTTPS CMS endpoint")
+            return 2
+        }
+        loop {
+            let code = provide { http.DnsLookup, http.ClientFetch(bloodstro.loaders.net.fetch_config()) } {
+                refresh(kind, url, collection)
+            }
+            if seconds == 0 { return code }
+            std.time.sleep(std.time.seconds(seconds.to_i64()))
+        }
+    }
+}

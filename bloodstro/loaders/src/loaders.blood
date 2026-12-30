@@ -132,6 +132,7 @@ pub fn parse_feed(text: str, url: str) -> Vec<bloodstro.content.RawEntry> fails 
     s.finish()
     let out: Vec<bloodstro.content.RawEntry> = []
     let in_item = false
+    let feed_root = false
     let field = ""
     let fields: Vec<(str, str)> = []
     let buf: str = ""
@@ -141,6 +142,12 @@ pub fn parse_feed(text: str, url: str) -> Vec<bloodstro.content.RawEntry> fails 
             .Token { token } => {
                 let b = s.buffer()
                 let name = std.text.from_utf8(token.local(b).to_vec()) ?? ""
+                if !feed_root && (token.kind is .StartTag || token.kind is .EmptyTag) {
+                    if name != "rss" && name != "feed" {
+                        fail LoaderError { url: url.clone(), message: "expected RSS or Atom" }
+                    }
+                    feed_root = true
+                }
                 match token.kind {
                     .StartTag => {
                         if name == "item" || name == "entry" { in_item = true; fields = [] }
@@ -157,7 +164,8 @@ pub fn parse_feed(text: str, url: str) -> Vec<bloodstro.content.RawEntry> fails 
                     .EndTag => {
                         if name == "item" || name == "entry" {
                             let e = feed_entry(fields)
-                            if !e.0.is_empty() { out.push(bloodstro.content.RawEntry.new(e.0.clone(), e.1.clone(), "feed:${e.0}")) }
+                            if e.0.is_empty() { fail LoaderError { url: url.clone(), message: "feed item has no id or link" } }
+                            out.push(bloodstro.content.RawEntry.new(e.0.clone(), e.1.clone(), "feed:${e.0}"))
                             in_item = false
                         } else if in_item && name == field {
                             fields.push((field.clone(), buf.trim().clone()))
@@ -171,6 +179,7 @@ pub fn parse_feed(text: str, url: str) -> Vec<bloodstro.content.RawEntry> fails 
             .Eof => break,
         }
     }
+    if !feed_root { fail LoaderError { url: url.clone(), message: "expected RSS or Atom" } }
     out
 }
 
@@ -211,7 +220,8 @@ pub fn notion_database(database: str, token: str, api: str) -> Vec<bloodstro.con
         let more = try { v.get("has_more")?.as_bool() ?? false } catch { _ => false }
         cursor = try { v.get("next_cursor")?.as_str() ?? "" } catch { _ => "" }
         pages += 1
-        if !more || cursor.is_empty() || pages > 1000 { break }
+        if !more { break }
+        if cursor.is_empty() || pages >= 1000 { fail LoaderError { url: url.clone(), message: "incomplete Notion pagination" } }
     }
     out
 }
@@ -231,7 +241,8 @@ pub fn airtable(base: str, table: str, token: str, api: str) -> Vec<bloodstro.co
         for e in entries_of(at_path(v, "records", url)?, "id", "fields", url, "airtable")? { out.push(e.clone()) }
         offset = try { v.get("offset")?.as_str() ?? "" } catch { _ => "" }
         pages += 1
-        if offset.is_empty() || pages > 1000 { break }
+        if offset.is_empty() { break }
+        if pages >= 1000 { fail LoaderError { url: url.clone(), message: "too many pages" } }
     }
     out
 }
@@ -249,28 +260,54 @@ pub fn pocketbase(url: str, collection: str, token: str) -> Vec<bloodstro.conten
         if !token.is_empty() { hs.push(("Authorization", token.clone())) }
         let req = with_headers(http.ClientRequest.get(u), hs, u)?
         let v = parse_json(fetch_text(req, u)?, u)?
-        for e in entries_of(at_path(v, "items", u)?, "id", "", u, "pocketbase")? { out.push(e.clone()) }
-        let total = try { v.get("totalPages")?.as_u64() ?? 1 } catch { _ => 1 }
-        if page >= total || page > 1000 { break }
+        let items = entries_of(at_path(v, "items", u)?, "id", "", u, "pocketbase")?
+        for e in items { out.push(e.clone()) }
+        if last_page(v, "totalPages", "totalItems", page, items.len(), out.len(), u)? { break }
         page += 1
     }
     out
 }
 
-/// Write `entries` into a loader store (`LoaderContext`), clearing ids that are gone. Returns how many changed.
+/// Write `entries` into a loader store, clearing ids that are gone. Returns the insert and update count.
 pub fn into_store(mut c: bloodstro.content.LoaderContext, entries: Vec<bloodstro.content.RawEntry>) -> u64 {
     let changed: u64 = 0
-    let ids: Vec<str> = []
+    let ids: Set<str> = Set.new()
     for e in entries {
-        ids.push(e.id.clone())
+        ids.insert(e.id.clone())
         if c.store.set(e.id, e.json, "", e.path) { changed += 1 }
     }
     for k in c.store.keys() {
-        let keep = false
-        for i in ids { if i == k { keep = true } }
-        if !keep { c.store.delete(k) }
+        if !ids.contains(k) { c.store.delete(k) }
     }
     changed
+}
+
+// A partial collection would delete valid entries on the next sync.
+fn page_number(v: std.json.Value, field: str, url: str) -> u64 fails { LoaderError } {
+    let value = at_path(v, field, url)?
+    if value.as_u64() is .Some(n) { return n }
+    fail LoaderError { url: url.clone(), message: "expected a number for `${field}`" }
+}
+
+fn optional_count(v: std.json.Value, field: str, fallback: u64, url: str) -> u64 fails { LoaderError } {
+    let value = try { v.get(field)? } catch { _ => return fallback }
+    if value.as_u64() is .Some(n) { return n }
+    fail LoaderError { url: url.clone(), message: "invalid `${field}` in pagination" }
+}
+
+fn last_page(meta: std.json.Value, pages_field: str, count_field: str, page: u64, count: u64, received: u64, url: str) -> bool fails { LoaderError } {
+    let total = page_number(meta, pages_field, url)?
+    let actual = optional_count(meta, "page", page, url)?
+    let empty = page == 1 && count == 0 && total <= 1
+    if actual != page || (!empty && (page > total || count == 0)) {
+        fail LoaderError { url: url.clone(), message: "inconsistent pagination" }
+    }
+    if total > 1000 { fail LoaderError { url: url.clone(), message: "too many pages" } }
+    if page < total { return false }
+    if optional_count(meta, count_field, received, url)? != received {
+        fail LoaderError { url: url.clone(), message: "entry count does not match pagination" }
+    }
+    true
 }
 
 // ---- Contentful ------------------------------------------------------------------------------------
@@ -290,13 +327,21 @@ pub fn contentful(space: str, environment: str, content_type: str, token: str, a
     let pages: u64 = 0
     loop {
         let url = "${root}/spaces/${space}/environments/${environment}/entries?content_type=${content_type}&limit=1000&skip=${skip}"
-        let req = with_headers(http.ClientRequest.get(url), [("Authorization", "Bearer ${token}")], url)?
+        let hs: Vec<(str, str)> = []
+        if !token.is_empty() { hs.push(("Authorization", "Bearer ${token}")) }
+        let req = with_headers(http.ClientRequest.get(url), hs, url)?
         let v = parse_json(fetch_text(req, url)?, url)?
-        for e in entries_of(at_path(v, "items", url)?, "sys.id", "fields", url, "contentful")? { out.push(e.clone()) }
-        let total = try { v.get("total")?.as_u64() ?? 0 } catch { _ => 0 }
-        skip += 1000
+        let items = entries_of(at_path(v, "items", url)?, "sys.id", "fields", url, "contentful")?
+        let total = page_number(v, "total", url)?
+        let actual = optional_count(v, "skip", skip, url)?
+        if actual != skip || skip + items.len() > total || (items.is_empty() && skip < total) {
+            fail LoaderError { url: url.clone(), message: "inconsistent pagination" }
+        }
+        for e in items { out.push(e.clone()) }
+        skip += items.len()
         pages += 1
-        if skip >= total || pages > 1000 { break }
+        if skip >= total { break }
+        if pages >= 1000 { fail LoaderError { url: url.clone(), message: "too many pages" } }
     }
     out
 }
@@ -328,17 +373,28 @@ pub fn parse_strapi(text: str, url: str) -> Vec<bloodstro.content.RawEntry> fail
 /// Entries of a Strapi collection (`${url}/api/${collection}`); `token` "" = public. Pages with
 /// `pagination[page]` until `meta.pagination.pageCount`.
 pub fn strapi(url: str, collection: str, token: str) -> Vec<bloodstro.content.RawEntry> needs { http.Client } fails { LoaderError } {
+    strapi_pages(url, collection, token, false)?
+}
+
+/// For custom Strapi-compatible routes that accept `?page=N` and set their own page size.
+pub fn strapi_flat(url: str, collection: str, token: str) -> Vec<bloodstro.content.RawEntry> needs { http.Client } fails { LoaderError } {
+    strapi_pages(url, collection, token, true)?
+}
+
+fn strapi_pages(url: str, collection: str, token: str, flat: bool) -> Vec<bloodstro.content.RawEntry> needs { http.Client } fails { LoaderError } {
     let out: Vec<bloodstro.content.RawEntry> = []
     let page: u64 = 1
     loop {
-        let u = "${url}/api/${collection}?pagination[pageSize]=100&pagination[page]=${page}"
+        let query = if flat { "page=${page}" } else { "pagination[pageSize]=100&pagination[page]=${page}" }
+        let u = "${url}/api/${collection}?${query}"
         let hs: Vec<(str, str)> = []
         if !token.is_empty() { hs.push(("Authorization", "Bearer ${token}")) }
         let req = with_headers(http.ClientRequest.get(u), hs, u)?
         let v = parse_json(fetch_text(req, u)?, u)?
-        for e in strapi_entries(v, u)? { out.push(e.clone()) }
-        let total = try { at_path(v, "meta.pagination.pageCount", u)?.as_u64() ?? 1 } catch { _ => 1 }
-        if page >= total || page > 1000 { break }
+        let items = strapi_entries(v, u)?
+        for e in items { out.push(e.clone()) }
+        let meta = at_path(v, "meta.pagination", u)?
+        if last_page(meta, "pageCount", "total", page, items.len(), out.len(), u)? { break }
         page += 1
     }
     out
@@ -363,9 +419,9 @@ pub fn payload(url: str, collection: str, token: str) -> Vec<bloodstro.content.R
         if !token.is_empty() { hs.push(("Authorization", "users API-Key ${token}")) }
         let req = with_headers(http.ClientRequest.get(u), hs, u)?
         let v = parse_json(fetch_text(req, u)?, u)?
-        for e in entries_of(at_path(v, "docs", u)?, "id", "", u, "payload")? { out.push(e.clone()) }
-        let total = try { v.get("totalPages")?.as_u64() ?? 1 } catch { _ => 1 }
-        if page >= total || page > 1000 { break }
+        let items = entries_of(at_path(v, "docs", u)?, "id", "", u, "payload")?
+        for e in items { out.push(e.clone()) }
+        if last_page(v, "totalPages", "totalDocs", page, items.len(), out.len(), u)? { break }
         page += 1
     }
     out

@@ -1,0 +1,5 @@
+namespace site.config
+
+pub fn config() -> bloodstro.rt.Config {
+    bloodstro.rt.Config { site: "https://example.com", output: .Server }
+}

@@ -1,0 +1,48 @@
+namespace bloodstro.loaders
+
+@derive(std.Json)
+priv struct Headline { title: str }
+
+test "sync: persist, reopen, change, delete, clear and retain the last valid snapshot" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bs-sync")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let dir = t.path()
+        let rows = parse_payload(r#"{"docs":[{"id":"b","title":"B"},{"id":"a","title":"A"}]}"#, "test")?
+        let first = sync<Headline>("news", dir, rows)?
+        assert first.updated == 2 && first.total == 2 && first.removed == 0
+        let same = sync<Headline>("news", dir, rows)?
+        assert same.updated == 0 && same.unchanged == 2
+        let next = parse_payload(r#"{"docs":[{"id":"a","title":"Edited"},{"id":"c","title":"C"}]}"#, "test")?
+        let changed = sync<Headline>("news", dir, next)?
+        assert changed.updated == 2 && changed.removed == 1 && changed.total == 2
+        let file = std.path.join(dir, "news.json")
+        let prior = std.sys.Fs.read_text(file)?
+        for bad in [r#"{"docs":[{"id":"a","title":"Bad"},{"id":"d"}]}"#, r#"{"docs":[{"id":"c","title":"X"},{"id":"c","title":"Y"}]}"#] {
+            let entries = parse_payload(bad, "test")?
+            let rejected = try { sync<Headline>("news", dir, entries)?; false } catch { _ => true }
+            assert rejected
+            assert std.sys.Fs.read_text(file)? == prior
+        }
+        let c = bloodstro.content.LoaderContext.open("news", dir)
+        let posts = bloodstro.content.store_entries<Headline>(c.store)?
+        assert posts.len() == 2 && posts[0].data.title == "Edited" && posts[1].id == "c"
+        let empty = sync<Headline>("news", dir, [])?
+        assert empty.removed == 2 && empty.total == 0
+        assert bloodstro.content.LoaderContext.open("news", dir).store.entries.is_empty()
+    }
+}
+
+test "sync: a staging write failure leaves the last store readable" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bs-sync")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let dir = t.path()
+        let entries = parse_strapi(r#"{"data":[{"id":1,"title":"First"}]}"#, "test")?
+        let _ = sync<Headline>("news", dir, entries)?
+        std.sys.Fs.make_dir_all(std.path.join(dir, "news.json.tmp"))?
+        let failed = try { sync<Headline>("news", dir, [])?; false } catch { _ => true }
+        assert failed
+        assert bloodstro.content.LoaderContext.open("news", dir).store.has("1")
+    }
+}

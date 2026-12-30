@@ -49,7 +49,7 @@ test "github releases: ids are tags" {
     }
 }
 
-test "notion: two pages through next_cursor" {
+test "notion: database query stops at has_more=false" {
     provide { http.Client.Stub(.empty()) } {
         http.ClientStubCtrl.on_post("/v1/databases/db1/query", 200, r#"{"results": [{"id": "p1", "properties": {}}], "has_more": false, "next_cursor": null}"#)
         let es = notion_database("db1", "secret", "https://notion.test")?
@@ -78,8 +78,8 @@ test "pocketbase: pages until totalPages" {
 
 test "contentful: ids from sys.id, data from fields, skip pages until total" {
     provide { http.Client.Stub(.empty()) } {
-        http.ClientStubCtrl.on(http.Method.Get, http.StubMatch.Target { target: "/spaces/sp1/environments/master/entries?content_type=post&limit=1000&skip=0" }, 200, r#"{"total": 1500, "skip": 0, "limit": 1000, "items": [{"sys": {"id": "e1"}, "fields": {"title": "A"}}]}"#)
-        http.ClientStubCtrl.on(http.Method.Get, http.StubMatch.Target { target: "/spaces/sp1/environments/master/entries?content_type=post&limit=1000&skip=1000" }, 200, r#"{"total": 1500, "skip": 1000, "limit": 1000, "items": [{"sys": {"id": "e2"}, "fields": {"title": "B"}}]}"#)
+        http.ClientStubCtrl.on(http.Method.Get, http.StubMatch.Target { target: "/spaces/sp1/environments/master/entries?content_type=post&limit=1000&skip=0" }, 200, r#"{"total": 2, "skip": 0, "limit": 1000, "items": [{"sys": {"id": "e1"}, "fields": {"title": "A"}}]}"#)
+        http.ClientStubCtrl.on(http.Method.Get, http.StubMatch.Target { target: "/spaces/sp1/environments/master/entries?content_type=post&limit=1000&skip=1" }, 200, r#"{"total": 2, "skip": 1, "limit": 1000, "items": [{"sys": {"id": "e2"}, "fields": {"title": "B"}}]}"#)
         let es = contentful("sp1", "master", "post", "cda", "https://cdn.test")?
         assert ids(es) == "e1,e2"
         assert es[0].json == "{\"title\":\"A\"}"
@@ -114,4 +114,58 @@ test "parse functions: a response body without a request" {
     assert ids(s) == "3"
     let p = parse_payload(r#"{"docs": [{"id": "p1", "title": "D"}]}"#, "fixture")?
     assert ids(p) == "p1"
+}
+
+test "CMS: header schemes and anonymous requests" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_get("/api/posts", 200, r#"{"docs":[],"totalPages":0,"data":[],"meta":{"pagination":{"pageCount":0}}}"#)
+        http.ClientStubCtrl.on_get("/spaces/s/environments/master/entries", 200, r#"{"items":[],"total":0}"#)
+        let _ = strapi("https://cms.test", "posts", "key")?
+        let _ = payload("https://cms.test", "posts", "key")?
+        let _ = contentful("s", "master", "post", "key", "https://cms.test")?
+        let _ = strapi("https://cms.test", "posts", "")?
+        let _ = payload("https://cms.test", "posts", "")?
+        let _ = contentful("s", "master", "post", "", "https://cms.test")?
+        let req = http.ClientStubCtrl.requests()
+        assert req[0].headers.get("Authorization") == .Some("Bearer key")
+        assert req[1].headers.get("Authorization") == .Some("users API-Key key")
+        assert req[2].headers.get("Authorization") == .Some("Bearer key")
+        for i in 3..6 { assert req[i].headers.get("Authorization") is .None }
+    }
+}
+
+test "CMS: refuse incomplete collections and errors on a later page" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_get("/api/posts", 200, r#"{"data":[{"id":1}],"meta":{"pagination":{"page":1,"pageCount":2}}}"#)
+        let repeated = try { strapi("https://cms.test", "posts", "")?; false } catch { e => e.message.contains("pagination") }
+        assert repeated
+        http.ClientStubCtrl.on_get("/spaces/s/environments/master/entries", 200, r#"{"items":[],"total":12}"#)
+        let short = try { contentful("s", "master", "post", "", "https://cms.test")?; false } catch { _ => true }
+        assert short
+        http.ClientStubCtrl.on(http.Method.Get, http.StubMatch.Target { target: "/api/news?limit=100&page=1&depth=1" }, 200, r#"{"docs":[{"id":"x"}],"totalPages":2}"#)
+        http.ClientStubCtrl.on(http.Method.Get, http.StubMatch.Target { target: "/api/news?limit=100&page=2&depth=1" }, 429, "limited")
+        let failed = try { payload("https://cms.test", "news", "")?; false } catch { e => e.status == 429 }
+        assert failed
+    }
+}
+
+test "strapi_flat: a custom route with plain page numbers" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on(http.Method.Get, http.StubMatch.Target { target: "/api/posts?page=1" }, 200, r#"{"data":[{"id":1}],"meta":{"pagination":{"page":1,"pageCount":2}}}"#)
+        http.ClientStubCtrl.on(http.Method.Get, http.StubMatch.Target { target: "/api/posts?page=2" }, 200, r#"{"data":[{"id":2}],"meta":{"pagination":{"page":2,"pageCount":2}}}"#)
+        assert ids(strapi_flat("https://cms.test", "posts", "")?) == "1,2"
+    }
+}
+
+test "sync sources: distinguish valid empty collections from incomplete responses" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_get("/api/posts", 200, r#"{"docs":[],"totalPages":1,"totalDocs":0}"#)
+        assert payload("https://cms.test", "posts", "")?.is_empty()
+        http.ClientStubCtrl.on_get("/api/news", 200, r#"{"docs":[],"totalPages":1,"totalDocs":8}"#)
+        assert try { payload("https://cms.test", "news", "")?; false } catch { _ => true }
+        http.ClientStubCtrl.on_get("/api/articles", 200, r#"{"data":[]}"#)
+        assert try { strapi("https://cms.test", "articles", "")?; false } catch { _ => true }
+        http.ClientStubCtrl.on_get("/login", 200, "<html><body>Log in</body></html>")
+        assert try { feed("https://cms.test/login")?; false } catch { _ => true }
+    }
 }

@@ -1,0 +1,23 @@
+namespace bloodstro.loaders
+
+/// Publish a complete, typed collection to a private LoaderContext directory.
+/// Use one writer per collection. Readers see either the previous snapshot or
+/// the complete replacement. An empty successful fetch clears the collection.
+pub fn sync<T: std.Json>(collection: str, dir: str, entries: Vec<bloodstro.content.RawEntry>) -> bloodstro.content.LoadReport needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
+    // Includes duplicate id detection. Never partially apply a bad page.
+    let _ = bloodstro.content.decode_entries<T>(entries)?
+    let ctx = bloodstro.content.LoaderContext.open(collection, dir)
+    let _ = into_store(mut ctx, entries)
+    let dest = ctx.store_file.clone()
+    if ctx.store.updated == 0 && ctx.store.removed == 0 && !entries.is_empty() {
+        return bloodstro.content.LoadReport { collection: collection.clone(), updated: 0, unchanged: ctx.store.unchanged, removed: 0, total: entries.len() }
+    }
+
+    // finish() owns the store format. Keep the staging file on the same filesystem.
+    ctx.store_file = "${dest}.tmp"
+    let report = ctx.finish()?
+    try { std.sys.Fs.rename(ctx.store_file, dest)? } catch {
+        _ => fail bloodstro.content.ContentError { path: dest.clone(), message: "cannot publish the data store" },
+    }
+    report
+}

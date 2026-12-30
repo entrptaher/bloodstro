@@ -68,6 +68,10 @@ pub fn strapi(url: str, collection: str, token: str) -> Vec<bloodstro.content.Ra
     provide { http.DnsLookup, http.ClientFetch(fetch_config()) } { bloodstro.loaders.strapi(url, collection, token)? }
 }
 
+pub fn strapi_flat(url: str, collection: str, token: str) -> Vec<bloodstro.content.RawEntry> needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random } fails { bloodstro.loaders.LoaderError } {
+    provide { http.DnsLookup, http.ClientFetch(fetch_config()) } { bloodstro.loaders.strapi_flat(url, collection, token)? }
+}
+
 pub fn payload(url: str, collection: str, token: str) -> Vec<bloodstro.content.RawEntry> needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random } fails { bloodstro.loaders.LoaderError } {
     provide { http.DnsLookup, http.ClientFetch(fetch_config()) } { bloodstro.loaders.payload(url, collection, token)? }
 }

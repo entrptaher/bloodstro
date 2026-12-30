@@ -14,15 +14,32 @@ Optional remote content loaders for Bloodstro collections, the counterparts of t
 | `strapi(url, collection, token)` / `parse_strapi(text, url)` | Strapi v4 and v5 REST (pages with `pagination[page]` to `meta.pagination.pageCount`) | `documentId`, else `id` | `attributes` (v4) or the entry itself (v5) |
 | `payload(url, collection, token)` / `parse_payload(text, url)` | Payload REST (pages with `page` to `totalPages`) | `id` | the document |
 
-All of them `needs { http.Client }`: provide `http.Client.Host` at the program root (or `http.Client.Stub` in tests)
-and return `Vec<bloodstro.content.RawEntry>`. Validate with `bloodstro.content.collection_from<T>(entries)?` or
-write them into a persisted store with `into_store(mut ctx, entries)` (`bloodstro.content.LoaderContext`).
-Failures are `LoaderError { url, status, message }`.
+Network functions use `http.Client`. Provide `http.Client.Host` at the program root or
+`http.Client.Stub` in tests. Each returns `Vec<bloodstro.content.RawEntry>` or fails with
+`LoaderError { url, status, message }`. The `parse_*` variants read one body offline.
 
-The three CMS loaders send `Authorization: Bearer <token>` (Contentful, Strapi) or
-`Authorization: users API-Key <token>` (Payload) when `token` is not empty, and an empty token reads a public
-collection. Each `parse_*` reads one response body without a request, so a fixture or a cached response can feed a
-collection too. The tests cover both paths against an HTTP stub; no test talks to a live space or server.
+Contentful and Strapi send `Authorization: Bearer <token>`, Payload sends
+`Authorization: users API-Key <token>`. An empty token omits the header. Standard Contentful
+Delivery API requests need a token. Custom Strapi-compatible routes with `?page=N` and a
+server-selected page size can use `strapi_flat(url, collection, token)`.
+
+## Refresh a collection
+
+For one build, use `bloodstro.content.collection_from<T>(entries)?`. For a persistent
+collection, pass the **complete** result to `bloodstro.loaders.sync<T>(name, dir, entries)?`.
+It validates the schema and duplicate ids, calls `into_store`, publishes by rename and returns
+a `bloodstro.content.LoadReport`. Validation and persistence errors are `ContentError`.
+An unchanged nonempty snapshot skips the write. Missing ids are deleted, so an empty result
+clears the collection. Use one writer per collection in a trusted, private directory.
+
+To manage the store yourself, `into_store(mut ctx, entries)` updates a
+`bloodstro.content.LoaderContext` in memory and returns the number inserted or changed.
+Call `ctx.finish()?` to save it. Read with `LoaderContext.open(name, dir)` and
+`bloodstro.content.store_entries<T>(ctx.store)?`.
+
+The [native worker and server](../../examples/cms-sync/README.md) demonstrate one-shot and
+automatic refreshes. See [live checks and limits](../../docs/guides/integrations.md#verification-and-limits)
+for supported pagination, provider tests and anonymous API results.
 
 ## Fonts (`fonts.blood`)
 

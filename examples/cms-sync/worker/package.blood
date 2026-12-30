@@ -1,0 +1,9 @@
+Package {
+    name: "site"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "bloodstro.loaders", source: .Path { path: "../loaders" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "bloodstro.content", source: .Path { path: "../content" } }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+}

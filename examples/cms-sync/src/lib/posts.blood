@@ -1,0 +1,15 @@
+namespace site.lib.posts
+
+// Both binaries compile this contract. The worker validates before publishing.
+@derive(std.Json)
+pub struct Post {
+    pub title: str
+}
+
+pub const DIR: str = ".cms"
+pub const NAME: str = "posts"
+
+pub fn read() -> Vec<bloodstro.content.DataEntry<Post>> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
+    let c = bloodstro.content.LoaderContext.open(NAME, DIR)
+    bloodstro.content.store_entries<Post>(c.store)?
+}

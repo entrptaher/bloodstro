@@ -4,8 +4,8 @@ Bloodstro includes build-time content loaders, database support and server sessi
 [Stillroom storefront](../../examples/storefront/README.md) uses Blood for password accounts
 and calls the optional Blood Shop HTTP API for products, baskets and hosted test checkout.
 
-The snippets below are listings. See the [Field Notes demo](../../bloodstro-demo/README.md)
-for runnable loader and database examples.
+[Reading room](../../examples/cms-sync/README.md) runs live content updates with a native Blood
+worker. [Field Notes](../../bloodstro-demo/README.md) includes offline CMS and database examples.
 
 ## Remote content at build time
 
@@ -25,7 +25,7 @@ exactly as a Markdown collection is validated. The full function list is in `blo
 | `strapi(url, collection, token)` / `parse_strapi(text, url)` | Strapi v4 and v5 REST | `documentId`, else `id` | `attributes` (v4) or the entry itself (v5) |
 | `payload(url, collection, token)` / `parse_payload(text, url)` | Payload REST | `id` | the document |
 
-Two calling conventions:
+Choose how to supply the HTTP client.
 
 - `bloodstro.loaders.<fn>` needs `http.Client`. Provide `http.Client.Host` at the program root, or
   `http.Client.Stub` in tests.
@@ -37,8 +37,43 @@ Two calling conventions:
 
 Failures are `bloodstro.loaders.LoaderError { url, status, message }`; `e.format()` renders one line for a page.
 The three CMS loaders send `Authorization: Bearer <token>` (Contentful, Strapi) or
-`Authorization: users API-Key <token>` (Payload) when the token is not empty; an empty token reads a public
-collection.
+`Authorization: users API-Key <token>` (Payload) when a token is supplied. An empty token omits the header.
+Contentful's Delivery API normally requires a token.
+
+### Automatic updates without a rebuild
+
+Run the [Reading room example](../../examples/cms-sync/README.md) from a source checkout with
+Blood 0.0.19 and `bloodstro` on PATH. The following commands build both native binaries and
+populate the store with one public read.
+
+```sh
+cd examples/cms-sync
+./build.sh
+bloodstro build
+CMS_URL=https://jsonplaceholder.typicode.com/posts ./out/refresh
+./dist/server --host 127.0.0.1 --in-process
+```
+
+In another terminal in the same directory, run the following command to replace those
+posts with Payload titles and refresh every 15 minutes.
+
+```sh
+CMS_PROVIDER=payload CMS_URL=https://payloadcms.com CMS_INTERVAL=900 ./out/refresh
+```
+
+Reload [the page](http://127.0.0.1:4412/) after a poll. The [worker](../../examples/cms-sync/worker/main.blood)
+fetches all pages, then calls `bloodstro.loaders.sync<Post>("posts", ".cms", entries)?`.
+The [reader](../../examples/cms-sync/src/lib/posts.blood) opens the store on every request.
+The page disables route and HTTP caching. Static pages still require a rebuild.
+
+`sync<T>` checks unique ids and the schema before applying the full collection. It writes
+a temporary store in the same directory, then renames it over the old file. The report
+counts inserts and edits together as `updated`, plus `unchanged`, `removed` and `total`.
+A valid empty response clears the store. A fetch, validation or write failure keeps
+the previous snapshot. Use a single writer and a private persistent directory outside
+`public/` and `dist/`. The snapshot includes every normalized field. Pass credentials
+only to the worker. Use trusted endpoint configuration, since the client allows HTTP
+and private addresses for self-hosted services.
 
 ### Reading response bodies from files: the demo's Dispatch section
 
@@ -69,19 +104,29 @@ list `std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots` (plus `std.sys.C
 `bloodstro-demo/src/lib/sitemap.blood`, `bloodstro-demo/ondemand/src/lib/sitemap.blood` and
 `bloodstro-demo/src/pages/sitemap-0.xml.blood` do that.
 
-### What is tested, and what is not
+### Verification and limits
 
-- `bloodstro/loaders/src/loaders_tests.blood` has 11 tests, all against `http.Client.Stub`: paging for Contentful
-  (`skip` to `total`), Strapi (`pagination[page]` to `meta.pagination.pageCount`), Payload (`page` to
-  `totalPages`), Airtable (`offset`), Notion (`next_cursor`) and PocketBase (`totalPages`); the Strapi v4 and v5
-  shapes; the id fallbacks; HTTP errors and missing ids; and the `parse_*` functions.
-- No test talks to a live Contentful space, Strapi server, Payload instance, Notion, Airtable, PocketBase or
-  GitHub. Tokens, rate limits, real TLS to those hosts and their undocumented response quirks are unverified.
-- `into_store(mut ctx, entries)` (a persisted store instead of a per-build read) is documented in
-  `bloodstro/loaders/README.md` and is not covered by those 11 tests.
-- Build-time fetches allow `http://` and private addresses, as Astro's loaders do. The on-demand image endpoint
-  keeps `image.domains` / `image.remotePatterns` in front of every hop, refuses non-2xx answers and bodies over
-  `max_bytes`.
+The [offline tests](../../bloodstro/loaders/src/loaders_tests.blood) exercise request and response
+shapes with `http.Client.Stub`. [Store tests](../../bloodstro/loaders/src/sync_tests.blood) use
+temporary directories. The example's [loopback test](../../examples/cms-sync/test.sh) runs two
+native servers and a poller, then changes the source while the reader stays up.
+Use `./test.sh --live` in the built example for optional anonymous HTTPS checks.
+The following observations are from public reads with Blood 0.0.19. Counts can change.
+
+| Provider | Live result | Offline coverage and limits |
+|---|---|---|
+| Payload | [Public posts](https://payloadcms.com/api/posts?limit=100&page=1&depth=1) returned 131 documents over two pages. | Stubs cover the API-key header and a failure on page two. No authenticated live read. |
+| Strapi | A [compatible store demo](https://strapi-store-server.onrender.com/api/products?page=1) returned 21 v4-shaped products over three pages with `strapi_flat`. | This custom API uses `?page=N`. Standard `strapi` bracket pagination, v5 `documentId` and bearer auth have stub coverage only. |
+| Contentful | An anonymous Delivery API request returned 401 and the previous store stayed available. | Bearer auth, `fields`, `sys.id` and `skip` paging have stub coverage. No live space was read successfully. |
+| JSON and feeds | [JSONPlaceholder](https://jsonplaceholder.typicode.com/posts) returned 100 posts. [BBC World RSS](https://feeds.bbci.co.uk/news/world/rss.xml) returned 32 items and the [uv Atom feed](https://github.com/astral-sh/uv/releases.atom) returned 10 entries. | Generic JSON reads one response. Feeds keep only the current items. |
+| GitHub releases | A separate native `github_releases` call for [octokit/rest.js](https://api.github.com/repos/octokit/rest.js/releases?per_page=100) returned 100 releases. | The loader requests only the first page. The example's feed mode uses Atom. |
+| PocketBase, Airtable and Notion | No live read. | Stubs cover PocketBase pages, Airtable offsets and a single Notion database query. The worker supports PocketBase. |
+
+Live CMS loaders require pagination totals (`total`, `meta.pagination.pageCount` or `totalPages`).
+Use `parse_*` for individual response bodies without pagination metadata. Paginated loaders
+fail if more than 1,000 pages are required. Separate HTTP requests cannot guarantee a
+consistent view if records change mid-fetch. Rate limits and provider-specific access rules
+depend on the deployment.
 
 ## Database (server output)
 
