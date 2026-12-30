@@ -137,6 +137,29 @@ pub fn google(family: str, weights: Vec<str>, styles: Vec<str>, subsets: Vec<str
     download_faces(parse_faces(get_text(url)?), dir, subsets)?
 }
 
+// Fontsource's CSS shortens hex endpoints. Its metadata uses at least four
+// digits, including for the upper endpoint of a range. Leave wildcards alone.
+fn fontsource_ranges(raw: str) -> str {
+    if raw.is_empty() { return "" }
+    let ranges: Vec<str> = []
+    for item in raw.split(",") {
+        let r = std.text.ascii_upper_str(item.trim().clone())
+        if !r.starts_with("U+") || r.contains("?") {
+            ranges.push(item.trim().clone())
+            continue
+        }
+        let ends: Vec<str> = []
+        for v in r[2..r.len()].clone().split("-") {
+            let code = v.trim().clone()
+            if code.is_empty() { return raw.clone() }
+            while code.len() < 4 { code = "0$code" }
+            ends.push(code.clone())
+        }
+        ranges.push("U+${std.text.join(ends, "-")}")
+    }
+    std.text.join(ranges, ", ")
+}
+
 /// `fontProviders.fontsource()`: `https://cdn.jsdelivr.net/npm/@fontsource/<id>@latest/<weight>[-italic].css` per
 /// weight and style. `cdn` "" = jsdelivr.
 pub fn fontsource(id: str, weights: Vec<str>, styles: Vec<str>, subsets: Vec<str>, dir: str, cdn: str) -> Vec<bloodstro.extras.fonts.FontVariant> needs { std.sys.Fs, http.Client } fails { ProviderError } {
@@ -153,13 +176,16 @@ pub fn fontsource(id: str, weights: Vec<str>, styles: Vec<str>, subsets: Vec<str
             let fixed: Vec<Face> = []
             for f in faces {
                 let u = if f.url.starts_with("./") { "${base}/${id}@latest/${f.url[2..f.url.len()]}" } else { f.url.clone() }
-                // the comment before a Fontsource face is `<id>-<subset>-<weight>-<style>`
+                // New stylesheets omit the subset comment. The WOFF file
+                // still uses <id>-<subset>-<weight>-<style>, including latin-ext.
                 let sb = f.subset.clone()
                 let pre = "${id}-"
+                let file = std.path.file_name(f.url.split("?")[0].clone()) ?? ""
+                if file.starts_with(pre) { sb = file.split(".")[0].clone() }
                 if sb.starts_with(pre) { sb = sb[pre.len()..sb.len()].clone() }
                 let suf = "-${w}-${s}"
                 if sb.ends_with(suf) { sb = sb[0..sb.len() - suf.len()].clone() }
-                fixed.push(Face { weight: f.weight.clone(), style: f.style.clone(), url: u, unicode_range: f.unicode_range.clone(), subset: sb, format: f.format.clone() })
+                fixed.push(Face { weight: f.weight.clone(), style: f.style.clone(), url: u, unicode_range: fontsource_ranges(f.unicode_range), subset: sb, format: f.format.clone() })
             }
             for v in download_faces(fixed, dir, subsets)? { all.push(v.clone()) }
         }

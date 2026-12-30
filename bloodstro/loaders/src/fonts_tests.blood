@@ -23,3 +23,19 @@ test "google provider: css2 url, faces parsed, latin subset downloaded and cache
         assert fs[0].subset == "cyrillic"
     }
 }
+
+test "fontsource selects a hyphenated subset without CSS comments and formats its ranges" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsfontsource")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        provide { http.Client.Stub(.empty()) } {
+            let css = "@font-face{src:url(./files/roboto-mono-latin-400-normal.woff2) format(woff2);unicode-range:U+20-7E;}@font-face{src:url(./files/roboto-mono-latin-ext-400-normal.woff2) format(woff2);unicode-range:U+d, U+20-7E, U+10000, U+4??;}"
+            http.ClientStubCtrl.on_get("/roboto-mono@latest/400.css", 200, css)
+            http.ClientStubCtrl.on_get("/roboto-mono@latest/files/roboto-mono-latin-ext-400-normal.woff2", 200, "LATINEXT")
+            let vs = fontsource("roboto-mono", ["400"], ["normal"], ["latin-ext"], t.path(), "https://cdn.test")?
+            assert vs.len() == 1
+            assert vs[0].unicode_range == "U+000D, U+0020-007E, U+10000, U+4??"
+            assert std.sys.Fs.read_text(vs[0].src[0])? == "LATINEXT"
+        }
+    }
+}
