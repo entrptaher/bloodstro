@@ -110,6 +110,8 @@ ASTRO_DIR = os.environ.get("ASTRO_DIR") or os.path.join(REPO_ROOT, "astro-compar
 _PINNED = os.path.expanduser("~/.blood/toolchains/v0.0.19")
 _BLOOD_BIN = _PINNED if os.path.isfile(os.path.join(_PINNED, "blood")) else os.path.expanduser("~/.blood/bin")
 ENV = dict(os.environ, PATH=_BLOOD_BIN + ":" + os.environ["PATH"])
+# The optional Sätteri processor runs from fixture directories, outside the Astro checkout.
+ENV.setdefault("BLOODSTRO_ASTRO_NM", os.path.abspath(os.path.join(ASTRO_DIR, "node_modules")))
 # esbuild (TypeScript in scripts): the CLI needs the binary. Found once here so every area sees it (before, only compiler_scripts and
 # demo_compare looked, and a demo_* area run alone failed to build); an explicit ESBUILD wins.
 if not ENV.get("ESBUILD"):
