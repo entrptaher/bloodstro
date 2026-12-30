@@ -289,7 +289,7 @@ fn ensure_runner(root: str, fw: str, mods: Vec<(str, str)>) -> Runner needs { st
     if !ensure_runner_lock(dir.clone())? { return Runner { bin: "", error: "blood pkg lock failed for the integrations runner" } }
     std.sys.Fs.make_dir_all(std.path.join(dir.clone(), "bin"))?
     let args: Vec<str> = ["build", "site.main", "-o", bin.clone(), "--dev"]
-    let o = run_blood_retry_in(root, dir.clone(), args)?
+    let o = run_blood_retry_in(dir.clone(), "integ", args)?
     if !exit_ok(o) { return Runner { bin: "", error: "integrations do not compile:\n${o.stdout}" } }
     write_if_changed(stamp, dg)?
     Runner { bin, error: "" }
@@ -316,13 +316,13 @@ fn ensure_runner_lock(dir: str) -> bool needs { std.sys.Process, std.sys.Fs, std
     if !exit_ok(o) { o = run_cmd("blood", ["pkg", "lock"], dir.clone(), false)? }
     if !exit_ok(o) { return false }
     std.sys.Fs.make_dir_all(cache_dir)?
-    std.sys.Fs.write(cached, std.sys.Fs.read(lock)?)?
+    std.sys.Fs.write_atomic(cached, std.sys.Fs.read(lock)?)?
     true
 }
 
-/// `blood args` in `dir` with this project's database for integrations (`kind` "integ").
-fn run_blood_retry_in(root: str, dir: str, args: Vec<str>) -> std.sys.Output needs { std.sys.Process, std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
-    run_runner_build(dir, blood_args_in(root, "integ", args)?)?
+/// Use the actual workspace for the database key and garbage collection owner.
+fn run_blood_retry_in(dir: str, kind: str, args: Vec<str>) -> std.sys.Output needs { std.sys.Process, std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+    run_runner_build(dir.clone(), blood_args_in(dir, kind, args)?)?
 }
 
 /// Run one fully configured build command. Callers select the store once, including on retries.
@@ -699,7 +699,7 @@ pub fn ensure_config_eval(root: str, fw: str) -> Vec<str> needs { std.sys.Fs, st
         if !ensure_runner_lock(dir.clone())? { return ["config: blood pkg lock failed for the config evaluator"] }
         let bin = std.path.join(dir.clone(), "bin/eval")
         std.sys.Fs.make_dir_all(std.path.join(dir.clone(), "bin"))?
-        let o = run_blood_retry_in(root, dir.clone(), ["build", "site.main", "-o", bin.clone(), "--dev"])?
+        let o = run_blood_retry_in(dir.clone(), "cfgeval", ["build", "site.main", "-o", bin.clone(), "--dev"])?
         if !exit_ok(o) { return ["config: the config does not compile:\n${o.stdout.trim()}"] }
         let r = run_cmd(bin, [], root, false)?
         if !exit_ok(r) { return ["config: config() failed:\n${r.stdout.trim()}"] }
