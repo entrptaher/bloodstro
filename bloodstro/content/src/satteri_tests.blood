@@ -53,3 +53,19 @@ test "render_page_md_html applies config source, heading-id and html hooks for S
         assert b.starts_with("<div class=\"hooked\">") && b.contains("<h1 id=\"h1-custom\">Yo</h1>")
     }
 }
+
+test "satteri cache retries missing, interrupted and failed renders" {
+    provide { std.sys.SystemFs } {
+        let path = ".satteri-cache-retry-test.json"
+        std.sys.write_text(path, "{")?
+        assert cached_satteri(path) is .None
+        let r = SatteriReply { ok: false, html: "", headings: [], error: "missing optional module" }
+        std.sys.write_text(path, std.json.encode(r))?
+        assert cached_satteri(path) is .None
+        let rendered = SatteriReply { ok: true, html: "<p>text</p>", headings: [], error: "" }
+        std.sys.write_text(path, std.json.encode(rendered))?
+        assert cached_satteri(path) is .Some(_)
+        std.sys.Fs.remove(path)?
+        assert cached_satteri(path) is .None
+    }
+}

@@ -91,6 +91,12 @@ try {
 }
 """
 
+fn cached_satteri(path: str) -> Option<SatteriReply> needs { std.sys.Fs } {
+    let text = std.sys.Fs.read_text(path) catch { _ => return .None }
+    let reply = std.json.decode<SatteriReply>(text) catch { _ => return .None }
+    if reply.ok { .Some(reply) } else { .None }
+}
+
 fn run_satteri_node(src: str, cfg: MarkdownConfig, cache_dir: str) -> SatteriReply needs { std.sys.Fs, std.sys.Process } fails { ContentError } {
     try { std.sys.Fs.make_dir_all(cache_dir)? } catch {
         _ => fail ContentError { path: cache_dir.clone(), message: "cannot create satteri cache directory" },
@@ -103,21 +109,21 @@ fn run_satteri_node(src: str, cfg: MarkdownConfig, cache_dir: str) -> SatteriRep
     let tag = "${hex16(h1)}${hex16(h2)}"
     let script_path = std.path.join(cache_dir, "satteri-bridge.mjs")
     let out_path = std.path.join(cache_dir, "${tag}.out.json")
-    let cached = try { std.sys.Fs.exists(out_path)? } catch { _ => false }
-    if !cached {
-        let in_path = std.path.join(cache_dir, "${tag}.in.json")
-        try { std.sys.Fs.write(script_path, std.bytes.of_str(SATTERI_SCRIPT))? } catch {
-            _ => fail ContentError { path: script_path, message: "cannot write satteri bridge script" },
-        }
-        try { std.sys.Fs.write(in_path, rb)? } catch {
-            _ => fail ContentError { path: in_path.clone(), message: "cannot write satteri request" },
-        }
-        let cmd = std.sys.command("node")
-        for a in [script_path, in_path.clone(), out_path.clone()] { std.sys.arg(mut cmd, a) }
-        let ran = try { let _ = std.sys.Process.run(cmd)?; true } catch { _ => false }
-        try { std.sys.Fs.remove(in_path)? } catch { _ => () }
-        if !ran { fail ContentError { path: path_for_err(src), message: "node failed to run the Sätteri markdown processor" } }
+    // A previous attempt can fail before the optional processor is installed. Such a
+    // diagnostic (or a truncated JSON file) must never prevent a successful retry.
+    if cached_satteri(out_path) is .Some(reply) { return reply }
+    let in_path = std.path.join(cache_dir, "${tag}.in.json")
+    try { std.sys.Fs.write(script_path, std.bytes.of_str(SATTERI_SCRIPT))? } catch {
+        _ => fail ContentError { path: script_path, message: "cannot write satteri bridge script" },
     }
+    try { std.sys.Fs.write(in_path, rb)? } catch {
+        _ => fail ContentError { path: in_path.clone(), message: "cannot write satteri request" },
+    }
+    let cmd = std.sys.command("node")
+    for a in [script_path, in_path.clone(), out_path.clone()] { std.sys.arg(mut cmd, a) }
+    let ran = try { let result = std.sys.Process.run(cmd)?; match result.status { .Code { code } => code == 0, _ => false } } catch { _ => false }
+    try { std.sys.Fs.remove(in_path)? } catch { _ => () }
+    if !ran { fail ContentError { path: path_for_err(src), message: "node failed to run the Sätteri markdown processor" } }
     let text = try { std.sys.Fs.read_text(out_path)? } catch {
         _ => fail ContentError { path: path_for_err(src), message: "cannot read satteri output" },
     }
