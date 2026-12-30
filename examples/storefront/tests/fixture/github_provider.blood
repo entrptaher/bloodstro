@@ -1,0 +1,8 @@
+namespace site.lib.view
+
+// Compile only in the disposable test copy. Never read or transmit configured credentials.
+fn github_provider(_ctx: bloodstro.rt.Ctx) -> GitHub {
+    GitHub { client: "test-client", secret: "test+secret&only",
+        origin: "http://127.0.0.1:45454", profile: "http://127.0.0.1:45454/user",
+        transport: http.ClientFetchConfig { allow_http: true, allow_private_ips: true } }
+}

@@ -95,7 +95,7 @@ fn mail_page(mut ctx: bloodstro.rt.Ctx, path: str, post: bool, member_email: str
     if verify { return account(ctx, email, now, connected, message)? }
     if path == "/reset" && status == 200 {
         if member_email == email { let _ = ctx.delete_cookie("stillroom", "/") }
-        return Page { mode: "login", message, mail: true }
+        return Page { mode: "login", message, mail: true, github: github_provider(ctx).enabled() }
     }
     Page { mode: if request && status != 200 { "forgot" } else { "reset" }, message }
 }

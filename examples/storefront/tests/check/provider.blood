@@ -1,0 +1,79 @@
+namespace stillroom
+
+// This standalone test binary only speaks to the private fixture build.
+const SITE: str = "http://127.0.0.1:45453"
+const PROVIDER: str = "http://127.0.0.1:45454"
+const CALLBACK: str = "http://127.0.0.1:45453/github/callback"
+
+fn parameter(raw: str, name: str) -> str {
+    let pairs = try { http.parse_query_pairs(raw)? } catch { _ => return "" }
+    for p in pairs { if p.0 == name { return p.1.clone() } }
+    ""
+}
+
+fn authorize(raw: str) -> http.Response {
+    let state = parameter(raw, "state")
+    let challenge = parameter(raw, "code_challenge")
+    if parameter(raw, "client_id") != "test-client" || parameter(raw, "redirect_uri") != CALLBACK ||
+        parameter(raw, "code_challenge_method") != "S256" || challenge.len() != 43 || state.len() != 64 ||
+        !parameter(raw, "scope").is_empty() || raw.contains("secret") || raw.contains("code_verifier") {
+        return http.Response.text(400, "invalid authorization request")
+    }
+    // Echo the challenge in the fake code so /access_token can check the original S256.
+    let account = if parameter(raw, "account") == "other" { "other" } else { "reader" }
+    http.Response.text(302, "").with_header("Location", "$CALLBACK?state=$state&code=$account.$challenge")
+}
+
+fn exchange(req: http.Request) -> http.Response {
+    let form = std.bytes.to_str(req.body_bytes()) ?? ""
+    let verifier = parameter(form, "code_verifier")
+    let challenge = std.enc.base64_str(std.crypto.sha256(verifier), .UrlNoPad)
+    let code = parameter(form, "code")
+    if req.header("Content-Type") != .Some("application/x-www-form-urlencoded") ||
+        req.header("Accept") != .Some("application/json") || parameter(form, "client_id") != "test-client" ||
+        parameter(form, "client_secret") != "test+secret&only" || parameter(form, "redirect_uri") != CALLBACK ||
+        verifier.len() != 64 || (code != "reader.$challenge" && code != "other.$challenge") {
+        return http.Response.text(200, "{\"error\":\"bad_verification_code\"}")
+    }
+    let who = code.split(".")[0].clone()
+    http.Response.text(200, "{\"access_token\":\"fixture-$who-token\",\"token_type\":\"bearer\",\"scope\":\"\"}").with_content_type("application/json")
+}
+
+layer TestGitHub: http.App {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/login/oauth/authorize", 1)?
+        b.add(.Post, "/login/oauth/access_token", 2)?
+        b.add(.Get, "/user", 3)?
+        b.add(.Get, "/v1/orders/ord_private", 4)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(answer) { return answer }
+        if req.route_id == 1 { return authorize(std.bytes.to_str(req.query()) ?? "") }
+        if req.route_id == 2 { return exchange(req) }
+        let bearer = req.header("Authorization") ?? ""
+        if req.route_id == 4 {
+            if bearer != "Bearer pk_test" || req.header("Order-Token") != .Some("ot_private") { return http.Response.text(401, "") }
+            return http.Response.text(200, "{\"id\":\"ord_private\",\"number\":\"OTHER-42\",\"status\":\"confirmed\",\"payment_status\":\"paid\",\"fulfilment_status\":\"unfulfilled\",\"being_checked\":false,\"totals\":{\"total\":null},\"lines\":[]}").with_content_type("application/json")
+        }
+        if bearer != "Bearer fixture-reader-token" && bearer != "Bearer fixture-other-token" {
+            return http.Response.text(401, "")
+        }
+        let id: u64 = if bearer == "Bearer fixture-reader-token" { 12345 } else { 56789 }
+        // Both profiles present the same local email and handle. Only the numeric ID matters.
+        http.Response.text(200, "{\"id\":$id,\"login\":\"reader\",\"email\":\"other@example.test\"}").with_content_type("application/json")
+    }
+}
+
+pub fn main() fails { std.sys.IoError, http.RouteConflict } {
+    provide { std.sys.Host, TestGitHub } {
+        let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(45454), std.sys.ListenOptions {})?
+        defer { std.sys.Net.close(move listener) ?? () }
+        std.sys.Net.set_nonblocking(listener, true)?
+        std.sys.Stdio.eprintln("listening on $PROVIDER")
+        let start = std.sys.Clock.now()
+        http.serve_on(listener, http.ServeOptions { tick_ms: .Some(100) }, |_ms: u64| -> http.TickAction {
+            if std.sys.Clock.now() - start > 45000000000 { .Stop } else { .Continue }
+        })?
+    }
+}

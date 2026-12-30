@@ -37,6 +37,7 @@ fn enrolled(email: str) -> bool needs { sql.Db } fails { sql.Error } {
 }
 
 fn remove_factor(email: str) needs { sql.Db } fails { sql.Error } {
+    let _ = sql.exec("DELETE FROM github_pending WHERE member = ?", [sql.text(email)])?
     let _ = sql.exec("DELETE FROM factors WHERE member = ?", [sql.text(email)])?
     let _ = sql.exec("DELETE FROM visits WHERE member = ?", [sql.text(email)])?
 }
@@ -58,6 +59,13 @@ fn second_factor(email: str, key: str, code: str, now: i64, login: bool) -> u16 
 }
 
 struct Setup { status: u16 = 400, seed: str = "", backup: str = "" }
+
+fn password_matches(email: str, password: str) -> bool needs { sql.Db } fails { sql.Error } {
+    let rows = sql.query_as<Credential>("SELECT salt, argon2id FROM members WHERE email = ?", [sql.text(email)])?
+    if rows.len() != 1 { return false }
+    let hash = password_hash(password, rows[0].salt)
+    !hash.is_empty() && std.crypto.ct_eq(hash, rows[0].argon2id)
+}
 
 fn manage_factor(ctx: bloodstro.rt.Ctx, email: str, fields: Vec<(str, str)>, now: i64) -> Setup
     needs { sql.Db, std.sys.Random } fails { sql.Error } {
@@ -81,10 +89,7 @@ fn manage_factor(ctx: bloodstro.rt.Ctx, email: str, fields: Vec<(str, str)>, now
         let _ = sql.exec("DELETE FROM visits WHERE member = ? AND digest <> ?", [sql.text(email), sql.text(cookie)])?
         return Setup { status: 200, backup }
     }
-    let rows = sql.query_as<Credential>("SELECT salt, argon2id FROM members WHERE email = ?", [sql.text(email)])?
-    if rows.len() != 1 { return Setup {} }
-    let hash = password_hash(field(fields, "current"), rows[0].salt)
-    if hash.is_empty() || !std.crypto.ct_eq(hash, rows[0].argon2id) { return Setup {} }
+    if !password_matches(email, field(fields, "current"))? { return Setup {} }
     if ctx.path == "/mfa/disable" {
         if !enrolled(email)? || second_factor(email, key, code, now, false)? != 200 { return Setup {} }
         remove_factor(email)?

@@ -72,6 +72,12 @@ step transactionally to reject replays. Blood's ChaCha20-Poly1305 protects each 
 seed in Base32 form with a random 12-byte nonce and the account address as associated data.
 SQLite stores only a SHA-256 digest of the random 16-byte recovery code.
 
+## GitHub sign-in
+
+Follow the [GitHub setup and offline test](GITHUB.md) to link an existing local
+account by GitHub user ID. Signing in through GitHub still requires a fresh
+authenticator code when enrolled. Keep your local password for recovery.
+
 ## Evidence and limits
 
 Run [the server tests](tests/check/store_tests.blood) after building.
@@ -99,10 +105,10 @@ an isolated build, separate from the committed Blood test.
   supplies the crypto primitives. They are unaudited. HTTP is plaintext on loopback.
 - The [OWASP recovery guidance](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)
   informed the generic request response and single-use, time-limited codes.
-- OAuth and passkeys are outside this working demo. [verx-auth](https://github.com/opraying/verx-auth/tree/b87078ef09206c4a96a2c7063e56aff563742c5a)
+- Passkeys and OIDC are outside this working demo. [verx-auth](https://github.com/opraying/verx-auth/tree/b87078ef09206c4a96a2c7063e56aff563742c5a)
   is MIT and targets Blood 0.0.25. Its OIDC and common passkey algorithms need additional
   signature verifiers. Passkeys also require browser WebAuthn integration. The
   [Blood AuthKit demo](https://github.com/amandamartin-dev/blood-authkit/tree/893c28b96113bbd2f1911d0834d6ad3f3a30e40d)
   uses Node for token verification. [Blood 0.0.19 JWT](https://github.com/anomalyco/blood/blob/v0.0.19/pkg/jwt/README.md)
-  supports HMAC and Ed25519, without RS256 or remote key discovery. No provider credentials,
-  outbound authorization requests, JavaScript runtime or external mail service are used here.
+  supports HMAC and Ed25519, without RS256 or remote key discovery. The default setup needs no provider credentials,
+  JavaScript runtime or external mail service.

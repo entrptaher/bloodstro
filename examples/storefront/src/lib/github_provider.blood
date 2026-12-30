@@ -1,0 +1,10 @@
+namespace site.lib.view
+
+// The offline test replaces this file in a private build. No endpoint overrides.
+fn github_provider(ctx: bloodstro.rt.Ctx) -> GitHub {
+    GitHub {
+        client: ctx.get_secret("STILLROOM_GITHUB_CLIENT_ID") ?? "",
+        secret: ctx.get_secret("STILLROOM_GITHUB_CLIENT_SECRET") ?? "",
+        origin: "https://github.com", profile: "https://api.github.com/user"
+    }
+}

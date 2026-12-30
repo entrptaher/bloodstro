@@ -1,0 +1,223 @@
+namespace stillroom
+
+const CURRENT: str = "current=one+unique+test+password"
+
+fn gh_post(path: str, body: str, cookie: str) -> http.ClientResponse needs { http.Client } fails { http.InvalidHeader, http.ClientError } {
+    order_post(SITE, path, body, cookie)?
+}
+
+fn gh_cookie(reply: http.ClientResponse, prefix: str) -> str {
+    for h in reply.headers.get_all("set-cookie") {
+        if h.starts_with(prefix) && !h.contains("Max-Age=0") {
+            assert h.contains("HttpOnly") && h.contains("SameSite=Lax")
+            return h.split(";")[0].clone()
+        }
+    }
+    ""
+}
+
+struct Flow { callback: str, cookie: str }
+
+fn consent(visit: str, account: str) -> Flow needs { http.Client } fails { http.InvalidHeader, http.ClientError } {
+    let start = if visit.is_empty() { gh_post("/github/login", "", "")? } else { gh_post("/github/link", CURRENT, visit)? }
+    let url = start.header("location") ?? ""
+    assert start.status == 303 && url.starts_with("$PROVIDER/login/oauth/authorize?")
+    assert !url.contains("test+secret") && !url.contains("test%2Bsecret")
+    let cookie = gh_cookie(start, "stillroom_github=")
+    assert !cookie.is_empty() && (start.header("set-cookie") ?? "").contains("Max-Age=300")
+    let reply = order_get("$url&account=$account", "")?
+    let callback = reply.header("location") ?? ""
+    assert reply.status == 302 && callback.starts_with("$CALLBACK?state=")
+    Flow { callback, cookie }
+}
+
+fn complete(visit: str, account: str) -> http.ClientResponse needs { http.Client } fails { http.InvalidHeader, http.ClientError } {
+    let flow = consent(visit, account)?
+    let cookies = if visit.is_empty() { flow.cookie.clone() } else { "$visit; ${flow.cookie}" }
+    order_get(flow.callback, cookies)?
+}
+
+fn check_links() needs { http.Client, sql.Db } fails { http.InvalidHeader, http.ClientError, sql.Error } {
+    assert order_get("$SITE/login", "")?.text()?.contains("Sign in with GitHub")
+    assert order_get("$SITE/github/login", "")?.status == 404
+    assert gh_post("/github/link", CURRENT, "")?.status == 401
+    let forged = http.ClientRequest.post("$SITE/github/login").with_header("Origin", "https://other.invalid")?
+        .with_header("Content-Type", "application/x-www-form-urlencoded")?.with_text_body("")
+    assert http.Client.execute(forged)?.status == 403
+    let reader = session(gh_post("/register", ACCOUNT, "")?)
+    let other = session(gh_post("/register", "email=other%40example.test&password=one+unique+test+password", "")?)
+    assert order_get("$SITE/account", reader)?.text()?.contains("Link GitHub")
+    assert gh_post("/github/login", "", reader)?.status == 403
+    assert gh_post("/github/link", "current=wrong", reader)?.status == 401
+    // A provider email matching the other registered member grants no access.
+    assert complete("", "reader")?.status == 401
+    let link = consent(reader, "reader")?
+    let cookies = "$reader; ${link.cookie}"
+    assert order_get(link.callback, reader)?.status == 400
+    assert order_get(link.callback, "$other; ${link.cookie}")?.status == 400
+    let second = session(gh_post("/login", ACCOUNT, "")?)
+    assert order_get(link.callback, "$second; ${link.cookie}")?.status == 400
+    let wrong = "$CALLBACK?state=0000000000000000000000000000000000000000000000000000000000000000&code=x"
+    assert order_get(wrong, cookies)?.status == 400
+    let linked = order_get(link.callback, cookies)?
+    assert linked.status == 303 && linked.header("location") == .Some("/account")
+    assert order_get(link.callback, cookies)?.status == 400
+    assert order_get("$SITE/account", reader)?.text()?.contains("Linked to GitHub user ID 12345")
+    assert complete(other, "reader")?.status == 409
+    assert complete("", "other")?.status == 401
+    assert gh_post("/logout", "", reader)?.status == 303
+    let login = consent("", "reader")?
+    assert order_get(login.callback, "")?.status == 400
+    assert order_get(login.callback, "$other; ${login.cookie}")?.status == 400
+    let ok = order_get(login.callback, login.cookie)?
+    let fresh = gh_cookie(ok, "stillroom=")
+    assert ok.status == 303 && !fresh.is_empty() && fresh != reader
+    assert !ok.text()?.contains("fixture-reader-token")
+    let account = order_get("$SITE/account", fresh)?.text()?
+    assert account.contains("reader@example.test") && !account.contains("other@example.test")
+    assert order_get("$SITE/orders", other)?.text()?.contains("You have no orders yet.")
+    let shop = "http://localhost:45454/${std.enc.hex_str(std.crypto.sha256("pk_test"))}"
+    let _ = sql.exec("INSERT INTO shop_receipts VALUES (?, 'other@example.test', 'private', 'ord_private', 'ot_private', 'OTHER-42')", [sql.text(shop)])?
+    let receipt = "$SITE/orders?receipt=private"
+    assert order_get(receipt, other)?.text()?.contains("Order OTHER-42")
+    assert order_get(receipt, fresh)?.status == 404
+    assert order_get("$SITE/orders", fresh)?.text()?.contains("You have no orders yet.")
+    assert order_get(login.callback, login.cookie)?.status == 400
+    assert gh_post("/github/unlink", CURRENT, fresh)?.status == 303
+    assert order_get("$SITE/account", fresh)?.status == 303 && order_get("$SITE/account", second)?.status == 303
+    assert complete("", "reader")?.status == 401
+    assert order_get("$SITE/account", other)?.status == 200
+    let revoked = consent(other, "other")?
+    assert gh_post("/logout", "", other)?.status == 303
+    assert order_get(revoked.callback, "$other; ${revoked.cookie}")?.status == 400
+    assert sql.scalar<i64>("SELECT count(*) FROM github_links", [])? == 0
+}
+
+fn check_denial() needs { http.Client, sql.Db } fails { http.InvalidHeader, http.ClientError, sql.Error } {
+    let expired = consent("", "reader")?
+    assert sql.exec("UPDATE github_flows SET expires = 0 WHERE member = ''", [])? == 1
+    assert order_get(expired.callback, expired.cookie)?.status == 400
+    let flow = consent("", "reader")?
+    let prefix = flow.callback.split("&code=")[0].clone()
+    let denied = order_get("$prefix&error=access_denied", flow.cookie)?
+    assert denied.status == 400 && gh_cookie(denied, "stillroom=").is_empty()
+    assert order_get(flow.callback, flow.cookie)?.status == 400
+    let again = consent("", "reader")?
+    assert flow.cookie != again.cookie
+    assert order_get(again.callback, flow.cookie)?.status == 400
+    // Swap codes between requests. The provider checks the verifier against its challenge.
+    let mixed = "${again.callback.split("&code=")[0]}&code=${flow.callback.split("&code=")[1]}"
+    assert order_get(mixed, again.cookie)?.status == 502
+    assert order_get(again.callback, again.cookie)?.status == 400
+}
+
+fn check_github_mfa() needs { http.Client, std.sys.Clock, sql.Db } fails { http.InvalidHeader, http.ClientError, std.Malformed, sql.Error } {
+    let cookie = session(gh_post("/login", ACCOUNT, "")?)
+    assert complete(cookie, "reader")?.status == 303
+    let setup = gh_post("/mfa/start", CURRENT, cookie)?.text()?
+    let seed = setup.split("id=\"seed\">")[1].split("<")[0].clone()
+    let step = (std.sys.Clock.wall().ns / 30000000000).to_u64()
+    let otp = authenticator(seed, step)?
+    let enabled = gh_post("/mfa/confirm", "otp=$otp", cookie)?.text()?
+    let recovery = enabled.split("id=\"backup\">")[1].split("<")[0].clone()
+    assert gh_post("/github/unlink", CURRENT, cookie)?.status == 401
+    assert gh_post("/logout", "", cookie)?.status == 303
+    let next = authenticator(seed, step + 1)?
+    let expired = gh_cookie(complete("", "reader")?, "stillroom_github=")
+    assert sql.exec("UPDATE github_pending SET expires = 0", [])? == 1
+    assert gh_post("/github/verify", "otp=$next", expired)?.status == 401
+    for invalid in [otp, recovery] {
+        let prompt = complete("", "reader")?
+        assert prompt.header("location") == .Some("/github/verify") && gh_cookie(prompt, "stillroom=").is_empty()
+        let pending = gh_cookie(prompt, "stillroom_github=")
+        assert !pending.is_empty() && order_get("$SITE/orders", pending)?.status == 303
+        assert gh_post("/github/verify", "otp=$invalid", pending)?.status == 401
+    }
+    let pending = gh_cookie(complete("", "reader")?, "stillroom_github=")
+    assert order_get("$SITE/github/verify", pending)?.text()?.contains("Authenticator code")
+    assert gh_post("/github/verify", "otp=$next", "")?.status == 401
+    let valid = gh_post("/github/verify", "otp=$next", pending)?
+    assert valid.status == 303
+    let visit = gh_cookie(valid, "stillroom=")
+    assert order_get("$SITE/account", visit)?.text()?.contains("Your authenticator is active")
+    assert gh_post("/github/verify", "otp=$next", pending)?.status == 401
+    assert gh_post("/login", "$ACCOUNT&otp=$next", "")?.status == 401
+}
+
+fn wait_for_server(mut app: std.sys.IoChild, origin: str) fails { std.sys.IoError } {
+    let buf = std.bytes.Bytes.new()
+    for i in 0..5 {
+        let n = app.read_stderr_within(mut buf, 2000000000)?
+        if n == 0 || (buf.to_str() ?? "").contains("listening on $origin") { break }
+    }
+    assert (buf.to_str() ?? "").contains("listening on $origin")
+}
+
+// Inspect the real build's redirect with dummy settings. Never follow it.
+fn check_github_config(db: str) needs { std.sys.Process, http.Client }
+    fails { std.sys.IoError, http.InvalidHeader, http.ClientError } {
+    let cmd = std.sys.command("../dist/server")
+    cmd.args = ["--host", "127.0.0.1", "--in-process", "--worker", "${std.sys.Process.pid()}"]
+    cmd.env = .Some(["PORT=45453", "PATH=/no-tools", "BLOODSTRO_DATABASE_FILE=$db",
+        "STILLROOM_GITHUB_CLIENT_ID=demo-client", "STILLROOM_GITHUB_CLIENT_SECRET=dummy-secret"])
+    let app = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+    defer std.sys.IoChild.abort(move app)
+    wait_for_server(mut app, SITE)?
+    check_auth_redirect()?
+}
+
+fn check_auth_redirect() needs { http.Client } fails { http.InvalidHeader, http.ClientError } {
+    let start = gh_post("/github/login", "", "")?
+    let url = start.header("location") ?? ""
+    assert start.status == 303 && url.starts_with("https://github.com/login/oauth/authorize?")
+    assert !url.contains("dummy-secret") && !url.contains("code_verifier")
+    let query = url.split("?")[1].clone()
+    assert parameter(query, "client_id") == "demo-client" && parameter(query, "redirect_uri") == CALLBACK
+    let verifier = gh_cookie(start, "stillroom_github=").split("=")[1].clone()
+    assert parameter(query, "code_challenge") == std.enc.base64_str(std.crypto.sha256(verifier), .UrlNoPad)
+    assert parameter(query, "code_challenge_method") == "S256"
+}
+
+test "Stillroom GitHub OAuth through native servers" {
+    provide { std.sys.Host } {
+        let fixture = std.sys.Env.var("STILLROOM_TEST_GITHUB") == .Some("1")
+        let dir = std.r#test.TempDir.with_prefix("stillroom-github")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let db = std.r#test.TempDir.join(dir, "accounts.db")?
+        if !fixture {
+            provide { http.DnsLookup, http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }) } {
+                check_github_config("$db.config")?
+            }
+        }
+        let cmd = std.sys.command("../dist/server")
+        cmd.args = ["--host", "127.0.0.1", "--in-process", "--worker", "${std.sys.Process.pid()}"]
+        let vars: Vec<str> = ["PORT=45453", "PATH=/no-tools", "BLOODSTRO_DATABASE_FILE=$db",
+            "STILLROOM_MFA_KEY=000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"]
+        if fixture {
+            vars.push("SHOP_URL=http://localhost:45454")
+            vars.push("SHOP_KEY=pk_test")
+        }
+        cmd.env = .Some(vars)
+        let app = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+        defer std.sys.IoChild.abort(move app)
+        wait_for_server(mut app, SITE)?
+        provide { http.DnsLookup, http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }) } {
+            if fixture {
+                let stub = std.sys.command("./provider")
+                stub.env = .Some(["PATH=/no-tools"])
+                let server = std.sys.spawn_io(stub, std.sys.SpawnOptions.piped())?
+                defer std.sys.IoChild.abort(move server)
+                wait_for_server(mut server, PROVIDER)?
+                provide { sql.sqlite.Open(db, .{}) } {
+                    check_links()?
+                    check_denial()?
+                    check_github_mfa()?
+                }
+            } else {
+                assert !order_get("$SITE/login", "")?.text()?.contains("Sign in with GitHub")
+                assert gh_post("/github/login", "", "")?.status == 404
+                assert order_get("$CALLBACK?code=fake", "")?.status == 404
+            }
+        }
+    }
+}

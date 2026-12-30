@@ -10,6 +10,9 @@ fn schema() needs { sql.Db } fails { sql.Error } {
         CREATE TABLE IF NOT EXISTS pending_factors (member TEXT PRIMARY KEY, visit TEXT NOT NULL, seed TEXT NOT NULL, expires INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS verified_addresses (email TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS mail_codes (member TEXT, purpose TEXT, digest TEXT NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY(member, purpose));
+        CREATE TABLE IF NOT EXISTS github_links (member TEXT PRIMARY KEY, subject TEXT NOT NULL UNIQUE);
+        CREATE TABLE IF NOT EXISTS github_flows (state TEXT PRIMARY KEY, browser TEXT NOT NULL, visit TEXT NOT NULL, member TEXT NOT NULL, expires INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS github_pending (digest TEXT PRIMARY KEY, visit TEXT NOT NULL, member TEXT NOT NULL, expires INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS carts (shop TEXT, member TEXT, id TEXT NOT NULL, token TEXT NOT NULL, PRIMARY KEY(shop, member));")?
 }
 
@@ -65,6 +68,8 @@ struct Credential { salt: str, argon2id: str }
 // Called inside a write transaction. The loopback server has one shared request budget,
 // plus a per-email limit on failures. Don't trust client-supplied forwarding headers.
 fn allow_attempt(bucket: str, now: i64) -> bool needs { sql.Db } fails { sql.Error } {
+    let _ = sql.exec("DELETE FROM github_flows WHERE expires <= ?", [sql.int(now)])?
+    let _ = sql.exec("DELETE FROM github_pending WHERE expires <= ?", [sql.int(now)])?
     let _ = sql.exec("DELETE FROM pending_factors WHERE expires <= ?", [sql.int(now)])?
     let _ = sql.exec("DELETE FROM mail_codes WHERE expires <= ?", [sql.int(now)])?
     let _ = sql.exec("DELETE FROM attempts WHERE stamp <= ?", [sql.int(now - 60)])?
@@ -83,6 +88,7 @@ fn valid_password(password: str) -> bool {
 fn replace_password(email: str, salt: str, hash: str) needs { sql.Db } fails { sql.Error } {
     let _ = sql.exec("UPDATE members SET salt = ?, argon2id = ? WHERE email = ?", [sql.text(salt), sql.text(hash), sql.text(email)])?
     let _ = sql.exec("DELETE FROM visits WHERE member = ?", [sql.text(email)])?
+    let _ = sql.exec("DELETE FROM github_pending WHERE member = ?", [sql.text(email)])?
     let _ = sql.exec("DELETE FROM pending_factors WHERE member = ?", [sql.text(email)])?
     let _ = sql.exec("DELETE FROM mail_codes WHERE member = ?", [sql.text(email)])?
 }
@@ -122,9 +128,19 @@ fn authenticate(ctx: bloodstro.rt.Ctx, fields: Vec<(str, str)>, mode: str, email
             replace_password(email, salt, hash)?
         }
     }
+    issue_visit(email, token, now)?
+    200
+}
+
+fn issue_visit(email: str, token: str, now: i64) needs { sql.Db } fails { sql.Error } {
     let _ = sql.exec("INSERT INTO visits VALUES (?, ?, ?)", [sql.text(digest(token)), sql.text(email), sql.int(now + 86400)])?
     let _ = sql.exec("UPDATE attempts SET member = '' WHERE member = ?", [sql.text(email)])?
-    200
+}
+
+fn visit_cookie(mut ctx: bloodstro.rt.Ctx, token: str) -> bool {
+    ctx.set_cookie("stillroom", token, bloodstro.rt.cookies.CookieOptions {
+        http_only: true, same_site: .Some("Lax"), max_age: .Some(86400)
+    })
 }
 
 fn submit(mut ctx: bloodstro.rt.Ctx, mode: str, email: str, fields: Vec<(str, str)>, now: i64) -> u16 needs { sql.Db, std.sys.Random } fails { sql.Error } {
@@ -134,11 +150,6 @@ fn submit(mut ctx: bloodstro.rt.Ctx, mode: str, email: str, fields: Vec<(str, st
     let status = sql.tx_write(|mut tx: sql.Tx| -> u16 {
         provide { sql.InTx(tx.id()) } { authenticate(ctx, fields, mode, email, token, now)? }
     })?
-    if status == 200 {
-        let ok = ctx.set_cookie("stillroom", token, bloodstro.rt.cookies.CookieOptions {
-            http_only: true, same_site: .Some("Lax"), max_age: .Some(86400)
-        })
-        if !ok { return 503 }
-    }
+    if status == 200 && !visit_cookie(mut ctx, token) { return 503 }
     status
 }

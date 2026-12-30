@@ -35,6 +35,12 @@ The [account setup guide](AUTH.md) enables a private local mailbox for verificat
 and password resets. It also covers authenticator enrollment, recovery codes and
 how to keep the MFA key across restarts. These features are optional.
 
+### Sign in with GitHub
+
+[Link a GitHub account](GITHUB.md) after confirming your local password and any
+authenticator code. The optional integration includes a native loopback test that
+needs no real credentials.
+
 ## Connect a test shop
 
 Use an isolated [Blood Shop checkout](https://github.com/mattstyles333/blood-shop/tree/c9f9943d1bc9dd81601c6c8d0069543282b4f5c7)
@@ -100,7 +106,7 @@ building the shop binary. The local test flow used the standard form.
 
 **Local test data only.** Blood 0.0.19's [crypto](https://github.com/anomalyco/blood/blob/v0.0.19/std/crypto/README.md)
 and TLS are unaudited. The example uses plain HTTP on loopback. The mailbox simulates delivery.
-OAuth and passkeys are unavailable. The Field Notes `bs_user` cookie is unrelated.
+Passkeys are unavailable. The Field Notes `bs_user` cookie is unrelated.
 
 ## Verification
 

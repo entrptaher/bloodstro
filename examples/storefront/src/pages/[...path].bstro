@@ -3,9 +3,10 @@ export prerender = false
 let page = site.lib.view.read(mut ctx)
 let register = page.mode == "register"
 let signed = !page.email.is_empty()
+let challenge = page.mode == "github"
 let forgot = page.mode == "forgot"
 let reset = page.mode == "reset"
-let heading = if register { "Create an account" } else if forgot { "Forgot password" } else if reset { "Reset password" } else { "Welcome back" }
+let heading = if challenge { "Two-step sign-in" } else if register { "Create an account" } else if forgot { "Forgot password" } else if reset { "Reset password" } else { "Welcome back" }
 let submit = if register { "Create account" } else { "Sign in" }
 ---
 <!doctype html>
@@ -41,21 +42,34 @@ let submit = if register { "Create account" } else { "Sign in" }
           {forgot && <a href="/reset">I already have a code</a>}
           <a href="/login">Back to sign in</a>
         </form>}
-        {(!forgot && !reset) && <form class="login" method="post" action={if register { "/register" } else { "/login" }}>
+        {challenge && <form class="login" method="post" action="/github/verify">
           <small>Members</small><h1>{heading}</h1>
-          <label>Email<input type="email" name="email" autocomplete="email" maxlength="254" required /></label>
-          <label>Password<input type="password" name="password" minlength="15" maxlength="128" autocomplete={if register { "new-password" } else { "current-password" }} required /></label>
-          {!register && <details>
-            <summary>Using an authenticator?</summary>
-            <label>Authenticator or recovery code<input name="otp" autocomplete="one-time-code" maxlength="32" /></label>
-            <p>A recovery code turns off two-step sign-in and signs out all other devices.</p>
-          </details>}
-          {register && <p>Use 15 to 128 characters. Use a unique password for this local demo.</p>}
-          <button>{submit}</button>
-          {register && <a href="/login">Already a member? Sign in</a>}
-          {!register && <a href="/register">Create an account</a>}
-          {(!register && page.mail) && <a href="/forgot">Forgot password?</a>}
+          <p>Enter a fresh code within two minutes. If you need a recovery code, sign in with your password.</p>
+          <label>Authenticator code<input name="otp" autocomplete="one-time-code" inputmode="numeric" maxlength="6" required /></label>
+          <button>Sign in</button>
+          <a href="/login">Back to sign in</a>
         </form>}
+        {(!forgot && !reset && !challenge) && <div class="login">
+          <form method="post" action={if register { "/register" } else { "/login" }}>
+            <small>Members</small><h1>{heading}</h1>
+            <label>Email<input type="email" name="email" autocomplete="email" maxlength="254" required /></label>
+            <label>Password<input type="password" name="password" minlength="15" maxlength="128" autocomplete={if register { "new-password" } else { "current-password" }} required /></label>
+            {!register && <details>
+              <summary>Using an authenticator?</summary>
+              <label>Authenticator or recovery code<input name="otp" autocomplete="one-time-code" maxlength="32" /></label>
+              <p>A recovery code turns off two-step sign-in and signs out all other devices.</p>
+            </details>}
+            {register && <p>Use 15 to 128 characters. Use a unique password for this local demo.</p>}
+            <button>{submit}</button>
+            {register && <a href="/login">Already a member? Sign in</a>}
+            {!register && <a href="/register">Create an account</a>}
+            {(!register && page.mail) && <a href="/forgot">Forgot password?</a>}
+          </form>
+          {(!register && page.github) && <form method="post" action="/github/login">
+            <button>Sign in with GitHub</button>
+            <p>First time? Sign in with your password and link GitHub on your account page.</p>
+          </form>}
+        </div>}
       </section>}
       {signed && <section>
         <small>{if page.mode == "shop" { "Stillroom / Store" } else { "Membership" }}</small>
@@ -89,6 +103,14 @@ let submit = if register { "Create account" } else { "Sign in" }
                 <button>Confirm authenticator</button>
               </form>}
             </section>}
+            {page.github && <form class="factor" method="post" action={if page.github_id.is_empty() { "/github/link" } else { "/github/unlink" }}>
+              <h2>GitHub sign-in</h2>
+              {page.github_id.is_empty() && <p>Confirm your password, then choose your GitHub account. Your email stays the same.</p>}
+              {!page.github_id.is_empty() && <p>Linked to GitHub user ID {page.github_id}. Unlinking signs you out on all devices.</p>}
+              <label>Current password<input type="password" name="current" autocomplete="current-password" maxlength="128" required /></label>
+              {page.enrolled && <label>Authenticator code<input name="otp" autocomplete="one-time-code" inputmode="numeric" maxlength="6" required /></label>}
+              <button>{if page.github_id.is_empty() { "Link GitHub" } else { "Unlink GitHub and sign out" }}</button>
+            </form>}
             <form method="post" action="/password">
               <h2>Change password</h2>
               <input type="hidden" name="username" autocomplete="username" value={page.email} />

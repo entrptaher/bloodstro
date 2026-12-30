@@ -1,0 +1,191 @@
+namespace site.lib.view
+
+struct GitHub {
+    client: str, secret: str, origin: str, profile: str
+    transport: http.ClientFetchConfig = http.ClientFetchConfig {}
+}
+
+fn GitHub.enabled(g: GitHub) -> bool { !g.client.is_empty() && !g.secret.is_empty() }
+
+@derive(std.Json)
+struct GrantToken { access_token: str, token_type: str, error: Option<str> }
+@derive(std.Json)
+struct GitHubUser { id: u64 }
+
+fn github_subject(g: GitHub, redirect: str, code: str, verifier: str) -> str needs { http.Client } {
+    // ClientFetch is single hop. Never forward a credential on a redirect or expose a provider error.
+    try {
+        let id = bloodstro.rt.encode_uri_component(g.client)
+        let secret = bloodstro.rt.encode_uri_component(g.secret)
+        let form = "client_id=$id&client_secret=$secret&redirect_uri=$redirect&code=${bloodstro.rt.encode_uri_component(code)}&code_verifier=$verifier"
+        let exchange = http.ClientRequest.post("${g.origin}/login/oauth/access_token")
+            .with_header("Accept", "application/json")?
+            .with_header("Content-Type", "application/x-www-form-urlencoded")?.with_text_body(form)
+            .with_timeout(http.ClientTimeout { total_ms: 5000 }).with_max_response_bytes(16384)
+        let reply = http.Client.execute(exchange)?
+        if reply.status != 200 { return "" }
+        let grant = reply.json<GrantToken>()?
+        if grant.error.is_some() || grant.access_token.is_empty() || bloodstro.rt.lower(grant.token_type) != "bearer" { return "" }
+        let profile = http.ClientRequest.get(g.profile).with_bearer(grant.access_token)?
+            .with_header("Accept", "application/vnd.github+json")?
+            .with_header("X-GitHub-Api-Version", "2026-03-10")?
+            .with_timeout(http.ClientTimeout { total_ms: 5000 }).with_max_response_bytes(65536)
+        let who = http.Client.execute(profile)?
+        if who.status != 200 { return "" }
+        let user = who.json<GitHubUser>()?
+        if user.id == 0 { return "" }
+        "${user.id}"
+    } catch { _ => "" }
+}
+
+fn github_visit(ctx: bloodstro.rt.Ctx) -> str { digest(ctx.cookie("stillroom") ?? "") }
+
+fn github_link(email: str) -> str needs { sql.Db } fails { sql.Error } {
+    sql.scalar_opt<str>("SELECT subject FROM github_links WHERE member = ?", [sql.text(email)])? ?? ""
+}
+
+fn github_begin(ctx: bloodstro.rt.Ctx, fields: Vec<(str, str)>, email: str, now: i64, state: str, verifier: str) -> u16
+    needs { sql.Db } fails { sql.Error } {
+    if member(ctx, now)? != email { return 401 }
+    if ctx.path == "/github/login" {
+        if !email.is_empty() { return 403 }
+        // Anonymous starts count against the server-wide rolling limit.
+        if !allow_attempt("github:${digest(state)}", now)? { return 429 }
+    } else {
+        if email.is_empty() { return 401 }
+        if !allow_attempt(email, now)? { return 429 }
+        if !password_matches(email, field(fields, "current"))? { return 401 }
+        let status = second_factor(email, ctx.get_secret("STILLROOM_MFA_KEY") ?? "", field(fields, "otp"), now, false)?
+        if status != 200 { return status }
+        if ctx.path == "/github/unlink" {
+            let _ = sql.exec("DELETE FROM github_links WHERE member = ?", [sql.text(email)])?
+            let _ = sql.exec("DELETE FROM github_pending WHERE member = ?", [sql.text(email)])?
+            let _ = sql.exec("DELETE FROM visits WHERE member = ?", [sql.text(email)])?
+            return 200
+        }
+        if !github_link(email)?.is_empty() { return 409 }
+    }
+    let _ = sql.exec("INSERT INTO github_flows VALUES (?, ?, ?, ?, ?)",
+        [sql.text(digest(state)), sql.text(digest(verifier)), sql.text(github_visit(ctx)), sql.text(email), sql.int(now + 300)])?
+    200
+}
+
+fn github_cookie(mut ctx: bloodstro.rt.Ctx, value: str, ttl: i64) -> bool {
+    ctx.set_cookie("stillroom_github", value, bloodstro.rt.cookies.CookieOptions {
+        path: .Some("/github"), http_only: true, same_site: .Some("Lax"), max_age: .Some(ttl)
+    })
+}
+
+fn github_start(mut ctx: bloodstro.rt.Ctx, g: GitHub, redirect: str, fields: Vec<(str, str)>, email: str, now: i64) -> Page
+    needs { sql.Db, std.sys.Random } fails { sql.Error } {
+    let state = random_hex(32)
+    let verifier = random_hex(32)
+    if state.is_empty() || verifier.is_empty() { return reject(mut ctx, 503) }
+    let status = sql.tx_write(|mut tx: sql.Tx| -> u16 {
+        provide { sql.InTx(tx.id()) } { github_begin(ctx, fields, email, now, state, verifier)? }
+    })?
+    if status != 200 { return reject(mut ctx, status) }
+    if ctx.path == "/github/unlink" {
+        let _ = ctx.delete_cookie("stillroom", "/")
+        return go(mut ctx, "/login")
+    }
+    if !github_cookie(mut ctx, verifier, 300) { return reject(mut ctx, 503) }
+    let challenge = bloodstro.rt.b64url(std.crypto.sha256(verifier))
+    let client = bloodstro.rt.encode_uri_component(g.client)
+    go(mut ctx, "${g.origin}/login/oauth/authorize?client_id=$client&redirect_uri=$redirect&state=$state&code_challenge=$challenge&code_challenge_method=S256&prompt=select_account")
+}
+
+@derive(sql.Row)
+struct GitHubFlow { expires: i64 }
+
+// Recheck the session after the network round trip, inside the write transaction.
+fn github_finish(ctx: bloodstro.rt.Ctx, email: str, subject: str, token: str, now: i64) -> u16
+    needs { sql.Db } fails { sql.Error } {
+    if member(ctx, now)? != email { return 401 }
+    if !email.is_empty() {
+        let added = sql.exec("INSERT OR IGNORE INTO github_links VALUES (?, ?)", [sql.text(email), sql.text(subject)])?
+        return if added == 1 { 201 } else { 409 }
+    }
+    let owner = sql.scalar_opt<str>("SELECT member FROM github_links WHERE subject = ?", [sql.text(subject)])? ?? ""
+    if owner.is_empty() { return 401 }
+    if enrolled(owner)? {
+        let _ = sql.exec("INSERT INTO github_pending VALUES (?, ?, ?, ?)",
+            [sql.text(digest(token)), sql.text(github_visit(ctx)), sql.text(owner), sql.int(now + 120)])?
+        return 202
+    }
+    issue_visit(owner, token, now)?
+    200
+}
+
+fn github_callback(mut ctx: bloodstro.rt.Ctx, g: GitHub, redirect: str, email: str, now: i64) -> Page
+    needs { sql.Db, std.sys.Random, std.sys.Clock, http.Client } fails { sql.Error } {
+    let verifier = ctx.cookie("stillroom_github") ?? ""
+    let state = ctx.query_param("state") ?? ""
+    if verifier.len() != 64 || state.len() != 64 { return reject(mut ctx, 400) }
+    // Consume a matching flow before provider I/O, including denial or exchange failure.
+    let taken = sql.returning_opt<GitHubFlow>("DELETE FROM github_flows
+        WHERE state = ? AND browser = ? AND visit = ? AND member = ? AND expires > ? RETURNING expires",
+        [sql.text(digest(state)), sql.text(digest(verifier)), sql.text(github_visit(ctx)), sql.text(email), sql.int(now)])?
+    let .Some(flow) = taken else { return reject(mut ctx, 400) }
+    let _ = ctx.delete_cookie("stillroom_github", "/github")
+    let pairs = try { http.parse_query_pairs(ctx.query)? } catch { _ => return reject(mut ctx, 400) }
+    let code = field(pairs, "code")
+    if pairs.len() != 2 || code.is_empty() || code.len() > 512 { return reject(mut ctx, 400) }
+    let subject = github_subject(g, redirect, code, verifier)
+    if subject.is_empty() { return reject(mut ctx, 502) }
+    let token = random_hex(32)
+    if token.is_empty() { return reject(mut ctx, 503) }
+    let end = std.sys.Clock.wall().ns / 1000000000
+    if end >= flow.expires { return reject(mut ctx, 400) }
+    let status = sql.tx_write(|mut tx: sql.Tx| -> u16 {
+        provide { sql.InTx(tx.id()) } { github_finish(ctx, email, subject, token, end)? }
+    })?
+    if status == 202 {
+        if !github_cookie(mut ctx, token, 120) { return reject(mut ctx, 503) }
+        return go(mut ctx, "/github/verify")
+    }
+    if status == 200 && !visit_cookie(mut ctx, token) { return reject(mut ctx, 503) }
+    if status == 200 || status == 201 { return go(mut ctx, "/account") }
+    reject(mut ctx, status)
+}
+
+@derive(sql.Row)
+struct PendingGitHub { member: str }
+
+fn github_factor(ctx: bloodstro.rt.Ctx, otp: str, token: str, now: i64) -> u16 needs { sql.Db } fails { sql.Error } {
+    let pending = sql.returning_opt<PendingGitHub>("DELETE FROM github_pending
+        WHERE digest = ? AND visit = ? AND expires > ? RETURNING member",
+        [sql.text(digest(ctx.cookie("stillroom_github") ?? "")), sql.text(github_visit(ctx)), sql.int(now)])?
+    let .Some(row) = pending else { return 401 }
+    if !member(ctx, now)?.is_empty() || !enrolled(row.member)? { return 401 }
+    if !allow_attempt(row.member, now)? { return 429 }
+    let status = second_factor(row.member, ctx.get_secret("STILLROOM_MFA_KEY") ?? "", otp, now, false)?
+    if status != 200 { return status }
+    issue_visit(row.member, token, now)?
+    200
+}
+
+fn github_page(mut ctx: bloodstro.rt.Ctx, g: GitHub, origin: str, email: str, fields: Vec<(str, str)>, now: i64) -> Page
+    needs { sql.Db, std.sys.Random, std.sys.Clock, http.Client } fails { sql.Error } {
+    if !g.enabled() { return reject(mut ctx, 404) }
+    let redirect = bloodstro.rt.encode_uri_component("$origin/github/callback")
+    if ctx.path == "/github/callback" && ctx.method == "GET" {
+        return github_callback(mut ctx, g, redirect, email, now)?
+    }
+    if ctx.path == "/github/verify" && email.is_empty() {
+        if ctx.method == "GET" { return Page { mode: "github" } }
+        let token = random_hex(32)
+        if token.is_empty() { return reject(mut ctx, 503) }
+        let status = sql.tx_write(|mut tx: sql.Tx| -> u16 {
+            provide { sql.InTx(tx.id()) } { github_factor(ctx, field(fields, "otp"), token, now)? }
+        })?
+        if status == 200 && !visit_cookie(mut ctx, token) { return reject(mut ctx, 503) }
+        let _ = ctx.delete_cookie("stillroom_github", "/github")
+        if status == 200 { return go(mut ctx, "/account") }
+        return reject(mut ctx, status)
+    }
+    if ctx.method == "POST" && (ctx.path == "/github/login" || ctx.path == "/github/link" || ctx.path == "/github/unlink") {
+        return github_start(mut ctx, g, redirect, fields, email, now)?
+    }
+    reject(mut ctx, 404)
+}
