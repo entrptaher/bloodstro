@@ -1,0 +1,47 @@
+---
+export prerender = false
+let page = site.lib.view.read_orders(mut ctx)
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Your orders · Stillroom</title>
+    <link rel="stylesheet" href="/store.css" />
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/">Stillroom</a>
+      <nav><a href="/shop">Shop</a><a href="/account">Account</a>
+        <form method="post" action="/logout"><button class="link">Sign out</button></form>
+      </nav>
+    </header>
+    <main>
+      <small>Stillroom / Orders</small>
+      <h1>{if page.heading.is_empty() { "Your orders" } else { page.heading.clone() }}</h1>
+      {!page.message.is_empty() && <p role="status">{page.message}</p>}
+      {!page.heading.is_empty() && <section class="split">
+        <div>
+          <h2>Items</h2>
+          {page.lines.map { line => <div class="row">
+            <div><h3>{line.title}</h3><span>{line.detail}</span></div>
+            <strong>{line.price}</strong>
+          </div> }}
+          <p class="sum">Order total <strong>{page.total}</strong></p>
+        </div>
+        <aside>
+          <h2>Status</h2>
+          <p class="row">Order <strong>{page.status}</strong></p>
+          <p class="row">Payment <strong>{page.payment}</strong></p>
+          <p class="row">Fulfilment <strong>{page.fulfilment}</strong></p>
+        </aside>
+      </section>}
+      {page.history.len() > 0 && <section>
+        <h2>Order history</h2>
+        {page.history.map { order => <p><a href={order.href}>Order {order.label}</a></p> }}
+      </section>}
+      <p><a href="/orders">Latest status</a> · <a href="/shop">Back to the shop</a></p>
+    </main>
+  </body>
+</html>

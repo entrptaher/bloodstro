@@ -24,7 +24,14 @@ struct Created { cart: CartId, token: str }
 @derive(std.Json)
 struct CartId { id: str }
 @derive(std.Json)
-struct Cart { status: str, lines: Vec<Line>, totals: Totals }
+struct Cart {
+    status: str, lines: Vec<Line>, totals: Totals,
+    placed: Option<Placed>, open_order: Option<OpenOrder>
+}
+@derive(std.Json)
+struct Placed { order_id: str, order_token: str, number: Option<str> }
+@derive(std.Json)
+struct OpenOrder { id: str, order_token: Option<str> }
 @derive(std.Json)
 struct Totals { total: Option<Money> }
 @derive(std.Json)
@@ -50,7 +57,10 @@ fn request(shop: Shop, method: http.Method, path: str, token: str, body: str) ->
         let req = http.ClientRequest.new(method, "${shop.origin}/v1$path")
             .with_timeout(http.ClientTimeout { total_ms: 5000 }).with_max_response_bytes(1048576)
             .with_bearer(shop.key)?
-        if !token.is_empty() { req = req.with_header("Cart-Token", token)? }
+        if !token.is_empty() {
+            let header = if path.starts_with("/orders/") { "Order-Token" } else { "Cart-Token" }
+            req = req.with_header(header, token)?
+        }
         if method != .Get {
             let key = random_hex(16)
             if key.is_empty() { fail ShopError {} }
@@ -96,24 +106,45 @@ fn display(value: Option<Money>) -> str {
     if value is .Some(m) { m.display.clone() } else { "Pending" }
 }
 
-fn catalog(shop: Shop, email: str) -> Page needs { http.Client, sql.Db, std.sys.Random } fails { ShopError, sql.Error } {
-    let page = Page { mode: "shop", connected: true, email: email.clone(), products: products(shop)? }
-    let .Some(row) = basket(shop, email)? else { return page }
+// Keep the cart until the shop identifies its order. Both /shop and /orders
+// reconcile it so returning by a different tab cannot lose a receipt.
+fn refresh(shop: Shop, email: str, row: Basket) -> Option<Cart> needs { http.Client, sql.Db, std.sys.Random } fails { ShopError, sql.Error } {
     let reply = request(shop, .Get, "/carts/${row.id}", row.token, "")?
     if reply.status != 404 && reply.status != 410 {
         let cart = decode<Cart>(reply)?
-        if cart.status != "expired" && cart.status != "completed" {
-            for line in cart.lines {
-                let name = line.variant_title ?? ""
-                let prefix = if name.is_empty() { "" } else { "$name · " }
-                page.lines.push(Item { id: line.id.clone(), title: line.title.clone(),
-                    detail: "${prefix}Qty ${line.quantity}", price: display(line.total) })
-            }
-            page.total = display(cart.totals.total)
-            return page
+        if cart.status == "completed" {
+            if cart.open_order is .Some(_) { return .Some(cart) }
+            let .Some(placed) = cart.placed else { return .Some(cart) }
+            remember(shop, email, row, placed)?
+        } else if cart.status != "expired" {
+            return .Some(cart)
         }
     }
     let _ = sql.exec("DELETE FROM carts WHERE shop = ? AND member = ? AND id = ?", [sql.text(store_id(shop)), sql.text(email), sql.text(row.id)])?
+    .None
+}
+
+fn items(lines: Vec<Line>) -> Vec<Item> {
+    let result: Vec<Item> = []
+    for line in lines {
+        let name = line.variant_title ?? ""
+        let prefix = if name.is_empty() { "" } else { "$name · " }
+        result.push(Item { id: line.id.clone(), title: line.title.clone(),
+            detail: "${prefix}Qty ${line.quantity}", price: display(line.total) })
+    }
+    result
+}
+
+fn catalog(shop: Shop, email: str) -> Page needs { http.Client, sql.Db, std.sys.Random } fails { ShopError, sql.Error } {
+    let page = Page { mode: "shop", connected: true, email: email.clone(), products: products(shop)? }
+    let .Some(row) = basket(shop, email)? else { return page }
+    let .Some(cart) = refresh(shop, email, row)? else { return page }
+    if cart.status == "completed" {
+        page.message = "Checkout is in progress. Check Orders before starting another basket."
+        return page
+    }
+    page.lines = items(cart.lines)
+    page.total = display(cart.totals.total)
     page
 }
 
@@ -130,9 +161,12 @@ fn change(shop: Shop, email: str, path: str, fields: Vec<(str, str)>, origin: st
     let .Some(row) = basket(shop, email)? else { return "/shop" }
     let base = "/carts/${row.id}"
     if path == "/checkout" {
-        let body = "{\"return_url\":${bloodstro.rt.json_str("$origin/shop")}}"
+        let body = "{\"return_url\":${bloodstro.rt.json_str("$origin/orders?receipt=${digest(row.id)}")}}"
         let link = decode<Checkout>(request(shop, .Post, "$base/checkout_link", row.token, body)?)?
         if !link.url.starts_with("${shop.origin}/checkout/") || !http.is_valid_header("Location", link.url) { fail ShopError {} }
+        // On a retry with an unpaid order, Shop can return a holder token
+        // in a fragment. Keep it out of Stillroom's Location header.
+        if link.url.contains("#") { return "/orders?receipt=${digest(row.id)}" }
         return link.url
     }
     if path == "/add" {

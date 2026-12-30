@@ -1,0 +1,124 @@
+namespace site.lib.view
+
+// The receipt reference only selects a row in this member's own history.
+// Neither a return URL nor the email typed at hosted checkout proves payment.
+@derive(sql.Row)
+struct Receipt { ref_id: str, label: str }
+
+@derive(std.Json)
+struct Order {
+    id: str, number: Option<str>, status: str, payment_status: str,
+    fulfilment_status: str, being_checked: bool, totals: Totals, lines: Vec<Line>
+}
+
+pub struct OrderPage {
+    pub message: str = ""
+    pub heading: str = ""
+    pub status: str = ""
+    pub payment: str = ""
+    pub fulfilment: str = ""
+    pub total: str = ""
+    pub lines: Vec<Item> = []
+    pub history: Vec<OrderLink> = []
+}
+
+pub struct OrderLink { pub href: str, pub label: str }
+
+fn receipt_schema() needs { sql.Db } fails { sql.Error } {
+    sql.exec_script("CREATE TABLE IF NOT EXISTS shop_receipts (
+        shop TEXT NOT NULL, member TEXT NOT NULL, ref_id TEXT NOT NULL,
+        id TEXT NOT NULL, token TEXT NOT NULL, label TEXT NOT NULL,
+        PRIMARY KEY(shop, member, ref_id));")?
+}
+
+// Save before detaching the basket. A retry or a second tab can repeat both
+// statements safely, including after a crash between the insert and delete.
+fn remember(shop: Shop, email: str, row: Basket, placed: Placed) needs { sql.Db } fails { sql.Error, ShopError } {
+    if !placed.order_id.starts_with("ord_") || !placed.order_token.starts_with("ot_") { fail ShopError {} }
+    receipt_schema()?
+    let _ = sql.exec("INSERT INTO shop_receipts (shop, member, ref_id, id, token, label)
+        VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(shop, member, ref_id) DO NOTHING",
+        [sql.text(store_id(shop)), sql.text(email), sql.text(digest(row.id)), sql.text(placed.order_id),
+         sql.text(placed.order_token), sql.text(placed.number ?? "Awaiting number")])?
+}
+
+fn show_order(shop: Shop, id: str, token: str, move page: OrderPage) -> OrderPage needs { http.Client, std.sys.Random } fails { ShopError } {
+    if !id.starts_with("ord_") || !token.starts_with("ot_") { fail ShopError {} }
+    let path = "/orders/${bloodstro.rt.encode_uri_component(id)}"
+    let order = decode<Order>(request(shop, .Get, path, token, "")?)?
+    if order.id != id { fail ShopError {} }
+    page.heading = if order.number is .Some(n) { "Order $n" } else { "Order status" }
+    page.status = order.status.replace("_", " ")
+    page.payment = if order.being_checked { "being checked" } else { order.payment_status.replace("_", " ") }
+    if order.status == "pending_payment" && !order.being_checked && order.payment_status == "unpaid" {
+        page.message = "Payment is pending. Return to your open Blood Shop checkout to finish."
+    }
+    page.fulfilment = order.fulfilment_status.replace("_", " ")
+    page.lines = items(order.lines)
+    page.total = display(order.totals.total)
+    page
+}
+
+fn orders(mut ctx: bloodstro.rt.Ctx, shop: Shop) -> OrderPage needs { sql.Db, std.sys.Clock, std.sys.Random, http.Client } fails { sql.Error, ShopError } {
+    schema()?
+    let email = member(ctx, std.sys.Clock.wall().ns / 1000000000)?
+    if email.is_empty() {
+        ctx.redirect("/login", 303)
+        return OrderPage {}
+    }
+    if shop.origin.is_empty() { return OrderPage { message: "The shop is offline." } }
+    let wanted = ctx.query_param("receipt") ?? ""
+    let page = OrderPage {}
+    let pending: Option<OpenOrder> = .None
+    if basket(shop, email)? is .Some(row) {
+        if refresh(shop, email, row)? is .Some(cart) {
+            if wanted == digest(row.id) || (wanted.is_empty() && cart.status == "completed") {
+                pending = cart.open_order.clone()
+                if pending is .None { page.message = "No order confirmed for this basket yet. Check again before paying." }
+            }
+        }
+    }
+    receipt_schema()?
+    let rows = sql.query_as<Receipt>("SELECT ref_id, label FROM shop_receipts
+        WHERE shop = ? AND member = ? ORDER BY rowid DESC", [sql.text(store_id(shop)), sql.text(email)])?
+    for row in rows {
+        page.history.push(OrderLink { href: "/orders?receipt=${row.ref_id}", label: row.label.clone() })
+    }
+    if pending is .Some(open) { return show_order(shop, open.id, open.order_token ?? "", move page)? }
+    if !page.message.is_empty() { return page }
+    if wanted.is_empty() && rows.is_empty() { return OrderPage { message: "You have no orders yet." } }
+    let reference = if wanted.is_empty() { rows[0].ref_id.clone() } else { wanted.clone() }
+    let found = sql.query_as<Basket>("SELECT id, token FROM shop_receipts WHERE shop = ? AND member = ? AND ref_id = ?",
+        [sql.text(store_id(shop)), sql.text(email), sql.text(reference)])?
+    if found.is_empty() {
+        ctx.set_status(404)
+        return OrderPage { message: "Order not found." }
+    }
+    show_order(shop, found[0].id, found[0].token, move page)?
+}
+
+pub fn read_orders(mut ctx: bloodstro.rt.Ctx) -> OrderPage needs { sql.Db, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots } {
+    ctx.cache_disable()
+    ctx.add_header("Cache-Control", "private, no-store")
+    ctx.add_header("X-Content-Type-Options", "nosniff")
+    ctx.add_header("Referrer-Policy", "same-origin")
+    let port = std.sys.Env.var("PORT") ?? "4412"
+    if (ctx.header("host") ?? "") != "127.0.0.1:$port" {
+        ctx.set_status(400)
+        return OrderPage { message: "Request refused." }
+    }
+    if ctx.method != "GET" {
+        ctx.add_header("Allow", "GET")
+        ctx.set_status(405)
+        return OrderPage { message: "Request refused." }
+    }
+    let shop = Shop { origin: ctx.get_secret("SHOP_URL") ?? "", key: ctx.get_secret("SHOP_KEY") ?? "" }
+    if valid_shop(shop) {
+        ctx.add_header("Content-Security-Policy", "default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' ${shop.origin}")
+        provide { http.DnsLookup, http.ClientFetch(bloodstro.loaders.net.fetch_config()) } {
+            try { return orders(mut ctx, shop)? } catch { _ => {} }
+        }
+    }
+    ctx.set_status(503)
+    OrderPage { message: "Order status is unavailable. Please check again before paying." }
+}

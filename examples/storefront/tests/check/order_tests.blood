@@ -1,0 +1,143 @@
+namespace stillroom
+
+// This test places one order only on the local, disposable Blood Shop fixture.
+// Never follow an arbitrary checkout redirect or submit to a real provider.
+const APP: str = "http://127.0.0.1:45452"
+const TEST_SHOP: str = "http://localhost:45431"
+
+fn order_get(url: str, cookie: str) -> http.ClientResponse needs { http.Client } fails { http.InvalidHeader, http.ClientError } {
+    http.Client.execute(http.ClientRequest.get(url).with_header("Cookie", cookie)?)?
+}
+
+fn order_post(origin: str, path: str, body: str, cookie: str) -> http.ClientResponse needs { http.Client } fails { http.InvalidHeader, http.ClientError } {
+    let req = http.ClientRequest.post("$origin$path").with_header("Origin", origin)?
+        .with_header("Cookie", cookie)?.with_header("Content-Type", "application/x-www-form-urlencoded")?.with_text_body(body)
+    http.Client.execute(req)?
+}
+
+fn checkout_step(path: str, cookie: str, form: str, next: str) -> str needs { http.Client } fails { http.InvalidHeader, http.ClientError } {
+    let sent = order_post(TEST_SHOP, path, form, cookie)?
+    assert sent.status == 303
+    assert sent.header("location") == .Some("$path$next")
+    let shown = order_get("$TEST_SHOP$path$next", cookie)?
+    assert shown.status == 200
+    shown.text()?
+}
+
+fn hosted_order(url: str, member_cookie: str) -> str needs { http.Client } fails { http.InvalidHeader, http.ClientError } {
+    assert url.starts_with("$TEST_SHOP/checkout/")
+    let exchanged = order_get(url, "")?
+    assert exchanged.status == 303
+    let path = exchanged.header("location") ?? ""
+    assert path.starts_with("/checkout/")
+    let cookie = (exchanged.header("set-cookie") ?? "").split(";")[0].clone()
+    assert cookie.starts_with("bs_checkout=")
+    let contact = order_get("$TEST_SHOP$path", cookie)?.text()?
+    let token = button(contact, "t")
+    let update = "op=carts.update&t=$token"
+    let address = checkout_step(path, cookie, "$update&email=guest%40example.test", "?step=address")?
+    assert address.contains("shipping_address.country")
+    let details = "shipping_address.first_name=Test&shipping_address.last_name=Guest&shipping_address.line1=1+Test+Street&shipping_address.city=York&shipping_address.postcode=YO1+1AA&shipping_address.country=GB"
+    let delivery = checkout_step(path, cookie, "$update&$details", "?step=delivery")?
+    let rate = button(delivery, "shipping_option")
+    let pay = checkout_step(path, cookie, "$update&shipping_option=$rate", "?step=pay")?
+    // Blood Shop renders this control exclusively for the test provider.
+    assert pay.contains("name=\"test_outcome\" value=\"redirect\"")
+    assert pay.contains("name=\"payment_method\" value=\"page\"")
+    let version = button(pay, "version")
+    let total = button(pay, "expected_total")
+    let due = button(pay, "expected_due")
+    assert total == due && total != "0"
+    let buy = "op=carts.checkout&t=$token&version=$version&expected_total=$total&expected_due=$due&payment_method=page&test_outcome=redirect"
+    let placed = order_post(TEST_SHOP, path, buy, cookie)?
+    let bank = placed.header("location") ?? ""
+    assert placed.status == 303 && bank.starts_with("$TEST_SHOP/v1/test_payments/pay_")
+    let approval = order_get(bank, "")?.text()?
+    assert approval.contains("<h1>Test payment</h1>") && approval.contains("?outcome=approve")
+    // An order exists but no payment has been made. Returning early or
+    // pressing checkout twice must not confirm it or disclose its token.
+    let waiting = order_get("$APP/orders", member_cookie)?.text()?
+    assert waiting.contains("Order <strong>pending payment</strong>")
+    assert waiting.contains("Payment <strong>unpaid</strong>")
+    let retry = order_post(APP, "/checkout", "", member_cookie)?
+    let back = retry.header("location") ?? ""
+    assert retry.status == 303 && back.starts_with("/orders?receipt=") && !back.contains("ot_")
+    let approved = order_post(TEST_SHOP, "${bank[TEST_SHOP.len()..]}?outcome=approve", "", "")?
+    let thank_you = approved.header("location") ?? ""
+    assert approved.status == 303 && thank_you.starts_with("$TEST_SHOP$path/order?")
+    let receipt = order_get(thank_you, cookie)?.text()?
+    let links = receipt.split("href=\"$APP/orders?receipt=")
+    assert links.len() > 1
+    let reference = links[1].split("\"")[0].clone()
+    assert reference.len() == 64
+    assert back == "/orders?receipt=$reference"
+    "$APP$back"
+}
+
+fn order_flow(place_order: bool) needs { http.Client } fails { http.InvalidHeader, http.ClientError } {
+    let account = "email=buyer%40example.test&password=one+unique+test+password"
+    let cookie = session(order_post(APP, "/register", account, "")?)
+    assert order_get("$APP/orders", "")?.header("location") == .Some("/login")
+    assert order_post(APP, "/orders", "", cookie)?.status == 405
+    if !place_order {
+        let offline = order_get("$APP/orders", cookie)?
+        assert offline.status == 200 && offline.text()?.contains("The shop is offline.")
+        assert (offline.header("cache-control") ?? "").contains("no-store")
+        return
+    }
+    let sku = button(order_get("$APP/shop", cookie)?.text()?, "sku")
+    assert order_post(APP, "/add", "sku=$sku", cookie)?.status == 303
+    let link = order_post(APP, "/checkout", "", cookie)?
+    assert link.status == 303
+    assert order_get("$APP/orders?payment_status=paid", cookie)?.text()?.contains("You have no orders yet.")
+    let url = hosted_order(link.header("location") ?? "", cookie)?
+    let result = order_get(url, cookie)?
+    assert result.status == 200
+    assert order_get("$APP/shop", cookie)?.text()?.contains("Your basket is empty.")
+    assert (result.header("cache-control") ?? "").contains("no-store")
+    let html = result.text()?
+    assert html.contains("Order <strong>confirmed</strong>")
+    assert html.contains("Payment <strong>paid</strong>")
+    assert html.contains("Fulfilment <strong>unfulfilled</strong>")
+    assert html.contains("Qty 1") && html.contains("Order total <strong>£")
+    assert !html.contains("ot_") && !html.contains("ct_") && !html.contains("pk_")
+    assert !html.contains("guest@example.test") && !html.contains("Test Street")
+    let other = session(order_post(APP, "/register", "email=guest%40example.test&password=another+unique+test+password", "")?)
+    assert order_get(url, other)?.status == 404
+    assert order_get("$APP/orders", other)?.text()?.contains("You have no orders yet.")
+    assert order_post(APP, "/add", "sku=$sku", cookie)?.status == 303
+    assert order_get("$APP/orders", cookie)?.text()? == html
+    assert order_get("$APP/shop", cookie)?.text()?.contains("Qty 1")
+}
+
+test "Stillroom hosted order and private receipt" {
+    provide { std.sys.Host } {
+        let place_order = std.sys.Env.var("STILLROOM_TEST_ORDER") == .Some("1")
+        let vars: Vec<str> = ["PORT=45452", "PATH=/no-tools"]
+        if place_order {
+            assert std.sys.Env.var("SHOP_URL") == .Some(TEST_SHOP)
+            let key = std.sys.Env.var("SHOP_KEY") ?? ""
+            assert key.starts_with("pk_")
+            vars.push("SHOP_URL=$TEST_SHOP")
+            vars.push("SHOP_KEY=$key")
+        }
+        let dir = std.r#test.TempDir.with_prefix("stillroom-order")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let db = std.r#test.TempDir.join(dir, "accounts.db")?
+        let cmd = std.sys.command("../dist/server")
+        cmd.args = ["--host", "127.0.0.1", "--in-process", "--worker", "${std.sys.Process.pid()}"]
+        vars.push("BLOODSTRO_DATABASE_FILE=$db")
+        cmd.env = .Some(vars)
+        let app = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+        defer std.sys.IoChild.abort(move app)
+        let buf = std.bytes.Bytes.new()
+        for i in 0..5 {
+            let n = app.read_stderr_within(mut buf, 2000000000)?
+            if n == 0 || (buf.to_str() ?? "").contains("listening on $APP") { break }
+        }
+        assert (buf.to_str() ?? "").contains("listening on $APP")
+        provide { http.DnsLookup, http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }) } {
+            order_flow(place_order)?
+        }
+    }
+}
