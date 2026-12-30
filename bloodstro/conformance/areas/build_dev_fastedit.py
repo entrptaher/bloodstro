@@ -350,9 +350,11 @@ def suites():
         pdir = os.path.join(lib.TMP, "fastedit-prod-site")
         shutil.rmtree(pdir, ignore_errors=True)
         shutil.copytree(s.dir, pdir, ignore=shutil.ignore_patterns(".bloodstro", "server.log"))
+        # The copied dev config sets .Server. Ask for static output so the page
+        # is prerendered at dist/index.html instead of dist/client/index.html.
         prod_src = open(os.path.join(pdir, page_rel)).read().replace("export prerender = false\n", "")
         write_rel_to(pdir, page_rel, prod_src)
-        r = subprocess.run([lib.BIN, "build"], cwd=pdir, env=dict(lib.ENV), capture_output=True, text=True, timeout=600)
+        r = subprocess.run([lib.BIN, "build", "--output", "static"], cwd=pdir, env=dict(lib.ENV), capture_output=True, text=True, timeout=600)
         prod_html = open(os.path.join(pdir, "dist", "index.html")).read() if r.returncode == 0 else ""
         prod_main = main_inner(prod_html)
         shutil.rmtree(pdir, ignore_errors=True)
