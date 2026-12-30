@@ -11,9 +11,6 @@ pub struct Pr { name: str, kind: str, bs: Vec<F>, astro: Vec<F>, note: str }
 pub struct Wp { bs: site.lib.compare.Weight, astro: site.lib.compare.Weight }
 @derive(std.Json)
 pub struct Pg { route: str, slug: str, title: str, check: str, feature: str, twin: bool, server_only: bool, bs_page: str, astro_page: str, pairs: Vec<Pr>, uses_shared: Vec<str>, weight: Wp, project: bool }
-fn entries() -> Vec<bloodstro.content.DataEntry<Pg>> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
-    bloodstro.content.data_collection<Pg>("src/data/compare/pages")?
-}
 fn kb(n: u64) -> str {
     if n < 1000 { return "$n B" }
     let t = (n * 10 + 500) / 1000
@@ -31,13 +28,19 @@ fn code(text: str, lang: str) -> str {
 }
 pub fn get_static_paths() -> Vec<bloodstro.rt.StaticPath> needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
     let out: Vec<bloodstro.rt.StaticPath> = []
-    for e in entries()? { out.push(bloodstro.rt.StaticPath.of("slug", e.id.clone())) }
+    // Carry the file chosen by the loader so rendering reads only this page's snapshot.
+    for rel in bloodstro.content.list_data_files("src/data/compare/pages")? {
+        if rel.ends_with(".json") {
+            out.push(bloodstro.rt.StaticPath.of("slug", bloodstro.content.entry_id(rel)).with_prop("snapshot", rel))
+        }
+    }
     out
 }
-let slug = ctx.param("slug")
-let found = bloodstro.content.find_entry(entries()?, slug)
-if found is .None { ctx.set_status(404) }
-let page: Pg = match found { .Some(e) => e.data, .None => Pg { route: "", slug: "", title: "Not found", check: "", feature: "", twin: false, server_only: false, bs_page: "", astro_page: "", pairs: [], uses_shared: [], weight: Wp { bs: site.lib.compare.Weight.empty(), astro: site.lib.compare.Weight.empty() }, project: false } }
+let snapshot = ctx.prop("snapshot")
+if snapshot.is_empty() { ctx.set_status(404) }
+let page: Pg = if !snapshot.is_empty() {
+    std.json.decode<Pg>(std.sys.Fs.read_text(std.path.join("src/data/compare/pages", snapshot))?)?
+} else { Pg { route: "", slug: "", title: "Not found", check: "", feature: "", twin: false, server_only: false, bs_page: "", astro_page: "", pairs: [], uses_shared: [], weight: Wp { bs: site.lib.compare.Weight.empty(), astro: site.lib.compare.Weight.empty() }, project: false } }
 let is_project = page.project
 let has_w = page.weight.bs.present && page.weight.astro.present
 ---
