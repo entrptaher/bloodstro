@@ -257,8 +257,14 @@ ls -d dist/server dist/client
 - `pub fn markdown() -> bloodstro.content.MarkdownConfig` (`syntax_highlight`, `shiki_config` JSON string,
   `gfm`, `smartypants`, ...). Non-default options render through Astro's own installed Markdown processor
   in node at build time to match its HTML byte for byte.
-- `pub fn markdown_hooks() -> bloodstro.content.MarkdownHooks` — Blood `source`, `html` and `heading_id`
-  functions applied to page `.md` files and collections (not to page `.mdx` files in `src/pages`).
+- `pub fn markdown_hooks() -> bloodstro.content.MarkdownHooks` supplies Blood `source`, `html`,
+  `heading_id` and `frontmatter` hooks for direct `.md` routes. With just this function configured,
+  the built-in Blood renderer processes the page. A frontmatter hook takes the original body
+  without the YAML header and the current JSON object, then returns updated JSON. Hooks run in
+  order. The layout receives the result in `frontmatter_json`. If the page declares `title`
+  or `description`, the corresponding layout props reflect the updated values. Collection
+  loaders use `Loader.hooks` and expose the metadata in `remark_plugin_frontmatter`.
+  Direct `.mdx` routes skip config hooks.
 - `pub fn image() -> bloodstro.extras.imgsvc.ImageConfig` — image service defaults (`layout`, `object_fit`,
   `object_position`, `breakpoints`, `service`, `dangerously_process_svg`) and the on-demand image endpoint
   (`endpoint_route` default `"/_image"`, `domains`, `remote_patterns`).

@@ -950,6 +950,10 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         errors.push(CompileError { file: "src", line: 0, col: 0, message: "no `src` directory in $root (run `bloodstro new`)" })
         return GenResult { errors, cfg, routes: 0, pages: [], assets: [], changed: false }
     }
+    // A hook mentioned in a comment or a string must not switch ordinary pages to runtime rendering.
+    let md_config = if cfg_text.contains("markdown") { scan_source(cfg_text).mask } else { "" }
+    let has_md_cfg = has_fn(md_config, "markdown")
+    let has_md_hooks = has_fn(md_config, "markdown_hooks")
     let files = list_src_files(root)?
     let units: Vec<Unit> = []
     let pages: Vec<PageFile> = []
@@ -1017,8 +1021,8 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
                 for w in res.1.warnings { errors.push(CompileError { file: file.clone(), line: 0, col: 0, message: w.clone() }) }
                 bloodstro.content.MdxResult { bstro: res.0.clone(), ..r0 }
             } else { r0 }
-            let r = if !rel.ends_with(".mdx") && (cfg_text.contains("fn markdown(") || cfg_text.contains("fn markdown_hooks(")) {
-                md_hooked_page_bstro(file, text, r, cfg_text, root)
+            let r = if rel.ends_with(".md") && (has_md_cfg || has_md_hooks) {
+                md_hooked_page_bstro(file, text, r, cfg_text, root, has_md_cfg, has_md_hooks)
             } else { r }
             let c = try { compile_component_mode(file, r.bstro, style_strategy, dev, !cfg.server)? } catch {
                 e => {
@@ -2437,10 +2441,8 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     GenResult { errors, cfg, routes: pages.len(), pages, assets: asset_names, changed: true, verbatim }
 }
 
-/// MDX always passes lowercase HTML through (JSX elements), like Astro.
-fn md_hooked_page_bstro(file: str, text: str, base: bloodstro.content.MdxResult, cfg_text: str, root: str) -> bloodstro.content.MdxResult {
-    let has_cfg = cfg_text.contains("fn markdown(")
-    let has_hooks = cfg_text.contains("fn markdown_hooks(")
+/// Run config functions in the generated site, where the user's Blood module is available.
+fn md_hooked_page_bstro(file: str, text: str, base: bloodstro.content.MdxResult, cfg_text: str, root: str, has_cfg: bool, has_hooks: bool) -> bloodstro.content.MdxResult {
     let ns = user_blood(cfg_text, "config.blood").1
     let cfg_expr: str = if has_cfg { "$ns.markdown()" } else { "bloodstro.content.MarkdownConfig {}" }
     let hooks_expr: str = if has_hooks { "$ns.markdown_hooks()" } else { "bloodstro.content.MarkdownHooks {}" }
@@ -2448,15 +2450,19 @@ fn md_hooked_page_bstro(file: str, text: str, base: bloodstro.content.MdxResult,
     let cache_dir = std.path.join(root, ".bloodstro/cache/satteri")
     let at = index_from(base.bstro, "\n---\n", 4)
     let out = sub(base.bstro, 0, at + 1).clone()
-    out.push("let __md_html: str = bloodstro.content.render_page_md_html(${blood_str(file)}, ${blood_str(text)}, bloodstro.content.MarkdownOptions { allow_html: true }, $cfg_expr, $use_satteri, $hooks_expr, ${blood_str(cache_dir)})?\n")
+    out.push("let __md_page = bloodstro.content.render_page_md(${blood_str(file)}, ${blood_str(text)}, bloodstro.content.MarkdownOptions { allow_html: true }, $cfg_expr, $use_satteri, $hooks_expr, ${blood_str(cache_dir)}, frontmatter_json)?\n")
+    let title = base.layout.len() > 0 && base.bstro.contains(" title={fm_title}")
+    let description = base.layout.len() > 0 && base.bstro.contains(" description={fm_description}")
+    if title { out.push("let __md_title = bloodstro.content.json_str(__md_page.1, \"title\")\n") }
+    if description { out.push("let __md_description = bloodstro.content.json_str(__md_page.1, \"description\")\n") }
     out.push("---\n")
     if base.layout.len() > 0 {
-        out.push("<MdLayout frontmatter_json={frontmatter_json}")
-        if base.bstro.contains(" title={fm_title}") { out.push(" title={fm_title}") }
-        if base.bstro.contains(" description={fm_description}") { out.push(" description={fm_description}") }
+        out.push("<MdLayout frontmatter_json={__md_page.1}")
+        if title { out.push(" title={__md_title}") }
+        if description { out.push(" description={__md_description}") }
         out.push(">\n")
     }
-    out.push("<Fragment set:html={__md_html} />\n")
+    out.push("<Fragment set:html={__md_page.0} />\n")
     if base.layout.len() > 0 { out.push("</MdLayout>\n") }
     bloodstro.content.MdxResult { bstro: out, ..base.clone() }
 }

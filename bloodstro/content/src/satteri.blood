@@ -139,15 +139,26 @@ pub fn render_satteri(src: str, cfg: MarkdownConfig, cache_dir: str) -> SatteriR
 /// Render one `.md` page body at render time with config `markdown()` (optional) and `markdown_hooks()` (optional),
 /// returning the HTML for `<Fragment set:html={...}>` (page frontmatter and layout stay in the page's `.bstro`).
 pub fn render_page_md_html(path: str, src: str, opts: MarkdownOptions, cfg: MarkdownConfig, use_satteri: bool, hooks: MarkdownHooks, cache_dir: str) -> str needs { std.sys.Fs, std.sys.Process } fails { ContentError } {
-    if use_satteri && cfg.has_legacy() { fail ContentError { path: path.clone(), line: 0, message: legacy_markdown_error() } }
     let sp = split_frontmatter(path, src)?
-    let body = run_hooks(hooks.source, sp.body)
-    let r = if use_satteri {
-        let s = render_satteri(body, cfg, cache_dir)?
-        Rendered { html: s.html.clone(), headings: s.headings.clone(), words: 0, reading_minutes: 1, excerpt: "" }
-    } else {
-        render_markdown(body, opts)
+    render_page_md_body(path, sp.body, opts, cfg, use_satteri, hooks, cache_dir)?
+}
+
+/// Render a direct Markdown route and pass the same plugin metadata to its layout as a collection
+/// entry would receive. Frontmatter plugins see the original body without the YAML header.
+pub fn render_page_md(path: str, src: str, opts: MarkdownOptions, cfg: MarkdownConfig, use_satteri: bool, hooks: MarkdownHooks, cache_dir: str, frontmatter_json: str) -> (str, str) needs { std.sys.Fs, std.sys.Process } fails { ContentError } {
+    let sp = split_frontmatter(path, src)?
+    let html = render_page_md_body(path, sp.body, opts, cfg, use_satteri, hooks, cache_dir)?
+    (html, plugin_frontmatter(hooks, sp.body, frontmatter_json))
+}
+
+fn render_page_md_body(path: str, src: str, opts: MarkdownOptions, cfg: MarkdownConfig, use_satteri: bool, hooks: MarkdownHooks, cache_dir: str) -> str needs { std.sys.Fs, std.sys.Process } fails { ContentError } {
+    if !use_satteri {
+        let sl = Slugger.new()
+        return render_markdown_hooked(src, opts, hooks, mut sl).html
     }
+    if cfg.has_legacy() { fail ContentError { path: path.clone(), line: 0, message: legacy_markdown_error() } }
+    let body = run_hooks(hooks.source, src)
+    let r = render_satteri(body, cfg, cache_dir)?
     let mut_html = r.html.clone()
     let mut_headings = r.headings.clone()
     if hooks.heading_id is .Some(idf) {

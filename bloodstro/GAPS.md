@@ -124,10 +124,10 @@ memory measurements behind the build section are in [cli/BUILD_PERF.md](cli/BUIL
   `let frontmatter_json: str = r#".."#` in the frontmatter block, `{"{"}` string-literal expressions in
   markup, and a layout component named `MdLayout` that receives `frontmatter_json`, `title` and
   `description`.
-- **Markdown hooks.** `MarkdownHooks` (`source`, `html`, `heading_id`, `frontmatter`) work through
-  `render_markdown_hooked` and `Loader.hooks`, and the config's `markdown_hooks()` applies to page `.md`
-  files. Page `.mdx` files are converted inside the CLI binary at compile time, which cannot call user Blood
-  functions, so hooks do not reach them.
+- **Markdown hooks.** Direct `.md` pages run the config's `markdown_hooks()` in the generated site.
+  Source, HTML and heading ID hooks affect rendering. Frontmatter hooks update layout metadata and
+  existing title and description props. Collection loaders use `Loader.hooks`. Direct `.mdx` pages
+  still compile inside the CLI before the site's config functions are available.
 - TOML frontmatter (`+++`) and TOML data files are parsed by `content/src/toml.blood`, a purpose-built
   converter, because adding `pkg/toml` needs a new lockfile entry and a network fetch.
 - **Markdoc.** Tags render to the HTML elements named in `MarkdocConfig` (render, attrs, defaults). Mapping a
