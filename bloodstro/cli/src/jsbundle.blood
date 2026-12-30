@@ -99,7 +99,7 @@ fn resolve_file(root: str, dir: str, path: str) -> str needs { std.sys.Fs } fail
     let base: str = if path.starts_with("/") { std.path.normalize(sub(path, 1, path.len())) } else { std.path.normalize(std.path.join(dir, path)) }
     let cands: Vec<str> = [base.clone(), "$base.js", "$base.mjs", "$base.ts", "$base.mts", "$base.json", "$base/index.js", "$base/index.mjs", "$base/index.ts"]
     for c in cands {
-        let full = std.path.join(root, c)
+        let full = phys(root, c)
         if std.sys.Fs.exists(full)? {
             let st = std.sys.Fs.stat(full)?
             if !(st.kind is std.sys.FileKind.Dir) { return c.clone() }
@@ -123,7 +123,7 @@ fn ts_to_js(root: str, mut b: Bundle, key: str, text: str) -> str needs { std.sy
         js_error(mut b, key, "TypeScript in scripts needs esbuild, which was not found: install it (`npm i -g esbuild`) or point the ESBUILD environment variable at the binary. Plain JavaScript scripts need no tool.")
         return ""
     }
-    let dir = std.path.join(root, ".bloodstro/ts")
+    let dir = cache_path(root, "ts")
     let tmp = std.path.join(dir, "${hash_text(text)}.ts")
     write_if_changed(tmp, text)?
     let o = run_cmd(b.esbuild, [tmp, "--format=esm", "--target=es2022", "--log-level=error"], root, false)?
@@ -204,7 +204,7 @@ fn bundle_import(root: str, base: str, assets_dir: str, mut b: Bundle, from: str
     let key: str = if query.is_empty() { file.clone() } else { "$file?$query" }
     if find_mod(b, key) is .Some(id) { return id }
     let ext = ext_of_path(file)
-    let full = std.path.join(root, file)
+    let full = phys(root, file)
     let fdir: str = std.path.parent(file) ?? ""
     if query == "raw" {
         let t = try { std.sys.Fs.read_text(full)? } catch { std.Malformed { .. } => "", _ => ? }
