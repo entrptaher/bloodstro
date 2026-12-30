@@ -7,6 +7,14 @@ The posts in `src/content/blog` are copied unchanged from the twin.
 For real sign-in and a shop, see [Stillroom](../examples/storefront/README.md). Field Notes keeps
 the Astro twin's middleware exercise at `/admin`. Anyone can set its `bs_user` cookie.
 
+## Explore the examples
+
+Open `/examples` in Field Notes to browse the newsroom, Earth gallery, English and French atlas
+and the [handbook](EARTH-AND-HANDBOOK.md). The server build also links the
+[guestbook dashboard and component playground](ondemand/README.md).
+These extra routes stay out of the sitemap compared with Astro. Stillroom runs separately so
+the demo's public cookie exercise cannot grant access to an account.
+
 ## What it demonstrates
 
 - Content collections: 14 posts (12 Markdown, 2 MDX) with tags, reading time, a table of contents, RSS and sitemaps
@@ -83,11 +91,14 @@ esbuild on `PATH` or in `$ESBUILD`.
 
 ## Route table
 
-Checked against a static build (46 routes, 131 files prerendered into `dist/`) and a server build (57 routes, 59 files
-prerendered into `dist/client`).
+Static files go to `dist/`. The server build writes prerendered pages to `dist/client`.
 
 | Route | Static output | Server output | Notes |
 |---|---|---|---|
+| `/examples` | file | prerendered file | working demos available in this build |
+| `/gallery/earth`, `/atlas`, `/fr/atlas` | file | prerendered file | gallery, image details and bilingual chapters |
+| `/docs/handbook` | file | prerendered file | twelve chapters with search |
+| `/dashboard`, `/playground` | absent | on demand | guestbook metrics and editable components |
 | `/` | file | prerendered file | hero, three latest posts, tag cloud |
 | `/about` | file | on demand | Counter island (`client:visible`) |
 | `/blog`, `/blog/page/2`, `/blog/page/3` | file | on demand | five posts per page; `/blog/page/9` answers the 404 page with status 404 |

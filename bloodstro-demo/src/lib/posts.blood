@@ -207,11 +207,14 @@ pub fn parity_of(text: str) -> Parity {
 // ---- sitemap index (@astrojs/sitemap equivalent): every prerendered page of the build, i18n alternates en/fr ----
 /// Pages @astrojs/sitemap lists: every built page except the 404 page, endpoints (files with an extension) and redirects.
 /// The docs section (/docs) is in both sites now, so both sitemaps list its six pages.
-/// The Dispatch section (/dispatch) is Bloodstro-only and has no Astro twin, so it stays out of the sitemap the two sites compare.
+/// Keep Bloodstro-only examples out of the sitemap shared with the Astro twin.
 pub fn sitemap_page(path: str) -> bool {
     let last = path.split("/")
     let tail = last[last.len() - 1]
-    path != "/404" && !path.starts_with("/posts/") && !path.starts_with("/dispatch") && !tail.contains(".")
+    for demo in ["/examples", "/dispatch", "/gallery/earth", "/atlas", "/fr/atlas", "/docs/handbook", "/dashboard", "/playground"] {
+        if path == demo || path.starts_with("$demo/") { return false }
+    }
+    path != "/404" && !path.starts_with("/posts/") && !tail.contains(".")
 }
 
 /// Rows with the link each one may show: no link to an on-demand page in a static build (it has no such page) and, on the

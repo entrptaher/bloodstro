@@ -8,6 +8,23 @@ chk() { # path status marker
   if [ "$status" = "$2" ] && { [ -z "$3" ] || [[ "$body" == *"$3"* ]]; }; then echo "ok   $2 $1"; else echo "FAIL $1: status $status (want $2), marker '$3'"; fails=$((fails+1)); fi
 }
 chk / 200 "Latest posts"
+chk /dispatch 200 'href="/examples"'
+for path in dispatch gallery/earth atlas fr/atlas docs/handbook; do
+  chk /examples 200 "href=\"/$path\""
+  chk "/$path" 200 '<h1'
+done
+if [ "$MODE" = server ]; then
+  chk /examples 200 'href="/dashboard"'
+  chk /examples 200 'href="/playground"'
+  chk /dashboard 200 'Guestbook dashboard'
+  chk /playground 200 'Component playground'
+else
+  chk /examples 200 'Use the server build'
+  if curl -fsS "$B/examples" | grep -Eq 'href="/(dashboard|playground)"'; then
+    echo "FAIL static examples link to unavailable server routes"
+    fails=$((fails+1))
+  fi
+fi
 chk /about 200 "Try an island"
 chk /blog 200 "Page 1 of 3"
 chk /blog/page/2 200 "Page 2 of 3"

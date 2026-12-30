@@ -13,6 +13,7 @@ let n_payload = site.lib.cms.count_of(items.clone(), "payload")
 ---
 <Base title="Dispatch" description="Stories from three content management systems, read with the framework's own loaders.">
   <div class="dispatch-head">
+    <a href="/examples">All examples</a>
     <h1>Dispatch</h1>
     <p class="lede">Stories from three content management systems, in one list. The page reads each response shape with the framework's own loaders at build time, so it needs no credentials and no network; a live site swaps the fixture read for the fetching loader and keeps the rest of the page.</p>
   </div>

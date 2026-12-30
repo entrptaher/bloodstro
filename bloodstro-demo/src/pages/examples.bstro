@@ -1,0 +1,49 @@
+---
+export prerender = true
+import Base from "../layouts/Base.bstro"
+// --output server overlays the on-demand routes while the source config still defaults to Static.
+let static_site = true
+for route in site.routes.defs() {
+    if route.pattern == "/dashboard" { static_site = false }
+}
+---
+<Base title="Examples" description="Explore Bloodstro through a newsroom, an Earth atlas, a handbook and interactive server examples.">
+  <h1>Examples</h1>
+  <p>Start with a working page. Each example uses the same layouts, routes and content tools as Field Notes.</p>
+  <section class="examples">
+    <article>
+      <h2><a href="/dispatch">Dispatch</a></h2>
+      <p>Filter stories by source. Compare how one newsroom reads saved responses from Contentful, Strapi and Payload.</p>
+    </article>
+    <article>
+      <h2><a href="/gallery/earth">Earth from orbit</a></h2>
+      <p>Browse photographs taken from the International Space Station and open a frame for a closer look.</p>
+    </article>
+    <article>
+      <h2><a href="/atlas">Orbital atlas</a></h2>
+      <p>Read the chapters in English or follow the same route <a href="/fr/atlas" lang="fr" hreflang="fr">en français</a>.</p>
+    </article>
+    <article>
+      <h2><a href="/docs/handbook">Handbook</a></h2>
+      <p>Follow the guides to see how the examples fit together.</p>
+    </article>
+  </section>
+  <h2>Server examples</h2>
+  {static_site && <p>Use the server build to watch the guestbook dashboard and edit components in the playground.</p>}
+  {!static_site && <section class="examples">
+    <article>
+      <h3><a href="/dashboard">Guestbook dashboard</a></h3>
+      <p>Post a guestbook entry and watch the totals change.</p>
+    </article>
+    <article>
+      <h3><a href="/playground">Component playground</a></h3>
+      <p>Edit a prop or a slot, run the snippet and share a link to the result.</p>
+    </article>
+  </section>}
+</Base>
+<style>
+  .examples { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap:1.75rem; margin:2rem 0 }
+  article { border-top:2px solid var(--ink); padding-top:1rem }
+  article :is(h2,h3) { margin:0; font-size:1.35rem }
+  article p { color:var(--ink2); margin:.6rem 0 0 }
+</style>
