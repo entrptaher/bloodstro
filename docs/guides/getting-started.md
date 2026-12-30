@@ -77,10 +77,12 @@ for i in $(seq 600); do curl -s -o /dev/null http://127.0.0.1:4436/ && break; sl
 for i in $(seq 100); do curl -s http://127.0.0.1:4436/ | grep -q "EventSource('/_bs/dev')" && break; sleep 0.2; done
 curl -s http://127.0.0.1:4436/ | grep -q "EventSource('/_bs/dev')"
 sed -i 's/<h1 class="bs-display">Hello Bloodstro<\/h1>/<h1 class="bs-display">Edited<\/h1>/' src/pages/index.bstro
-for i in $(seq 900); do curl -s http://127.0.0.1:4436/ | grep -q 'bs-display">Edited</h1>' && break; sleep 0.2; done
-curl -s http://127.0.0.1:4436/ | grep -q 'bs-display">Edited</h1>'
-for i in $(seq 300); do grep -q "rebuilt in" dev.log && break; sleep 0.1; done
+# During handoff both workers can accept requests. Wait for the old worker to retire.
+for i in $(seq 900); do grep -q "rebuilt in" dev.log && break; sleep 0.2; done
 grep "rebuilt in" dev.log
+for i in 1 2 3; do
+  curl -fsS http://127.0.0.1:4436/ | grep -q 'bs-display">Edited</h1>'
+done
 echo reloaded
 ```
 

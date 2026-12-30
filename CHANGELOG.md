@@ -5,13 +5,26 @@ All notable changes to Bloodstro are documented in this file. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The offline `bloodstro integrations` catalog supports search, local hook discovery and installation of supported recipes.
+- Stillroom adds local verification, password recovery, authenticator sign-in, recovery codes and private order receipts. Reading room refreshes a typed collection with a native Blood worker.
+- Field Notes adds an Earth gallery, bilingual atlas, searchable handbook, guestbook dashboard and interactive component playground under [the examples index](bloodstro-demo/README.md#explore-the-examples).
+- Text endpoints can publish intermediate response chunks. Templates report direct secret or unknown literal environment reads at their source line.
+- Markdoc collections render tags through Blood functions and pure template components. Direct Markdown pages apply configured frontmatter hooks. File loaders can watch external inputs during development.
+
+### Fixed
+
+- Static builds reuse the site program for text edits. The build profiler can measure generated file sizes and check times.
+- Hoisted imports resolve under custom source directories. Concurrent sitemap callback builds use separate compiler databases.
+- Invalid required production secrets fail the request that reads them. An unsuccessful Sätteri render can be retried after installing the missing dependency.
+
 ## [0.1.1] - 2026-12-30
 
 ### Added
 
 - Build-time Contentful, Strapi and Payload readers and a Dispatch magazine example with recorded responses.
 - The standalone server supports `--in-process` for direct serving without a shell supervisor.
-
 - [Stillroom](examples/storefront/README.md), a server-rendered example with native Blood accounts,
   SQLite sessions and optional Blood Shop integration for a catalog, baskets and test checkout.
 

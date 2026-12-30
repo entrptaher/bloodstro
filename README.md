@@ -120,7 +120,7 @@ Bloodstro against Astro 7.5.3 (Node, single process) on the same Field Notes sit
 
 <sub>Recorded 2026-12-23 on a 6 vCPU Haswell VM (CSS row from the 2026-12-25 referee snapshot). <b>Provisional:</b> the final controlled benchmark and the tuned / Bun AOT Astro tracks have not been run yet. Astro currently wins cold build wall (2.81 s vs 13.25 s), cold build peak memory (450 MB vs 939 MB) and dev server start (3.29 s vs 11.81 s); Blood islands also ship WebAssembly modules, which are larger than Astro's small JavaScript bundles. Details and methodology: <a href="bench/SCOREBOARD.md">bench/SCOREBOARD.md</a>, <a href="bench/RESULTS.md">bench/RESULTS.md</a> and <a href="bench/README.md">bench/README.md</a>.</sub>
 
-Feature parity against Astro 7.5.3 is tracked as checklist rows in [`docs/PARITY_PLAN.md`](docs/PARITY_PLAN.md): currently **153 ticked, 4 partial and 4 open of 161 checklist rows**. [`docs/guides/parity.md`](docs/guides/parity.md) explains what each status covers.
+Feature parity against Astro 7.5.3 is tracked as checklist rows in [`docs/PARITY_PLAN.md`](docs/PARITY_PLAN.md): currently **154 ticked, 3 partial and 4 open of 161 checklist rows**. [`docs/guides/parity.md`](docs/guides/parity.md) explains what each status covers.
 
 ## Screenshots
 
