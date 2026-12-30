@@ -1,0 +1,180 @@
+namespace delivery
+
+const READER: str = "reader+test@example.test"
+const OTHER: str = "other@example.test"
+const FIRST: str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+const SECOND: str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+const ACCEPTED: str = r#"{"id":"00000000-0000-4000-8000-000000000001"}"#
+
+fn config(root: str) -> Config {
+    Config { dir: "$root/mail", database: "$root/native.db", sender: "sender@example.test", recipients: [READER], key: "re_offline_stub" }
+}
+
+fn fixture(cfg: Config) -> bsqlite.Database needs { std.sys.Fs } fails { bsqlite.Error, std.sys.IoError } {
+    std.sys.Fs.create_dir_mode(cfg.dir, 448u32)?
+    let db = bsqlite.Database.open_rw(cfg.database)?
+    try {
+        let _ = db.exec("PRAGMA journal_mode = WAL; CREATE TABLE mail_codes (member TEXT, purpose TEXT, digest TEXT NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY(member, purpose));")?
+    } catch { e => {
+        bsqlite.Database.close(move db)
+        fail e
+    } }
+    move db
+}
+
+fn issue(mut db: bsqlite.Database, email: str, kind: str, code: str, seconds: i64) needs { std.sys.Clock, std.sys.Fs } fails { bsqlite.Error } {
+    let args: Vec<bsqlite.OwnedVal> = [bsqlite.OwnedVal.text(email), bsqlite.OwnedVal.text(kind),
+        bsqlite.OwnedVal.text(digest(code)), bsqlite.OwnedVal.Int(std.time.wall_ns() / 1000000000 + seconds)]
+    let _ = db.exec_params("INSERT OR REPLACE INTO mail_codes VALUES (?, ?, ?, ?)", args.view_of())?
+}
+
+fn verify_note(email: str, code: str) -> str {
+    "To: $email\nStillroom: Verify your email on the account page\nExpires in 15 minutes. Keep this code private.\nCode: $code\n"
+}
+
+test "strict operator configuration and mailbox grammar" {
+    let cfg = config("/private")
+    assert valid(cfg)
+    for bad in ["", "*", "*@example.test", " @example.test", "x@example.test\nBcc: other@example.test", "x@-a.b", "X@example.test", "x@y.test,", "a@b..test"] {
+        cfg.recipients = [READER, bad.clone()]
+        assert !valid(cfg)
+    }
+    cfg.recipients = [READER, OTHER]
+    assert valid(cfg)
+    cfg.key = "re_bad\nKey"
+    assert !valid(cfg)
+    cfg.key = "re_offline_stub"
+    cfg.sender = "a@example.test,b@example.test"
+    assert !valid(cfg)
+    let note = verify_note(READER, FIRST)
+    assert parse(note, READER, "verify") == .Some(FIRST)
+    assert parse(note, OTHER, "verify") is .None
+    assert parse(note, READER, "reset") is .None
+    assert parse("$note\n", READER, "verify") is .None
+    assert parse(verify_note(READER, "x${FIRST[1..64]}"), READER, "verify") is .None
+    assert parse(verify_note(READER, "$FIRST\nBcc: $OTHER"), READER, "verify") is .None
+}
+
+test "only current allowlisted codes reach Resend, one private message per recipient" {
+    provide { std.sys.Host, http.Client.Stub(.empty()) } {
+        let tmp = std.r#test.TempDir.with_prefix("mail-delivery")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let cfg = config(std.r#test.TempDir.path(tmp))
+        let db = fixture(cfg)?
+        defer bsqlite.Database.close(move db)
+        let slot = "${cfg.dir}/verify-${digest(READER)}"
+        let note = verify_note(READER, FIRST)
+        record("$slot.txt", note)?
+        record("${cfg.dir}/verify-${digest(OTHER)}.txt", verify_note(OTHER, SECOND))?
+        issue(mut db, OTHER, "verify", SECOND, 900)?
+        http.ClientStubCtrl.on_post("/emails", 200, ACCEPTED)
+        assert run(cfg)?
+        issue(mut db, READER, "verify", FIRST, 0)?
+        assert run(cfg)?
+        issue(mut db, READER, "verify", FIRST, 1800)?
+        assert run(cfg)?
+        issue(mut db, READER, "verify", SECOND, 900)?
+        assert run(cfg)?
+        assert http.ClientStubCtrl.requests().is_empty()
+        issue(mut db, READER, "verify", FIRST, 900)?
+        assert run(cfg)?
+        assert run(cfg)?
+        assert private_read("$slot.txt")? == note
+        assert private_read("$slot.sent")? == digest(note)
+        let requests = http.ClientStubCtrl.requests()
+        assert requests.len() == 1
+        let r = requests[0]
+        assert r.url == "https://api.resend.com/emails" && r.method is .Post
+        assert r.headers.get("Authorization") == .Some("Bearer re_offline_stub")
+        assert r.headers.get("User-Agent") == .Some("stillroom-mail/1.0")
+        assert r.headers.get("Idempotency-Key") == .Some("stillroom/${digest(note)}")
+        let .Json { data } = r.body else { assert false; return }
+        let payload = std.json.Value.parse(data)?
+        assert payload.get("to")?.as_str() == .Some(READER)
+        assert payload.get("from")?.as_str() == .Some("sender@example.test")
+        assert payload.get("subject")?.as_str() == .Some("Stillroom: Email verification")
+        assert (payload.get("text")?.as_str() ?? "").contains(FIRST)
+        assert !data.contains(OTHER) && !data.contains("re_offline_stub")
+        // A newer slot published before an older HTTP response returns must survive its receipt.
+        let replacement = verify_note(READER, SECOND)
+        record("$slot.txt", replacement)?
+        issue(mut db, READER, "verify", SECOND, 900)?
+        record("$slot.sent", digest(note))?
+        assert run(cfg)?
+        assert private_read("$slot.txt")? == replacement
+        assert private_read("$slot.sent")? == digest(replacement)
+        assert http.ClientStubCtrl.requests().len() == 2
+    }
+}
+
+test "failed reset requests preserve the slot and reuse the exact same idempotency key" {
+    provide { std.sys.Host, http.Client.Stub(.empty()) } {
+        let tmp = std.r#test.TempDir.with_prefix("mail-retry")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let cfg = config(std.r#test.TempDir.path(tmp))
+        let db = fixture(cfg)?
+        defer bsqlite.Database.close(move db)
+        let slot = "${cfg.dir}/reset-${digest(READER)}"
+        let note = "To: $READER\nStillroom: Choose a new password at /reset\nExpires in 15 minutes. Keep this code private.\nCode: $FIRST\n"
+        record("$slot.txt", note)?
+        issue(mut db, READER, "reset", FIRST, 900)?
+        for status in [307u16, 409u16, 429u16, 500u16, 200u16] {
+            http.ClientStubCtrl.clear_routes()
+            http.ClientStubCtrl.on_post("/emails", status, "{}")
+            assert !run(cfg)?
+            assert !std.sys.Fs.exists("$slot.sent")?
+        }
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_post("/emails", 200, ACCEPTED)
+        assert run(cfg)?
+        assert run(cfg)?
+        let requests = http.ClientStubCtrl.requests()
+        assert requests.len() == 6
+        for req in requests {
+            assert req.headers.get("Idempotency-Key") == .Some("stillroom/${digest(note)}")
+            assert req.body == requests[0].body
+        }
+        assert private_read("$slot.txt")? == note
+        assert private_read("$slot.sent")? == digest(note)
+    }
+}
+
+test "unsafe or stale slots and overlapping workers make no HTTP requests" {
+    provide { std.sys.Host, http.Client.Stub(.empty()) } {
+        let tmp = std.r#test.TempDir.with_prefix("mail-safety")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let cfg = config(std.r#test.TempDir.path(tmp))
+        let db = fixture(cfg)?
+        defer bsqlite.Database.close(move db)
+        issue(mut db, READER, "verify", FIRST, 900)?
+        let path = "${cfg.dir}/verify-${digest(READER)}.txt"
+        let note = verify_note(READER, FIRST)
+        record("${cfg.dir}/target", note)?
+        std.sys.Fs.symlink("target", path)?
+        assert !run(cfg)?
+        record(path, "$note$note$note")?
+        assert !run(cfg)?
+        record(path, verify_note(OTHER, FIRST))?
+        assert !run(cfg)?
+        let file = std.sys.AtomicFile.create(path, 256u32)?
+        try { file.write_all(note)? } catch { e => {
+            std.sys.AtomicFile.abort(move file)
+            fail e
+        } }
+        std.sys.AtomicFile.commit(move file)?
+        assert !run(cfg)?
+        record(path, note)?
+        for offset in [-901i64, 300i64] {
+            let when = std.time.Timestamp { ns: std.time.wall_ns() + offset * 1000000000 }
+            std.sys.Fs.set_times(path, .Omit, .At { value: when })?
+            assert run(cfg)?
+        }
+        record(path, note)?
+        let dir = std.sys.Fs.open(cfg.dir, .ReadNonBlockNoFollow)?
+        defer std.sys.Fs.close_quiet(move dir)
+        std.sys.Fs.lock(dir, .ExclusiveNonBlocking)?
+        let busy = try { run(cfg)?; false } catch { e => e.kind is .WouldBlock }
+        assert busy
+        assert http.ClientStubCtrl.requests().is_empty()
+    }
+}

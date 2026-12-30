@@ -1,0 +1,26 @@
+namespace delivery
+
+fn env(name: str) -> str needs { std.sys.Env } { std.sys.Env.var(name) ?? "" }
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        if env("STILLROOM_MAIL_DELIVERY") != "resend" { return 0 }
+        let cfg = Config {
+            dir: env("STILLROOM_MAIL_DIR"), database: env("BLOODSTRO_DATABASE_FILE"),
+            sender: env("STILLROOM_MAIL_FROM"), recipients: env("STILLROOM_MAIL_ALLOWLIST").split(","),
+            key: env("RESEND_API_KEY")
+        }
+        if !valid(cfg) {
+            std.sys.Stdio.eprintln("Invalid mail delivery configuration")
+            return 2
+        }
+        provide { http.DnsLookup, http.ClientFetch(http.ClientFetchConfig.default()) } {
+            let ok = run(cfg) ?? false
+            if !ok {
+                std.sys.Stdio.eprintln("Mail delivery incomplete")
+                return 1
+            }
+        }
+        0
+    }
+}
