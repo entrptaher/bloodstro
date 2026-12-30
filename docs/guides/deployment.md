@@ -104,7 +104,8 @@ runtime, no `node_modules`, and no source tree. Copy `dist/` to the target machi
 | `--port N` | config `port` (4321) | listen port |
 | `--host H` | config `host` (`127.0.0.1`) | listen address, `0.0.0.0` for all interfaces |
 | `--client DIR` | `dist/client` | directory of static files |
-| `--shards N` | number of CPUs, at most 8 | processes sharing the port (`SO_REUSEPORT`) |
+| `--shards N` | number of CPUs, at most 8 | worker processes sharing the listening socket |
+| `--in-process` | off | serve in one process without the shell supervisor. Ignores `--shards`. A trap stops the server. |
 
 ```sh run in=project prints="server ok"
 mkdir -p src/pages

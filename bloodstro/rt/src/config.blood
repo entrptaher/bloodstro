@@ -305,6 +305,8 @@ pub struct RunOpts {
     pub host_check: bool = false
     /// `--allowed-hosts LIST`: comma-separated extra hosts for `--host-check` (`.example.com` includes subdomains, `true` any).
     pub allowed_hosts: str = ""
+    /// Serve in this process without a supervisor or worker restart loop.
+    pub in_process: bool = false
     /// Run exactly one worker process (the memory session driver needs it).
     pub single: bool = false
     /// `--strings DIR`: dev static markup files (`<dir>/<unit>.txt`), read once at worker start.
@@ -354,6 +356,7 @@ pub fn RunOpts.parse(args: Vec<str>) -> RunOpts {
         let a = args[i].clone()
         let next: str = if i + 1 < args.len() { args[i + 1].clone() } else { "" }
         match a {
+            "--in-process" => o.in_process = true,
             "--prerender" => o.prerender = true,
             "--dev" => o.dev = true,
             "--static" => o.static_only = true,

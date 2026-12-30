@@ -2213,7 +2213,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut m, "    let host: str = lt.0.clone()")
     out_line(mut m, "    let port: u16 = lt.1")
     out_line(mut m, "    let addr: u32 = lt.2")
-    out_line(mut m, "    // the process that owns the socket never runs pages: a trap (Blood cannot catch one) only ends a worker")
+    out_line(mut m, "    // by default only workers run pages, so a trap ends one worker")
     out_line(mut m, "    if bloodstro.rt.is_supervisor(opts) {")
     out_line(mut m, "        bloodstro.rt.supervise(opts, host, port, addr)?")
     out_line(mut m, "        return")
@@ -2233,7 +2233,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     // pages run on a render task: a worker may not reach libc getenv, so the server reads the environment snapshot
     out_line(mut m, "      provide { std.sys.Env = std.sys.Env.Snapshot, bloodstro.rt.fastpath.ContentFs(bloodstro.rt.fastpath.content_box(opts)) } {")
     out_line(mut m, "      provide { SiteSvc(st), bloodstro.rt.Stream.Live } {")
-    out_line(mut m, "            let l = bloodstro.rt.inherited_listener(opts)")
+    out_line(mut m, "            let l = bloodstro.rt.site_listener(opts, host, addr, port)?")
     out_line(mut m, "            if opts.dev { std.sys.Stdio.eprintln(\"bloodstro dev worker ready $${opts.build_id}\") }")
     out_line(mut m, "            bloodstro.rt.serve_streaming(move l, cfg, addr, port, opts)")
     out_line(mut m, "      }")

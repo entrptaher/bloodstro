@@ -6,10 +6,10 @@ namespace bloodstro.rt
 // restarts; the supervisor only holds the socket, so connections keep queueing in the kernel while a
 // worker is replaced and the port never refuses a connection because of a page that crashed.
 
-/// True for the process started by the user (no `--worker`): it supervises and serves nothing itself.
+/// The default parent process supervises. An explicit `--in-process` launch serves directly.
 /// `--prerender` runs pages in this process and exits, so it is not a supervisor.
 pub fn is_supervisor(opts: RunOpts) -> bool {
-    !opts.prerender && opts.worker_of == 0 && opts.listen_fd < 0
+    !opts.in_process && !opts.prerender && opts.worker_of == 0 && opts.listen_fd < 0
 }
 
 /// Number of worker processes: `--shards N`, else one under `--dev`, else the CPU count (at most 8).
@@ -63,6 +63,21 @@ pub fn supervise(opts: RunOpts, host: str, port: u16, addr: u32) needs { std.sys
 /// The listening socket a worker received from its supervisor (`--listen-fd`).
 pub fn inherited_listener(opts: RunOpts) -> std.os.Fd {
     std.os.from_raw(opts.listen_fd)
+}
+
+/// A single-process site binds its own socket. Workers always reuse the inherited descriptor.
+pub fn site_listener(opts: RunOpts, host: str, addr: u32, port: u16) -> std.os.Fd needs { std.sys.Net, std.sys.Stdio } fails { std.sys.IoError } {
+    if !opts.in_process || opts.listen_fd >= 0 { return inherited_listener(opts) }
+    let listener = http.listen_on(addr, port)?
+    std.sys.Stdio.eprintln("bloodstro listening on http://$host:$port")
+    move listener
+}
+
+test "direct serving is opt-in and does not start a worker loop" {
+    assert is_supervisor(RunOpts {})
+    assert !is_supervisor(RunOpts.parse(["--in-process"]))
+    assert !is_supervisor(RunOpts.parse(["--prerender"]))
+    assert !is_supervisor(RunOpts.parse(["--worker", "42", "--listen-fd", "3"]))
 }
 
 /// True once the process that started this worker is gone.
