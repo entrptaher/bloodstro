@@ -5,8 +5,8 @@ namespace bloodstro.rt
 // the document up to `</head>` leave as soon as the page reaches its head, the rest when the render returns.
 //
 // Blood renders a page synchronously, so the server runs pages on one render task next to the reactor:
-// `StreamEx.handle` (reactor) answers files, redirects and prerendered pages itself (`Site.quick`), serves endpoints and
-// misses itself too, and hands GETs of on-demand pages to the render task, then waits for its reply. A page that
+// `StreamEx.handle` (reactor) answers files, redirects and prerendered pages itself (`Site.quick`), serves misses itself
+// and hands GETs of on-demand pages and endpoints to the render task, then waits for its reply. A page that
 // reaches `head_here` with streaming allowed sends `Head` (status, headers, the document so far). If the page returns
 // within `STREAM_GRACE_NS` the reactor answers it whole; otherwise it answers `Outcome.Pull` and the render task
 // appends the rest when the page returns and wakes the reactor (`ServerHandle.wake`), which drains it in
@@ -30,7 +30,7 @@ pub service Site {
     fn late_headers() -> str;
     /// Whether pages may stream (no middleware or fetch hook rewrites a response after the page).
     fn can_stream() -> bool;
-    /// Whether `req` goes to a page that may stream (`State.streams`); everything else is served on the reactor.
+    /// Whether `req` goes to a page or endpoint that may stream (`State.streams`); everything else is served on the reactor.
     fn streams(req: http.Request) -> bool;
 }
 
@@ -61,6 +61,7 @@ struct StreamBody {
     status: u16
     pending: str
     done: bool = false
+    disconnected: bool = false
     rest: str = ""
     final_status: u16 = 0
     final_type: str = ""
@@ -223,6 +224,11 @@ pub layer bloodstro.rt.Stream.Live: Stream {
         std.sync.Mutex.with<StreamState, ()>(state, |mut s: StreamState| {
             for i in 0..s.bodies.len() {
                 if s.bodies[i].id == id {
+                    // A client that closed during the render will never pull the tail.
+                    if s.bodies[i].disconnected {
+                        let _ = try { s.bodies.remove(i)? }
+                        return
+                    }
                     s.bodies[i].rest = rest.clone()
                     s.bodies[i].final_status = st
                     s.bodies[i].final_type = ct.clone()
@@ -268,7 +274,14 @@ pub layer bloodstro.rt.Stream.Live: Stream {
     fn forget(conn: u64) {
         std.sync.Mutex.with<StreamState, ()>(state, |mut s: StreamState| {
             let keep: Vec<StreamBody> = []
-            for b in s.bodies { if b.conn != conn || !b.done { keep.push(b.clone()) } }
+            for b in s.bodies {
+                if b.conn != conn { keep.push(b.clone()) }
+                else if !b.done {
+                    // Preserve the fact that the head escaped so end() cannot enqueue
+                    // this response as a Full reply to a later request.
+                    keep.push(StreamBody { id: b.id, conn, status: b.status, pending: "", disconnected: true })
+                }
+            }
             s.bodies = keep
         })
     }
@@ -285,6 +298,30 @@ fn response_text_of(r: http.Response) -> str {
         .Bytes(b) => std.bytes.to_str(b.view_of()) ?? "",
         _ => "",
     }
+}
+
+/// A text endpoint's prefix and final response. The prefix stays here only when
+/// streaming is disabled, so prerender, HEAD and middleware see the complete body.
+pub struct TextStream {
+    priv status: u16
+    priv content_type: str
+    priv buffered: str
+}
+
+/// Start a GET response before doing slow work. Set status, cookies and headers first.
+/// Complete the response with `stream.finish(tail)`, including when the prefix was buffered.
+pub fn Ctx.stream_text(mut ctx: Ctx, content_type: str, prefix: str) -> TextStream needs { Stream } {
+    let ct = http.Response.text(ctx.status, "").with_content_type(content_type).content_type
+    if !prefix.is_empty() && Stream.live() && may_stream(ctx) {
+        ctx.streamed = true
+        Stream.send_head(ctx.status, "Content-Type: $ct\r\n${stream_headers(ctx)}", prefix)
+        return TextStream { status: ctx.status, content_type: ct, buffered: "" }
+    }
+    TextStream { status: ctx.status, content_type: ct, buffered: prefix.clone() }
+}
+
+pub fn TextStream.finish(move stream: TextStream, tail: str) -> http.Response {
+    http.Response.text(stream.status, "${stream.buffered}$tail").with_content_type(stream.content_type)
 }
 
 /// `head_here`'s part: sends the response head and the document so far when the page may stream.
@@ -537,6 +574,37 @@ test "a streamed page whose status changes after its head aborts" {
             .Some(r) => { assert r.status == 500; assert r.body is .Text("boom") },
             .None => assert false,
         }
+        Stream.stop()
+    }
+}
+
+test "text endpoint buffers prefixes when streaming is off" {
+    provide { Stream.Off } {
+        let c = Ctx.bare("/events", "")
+        c.set_status(202)
+        let stream = c.stream_text("text/csv", "item,price\n")
+        let res = stream.finish("a,1\n")
+        assert res.status == 202
+        assert res.content_type == "text/csv"
+        assert res.body is .Text("item,price\na,1\n")
+        assert !c.streamed
+    }
+}
+
+test "disconnect while streaming releases the response without poisoning the next reply" {
+    provide { Stream.Live } {
+        Stream.begin(1, true, "")
+        let c = Ctx.bare("/data", "")
+        let stream = c.stream_text("text/csv", "a,")
+        assert Stream.wait_reply(1) is .Some(.Head { .. })
+        assert Stream.take(1) is .Wait("a,")
+        Stream.forget(0)
+        assert Stream.end(1, stream.finish("b"))
+        assert Stream.take(1) is .Abort
+        Stream.begin(2, false, "")
+        assert !Stream.end(2, http.Response.text(201, "another"))
+        let .Some(.Full(reply)) = Stream.wait_reply(2) else { assert false; return }
+        assert reply.status == 201
         Stream.stop()
     }
 }

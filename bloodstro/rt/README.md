@@ -11,6 +11,28 @@ Package `bloodstro.rt`, namespace `bloodstro.rt`; its only dependency is `http`.
 - Static serving: ETag/304, HEAD, `Cache-Control: immutable` on `/_bs/*`, `.br`/`.gz` negotiation, `application/wasm`.
 - Dev: `/_bs/dev` SSE stream carries the build id; the page reloads when it changes.
 
+## Stream a text endpoint
+
+A dynamic GET can send the first part of a text response while the handler prepares the rest.
+For example, in `src/pages/data.csv.blood` you can send column names before reading a report.
+
+```blood
+namespace site.api.csv
+pub const prerender: bool = false
+
+pub fn get(mut ctx: bloodstro.rt.Ctx) -> http.Response needs { bloodstro.rt.Stream } {
+    ctx.set_status(202)
+    ctx.add_header("X-Source", "stock")
+    let stream = ctx.stream_text("text/csv", "sku,price\n")
+    // Read or compute the rows here.
+    stream.finish("mug,14\n")
+}
+```
+
+Set headers, cookies and status before calling `stream_text`. Finish with the remaining text.
+A response ready within 10 ms is sent whole. The same code returns a complete body for
+prerendering, middleware, HEAD and sites with `stream: false`. There is one early flush per response.
+
 ## Generated code
 
 `bloodstro build` writes the site packages under `<project>/.bloodstro/gen`; what they call in this package is

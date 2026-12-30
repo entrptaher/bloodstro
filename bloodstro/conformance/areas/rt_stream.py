@@ -15,7 +15,21 @@ ASTRO_PORT = int(os.environ.get("RT_ASTRO_PORT") or fixed_port(__name__, 0))
 WAIT_MS = 500
 
 ASTRO = {
-    "src/components/Slow.astro": "---\nawait new Promise((r) => setTimeout(r, %d));\n---\n<p id=\"slow\">slow</p>\n" % WAIT_MS,
+    "src/pages/data.csv.ts": """export const prerender = false;
+export function GET() {
+  const enc = new TextEncoder();
+  const body = new ReadableStream({
+    async start(controller) {
+      controller.enqueue(enc.encode("sku,price\\n"));
+      await new Promise(resolve => setTimeout(resolve, %d));
+      controller.enqueue(enc.encode("mug,14\\n"));
+      controller.close();
+    }
+  });
+  return new Response(body, {status: 202, headers: {"Content-Type":"text/csv", "X-Source":"stock"}});
+}
+""" % WAIT_MS,
+    "src/components/Slow.astro": "---\nif (!Astro.url.searchParams.has('quick')) await new Promise((r) => setTimeout(r, %d));\n---\n<p id=\"slow\">slow</p>\n" % WAIT_MS,
     "src/layouts/L.astro": "<html><head><title>layout</title></head><body><slot /></body></html>\n",
     "src/pages/slow.astro": "---\nexport const prerender = false;\nimport Slow from '../components/Slow.astro';\n---\n"
                             "<html><head><title>streamed</title></head><body><h1>before</h1><Slow /><p>after</p></body></html>\n",
@@ -23,8 +37,20 @@ ASTRO = {
                                 "<L><h1>before</h1><Slow /></L>\n",
     "src/pages/fast.astro": "---\nexport const prerender = false;\n---\n<html><head><title>fast</title></head><body><p>fast</p></body></html>\n",
 }
-SLOW_BLOOD = "---\nlet f = std.sync.WaitFlag.new()\nlet _ = f.wait_timeout(%du64 * 1_000_000u64)\nf.close()\n---\n<p id=\"slow\">slow</p>\n" % WAIT_MS
+SLOW_BLOOD = '---\nif ctx.query_param("quick") is .None {\nlet f = std.sync.WaitFlag.new()\nlet _ = f.wait_timeout(%du64 * 1_000_000u64)\nf.close()\n}\n---\n<p id="slow">slow</p>\n' % WAIT_MS
 BLOOD = {
+    "src/pages/data.csv.blood": """namespace site.api.csv
+pub const prerender: bool = false
+pub fn get(mut ctx: bloodstro.rt.Ctx) -> http.Response needs { bloodstro.rt.Stream } {
+    ctx.set_status(202)
+    ctx.add_header("X-Source", "stock")
+    let stream = ctx.stream_text("text/csv", "sku,price\\n")
+    let f = std.sync.WaitFlag.new()
+    let _ = f.wait_timeout(%du64 * 1_000_000u64)
+    f.close()
+    stream.finish("mug,14\\n")
+}
+""" % WAIT_MS,
     "src/components/Slow.bstro": SLOW_BLOOD,
     "src/layouts/L.bstro": "<html><head><title>layout</title></head><body><slot /></body></html>\n",
     "src/pages/slow.bstro": "---\nimport Slow from \"../components/Slow.bstro\"\nexport prerender = false\n---\n"
@@ -54,7 +80,7 @@ class AstroServer(_HeadersAstro):
 def timed_get(port, path):
     """GET over a raw socket: (ms to the first body byte, ms to the end, first body chunk, whole body, head)."""
     s = socket.create_connection(("127.0.0.1", port), timeout=5)
-    t0 = time.time()
+    t0 = time.monotonic()
     s.sendall(("GET %s HTTP/1.1\r\nHost: localhost:%d\r\nConnection: close\r\n\r\n" % (path, port)).encode())
     raw, first_ms, first_chunk, head_end = b"", None, b"", -1
     while True:
@@ -65,9 +91,9 @@ def timed_get(port, path):
         if head_end < 0 and b"\r\n\r\n" in raw:
             head_end = raw.index(b"\r\n\r\n") + 4
         if head_end >= 0 and first_ms is None and len(raw) > head_end:
-            first_ms = (time.time() - t0) * 1000
+            first_ms = (time.monotonic() - t0) * 1000
             first_chunk = raw[head_end:]
-    total_ms = (time.time() - t0) * 1000
+    total_ms = (time.monotonic() - t0) * 1000
     s.close()
     head = raw[:head_end].decode("latin-1") if head_end >= 0 else ""
     body = raw[head_end:] if head_end >= 0 else b""
@@ -101,7 +127,10 @@ def shape(first_ms, total_ms, first):
 
 class StreamSuite:
     def __init__(self):
-        self.site = Site("rt-stream", BLOOD, output="server")
+        # A memory session driver keeps the fixture on one worker, so warming a
+        # route and requesting it again exercises the same runtime state.
+        self.site = Site("rt-stream", BLOOD, output="server",
+                         config_extra="        session: bloodstro.rt.SessionConfig { enabled: true }")
         self.astro = AstroServer()
 
     def run(self):
@@ -115,16 +144,37 @@ class StreamSuite:
                 return
             for path, what in [("/slow", "page with its own <head>, slow component in the body"),
                                ("/inlayout", "slow component inside a layout's slot")]:
-                # warm both servers (first request compiles/loads routes)
-                timed_get(a.port, "/fast"), timed_get(s.port, "/fast")
+                # Warm the same route with a quick response. Historical render
+                # times must never suppress streaming on the slow request.
+                for server in (a, s):
+                    for _ in range(3):
+                        _, quick_ms, _, _, _ = timed_get(server.port, path + "?quick=1")
+                        if quick_ms >= WAIT_MS * .4:
+                            raise AssertionError("quick request took %.0fms on port %d" % (quick_ms, server.port))
                 af, at, afirst, abody, _ = timed_get(a.port, path)
                 bf, bt, bfirst, bbody, bhead = timed_get(s.port, path)
                 theirs, ours = shape(af, at, afirst), shape(bf, bt, bfirst)
-                record(area, "%s: %s streams like Astro" % (path, what), DOC + " (live server)", theirs, ours == theirs,
+                record(area, "%s: %s streams like Astro" % (path, what), DOC + " (live server)", theirs, ours == theirs == shape(0, WAIT_MS, "<title>"),
                        "%s (first chunk %.0f ms vs Astro %.0f ms; end %.0f ms vs %.0f ms)" % (ours, bf, af, bt, at),
                        "fixture %s vs %s" % (s.dir, a.dir), "rt/src/stream.blood stream_flush, serve_streaming; gen patch 08")
                 record(area, "%s: streamed body equals Astro's" % path, DOC, canon(abody), canon(bbody) == canon(abody), canon(bbody),
                        "fixture %s" % s.dir, "rt/src/stream.blood StreamEx.pull")
+            af, at, afirst, abody, ahead = timed_get(a.port, "/data.csv")
+            bf, bt, bfirst, bbody, bhead = timed_get(s.port, "/data.csv")
+
+            def endpoint(first_ms, total_ms, first, head):
+                return (first_ms < WAIT_MS * .4, total_ms >= WAIT_MS * .9, first,
+                        head.split()[1], "content-type: text/csv" in head.lower(),
+                        "x-source: stock" in head.lower(), "transfer-encoding: chunked" in head.lower())
+
+            expected = endpoint(af, at, afirst, ahead)
+            actual = endpoint(bf, bt, bfirst, bhead)
+            record(area, "/data.csv: endpoint prefix before slow work, status, headers and chunking",
+                   "Astro endpoint returning a ReadableStream (live server)", str(expected),
+                   actual == expected == (True, True, "sku,price\n", "202", True, True, True),
+                   "%r (first %.0f ms, last %.0f ms)" % (actual, bf, bt), "fixture %s" % s.dir, "Ctx.stream_text")
+            record(area, "/data.csv: complete streamed text matches Astro", DOC, repr(abody),
+                   abody == bbody == "sku,price\nmug,14\n", repr(bbody), "fixture %s" % s.dir, "TextStream.finish")
             # a page without a wait: one whole document either way
             af, at, _, abody, _ = timed_get(a.port, "/fast")
             bf, bt, _, bbody, _ = timed_get(s.port, "/fast")
