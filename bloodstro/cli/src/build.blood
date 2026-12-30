@@ -631,14 +631,15 @@ pub fn check_generated(root: str) -> bool needs { std.sys.Process, std.sys.Fs, s
     true
 }
 
-/// Copies a directory tree (public assets) into `dst`.
+/// Copies a directory tree (public assets) into `dst`. Like generated pages, replace each
+/// file atomically without paying a file and directory fsync per reproducible output.
 pub fn copy_tree(src: str, dst: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
     if !std.sys.Fs.exists(src)? { return 0 }
     let n: u64 = 0
     for f in list_files(src)? {
         let bytes = std.sys.Fs.read(std.path.join(src, f))?
         ensure_parent(std.path.join(dst, f))?
-        std.sys.Fs.write(std.path.join(dst, f), bytes)?
+        std.sys.Fs.write_atomic(std.path.join(dst, f), bytes.view_of())?
         n += 1
     }
     n
@@ -698,7 +699,7 @@ pub fn precompress(dir: str) -> CompressStats needs { std.sys.Fs, std.sys.Proces
         st.raw_bytes += bytes.len()
         let gz = std.compress.gzip.compress_level(bytes.view_of(), 9)
         if gz.len() < bytes.len() {
-            std.sys.Fs.write("$full.gz", gz.clone())?
+            std.sys.Fs.write_atomic("$full.gz", gz.view_of())?
             st.gz_bytes += gz.len()
         } else {
             st.gz_bytes += bytes.len()
@@ -707,7 +708,7 @@ pub fn precompress(dir: str) -> CompressStats needs { std.sys.Fs, std.sys.Proces
             // no brotli executable: the extras encoder (about 24% larger than `brotli -q 11`, still smaller than gzip -9 on markup)
             let br = extras_brotli(bytes.view_of())
             if br.len() < bytes.len() {
-                std.sys.Fs.write("$full.br", br.clone())?
+                std.sys.Fs.write_atomic("$full.br", br.view_of())?
                 st.br_bytes += br.len()
                 st.br_files += 1
             } else {
@@ -722,7 +723,7 @@ pub fn precompress(dir: str) -> CompressStats needs { std.sys.Fs, std.sys.Proces
         let list = std.bytes.Bytes.new()
         for f in names { list.push_str(std.path.join(dir, f)); list.push_str("\n") }
         let list_path = "$dir.br-list.tmp"
-        std.sys.Fs.write(list_path.clone(), std.bytes.of_str(list.to_str() ?? ""))?
+        std.sys.Fs.write_atomic(list_path.clone(), list.view_of())?
         let o = run_cmd("/bin/sh", ["-c", "xargs -d '\\n' -P 6 -n 8 brotli -q 11 -f < \"$$1\"", "sh", list_path.clone()], "", false)?
         std.sys.Fs.remove(list_path)?
         for f in names {

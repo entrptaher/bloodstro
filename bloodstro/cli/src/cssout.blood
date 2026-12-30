@@ -411,7 +411,7 @@ pub fn css_output_pass(dist: str, base: str, assets_url: str, assets_path: str, 
     }
     for p in 0..pages.len() { new_texts[p] = merge_router_script(new_texts[p].clone(), assets_url, assets_path)? }
     for p in 0..pages.len() {
-        if new_texts[p] != texts[p] { std.sys.Fs.write(std.path.join(dist, pages[p]), std.bytes.of_str(new_texts[p]))? }
+        if new_texts[p] != texts[p] { std.sys.Fs.write_atomic(std.path.join(dist, pages[p]), std.bytes.of_str(new_texts[p]))? }
     }
     // module files no page links any more
     let still: Vec<str> = []
