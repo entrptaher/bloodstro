@@ -8,7 +8,7 @@ import _db, _db_astro, _db_scenario as S, db_hrana
 
 AREA = "db_sqld"
 DOC = "docs.astro.build/en/guides/astro-db/#connect-a-libsql-database-for-production (ASTRO_DB_REMOTE_URL, ASTRO_DB_APP_TOKEN)"
-DIR = os.path.join(_db.CACHE, "sqld")
+DIR = os.path.join(_db.TOOLS, "sqld")
 PORT = int(os.environ.get("DB_SQLD_PORT", "4466"))
 URL = "http://127.0.0.1:%d" % PORT
 EXEC_BLOOD = '''namespace db.exec

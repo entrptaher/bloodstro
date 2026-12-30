@@ -1,4 +1,4 @@
-"""Shared helpers for the db_* areas: a private workspace of bloodstro/db (~/.cache/bs-db/ws), the `bsdb` tool binary built
+"""Shared helpers for the db_* areas: a private workspace of bloodstro/db under the run directory, the `bsdb` tool binary built
 from it, and the real @astrojs/db 0.21.3 install (~/.cache/bs-db/astro-db) used as reference. Astro 7 removed the
 integration, so the last published release is the only reference there is."""
 import os, subprocess
@@ -6,12 +6,14 @@ import lib
 from lib import ENV
 
 HOME = os.path.expanduser("~")
-CACHE = os.path.join(HOME, ".cache", "bs-db")
+TOOLS = os.path.join(HOME, ".cache", "bs-db")
+CACHE = lib.run_path("db")
+os.makedirs(CACHE, exist_ok=True)
 WS = os.path.join(CACHE, "ws")
 # one private store root (BLOODSTRO_STORE layout); the db unit tests use its unit/ database
 STORE_ROOT = os.path.join(CACHE, "store")
 STORE = os.path.join(STORE_ROOT, "unit")
-ASTRO_DB = os.path.join(CACHE, "astro-db")
+ASTRO_DB = os.path.abspath(os.environ.get("ASTRO_DB_DIR") or os.path.join(TOOLS, "astro-db"))
 BSDB = os.path.join(CACHE, "bsdb")
 SRC = os.path.join(lib.REPO_ROOT, "bloodstro", "db")
 BSRUN = os.environ.get("BSRUN") or "/usr/bin/env"
@@ -68,7 +70,7 @@ def tool(*args, env=None, cwd=None, inp=None):
 
 
 def project(name, config=None, seed=None):
-    """A fixture project dir under ~/.cache/bs-db/proj/<name> with db/config.blood (+ db/seed.blood); the sample from
+    """A fixture project dir under the run directory with db/config.blood (+ db/seed.blood); the sample from
     runner/src by default."""
     d = os.path.join(CACHE, "proj", name)
     os.makedirs(os.path.join(d, "db"), exist_ok=True)

@@ -10,7 +10,7 @@ from db_session import EP, WHO, cookie_of
 
 AREA = "db_redis"
 DOC = "docs.astro.build/en/guides/sessions/ (driver redis: sessions survive restarts and are shared)"
-RSH = os.path.join(_db.CACHE, "redis.sh")
+RSH = os.path.join(_db.TOOLS, "redis.sh")
 URL = "redis://127.0.0.1:4468/0"
 
 CONFIG = '''namespace site.config

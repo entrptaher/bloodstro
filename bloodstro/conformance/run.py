@@ -36,6 +36,9 @@ import _demo as _demomod
 def _serial_key(a, m, ms):
     # Demo suites share workspaces. The i18n suites share an Astro port and the
     # inferSize suites bind the same pair of mock origins across output modes.
+    # The DB suites share the CLI workspace, schema fixtures and local services.
+    if a.startswith("db_"):
+        return "_db"
     if a in ("rt_i18n", "content_infersize"):
         return a
     if any(v is _demomod for v in vars(m).values()):

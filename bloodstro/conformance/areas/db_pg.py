@@ -27,11 +27,11 @@ class Suite:
 
     def run(self):
         ok, log = _db.build_tool()
-        subprocess.run([os.path.join(_db.CACHE, "pg.sh"), "start"], capture_output=True)
+        subprocess.run([os.path.join(_db.TOOLS, "pg.sh"), "start"], capture_output=True)
         try:
             self.go(ok, log)
         finally:
-            subprocess.run([os.path.join(_db.CACHE, "pg.sh"), "stop"], capture_output=True)
+            subprocess.run([os.path.join(_db.TOOLS, "pg.sh"), "stop"], capture_output=True)
 
     def go(self, ok, log):
         if not ok:

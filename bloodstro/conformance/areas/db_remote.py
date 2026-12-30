@@ -127,7 +127,7 @@ class Suite:
         if not ok:
             record(AREA, "driver builds", DOC, "ok", False, log[-400:])
             return
-        pg = os.path.join(_db.CACHE, "pg.sh")
+        pg = os.path.join(_db.TOOLS, "pg.sh")
         subprocess.run([pg, "start"], capture_output=True)
         srv = None
         try:

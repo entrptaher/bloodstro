@@ -4,7 +4,7 @@ the path of the database file."""
 import os, subprocess
 import _db
 
-PROJ = os.path.join(_db.ASTRO_DB, "proj")
+PROJ = os.path.join(_db.CACHE, "astro-project")
 
 CONFIG = {
  "v1": """import { column, defineDb, defineTable, sql } from 'astro:db';
@@ -54,7 +54,7 @@ def write(variant="v1", seed=SEED, page=PAGE):
     os.makedirs(os.path.join(PROJ, "src", "pages"), exist_ok=True)
     nm = os.path.join(PROJ, "node_modules")
     if not os.path.lexists(nm):
-        os.symlink("../node_modules", nm)
+        os.symlink(os.path.join(_db.ASTRO_DB, "node_modules"), nm)
     open(os.path.join(PROJ, CONFIG_FILE), "w").write(
         "import { defineConfig } from 'astro/config';\nimport db from '@astrojs/db';\nexport default defineConfig({ integrations: [db()] });\n")
     open(os.path.join(PROJ, "db", "config.ts"), "w").write(CONFIG[variant])
