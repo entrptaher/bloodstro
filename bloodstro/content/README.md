@@ -160,6 +160,29 @@ the converted `.bstro`, so nothing is re-rendered (`Entry.rendered_fresh == fals
 source did not change without reading them. Frontmatter is always re-parsed and re-validated
 (cheap, and the schema may have changed).
 
+## Watching loader inputs during development
+
+A loader can register files anywhere it reads them, including paths outside `src/`.
+Call `watcher.add` before reading a custom input. `file_loader` automatically registers
+its input even when the file contains zero entries.
+
+```blood
+pub fn load_people() -> bloodstro.content.LoadReport needs { std.sys.Fs } fails { bloodstro.content.ContentError } {
+    let c = bloodstro.content.LoaderContext.open("people", ".bloodstro/data-store")
+    bloodstro.content.file_loader(mut c, "feed/people.json")?
+    c.watcher.add("feed/label.txt")
+    c.log(std.sys.Fs.read_text("feed/label.txt") ?? "no label")
+    c.finish()?
+}
+```
+
+`finish()` saves changed data and registers the collection's current inputs for the
+running `bloodstro dev` session. Use project-relative or absolute file paths. The dev
+server polls file size and modification time. Creating, editing or deleting a watched
+file triggers a full reload. Watching begins when the loader runs, typically on the
+first request to the page. These registrations cover individual files, without globs
+or recursive directory scans.
+
 ## Data collections (`data.blood`, `toml.blood`, `imginfo.blood`)
 
 JSON, YAML and TOML data, validated against a `@derive(std.Json)` struct. Every loader produces

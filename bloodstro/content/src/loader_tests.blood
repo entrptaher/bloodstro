@@ -43,3 +43,29 @@ test "loader: parse_data names collection, id and field" {
     assert r.contains("products \u{2192} z")
     assert r.contains("name")
 }
+
+test "loader: empty files and custom paths are watched, registrations replace old paths" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsloaderinputs")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let dir = t.path()
+        let data = std.path.join(dir, "empty.json")
+        std.sys.write_text(data, "[]")?
+        let c = LoaderContext.open("empty", dir)
+        file_loader(mut c, data)?
+        c.watcher.add(data)
+        c.watcher.add("custom.txt")
+        assert c.watcher.inputs.len() == 2
+        let meta = std.path.join(dir, "7-${generate_digest(c.store_file)}.json")
+        publish_inputs(c.watcher, c.store_file, dir)?
+        assert !std.sys.Fs.exists(meta)?
+        std.sys.write_text(std.path.join(dir, "active"), "7")?
+        publish_inputs(c.watcher, c.store_file, dir)?
+        let watch = std.json.decode<LoaderWatcher>(std.sys.Fs.read_text(meta)?)?
+        assert watch.inputs.len() == 2
+        assert watch.inputs[0].path == data
+        assert watch.inputs[1].path == "custom.txt"
+        publish_inputs(LoaderWatcher {}, c.store_file, dir)?
+        assert !std.sys.Fs.exists(meta)?
+    }
+}

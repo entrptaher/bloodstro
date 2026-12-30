@@ -22,6 +22,43 @@ struct Generation {
     bin: str
 }
 
+/// Loader registrations arrive lazily when the site handles its first request.
+/// Track input files independently of source files. A metadata write is never a
+/// build trigger. A changed input always needs a full reload, even outside src.
+fn poll_loader_inputs(root: str, dir: str, id: u64, mut seen: Vec<bloodstro.content.LoaderInput>) -> bool needs { std.sys.Fs } {
+    let next: Vec<bloodstro.content.LoaderInput> = []
+    let changed = false
+    let entries = std.sys.Fs.list(dir) catch { _ => return false }
+    for entry in entries {
+        if !entry.name.starts_with("$id-") || !entry.name.ends_with(".json") { continue }
+        let text = std.sys.Fs.read_text(std.path.join(dir, entry.name)) catch { _ => continue }
+        let watch = std.json.decode<bloodstro.content.LoaderWatcher>(text) catch { _ => continue }
+        for f in watch.inputs {
+            let path = std.path.join(root, f.path)
+            let stamp = bloodstro.content.loader_stamp(path)
+            let previous = f.stamp.clone()
+            for old in seen { if old.path == path { previous = old.stamp.clone(); break } }
+            if previous != stamp { changed = true }
+            next.push(bloodstro.content.LoaderInput { path: path.clone(), stamp })
+        }
+    }
+    seen = next
+    changed
+}
+
+fn end_loader_watch(dir: str, id: u64) needs { std.sys.Fs } {
+    let active = std.path.join(dir, "active")
+    if (std.sys.Fs.read_text(active) ?? "") == "$id" {
+        let _ = try { std.sys.Fs.remove(active)? }
+    }
+    let entries = std.sys.Fs.list(dir) catch { _ => return }
+    for entry in entries {
+        if entry.name.starts_with("$id-") && entry.name.ends_with(".json") {
+            let _ = try { std.sys.Fs.remove(std.path.join(dir, entry.name))? }
+        }
+    }
+}
+
 /// Cheap change detector: hashes names, sizes and modification times under the watched paths.
 fn tree_signature(root: str) -> u64 needs { std.sys.Fs } {
     let h = std.hash.Fnv64.new()
@@ -387,10 +424,17 @@ fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, all
     if std.sys.Fs.exists(log_path(root))? { std.sys.Fs.remove(log_path(root))? }
     if std.sys.Fs.exists(error_page_path(root))? { std.sys.Fs.remove(error_page_path(root))? }
     std.sys.Stdio.eprintln("bloodstro dev: watching $root (Ctrl-C to stop)")
+    let watch_dir = std.path.join(root, ".bloodstro/loader-watch")
+    let watch_id = std.sys.Clock.wall().ns.to_u64()
+    let inputs: Vec<bloodstro.content.LoaderInput> = []
+    std.sys.Fs.make_dir_all(watch_dir)?
+    std.sys.Fs.write_atomic(std.path.join(watch_dir, "active"), std.bytes.of_str("$watch_id"))?
+    defer end_loader_watch(watch_dir, watch_id)
     let running = true
     while running {
         let now_sig = tree_signature(root)
-        if now_sig != sig {
+        let loader_change = poll_loader_inputs(root, watch_dir, watch_id, mut inputs)
+        if now_sig != sig || loader_change {
             let first = sig == 0
             sig = now_sig
             let t0 = std.sys.Clock.now()
@@ -446,7 +490,7 @@ fn dev_loop(root: str, port: str, output: str, host: str, open: Option<str>, all
                     copy_tree(public_root(root), cache_path(root, "assets"))?
                     build_no += 1
                     // the kind rides on the build id: the dev client swaps styles or re-mounts islands instead of reloading
-                    let kind = if served is .Some(prev) { classify_change(prev, snap.clone()) } else { "full" }
+                    let kind = if !loader_change && served is .Some(prev) { classify_change(prev, snap.clone()) } else { "full" }
                     let id = if kind == "full" { "${std.sys.Clock.wall().ns.to_u64()}-$build_no" } else { "${std.sys.Clock.wall().ns.to_u64()}-$build_no.$kind" }
                     if fd < 0 { fd = open_listener(host, (std.num.parse_u64(port_text) ?? 4321).to_u16())? }
                     let g = start_generation(root, bin, port_text, id, fd)?
@@ -522,5 +566,35 @@ test "dev: gen_signature skips strings/ and .blood/ so text-only edits reuse the
         assert gen_signature(t.path()) == h1
         std.sys.Fs.write(std.path.join(gen.clone(), "site/a.blood"), std.bytes.of_str("let x = 2"))?
         assert gen_signature(t.path()) != h1
+    }
+}
+
+test "dev: loader registration is quiet and a change before the first poll is seen once" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bsloaderwatch")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let root = t.path()
+        let dir = std.path.join(root, "loader-watch")
+        std.sys.Fs.make_dir_all(dir)?
+        let watched = std.path.join(root, "items.json")
+        let watcher = bloodstro.content.LoaderWatcher {}
+        watcher.add("items.json")
+        watcher.add("items.json")
+        assert watcher.inputs.len() == 1
+        let file = std.path.join(dir, "7-items.json")
+        std.sys.write_text(file, std.json.encode(watcher))?
+        let seen: Vec<bloodstro.content.LoaderInput> = []
+        std.sys.write_text(watched, "[]")?
+        assert poll_loader_inputs(root, dir, 7, mut seen)
+        assert !poll_loader_inputs(root, dir, 7, mut seen)
+        std.sys.write_text(file, std.json.encode(watcher))?
+        assert !poll_loader_inputs(root, dir, 7, mut seen)
+        std.sys.Fs.remove(watched)?
+        assert poll_loader_inputs(root, dir, 7, mut seen)
+        assert !poll_loader_inputs(root, dir, 7, mut seen)
+        std.sys.Fs.remove(file)?
+        assert !poll_loader_inputs(root, dir, 7, mut seen)
+        std.sys.write_text(watched, "[]")?
+        assert !poll_loader_inputs(root, dir, 7, mut seen)
     }
 }
