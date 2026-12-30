@@ -657,16 +657,15 @@ pub fn extend_redis(text: str) -> str {
     t
 }
 
-/// A site that mentions `bloodstro.loaders`: generated rows also hold what the HTTP client over TLS uses (Net, Dns, Poll,
-/// TlsRoots; with redis they are there already) and Process (curl-free, but `avifenc`). The generated main provides them
-/// all through `std.sys.Host`.
+/// A site using `bloodstro.loaders` needs Net, Dns, Poll and TlsRoots in addition to
+/// the usual Sys bundle (which includes Process). Redis already added the four network
+/// services to streaming rows. The generated main provides them through std.sys.Host.
 pub fn extend_net(text: str, redis: bool) -> str {
-    let add: str = if redis { "std.sys.Process" } else { "${REDIS_NEEDS}, std.sys.Process" }
     let t = text.clone()
     for base in [NEEDS.clone(), build_pages_needs()] {
         for f in [base.clone(), needs_plus(base, "sql.Db")] {
-            let f2: str = if redis { needs_plus(f, REDIS_NEEDS) } else { f.clone() }
-            t = t.replace(f2, needs_plus(f2, add))
+            let f2: str = if redis && base == NEEDS { needs_plus(f, REDIS_NEEDS) } else { f.clone() }
+            t = t.replace(f2, f.replace("site.caps.Sys", "site.caps.Network"))
         }
     }
     if !t.contains("std.sys.Dns, std.sys.TlsRoots } fails {") {
@@ -1665,7 +1664,9 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     // heads: one per page
     out_line(mut r, "pub fn heads() -> Vec<str> {")
     out_line(mut r, "    let h: Vec<str> = []")
-    out_line(mut r, "    let b = http.HtmlBuf.new()")
+    let seen_heads: Map<str, u64> = Map.new()
+    let emitted_nav: Set<str> = Set.new()
+    let merged_nav = if router_tag.is_empty() { "" } else { nav_text.replace(router_tag, "") }
     let fw_loader_url = "/$aseg/bloodstro-islands.js"
     for iu in island_urls { if iu.0 == "__loader" { fw_loader_url = iu.1.clone() } }
     let fw_loader_tag = "<script type=\"module\" src=\"${abase}${fw_loader_url}\"></script>"
@@ -1681,9 +1682,31 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         let marks = heads[hi + 1]
         hi += 2
         let mkey = island_set_key_of(marks)
-        if !mkey.is_empty() && !merged_url(merged, mkey).is_empty() { head_text = head_text.replace(router_tag, "") }
+        let merged_router = !mkey.is_empty() && !merged_url(merged, mkey).is_empty()
+        if merged_router { head_text = head_text.replace(router_tag, "") }
+        if marks.is_empty() && fw_flags[pi] { head_text.push(fw_loader_tag.clone()) }
+        // Identical head text can still refer to different island sets. A length prefix
+        // keeps the key unambiguous even if a template contains punctuation or newlines.
+        let key = "${marks.len()}:$marks$head_text"
+        if seen_heads.get_view(key.clone()) is .Some(prev) {
+            out_line(mut r, "    h.push(h[$prev].clone())")
+            continue
+        }
+        seen_heads.insert(key, pi)
+        // Navigation, prefetch and injected markup are shared even when the stylesheet
+        // changes. The loader can include the router, so keep that variant separate.
+        let nav = if merged_router { merged_nav.clone() } else { nav_text.clone() }
+        let literal = blood_escape(head_text)
+        if pages.len() > 1 && !nav.is_empty() && head_text.ends_with(nav) {
+            let name = if merged_router { "merged_nav" } else { "nav" }
+            if !emitted_nav.contains(name) {
+                out_line(mut r, "    let $name = ${blood_str(nav)}")
+                emitted_nav.insert(name.clone())
+            }
+            literal = "${blood_escape(sub(head_text, 0, head_text.len() - nav.len()))}$${$name}"
+        }
         if marks.is_empty() {
-            out_line(mut r, "    h.push(${blood_str(if fw_flags[pi] { "${head_text}${fw_loader_tag}" } else { head_text })})")
+            out_line(mut r, "    h.push(\"$literal\")")
         } else {
             let names = std.bytes.Bytes.new()
             let first = true
@@ -1696,7 +1719,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             out_line(mut r, "    let used$pi: Vec<str> = [${names.to_str() ?? ""}]")
             out_line(mut r, "    let lb$pi = http.HtmlBuf.new()")
             out_line(mut r, "    bloodstro.islands.loader_tag(mut lb$pi, island_manifest(), used$pi)")
-            out_line(mut r, "    h.push(\"${blood_escape(head_text)}$${lb$pi.finish().into_str()}\")")
+            out_line(mut r, "    h.push(\"${literal}$${lb$pi.finish().into_str()}\")")
         }
     }
     out_line(mut r, "    h")
@@ -1748,6 +1771,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "pub fn prerender_paths(cfg: bloodstro.rt.Config) -> Vec<str> $NEEDS fails { std.sys.IoError, bloodstro.content.ContentError, std.NotFound, std.Malformed, std.json.Bad, bloodstro.rt.PrerenderError } {")
     out_line(mut r, "    let p: Vec<str> = []")
     let redirect_targets: Vec<(str, str, str)> = []
+    let expand_paths = false
     for pi in 0..pages.len() {
         let pg = pages[pi]
         let ds = page_pattern_with_base(base, pg.pattern)
@@ -1779,8 +1803,8 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         if !pre { continue }
         if pg.pattern.contains("[") {
             if has_paths {
-                out_line(mut r, "    let sp$pi: Vec<bloodstro.rt.StaticPath> = $ns.get_static_paths()$q")
-                out_line(mut r, "    for x in bloodstro.rt.expand_paths(${blood_str(pat_nobase)}, sp$pi) { p.push(site.bs_attrs.enc_reserved(x)) }")
+                expand_paths = true
+                out_line(mut r, "    append_paths(mut p, ${blood_str(pat_nobase)}, $ns.get_static_paths()$q)")
             } else {
                 if !dev && output.is_empty() { errors.push(CompileError { file: pg.file.clone(), line: 1, col: 1, message: "GetStaticPathsRequired: `pub fn get_static_paths()` is required for the dynamic route ${pg.pattern} because it is prerendered: add it, or render the route on demand (`export prerender = false` with `output: .Server`)" }) } else {
                     out_line(mut r, "    std.sys.Stdio.eprintln(${blood_str("skipping dynamic route ${pg.pattern}: add `pub fn get_static_paths()` to prerender it")})")
@@ -1799,10 +1823,8 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         out_line(mut r, "        match rd.to {")
         for i in 0..redirect_targets.len() {
             let t = redirect_targets[i]
-            out_line(mut r, "            ${blood_str(t.0)} => {")
-            out_line(mut r, "                let rsp$i: Vec<bloodstro.rt.StaticPath> = ${t.1}.get_static_paths()${t.2}")
-            out_line(mut r, "                for x in bloodstro.rt.expand_paths(rd.from, rsp$i) { p.push(site.bs_attrs.enc_reserved(x)) }")
-            out_line(mut r, "            },")
+            expand_paths = true
+            out_line(mut r, "            ${blood_str(t.0)} => append_paths(mut p, rd.from, ${t.1}.get_static_paths()${t.2}),")
         }
         out_line(mut r, "            _ => std.sys.Stdio.eprintln(\"redirect $${rd.from} -> $${rd.to}: the target is not a route with `get_static_paths`, so no static redirect pages are written\"),")
         out_line(mut r, "        }")
@@ -1824,6 +1846,12 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "    uniq")
     out_line(mut r, "}")
     out_line(mut r, "")
+    if expand_paths {
+        out_line(mut r, "fn append_paths(mut out: Vec<str>, pattern: str, paths: Vec<bloodstro.rt.StaticPath>) {")
+        out_line(mut r, "    for x in bloodstro.rt.expand_paths(pattern, paths) { out.push(site.bs_attrs.enc_reserved(x)) }")
+        out_line(mut r, "}")
+        out_line(mut r, "")
+    }
     // handle + dispatch
     out_line(mut r, "/// Every page URL this build writes (what `@astrojs/sitemap` is given): the stable way to list pages, for sitemap and feed endpoints.")
     out_line(mut r, "/// Its signature does not change with the prerender internals; a path clash under `prerender_conflict_behavior: \"error\"` fails the build itself.")
@@ -2037,8 +2065,10 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "/// Route dispatch with rewrites (Astro: `pages(state)`).")
     out_line(mut r, "pub fn Steps.pages(s: Steps, st: bloodstro.rt.State, mut ctx: bloodstro.rt.Ctx) -> http.Response $NEEDS { run_pages(st, s.req, s.idx, mut ctx) }")
     out_line(mut r, "")
-    // a page whose r_N would only render (no segment split, 404 status, static-paths guard or method check) is called directly
+    // Ordinary pages share dispatch and the prerender-only check. Only routes with
+    // different handling (methods, segment splitting, status, verbatim HTML) need wrappers.
     let plain_pg: Vec<bool> = []
+    let guarded: Vec<str> = []
     for pi in 0..pages.len() {
         let pl = false
         if pages[pi].kind != PK_ENDPOINT && pages[pi].pattern != "/404" && !(ordered && pages[pi].pattern.contains("[")) && seg_plans(pages[pi].pattern).len() == 0 {
@@ -2046,7 +2076,8 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             for hp in html_pages { if hp.0 == pages[pi].file { is_html = true } }
             if !is_html {
                 let u = units[find_unit(units, pages[pi].file).unwrap_or(0)]
-                pl = !(u.compiled.has_static_paths && (u.compiled.prerender ?? !cfg.server))
+                pl = true
+                if u.compiled.has_static_paths && (u.compiled.prerender ?? !cfg.server) { guarded.push("$pi") }
             }
         }
         plain_pg.push(pl)
@@ -2056,6 +2087,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     let not_found_page: i64 = -1
     for di in 0..def_pages.len() {
         let pi = def_pages[di]
+        if !ordered && plain_pg[pi] { continue }
         out_line(mut r, "        $di => ${if plain_pg[pi] { "render_page(st, mut ctx, $pi)" } else { "r_$pi(st, mut ctx)" }},")
     }
     for pi in 0..pages.len() {
@@ -2073,7 +2105,13 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         out_line(mut r, "            }")
         out_line(mut r, "        },")
     }
-    out_line(mut r, "        _ => miss(st, req, mut ctx),")
+    if !ordered && plain_pg.contains(true) {
+        // Only a one-to-one route table can use the request index directly. The extra
+        // actions route and unmatched requests are outside the page table.
+        out_line(mut r, "        _ => if idx < ${pages.len()} { render_page(st, mut ctx, idx) } else { miss(st, req, mut ctx) },")
+    } else {
+        out_line(mut r, "        _ => miss(st, req, mut ctx),")
+    }
     out_line(mut r, "    }")
     out_line(mut r, "}")
     out_line(mut r, "")
@@ -2149,7 +2187,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             for l in seg_split_lines(pg.pattern, "st.not_found_ctx(ctx)") { out_line(mut r, l) }
         }
         if pg.pattern == "/404" { out_line(mut r, "    ctx.status = 404") }
-        if units[ui].compiled.has_static_paths && (units[ui].compiled.prerender ?? !cfg.server) {
+        if !plain_pg[pi] && units[ui].compiled.has_static_paths && (units[ui].compiled.prerender ?? !cfg.server) {
             out_line(mut r, "    if !st.opts.prerender && !st.opts.dev && !ctx.rewritten { return st.not_found_ctx(ctx) }")
         }
         // the render and its error arms live once in `render_page` (one try/catch for every page)
@@ -2175,6 +2213,14 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     out_line(mut r, "}")
     out_line(mut r, "")
     out_line(mut r, "fn render_page(st: bloodstro.rt.State, mut ctx: bloodstro.rt.Ctx, idx: u64) -> http.Response $NEEDS {")
+    if guarded.len() > 0 {
+        out_line(mut r, "    match idx {")
+        out_line(mut r, "        ${std.text.join(guarded, " | ")} => {")
+        out_line(mut r, "            if !st.opts.prerender && !st.opts.dev && !ctx.rewritten { return st.not_found_ctx(ctx) }")
+        out_line(mut r, "        },")
+        out_line(mut r, "        _ => {},")
+        out_line(mut r, "    }")
+    }
     out_line(mut r, "    ctx.head.push(st.heads[idx])")
     // template text is compressed at generation (codegen compress_text, like Astro's compressHTML): no per-request minify pass
     out_line(mut r, "    ctx.minify = false")
@@ -2323,7 +2369,11 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     } else if std.sys.Fs.exists(sdir.clone())? {
         std.sys.Fs.remove_tree(sdir)?
     }
-    gen_files.push(("site/caps.blood", "namespace site.caps\n\n// the host services every generated function needs, named once\npub bundle site.caps.Sys = { std.sys.SystemFs, std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, std.sys.SystemProcess }\n"))
+    let caps = "namespace site.caps\n\n// the host services every generated function needs, named once\npub bundle site.caps.Sys = { std.sys.SystemFs, std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, std.sys.SystemProcess }\n"
+    if uses_loaders {
+        caps.push("pub bundle site.caps.Network = { site.caps.Sys, std.sys.Net.Live, std.sys.Dns.Live, std.sys.Poll.Live, std.sys.TlsRoots.Live }\n")
+    }
+    gen_files.push(("site/caps.blood", caps))
     let attrs = attrs_source_with(all_text.contains("site.bs_attrs.slot_render("), all_text.contains("site.bs_attrs.strs("))
     if !dev && !cfg.server && all_text.contains("site.bs_attrs.markup(") {
         attrs.push(static_markup_reader(sdir))
@@ -2597,4 +2647,16 @@ test "prerender in markdown frontmatter and MDX exports" {
     assert md_prerender("---\ntitle: x\n---\nexport const prerender = true;\n# a\n") == .Some(true)
     assert md_prerender("---\ntitle: x\n---\nprerender: true\n") == .None
     assert md_prerender("# no frontmatter\n") == .None
+}
+
+test "loader effect bundles preserve stream and SQL requirements without widening unrelated rows" {
+    let source = "fn serve() $NEEDS {}\nfn enumerate() ${build_pages_needs()} {}\nfn helper() needs { std.sys.Fs } {}"
+    let plain = extend_net(source, false)
+    assert plain.contains("fn serve() needs { site.caps.Network, bloodstro.rt.Stream }")
+    assert plain.contains("fn enumerate() needs { site.caps.Network }")
+    assert plain.contains("fn helper() needs { std.sys.Fs }")
+    let combined = extend_net(extend_redis(extend_db(source)), true)
+    assert combined.contains("fn serve() needs { site.caps.Network, bloodstro.rt.Stream, sql.Db }")
+    assert combined.contains("fn enumerate() needs { site.caps.Network, sql.Db }")
+    assert !combined.contains("std.sys.TlsRoots")
 }

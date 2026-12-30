@@ -49,6 +49,25 @@ per file. These ceilings allow modest changes to the measured demo. The optimiza
 **120 KiB total and 16 KiB per file remain unmet**. Both modes return 1 for an overrun of the
 optimization targets unless `BUDGET=0` is set. The regression test still runs with that setting.
 
+### Sharing generated route code
+
+With the same 53-route demo (revision `572cfc0`) and work directory, `perf.sh sizes`
+measured the following before and after sharing repeated page heads, static-path
+expansion, route guards and the loader network bundle.
+
+| Generated source | Before | After |
+|---|---:|---:|
+| All 97 files | 270,379 bytes | 244,337 bytes |
+| Total lines | 5,026 | 4,856 |
+| `site/routes.blood` | 57,788 bytes | 36,731 bytes |
+| 70 files in `site/c/` | 153,451 bytes | 148,481 bytes |
+
+Both versions built the same 269 output files and generated the same 86 source maps,
+compared byte for byte. The largest file is still `site/routes.blood`. A single
+`perf.sh units` check of that file, including its dependencies, took 7.20 s before and
+7.10 s after on a shared machine. These samples establish source savings only.
+The 120 KiB total and 16 KiB per-file targets remain open.
+
 ## What a cold build spends
 
 Without a seed, a cold `bloodstro build` of the demo derives blood's std state (`k2-std`, about 9 s and 1.1 GB RSS),
