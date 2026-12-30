@@ -290,6 +290,8 @@ pub struct RunOpts {
     pub shards: u64 = 0
     /// `--worker PID`: this process is an extra shard started by process PID and exits when it is gone.
     pub worker_of: u64 = 0
+    /// One supervisor lifetime, including all workers it restarts.
+    pub cache_epoch: str = ""
     /// `--listen-fd N`: the listening socket the supervisor passed down (a worker accepts on it).
     pub listen_fd: i32 = -1
     /// `--dev-error FILE`: under `--dev`, the compile error page (`bloodstro dev`) answers every page request while this file exists.
@@ -377,6 +379,10 @@ pub fn RunOpts.parse(args: Vec<str>) -> RunOpts {
             },
             "--out" => {
                 o.out = next
+                i += 1
+            },
+            "--cache-epoch" => {
+                o.cache_epoch = next
                 i += 1
             },
             "--worker" => {

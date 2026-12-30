@@ -7,6 +7,11 @@ All notable changes to Bloodstro are documented in this file. The format follows
 
 ### Fixed
 
+- A restarted server ignores earlier route cache snapshots, including files written before the
+  credential bypass fix. Stop old workers and discard any old `.bs-cache.json` before deploying.
+- The client router uses the browser HTTP cache for prefetch. Responses marked `no-store` are fetched
+  again on navigation, so signing out no longer leaves a private page in a JavaScript map.
+
 - The installer always installs and uses the pinned Blood 0.0.19 toolchain, even when another Blood
   version is already on `PATH`, and a build from source no longer picks up that other version. The
   build, test, seed, e2e, conformance and docs-check entry points prefer that toolchain too.

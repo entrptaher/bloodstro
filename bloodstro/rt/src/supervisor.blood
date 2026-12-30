@@ -41,6 +41,9 @@ pub fn supervise(opts: RunOpts, host: str, port: u16, addr: u32) needs { std.sys
     let exe: str = try { std.sys.Fs.read_link("/proc/self/exe")? } catch { _ => "/proc/$me/exe" }
     let sh: Vec<str> = ["-c", WORKER_LOOP, "sh", exe, "${worker_count(opts)}"]
     for a in std.os.args() { sh.push(a.clone()) }
+    // Every replacement worker gets the same value. A new server must start with an empty route cache.
+    sh.push("--cache-epoch")
+    sh.push("${me}-${std.sys.Clock.wall().ns}")
     sh.push("--worker")
     sh.push("$me")
     sh.push("--listen-fd")

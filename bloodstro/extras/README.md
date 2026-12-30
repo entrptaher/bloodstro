@@ -65,7 +65,7 @@ Never upscales; `fit`: Cover, Contain, Fill, Inside; `width`/`height` attrs alwa
 
 ### Client router and prefetch (`<ClientRouter />`, `data-astro-prefetch`)
 The sources are `assets/bs-router.js` and `assets/bs-prefetch.js`; `scripts/build-assets.sh` minifies them into
-`assets/dist/bs-router.min.js` (7.2 KB raw, 3.1 KB gzip) and `assets/dist/bs-prefetch.min.js` (2.9 KB raw, 1.4 KB gzip).
+`assets/dist/bs-router.min.js` (7.2 KB raw, 3.0 KB gzip) and `assets/dist/bs-prefetch.min.js` (2.7 KB raw, 1.3 KB gzip).
 Both minified files are committed, so a build that uses the router or prefetch needs no extra step; run the script
 again after editing either source.
 Core copies the minified files to fingerprinted `/_bs/bs-router.<hash>.js` (wrapped in a once-only guard) and
@@ -78,7 +78,7 @@ Core copies the minified files to fingerprinted `/_bs/bs-router.<hash>.js` (wrap
   for cross-document transitions, and name elements with CSS `view-transition-name` (core maps `transition:name` to it).
 - Prefetch: `data-bs-prefetch="tap|hover|viewport|load|false"` on links; `<meta name="bs-prefetch" content="hover">` plus
   `<meta name="bs-prefetch-all">` sets the default for links without the attribute. Honors Save-Data and 2g.
-  Load it after the router so the response is handed to the router (`window.__bsPF`); alone it uses `<link rel=prefetch>`.
+  With the router, prefetch warms the browser HTTP cache. Use `Cache-Control: private, no-store` on account pages. Alone it uses `<link rel=prefetch>`.
 - Server contract: fetches carry `x-bs-router: 1` (and `x-bs-prefetch: 1` when prefetching); nothing needs to change in the
   response. A response that is not `text/html` makes the router do a normal navigation.
 

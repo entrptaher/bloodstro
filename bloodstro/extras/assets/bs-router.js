@@ -103,8 +103,7 @@ async function go(url, o = {}) {
       init.body = form && form.getAttribute("enctype") === "application/x-www-form-urlencoded" ? new URLSearchParams(pe.formData) : pe.formData
     }
     try {
-      const cached = !pe.formData && W.__bsPF && W.__bsPF.get(pe.to.href)
-      const res = await (cached || load(pe.to.href, init))
+      const res = await load(pe.to.href, init)
       if (n != id || signal.aborted) return
       const fin = new URL(res[0])
       fin.hash = fin.hash || pe.to.hash

@@ -615,10 +615,10 @@ fn State.cache_drop(st: State, tags: Vec<str>, paths: Vec<str>) needs { std.sys.
 // (one stat per lookup), and writes every change under a lock, so a response cached or invalidated by one worker is
 // what the next request sees on any worker.
 
-/// The shared cache file of a server (empty while prerendering or in dev, where the cache is off); `opts` has its
+/// The shared cache file of a server (empty outside supervised production workers); `opts` has its
 /// client directory resolved (`RunOpts.with_default_client`).
 pub fn cache_file_path(opts: RunOpts) -> str {
-    if opts.prerender || opts.dev { return "" }
+    if opts.prerender || opts.dev || opts.cache_epoch.is_empty() { return "" }
     // the parent by name: `<client>/..` does not resolve while the client directory is missing
     let c: str = if opts.client.len() > 1 && opts.client.ends_with("/") { opts.client[0..opts.client.len() - 1].clone() } else { opts.client.clone() }
     let parent: str = match last_index_of(c, '/') {
@@ -642,6 +642,20 @@ pub fn cache_file_stamp(path: str) -> u64 needs { std.sys.Fs } {
     } catch { _ => 0 }
 }
 
+// A bare array from an older server may contain a private response. Never import it, or a
+// snapshot from an earlier deployment, even when the entries still have time left.
+@derive(std.Json)
+struct CacheSnapshot {
+    epoch: str
+    entries: Vec<CacheEntry>
+}
+
+fn read_snapshot(file: str, epoch: str) -> Vec<CacheEntry> needs { std.sys.Fs } {
+    let saved = try { std.json.decode<CacheSnapshot>(std.sys.Fs.read_text(file)?)? } catch { _ => return [] }
+    if epoch.is_empty() || saved.epoch != epoch { return [] }
+    saved.entries
+}
+
 /// Reloads the memory copy when another worker changed the cache file.
 fn State.cache_refresh(st: State) needs { std.sys.Fs } {
     if st.cache_file.is_empty() { return }
@@ -649,7 +663,7 @@ fn State.cache_refresh(st: State) needs { std.sys.Fs } {
     let seen: u64 = std.hot.with_box_mut<u64, u64>(st.cache_stamp, { mut v => v })
     if stamp == seen { return }
     let loaded: Vec<CacheEntry> = if stamp == 0 { [] } else {
-        try { std.json.decode<Vec<CacheEntry>>(std.sys.Fs.read_text(st.cache_file)?)? } catch { _ => [] }
+        read_snapshot(st.cache_file.clone(), st.opts.cache_epoch.clone())
     }
     std.hot.with_box_mut<Vec<CacheEntry>, ()>(st.cache, { mut all => all = loaded.clone() })
     std.hot.with_box_mut<u64, ()>(st.cache_stamp, { mut v => v = stamp })
@@ -668,8 +682,9 @@ fn State.cache_mutate(st: State, f: (mut Vec<CacheEntry>) -> ()) needs { std.sys
     st.cache_refresh()
     let cur: Vec<CacheEntry> = std.hot.with_box_mut<Vec<CacheEntry>, Vec<CacheEntry>>(st.cache, { mut all => all.clone() })
     f(mut cur)
-    let text: str = std.json.encode(cur)
-    std.hot.with_box_mut<Vec<CacheEntry>, ()>(st.cache, { mut all => all = cur.clone() })
+    let snapshot = CacheSnapshot { epoch: st.opts.cache_epoch.clone(), entries: cur }
+    let text: str = std.json.encode(snapshot)
+    std.hot.with_box_mut<Vec<CacheEntry>, ()>(st.cache, { mut all => all = snapshot.entries.clone() })
     let _ = try { std.sys.Fs.write_atomic(st.cache_file, text)? } catch { _ => () }
     let stamp = cache_file_stamp(st.cache_file)
     std.hot.with_box_mut<u64, ()>(st.cache_stamp, { mut v => v = stamp })
@@ -845,7 +860,7 @@ test "the workers of a server share one route cache" {
         let t = std.r#test.TempDir.with_prefix("bscache")?
         defer std.r#test.TempDir.close_quiet(move t)
         let cfg = Config { cache: CacheConfig { enabled: true } }
-        let opts = RunOpts { client: path_join(t.path(), "client"), client_set: true }
+        let opts = RunOpts { client: path_join(t.path(), "client"), client_set: true, cache_epoch: "first" }
         // two workers of one server: same client directory, each with its memory copy
         let a = State.init(cfg, opts, [], [])?
         let b = State.init(cfg, opts, [], [])?
@@ -868,5 +883,15 @@ test "the workers of a server share one route cache" {
         let c = State.init(cfg, opts, [], [])?
         c.cache_refresh()
         assert cache_count(c) == 1
+        let next = opts.clone()
+        next.cache_epoch = "second"
+        let d = State.init(cfg, next, [], [])?
+        d.cache_refresh()
+        assert cache_count(d) == 0
+        let rows = read_snapshot(a.cache_file.clone(), "first")
+        assert rows.len() == 1
+        std.sys.Fs.write_atomic(a.cache_file, std.json.encode(rows))?
+        c.cache_refresh()
+        assert cache_count(c) == 0
     }
 }

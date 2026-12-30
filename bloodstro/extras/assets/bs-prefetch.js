@@ -4,7 +4,7 @@
 // links without the attribute comes from <meta name="bs-prefetch" content="hover"> and applies only when
 // <meta name="bs-prefetch-all"> exists. Nothing is fetched when Save-Data is on or the connection is
 // slow-2g/2g, unless bsPrefetch(url, {force:true}) is called. Same-origin http(s) only; each URL once.
-// With the bloodstro router present the response is kept in window.__bsPF so the next navigation reuses it,
+// With the router present, warm the HTTP cache. The browser handles freshness, Vary and no-store,
 // otherwise <link rel=prefetch> is used. With <meta name="bs-prefetch-prerender"> (Astro experimental.clientPrerender) and
 // a browser that supports it, a <script type="speculationrules"> asks the browser to prerender and prefetch the URL instead,
 // unless the page already has document rules. Programmatic (Astro prefetch()): window.bsPrefetch(url,
@@ -29,13 +29,9 @@ function pump() {
 
 function fetchIt(href) {
   if (W.bsNavigate) {
-    const p = fetch(href, { priority: "low", headers: { "x-bs-router": "1", "x-bs-prefetch": "1" } }).then(async (r) => {
-      if (!/html/.test(r.headers.get("content-type") || "")) throw 0
-      return [r.url, await r.text()]
-    })
-    ;(W.__bsPF = W.__bsPF || new Map()).set(href, p)
-    p.catch(() => { done.delete(href); W.__bsPF.delete(href) })
-    return p.catch(() => 0)
+    // Never retain HTML in a URL-only JS map across sign-in, sign-out or account changes.
+    return fetch(href, { priority: "low", headers: { "x-bs-router": "1", "x-bs-prefetch": "1" } })
+      .then(r => r.arrayBuffer()).catch(() => { done.delete(href) })
   }
   const l = D.createElement("link")
   l.rel = "prefetch"

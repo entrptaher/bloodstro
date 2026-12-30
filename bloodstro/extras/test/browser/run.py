@@ -33,7 +33,8 @@ class H(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("content-type", ctype)
         self.send_header("content-length", str(len(b)))
-        self.send_header("cache-control", "no-store")
+        public = self.path in ("/t/dest.html", "/t/dest2.html")
+        self.send_header("cache-control", "public, max-age=60" if public else "no-store")
         self.end_headers()
         self.wfile.write(b)
 
@@ -60,6 +61,9 @@ class H(BaseHTTPRequestHandler):
         q = urllib.parse.parse_qs(u.query)
         if "delay" in q:
             time.sleep(int(q["delay"][0]) / 1000)
+        if p == "/member":
+            name = "Alice" if "member=alice" in h.get("cookie", "") else "Guest"
+            return self.page("t/member", body=f"<html><head><title>{name}</title></head><body>{name}</body></html>")
         if p == "/":
             p = "/index.html"
         f = os.path.normpath(os.path.join(SITE, p.lstrip("/")))
@@ -504,11 +508,24 @@ def prefetch_speculation_rules(br):
 
 
 @t
+def prefetch_private_after_logout(br):
+    pg = open_page(br, "/pfr.html")
+    pg.evaluate("document.cookie = 'member=alice; path=/'")
+    with pg.expect_request_finished(lambda r: r.url == BASE + "/member"):
+        pg.evaluate("window.bsPrefetch('/member', {force:true})")
+    pg.evaluate("document.cookie = 'member=; max-age=0; path=/'")
+    pg.evaluate("window.bsNavigate('/member')")
+    pg.wait_for_function("document.title === 'Guest'", timeout=3000)
+    ok(paths("/member") == ["/member", "/member"])
+    ok(not pg.errs, pg.errs)
+
+
+@t
 def prefetch_feeds_router(br):
     pg = open_page(br, "/pfr.html")
     pg.evaluate("window.__keep = 1")
-    pg.hover("#go")
-    pg.wait_for_function("window.__bsPF && window.__bsPF.size === 1")
+    with pg.expect_request_finished(lambda r: r.url == BASE + "/t/dest.html"):
+        pg.hover("#go")
     settle(pg, 200)
     ok(paths("/t/") == ["/t/dest.html"])
     e = [x for x in log() if x["path"] == "/t/dest.html"][0]
