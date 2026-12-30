@@ -84,12 +84,27 @@ ORDER_BLOOD_CONFIG = BLOOD_CONFIG.replace("site.integrations.demo", "site.integr
 ORDER_B_PAGE = "<html><head><title>B</title></head><body><p>B</p></body></html>\n"
 
 
+def hook_messages(log):
+    """Astro dev can emit JSON while Astro build and Bloodstro use text."""
+    for line in log.splitlines():
+        if line.startswith("{"):
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(entry, dict) and entry.get("label") == "demo" and isinstance(entry.get("message"), str):
+                yield entry["message"].strip()
+            continue
+        match = re.search(r"\[(?:demo|integration)\]\s+(.*)", line)
+        if match:
+            yield match.group(1).strip()
+
+
 def order_messages(log):
     """`[demo]`/`[integration]` lines in order; Astro runs route:setup and routes:resolved a second time with its internal
     routes (dropped: repeats), and sorts routes its own way (the route:setup block is compared sorted)."""
     out, seen = [], set()
-    for m in re.finditer(r"\[(?:demo|integration)\]\s+(.*)", log):
-        msg = m.group(1).strip()
+    for msg in hook_messages(log):
         if msg in seen and (msg.startswith("route:setup") or msg.startswith("routes=")):
             continue
         if msg.startswith("routes=") and any(x.startswith("routes=") for x in out):
@@ -137,7 +152,7 @@ export default { devToolbar: { enabled: false }, site: 'https://fixture.test', i
 """
 
 ASTRO_DEV_CONFIG = """export default { devToolbar: { enabled: false }, integrations: [{ name: 'demo', hooks: {
-  'astro:config:setup': ({ addMiddleware, logger }) => { addMiddleware({ entrypoint: './integrations/mw.js', order: 'pre' }); logger.info('setup'); },
+  'astro:config:setup': ({ addMiddleware, logger }) => { addMiddleware({ entrypoint: new URL('./integrations/mw.js', import.meta.url).pathname, order: 'pre' }); logger.info('setup'); },
   'astro:server:setup': ({ logger }) => logger.info('server setup'),
   'astro:server:start': ({ logger }) => logger.info('server start'),
   'astro:server:done': ({ logger }) => logger.info('server done'),
@@ -216,6 +231,36 @@ def read(d, rel):
     return open(p, errors="replace").read() if os.path.exists(p) else None
 
 
+def concurrent_runners():
+    """Exercise parallel first builds without a seed or a pre-existing store."""
+    from pathlib import Path
+    root = Path(TMP) / "bi-cold-runners"
+    store = root / "store"
+    env = dict(ENV, BLOODSTRO_STORE=str(store), BLOODSTRO_NO_SEED="1", BLOOD_JOBS="1")
+    projects = [root / name for name in ("left", "right")]
+    for d in projects:
+        config = BLOOD_CONFIG.replace("        output: .Static", "        output: .Static\n        base: docs_base()")
+        config += 'fn docs_base() -> str { "/' + d.name + '" }\n'
+        write_files(str(d), {"bloodstro.config.blood": config, "integrations/demo.blood": BLOOD_DEMO,
+                             "integrations/robots_route.blood": BLOOD_ROBOTS, "src/pages/index.bstro": INDEX_BSTRO})
+
+    def sync(d):
+        return subprocess.run([BIN, "sync"], cwd=d, env=env, capture_output=True, text=True, timeout=600)
+
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(sync, projects))
+    failed = [r.stderr[-400:] for r in results if r.returncode]
+    if failed:
+        return False, repr(failed)
+    owners = {p.read_text().strip() for p in (store / "db").glob("*/.bs-owner")}
+    expected = {str(d / ".bloodstro" / kind) for d in projects for kind in ("integ", "cfgeval")}
+    missing = expected - owners
+    if missing:
+        return False, "missing project database owners: " + repr(sorted(missing))
+    shutil.rmtree(root, ignore_errors=True)
+    return True, "two projects, four distinct compiler databases"
+
+
 def head_scripts(html, dist):
     """The JS that every <head> script contributes, in order, whitespace and semicolons removed (Astro bundles
     `page` scripts into /_astro/page.<hash>.js, Bloodstro inlines them as module scripts)."""
@@ -234,8 +279,7 @@ def messages(log):
     """Hook log messages, in order, from `[demo] msg` (Astro) or `[integration] msg` (Bloodstro) lines. Astro calls
     `routes:resolved` a second time with its internal routes (`routes=5`); only the first call is compared."""
     out = []
-    for m in re.finditer(r"\[(?:demo|integration)\]\s+(.*)", log):
-        msg = m.group(1).strip()
+    for msg in hook_messages(log):
         if msg.startswith("routes=") and any(x.startswith("routes=") for x in out):
             continue
         out.append(msg)
@@ -330,6 +374,9 @@ class IntegrationSuite:
             return ok, "rc=%d integ=%s" % (rc, os.path.exists(os.path.join(d, ".bloodstro/integ")))
         t("a project without integrations builds no runner", "no integrations: no hooks run",
           "build succeeds, no .bloodstro/integ and no .bloodstro/injected", no_cost)
+
+        t("parallel cold config and integration runners", "Bloodstro project isolation",
+          "each helper has its own compile database and garbage collection owner", concurrent_runners)
 
         def add_recipe():
             d = os.path.join(TMP, "bi-add")
@@ -451,6 +498,8 @@ pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {
                     if r.stdout.startswith("HTTP/1.1 200") or r.stdout.startswith("HTTP/1.0 200"):
                         hdr = r.stdout.split("\r\n\r\n")[0].lower()
                         break
+                    if r.stdout.startswith("HTTP/1.1 500"):
+                        break
                     time.sleep(0.5)
             finally:
                 try:
@@ -472,11 +521,11 @@ pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {
             bdir = os.path.join(TMP, "bi-blood-dev")
             write_files(bdir, {"bloodstro.config.blood": BLOOD_DEV_CONFIG, "integrations/dev.blood": BLOOD_DEV, "integrations/mw.blood": BLOOD_MW,
                                "src/pages/index.bstro": INDEX_BSTRO})
-            alog2, ah = dev_run([os.path.join(adir, "node_modules/.bin/astro"), "dev", "--ignore-lock"], adir, next_port())
+            alog2, ah = dev_run([os.path.join(adir, "node_modules/.bin/astro"), "dev", "--ignore-lock", "--host", "127.0.0.1"], adir, next_port())
             blog2, bh = dev_run([BIN, "dev"], bdir, next_port())
             a, b = messages(alog2), messages(blog2)
             # Astro does not log `server done` when the dev process is killed by SIGTERM; ours runs it on a clean stop
-            ok = a == b[:3] and b == ["setup", "server setup", "server start", "server done"] and "x-from-mw: 1" in bh
+            ok = a == b[:3] and b == ["setup", "server setup", "server start", "server done"] and "x-from-mw: 1" in ah and "x-from-mw: 1" in bh
             if ok:
                 shutil.rmtree(adir, ignore_errors=True)
                 shutil.rmtree(bdir, ignore_errors=True)
