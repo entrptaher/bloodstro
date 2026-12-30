@@ -30,93 +30,157 @@ fn cfg_build_format_export(c: Cfg) -> str {
     "directory"
 }
 
-struct I18nInfo {
-    on: bool = false
-    default_locale: str = ""
-    locales: Vec<str> = []
-    prefix_default: bool = false
-    redirect_default: bool = true
-    fallback_rewrite: bool = false
+struct VirtualConfig {
+    root: str = ""
+    lang_js: str = "undefined"
+    fit: str = ""
+    position: str = ""
+    layout: str = ""
+    prefix: str = "/_server-islands/"
 }
 
-fn find_field_val(inner: str, key: str) -> str {
-    for cf in cfg_fields(inner) { if cf.key == key { return cf.val.clone() } }
-    ""
+// Reuse the config reader's masking, nesting and string handling for I18n, Locale, Fallback and Domain.
+fn virtual_entries(value: str) -> Vec<Vec<CfgField>> {
+    let entries: Vec<Vec<CfgField>> = []
+    let mask = scan_source(value).mask
+    let i: u64 = 0
+    while i < mask.len() {
+        let start = index_from(mask, "{", i)
+        if start >= mask.len() { break }
+        let end = block_end(mask, start)
+        if end >= mask.len() { break }
+        entries.push(cfg_fields("Config ${sub(value, start, end + 1)}"))
+        i = end + 1
+    }
+    entries
 }
 
-fn read_i18n_info(root: str) -> I18nInfo needs { std.sys.Fs } {
+fn virtual_field(fields: Vec<CfgField>, key: str) -> str {
+    cfg_string(cfg_raw(fields, key)) ?? ""
+}
+
+fn virtual_mapping(value: str, target: str) -> str {
+    if value.is_empty() { return "undefined" }
+    let parts: Vec<str> = []
+    for row in virtual_entries(value) {
+        let locale = virtual_field(row, "locale")
+        let mapped = virtual_field(row, target)
+        parts.push("${js_string(locale)}:${js_string(mapped)}")
+    }
+    "{${sm_join_str(parts, ",")}}"
+}
+
+// Mirrors the toRoutingStrategy -> fromRoutingStrategy roundtrip in astro/dist/core/app/common.js.
+fn virtual_i18n_js(value: str) -> str {
+    let entries = virtual_entries(value)
+    if entries.is_empty() { return "undefined" }
+    let fields = entries[0]
+    let dl = virtual_field(fields, "default_locale")
+    if dl.is_empty() { return "undefined" }
+    let locales: Vec<str> = []
+    for row in virtual_entries(cfg_raw(fields, "locales")) {
+        let path = virtual_field(row, "path")
+        let codes = cfg_string_list(cfg_raw(row, "codes"))
+        // Blood spells string locales as Locale { path: "en", codes: ["en"] }.
+        if codes.is_empty() || (codes.len() == 1 && codes[0] == path) {
+            locales.push(js_string(path))
+        } else {
+            locales.push("{path:${js_string(path)},codes:${std.json.encode(codes)}}")
+        }
+    }
+    let prefix = cfg_raw(fields, "prefix_default_locale") == "true"
+    let redirect = !prefix || cfg_raw(fields, "redirect_to_default_locale") != "false"
+    let fallback_type = if cfg_raw(fields, "fallback_rewrite") == "true" { "rewrite" } else { "redirect" }
+    let routing = if cfg_raw(fields, "routing_manual") == "true" { "\"manual\"" }
+        else { "{prefixDefaultLocale:$prefix,redirectToDefaultLocale:$redirect,fallbackType:${js_string(fallback_type)}}" }
+    let fallback = virtual_mapping(cfg_raw(fields, "fallback"), "to")
+    let domains = virtual_mapping(cfg_raw(fields, "domains"), "origin")
+    "{defaultLocale:${js_string(dl)},locales:[${sm_join_str(locales, ",")}],routing:$routing,fallback:$fallback,domains:$domains}"
+}
+
+fn virtual_config(root: str, text: str) -> VirtualConfig {
+    let fields = cfg_fields(text)
+    let prefix = virtual_field(fields, "server_islands_route_prefix")
+    if prefix.is_empty() { prefix = "/_server-islands/" }
+    if !prefix.starts_with("/") { prefix = "/$prefix" }
+    if !prefix.ends_with("/") { prefix.push("/") }
+    // Only the ImageConfig literal in image() supplies the three public fields.
+    let mask = scan_source(text).mask
+    let start = index_from(mask, "fn image(", 0)
+    let image: Vec<CfgField> = []
+    if start < mask.len() {
+        let open = index_from(mask, "{", start)
+        if open < mask.len() {
+            let end = block_end(mask, open)
+            let ty = index_from(mask, "ImageConfig", open)
+            if ty < end {
+                // Preserve string contents, even if they include the type name.
+                image = cfg_fields("Config${sub(text, ty + "ImageConfig".len(), end)}")
+            }
+        }
+    }
+    VirtualConfig { root: root.clone(), lang_js: virtual_i18n_js(cfg_raw(fields, "i18n")), prefix,
+        fit: virtual_field(image, "object_fit"), position: virtual_field(image, "object_position"), layout: virtual_field(image, "layout") }
+}
+
+fn read_i18n_info(root: str) -> VirtualConfig needs { std.sys.Fs } {
     let text = try { std.sys.Fs.read_text(config_file(root))? } catch { _ => "" }
-    for f in cfg_fields(text) {
-        if f.key != "i18n" { continue }
-        let dl = cfg_string(find_field_val(f.val, "default_locale")) ?? ""
-        if dl.is_empty() { return I18nInfo {} }
-        let locs = cfg_string_list(find_field_val(f.val, "locales"))
-        let pdf = find_field_val(f.val, "prefix_default_locale").trim() == "true"
-        let fbr = find_field_val(f.val, "fallback_rewrite").trim() == "true"
-        return I18nInfo { on: true, default_locale: dl, locales: locs, prefix_default: pdf, redirect_default: !pdf, fallback_rewrite: fbr }
-    }
-    I18nInfo {}
+    virtual_config(root, text)
 }
 
-fn i18n_blood_expr(ii: I18nInfo) -> str {
-    if !ii.on { return "bloodstro.rt.ConfigI18n { }" }
-    let loc = std.bytes.Bytes.new()
-    loc.push_str("[")
-    for i in 0..ii.locales.len() {
-        if i > 0 { loc.push_str(", ") }
-        loc.push_str(blood_str(ii.locales[i]))
-    }
-    loc.push_str("]")
-    "bloodstro.rt.ConfigI18n { defaultLocale: ${blood_str(ii.default_locale)}, locales: ${loc.to_str() ?? "[]"}, routing: bloodstro.rt.ConfigRouting { prefixDefaultLocale: ${ii.prefix_default}, redirectToDefaultLocale: ${ii.redirect_default}, fallbackType: ${blood_str(if ii.fallback_rewrite { "rewrite" } else { "redirect" })} } }"
+fn optional_js_string(value: str) -> str {
+    if value.is_empty() { "undefined" } else { js_string(value) }
 }
 
-fn i18n_js_expr(ii: I18nInfo) -> str {
-    if !ii.on { return "undefined" }
-    let loc = std.bytes.Bytes.new()
-    loc.push_str("[")
-    for i in 0..ii.locales.len() {
-        if i > 0 { loc.push_str(",") }
-        loc.push_str(js_string(ii.locales[i]))
+// Server exports are absolute directory URLs. Never include these paths in the browser module.
+fn virtual_dir(root: str, relative: str) -> str {
+    let path = if relative.is_empty() { root.clone() } else { std.path.join(root, relative) }
+    if !path.ends_with("/") { path.push("/") }
+    let url = std.bytes.Bytes.new()
+    url.push_str("file://")
+    for i in 0..path.len() {
+        let c = path.byte(i)
+        if c <= 32 || c >= 127 || c == '"' || c == '#' || c == '%' || c == '<' || c == '>' || c == '?' || c == 96 || c == '{' || c == '}' || c == '\\' {
+            url.push_byte('%')
+            url.push_byte(std.enc.hex_digit_upper((c >> 4).to_u64()))
+            url.push_byte(std.enc.hex_digit_upper((c & 15).to_u64()))
+        } else { url.push_byte(c) }
     }
-    loc.push_str("]")
-    "{defaultLocale:${js_string(ii.default_locale)},locales:${loc.to_str() ?? "[]"},routing:{prefixDefaultLocale:${ii.prefix_default},redirectToDefaultLocale:${ii.redirect_default},fallbackType:${js_string(if ii.fallback_rewrite { "rewrite" } else { "redirect" })}},fallback:[],domains:{}}"
+    url.to_str() ?? ""
 }
 
 /// `bundle_synth` body for `astro:config/client` (mirrors `clientConfigCode` in Astro's virtual-module.js).
-pub fn config_client_script_for(c: Cfg, ii: I18nInfo) -> str {
-    let site_js = if c.site.is_empty() { "undefined" } else { js_string(c.site) }
-    "exports.base=${js_string(cfg_base_export(c))};exports.trailingSlash=${js_string(cfg_trailing_slash_export(c))};exports.serverIslandRoutePrefix=\"/_server-islands/\";exports.site=${site_js};exports.compressHTML=${c.compress_html};exports.build={format:${js_string(cfg_build_format_export(c))}};exports.i18n=${i18n_js_expr(ii)};exports.image={objectFit:undefined,objectPosition:undefined,layout:undefined};"
+pub fn config_client_script_for(c: Cfg, ii: VirtualConfig) -> str {
+    let image = "{objectFit:${optional_js_string(ii.fit)},objectPosition:${optional_js_string(ii.position)},layout:${optional_js_string(ii.layout)}}"
+    "exports.base=${js_string(cfg_base_export(c))};exports.trailingSlash=${js_string(cfg_trailing_slash_export(c))};exports.serverIslandRoutePrefix=${js_string(ii.prefix)};exports.site=${optional_js_string(c.site)};exports.compressHTML=${c.compress_html};exports.build={format:${js_string(cfg_build_format_export(c))}};exports.i18n=${ii.lang_js};exports.image=$image;"
 }
 
 /// Frontmatter Blood expression for one exported field of `astro:config/client` or `astro:config/server`, or `.None`.
-pub fn config_front_expr(field: str, c: Cfg, server: bool, ii: I18nInfo) -> Option<str> {
+pub fn config_front_expr(field: str, c: Cfg, server: bool, ii: VirtualConfig) -> Option<str> {
     if field == "site" { return .Some(blood_str(c.site)) }
     if field == "base" { return .Some(blood_str(cfg_base_export(c))) }
     if field == "trailingSlash" { return .Some(blood_str(cfg_trailing_slash_export(c))) }
     if field == "compressHTML" { return .Some(if c.compress_html { "true" } else { "false" }) }
-    if field == "build" { return .Some("bloodstro.rt.ConfigBuild { format: ${blood_str(cfg_build_format_export(c))}, assetsPrefix: ${blood_str(c.assets_prefix)} }") }
-    if field == "i18n" { return .Some(i18n_blood_expr(ii)) }
-    if field == "image" { return .Some("bloodstro.rt.ConfigImage { }") }
-    if field == "serverIslandRoutePrefix" {
-        if server { return .None }
-        return .Some(blood_str("/_server-islands/"))
+    if field == "build" {
+        let format = blood_str(cfg_build_format_export(c))
+        if !server { return .Some("bloodstro.rt.ConfigBuild { format: $format }") }
+        let server_url = blood_str(virtual_dir(ii.root, std.path.join(c.out_dir, "server")))
+        let client_url = blood_str(virtual_dir(ii.root, std.path.join(c.out_dir, "client")))
+        return .Some("bloodstro.rt.ConfigBuild { format: $format, assetsPrefix: ${blood_str(c.assets_prefix)}, server: $server_url, client: $client_url }")
     }
-    if field == "srcDir" {
-        if server { return .Some(blood_str(c.src_dir)) }
+    if field == "i18n" { return .Some("bloodstro.rt.config_i18n(ctx.i18n)") }
+    if field == "image" {
+        return .Some("bloodstro.rt.ConfigImage { objectFit: ${blood_str(ii.fit)}, objectPosition: ${blood_str(ii.position)}, layout: ${blood_str(ii.layout)} }")
+    }
+    if !server {
+        if field == "serverIslandRoutePrefix" { return .Some(blood_str(ii.prefix)) }
         return .None
     }
-    if field == "outDir" {
-        if server { return .Some(blood_str(c.out_dir)) }
-        return .None
-    }
-    if field == "publicDir" {
-        if server { return .Some(blood_str(c.public_dir)) }
-        return .None
-    }
-    if field == "cacheDir" {
-        if server { return .Some(blood_str(c.cache_dir)) }
-        return .None
-    }
+    if field == "root" { return .Some(blood_str(virtual_dir(ii.root, ""))) }
+    if field == "srcDir" { return .Some(blood_str(virtual_dir(ii.root, c.src_dir))) }
+    if field == "outDir" { return .Some(blood_str(virtual_dir(ii.root, c.out_dir))) }
+    if field == "publicDir" { return .Some(blood_str(virtual_dir(ii.root, c.public_dir))) }
+    if field == "cacheDir" { return .Some(blood_str(virtual_dir(ii.root, c.cache_dir))) }
     .None
 }
 
@@ -126,7 +190,7 @@ fn bad_config_import(mut errors: Vec<CompileError>, file: str, text: str, at: u6
 }
 
 /// One-line `import { a, b } from "astro:config/(client|server)"` -> `let (a, b) = (...)` (or `let a = ...`).
-fn config_import_line(line: str, c: Cfg, ii: I18nInfo, mut errors: Vec<CompileError>, file: str, text: str, at: u64) -> Option<str> {
+fn config_import_line(line: str, c: Cfg, ii: VirtualConfig, mut errors: Vec<CompileError>, file: str, text: str, at: u64) -> Option<str> {
     let t = line.trim()
     if !t.starts_with("import ") { return .None }
     let from = index_from(t, " from ", 0)
@@ -176,7 +240,7 @@ fn config_import_line(line: str, c: Cfg, ii: I18nInfo, mut errors: Vec<CompileEr
 }
 
 /// Pure rewrite of `astro:config/*` frontmatter imports for an already-read config.
-fn rewrite_config_front(c: Cfg, ii: I18nInfo, file: str, text: str, mut errors: Vec<CompileError>) -> str {
+fn rewrite_config_front(c: Cfg, ii: VirtualConfig, file: str, text: str, mut errors: Vec<CompileError>) -> str {
     let sp = try { split_frontmatter(file, text)? } catch { _ => return text.clone() }
     if sp.front.is_empty() { return text.clone() }
     let out = std.bytes.Bytes.new()
@@ -213,18 +277,53 @@ test "astro:config values match Astro's normalized base, trailingSlash and build
     assert cfg_base_export(c2) == "/docs"
     assert cfg_trailing_slash_export(c2) == "never"
     assert cfg_build_format_export(c2) == "file"
-    assert config_front_expr("serverIslandRoutePrefix", c0, true, I18nInfo {}) is .None
+    assert config_front_expr("serverIslandRoutePrefix", c0, true, VirtualConfig {}) is .None
 }
 
 test "astro:config frontmatter rewrites named imports on one line and flags bad exports" {
     let src = "---\nimport { site, base, trailingSlash } from \"astro:config/client\"\nlet x = base\n---\n<p>{x}</p>"
     let errs: Vec<CompileError> = []
     let c = parse_cfg("Config { site: \"https://example.com\", base: \"/docs\", trailing_slash: .Always }")
-    let out = rewrite_config_front(c, I18nInfo {}, "src/pages/a.bstro", src, mut errs)
+    let out = rewrite_config_front(c, VirtualConfig {}, "src/pages/a.bstro", src, mut errs)
     assert errs.len() == 0
     assert out.contains("let (site, base, trailingSlash) = (\"https://example.com\", \"/docs/\", \"always\")")
     assert out.split("\n").len() == src.split("\n").len()
-    let bad = rewrite_config_front(c, I18nInfo {}, "src/pages/a.bstro", "---\nimport { nope } from \"astro:config/server\"\n---\n<p>x</p>", mut errs)
+    let bad = rewrite_config_front(c, VirtualConfig {}, "src/pages/a.bstro", "---\nimport { nope } from \"astro:config/server\"\n---\n<p>x</p>", mut errs)
     assert errs.len() == 1
     assert bad.contains("<p>x</p>")
+}
+
+test "astro:config client omits server paths and preserves manual routing, domains and image literals" {
+    let source = """
+Config { src_dir: "app", cache_dir: "private-cache", assets_prefix: "https://cdn.test",
+    server_islands_route_prefix: "custom",
+    i18n: I18n { default_locale: "en", locales: [Locale { path: "en" }], routing_manual: true,
+        domains: [Domain { locale: "en", origin: "https://en.test" }] }
+}
+fn unrelated() -> ImageConfig { ImageConfig { layout: "fixed" } }
+fn image() -> ImageConfig { ImageConfig { object_fit: "cover", layout: "constrained" } }
+"""
+    let c = parse_cfg(source)
+    let v = virtual_config("/private/site", source)
+    let js = config_client_script_for(c, v)
+    assert js.contains("routing:\"manual\"") && js.contains("domains:{\"en\":\"https://en.test\"}")
+    assert js.contains("objectFit:\"cover\",objectPosition:undefined,layout:\"constrained\"")
+    assert js.contains("serverIslandRoutePrefix=\"/custom/\"")
+    assert !js.contains("/private") && !js.contains("private-cache") && !js.contains("cdn.test")
+    assert config_front_expr("root", c, false, v) is .None
+    assert config_front_expr("cacheDir", c, false, v) is .None
+    assert (config_front_expr("srcDir", c, true, v) ?? "") == "\"file:///private/site/app/\""
+    assert (config_front_expr("build", c, true, v) ?? "").contains("https://cdn.test")
+    assert !(config_front_expr("build", c, false, v) ?? "").contains("https://cdn.test")
+    assert virtual_dir("/work/a b", "data#1/20%") == "file:///work/a%20b/data%231/20%25/"
+}
+
+test "astro:config maps prefix redirects like Astro and keeps unset optional browser fields undefined" {
+    let cfg = virtual_config("/a", "Config {}")
+    let js = config_client_script_for(parse_cfg("Config {}"), cfg)
+    assert js.contains("exports.i18n=undefined;") && js.contains("serverIslandRoutePrefix=\"/_server-islands/\"")
+    assert js.contains("objectFit:undefined,objectPosition:undefined,layout:undefined")
+    let start = "I18n { default_locale: \"en\", locales: [Locale { path: \"en\" }], prefix_default_locale: true"
+    assert virtual_i18n_js("$start }").contains("redirectToDefaultLocale:true")
+    assert virtual_i18n_js("$start, redirect_to_default_locale: false }").contains("redirectToDefaultLocale:false")
 }

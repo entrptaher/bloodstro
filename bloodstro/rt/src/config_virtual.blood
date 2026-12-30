@@ -12,6 +12,7 @@ pub struct ConfigBuild {
 }
 
 pub struct ConfigRouting {
+    pub manual: bool = false
     pub prefixDefaultLocale: bool = false
     pub redirectToDefaultLocale: bool = true
     pub fallbackType: str = "redirect"
@@ -22,6 +23,22 @@ pub struct ConfigI18n {
     pub defaultLocale: str = ""
     pub locales: Vec<str> = []
     pub routing: ConfigRouting = ConfigRouting {}
+    /// Typed locale details preserve aliases while locales remains a list of path strings.
+    pub localeDetails: Vec<bloodstro.rt.i18n.Locale> = []
+    pub fallback: Vec<bloodstro.rt.i18n.Fallback> = []
+    pub domains: Vec<bloodstro.rt.i18n.Domain> = []
+}
+
+/// Read the resolved config on the context. This includes computed locale values and avoids rerunning config().
+pub fn config_i18n(src: bloodstro.rt.i18n.I18n) -> ConfigI18n {
+    let paths: Vec<str> = []
+    for loc in src.locales { paths.push(loc.path.clone()) }
+    let routing = ConfigRouting { manual: src.routing_manual,
+        prefixDefaultLocale: src.prefix_default_locale,
+        redirectToDefaultLocale: !src.prefix_default_locale || src.redirect_to_default_locale,
+        fallbackType: if src.fallback_rewrite || src.routing_manual { "rewrite" } else { "redirect" } }
+    ConfigI18n { defaultLocale: src.default_locale.clone(), locales: paths, routing,
+        localeDetails: src.locales.clone(), fallback: src.fallback.clone(), domains: src.domains.clone() }
 }
 
 pub struct ConfigImage {

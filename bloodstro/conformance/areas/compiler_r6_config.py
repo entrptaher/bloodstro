@@ -3,6 +3,7 @@ Compared against a live Astro 7.5.3 `@astrojs/node` server for frontmatter/templ
 bundled client `<script>` output of both sites in Node (Astro Vite build vs Bloodstro jsbundle). Also checks
 Astro's ServerOnlyModule failure when a client script imports `astro:config/server`."""
 import json, os, re, shutil, subprocess, tempfile
+from pathlib import Path
 from urllib.parse import urljoin
 from lib import *
 import rt_headers
@@ -11,9 +12,57 @@ AREA = "compiler_r6_config"
 DOC = "docs.astro.build/en/reference/modules/astro-config/ + astro/dist/manifest/virtual-module.js"
 SUSPECT = "cli/src/configvirtual.blood, assetimport.blood, jsbundle.blood"
 
-ASTRO_CFG = ("import node from '@astrojs/node';\n"
-             "export default { site: 'https://fixture.test', base: '/docs', trailingSlash: 'always', compressHTML: true, "
-             "output: 'server', adapter: node({ mode: 'standalone' }), devToolbar: { enabled: false } };\n")
+ASTRO_CFG = """import node from '@astrojs/node';
+export default {
+  site: 'https://fixture.test', base: '/docs', trailingSlash: 'always', compressHTML: true,
+  output: 'server', adapter: node({mode:'standalone'}), devToolbar: {enabled:false},
+  publicDir: './public files', cacheDir: './cache/config', srcDir: './app',
+  serverIslands: {routePrefix:'/api/islands/'},
+  i18n: {defaultLocale:'en', locales:['en','fr',{path:'es',codes:['es','es-MX']}],
+         fallback:{fr:'en'}, routing:{prefixDefaultLocale:false, fallbackType:'rewrite'}},
+  image: {layout:'constrained', objectFit:'contain', objectPosition:'left top'}
+};
+"""
+
+BLOOD_EXTRA = """        public_dir: "public files"
+        cache_dir: "cache/config"
+        src_dir: "app"
+        server_islands_route_prefix: "/api/islands/"
+        i18n: bloodstro.rt.i18n.I18n {
+            default_locale: "en"
+            locales: [bloodstro.rt.i18n.Locale { path: "en", codes: ["en"] },
+                      bloodstro.rt.i18n.Locale { path: "fr", codes: ["fr"] },
+                      bloodstro.rt.i18n.Locale { path: "es", codes: ["es", "es-MX"] }]
+            fallback: [bloodstro.rt.i18n.Fallback { locale: "fr", to: "en" }]
+            fallback_rewrite: true
+        }"""
+
+BLOOD_IMAGE = """
+pub fn image() -> bloodstro.extras.imgsvc.ImageConfig {
+    bloodstro.extras.imgsvc.ImageConfig { layout: "constrained", object_fit: "contain", object_position: "left top" }
+}
+"""
+
+# The same page reads both modules. Blood exposes locale paths and typed aliases separately.
+DETAILS = """import { i18n, image } from "astro:config/client"
+import { i18n as lang, image as img, build, root, srcDir, publicDir, outDir, cacheDir } from "astro:config/server"
+---
+<html><body>
+<p id="dirs">{root}|{srcDir}|{publicDir}|{outDir}|{cacheDir}|{build.server}|{build.client}</p>
+<p id="img">{image.layout}|{image.objectFit}|{image.objectPosition}|{img.layout}|{img.objectFit}|{img.objectPosition}</p>
+<p id="lang">{i18n.defaultLocale}|{i18n.locales[1]}|{i18n.locales[2].codes[1]}|{lang.defaultLocale}|{lang.locales[2].path}|{lang.fallback.fr}|{lang.routing.fallbackType}|{String(lang.routing.prefixDefaultLocale)}|{String(lang.routing.redirectToDefaultLocale)}</p>
+<script>
+import { i18n, image } from "astro:config/client"
+console.log(JSON.stringify([i18n, image]))
+</script>
+</body></html>
+"""
+ASTRO_DETAILS = "---\nexport const prerender = false;\n" + DETAILS
+BLOOD_DETAILS = ("---\nexport prerender = false\n" + DETAILS
+                 .replace("i18n.locales[2]", "i18n.localeDetails[2]").replace("lang.locales[2].path", "lang.locales[2]")
+                 .replace("lang.fallback.fr", "lang.fallback[0].to")
+                 .replace("String(lang.routing.prefixDefaultLocale)", "lang.routing.prefixDefaultLocale")
+                 .replace("String(lang.routing.redirectToDefaultLocale)", "lang.routing.redirectToDefaultLocale"))
 
 TPL_A = """---
 export const prerender = false;
@@ -39,19 +88,21 @@ HELPER_TS = 'import { build } from "astro:config/client"\nexport const format = 
 BLOOD_HELPER = 'import { build } from "astro:config/client"\nexport const format = build.format\n'
 
 ASTR_FILES = {
-    "src/pages/cfg.astro": TPL_A,
-    "src/pages/script.astro": ASTRO_SCRIPT,
-    "src/scripts/cfghelper.ts": HELPER_TS,
+    "app/pages/details.astro": ASTRO_DETAILS,
+    "app/pages/cfg.astro": TPL_A,
+    "app/pages/script.astro": ASTRO_SCRIPT,
+    "app/scripts/cfghelper.ts": HELPER_TS,
 }
 BLOOD_FILES = {
-    "src/pages/cfg.bstro": TPL_B,
-    "src/pages/script.bstro": BLOOD_SCRIPT,
-    "src/scripts/cfghelper.js": BLOOD_HELPER,
+    "app/pages/details.bstro": BLOOD_DETAILS,
+    "app/pages/cfg.bstro": TPL_B,
+    "app/pages/script.bstro": BLOOD_SCRIPT,
+    "app/scripts/cfghelper.js": BLOOD_HELPER,
 }
 
-EXPECT_C = "https://fixture.test|/docs/|always|true|/_server-islands/|directory"
+EXPECT_C = "https://fixture.test|/docs/|always|true|/api/islands/|directory"
 EXPECT_S = "https://fixture.test|/docs/|always|directory"
-EXPECT_CONSOLE = "cfg /docs/ always https://fixture.test true directory /_server-islands/"
+EXPECT_CONSOLE = "cfg /docs/ always https://fixture.test true directory /api/islands/"
 
 
 class _AstroCfgServer(rt_headers.AstroServer):
@@ -140,7 +191,8 @@ def run_script_over_http(get, html, page_url="/"):
 
 
 def suites():
-    s = Site("r6-config", BLOOD_FILES, output="server", base="/docs", trailing="Always")
+    s = Site("r6-config", dict(BLOOD_FILES), output="server", base="/docs", trailing="Always", config_extra=BLOOD_EXTRA)
+    s.files["bloodstro.config.blood"] = s.config_text() + BLOOD_IMAGE
     tw = _AstroCfgServer(fixed_port(__name__, 0))
     su = Suite(s, AREA, SUSPECT)
     state = {"a_ok": False, "a_log": ""}
@@ -183,6 +235,52 @@ def suites():
         return ok, "astro=%r (%s) bloodstro=%r (%s)" % (oa, oka, ob, okb)
     su.t("hoisted script importing astro:config/client prints the same values as Astro's built script",
          DOC, "node output %r on both" % EXPECT_CONSOLE, guard(t_script))
+
+    def compare_detail(site, key, expected):
+        a, b = tw.get("/docs/details/"), site.get("/docs/details/")
+        av, bv = p_text(a.text, key), p_text(b.text, key)
+        return (a.status == b.status == 200 and av == bv == expected), "astro=%r bloodstro=%r" % (av, bv)
+
+    su.t("templates read locale paths, aliases, fallback map and routing in both modules", DOC,
+         "default en, es-MX alias, fallback rewrite, prefix off and redirect on",
+         guard(lambda site: compare_detail(site, "lang", "en|fr|es-MX|en|es|en|rewrite|false|true")))
+    su.t("image layout, fit and position in client and server modules equal Astro", DOC,
+         "constrained, contain, left top on both modules",
+         guard(lambda site: compare_detail(site, "img", "constrained|contain|left top|constrained|contain|left top")))
+
+    def t_dirs(site):
+        checks = []
+        for app in (tw, site):
+            r = app.get("/docs/details/")
+            got = p_text(r.text, "dirs")
+            # The projects have different absolute roots. Compare each URL to its own fixture path.
+            base = Path(app.dir).resolve().as_uri() + "/"
+            expected = "|".join(base + p for p in ("", "app/", "public%20files/", "dist/", "cache/config/",
+                                                    "dist/server/", "dist/client/"))
+            checks.append((r.status == 200 and got == expected, got))
+        return all(ok for ok, _ in checks), repr(checks)
+    su.t("server module directory exports are absolute file URLs with escaped spaces", DOC,
+         "root, srcDir, publicDir, outDir, cacheDir, build.server and build.client match the two project roots",
+         guard(t_dirs))
+
+    def t_client_details(site):
+        values = []
+        for app in (tw, site):
+            r = app.get("/docs/details/")
+            ok, text = run_script_over_http(app.get, r.text, "/docs/details/")
+            if r.status != 200 or not ok:
+                return False, "status=%d script=%r" % (r.status, text)
+            try:
+                values.append(json.loads(text))
+            except ValueError:
+                return False, "invalid config JSON: %r" % text[:500]
+        expected = [{"defaultLocale": "en", "locales": ["en", "fr", {"path": "es", "codes": ["es", "es-MX"]}],
+                     "routing": {"prefixDefaultLocale": False, "redirectToDefaultLocale": True, "fallbackType": "rewrite"},
+                     "fallback": {"fr": "en"}},
+                    {"objectFit": "contain", "objectPosition": "left top", "layout": "constrained"}]
+        return values[0] == values[1] == expected, repr(values)
+    su.t("bundled client module serializes i18n and image exactly like Astro", DOC,
+         "compare the parsed browser module output, including omitted domains", guard(t_client_details))
 
     def t_srv_client(_site):
         bad_files = {"src/pages/index.bstro": "<script>import { site } from \"astro:config/server\"\nconsole.log(site)</script><p>x</p>"}
