@@ -2,7 +2,7 @@
 * { box-sizing: border-box }
 body { margin: auto; width: min(1120px, 91%) }
 header, nav, .row, .sum { display: flex; align-items: center; justify-content: space-between; gap: 1rem }
-header { padding: 1.25rem 0; border-bottom: 1px solid #bec5b9 }
+header { flex-wrap: wrap; padding: 1.25rem 0; border-bottom: 1px solid #bec5b9 }
 a, .link { color: inherit; text-underline-offset: .22em }
 .brand, h1, h2 { font: normal 2rem/1.08 Georgia, serif; letter-spacing: -.045em; text-decoration: none }
 main { margin: 6vh 0 }

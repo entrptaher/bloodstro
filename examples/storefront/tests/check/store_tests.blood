@@ -110,6 +110,7 @@ fn register_member() -> str needs { http.Client, std.sys.Env } fails { http.Inva
     let account = get("/account", first)?
     assert (account.header("cache-control") ?? "").contains("no-store")
     assert account.text()?.contains("reader@example.test")
+    assert account.text()?.contains("href=\"/orders\"")
     assert send("/logout", "", first, "null")?.status == 403
     first
 }

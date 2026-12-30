@@ -29,6 +29,12 @@ the other profile. Stop and restart the app to check that accounts and unexpired
   test account here. Old passwords, cookies and carts are not imported.
 - Account features work without a shop. Each session lasts 24 hours.
 
+### Verify an address or add a second factor
+
+The [account setup guide](AUTH.md) enables a private local mailbox for verification
+and password resets. It also covers authenticator enrollment, recovery codes and
+how to keep the MFA key across restarts. These features are optional.
+
 ## Connect a test shop
 
 Use an isolated [Blood Shop checkout](https://github.com/mattstyles333/blood-shop/tree/c9f9943d1bc9dd81601c6c8d0069543282b4f5c7)
@@ -52,7 +58,8 @@ PUBLIC_URL=http://localhost:45431 PORT=45431 ./bloodshop serve
 
 In another terminal in the Blood Shop checkout, point `DATABASE_URL` at the same database and
 set the same `TOKEN_SECRET`. The upstream seed creates a **new** store. Run it once and save the
-printed publishable key.
+printed publishable key. For a complete test purchase, use the [seed with UK postage](ORDERS.md#reproduce-the-local-test)
+instead of the cart-only seed below. The cart-only seed stops at checkout.
 
 ```sh
 examples/cart/seed.sh ./bloodshop http://127.0.0.1:45431
@@ -70,7 +77,8 @@ Keep the shop on `localhost` and Stillroom on `127.0.0.1` so they have distinct 
 Use a publishable key only. Visit **Shop**, add a
 variant, and open **Continue to test checkout**. The store supplies prices and stock and owns
 checkout. The example lists available simple variants from the first six products. It skips products
-requiring configuration. No real payment provider, shipping or order fulfillment is configured.
+requiring configuration. From the signed-in menu, choose **Orders** to revisit your
+[private receipts and payment status](ORDERS.md). No live payment or shipment occurs.
 
 The minimal source build above omits the optional wallet bundle. Its checkout can request
 `/pay.js` and receive a 404, then fall back to the standard test payment form. To include
@@ -91,8 +99,8 @@ building the shop binary. The local test flow used the standard form.
   URL under the configured shop origin can receive the redirect.
 
 **Local test data only.** Blood 0.0.19's [crypto](https://github.com/anomalyco/blood/blob/v0.0.19/std/crypto/README.md)
-and TLS are unaudited. The example uses plain HTTP on loopback. It does not implement email
-verification, password recovery, OAuth or MFA. The Field Notes `bs_user` cookie is unrelated.
+and TLS are unaudited. The example uses plain HTTP on loopback. The mailbox simulates delivery.
+OAuth and passkeys are unavailable. The Field Notes `bs_user` cookie is unrelated.
 
 ## Verification
 
@@ -106,4 +114,5 @@ server binary and shop settings.
 [The native tests](tests/check/store_tests.blood) launch the server on `127.0.0.1:45451`
 with a temporary SQLite database and an empty tool search path. With `SHOP_URL` and `SHOP_KEY`
 set they also create baskets, check isolation, open a hosted checkout and remove the item.
-Use a disposable test store. The tests stop before submitting customer or payment details.
+Use a disposable test store. Only the [opt-in order test](ORDERS.md#reproduce-the-local-test)
+submits test customer details and completes payment with the shop's test provider.

@@ -19,7 +19,7 @@ let submit = if register { "Create account" } else { "Sign in" }
   <body>
     <header>
       <a class="brand" href="/">Stillroom</a>
-      {signed && <nav><a href="/shop">Shop</a><a href="/account">Account</a>
+      {signed && <nav><a href="/shop">Shop</a><a href="/orders">Orders</a><a href="/account">Account</a>
         <form method="post" action="/logout"><button class="link">Sign out</button></form>
       </nav>}
     </header>
