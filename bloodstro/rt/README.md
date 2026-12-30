@@ -33,14 +33,18 @@ pub fn get(mut ctx: bloodstro.rt.Ctx) -> http.Response needs { bloodstro.rt.Stre
     ctx.set_status(202)
     ctx.add_header("X-Source", "stock")
     let stream = ctx.stream_text("text/csv", "sku,price\n")
-    // Read or compute the rows here.
+    // Publish rows as they become available.
+    if !stream.write("pen,3\n") { return stream.finish("") }
     stream.finish("mug,14\n")
 }
 ```
 
-Set headers, cookies and status before calling `stream_text`. Finish with the remaining text.
+Set headers, cookies and status before calling `stream_text` with a nonempty prefix.
+Call `write` for intermediate text and `finish` for the final part. A write returns false
+after the runtime detects that the reader disconnected. The server may combine adjacent writes.
+Writes queue until the reactor can send them, so use this API for finite reports and responses.
 A response ready within 10 ms is sent whole. The same code returns a complete body for
-prerendering, middleware, HEAD and sites with `stream: false`. There is one early flush per response.
+prerendering, middleware, HEAD and sites with `stream: false`.
 
 ## Generated code
 

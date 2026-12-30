@@ -93,7 +93,11 @@ pub service Stream {
     /// Whether the render task is working on a request (the reactor then must not touch the site's state).
     fn busy() -> bool;
     /// Sends the head and the document so far of the page rendering now (once per page).
-    fn send_head(status: u16, headers: str, part: str);
+    fn send_head(status: u16, headers: str, part: str) -> u64;
+    /// Register the running HTTP server to wake when an endpoint has more output.
+    fn attach(handle: http.ServerHandle);
+    /// Append to a live response, returning false if the reader closed.
+    fn write_part(id: u64, part: str) -> bool;
     /// Reactor: queues a request for the render task (`conn` names the connection for `forget`).
     fn submit(move req: http.Request, conn: u64) -> u64;
     /// Reactor: waits for the answer to request `id` (`Full` or `Head`).
@@ -119,7 +123,9 @@ pub service Stream {
 pub layer bloodstro.rt.Stream.Off: Stream {
     fn live() -> bool { false }
     fn busy() -> bool { false }
-    fn send_head(_status: u16, _headers: str, _part: str) {}
+    fn send_head(_status: u16, _headers: str, _part: str) -> u64 { 0 }
+    fn attach(_handle: http.ServerHandle) {}
+    fn write_part(_id: u64, _part: str) -> bool { false }
     fn submit(move _req: http.Request, _conn: u64) -> u64 { 0 }
     fn wait_reply(_id: u64) -> Option<StreamReply> { .None }
     fn wait_finished(_id: u64, _timeout_ns: u64) -> bool { false }
@@ -135,7 +141,14 @@ pub layer bloodstro.rt.Stream.Off: Stream {
 fn drop_jobs(move c: std.sync.Channel<StreamJob>) { let _ = std.sync.Channel.into_vec<StreamJob>(move c) }
 fn drop_replies(move c: std.sync.Channel<StreamReply>) { let _ = std.sync.Channel.into_vec<StreamReply>(move c) }
 
+fn drop_waker(move slot: std.sync.Mutex<Option<http.ServerHandle>>) {
+    let owned = std.sync.Mutex.into_inner<Option<http.ServerHandle>>(move slot)
+    if move owned is .Some(handle) { handle.release() }
+}
+
 pub layer bloodstro.rt.Stream.Live: Stream {
+    let reactor: std.sync.Mutex<Option<http.ServerHandle>> = std.sync.Mutex.new<Option<http.ServerHandle>>(.None)
+    defer drop_waker(move reactor)
     let jobs: std.sync.Channel<StreamJob> = std.sync.Channel.new<StreamJob>(0u64)
     defer drop_jobs(move jobs)
     let replies: std.sync.Channel<StreamReply> = std.sync.Channel.new<StreamReply>(0u64)
@@ -149,13 +162,36 @@ pub layer bloodstro.rt.Stream.Live: Stream {
     fn live() -> bool {
         std.sync.Mutex.with<StreamState, bool>(state, |mut s: StreamState| -> bool { s.cur_ok })
     }
-    fn send_head(status: u16, headers: str, part: str) {
+    fn attach(handle: http.ServerHandle) {
+        std.sync.Mutex.with<Option<http.ServerHandle>, ()>(reactor, |mut slot: Option<http.ServerHandle>| {
+            let previous = std.mem.replace<Option<http.ServerHandle>>(mut slot, .Some(handle.share()))
+            if move previous is .Some(old) { old.release() }
+        })
+    }
+    fn write_part(id: u64, part: str) -> bool {
+        let added = std.sync.Mutex.with<StreamState, bool>(state, |mut s: StreamState| -> bool {
+            for i in 0..s.bodies.len() {
+                if s.bodies[i].id == id && !s.bodies[i].done && !s.bodies[i].disconnected {
+                    s.bodies[i].pending.push(part)
+                    return true
+                }
+            }
+            false
+        })
+        if added {
+            std.sync.Mutex.with<Option<http.ServerHandle>, ()>(reactor, |mut slot: Option<http.ServerHandle>| {
+                if slot is .Some(h) { h.wake() }
+            })
+        }
+        added
+    }
+    fn send_head(status: u16, headers: str, part: str) -> u64 {
         let cur: u64 = std.sync.Mutex.with<StreamState, u64>(state, |mut s: StreamState| -> u64 {
             if !s.cur_ok { return 0 }
             s.cur_ok = false
             s.cur
         })
-        if cur == 0 { return }
+        if cur == 0 { return 0 }
         let conn: u64 = std.sync.Mutex.with<Vec<(u64, u64)>, u64>(conns, |mut v: Vec<(u64, u64)>| -> u64 {
             for p in v { if p.0 == cur { return p.1 } }
             0
@@ -165,6 +201,7 @@ pub layer bloodstro.rt.Stream.Live: Stream {
             s.late.clone()
         })
         let _ = replies.send(.Head { id: cur, status, headers: "$headers$late" })
+        cur
     }
     fn submit(move req: http.Request, conn: u64) -> u64 {
         let id: u64 = next_id.fetch_add(1u64, std.sync.Ordering.AcqRel)
@@ -306,6 +343,7 @@ pub struct TextStream {
     priv status: u16
     priv content_type: str
     priv buffered: str
+    priv id: u64 = 0
 }
 
 /// Start a GET response before doing slow work. Set status, cookies and headers first.
@@ -314,10 +352,20 @@ pub fn Ctx.stream_text(mut ctx: Ctx, content_type: str, prefix: str) -> TextStre
     let ct = http.Response.text(ctx.status, "").with_content_type(content_type).content_type
     if !prefix.is_empty() && Stream.live() && may_stream(ctx) {
         ctx.streamed = true
-        Stream.send_head(ctx.status, "Content-Type: $ct\r\n${stream_headers(ctx)}", prefix)
-        return TextStream { status: ctx.status, content_type: ct, buffered: "" }
+        let id = Stream.send_head(ctx.status, "Content-Type: $ct\r\n${stream_headers(ctx)}", prefix)
+        return TextStream { status: ctx.status, content_type: ct, buffered: "", id }
     }
     TextStream { status: ctx.status, content_type: ct, buffered: prefix.clone() }
+}
+
+/// Write another text chunk. A disconnected reader returns false. Adjacent writes
+/// can be coalesced by the reactor, and nonstreaming responses buffer the text.
+pub fn TextStream.write(mut stream: TextStream, part: str) -> bool needs { Stream } {
+    if stream.id == 0 {
+        stream.buffered.push(part)
+        return true
+    }
+    Stream.write_part(stream.id, part)
 }
 
 pub fn TextStream.finish(move stream: TextStream, tail: str) -> http.Response {
@@ -335,7 +383,7 @@ pub fn stream_flush(mut ctx: Ctx, mut out: http.HtmlBuf) needs { Stream } {
     }
     let doc: str = if ctx.minify { bloodstro.rt.fastpath.minify_fast(part, false) } else { part }
     ctx.streamed = true
-    Stream.send_head(ctx.status, stream_headers(ctx), doc)
+    let _ = Stream.send_head(ctx.status, stream_headers(ctx), doc)
 }
 
 /// Whether the page of `ctx` may send its head now: nothing decided so far needs the whole document.
@@ -424,6 +472,7 @@ pub fn serve_streaming(move listener: std.os.Fd, cfg: Config, addr: u32, port: u
     let sc = http.ServerConfig { addr, port, config: so.config, tick_ms: so.tick_ms }
     let (srv, handle): (http.BoundServer, http.ServerHandle) = http.BoundServer.from_listener(move listener, http.BoundAddr.Tcp { addr, port }, move sc)
     defer handle.release()
+    Stream.attach(handle)
     let waker: http.ServerHandle = handle.share()
     defer waker.release()
     let late: str = Site.late_headers()
@@ -583,10 +632,11 @@ test "text endpoint buffers prefixes when streaming is off" {
         let c = Ctx.bare("/events", "")
         c.set_status(202)
         let stream = c.stream_text("text/csv", "item,price\n")
+        assert stream.write("b,2\n")
         let res = stream.finish("a,1\n")
         assert res.status == 202
         assert res.content_type == "text/csv"
-        assert res.body is .Text("item,price\na,1\n")
+        assert res.body is .Text("item,price\nb,2\na,1\n")
         assert !c.streamed
     }
 }
@@ -598,7 +648,10 @@ test "disconnect while streaming releases the response without poisoning the nex
         let stream = c.stream_text("text/csv", "a,")
         assert Stream.wait_reply(1) is .Some(.Head { .. })
         assert Stream.take(1) is .Wait("a,")
+        assert stream.write("part")
+        assert Stream.take(1) is .Wait("part")
         Stream.forget(0)
+        assert !stream.write("discarded")
         assert Stream.end(1, stream.finish("b"))
         assert Stream.take(1) is .Abort
         Stream.begin(2, false, "")

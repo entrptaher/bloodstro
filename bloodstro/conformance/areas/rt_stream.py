@@ -4,7 +4,8 @@ rest when the wait ends. Measured on a raw socket: time to the first body chunk,
 first chunk already holds the <head> and not the slow part (Bloodstro's first chunk ends at </head>, after a 10 ms
 grace window in which a quick page is answered whole). The layout case (the slow component inside a layout's slot):
 Astro renders slots lazily, so the layout's <head> leaves first; Bloodstro defers such slot bodies until the layout
-returned (Slots.start_lazy)."""
+returned (Slots.start_lazy). A streamed CSV endpoint sends a heading, an intermediate row and a final row
+at roughly 0 ms, 250 ms and 500 ms. The raw socket records each partial body and its arrival time."""
 import os, re, socket, time
 from lib import *
 import rt_headers
@@ -22,13 +23,15 @@ export function GET() {
     async start(controller) {
       controller.enqueue(enc.encode("sku,price\\n"));
       await new Promise(resolve => setTimeout(resolve, %d));
+      controller.enqueue(enc.encode("pen,3\\n"));
+      await new Promise(resolve => setTimeout(resolve, %d));
       controller.enqueue(enc.encode("mug,14\\n"));
       controller.close();
     }
   });
   return new Response(body, {status: 202, headers: {"Content-Type":"text/csv", "X-Source":"stock"}});
 }
-""" % WAIT_MS,
+""" % (WAIT_MS // 2, WAIT_MS // 2),
     "src/components/Slow.astro": "---\nif (!Astro.url.searchParams.has('quick')) await new Promise((r) => setTimeout(r, %d));\n---\n<p id=\"slow\">slow</p>\n" % WAIT_MS,
     "src/layouts/L.astro": "<html><head><title>layout</title></head><body><slot /></body></html>\n",
     "src/pages/slow.astro": "---\nexport const prerender = false;\nimport Slow from '../components/Slow.astro';\n---\n"
@@ -47,10 +50,12 @@ pub fn get(mut ctx: bloodstro.rt.Ctx) -> http.Response needs { bloodstro.rt.Stre
     let stream = ctx.stream_text("text/csv", "sku,price\\n")
     let f = std.sync.WaitFlag.new()
     let _ = f.wait_timeout(%du64 * 1_000_000u64)
+    let _ = stream.write("pen,3\\n")
+    let _ = f.wait_timeout(%du64 * 1_000_000u64)
     f.close()
     stream.finish("mug,14\\n")
 }
-""" % WAIT_MS,
+""" % (WAIT_MS // 2, WAIT_MS // 2),
     "src/components/Slow.bstro": SLOW_BLOOD,
     "src/layouts/L.bstro": "<html><head><title>layout</title></head><body><slot /></body></html>\n",
     "src/pages/slow.bstro": "---\nimport Slow from \"../components/Slow.bstro\"\nexport prerender = false\n---\n"
@@ -77,7 +82,7 @@ class AstroServer(_HeadersAstro):
             rt_headers.ASTRO = saved
 
 
-def timed_get(port, path):
+def timed_get(port, path, arrivals=None):
     """GET over a raw socket: (ms to the first body byte, ms to the end, first body chunk, whole body, head)."""
     s = socket.create_connection(("127.0.0.1", port), timeout=5)
     t0 = time.monotonic()
@@ -90,6 +95,11 @@ def timed_get(port, path):
         raw += d
         if head_end < 0 and b"\r\n\r\n" in raw:
             head_end = raw.index(b"\r\n\r\n") + 4
+        if head_end >= 0 and arrivals is not None and len(raw) > head_end:
+            data = raw[head_end:]
+            if b"chunked" in raw[:head_end].lower():
+                data = dechunk(data, partial=True)
+            arrivals.append(((time.monotonic() - t0) * 1000, data))
         if head_end >= 0 and first_ms is None and len(raw) > head_end:
             first_ms = (time.monotonic() - t0) * 1000
             first_chunk = raw[head_end:]
@@ -159,8 +169,9 @@ class StreamSuite:
                        "fixture %s vs %s" % (s.dir, a.dir), "rt/src/stream.blood stream_flush, serve_streaming; gen patch 08")
                 record(area, "%s: streamed body equals Astro's" % path, DOC, canon(abody), canon(bbody) == canon(abody), canon(bbody),
                        "fixture %s" % s.dir, "rt/src/stream.blood StreamEx.pull")
-            af, at, afirst, abody, ahead = timed_get(a.port, "/data.csv")
-            bf, bt, bfirst, bbody, bhead = timed_get(s.port, "/data.csv")
+            a_chunks, b_chunks = [], []
+            af, at, afirst, abody, ahead = timed_get(a.port, "/data.csv", a_chunks)
+            bf, bt, bfirst, bbody, bhead = timed_get(s.port, "/data.csv", b_chunks)
 
             def endpoint(first_ms, total_ms, first, head):
                 return (first_ms < WAIT_MS * .4, total_ms >= WAIT_MS * .9, first,
@@ -173,8 +184,16 @@ class StreamSuite:
                    "Astro endpoint returning a ReadableStream (live server)", str(expected),
                    actual == expected == (True, True, "sku,price\n", "202", True, True, True),
                    "%r (first %.0f ms, last %.0f ms)" % (actual, bf, bt), "fixture %s" % s.dir, "Ctx.stream_text")
+            def middle_time(chunks):
+                return next((ms for ms, data in chunks if data == b"sku,price\npen,3\n"), None)
+
+            am, bm = middle_time(a_chunks), middle_time(b_chunks)
+            record(area, "/data.csv: intermediate write arrives before the handler returns",
+                   "Astro endpoint returning a ReadableStream (live server)", str(am),
+                   all(ms is not None and WAIT_MS * .4 <= ms < WAIT_MS * .85 for ms in (am, bm)),
+                   str(bm), "fixture %s" % s.dir, "TextStream.write")
             record(area, "/data.csv: complete streamed text matches Astro", DOC, repr(abody),
-                   abody == bbody == "sku,price\nmug,14\n", repr(bbody), "fixture %s" % s.dir, "TextStream.finish")
+                   abody == bbody == "sku,price\npen,3\nmug,14\n", repr(bbody), "fixture %s" % s.dir, "TextStream.finish")
             # a page without a wait: one whole document either way
             af, at, _, abody, _ = timed_get(a.port, "/fast")
             bf, bt, _, bbody, _ = timed_get(s.port, "/fast")
