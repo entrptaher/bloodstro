@@ -917,6 +917,19 @@ fn redirect_problems(rules: Vec<(str, str, str)>, patterns: Vec<str>) -> Vec<str
     out
 }
 
+/// Fail the build if a markup file is missing or its chunk count differs from the generated code.
+fn static_markup_reader(dir: str) -> str {
+    let source = r#"
+pub fn markup(id: str, count: u64) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let text = std.sys.Fs.read_text(std.path.join(@DIR@, "${id}.txt"))?
+    let chunks = bloodstro.rt.decode_dev_strings(text)
+    if chunks.len() != count { fail std.Malformed { at: 0 } }
+    chunks
+}
+"#
+    source.replace("@DIR@", blood_str(dir))
+}
+
 pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, output: str) -> GenResult needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
     let gen_dir = cache_path(root, "gen")
     let assets_dir = asset_dir(root)
@@ -962,7 +975,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         if rel.ends_with(".bstro") {
             let text0 = try { std.sys.Fs.read_text(full)? } catch { std.Malformed { .. } => "", _ => ? }
             let text = resolve_asset_imports(root, abase_dir, assets_dir, files, file, text0, mut imported_assets, mut errors)?
-            let c = try { compile_component_dev(file, text, style_strategy, dev)? } catch {
+            let c = try { compile_component_mode(file, text, style_strategy, dev, !cfg.server)? } catch {
                 e => {
                     errors.push(e)
                     continue
@@ -1005,7 +1018,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
             let r = if !rel.ends_with(".mdx") && (cfg_text.contains("fn markdown(") || cfg_text.contains("fn markdown_hooks(")) {
                 md_hooked_page_bstro(file, text, r, cfg_text, root)
             } else { r }
-            let c = try { compile_component_dev(file, r.bstro, style_strategy, dev)? } catch {
+            let c = try { compile_component_mode(file, r.bstro, style_strategy, dev, !cfg.server)? } catch {
                 e => {
                     errors.push(e)
                     continue
@@ -2263,10 +2276,10 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     let all_blood = std.bytes.Bytes.new()
     for u in units { all_blood.push_str(u.compiled.blood) }
     let all_text = all_blood.to_str() ?? ""
-    // dev: static markup of every unit in `<cacheDir>/gen/strings/<id>.txt` (outside the `site` package, and
-    // excluded from `gen_signature`), read once per worker from `--strings` (`bloodstro.rt.dev_strs`)
+    // Dev and prerender-only builds keep markup of every unit in `<cacheDir>/gen/strings/<id>.txt` (outside the `site` package, and
+    // excluded from `gen_signature`). Dev workers load it once, static pages when rendered at build time.
     let sdir = cache_path(root, "gen/strings")
-    if dev {
+    if dev || !cfg.server {
         std.sys.Fs.make_dir_all(sdir.clone())?
         let keep_s: Set<str> = Set.new()
         for u in units {
@@ -2284,7 +2297,11 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         std.sys.Fs.remove_tree(sdir)?
     }
     gen_files.push(("site/caps.blood", "namespace site.caps\n\n// the host services every generated function needs, named once\npub bundle site.caps.Sys = { std.sys.SystemFs, std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, std.sys.SystemProcess }\n"))
-    gen_files.push(("site/bs_attrs.blood", attrs_source_with(all_text.contains("site.bs_attrs.slot_render("), all_text.contains("site.bs_attrs.strs("))))
+    let attrs = attrs_source_with(all_text.contains("site.bs_attrs.slot_render("), all_text.contains("site.bs_attrs.strs("))
+    if !dev && !cfg.server && all_text.contains("site.bs_attrs.markup(") {
+        attrs.push(static_markup_reader(sdir))
+    }
+    gen_files.push(("site/bs_attrs.blood", attrs))
     if uses_loaders { uses_extras = true }
     if uses_builtins {
         uses_extras = true

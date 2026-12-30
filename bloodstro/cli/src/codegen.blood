@@ -40,7 +40,7 @@ pub struct Compiled {
     pub transitions: bool
     /// Aliases of components used with `server:defer`.
     pub deferred: Vec<str>
-    /// Dev builds: the static markup chunks the code reads from the strings file, in index order.
+    /// Dev and static builds: the markup chunks the code reads from the strings file, in index order.
     pub strings: Vec<str>
     /// The template has framework islands (`<bloodstro-island framework=...>` placeholders with `@@BS...@@` markers).
     pub fw_islands: bool
@@ -85,6 +85,8 @@ struct Gen {
     /// Dev builds: static markup goes to a strings file (`strs`) and the code reads it, so a text-only edit leaves the
     /// generated Blood identical and the dev server can skip `blood build`.
     dev: bool
+    /// Prerender-only output reads the same data format, keeping function slot helpers enabled.
+    static_data: bool = false
     strs: Vec<str>
     fw_islands: bool
     slot_fns: Vec<(str, u64)>
@@ -134,7 +136,7 @@ fn flush(mut g: Gen) {
     if g.raw.len() == 0 { return }
     let text = g.raw.to_str() ?? ""
     g.raw.clear()
-    if g.dev {
+    if g.dev || g.static_data {
         emit_nl(mut g, "${g.cur}.raw(__S[${g.strs.len()}])", g.raw_pos)
         g.strs.push(text)
         return
@@ -2085,6 +2087,13 @@ pub fn strings_id(file: str) -> str {
 
 /// `compile_component_with`; `dev` moves static markup into `Compiled.strings` (see `Gen.dev`).
 pub fn compile_component_dev(file: str, src: str, strategy: str, dev: bool) -> Compiled fails { CompileError } {
+    compile_component_mode(file, src, strategy, dev, false)?
+}
+
+/// Server builds carry their own markup. A static project only needs the chunks during prerender.
+fn compile_component_mode(file: str, src: str, strategy: str, dev: bool, prerender_only: bool) -> Compiled fails { CompileError } {
+    // Don't shadow a user's binding in a template that was previously compiled with inline literals.
+    let static_data = prerender_only && !dev && !src.contains("__S")
     let sp = split_frontmatter(file, src)?
     let front = parse_front(file, src, sp.front, sp.front_pos)?
     let nodes = parse_template(file, src, sp.tpl_start)?
@@ -2092,7 +2101,7 @@ pub fn compile_component_dev(file: str, src: str, strategy: str, dev: bool) -> C
     let g = Gen {
         file: file.clone(), src: src.clone(), starts: line_starts(src), scope: "", imports: front.imports.clone(),
         raw: std.bytes.Bytes.new(), raw_pos: 0, cur: "out", lines: [], map: [], tmp: 0, depth: 0,
-        css_scoped: [], css_global: [], scripts: [], script_ts: [], used: [], islands: [], pre: 0, locals: frontmatter_names(front), tcount: 0, tstyle: false, tid: "", tname: "", tdyn: "", tvar: "", tanim: "", custom: [], deferred: [], dvars: [], strategy: strategy.clone(), dev, strs: [], fw_islands: false, slot_fns: [],
+        css_scoped: [], css_global: [], scripts: [], script_ts: [], used: [], islands: [], pre: 0, locals: frontmatter_names(front), tcount: 0, tstyle: false, tid: "", tname: "", tdyn: "", tvar: "", tanim: "", custom: [], deferred: [], dvars: [], strategy: strategy.clone(), dev, static_data, strs: [], fw_islands: false, slot_fns: [],
     }
     let marks: Vec<u8> = []
     for n in nodes { collect_styles(n, mut marks) }
@@ -2130,7 +2139,7 @@ pub fn compile_component_dev(file: str, src: str, strategy: str, dev: bool) -> C
     // a component that reads slot content itself cannot take deferred slots: it tells the caller and returns at once
     if src.contains("slots") { emit_nl(mut g, "if slots.lazy { ctx.slot_refused = true; return }", 0) }
     let strs_line = g.lines.len()
-    if dev { emit_nl(mut g, "", 0) }
+    if dev || static_data { emit_nl(mut g, "", 0) }
     for st in front.stmts {
         let ln = rewrite_slots_render(st.text).split("\n")
         for k in 0..ln.len() {
@@ -2154,7 +2163,9 @@ pub fn compile_component_dev(file: str, src: str, strategy: str, dev: bool) -> C
         g.lines.push("")
         g.map.push(line_of(g, sp.tpl_start))
     }
-    if dev {
+    if static_data && g.strs.len() > 0 {
+        g.lines[strs_line] = "    let __S = site.bs_attrs.markup(${blood_str(strings_id(file))}, ${g.strs.len()})?"
+    } else if dev {
         g.lines[strs_line] = if g.strs.len() > 0 { "    let __S = bloodstro.rt.dev_strs(ctx.dev_strings, ${blood_str(strings_id(file))}, ${g.strs.len()})" } else { "    // no static markup" }
     }
     let css = std.bytes.Bytes.new()

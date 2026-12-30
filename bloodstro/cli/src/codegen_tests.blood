@@ -289,3 +289,21 @@ test "a script with a type other than module is left as written (Astro)" {
     let m = compile_ok("<script type=\"module\">let x = 1</script>")
     assert !m.contains("<script type")
 }
+
+test "prerender reads fresh static markup without changing the generated program" {
+    let a = try { compile_component_mode("src/pages/t.bstro", "<h1>Hello</h1><p>{1 + 1}</p>", "where", false, true)? } catch { _ => return assert false }
+    let b = try { compile_component_mode("src/pages/t.bstro", "<h1>Edited</h1><p>{1 + 1}</p>", "where", false, true)? } catch { _ => return assert false }
+    assert a.blood == b.blood
+    assert a.blood.contains("let __S = site.bs_attrs.markup(\"pages__t\", 2)?")
+    assert a.strings[0] == "<h1>Hello</h1><p>"
+    assert b.strings[0] == "<h1>Edited</h1><p>"
+    let c = try { compile_component_mode("src/pages/t.bstro", "<h1>Edited</h1><p>{2 + 2}</p>", "where", false, true)? } catch { _ => return assert false }
+    assert c.blood != b.blood
+    let d = try { compile_component_mode("src/pages/t.bstro", "---\nlet __S = 42\n---\n<p>{__S}</p>", "where", false, true)? } catch { _ => return assert false }
+    assert d.strings.len() == 0
+    assert !d.blood.contains("site.bs_attrs.markup(")
+    let e = try { compile_component_mode("src/pages/t.bstro", "---\nimport Box from \"../components/Box.bstro\"\n---\n<h1>Test</h1><Box>{(x) => <p>{x.upper()}</p>}</Box>", "where", false, true)? } catch { _ => return assert false }
+    assert e.blood.contains("fn __bs_slot_fn0")
+    assert e.blood.contains(".put_fn(")
+    assert e.blood.contains("site.bs_attrs.markup(")
+}
