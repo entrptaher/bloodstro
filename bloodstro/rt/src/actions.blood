@@ -771,9 +771,16 @@ pub fn is_input_error_value(v: std.json.Value) -> bool {
 
 /// Server-side `.orThrow()` on an action result: `.Ok(data)` (`None` for an empty action) or `.Err(ActionError)`.
 pub fn ActionResult.or_throw(r: ActionResult) -> Result<Option<std.json.Value>, ActionError> {
-    if r.error is .Some(e) { return .Err(e) }
+    if r.error is .Some(e) { return .Err(e.clone()) }
     if r.kind == "empty" || r.data_json.is_empty() { return .Ok(.None) }
     .Ok(.Some(parse_or_null(r.data_json)))
+}
+
+test "or_throw returns an owned action error" {
+    let result = action_not_found()
+    let .Err(err) = result.or_throw() else { assert false; return }
+    assert err.code == "NOT_FOUND"
+    assert result.status == 404
 }
 
 /// Actions in the request (`handleAction`): `POST <base>/_actions/<name>` answers with the serialized result; a POST
