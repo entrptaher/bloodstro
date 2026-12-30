@@ -440,6 +440,17 @@ fn full_key(c: Ctx) -> str {
     "${lower(c.host)}${cache_key(c.path.clone(), c.query.clone())}"
 }
 
+/// A request that carries credentials is never answered from, or stored in, the route cache. The key is host, path
+/// and query only and a hit is returned before the middleware runs, so a cached page would go to the next visitor
+/// with the middleware (a login check, a tenant lookup) skipped. Astro keys its memory provider the same way and
+/// leans on `Vary: Cookie`; a response that reads the session sets no cookie to vary on, so Bloodstro refuses
+/// credentialed requests outright.
+fn request_is_private(c: Ctx) -> bool {
+    if c.header("cookie") is .Some(_) { return true }
+    if c.header("authorization") is .Some(_) { return true }
+    !c.session.id.is_empty()
+}
+
 fn vary_matches(e: CacheEntry, c: Ctx) -> bool {
     for k in 0..e.vary.len() {
         if (c.header(e.vary[k]) ?? "") != e.vary_values[k] { return false }
@@ -455,6 +466,7 @@ fn cache_hit_response(e: CacheEntry, state: str) -> http.Response {
 /// `ctx.cache_stale` and `None` returned, so the page renders and `seal` refreshes the entry.
 pub fn State.cache_lookup(st: State, mut c: Ctx) -> Option<http.Response> needs { std.sys.Clock, std.sys.Fs } {
     if !st.cache_active() || c.method != "GET" { return .None }
+    if request_is_private(c) { return .None }
     st.cache_refresh()
     let key = full_key(c)
     let now_ms = std.sys.Clock.wall().ns.to_u64() / 1_000_000
@@ -515,6 +527,10 @@ fn State.cache_store(st: State, c: Ctx, r: http.Response) -> bool needs { std.sy
     if !st.cache_active() || c.cache_off || c.cache_hit || c.method != "GET" { return false }
     let max_age: u64 = c.cache_max_age ?? 0
     if max_age == 0 { return false }
+    if request_is_private(c) {
+        c.log_warn("Skipping cache for ${c.path} because the request carries credentials.")
+        return false
+    }
     let body: str = match r.body { .Text(t) => t.clone(), .Empty => "", _ => return false }
     // an empty 404/500 is about to be replaced by the error page (isErrorPageReroute)
     if (r.status == 404 || r.status == 500) && body.is_empty() {

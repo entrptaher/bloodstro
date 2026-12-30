@@ -3,8 +3,10 @@ namespace bloodstro.db.hrana
 // A `sql.Db` over libSQL's HTTP protocol (Hrana over HTTP, `POST /v2/pipeline`): what `libsql://` / `http(s)://` remotes
 // of Astro DB (ASTRO_DB_REMOTE_URL + ASTRO_DB_APP_TOKEN) speak. The caller passes the base URL: `libsql://` and `wss://`
 // become `https://`, plain `http://` is used only for a loopback host.
-// Statements outside a transaction use one stream each (baton null, closed after the request); `begin` keeps the
-// stream open and its baton until `commit` or `rollback`.
+// Statements outside a transaction use one stream each (baton null, closed after the request); `begin` opens a
+// stream of its own and keeps its baton under the id it returns until `commit` or `rollback` close it, so the
+// transactions of concurrent requests never share a stream. An unknown or already closed id fails
+// `sql.Error.Transaction`.
 
 fn val_json(v: sql.Val) -> str fails { sql.Error } {
     match v {
@@ -101,7 +103,11 @@ fn baton_of(resp: std.json.Value) -> str {
 }
 
 pub layer Open(url: str, token: str): sql.Db needs { http.Client } fails { sql.Error } {
-    let baton: std.sync.Mutex<str> = std.sync.Mutex.new("")
+    // One stream per transaction: `begin` opens a stream of its own and keeps its baton under the id it returns, so
+    // a statement, COMMIT or ROLLBACK can only reach the transaction it belongs to. Every request of a server shares
+    // this layer, and with one baton for all of them a second transaction took over the stream of the first.
+    let txs: std.sync.Mutex<Vec<(u64, str)>> = std.sync.Mutex.new([])
+    let next_id: std.sync.Atomic<u64> = std.sync.Atomic.new(1u64)
 
     fn dialect() -> sql.Dialect { .Sqlite }
 
@@ -116,16 +122,29 @@ pub layer Open(url: str, token: str): sql.Db needs { http.Client } fails { sql.E
                 }
                 match out { .Exec { changes } => sql.BatchOut.Rows { rows: sql.Rows { columns: [], items: [] } }, .Rows { rows } => sql.BatchOut.Rows { rows } }
             },
-            .In(_) => {
-                let b: str = baton.with({ mut x => x.clone() })
-                let resp = post(url, token, b, ex)?
-                let nb = baton_of(resp.clone())
-                baton.with({ mut x => { x = nb.clone() } })
-                let out = result_of(resp, 0)?
-                if kind is sql.BatchKind.Exec {
-                    return match out { .Rows { rows } => sql.BatchOut.Exec { changes: rows.len().to_i64() }, .Exec { changes } => sql.BatchOut.Exec { changes } }
-                }
-                match out { .Exec { changes } => sql.BatchOut.Rows { rows: sql.Rows { columns: [], items: [] } }, .Rows { rows } => sql.BatchOut.Rows { rows } }
+            .In(id) => {
+                // the lock is held across the request: the baton of the transaction is read, sent and replaced
+                // without another statement of the same transaction slipping in between
+                txs.with(|mut open: Vec<(u64, str)>| -> sql.BatchOut {
+                    let idx: u64 = open.len()
+                    for i in 0..open.len() { if open[i].0 == id { idx = i; break } }
+                    // an unknown or already closed transaction never borrows the stream of another one
+                    if idx >= open.len() { fail sql.Error.Transaction }
+                    // a stream the server dropped must not turn into a fresh, non-transactional stream
+                    if open[idx].1.is_empty() { fail sql.Error.Transaction }
+                    let resp = post(url, token, open[idx].1.clone(), ex.clone())?
+                    let nb = baton_of(resp.clone())
+                    let kept: Vec<(u64, str)> = []
+                    for i in 0..open.len() {
+                        if i == idx { kept.push((id, nb.clone())) } else { kept.push((open[i].0, open[i].1.clone())) }
+                    }
+                    open = kept
+                    let out = result_of(resp, 0)?
+                    if kind is sql.BatchKind.Exec {
+                        return match out { .Rows { rows } => sql.BatchOut.Exec { changes: rows.len().to_i64() }, .Exec { changes } => sql.BatchOut.Exec { changes } }
+                    }
+                    match out { .Exec { changes } => sql.BatchOut.Rows { rows: sql.Rows { columns: [], items: [] } }, .Rows { rows } => sql.BatchOut.Rows { rows } }
+                })
             },
         }
     }
@@ -139,22 +158,40 @@ pub layer Open(url: str, token: str): sql.Db needs { http.Client } fails { sql.E
         let resp = post(url, token, "", "{\"type\":\"execute\",\"stmt\":{\"sql\":\"BEGIN\",\"args\":[],\"want_rows\":false}}")?
         let _ = result_of(resp.clone(), 0)?
         let nb = baton_of(resp)
-        baton.with({ mut x => { x = nb.clone() } })
-        1
+        // a transaction without a stream would run its statements outside any transaction
+        if nb.is_empty() { fail sql.Error.Transaction }
+        let id: u64 = next_id.fetch_add(1u64, std.sync.Ordering.AcqRel)
+        txs.with(|mut open: Vec<(u64, str)>| -> () { open.push((id, nb.clone())) })
+        id
     }
 
     fn commit(tx_id: u64) fails { sql.Error } {
-        let b: str = baton.with({ mut x => x.clone() })
-        let resp = post(url, token, b, "{\"type\":\"execute\",\"stmt\":{\"sql\":\"COMMIT\",\"args\":[],\"want_rows\":false}},{\"type\":\"close\"}")?
-        baton.with({ mut x => { x = "" } })
-        let _ = result_of(resp, 0)?
+        txs.with(|mut open: Vec<(u64, str)>| -> () {
+            let idx: u64 = open.len()
+            for i in 0..open.len() { if open[i].0 == tx_id { idx = i; break } }
+            if idx >= open.len() { fail sql.Error.Transaction }
+            if open[idx].1.is_empty() { fail sql.Error.Transaction }
+            // the entry stays when the pipeline itself fails, so a later rollback still finds the stream
+            let resp = post(url, token, open[idx].1.clone(), "{\"type\":\"execute\",\"stmt\":{\"sql\":\"COMMIT\",\"args\":[],\"want_rows\":false}},{\"type\":\"close\"}")?
+            let kept: Vec<(u64, str)> = []
+            for i in 0..open.len() { if i != idx { kept.push((open[i].0, open[i].1.clone())) } }
+            open = kept
+            let _ = result_of(resp, 0)?
+        })
     }
 
     fn rollback(tx_id: u64) fails { sql.Error } {
-        let b: str = baton.with({ mut x => x.clone() })
-        let resp = post(url, token, b, "{\"type\":\"execute\",\"stmt\":{\"sql\":\"ROLLBACK\",\"args\":[],\"want_rows\":false}},{\"type\":\"close\"}")?
-        baton.with({ mut x => { x = "" } })
-        let _ = result_of(resp, 0)?
+        txs.with(|mut open: Vec<(u64, str)>| -> () {
+            let idx: u64 = open.len()
+            for i in 0..open.len() { if open[i].0 == tx_id { idx = i; break } }
+            if idx >= open.len() { fail sql.Error.Transaction }
+            if open[idx].1.is_empty() { fail sql.Error.Transaction }
+            let resp = post(url, token, open[idx].1.clone(), "{\"type\":\"execute\",\"stmt\":{\"sql\":\"ROLLBACK\",\"args\":[],\"want_rows\":false}},{\"type\":\"close\"}")?
+            let kept: Vec<(u64, str)> = []
+            for i in 0..open.len() { if i != idx { kept.push((open[i].0, open[i].1.clone())) } }
+            open = kept
+            let _ = result_of(resp, 0)?
+        })
     }
 }
 
