@@ -15,6 +15,12 @@ pub struct Page {
     pub lines: Vec<Item> = []
     pub total: str = ""
     pub sessions: u64 = 0
+    pub mfa: bool = false
+    pub enrolled: bool = false
+    pub seed: str = ""
+    pub backup: str = ""
+    pub verified: bool = false
+    pub mail: bool = false
     pub connected: bool = false
 }
 
@@ -33,12 +39,14 @@ fn go(mut ctx: bloodstro.rt.Ctx, path: str) -> Page {
     Page {}
 }
 
-fn account(email: str, now: i64, connected: bool, message: str) -> Page needs { sql.Db } fails { sql.Error } {
+fn account(ctx: bloodstro.rt.Ctx, email: str, now: i64, connected: bool, message: str) -> Page needs { sql.Db } fails { sql.Error } {
     let count = sql.scalar<i64>("SELECT count(*) FROM visits WHERE member = ? AND expires > ?", [sql.text(email), sql.int(now)])?
-    Page { mode: "account", email: email.clone(), sessions: count.to_u64(), connected, message: message.clone() }
+    Page { mode: "account", email: email.clone(), sessions: count.to_u64(), verified: verified(email)?,
+        enrolled: enrolled(email)?, mfa: ctx.get_secret("STILLROOM_MFA_KEY").is_some(),
+        mail: ctx.get_secret("STILLROOM_MAIL_DIR").is_some(), connected, message: message.clone() }
 }
 
-fn handle(mut ctx: bloodstro.rt.Ctx, origin: str, shop: Shop) -> Page needs { sql.Db, std.sys.Clock, std.sys.Random, http.Client } fails { sql.Error, ShopError } {
+fn handle(mut ctx: bloodstro.rt.Ctx, origin: str, shop: Shop) -> Page needs { sql.Db, std.sys.Fs, std.sys.Clock, std.sys.Random, http.Client } fails { sql.Error, ShopError } {
     let path = ctx.path.clone()
     let post = ctx.method == "POST"
     let fields: Vec<(str, str)> = []
@@ -61,11 +69,18 @@ fn handle(mut ctx: bloodstro.rt.Ctx, origin: str, shop: Shop) -> Page needs { sq
         return Page {}
     }
     let email = member(ctx, now)?
+    if post && (path == "/mfa/start" || path == "/mfa/confirm" || path == "/mfa/disable") {
+        return mfa_page(mut ctx, email, fields, now, connected)?
+    }
+    if path == "/forgot" || path == "/reset" || path == "/send-verification" || path == "/verify" {
+        return mail_page(mut ctx, path, post, email, fields, now, connected)?
+    }
+    let mail = ctx.get_secret("STILLROOM_MAIL_DIR").is_some()
     if path == "/register" || path == "/login" {
         let mode = if path == "/login" { "login" } else { "register" }
         if !post {
             if !email.is_empty() { return go(mut ctx, "/account") }
-            return Page { mode }
+            return Page { mode, mail }
         }
         let address = bloodstro.rt.lower(field(fields, "email").trim().clone())
         let status = submit(mut ctx, mode, address, fields, now)?
@@ -73,9 +88,9 @@ fn handle(mut ctx: bloodstro.rt.Ctx, origin: str, shop: Shop) -> Page needs { sq
         if status == 503 { return reject(mut ctx, 503) }
         ctx.set_status(status)
         let message = if status == 429 { "Too many attempts. Try again later." }
-            else if mode == "login" { "Check your email and password." }
+            else if mode == "login" { "Check your email, password and any authenticator code." }
             else { "Could not create an account. Check the details or try signing in." }
-        return Page { mode, message }
+        return Page { mode, message, mail }
     }
     if post {
         if path == "/password" {
@@ -84,8 +99,8 @@ fn handle(mut ctx: bloodstro.rt.Ctx, origin: str, shop: Shop) -> Page needs { sq
             ctx.set_status(status)
             let message = if status == 200 { "Password changed. Your other sessions have ended." }
                 else if status == 429 { "Too many attempts. Try again later." }
-                else { "Could not change your password. Check both passwords and try again." }
-            return account(email, now, connected, message)?
+                else { "Could not change your password. Check both passwords and any authenticator code." }
+            return account(ctx, email, now, connected, message)?
         }
         if !connected || (path != "/add" && path != "/remove" && path != "/checkout") { return reject(mut ctx, 404) }
         if email.is_empty() { return reject(mut ctx, 401) }
@@ -95,12 +110,12 @@ fn handle(mut ctx: bloodstro.rt.Ctx, origin: str, shop: Shop) -> Page needs { sq
     if path != "/" && path != "/account" && path != "/shop" { return reject(mut ctx, 404) }
     if email.is_empty() { return go(mut ctx, "/login") }
     if path == "/" { return go(mut ctx, "/account") }
-    if path == "/account" { return account(email, now, connected, "")? }
+    if path == "/account" { return account(ctx, email, now, connected, "")? }
     if !connected { return Page { mode: "shop", email } }
     catalog(shop, email)?
 }
 
-pub fn read(mut ctx: bloodstro.rt.Ctx) -> Page needs { sql.Db, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots } {
+pub fn read(mut ctx: bloodstro.rt.Ctx) -> Page needs { sql.Db, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots } {
     ctx.cache_disable()
     ctx.add_header("Cache-Control", "private, no-store")
     ctx.add_header("X-Content-Type-Options", "nosniff")

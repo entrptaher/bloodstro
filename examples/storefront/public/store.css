@@ -41,3 +41,10 @@ h3 { margin: 0; font-size: 1rem }
   .row { gap: .6rem }
   aside { padding: .5rem 1rem 1rem }
 }
+.login a { display: block; margin-top: .5rem }
+details { margin-top: 1rem }
+summary { cursor: pointer; text-decoration: underline; text-underline-offset: .22em }
+.factor { border-bottom: 1px solid #bec5b9; padding-bottom: 2rem }
+.factor button { margin-top: 1rem }
+.secret { padding: 1rem; background: #ffe4cd }
+code { display: block; overflow-wrap: anywhere; margin: 1rem 0; font-size: 1rem; user-select: all }

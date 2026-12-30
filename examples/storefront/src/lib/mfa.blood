@@ -1,0 +1,123 @@
+namespace site.lib.view
+
+// The key stays outside the database. Bind each encrypted Base32 seed to its account.
+fn protect_seed(key: str, email: str, seed: str) -> str needs { std.sys.Random } {
+    let bytes = try { std.enc.hex_decode_vec(key)? } catch { _ => return "" }
+    if bytes.len() != 32 || seed.len() != 32 { return "" }
+    let .Some(random) = bloodstro.rt.random_bytes_checked(12) else { return "" }
+    let k: [u8; 32] = [0u8; 32]
+    defer std.mem.volatile_zero(mut k)
+    let nonce: [u8; 12] = [0u8; 12]
+    let _ = std.slice.copy_bytes(mut k, bytes)
+    let _ = std.slice.copy_bytes(mut nonce, random)
+    let sealed: [u8; 48] = [0u8; 48]
+    try { std.crypto.chacha20_poly1305_seal_into(k, nonce, email, seed, mut sealed)? } catch { _ => return "" }
+    "${std.enc.hex_str(nonce)}${std.enc.hex_str(sealed)}"
+}
+
+fn open_seed(key: str, email: str, data: str) -> str {
+    let bytes = try { std.enc.hex_decode_vec(key)? } catch { _ => return "" }
+    let sealed = try { std.enc.hex_decode_vec(data)? } catch { _ => return "" }
+    if bytes.len() != 32 || sealed.len() != 60 { return "" }
+    let k: [u8; 32] = [0u8; 32]
+    defer std.mem.volatile_zero(mut k)
+    let nonce: [u8; 12] = [0u8; 12]
+    let _ = std.slice.copy_bytes(mut k, bytes)
+    let _ = std.slice.copy_bytes(mut nonce, sealed[0..12])
+    let plain: [u8; 32] = [0u8; 32]
+    try { std.crypto.chacha20_poly1305_open_into(k, nonce, email, sealed[12..60], mut plain)? } catch { _ => return "" }
+    std.text.from_utf8_lossy(plain)
+}
+
+@derive(sql.Row)
+struct Factor { seed: str, last_step: i64, backup: str }
+
+fn enrolled(email: str) -> bool needs { sql.Db } fails { sql.Error } {
+    sql.scalar<i64>("SELECT count(*) FROM factors WHERE member = ?", [sql.text(email)])? == 1
+}
+
+fn remove_factor(email: str) needs { sql.Db } fails { sql.Error } {
+    let _ = sql.exec("DELETE FROM factors WHERE member = ?", [sql.text(email)])?
+    let _ = sql.exec("DELETE FROM visits WHERE member = ?", [sql.text(email)])?
+}
+
+// Called after the password check under the same write lock as session issuance.
+fn second_factor(email: str, key: str, code: str, now: i64, login: bool) -> u16 needs { sql.Db } fails { sql.Error } {
+    let rows = sql.query_as<Factor>("SELECT seed, last_step, backup FROM factors WHERE member = ?", [sql.text(email)])?
+    if rows.len() == 0 { return if code.is_empty() { 200 } else { 401 } }
+    if login && code.len() == 32 && std.crypto.ct_eq(rows[0].backup, digest(code)) {
+        remove_factor(email)?
+        return 200
+    }
+    let seed = open_seed(key, email, rows[0].seed)
+    if seed.is_empty() { return 503 }
+    let step = totp_step(seed, code, now, rows[0].last_step)
+    if step < 0 { return 401 }
+    let _ = sql.exec("UPDATE factors SET last_step = ? WHERE member = ?", [sql.int(step), sql.text(email)])?
+    200
+}
+
+struct Setup { status: u16 = 400, seed: str = "", backup: str = "" }
+
+fn manage_factor(ctx: bloodstro.rt.Ctx, email: str, fields: Vec<(str, str)>, now: i64) -> Setup
+    needs { sql.Db, std.sys.Random } fails { sql.Error } {
+    if member(ctx, now)? != email { return Setup { status: 401 } }
+    if !allow_attempt("mfa:$email", now)? { return Setup { status: 429 } }
+    let key = ctx.get_secret("STILLROOM_MFA_KEY") ?? ""
+    let cookie = digest(ctx.cookie("stillroom") ?? "")
+    let code = field(fields, "otp")
+    if ctx.path == "/mfa/confirm" {
+        let data = sql.scalar_opt<str>("SELECT seed FROM pending_factors WHERE member = ? AND visit = ? AND expires > ?",
+            [sql.text(email), sql.text(cookie), sql.int(now)])? ?? ""
+        if data.is_empty() || enrolled(email)? { return Setup {} }
+        let seed = open_seed(key, email, data)
+        if seed.is_empty() { return Setup { status: 503 } }
+        let step = totp_step(seed, code, now, -1)
+        if step < 0 { return Setup { seed } }
+        let backup = random_hex(16)
+        if backup.is_empty() { return Setup { status: 503 } }
+        let _ = sql.exec("INSERT INTO factors VALUES (?, ?, ?, ?)", [sql.text(email), sql.text(data), sql.int(step), sql.text(digest(backup))])?
+        let _ = sql.exec("DELETE FROM pending_factors WHERE member = ?", [sql.text(email)])?
+        let _ = sql.exec("DELETE FROM visits WHERE member = ? AND digest <> ?", [sql.text(email), sql.text(cookie)])?
+        return Setup { status: 200, backup }
+    }
+    let rows = sql.query_as<Credential>("SELECT salt, argon2id FROM members WHERE email = ?", [sql.text(email)])?
+    if rows.len() != 1 { return Setup {} }
+    let hash = password_hash(field(fields, "current"), rows[0].salt)
+    if hash.is_empty() || !std.crypto.ct_eq(hash, rows[0].argon2id) { return Setup {} }
+    if ctx.path == "/mfa/disable" {
+        if !enrolled(email)? || second_factor(email, key, code, now, false)? != 200 { return Setup {} }
+        remove_factor(email)?
+        return Setup { status: 200 }
+    }
+    if enrolled(email)? { return Setup {} }
+    let .Some(bytes) = bloodstro.rt.random_bytes_checked(20) else { return Setup { status: 503 } }
+    let seed = std.enc.base32_str(bytes, .StandardNoPad)
+    let data = protect_seed(key, email, seed)
+    if data.is_empty() { return Setup { status: 503 } }
+    let _ = sql.exec("DELETE FROM pending_factors WHERE member = ?", [sql.text(email)])?
+    let _ = sql.exec("INSERT INTO pending_factors VALUES (?, ?, ?, ?)", [sql.text(email), sql.text(cookie), sql.text(data), sql.int(now + 600)])?
+    Setup { status: 200, seed }
+}
+
+fn mfa_page(mut ctx: bloodstro.rt.Ctx, email: str, fields: Vec<(str, str)>, now: i64, connected: bool) -> Page
+    needs { sql.Db, std.sys.Random } fails { sql.Error } {
+    if email.is_empty() { return reject(mut ctx, 401) }
+    let result = sql.tx_write(|mut tx: sql.Tx| -> Setup {
+        provide { sql.InTx(tx.id()) } { manage_factor(ctx, email, fields, now)? }
+    })?
+    if result.status == 200 && ctx.path == "/mfa/disable" {
+        let _ = ctx.delete_cookie("stillroom", "/")
+        return go(mut ctx, "/login")
+    }
+    if result.status == 503 || result.status == 401 { return reject(mut ctx, result.status) }
+    ctx.set_status(result.status)
+    let message = if result.status == 429 { "Too many attempts. Try again later." }
+        else if result.status != 200 { "Check your password or enter a fresh authenticator code." }
+        else if !result.backup.is_empty() { "Authenticator enabled. Your other sessions have ended." }
+        else { "" }
+    let page = account(ctx, email, now, connected, message)?
+    page.seed = result.seed.clone()
+    page.backup = result.backup.clone()
+    page
+}

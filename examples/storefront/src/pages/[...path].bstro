@@ -3,7 +3,9 @@ export prerender = false
 let page = site.lib.view.read(mut ctx)
 let register = page.mode == "register"
 let signed = !page.email.is_empty()
-let heading = if register { "Create an account" } else { "Welcome back" }
+let forgot = page.mode == "forgot"
+let reset = page.mode == "reset"
+let heading = if register { "Create an account" } else if forgot { "Forgot password" } else if reset { "Reset password" } else { "Welcome back" }
 let submit = if register { "Create account" } else { "Sign in" }
 ---
 <!doctype html>
@@ -25,15 +27,35 @@ let submit = if register { "Create account" } else { "Sign in" }
       {!page.message.is_empty() && <p role="alert">{page.message}</p>}
       {(!signed && !page.mode.is_empty()) && <section class="entry">
         <div class="print" aria-hidden="true"><div class="vessel"></div></div>
-        <form class="login" method="post" action={if register { "/register" } else { "/login" }}>
+        {(forgot || reset) && <form class="login" method="post" action={if forgot { "/forgot" } else { "/reset" }}>
+          <small>Members</small><h1>{heading}</h1>
+          {forgot && <p>Request a code for a verified email. This demo delivers only to the local mailbox.</p>}
+          <label>Email<input type="email" name="email" autocomplete="email" maxlength="254" required /></label>
+          {reset && <div>
+            <label>Reset code<input name="code" autocomplete="one-time-code" maxlength="64" required /></label>
+            <label>New password<input type="password" name="next" autocomplete="new-password" minlength="15" maxlength="128" required /></label>
+            <p>Use 15 to 128 characters. Resetting signs you out on all devices.</p>
+          </div>}
+          <button>{if forgot { "Request code" } else { "Reset password" }}</button>
+          {reset && <a href="/forgot">Request a new code</a>}
+          {forgot && <a href="/reset">I already have a code</a>}
+          <a href="/login">Back to sign in</a>
+        </form>}
+        {(!forgot && !reset) && <form class="login" method="post" action={if register { "/register" } else { "/login" }}>
           <small>Members</small><h1>{heading}</h1>
           <label>Email<input type="email" name="email" autocomplete="email" maxlength="254" required /></label>
           <label>Password<input type="password" name="password" minlength="15" maxlength="128" autocomplete={if register { "new-password" } else { "current-password" }} required /></label>
+          {!register && <details>
+            <summary>Using an authenticator?</summary>
+            <label>Authenticator or recovery code<input name="otp" autocomplete="one-time-code" maxlength="32" /></label>
+            <p>A recovery code turns off two-step sign-in and signs out all other devices.</p>
+          </details>}
           {register && <p>Use 15 to 128 characters. Use a unique password for this local demo.</p>}
           <button>{submit}</button>
           {register && <a href="/login">Already a member? Sign in</a>}
           {!register && <a href="/register">Create an account</a>}
-        </form>
+          {(!register && page.mail) && <a href="/forgot">Forgot password?</a>}
+        </form>}
       </section>}
       {signed && <section>
         <small>{if page.mode == "shop" { "Stillroom / Store" } else { "Membership" }}</small>
@@ -41,19 +63,58 @@ let submit = if register { "Create account" } else { "Sign in" }
         <p>Signed in as <strong>{page.email}</strong></p>
         {!page.connected && <p>The shop is offline. Your account is available.</p>}
         {page.mode == "account" && <div class="split">
-          <form method="post" action="/password">
-            <h2>Change password</h2>
-            <input type="hidden" name="username" autocomplete="username" value={page.email} />
-            <label>Current password<input type="password" name="current" autocomplete="current-password" maxlength="128" required /></label>
-            <label>New password<input type="password" name="next" autocomplete="new-password" minlength="15" maxlength="128" required /></label>
-            <p>Use 15 to 128 characters. Changing your password signs out your other devices.</p>
-            <button>Update password</button>
-          </form>
+          <div>
+            {(page.enrolled || page.mfa) && <section class="factor">
+              <h2>Two-step sign-in</h2>
+              {!page.backup.is_empty() && <div class="secret">
+                <strong>Save this single-use recovery code now</strong>
+                <code id="backup">{page.backup}</code>
+                <p>Keep it separate from your password. You won’t see it again.</p>
+              </div>}
+              {page.enrolled && <form method="post" action="/mfa/disable">
+                <p>Your authenticator is active. To turn it off and sign out everywhere, enter your password and a fresh code.</p>
+                <label>Current password<input type="password" name="current" autocomplete="current-password" maxlength="128" required /></label>
+                <label>Authenticator code<input name="otp" autocomplete="one-time-code" inputmode="numeric" maxlength="6" required /></label>
+                <button>Turn off and sign out</button>
+              </form>}
+              {(!page.enrolled && page.seed.is_empty()) && <form method="post" action="/mfa/start">
+                <p>Add an authenticator app to require a six-digit code when you sign in.</p>
+                <label>Current password<input type="password" name="current" autocomplete="current-password" maxlength="128" required /></label>
+                <button>Set up authenticator</button>
+              </form>}
+              {!page.seed.is_empty() && <form method="post" action="/mfa/confirm">
+                <p>Enter this private setup key in your authenticator app. Choose time-based codes, SHA-1, six digits and 30 seconds. Confirm within 10 minutes.</p>
+                <code id="seed">{page.seed}</code>
+                <label>Authenticator code<input name="otp" autocomplete="one-time-code" inputmode="numeric" maxlength="6" required /></label>
+                <button>Confirm authenticator</button>
+              </form>}
+            </section>}
+            <form method="post" action="/password">
+              <h2>Change password</h2>
+              <input type="hidden" name="username" autocomplete="username" value={page.email} />
+              <label>Current password<input type="password" name="current" autocomplete="current-password" maxlength="128" required /></label>
+              <label>New password<input type="password" name="next" autocomplete="new-password" minlength="15" maxlength="128" required /></label>
+              {page.enrolled && <label>Authenticator code<input name="otp" autocomplete="one-time-code" inputmode="numeric" maxlength="6" required /></label>}
+              <p>Use 15 to 128 characters. Changing your password signs out your other devices.</p>
+              <button>Update password</button>
+            </form>
+          </div>
           <aside>
+            <h2>Email verification</h2>
+            {page.verified && <p>Email verified.</p>}
+            {(!page.verified && !page.mail) && <p>Verification is off. Configure the local mailbox to enable it.</p>}
+            {(!page.verified && page.mail) && <div>
+              <p>Verify this address to enable password recovery. Codes go to the local mailbox and expire in 15 minutes.</p>
+              <form method="post" action="/send-verification"><button class="link">Request verification code</button></form>
+              <form method="post" action="/verify">
+                <label>Verification code<input name="code" autocomplete="one-time-code" maxlength="64" required /></label>
+                <button>Verify email</button>
+              </form>
+            </div>}
             <h2>Sign-in activity</h2>
             <p>Active sessions <strong>{page.sessions}</strong></p>
             <p>Sessions expire after 24 hours. Sign out when you finish on a shared device.</p>
-            {page.connected && <a href="/shop">Visit the shop &rarr;</a>}
+            {page.connected && <p><a href="/shop">Visit the shop &rarr;</a> · <a href="/orders">Your orders</a></p>}
           </aside>
         </div>}
         {(page.connected && page.mode == "shop") && <div class="split">

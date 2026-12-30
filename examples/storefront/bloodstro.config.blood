@@ -8,6 +8,8 @@ pub fn config() -> bloodstro.rt.Config {
         allowed_domains: [bloodstro.rt.AllowedDomain { protocol: "http", hostname: "127.0.0.1" }]
         max_body_bytes: 4096
         env_schema: [
+            bloodstro.rt.env.Field { name: "STILLROOM_MAIL_DIR", access: "secret", optional: true },
+            bloodstro.rt.env.Field { name: "STILLROOM_MFA_KEY", access: "secret", optional: true },
             bloodstro.rt.env.Field { name: "SHOP_URL", access: "secret", optional: true },
             bloodstro.rt.env.Field { name: "SHOP_KEY", access: "secret", optional: true },
         ]

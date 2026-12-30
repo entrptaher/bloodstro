@@ -6,6 +6,10 @@ fn schema() needs { sql.Db } fails { sql.Error } {
         CREATE TABLE IF NOT EXISTS visits (digest TEXT PRIMARY KEY, member TEXT NOT NULL, expires INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS by_member ON visits(member);
         CREATE TABLE IF NOT EXISTS attempts (member TEXT NOT NULL, stamp INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS factors (member TEXT PRIMARY KEY, seed TEXT NOT NULL, last_step INTEGER NOT NULL, backup TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS pending_factors (member TEXT PRIMARY KEY, visit TEXT NOT NULL, seed TEXT NOT NULL, expires INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS verified_addresses (email TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS mail_codes (member TEXT, purpose TEXT, digest TEXT NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY(member, purpose));
         CREATE TABLE IF NOT EXISTS carts (shop TEXT, member TEXT, id TEXT NOT NULL, token TEXT NOT NULL, PRIMARY KEY(shop, member));")?
 }
 
@@ -60,17 +64,39 @@ struct Credential { salt: str, argon2id: str }
 
 // Called inside a write transaction. The loopback server has one shared request budget,
 // plus a per-email limit on failures. Don't trust client-supplied forwarding headers.
-fn authenticate(mode: str, email: str, password: str, next: str, token: str, now: i64) -> u16 needs { sql.Db, std.sys.Random } fails { sql.Error } {
+fn allow_attempt(bucket: str, now: i64) -> bool needs { sql.Db } fails { sql.Error } {
+    let _ = sql.exec("DELETE FROM pending_factors WHERE expires <= ?", [sql.int(now)])?
+    let _ = sql.exec("DELETE FROM mail_codes WHERE expires <= ?", [sql.int(now)])?
     let _ = sql.exec("DELETE FROM attempts WHERE stamp <= ?", [sql.int(now - 60)])?
     let _ = sql.exec("DELETE FROM visits WHERE expires <= ?", [sql.int(now)])?
-    if sql.scalar<i64>("SELECT count(*) FROM attempts", [])? >= 30 { return 429 }
-    if sql.scalar<i64>("SELECT count(*) FROM attempts WHERE member = ?", [sql.text(email)])? >= 5 { return 429 }
-    let _ = sql.exec("INSERT INTO attempts VALUES (?, ?)", [sql.text(email), sql.int(now)])?
+    if sql.scalar<i64>("SELECT count(*) FROM attempts", [])? >= 30 { return false }
+    if sql.scalar<i64>("SELECT count(*) FROM attempts WHERE member = ?", [sql.text(bucket)])? >= 5 { return false }
+    let _ = sql.exec("INSERT INTO attempts VALUES (?, ?)", [sql.text(bucket), sql.int(now)])?
+    true
+}
+
+fn valid_password(password: str) -> bool {
+    let size = std.text.char_count(password)
+    size >= 15 && size <= 128
+}
+
+fn replace_password(email: str, salt: str, hash: str) needs { sql.Db } fails { sql.Error } {
+    let _ = sql.exec("UPDATE members SET salt = ?, argon2id = ? WHERE email = ?", [sql.text(salt), sql.text(hash), sql.text(email)])?
+    let _ = sql.exec("DELETE FROM visits WHERE member = ?", [sql.text(email)])?
+    let _ = sql.exec("DELETE FROM pending_factors WHERE member = ?", [sql.text(email)])?
+    let _ = sql.exec("DELETE FROM mail_codes WHERE member = ?", [sql.text(email)])?
+}
+
+fn authenticate(ctx: bloodstro.rt.Ctx, fields: Vec<(str, str)>, mode: str, email: str, token: str, now: i64) -> u16
+    needs { sql.Db, std.sys.Random } fails { sql.Error } {
+    if mode == "password" && member(ctx, now)? != email { return 401 }
+    if !allow_attempt(email, now)? { return 429 }
     let change = mode == "password"
     let signup = mode == "register"
+    let password = field(fields, if change { "current" } else { "password" })
+    let next = field(fields, "next")
     if signup || change {
-        let size = std.text.char_count(if change { next.clone() } else { password.clone() })
-        if size < 15 || size > 128 { return 400 }
+        if !valid_password(if change { next.clone() } else { password.clone() }) { return 400 }
     }
     let rows = sql.query_as<Credential>("SELECT salt, argon2id FROM members WHERE email = ?", [sql.text(email)])?
     if !signup {
@@ -81,6 +107,8 @@ fn authenticate(mode: str, email: str, password: str, next: str, token: str, now
         if rows.len() != 1 || !std.crypto.ct_eq(hash, rows[0].argon2id) {
             return if change { 400 } else { 401 }
         }
+        let status = second_factor(email, ctx.get_secret("STILLROOM_MFA_KEY") ?? "", field(fields, "otp"), now, !change)?
+        if status != 200 { return status }
     }
     if signup || change {
         let salt = random_hex(16)
@@ -91,8 +119,7 @@ fn authenticate(mode: str, email: str, password: str, next: str, token: str, now
             if rows.len() != 0 { return 422 }
             let _ = sql.exec("INSERT INTO members VALUES (?, ?, ?)", [sql.text(email), sql.text(salt), sql.text(hash)])?
         } else {
-            let _ = sql.exec("UPDATE members SET salt = ?, argon2id = ? WHERE email = ?", [sql.text(salt), sql.text(hash), sql.text(email)])?
-            let _ = sql.exec("DELETE FROM visits WHERE member = ?", [sql.text(email)])?
+            replace_password(email, salt, hash)?
         }
     }
     let _ = sql.exec("INSERT INTO visits VALUES (?, ?, ?)", [sql.text(digest(token)), sql.text(email), sql.int(now + 86400)])?
@@ -104,10 +131,8 @@ fn submit(mut ctx: bloodstro.rt.Ctx, mode: str, email: str, fields: Vec<(str, st
     if !valid_email(email) { return 400 }
     let token = random_hex(32)
     if token.is_empty() { return 503 }
-    let password = field(fields, if mode == "password" { "current" } else { "password" })
-    let next = field(fields, "next")
     let status = sql.tx_write(|mut tx: sql.Tx| -> u16 {
-        provide { sql.InTx(tx.id()) } { authenticate(mode, email, password, next, token, now)? }
+        provide { sql.InTx(tx.id()) } { authenticate(ctx, fields, mode, email, token, now)? }
     })?
     if status == 200 {
         let ok = ctx.set_cookie("stillroom", token, bloodstro.rt.cookies.CookieOptions {
