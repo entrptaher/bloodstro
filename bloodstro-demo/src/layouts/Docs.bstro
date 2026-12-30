@@ -31,6 +31,27 @@ let { title, description, current, sidebar, toc, prev, next } = props
   </div>
 </Base>
 <script>
+  // the open list is a child of <body> and follows the input: the sidebar's scroll box would clip it and the liquid
+  // layer (z-index 50) would paint over it
+  let openHits = null
+  function placeHits() {
+    const q = document.getElementById("docs-q")
+    if (!q || !openHits || openHits.hidden) return
+    const r = q.getBoundingClientRect()
+    const gap = parseFloat(getComputedStyle(q).marginBottom) || 0
+    openHits.style.left = r.left + "px"
+    openHits.style.top = r.bottom + gap + "px"
+    openHits.style.width = r.width + "px"
+    openHits.style.maxHeight = Math.max(160, window.innerHeight - r.bottom - gap - 24) + "px"
+  }
+  let placeQueued = 0
+  const queuePlace = () => { if (!placeQueued) placeQueued = requestAnimationFrame(() => { placeQueued = 0; placeHits() }) }
+  window.addEventListener("scroll", queuePlace, { passive: true })
+  window.addEventListener("resize", queuePlace)
+  document.addEventListener("bs:before-swap", () => {
+    for (const n of document.querySelectorAll("body > .docs-hits")) n.remove()
+    openHits = null
+  })
   // run on the first load and after every client-router navigation (bs:page-load), binding each element once
   function initDocs() {
     // tabs: click or arrow keys select a tab, like Starlight's <Tabs>
@@ -56,8 +77,9 @@ let { title, description, current, sidebar, toc, prev, next } = props
     // search over the build-time index /docs/search.json: page titles and h2/h3 headings
     const q = document.getElementById("docs-q")
     const hits = document.getElementById("docs-hits")
-    if (!q || q.dataset.bound !== undefined) return
+    if (!q || !hits || q.dataset.bound !== undefined) return
     q.dataset.bound = ""
+    openHits = hits
     q.addEventListener("input", async () => {
       window.__docsIndex = window.__docsIndex || (await (await fetch("/docs/search.json")).json())
       const s = q.value.trim().toLowerCase()
@@ -78,7 +100,9 @@ let { title, description, current, sidebar, toc, prev, next } = props
         hits.append(li)
       }
       if (!found.length) { const li = document.createElement("li"); li.textContent = "No results"; hits.append(li) }
+      if (hits.parentElement !== document.body) document.body.appendChild(hits)
       hits.hidden = false
+      placeHits()
     })
   }
   initDocs()
