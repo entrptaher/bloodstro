@@ -19,6 +19,14 @@ DARK = dict(ground="#0a0a0a", panel="#141414", ink="#f2f2f2", ink2="#a8a8a8", ru
 LIGHT = dict(ground="#ebe4d1", panel="#dfd6bf", ink="#18130f", ink2="#4d4438", rule="#b7ab92",
              red="#b3132b", redhi="#8f0f22", onred="#f6f0e0", link="#a8112a")
 
+# Each shot carries a still of one moment (`.still`) next to the animation (`.anim`); the animation
+# only shows when the reader has not asked for reduced motion.
+MOTION = ('.still{display:inline}.anim{display:none}'
+          '@media (prefers-reduced-motion:no-preference){.still{display:none}.anim{display:inline}}')
+
+# Set to a time in seconds to emit the scene frozen at that moment, with no animation elements.
+FREEZE = None
+
 
 def n(v, d=2):
     s = ("%." + str(d) + "f") % v
@@ -54,6 +62,10 @@ def vis(spans, dur):
 
 def shown(frag, spans, dur):
     """Wrap `frag` so it only shows during `spans`; always-visible fragments stay unwrapped."""
+    if FREEZE is not None:
+        if not any(a <= FREEZE < b for a, b in spans):
+            return ""
+        return frag if len(spans) == 1 and spans[0] == (0.0, dur) else '<g opacity="1">%s</g>' % frag
     if len(spans) == 1 and spans[0] == (0.0, dur):
         return frag
     o, an = vis(spans, dur)
@@ -62,10 +74,29 @@ def shown(frag, spans, dur):
 
 def faded(frag, points, dur):
     """Linear opacity animation through (time, opacity) points, first at t=0 and last at t=dur."""
+    if FREEZE is not None:
+        v = points[0][1]
+        for (t0, v0), (t1, v1) in zip(points, points[1:]):
+            if t0 <= FREEZE <= t1:
+                v = v0 if t1 == t0 else v0 + (v1 - v0) * (FREEZE - t0) / (t1 - t0)
+        return '<g opacity="%s">%s</g>' % (n(v, 3), frag) if v > 0.001 else ""
     return ('<g opacity="%s"><animate attributeName="opacity" dur="%ss" repeatCount="indefinite" keyTimes="%s" '
             'values="%s"/>%s</g>'
             % (n(points[0][1], 3), n(dur), ";".join(kt(t / dur) for t, _ in points),
                ";".join(n(v, 3) for _, v in points), frag))
+
+
+def both(still_at, build):
+    """Render `build` frozen at `still_at` and animated, as the two halves of one shot."""
+    global FREEZE
+    try:
+        FREEZE = still_at
+        still = build()
+        FREEZE = None
+        anim = build()
+    finally:
+        FREEZE = None
+    return '<style>%s</style><g class="still">%s</g><g class="anim">%s</g>' % (MOTION, still, anim)
 
 
 _ink = {}
@@ -120,6 +151,7 @@ def wrap(s, cols):
 
 ISL_DUR = 7.0
 ISL_FRAMES = 84
+ISL_W, ISL_H = 720, 416
 BODY, PEN = 13.333, 29.8          # body text: 16 CSS px at 5/6, content box x 30..690
 
 NAV = [("HOME", 420.0), ("BLOG", 468.0), ("SEARCH", 515.0), ("ABOUT", 578.0)]
@@ -163,6 +195,8 @@ SUBTITLE = "Type to filter posts by title, description, or tag."
 FOOTER_RUNS = [("© 2025 field notes. ", None), ("rss ↗", "link"), (" · ", None), ("sitemap ↗", "link")]
 DIGITS = [(41, "0"), (47, "1"), (50, "2"), (54, "3"), (58, "4")]
 BTN, BTN_Y, BTN_W, BTN_H = ((479.8, "-"), (547.7, "+")), 337.1, 28.7, 24.1
+# The still that shows instead of the animation: the search island with "mdx" typed, two results left.
+ISL_STILL = 31 * ISL_DUR / ISL_FRAMES + 0.01
 
 
 def header(th, current, hover):
@@ -241,8 +275,8 @@ def about_page(th, dur, spans, hover_fade, digits):
     return "".join(out)
 
 
-def islands():
-    W, H = 720, 416
+def islands_body():
+    W, H = ISL_W, ISL_H
     dur, frames = ISL_DUR, ISL_FRAMES
     f = lambda i: i * dur / frames
     th = DARK
@@ -299,15 +333,23 @@ def islands():
     light.append(faded("".join(ghost), [(0.0, 1), (f(FLIP), 1), (f(FLIP) + 0.12, 0), (dur, 0)], dur))
     out.append(shown("".join(light), [(f(FLIP), dur)], dur))
 
-    return k.svg(W, H, "".join(out),
+    return "".join(out)
+
+
+def islands():
+    return k.svg(ISL_W, ISL_H, both(ISL_STILL, islands_body),
                  title="Islands: search filters posts, then a counter island and the theme toggle",
-                 desc="Animated redraw of the islands showcase capture.")
+                 desc="Animated redraw of the islands showcase capture; a still of the search island shows "
+                      "when the reader prefers reduced motion.")
 
 
 # ---------------------------------------------------------------------------------------------- dev-loop
 
 DEV_DUR = 7.9
 DEV_FRAMES = 79
+DEV_W, DEV_H = 720, 320
+# The still that shows instead of the animation: the edited line and the reloaded preview.
+DEV_STILL = DEV_DUR - 0.5
 CODE = ['---',
         'import Layout from "../layouts/Base.bstro"',
         'let items = ["one", "two", "three"]',
@@ -324,8 +366,8 @@ CODE_PEN, CODE_BASE, CODE_PITCH = 12.5, 53.34, 16.8
 ITEM_SQUEEZE = 0.844
 
 
-def dev_loop():
-    W, H = 720, 320
+def dev_loop_body():
+    W, H = DEV_W, DEV_H
     dur = DEV_DUR
     fr = dur / DEV_FRAMES
     # The capture opens on an empty editor; start one frame later so a still of frame one shows the whole scene.
@@ -360,9 +402,14 @@ def dev_loop():
                                                 "ink")[0]))
     out.append(shown("".join(prev), [(0.0, b_end)], dur))
 
-    return k.svg(W, H, "".join(out),
+    return "".join(out)
+
+
+def dev_loop():
+    return k.svg(DEV_W, DEV_H, both(DEV_STILL, dev_loop_body),
                  title="Dev loop: editing a page file updates the preview",
-                 desc="Animated redraw of the dev-loop showcase capture.")
+                 desc="Animated redraw of the dev-loop showcase capture; a still of the edited page shows "
+                      "when the reader prefers reduced motion.")
 
 
 def main():

@@ -9,8 +9,8 @@ The look: `#0a0a0a` ground, `#dc1f3a` brand red, lowercase monospace body copy, 
 | path | contents |
 |---|---|
 | `brand/` | `logo.svg` (drop mark and wordmark), `mark.svg` (drop mark alone), `favicon.svg` |
-| `shots/` | Showcase screenshots as SVG: Bloodstro next to Astro at 1280 and 390 px (`home`, `post`, `search`), the animated `islands.svg` and `dev-loop.svg`, and `terminal.svg` (a first-run CLI transcript for the README) |
-| `gen_terminal.py` | Draws `shots/terminal.svg` from a real first-run transcript; text is outlined with `svgkit.py` |
+| `shots/` | Showcase screenshots as SVG: Bloodstro next to Astro at 1280 and 390 px (`home`, `post`, `search`), the animated `islands.svg` and `dev-loop.svg`, and `terminal.svg` (a first-run CLI transcript for the README that replays itself). Each animated shot also carries a still of one moment, which is what shows when the reader asks for reduced motion |
+| `gen_terminal.py` | Draws `shots/terminal.svg` from a real first-run transcript and animates it; text is outlined with `svgkit.py` |
 | `tokens.css` | Colour, spacing and font-stack custom properties (`--bs-*`); the seed file, tokens are never renamed |
 | `components.css` | Shared component classes; imports `tokens.css` and `fonts/fonts.css` |
 | `fonts/` | WOFF2 subsets, `fonts.css` (`@font-face` rules and the font-stack tokens) and the license texts |
@@ -43,7 +43,7 @@ Keep `tokens.css`, `components.css` and `fonts/` in one directory (the `@import`
 - `bs-lockup`: wordmark with the drop mark; it applies `filter: url(#bs-ink)`, so define that filter once in an inline `<svg>` on the page.
 - `bs-drips`: pure CSS divider.
 
-All motion stops under `prefers-reduced-motion`.
+All motion stops under `prefers-reduced-motion`: the site CSS only animates inside `@media (prefers-reduced-motion: no-preference)`, and each animated shot in `shots/` falls back to its still frame.
 
 To copy the design system into the CLI assets (starter templates and the dev error overlay), run from the repository root:
 
@@ -69,7 +69,8 @@ Every font in `fonts/` is licensed under the SIL Open Font License 1.1, with the
 |---|---|
 | `python3 gen_brand.py` | Regenerates `brand/logo.svg`, `brand/mark.svg` and `brand/favicon.svg`. |
 | `python3 gen_shots.py` | Regenerates the six static shots in `shots/` (`home`, `post`, `search` at 1280 and 390 px). |
-| `python3 gen_shots_animated.py` | Regenerates the animated `shots/islands.svg` and `shots/dev-loop.svg`. |
+| `python3 gen_terminal.py` | Regenerates `shots/terminal.svg`: the first-run transcript and the replay that types it out. |
+| `python3 gen_shots_animated.py` | Regenerates the animated `shots/islands.svg` and `shots/dev-loop.svg`, each with the still frame that replaces its animation under reduced motion. |
 | `python3 design/gen_fonts.py` | Rebuilds the font subsets and their copies in both demo sites; needs `fonttools` and `brotli`. |
 | `python3 design/split_css.py` | Splits `site/global.src.css` into the per-feature stylesheets of `bloodstro-demo/src/styles/` and `astro-compare/src/styles/`. |
 | `python3 design/tools/css_split.py` | Runs `split_css.py`, then adds the per-page stylesheet imports to both sites. |
