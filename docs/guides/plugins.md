@@ -12,6 +12,8 @@ project and `--json` to get an array for list or search, or an object for info.
 
 ```sh run in=project prints="catalog ok"
 bloodstro integrations search cms | grep -q strapi
+bloodstro integrations info cms-sync | grep -q worker
+bloodstro integrations search totp | grep -q auth
 bloodstro integrations info sitemap --json | grep -q sitemap_index_route
 bloodstro integrations install robots
 bloodstro integrations info robots | grep -q listed
@@ -26,7 +28,8 @@ echo "catalog ok"
   `bloodstro integrations info contentful` to find its Blood function. See [remote content](integrations.md).
 - **Examples** point to the [Stillroom source](../../examples/storefront/README.md). Try
   `bloodstro integrations info auth` for account login or `bloodstro integrations info blood-shop`
-  for ecommerce. These require application-specific setup and cannot be installed automatically.
+  for ecommerce. For an update worker, try `bloodstro integrations info cms-sync` and follow
+  the [Reading room instructions](../../examples/cms-sync/README.md). Each example needs its own setup.
 - **Renderers** show optional esbuild and package requirements. The catalog does not download
   packages from npm or run a package manager. Use [Blood islands](islands.md) for native components.
 

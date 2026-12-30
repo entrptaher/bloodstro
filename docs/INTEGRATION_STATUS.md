@@ -1,6 +1,6 @@
 # Integration verification
 
-These changes are on the development branch after [v0.1.1](https://github.com/entrptaher/bloodstro/releases/tag/v0.1.1).
+These changes are on `main` after [v0.1.1](https://github.com/entrptaher/bloodstro/releases/tag/v0.1.1).
 [Build the CLI from source](../README.md#build-from-source) to try them. The storefront and CMS sync
 worker use Blood and run without Node or npm. The separate Astro comparison suite uses JavaScript
 tooling, as do optional framework renderers and the Sätteri compatibility mode.
@@ -9,7 +9,7 @@ tooling, as do optional framework renderers and the Sätteri compatibility mode.
 
 | Feature | Verified behavior | Scope |
 | --- | --- | --- |
-| [Integration catalog](guides/plugins.md#browse-the-offline-catalog) | List, search, inspect, discover local hooks and install supported entries twice | 36 entries, including 13 installable recipes, settings or deployment options. The others describe built-ins, loaders, examples and renderers. |
+| [Integration catalog](guides/plugins.md#browse-the-offline-catalog) | List, search, inspect, discover local hooks and install supported entries twice | 37 entries, including 13 installable recipes, settings or deployment options. The others describe built-ins, loaders, examples and renderers. |
 | [Accounts](../examples/storefront/AUTH.md) | Registration, session expiry and revocation, password changes, verification, reset, authenticator enrollment, replay rejection and one-use recovery codes | Private local mailbox. No internet mail, OAuth or passkey provider. Keep test accounts on loopback. |
 | [Orders](../examples/storefront/ORDERS.md) | Two member accounts, isolated baskets, test bank redirect, pending and paid states, private receipts and new baskets after checkout | Blood Shop and PostgreSQL on loopback. Stripe and Revolut sandboxes remain untested. No live charges, shipments or messages. |
 | [Reading room](../examples/cms-sync/README.md) | Poll, validate, persist and refresh collections. Failed imports retain the previous snapshot. | Public reads include Payload, a Strapi-compatible API, RSS, Atom, JSON and GitHub releases. See the [loader evidence](guides/integrations.md) for credentials and stub coverage. |
