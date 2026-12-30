@@ -12,7 +12,9 @@ if not os.path.exists(PY):
     PY = lib.BROWSER_PY
 DEV = os.environ.get("BS_DEMO_SRC") or lib.REPO_ROOT
 DEMO = DEV + "/bloodstro-demo"
-WS = os.path.expanduser(os.environ.get("BS_DEMO_WS") or "~/.cache/bs-platform/demo-ws")
+# The island probe uses rsync --delete. Never run it on the shared demo root
+# containing the Astro framework twin and the Tailwind and Lightning CSS tools.
+WS = os.path.join(os.path.expanduser(os.environ.get("BS_DEMO_WS") or "~/.cache/bs-platform"), "island-api")
 AREA = "build_island_api"
 SUSPECT = "islands/client/ctx.blood (focus, clipboard_node, on_key), islands/assets/bloodstro-islands.js, bloodstro-demo/src/islands/{CopyCode,Search}.island.blood"
 

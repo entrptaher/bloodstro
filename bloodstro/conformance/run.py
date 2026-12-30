@@ -34,10 +34,10 @@ for a in only:
 import _demo as _demomod
 
 def _serial_key(a, m, ms):
-    # Areas sharing _demo's fixed PORTS (and reused BS_DEMO_WS workspaces) or rt_i18n's fixed Astro port
-    # cannot run concurrently with each other even when JOBS > 1.
-    if a == "rt_i18n":
-        return "rt_i18n"
+    # Demo suites share workspaces. The i18n suites share an Astro port and the
+    # inferSize suites bind the same pair of mock origins across output modes.
+    if a in ("rt_i18n", "content_infersize"):
+        return a
     if any(v is _demomod for v in vars(m).values()):
         return "_demo"
     for s in ms:
