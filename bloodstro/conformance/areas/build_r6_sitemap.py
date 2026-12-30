@@ -188,7 +188,9 @@ def suites():
                             tail(a_xml.get(k, b"").decode("utf-8", "replace"), 700),
                             sorted(o_xml), sorted(a_xml))
                         break
-            if not detail:
+            if detail:
+                detail += "\nBloodstro build: " + tail(s.build_log, 1200) + "\nAstro build: " + tail(a_log, 500)
+            else:
                 detail = "files=%r build_ok=%s astro_rc=%s" % (sorted(o_xml), s.build_ok, rc)
                 if "log_need" in c and c["log_need"] not in s.build_log:
                     ok = False

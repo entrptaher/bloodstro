@@ -271,6 +271,13 @@ fn project_db_at(root: str, kind: str) -> (str, str) needs { std.sys.Env, std.sy
     let name = project_db_name(root, kind)
     let db = std.path.join(std.path.join(store_dir(), "db"), name.clone())
     if std.sys.Fs.exists(db.clone())? { return (db, kind.clone()) }
+    // Sitemap helpers have no seed. Distinct branches of the shared store still supersede
+    // concurrent compilers, so give each project and callback kind its own database.
+    // Create it now so project_db can record the owner for GC on the first build.
+    if kind == "sitemapcb-filter" || kind == "sitemapcb-ser" {
+        std.sys.Fs.make_dir_all(db.clone())?
+        return (db, kind.clone())
+    }
     // island databases are never seeded and never shared: see `reset_island_db`
     if kind == "isl" { return (db, kind.clone()) }
     // `BLOODSTRO_OWN_DB` (used by cli/scripts/seed.sh): a database of its own even without a seed

@@ -358,8 +358,8 @@ fn sm_cb_ensure(root: str, fw: str, config_text: str, use_filter: bool) -> (str,
     if !ensure_runner_lock(dir.clone())? { return ("", "sitemap: blood pkg lock failed for sitemap callbacks") }
     let bin = std.path.join(dir.clone(), "bin/cb")
     std.sys.Fs.make_dir_all(std.path.join(dir.clone(), "bin"))?
-    let bargs = blood_args_in(root, kind, ["build", "site.main", "-o", bin.clone(), "--dev"])?
-    let o = run_blood_retry_in(root, dir.clone(), bargs)?
+    let bargs = blood_args_in(dir.clone(), kind, ["build", "site.main", "-o", bin.clone(), "--dev"])?
+    let o = run_runner_build(dir, bargs)?
     if !exit_ok(o) { return ("", "sitemap callback does not compile:\n${o.stdout.trim()}") }
     (bin, "")
 }
