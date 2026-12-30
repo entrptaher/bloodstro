@@ -1,10 +1,11 @@
 namespace bloodstro.loaders
 
 // Remote content loaders (the Astro ecosystem's `@ascorbic/feed-loader`, `astro-loader-github-releases`,
-// `astro-loader-notion`, `astro-airtable-loader`, `astro-loader-pocketbase` and a generic JSON API loader).
-// Each one fetches with `http.Client` (provide `http.Client.Host` at the program root, or `http.Client.Stub` in
-// tests) and returns `bloodstro.content.RawEntry` values: validate them with `bloodstro.content.collection_from<T>`
-// or write them into a `LoaderContext` store with `into_store`.
+// `astro-loader-notion`, `astro-airtable-loader`, `astro-loader-pocketbase` and a generic JSON API loader) plus
+// Contentful, Strapi and Payload. Each one fetches with `http.Client` (provide `http.Client.Host` at the program
+// root, or `http.Client.Stub` in tests) and returns `bloodstro.content.RawEntry` values: validate them with
+// `bloodstro.content.collection_from<T>` or write them into a `LoaderContext` store with `into_store`. The three
+// CMS loaders also have a `parse_*` function for a response body you already have (a fixture, a file).
 
 /// Why a loader failed: the URL, the HTTP status (0 when the request did not complete) and a message.
 pub struct LoaderError {
@@ -41,8 +42,9 @@ fn at_path(v: std.json.Value, path: str, url: str) -> std.json.Value fails { Loa
     cur
 }
 
-fn id_of(v: std.json.Value, field: str) -> str {
-    let f = try { v.get(field)? } catch { _ => return "" }
+/// The entry id at `field`, a dot path (`sys.id` for Contentful); "" when it is missing.
+fn id_of(v: std.json.Value, field: str, url: str) -> str {
+    let f = try { at_path(v, field, url)? } catch { _ => return "" }
     if f.as_str() is .Some(s) { return s }
     if f.as_u64() is .Some(n) { return "${n}" }
     if f.as_i64() is .Some(m) { return "${m}" }
@@ -54,9 +56,10 @@ fn entries_of(arr: std.json.Value, id_field: str, data_field: str, url: str, lab
     let out: Vec<bloodstro.content.RawEntry> = []
     for i in 0..arr.len() {
         let item = try { arr.at(i)? } catch { _ => continue }
-        let id = id_of(item, id_field)
+        let id = id_of(item, id_field, url)
         if id.is_empty() { fail LoaderError { url: url.clone(), message: "entry ${i} has no `${id_field}`" } }
-        let data = if data_field.is_empty() { item.clone() } else { try { item.get(data_field)? } catch { _ => std.json.Value.parse("{}") ?? item.clone() } }
+        // `data_field` is a dot path too (Contentful `fields`), so a nested document becomes the entry data
+        let data = if data_field.is_empty() { item.clone() } else { try { at_path(item, data_field, url)? } catch { _ => std.json.Value.parse("{}") ?? item.clone() } }
         out.push(bloodstro.content.RawEntry.new(id.clone(), data.encode(), "${label}:${id}"))
     }
     out
@@ -268,4 +271,102 @@ pub fn into_store(mut c: bloodstro.content.LoaderContext, entries: Vec<bloodstro
         if !keep { c.store.delete(k) }
     }
     changed
+}
+
+// ---- Contentful ------------------------------------------------------------------------------------
+
+/// Entries of a Contentful Delivery API response: id = `sys.id`, data = `fields`.
+pub fn parse_contentful(text: str, url: str) -> Vec<bloodstro.content.RawEntry> fails { LoaderError } {
+    let v = parse_json(text, url)?
+    entries_of(at_path(v, "items", url)?, "sys.id", "fields", url, "contentful")?
+}
+
+/// Entries of one content type of a Contentful space (Delivery API, `cdn.contentful.com` unless `api` says
+/// otherwise); `token` is the Content Delivery API token. Pages with `skip` until `total` is reached.
+pub fn contentful(space: str, environment: str, content_type: str, token: str, api: str) -> Vec<bloodstro.content.RawEntry> needs { http.Client } fails { LoaderError } {
+    let root = if api.is_empty() { "https://cdn.contentful.com" } else { api.clone() }
+    let out: Vec<bloodstro.content.RawEntry> = []
+    let skip: u64 = 0
+    let pages: u64 = 0
+    loop {
+        let url = "${root}/spaces/${space}/environments/${environment}/entries?content_type=${content_type}&limit=1000&skip=${skip}"
+        let req = with_headers(http.ClientRequest.get(url), [("Authorization", "Bearer ${token}")], url)?
+        let v = parse_json(fetch_text(req, url)?, url)?
+        for e in entries_of(at_path(v, "items", url)?, "sys.id", "fields", url, "contentful")? { out.push(e.clone()) }
+        let total = try { v.get("total")?.as_u64() ?? 0 } catch { _ => 0 }
+        skip += 1000
+        pages += 1
+        if skip >= total || pages > 1000 { break }
+    }
+    out
+}
+
+// ---- Strapi ----------------------------------------------------------------------------------------
+
+/// Entries of a Strapi collection response: v4 keeps the fields under `attributes` with the id in `id`, v5 returns
+/// the fields on the entry itself with a `documentId`; the id is `documentId` when there is one, else `id`.
+fn strapi_entries(v: std.json.Value, url: str) -> Vec<bloodstro.content.RawEntry> fails { LoaderError } {
+    let arr = at_path(v, "data", url)?
+    if !arr.is_array() { fail LoaderError { url: url.clone(), message: "expected a JSON array of entries" } }
+    let out: Vec<bloodstro.content.RawEntry> = []
+    for i in 0..arr.len() {
+        let item = try { arr.at(i)? } catch { _ => continue }
+        let doc = id_of(item, "documentId", url)
+        let id = if doc.is_empty() { id_of(item, "id", url) } else { doc }
+        if id.is_empty() { fail LoaderError { url: url.clone(), message: "entry ${i} has no `documentId` or `id`" } }
+        let data = try { at_path(item, "attributes", url)? } catch { _ => item.clone() }
+        out.push(bloodstro.content.RawEntry.new(id.clone(), data.encode(), "strapi:${id}"))
+    }
+    out
+}
+
+/// Entries of a Strapi collection response body (v4 or v5).
+pub fn parse_strapi(text: str, url: str) -> Vec<bloodstro.content.RawEntry> fails { LoaderError } {
+    strapi_entries(parse_json(text, url)?, url)?
+}
+
+/// Entries of a Strapi collection (`${url}/api/${collection}`); `token` "" = public. Pages with
+/// `pagination[page]` until `meta.pagination.pageCount`.
+pub fn strapi(url: str, collection: str, token: str) -> Vec<bloodstro.content.RawEntry> needs { http.Client } fails { LoaderError } {
+    let out: Vec<bloodstro.content.RawEntry> = []
+    let page: u64 = 1
+    loop {
+        let u = "${url}/api/${collection}?pagination[pageSize]=100&pagination[page]=${page}"
+        let hs: Vec<(str, str)> = []
+        if !token.is_empty() { hs.push(("Authorization", "Bearer ${token}")) }
+        let req = with_headers(http.ClientRequest.get(u), hs, u)?
+        let v = parse_json(fetch_text(req, u)?, u)?
+        for e in strapi_entries(v, u)? { out.push(e.clone()) }
+        let total = try { at_path(v, "meta.pagination.pageCount", u)?.as_u64() ?? 1 } catch { _ => 1 }
+        if page >= total || page > 1000 { break }
+        page += 1
+    }
+    out
+}
+
+// ---- Payload ----------------------------------------------------------------------------------------
+
+/// Documents of a Payload REST response: id = `id`, data = the document.
+pub fn parse_payload(text: str, url: str) -> Vec<bloodstro.content.RawEntry> fails { LoaderError } {
+    let v = parse_json(text, url)?
+    entries_of(at_path(v, "docs", url)?, "id", "", url, "payload")?
+}
+
+/// Documents of a Payload collection (`${url}/api/${collection}`); `token` "" = public, otherwise it is sent as
+/// `Authorization: users API-Key <token>`. Pages with `page` until `totalPages`.
+pub fn payload(url: str, collection: str, token: str) -> Vec<bloodstro.content.RawEntry> needs { http.Client } fails { LoaderError } {
+    let out: Vec<bloodstro.content.RawEntry> = []
+    let page: u64 = 1
+    loop {
+        let u = "${url}/api/${collection}?limit=100&page=${page}&depth=1"
+        let hs: Vec<(str, str)> = []
+        if !token.is_empty() { hs.push(("Authorization", "users API-Key ${token}")) }
+        let req = with_headers(http.ClientRequest.get(u), hs, u)?
+        let v = parse_json(fetch_text(req, u)?, u)?
+        for e in entries_of(at_path(v, "docs", u)?, "id", "", u, "payload")? { out.push(e.clone()) }
+        let total = try { v.get("totalPages")?.as_u64() ?? 1 } catch { _ => 1 }
+        if page >= total || page > 1000 { break }
+        page += 1
+    }
+    out
 }

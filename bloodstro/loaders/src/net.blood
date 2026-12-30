@@ -59,3 +59,15 @@ pub fn remote_source(url: str, cfg: bloodstro.extras.imgsvc.ImageConfig) -> (Vec
 pub fn respond(query: str, cfg: bloodstro.extras.imgsvc.ImageConfig) -> bloodstro.extras.imgsvc.Reply needs { std.sys.Fs, std.sys.Process, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random } {
     provide { http.DnsLookup, http.ClientFetch(fetch_config()) } { bloodstro.loaders.images.respond_with_fetch(query, cfg) }
 }
+
+pub fn contentful(space: str, environment: str, content_type: str, token: str, api: str) -> Vec<bloodstro.content.RawEntry> needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random } fails { bloodstro.loaders.LoaderError } {
+    provide { http.DnsLookup, http.ClientFetch(fetch_config()) } { bloodstro.loaders.contentful(space, environment, content_type, token, api)? }
+}
+
+pub fn strapi(url: str, collection: str, token: str) -> Vec<bloodstro.content.RawEntry> needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random } fails { bloodstro.loaders.LoaderError } {
+    provide { http.DnsLookup, http.ClientFetch(fetch_config()) } { bloodstro.loaders.strapi(url, collection, token)? }
+}
+
+pub fn payload(url: str, collection: str, token: str) -> Vec<bloodstro.content.RawEntry> needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Clock, std.sys.Random } fails { bloodstro.loaders.LoaderError } {
+    provide { http.DnsLookup, http.ClientFetch(fetch_config()) } { bloodstro.loaders.payload(url, collection, token)? }
+}

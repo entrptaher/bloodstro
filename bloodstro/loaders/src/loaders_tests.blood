@@ -75,3 +75,43 @@ test "pocketbase: pages until totalPages" {
         assert ids(es) == "r1,r2"
     }
 }
+
+test "contentful: ids from sys.id, data from fields, skip pages until total" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on(http.Method.Get, http.StubMatch.Target { target: "/spaces/sp1/environments/master/entries?content_type=post&limit=1000&skip=0" }, 200, r#"{"total": 1500, "skip": 0, "limit": 1000, "items": [{"sys": {"id": "e1"}, "fields": {"title": "A"}}]}"#)
+        http.ClientStubCtrl.on(http.Method.Get, http.StubMatch.Target { target: "/spaces/sp1/environments/master/entries?content_type=post&limit=1000&skip=1000" }, 200, r#"{"total": 1500, "skip": 1000, "limit": 1000, "items": [{"sys": {"id": "e2"}, "fields": {"title": "B"}}]}"#)
+        let es = contentful("sp1", "master", "post", "cda", "https://cdn.test")?
+        assert ids(es) == "e1,e2"
+        assert es[0].json == "{\"title\":\"A\"}"
+    }
+}
+
+test "strapi: v4 attributes, v5 documentId, pages until pageCount" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on(http.Method.Get, http.StubMatch.Target { target: "/api/articles?pagination[pageSize]=100&pagination[page]=1" }, 200, r#"{"data": [{"id": 1, "attributes": {"title": "A"}}], "meta": {"pagination": {"page": 1, "pageCount": 2}}}"#)
+        http.ClientStubCtrl.on(http.Method.Get, http.StubMatch.Target { target: "/api/articles?pagination[pageSize]=100&pagination[page]=2" }, 200, r#"{"data": [{"id": 7, "documentId": "doc7", "title": "B"}], "meta": {"pagination": {"page": 2, "pageCount": 2}}}"#)
+        let es = strapi("https://cms.test", "articles", "tok")?
+        assert ids(es) == "1,doc7"
+        assert es[0].json == "{\"title\":\"A\"}"
+        assert es[1].json.contains("\"title\":\"B\"")
+    }
+}
+
+test "payload: docs become entries, pages until totalPages" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on(http.Method.Get, http.StubMatch.Target { target: "/api/posts?limit=100&page=1&depth=1" }, 200, r#"{"docs": [{"id": 1, "title": "A"}], "totalPages": 2}"#)
+        http.ClientStubCtrl.on(http.Method.Get, http.StubMatch.Target { target: "/api/posts?limit=100&page=2&depth=1" }, 200, r#"{"docs": [{"id": 2, "title": "B"}], "totalPages": 2}"#)
+        let es = payload("https://cms.test", "posts", "")?
+        assert ids(es) == "1,2"
+    }
+}
+
+test "parse functions: a response body without a request" {
+    let c = parse_contentful(r#"{"items": [{"sys": {"id": "e1"}, "fields": {"title": "A"}}]}"#, "fixture")?
+    assert ids(c) == "e1"
+    assert c[0].json == "{\"title\":\"A\"}"
+    let s = parse_strapi(r#"{"data": [{"id": 3, "attributes": {"title": "C"}}]}"#, "fixture")?
+    assert ids(s) == "3"
+    let p = parse_payload(r#"{"docs": [{"id": "p1", "title": "D"}]}"#, "fixture")?
+    assert ids(p) == "p1"
+}
