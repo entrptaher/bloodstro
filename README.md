@@ -95,6 +95,7 @@ See [Features, Astro parity, and known gaps](docs/guides/parity.md) and [`bloods
 
 Run `bloodstro integrations list` to browse the offline [integration catalog](docs/guides/plugins.md).
 Open `/examples` in [Field Notes](bloodstro-demo/README.md) to try the demos.
+See the [development handoff](RESUME.md) for the latest checkpoint and instructions for resuming on a new machine.
 See [integration verification](docs/INTEGRATION_STATUS.md) for the tests, dependencies and external services still needed.
 Build from the current source for features added after v0.1.1.
 
