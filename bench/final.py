@@ -314,6 +314,8 @@ def sites():
     bs = f'{WORK}/bin/bloodstro'
     store = f'{WORK}/store'
     xdg = f'{WORK}/xdg'
+    # Keep one-off dev/preview servers attached to the measured process group.
+    # Astro auto-backgrounds under coding agents unless --ignore-lock is set.
     aenv = dict(os.environ)
     benv = dict(os.environ, BLOODSTRO=bs, BLOODSTRO_STORE=store, XDG_CACHE_HOME=xdg)
     astro = dict(
@@ -322,9 +324,9 @@ def sites():
         clean_paths=[f'{astro_dir}/dist-static', f'{astro_dir}/dist-ssr', f'{astro_dir}/.astro',
                      f'{astro_dir}/node_modules/.astro', f'{astro_dir}/node_modules/.vite'],
         dist_static='dist-static', dist_ssr='dist-ssr', ssr_client='dist-ssr/client', deploy_ssr=['dist-ssr', 'node_modules'],
-        preview=lambda port: f'./node_modules/.bin/astro preview --host 127.0.0.1 --port {port}',
+        preview=lambda port: f'./node_modules/.bin/astro preview --ignore-lock --host 127.0.0.1 --port {port}',
         ssr_start=lambda port: f'HOST=127.0.0.1 PORT={port} node dist-ssr/server/entry.mjs',
-        dev=lambda port: f'./node_modules/.bin/astro dev --host 127.0.0.1 --port {port}',
+        dev=lambda port: f'./node_modules/.bin/astro dev --ignore-lock --host 127.0.0.1 --port {port}',
         proof_src=f'{HERE}/proof/astro-ssrproof.ts', proof_dst=f'{astro_dir}/src/pages/api/ssrproof.ts',
         ssr_env={'ASTRO_OUTPUT': 'server'})
     blood = dict(
@@ -332,9 +334,9 @@ def sites():
         build_static='scripts/build.sh static', build_ssr='scripts/build.sh server',
         clean_paths=[f'{blood_dir}/dist', f'{blood_dir}/.bloodstro', f'{blood_dir}/.ssr', store, xdg],
         dist_static='dist', dist_ssr='dist', ssr_client='dist/client', deploy_ssr=['dist/server', 'dist/client'],
-        preview=lambda port: f'{bs} preview --port {port}',
+        preview=lambda port: f'{bs} preview --ignore-lock --port {port}',
         ssr_start=lambda port: f'./dist/server --port {port}',
-        dev=lambda port: f'{bs} dev --port {port}',
+        dev=lambda port: f'{bs} dev --ignore-lock --port {port}',
         proof_src=f'{HERE}/proof/bloodstro-ssrproof.blood', proof_dst=f'{blood_dir}/src/pages/api/ssrproof.blood',
         ssr_env={})
     out = [astro, blood]

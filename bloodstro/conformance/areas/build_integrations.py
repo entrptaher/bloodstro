@@ -472,7 +472,7 @@ pub fn config_setup(mut api: bloodstro.islands.IntegrationApi) {
             bdir = os.path.join(TMP, "bi-blood-dev")
             write_files(bdir, {"bloodstro.config.blood": BLOOD_DEV_CONFIG, "integrations/dev.blood": BLOOD_DEV, "integrations/mw.blood": BLOOD_MW,
                                "src/pages/index.bstro": INDEX_BSTRO})
-            alog2, ah = dev_run([os.path.join(adir, "node_modules/.bin/astro"), "dev"], adir, next_port())
+            alog2, ah = dev_run([os.path.join(adir, "node_modules/.bin/astro"), "dev", "--ignore-lock"], adir, next_port())
             blog2, bh = dev_run([BIN, "dev"], bdir, next_port())
             a, b = messages(alog2), messages(blog2)
             # Astro does not log `server done` when the dev process is killed by SIGTERM; ours runs it on a clean stop

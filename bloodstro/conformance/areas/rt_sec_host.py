@@ -75,7 +75,7 @@ class AstroPreview:
             self.log = r.stdout + r.stderr
             return False
         self.logf = open(os.path.join(self.dir, "preview.log"), "w")
-        self.proc = subprocess.Popen(["node_modules/.bin/astro", "preview", "--host", "127.0.0.1", "--port", str(self.port)],
+        self.proc = subprocess.Popen(["node_modules/.bin/astro", "preview", "--ignore-lock", "--host", "127.0.0.1", "--port", str(self.port)],
                                      cwd=self.dir, env=ENV, stdout=self.logf, stderr=subprocess.STDOUT, start_new_session=True)
         for _ in range(300):
             try:
