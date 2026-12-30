@@ -2092,6 +2092,12 @@ pub fn compile_component_dev(file: str, src: str, strategy: str, dev: bool) -> C
 
 /// Server builds carry their own markup. A static project only needs the chunks during prerender.
 fn compile_component_mode(file: str, src: str, strategy: str, dev: bool, prerender_only: bool) -> Compiled fails { CompileError } {
+    compile_template(file, src, strategy, dev, prerender_only, false)?
+}
+
+/// Templates registered with Markdoc are pure HTML callbacks. No request or server effects
+/// are available when the collection renderer calls them.
+fn compile_template(file: str, src: str, strategy: str, dev: bool, prerender_only: bool, markdoc: bool) -> Compiled fails { CompileError } {
     // Don't shadow a user's binding in a template that was previously compiled with inline literals.
     let static_data = prerender_only && !dev && !src.contains("__S")
     let sp = split_frontmatter(file, src)?
@@ -2130,14 +2136,25 @@ fn compile_component_mode(file: str, src: str, strategy: str, dev: bool, prerend
         }
         emit_nl(mut g, "", 0)
     }
-    if !has_props {
-        emit_nl(mut g, "pub struct Props {}", 0)
-        emit_nl(mut g, "", 0)
+    if markdoc {
+        if has_props || front.imports.len() > 0 {
+            fail gerr(g, 0, "Markdoc templates receive bloodstro.content.MarkdocProps and cannot import components")
+        }
+        emit_nl(mut g, "pub fn component(props: bloodstro.content.MarkdocProps) -> str {", 0)
+        g.depth = 1
+        emit_nl(mut g, "let out = http.HtmlBuf.new()", 0)
+        emit_nl(mut g, "let slots = bloodstro.rt.Slots.new()", 0)
+        emit_nl(mut g, "if !props.children.is_empty() { slots.put(\"default\", props.children.clone()) }", 0)
+    } else {
+        if !has_props {
+            emit_nl(mut g, "pub struct Props {}", 0)
+            emit_nl(mut g, "", 0)
+        }
+        emit_nl(mut g, "pub fn render(mut out: http.HtmlBuf, mut ctx: bloodstro.rt.Ctx, props: Props, slots: bloodstro.rt.Slots) $NEEDS $FAILS {", 0)
+        g.depth = 1
+        // a component that reads slot content itself cannot take deferred slots: it tells the caller and returns at once
+        if src.contains("slots") { emit_nl(mut g, "if slots.lazy { ctx.slot_refused = true; return }", 0) }
     }
-    emit_nl(mut g, "pub fn render(mut out: http.HtmlBuf, mut ctx: bloodstro.rt.Ctx, props: Props, slots: bloodstro.rt.Slots) $NEEDS $FAILS {", 0)
-    g.depth = 1
-    // a component that reads slot content itself cannot take deferred slots: it tells the caller and returns at once
-    if src.contains("slots") { emit_nl(mut g, "if slots.lazy { ctx.slot_refused = true; return }", 0) }
     let strs_line = g.lines.len()
     if dev || static_data { emit_nl(mut g, "", 0) }
     for st in front.stmts {
@@ -2152,6 +2169,12 @@ fn compile_component_mode(file: str, src: str, strategy: str, dev: bool, prerend
     if doc && !starts_with_doctype(nodes) { raw(mut g, "<!DOCTYPE html>", sp.tpl_start) }
     gen_children(mut g, nodes)?
     flush(mut g)
+    if markdoc {
+        if g.scripts.len() > 0 || g.css_scoped.len() > 0 || g.css_global.len() > 0 || g.islands.len() > 0 || g.fw_islands {
+            fail gerr(g, sp.tpl_start, "Markdoc templates cannot register styles, scripts or islands")
+        }
+        emit_nl(mut g, "out.finish().into_str()", sp.tpl_start)
+    }
     g.depth = 0
     emit_nl(mut g, "}", 0)
     for sfn in g.slot_fns {

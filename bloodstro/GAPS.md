@@ -130,10 +130,11 @@ memory measurements behind the build section are in [cli/BUILD_PERF.md](cli/BUIL
   still compile inside the CLI before the site's config functions are available.
 - TOML frontmatter (`+++`) and TOML data files are parsed by `content/src/toml.blood`, a purpose-built
   converter, because adding `pkg/toml` needs a new lockfile entry and a network fetch.
-- **Markdoc.** Tags render to the HTML elements named in `MarkdocConfig` (render, attrs, defaults). Mapping a
-  tag to a Blood component would need the CLI to compile `.mdoc` to `.bstro` the way it does for MDX, which
-  is not done. The built-in functions (`equals`, `and`, `or`, `not`, `default`) and the table tag are
-  implemented; custom functions are not.
+- **Markdoc.** Collection tags support HTML elements, Blood functions and pure `src/markdoc/*.bstro`
+  templates via `markdoc.config.blood`. Template components receive `MarkdocProps` and a default
+  slot. Request context, imported components and page-level styles, scripts and islands are
+  unavailable. Markdoc expressions support the built-in functions (`equals`, `and`, `or`, `not`,
+  `default`). Custom expression functions remain unsupported.
 
 ## Islands
 

@@ -307,3 +307,18 @@ test "prerender reads fresh static markup without changing the generated program
     assert e.blood.contains(".put_fn(")
     assert e.blood.contains("site.bs_attrs.markup(")
 }
+
+test "Markdoc adapters accept the standard props and slots without granting request effects" {
+    let path = "src/markdoc/Badge.bstro"
+    let src = "<strong><slot /></strong>"
+    let c = try { compile_template(path, src, "where", false, false, true)? } catch { _ => return assert false }
+    assert c.blood.contains("pub fn component(props: bloodstro.content.MarkdocProps) -> str")
+    assert c.blood.contains("slots.write(\"default\", mut out)")
+    assert !c.blood.contains("bloodstro.rt.Ctx")
+    assert !c.blood.contains("site.bs_attrs.markup(")
+    assert c.strings.len() == 0
+    assert (try { compile_template(path, "<style>strong{color:red}</style><strong />", "where", false, false, true)?; false } catch { _ => true })
+    let ordinary = try { compile_component(path, src)? } catch { _ => return assert false }
+    assert ordinary.blood.contains("pub fn render(mut out:")
+    assert !ordinary.blood.contains("bloodstro.content.MarkdocProps")
+}

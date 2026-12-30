@@ -302,9 +302,12 @@ pub fn load_entry<T: std.Json>(root: str, rel: str, mut loader: Loader) -> Entry
     let data: T = decode_frontmatter_at<T>(path, json, sp.yaml, 2)?
     let id = if info.slug.is_empty() { entry_id(rel) } else { info.slug.clone() }
     let hk: str = if loader.hooks.is_empty() { "" } else { "|hooks:${loader.hooks.salt}" }
-    let key = content_hash(src, "${opts_key(loader.opts)}${hk}")
+    // Markdoc functions cannot be hashed. Never serve a previous component's HTML after
+    // changing a tag, a variable or a partial on a reused loader.
+    let configured = rel.ends_with(".mdoc") && (loader.markdoc.tags.len() > 0 || loader.markdoc.variables.len() > 0 || loader.markdoc.partials.len() > 0)
+    let key = content_hash(src, "${opts_key(loader.opts)}${hk}${if configured { "|markdoc" } else { "" }}")
     let hit = match loader.cache.records.get_view(path.clone()) {
-        .Some(r) => r.hash == key,
+        .Some(r) => !configured && r.hash == key,
         .None => false,
     }
     let rec: CacheRecord = if hit {

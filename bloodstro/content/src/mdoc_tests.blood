@@ -90,5 +90,27 @@ test "mdoc files are collection entries rendered with the loader's markdoc confi
         assert es[0].kind == "mdoc"
         assert es[0].data.title == "A"
         assert es[0].body_html == "<aside type=\"note\"><p>Hi World</p></aside>"
+        ld.markdoc = MarkdocConfig { tags: [MarkdocTag { name: "callout", component: .Some(mdoc_badge) }], variables: [("name", "Changed")] }
+        let updated = collection_with<MdocFm>(root, mut ld)?
+        assert updated[0].body_html == "<b data-kind=\"\"><p>Hi Changed</p></b>"
+        ld.markdoc = MarkdocConfig {}
+        let plain = collection_with<MdocFm>(root, mut ld)?
+        assert !plain[0].body_html.contains("Changed")
     }
+}
+
+priv fn mdoc_badge(p: MarkdocProps) -> str {
+    let kind = p.attr("kind")
+    "<b data-kind=\"$kind\">${p.children}</b>"
+}
+
+test "markdoc component functions get escaped attributes, rendered block and nested inline children" {
+    let cfg = MarkdocConfig {
+        tags: [MarkdocTag { name: "badge", attrs: [MarkdocAttr { name: "kind", default: "note" }], component: .Some(mdoc_badge) }],
+        variables: [("label", "A&B")],
+        article: false,
+    }
+    let html = render_markdoc("{% badge kind=$$label %}\n**Text** here {% badge %}one {% badge /%}{% /badge %}\n{% /badge %}\n", cfg)
+    assert html == "<b data-kind=\"A&amp;B\"><p><strong>Text</strong> here <b data-kind=\"note\">one <b data-kind=\"note\"></b></b></p></b>"
+    assert render_markdoc("A {% badge %}**word**{% /badge %} B", cfg) == "<p>A <b data-kind=\"note\"><strong>word</strong></b> B</p>"
 }

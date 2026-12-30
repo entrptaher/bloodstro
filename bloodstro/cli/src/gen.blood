@@ -973,6 +973,8 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     // `src/pages/x.html`: (file, text), answered byte for byte (no head injection, no minify)
     let html_pages: Vec<(str, str)> = []
     let asset_names_early: Vec<str> = []
+    let markdoc_path = std.path.join(root, "markdoc.config.blood")
+    let has_markdoc = std.sys.Fs.exists(markdoc_path)?
     let template_env = template_schema(cfg_text)
     for rel in files {
         let file = "src/$rel"
@@ -980,7 +982,8 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         if rel.ends_with(".bstro") {
             let text0 = try { std.sys.Fs.read_text(full)? } catch { std.Malformed { .. } => "", _ => ? }
             let text = resolve_asset_imports(root, abase_dir, assets_dir, files, file, text0, mut imported_assets, mut errors)?
-            let c = try { compile_component_mode(file, text, style_strategy, dev, !cfg.server)? } catch {
+            let markdoc = has_markdoc && rel.starts_with("markdoc/")
+            let c = try { compile_template(file, text, style_strategy, dev && !markdoc, !cfg.server && !markdoc, markdoc)? } catch {
                 e => {
                     errors.push(e)
                     continue
@@ -1245,10 +1248,28 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
         maps.push(("site/u/bloodstro_config.blood", "bloodstro.config.blood", m))
     }
 
+    // A user-defined Markdoc component runs in the site. Keep the module out of projects
+    // without a Markdoc config and keep source diagnostics pointing to the project file.
+    let markdoc_ns = ""
+    if has_markdoc {
+        let text = try { std.sys.Fs.read_text(markdoc_path)? } catch {
+            std.Malformed { .. } => {
+                errors.push(CompileError { file: "markdoc.config.blood", line: 1, col: 1, message: "file is not valid UTF-8" })
+                ""
+            },
+            _ => ?,
+        }
+        let ub = user_blood(text, "markdoc.config.blood")
+        markdoc_ns = ub.1.clone()
+        gen_files.push(("site/u/markdoc_config.blood", ub.0.clone()))
+        let lines: Vec<u64> = []
+        for k in 0..text.split("\n").len() + 1 { lines.push(if k + 1 > ub.2 { k + 1 - ub.2 } else { 1 }) }
+        maps.push(("site/u/markdoc_config.blood", "markdoc.config.blood", lines))
+    }
     // build-time content store
     try {
         let store_path = cache_path(root, "content-store.json")
-        let cs = generate_content_store_data(root, store_path)?
+        let cs = content_store_with_markdoc(root, store_path, markdoc_ns)?
         gen_files.push(("site/content_store.blood", cs.0.clone()))
         std.sys.Fs.make_dir_all(cache_root(root))?
         write_if_changed(store_path, cs.1)?

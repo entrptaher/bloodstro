@@ -1,6 +1,6 @@
 /// Markdoc (`.mdoc`): Markdown with `{% tag attr=value %}...{% /tag %}` tags, `{% $variable %}`, `if`/`else`
 /// conditions, annotations (`# Title {% #id .class %}`) and partials, rendered to HTML like `@markdoc/markdoc`'s
-/// html renderer (compact output inside an `<article>`). Tags are mapped to HTML elements by `MarkdocConfig`
+/// html renderer (compact output inside an `<article>`). Tags are mapped to HTML elements or Blood functions by `MarkdocConfig`
 /// (the Blood counterpart of `markdoc.config.mjs`).
 namespace bloodstro.content
 
@@ -10,11 +10,28 @@ pub struct MarkdocAttr {
     pub default: str = ""
 }
 
+/// Resolved, declared attributes and the rendered child HTML passed to a Markdoc component.
+pub struct MarkdocProps {
+    pub attributes: Vec<(str, str)>
+    pub children: str
+}
+
+/// Raw value for comparisons. Use `attr` when interpolating into HTML.
+pub fn MarkdocProps.value(p: MarkdocProps, name: str) -> str {
+    for pair in p.attributes { if pair.0 == name { return pair.1.clone() } }
+    ""
+}
+
+/// HTML-escaped value for display or a double-quoted HTML attribute.
+pub fn MarkdocProps.attr(p: MarkdocProps, name: str) -> str { mdoc_esc(p.value(name)) }
+
 /// A tag known to the config. `render` is the HTML element name ("" renders the children only).
 pub struct MarkdocTag {
     pub name: str
     pub render: str = ""
     pub attrs: Vec<MarkdocAttr> = []
+    /// A trusted Blood component returning HTML. Takes precedence over `render`.
+    pub component: Option<fn(MarkdocProps) -> str> = .None
 }
 
 pub struct MarkdocConfig {
@@ -337,21 +354,29 @@ priv fn mdoc_eval_cond(e0: str, cfg: MarkdocConfig) -> bool {
 
 priv fn mdoc_esc(s: str) -> str { s.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;") }
 
-priv fn mdoc_find_tag(cfg: MarkdocConfig, name: str) -> Option<MarkdocTag> {
-    for t in cfg.tags { if t.name == name { return .Some(t.clone()) } }
+priv fn mdoc_find_tag(cfg: MarkdocConfig, name: str) -> Option<u64> {
+    for k in 0..cfg.tags.len() { if cfg.tags[k].name == name { return .Some(k) } }
     .None
 }
 
 /// Attributes of a tag instance in config order, with defaults; `$var` values resolved.
-priv fn mdoc_tag_attrs(t: MarkdocTag, given: Vec<(str, str, bool)>, cfg: MarkdocConfig) -> str {
-    let out: str = ""
+priv fn mdoc_props(t: MarkdocTag, given: Vec<(str, str, bool)>, cfg: MarkdocConfig, children: str) -> MarkdocProps {
+    let attrs: Vec<(str, str)> = []
     for a in t.attrs {
         let v: Option<str> = .None
         for g in given {
             if g.0 == a.name { v = .Some(if g.2 { g.1.clone() } else { mdoc_operand(g.1.clone(), cfg) }) }
         }
         if v is .None && !a.default.is_empty() { v = .Some(a.default.clone()) }
-        if v is .Some(x) { out.push(" ${a.name}=\"${mdoc_esc(x)}\"") }
+        if v is .Some(x) { attrs.push((a.name.clone(), x.clone())) }
+    }
+    MarkdocProps { attributes: attrs, children: children.clone() }
+}
+
+priv fn mdoc_tag_attrs(t: MarkdocTag, given: Vec<(str, str, bool)>, cfg: MarkdocConfig) -> str {
+    let out: str = ""
+    for pair in mdoc_props(t, given, cfg, "").attributes {
+        out.push(" ${pair.0}=\"${mdoc_esc(pair.1)}\"")
     }
     out
 }
@@ -362,6 +387,7 @@ priv fn mdoc_render_text(text: str, inl: Vec<str>, cfg: MarkdocConfig) -> str {
     let b: [u8] = text
     let out = std.bytes.Bytes.with_capacity(text.len() + 16)
     let ph: Vec<str> = []
+    let components: Vec<Option<MItem>> = []
     let annos: Vec<str> = []
     let active: Vec<bool> = [true]
     let cond: Vec<bool> = []
@@ -398,14 +424,20 @@ priv fn mdoc_render_text(text: str, inl: Vec<str>, cfg: MarkdocConfig) -> str {
                 } else if tk.kind == "open" || tk.kind == "self" || tk.kind == "close" {
                     let def = mdoc_find_tag(cfg, tk.name)
                     let h: str = ""
-                    if def is .Some(d) {
-                        if !d.render.is_empty() {
+                    let component: Option<MItem> = .None
+                    if def is .Some(di) {
+                        let d = cfg.tags[di]
+                        if d.component is .Some(render) {
+                            if tk.kind == "self" { h = render(mdoc_props(d, tk.attrs, cfg, "")).clone() }
+                            else { component = .Some(tk.clone()) }
+                        } else if !d.render.is_empty() {
                             if tk.kind == "close" { h = "</${d.render}>" } else { h = "<${d.render}${mdoc_tag_attrs(d, tk.attrs, cfg)}>" }
                             if tk.kind == "self" && d.render != "br" && d.render != "img" && d.render != "hr" { h = "$h</${d.render}>" }
                         }
                     }
                     out.push_str("\u{E006}${ph.len()}\u{E007}")
                     ph.push(h)
+                    components.push(component)
                 }
             }
             i = e + 3
@@ -419,7 +451,32 @@ priv fn mdoc_render_text(text: str, inl: Vec<str>, cfg: MarkdocConfig) -> str {
     let html = md.to_html_with(md_src, md.Options { flavor: .Gfm, unsafe_html: false, heading_ids: false })
     html = mdoc_normalize_html(html)
     // 3. placeholders and annotations
-    for k in 0..ph.len() { html = html.replace("\u{E006}${k}\u{E007}", ph[k]) }
+    // Resolve paired components from the inside out so children include Markdown and nested tags.
+    let pending: Vec<(u64, MItem)> = []
+    for k in 0..ph.len() {
+        let marker = "\u{E006}${k}\u{E007}"
+        if components[k] is .Some(tk) {
+            if tk.kind == "open" { pending.push((k, tk.clone())); continue }
+            if pending.len() > 0 && pending[pending.len() - 1].1.name == tk.name {
+                let open = try { pending.pop()? } catch { _ => continue }
+                let start = "\u{E006}${open.0}\u{E007}"
+                let a = find_bytes(html, 0, start) ?? html.len()
+                let b = find_bytes(html, 0, marker) ?? html.len()
+                if a + start.len() <= b && b < html.len() && mdoc_find_tag(cfg, tk.name) is .Some(di) {
+                    let tag = cfg.tags[di]
+                    if tag.component is .Some(render) {
+                        let inner = html[a + start.len()..b].clone()
+                        let content = render(mdoc_props(tag, open.1.attrs, cfg, inner))
+                        html = "${html[0..a]}${content}${html[b + marker.len()..html.len()]}"
+                        continue
+                    }
+                }
+                html = html.replace(start, "")
+            }
+        }
+        html = html.replace(marker, ph[k])
+    }
+    for p in pending { html = html.replace("\u{E006}${p.0}\u{E007}", "") }
     for k in 0..annos.len() { html = mdoc_apply_anno(html, k, annos[k]) }
     html
 }
@@ -540,8 +597,10 @@ priv fn mdoc_render_nodes(nodes: Vec<MNode>, inl: Vec<str>, cfg: MarkdocConfig) 
         } else {
             let def = mdoc_find_tag(cfg, n.name)
             let inner = mdoc_render_nodes(n.children.clone(), inl, cfg)
-            if def is .Some(d) {
-                if d.render.is_empty() { out.push(inner) }
+            if def is .Some(di) {
+                let d = cfg.tags[di]
+                if d.component is .Some(render) { out.push(render(mdoc_props(d, n.attrs, cfg, inner))) }
+                else if d.render.is_empty() { out.push(inner) }
                 else if n.children.len() == 0 && (d.render == "br" || d.render == "hr" || d.render == "img") { out.push("<${d.render}${mdoc_tag_attrs(d, n.attrs, cfg)}>") }
                 else { out.push("<${d.render}${mdoc_tag_attrs(d, n.attrs, cfg)}>${inner}</${d.render}>") }
             } else {

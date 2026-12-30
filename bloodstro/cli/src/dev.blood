@@ -76,7 +76,9 @@ fn tree_signature(root: str) -> u64 needs { std.sys.Fs } {
         let st = std.sys.Fs.stat(cfg) catch { _ => return h.finish() }
         h.update(std.bytes.of_str("cfg:${st.len}:${st.modified.ns}"))
     }
-    for wf in injected_watch(root) {
+    let watched = injected_watch(root)
+    watched.push(std.path.join(root, "markdoc.config.blood"))
+    for wf in watched {
         let st = std.sys.Fs.stat(wf.clone()) catch { _ => continue }
         h.update(std.bytes.of_str("watch:$wf:${st.len}:${st.modified.ns}"))
     }
@@ -125,6 +127,11 @@ pub fn source_snapshot(root: str) -> Vec<SrcFile> needs { std.sys.Fs } {
     let cb = std.sys.Fs.read(cfg) catch { _ => [] }
     let ch = std.hash.xxh64(cb.view_of(), 0)
     out.push(SrcFile { rel: "config", full: ch, nostyle: ch })
+    let md = std.sys.Fs.read(std.path.join(root, "markdoc.config.blood")) catch { _ => [] }
+    if md.len() > 0 {
+        let h = std.hash.xxh64(md.view_of(), 0)
+        out.push(SrcFile { rel: "markdoc.config.blood", full: h, nostyle: h })
+    }
     out
 }
 

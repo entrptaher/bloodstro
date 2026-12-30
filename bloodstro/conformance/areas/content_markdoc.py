@@ -37,4 +37,75 @@ let cfg = bloodstro.content.MarkdocConfig {
             got = H.unescape(m.group(1)) if m else None
             return got == want, "ours=%r want=%r" % (got, want)
         su.t("markdoc doc %d renders like @markdoc/markdoc" % i, "@markdoc/markdoc renderers.html", "identical HTML", fn)
-    return [su]
+    return [su, collection_suite(False), collection_suite(True)]
+
+
+def collection_suite(configured):
+    config = r'''namespace site.markdoc
+
+pub fn callout(props: bloodstro.content.MarkdocProps) -> str {
+    let kind = props.attr("kind")
+    let info = props.attr("label")
+    "<aside data-kind=\"$kind\" aria-label=\"$info\">${props.children}</aside>"
+}
+pub fn config() -> bloodstro.content.MarkdocConfig {
+    bloodstro.content.MarkdocConfig {
+        tags: [
+            bloodstro.content.MarkdocTag { name: "callout", component: .Some(callout), attrs: [
+                bloodstro.content.MarkdocAttr { name: "kind", default: "note" },
+                bloodstro.content.MarkdocAttr { name: "label" },
+            ] },
+            bloodstro.content.MarkdocTag { name: "badge", component: .Some(site.c.markdoc__Badge.component),
+                attrs: [bloodstro.content.MarkdocAttr { name: "label" }] },
+        ]
+        variables: [("title", "A&B"), ("show", "true")]
+        partials: [("bye.mdoc", "Done.")]
+    }
+}
+'''
+    page = '''---
+@derive(std.Json)
+pub struct Front { title: str }
+let posts = bloodstro.content.collection<Front>("src/content/posts")?
+---
+{posts.map { post => <div data-kind={post.kind} set:html={post.body_html}></div> }}
+'''
+    doc = '''---
+title: Post
+---
+{% callout label=$title %}
+Hello {% badge label=$title %}*friend*{% /badge %}!
+{% if $show %}
+{% partial file="bye.mdoc" /%}
+{% /if %}
+{% /callout %}
+''' if configured else '''---
+title: Post
+---
+{% if true %}
+**Visible**
+{% /if %}
+'''
+    files = {"src/pages/index.bstro": page, "src/content/posts/a.mdoc": doc,
+             "src/content/posts/b.md": "---\ntitle: Ordinary\n---\nPlain body.\n"}
+    if configured:
+        files["markdoc.config.blood"] = config
+        files["src/markdoc/Badge.bstro"] = """---
+let label = props.value("label")
+---
+<strong class="badge" title={label}><slot /></strong>"""
+    name = "content-markdoc-store" + ("-config" if configured else "")
+    su = Suite(Site(name, files, output="static"), "content_markdoc", SUSPECT)
+    expected = ('<aside data-kind="note" aria-label="A&amp;B"><p>Hello '
+                '<strong class="badge" title="A&amp;B"><em>friend</em></strong>!</p><p>Done.</p></aside>'
+                if configured else '<p><strong>Visible</strong></p>')
+
+    def check(s):
+        r = s.get("/")
+        return (r.status == 200 and '<div data-kind="mdoc">' + expected + '</div>' in r.text and
+                '<div data-kind="md"><p>Plain body.</p>' in r.text), r.text[:700]
+
+    label = "configured Blood components with nested tags, variables and partials" if configured else "default Markdoc renderer"
+    su.t("generated collection() retains .mdoc kind and uses " + label,
+         "bloodstro/content/src/mdoc.blood and collection.blood", expected, check)
+    return su
