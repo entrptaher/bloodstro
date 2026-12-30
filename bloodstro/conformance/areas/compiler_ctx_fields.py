@@ -5,6 +5,7 @@ env values, plus secret non-leakage in HTML / client bundles, diffed against a l
 import html
 import os
 import re
+import subprocess
 from lib import *
 import _twin
 
@@ -275,5 +276,24 @@ def suites():
         return ok, "leaks=%s assets_checked=%d secret endpoint astro=%r blood=%r" % (leaks, checked_assets, asec.text, bsec.text)
     su.t("secret env: absent from HTML/client bundles on both sides, yet readable by the server (getSecret/get_secret)",
          DOC, "0 leaks and sec-len=%d on both runtime secret endpoints" % len(CANARY), secret_safe)
+
+    def reject_read(method, key, reason, markup):
+        def check(_):
+            rel = "src/pages/rejected.bstro"
+            bad = Site("compiler-ctx-reject-" + method, {rel: markup}, config_extra=BLOOD_SCHEMA)
+            bad.generate()
+            p = subprocess.run([BIN, "sync"], cwd=bad.dir, env=ENV, capture_output=True, text=True, timeout=60)
+            log = p.stdout + p.stderr
+            ok = p.returncode != 0 and rel + ":3:" in log and reason in log and key in log and CANARY not in log
+            return ok, log[-500:]
+        su.t("reject " + method + " read of " + key + " in a template", DOC,
+             "sync reports the .bstro source line and field name", check)
+
+    reject_read("env_str", "SECRET_TOKEN", "secret env field",
+                '---\nlet n = 1\nlet v = ctx.env_str("SECRET_TOKEN")\n---\n<p>{n}</p>')
+    reject_read("env_int", "UNKNOWN", "unknown env field",
+                '<main>\n<h1>Test</h1>\n<p>{ctx.env_int("UNKNOWN") ?? 0}</p>\n</main>')
+    reject_read("get_secret", "SECRET_TOKEN", "secret env field",
+                '<main>\n<h1>Test</h1>\n<p title={ctx.get_secret("SECRET_TOKEN") ?? ""}>Demo</p>\n</main>')
 
     return [su]

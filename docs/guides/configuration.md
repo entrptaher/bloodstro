@@ -90,6 +90,18 @@ FILE dist/old/index.html
 contains: http-equiv="refresh"
 ```
 
+## Template environment fields
+
+Declare public names in `env_schema` and read them with `ctx.env_str("PUBLIC_EDITION")` or the
+matching typed accessor. With a literal schema, `sync`, `check` and `build` report the source
+line of an unknown or secret field used directly in a template. A literal `ctx.get_secret` call
+in a template is also rejected. Read secrets in a server endpoint and return only the derived
+data that the browser needs.
+
+The check cannot trace computed names, helper functions or dynamically constructed schemas.
+Handle missing values before changing state. On the production server a failed typed read of
+an invalid required secret causes a 500 response when the handler finishes.
+
 ## `inline_limit` and `inline_stylesheets`
 
 CSS is pruned to the selectors a page group uses, merged and split into a shared file plus per-group files

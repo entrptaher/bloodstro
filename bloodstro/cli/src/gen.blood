@@ -969,6 +969,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
     // `src/pages/x.html`: (file, text), answered byte for byte (no head injection, no minify)
     let html_pages: Vec<(str, str)> = []
     let asset_names_early: Vec<str> = []
+    let template_env = template_schema(cfg_text)
     for rel in files {
         let file = "src/$rel"
         let full = phys(root, file)
@@ -981,6 +982,7 @@ pub fn generate(root: str, fw: str, dev: bool, island_urls: Vec<(str, str)>, out
                     continue
                 },
             }
+            check_template_env(c, template_env, mut errors)
             if uses_builtin(text) { uses_builtins = true }
             if text.contains("bloodstro.extras") { uses_extras = true }
             if text.contains("bloodstro.db") { uses_db = true }

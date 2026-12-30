@@ -1,0 +1,114 @@
+namespace bloodstro.cli
+
+// Inspect literal env reads in page code only. A server endpoint can deliberately read a secret.
+// A computed schema stays with the runtime validator: never guess that a computed key is missing.
+struct TemplateEnv {
+    names: Vec<str> = []
+    secrets: Vec<str> = []
+    complete: bool = true
+}
+
+fn template_schema(config: str) -> TemplateEnv {
+    let schema = TemplateEnv {}
+    let constants = cfg_consts(config)
+    let list = cfg_value(cfg_fields(config), constants, "env_schema")
+    if list.is_empty() {
+        schema.complete = !config.contains("env_schema") && (config.is_empty() || config_literal_start(scan_source(config).mask) is .Some(_))
+        return schema
+    }
+    if !list.starts_with("[") || !list.ends_with("]") { return TemplateEnv { complete: false } }
+    let scan = scan_source(list)
+    let i: u64 = 1
+    while i + 1 < list.len() {
+        if is_space(scan.mask.byte(i)) || scan.mask.byte(i) == ',' { i += 1; continue }
+        while i < list.len() && (is_ident_char(scan.mask.byte(i)) || scan.mask.byte(i) == '.') { i += 1 }
+        while i < list.len() && is_space(scan.mask.byte(i)) { i += 1 }
+        if i >= list.len() || scan.mask.byte(i) != '{' { schema.complete = false; break }
+        let prefix = "Config "
+        let literal = "$prefix${sub(scan.code, i, list.len())}"
+        let .Some(end) = cfg_literal_end(literal) else { schema.complete = false; break }
+        let fields = cfg_fields(literal)
+        let key = cfg_string(cfg_value(fields, constants, "name"))
+        if key is .Some(name) && !name.contains("$$") {
+            schema.names.push(name.clone())
+            if cfg_string(cfg_value(fields, constants, "access")) == .Some("secret") {
+                schema.secrets.push(name.clone())
+            }
+        } else { schema.complete = false }
+        i += end + 1 - prefix.len()
+    }
+    schema
+}
+
+// Use the same source mask as the config reader to skip comments and quoted examples.
+// Generated markup is a string literal, and the component map points back to the .bstro file.
+fn check_template_env(c: Compiled, schema: TemplateEnv, mut errors: Vec<CompileError>) {
+    if !c.blood.contains("env_") && !c.blood.contains("get_secret") { return }
+    let sc = scan_source_mode(c.blood, true)
+    let s = sc.mask.clone()
+    let i: u64 = 0
+    while i < s.len() {
+        let start = index_from(s, "ctx", i)
+        if start >= s.len() { break }
+        i = start + 3
+        if start > 0 && (is_ident_char(s.byte(start - 1)) || s.byte(start - 1) == '.') { continue }
+        while i < s.len() && is_space(s.byte(i)) { i += 1 }
+        if i >= s.len() || s.byte(i) != '.' { continue }
+        i += 1
+        while i < s.len() && is_space(s.byte(i)) { i += 1 }
+        let method = i
+        while i < s.len() && is_ident_char(s.byte(i)) { i += 1 }
+        let name = sub(s, method, i)
+        if name != "env_str" && name != "env_bool" && name != "env_int" && name != "env_num" && name != "get_secret" { continue }
+        while i < s.len() && is_space(s.byte(i)) { i += 1 }
+        if i >= s.len() || s.byte(i) != '(' { continue }
+        i += 1
+        let close = index_from(s, ")", i)
+        let arg = sub(sc.code, i, close).trim().clone()
+        let .Some(key) = cfg_string(arg) else { continue }
+        if key.contains("$$") || key.contains("\"") { continue }
+        let secret = name == "get_secret" || schema.secrets.contains(key)
+        if !secret && (!schema.complete || schema.names.contains(key)) { continue }
+        let gen = line_col(s, start).0
+        let line = if gen > 0 && gen <= c.map.len() { c.map[gen - 1] } else { 1 }
+        let message = if secret { "secret env field '$key' cannot be read in a template. Read it in a server endpoint." }
+            else { "unknown env field '$key'. Declare it in env_schema in bloodstro.config.blood." }
+        errors.push(CompileError { file: c.file.clone(), line, col: 1, message })
+    }
+}
+
+test "literal template env checks respect comments, public server values and source lines" {
+    let schema = template_schema(r#"Config { env_schema: [
+        bloodstro.rt.env.Field { name: "TITLE" }
+        bloodstro.rt.env.Field { name: "TOKEN", access: "secret" },
+    ] }"#)
+    assert schema.complete && schema.names.len() == 2 && schema.secrets.len() == 1
+    let src = r#"---
+let title = ctx.env_str("TITLE") ?? ""
+let missing = ctx.env_int("MISSING") ?? 0
+// ctx.env_bool("IGNORED")
+---
+<p>ctx.env_str("EXAMPLE")</p>
+<p>{ctx.env_str("TOKEN") ?? ""}</p>"#
+    let c = compile_component_dev("src/pages/env.bstro", src, "where", false)?
+    let errors: Vec<CompileError> = []
+    check_template_env(c, schema, mut errors)
+    assert errors.len() == 2
+    assert errors[0].line == 3 && errors[0].message.contains("MISSING")
+    assert errors[1].line == 7 && errors[1].message.contains("secret")
+    assert !template_schema("Config { env_schema: make_fields() }").complete
+}
+
+test "interpolation checks keep raw strings opaque and use typed accessors" {
+    let src = r##"---
+let n = "${if true { ctx.env_num("PI") ?? 0 } else { 1 }}"
+let text = r#"ctx.env_str("IGNORED")"#
+let dynamic = ctx.env_str(text)
+---
+<p>{n}</p>"##
+    let c = compile_component_dev("src/pages/env.bstro", src, "where", false)?
+    let errors: Vec<CompileError> = []
+    check_template_env(c, TemplateEnv {}, mut errors)
+    assert errors.len() == 1
+    assert errors[0].line == 2 && errors[0].message.contains("PI")
+}

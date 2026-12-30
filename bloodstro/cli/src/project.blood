@@ -74,6 +74,14 @@ struct Scanned {
 }
 
 fn scan_source(text: str) -> Scanned {
+    scan_source_mode(text, false)
+}
+
+// Template checks look inside interpolation expressions. The config reader treats the entire
+// string as one value, even when its interpolation contains commas or braces.
+fn scan_source_mode(text: str, interpolate: bool) -> Scanned {
+    let levels: Vec<u64> = []
+    let nesting: u64 = 0
     let code = std.bytes.Bytes.with_capacity(text.len())
     let mask = std.bytes.Bytes.with_capacity(text.len())
     let n = text.len()
@@ -103,16 +111,27 @@ fn scan_source(text: str) -> Scanned {
                 j += 1
             }
             i = end
-        } else if c == '"' {
-            code.push_byte('"')
+        } else if c == '"' || (c == '}' && nesting > 0 && levels[nesting - 1] == 0) {
+            if c == '}' { nesting -= 1 }
+            code.push_byte(c)
             mask.push_byte('"')
             i += 1
+            let expression = false
             while i < n && text.byte(i) != '"' {
-                if text.byte(i) == '\\' && i + 1 < n {
-                    code.push_byte('\\')
+                if interpolate && text.byte(i) == '$' && i + 1 < n && text.byte(i + 1) == '{' {
+                    code.push_byte('$')
+                    code.push_byte('{')
+                    mask.push_str("  ")
+                    i += 2
+                    if nesting == levels.len() { levels.push(0) } else { levels[nesting] = 0 }
+                    nesting += 1
+                    expression = true
+                    break
+                }
+                if (text.byte(i) == '\\' && i + 1 < n) || (interpolate && starts_at(text, i, "$$$$")) {
+                    code.push_byte(text.byte(i))
                     code.push_byte(text.byte(i + 1))
-                    mask.push_byte(' ')
-                    mask.push_byte(' ')
+                    mask.push_str("  ")
                     i += 2
                 } else {
                     code.push_byte(text.byte(i))
@@ -120,7 +139,7 @@ fn scan_source(text: str) -> Scanned {
                     i += 1
                 }
             }
-            if i < n {
+            if !expression && i < n {
                 code.push_byte('"')
                 mask.push_byte('"')
                 i += 1
@@ -134,6 +153,10 @@ fn scan_source(text: str) -> Scanned {
             }
             i += len
         } else {
+            if nesting > 0 {
+                if c == '{' { levels[nesting - 1] += 1 }
+                if c == '}' { levels[nesting - 1] -= 1 }
+            }
             code.push_byte(c)
             mask.push_byte(c)
             i += 1
