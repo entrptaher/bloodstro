@@ -61,7 +61,7 @@ fn builtin_catalog() -> Vec<CatalogItem> {
         CatalogItem { name: "mail-delivery", kind: "example", summary: "Opt-in Resend email worker for Stillroom verification and password reset codes.",
             setup: "See examples/mail-delivery/README.md for the recipient allowlist, private mailbox and offline tests. Delivery defaults to off." },
         CatalogItem { name: "auth", kind: "example", summary: "Stillroom registration, login, password resets and authenticator MFA with Argon2id and SQLite.",
-            setup: "Start with examples/storefront/README.md. See examples/storefront/AUTH.md for verification, TOTP and recovery codes." },
+            setup: "Start with examples/storefront/README.md. See examples/storefront/AUTH.md for verification, TOTP and recovery codes. See examples/storefront/GITHUB.md for optional GitHub OAuth sign-in." },
         CatalogItem { name: "blood-shop", kind: "example", summary: "Stillroom ecommerce catalog, member baskets, hosted test checkout and private receipts.",
             setup: "Connect a Blood Shop server as described in examples/storefront/README.md. See examples/storefront/ORDERS.md for payment status." },
     ]
@@ -245,7 +245,7 @@ test "integration catalog follows recipe hooks, loaders and framework requiremen
     let shop = items[catalog_index(items, "blood-shop") ?? items.len()]
     assert !installable(shop) && catalog_match(shop, "ECOMMERCE")
     let auth = items[catalog_index(items, "auth") ?? items.len()]
-    assert !installable(auth) && catalog_match(auth, "login") && catalog_match(auth, "totp")
+    assert !installable(auth) && catalog_match(auth, "login") && catalog_match(auth, "totp") && catalog_match(auth, "oauth")
     let mail = items[catalog_index(items, "mail-delivery") ?? items.len()]
     assert !installable(mail) && catalog_match(mail, "resend") && catalog_match(mail, "email")
     let sync_example = items[catalog_index(items, "cms-sync") ?? items.len()]

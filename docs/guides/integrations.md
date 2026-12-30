@@ -160,7 +160,13 @@ The private mailbox simulates delivery and cannot prove ownership of an internet
 The optional [Blood mail worker](../../examples/mail-delivery/README.md) reads that mailbox,
 checks the current code against SQLite and submits it to Resend for approved recipients.
 It runs once per invocation and defaults to off. The offline checks use a stub provider.
-OAuth and passkeys are unavailable. [Order verification](../../examples/storefront/ORDERS.md)
+
+Members can [link GitHub](../../examples/storefront/GITHUB.md) by confirming their local
+password. GitHub sign-in checks the linked numeric ID and still requires the member’s
+second factor when MFA is enabled. Matching email addresses never link accounts.
+Passkey sign-in is unavailable.
+
+[Order verification](../../examples/storefront/ORDERS.md)
 covers the hosted test provider, private receipts and payment status.
 
 Field Notes keeps a separate [middleware exercise](../../bloodstro-demo/src/middleware.blood).

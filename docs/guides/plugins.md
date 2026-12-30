@@ -15,6 +15,7 @@ bloodstro integrations search cms | grep -q strapi
 bloodstro integrations info cms-sync | grep -q worker
 bloodstro integrations info mail-delivery | grep -q Resend
 bloodstro integrations search totp | grep -q auth
+bloodstro integrations search oauth | grep -q auth
 bloodstro integrations info sitemap --json | grep -q sitemap_index_route
 bloodstro integrations install robots
 bloodstro integrations info robots | grep -q listed
