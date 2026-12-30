@@ -211,3 +211,64 @@ Result, `PKGS=... RUNS=3 BUDGET=0 bash bloodstro/cli/scripts/perf.sh devstart` a
 median 2.80 s (3.83 s at load 2.6 before these changes, same harness), all routes 8.9-10.9 s (11.5-15.0 s), restart
 0.16 s. Astro dev: 3.29 s. What is left is blood itself (stage fallback and check of the quick subset: upstream).
 Cold build (`perf.sh cold`, seeded): 8.9-9.8 s wall, 16.1-17.1 s CPU, 942-1,000 MB peak; RAM unchanged (staging floor).
+
+## Static markup and warm edits (2026-12-30)
+
+The production static generator writes its markup chunks under `<cacheDir>/gen/strings` in the
+existing dev string format. The prerender process reads each component's chunks when rendering,
+so a literal edit with the same chunk structure usually leaves the entire generated program
+unchanged. Missing files and wrong chunk counts fail the render. Function-slot helpers still
+compile their own literals. Templates containing `__S` keep their literals to avoid a name
+collision. Server output continues to embed its markup. Deployments need only the static output
+or the regular server artifacts.
+
+The CLI still invokes Blood for static builds, so changes to expressions and dependencies go
+through the compiler. Asset copies, CSS rewrites and compressed output use the same atomic
+replacement as generated pages without syncing each reproducible file and its directory.
+The demo comparison route now gets each snapshot filename from `get_static_paths`. It decodes
+the selected JSON file once, avoiding two full collection decodes per rendered page.
+
+### Controlled profile
+
+Blood 0.0.19 (#5e13f0cd), `BLOOD_JOBS=1`, private demo and store on a busy shared machine.
+The baseline used the existing CLI with the demo at c461811. The candidate used a private
+release CLI built from that revision with ea2fe3d and 684b353, then the template from 0d79422.
+After each switch I built once, then timed three visible About heading changes using
+`/usr/bin/time` and `BLOODSTRO_TIMING=1`. Each edit appeared in the output.
+
+| Warm build | Wall seconds, three runs | Median wall | Median peak RSS (KiB) |
+|---|---|---|---|
+| Baseline | 2.92, 2.58, 3.03 | 2.92 | 365620 |
+| Static markup and atomic writes | 0.87, 0.94, 0.83 | 0.87 | 55788 |
+| Plus single-snapshot lookup | 0.48, 0.46, 0.49 | 0.48 | 57508 |
+
+All 189 output files matched byte for byte with the heading restored. A live render and a
+static request both returned identical status and bytes before and after the snapshot change
+for two valid comparison slugs and a missing slug. Generated Blood fell from 270570 to 235627
+bytes in this workspace, with 48717 bytes in `routes.blood`. The 120 KiB total and 16 KiB unit
+budgets remain open. The markup files are build inputs outside that source count.
+
+### Budget check
+
+`perf.sh edit` still appends a comment. `perf.sh textedit` changes the visible heading and
+fails on stale demo output. To reproduce using a built CLI from the repository root, set
+`BLOOD_JOBS=1` and run the following. `BUDGET=0` reports all misses while allowing the next
+sample to run.
+
+```sh
+export BLOOD_JOBS=1 BUDGET=0
+bash bloodstro/cli/scripts/perf.sh cold
+for run in 1 2 3; do
+  bash bloodstro/cli/scripts/perf.sh textedit
+  bash bloodstro/cli/scripts/perf.sh edit
+done
+```
+
+With a fresh private store and XDG cache, a cold build used 35.69 s CPU, 1100 MiB peak RSS,
+76.38 s wall and 269 MiB of build caches. One-minute load averages ranged from 32 to 42.
+The first three heading edits took 1.61, 0.63 and 1.67 s. In a subsequent alternating run
+with load near 40, heading edits took 0.58, 0.65 and 0.60 s, and comment appends took 2.96,
+0.68 and 0.51 s. The first comment adds a trailing markup chunk and changes the program.
+The cold CPU and memory targets remain unmet. The 0.5 s warm target was reached in the
+controlled run and missed under heavier load. These measurements do not establish an idle
+benchmark result.

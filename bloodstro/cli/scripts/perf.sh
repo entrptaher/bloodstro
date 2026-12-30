@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Cold-build profile like bench/final.py: private copy of bloodstro-demo, private BLOODSTRO_STORE and XDG_CACHE_HOME
 # (only downloaded `pkgs` are kept). Prints user+sys CPU, max RSS and wall, plus the load average.
-# usage: perf.sh [cold|warm|edit] [workdir]   (env BS=bloodstro binary, BLOODSTRO_HOME=framework tree, SITE=project)
+# usage: perf.sh [cold|warm|edit|textedit] [workdir]   (env BS=bloodstro binary, BLOODSTRO_HOME=framework tree, SITE=project)
+# edit appends a comment as in the original benchmark. textedit changes the About heading,
+# then checks the rendered demo contains the new text. Both modes reuse the previous cold run.
 # devedit: what a user feels in `bloodstro dev` (bench/SCOREBOARD.md row 14, same method as cli/scripts/devedit.sh): start
 # dev on the project, change the <h1> text of about.bstro ${EDITS:-4} times and time each edit until the new text is
 # served; over budget when the slowest edit > ${EDIT_BUDGET:-0.5} s. Sets up a fresh site like cold (dev starts cold too).
@@ -141,11 +143,19 @@ if [ "$mode" = devedit ]; then
   [ -z "$over" ] || [ "${BUDGET:-1}" = 0 ] || exit 1
   exit 0
 fi
+edit_heading=""
 if [ "$mode" = edit ]; then
   printf '\n<!-- %s -->\n' "$RANDOM" >> src/pages/about.bstro
+elif [ "$mode" = textedit ]; then
+  grep -q '<h1>About[^<]*</h1>' src/pages/about.bstro || { echo "textedit needs an About heading" >&2; exit 2; }
+  edit_heading="<h1>About $(date +%s%N)</h1>"
+  sed -i "s|<h1>About[^<]*</h1>|$edit_heading|" src/pages/about.bstro
 fi
 echo "load before: $(cut -d' ' -f1-3 /proc/loadavg)"
 OUT=$(BLOODSTRO_TIMING=1 /usr/bin/time -f 'wall %e s  user %U s  sys %S s  cpu %U+%S  maxrss %M KB' nice -n 10 "$BS" build ${BUILD_ARGS:-} 2>&1 >/dev/null) || { echo "$OUT" | tail -20; echo "build failed"; exit 2; }
+if [ -n "$edit_heading" ] && [ -z "$SITE" ] && [ -z "${BUILD_ARGS:-}" ]; then
+  grep -Fq "$edit_heading" dist/about/index.html || { echo "stale output for edited About page" >&2; exit 2; }
+fi
 echo "$OUT" | tail -${TAIL:-25}
 echo "load after: $(cut -d' ' -f1-3 /proc/loadavg)"
 L=$(echo "$OUT" | grep '^wall ' | tail -1)
