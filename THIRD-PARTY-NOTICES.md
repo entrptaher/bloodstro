@@ -171,3 +171,13 @@ SOFTWARE.
 [Blood Shop](https://github.com/mattstyles333/blood-shop/tree/c9f9943d1bc9dd81601c6c8d0069543282b4f5c7),
 MIT, copyright 2026 Blood Shop contributors. Stillroom calls the optional standalone server over
 its HTTP API for products, prices, baskets and hosted checkout. No SDK or server code is bundled.
+
+[Travis Jeffery's blood-totp](https://github.com/travisjeffery/blood-totp/tree/78ce4e7b2a63b30a4b05fed2f06346773822a8ad)
+provided the truncation, formatting and verification window logic adapted for
+[Stillroom](examples/storefront/src/lib/totp.blood). Copyright 2026 Travis Jeffery,
+[MIT license and full notice](examples/storefront/LICENSE.blood-totp).
+
+## Field Notes photography
+
+NASA imagery from the International Space Station appears in the Earth gallery and atlas.
+The [photo credits](bloodstro-demo/EARTH-AND-HANDBOOK.md) list each source image and its date.

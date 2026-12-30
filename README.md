@@ -95,6 +95,8 @@ See [Features, Astro parity, and known gaps](docs/guides/parity.md) and [`bloods
 
 Run `bloodstro integrations list` to browse the offline [integration catalog](docs/guides/plugins.md).
 Open `/examples` in [Field Notes](bloodstro-demo/README.md) to try the demos.
+See [integration verification](docs/INTEGRATION_STATUS.md) for the tests, dependencies and external services still needed.
+Build from the current source for features added after v0.1.1.
 
 - **[Stillroom storefront](examples/storefront/README.md)** uses Blood and SQLite for accounts, [local verification, password recovery and authenticator sign-in](examples/storefront/AUTH.md). Connect Blood Shop for products, member baskets, hosted test checkout and [private orders](examples/storefront/ORDERS.md). The storefront and its tests run without Node or npm.
 - **[CMS sync](examples/cms-sync/README.md)** fetches typed collections in a Blood worker and updates server-rendered pages. Failed refreshes leave the last successful snapshot available.
@@ -118,7 +120,7 @@ Bloodstro against Astro 7.5.3 (Node, single process) on the same Field Notes sit
 
 <sub>Recorded 2026-12-23 on a 6 vCPU Haswell VM (CSS row from the 2026-12-25 referee snapshot). <b>Provisional:</b> the final controlled benchmark and the tuned / Bun AOT Astro tracks have not been run yet. Astro currently wins cold build wall (2.81 s vs 13.25 s), cold build peak memory (450 MB vs 939 MB) and dev server start (3.29 s vs 11.81 s); Blood islands also ship WebAssembly modules, which are larger than Astro's small JavaScript bundles. Details and methodology: <a href="bench/SCOREBOARD.md">bench/SCOREBOARD.md</a>, <a href="bench/RESULTS.md">bench/RESULTS.md</a> and <a href="bench/README.md">bench/README.md</a>.</sub>
 
-Feature parity against Astro 7.5.3 is tracked as checklist rows in [`docs/PARITY_PLAN.md`](docs/PARITY_PLAN.md): currently **147 ticked, 10 partial and 4 open of 161 checklist rows**. [`docs/guides/parity.md`](docs/guides/parity.md) explains what each status covers.
+Feature parity against Astro 7.5.3 is tracked as checklist rows in [`docs/PARITY_PLAN.md`](docs/PARITY_PLAN.md): currently **153 ticked, 4 partial and 4 open of 161 checklist rows**. [`docs/guides/parity.md`](docs/guides/parity.md) explains what each status covers.
 
 ## Screenshots
 

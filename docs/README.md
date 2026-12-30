@@ -6,6 +6,7 @@ WebAssembly, static output or a single native server binary.
 
 ## Start here
 
+- [Integration verification](INTEGRATION_STATUS.md) covers accounts, payments, live content and the demo sites.
 - [Install](guides/install.md): install the `bloodstro` CLI and its prerequisites
 - [Getting started](guides/getting-started.md): create a project (`minimal`, `blog`, `docs`, `app` starter presets), dev server, your first page
 - [Configuration reference](guides/configuration.md): every field of `bloodstro.config.blood`

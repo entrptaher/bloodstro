@@ -167,7 +167,11 @@ The [Blood Shop adapter](../../examples/storefront/src/lib/shop.blood) uses Bloo
 The [Blood tests](../../examples/storefront/tests/check/store_tests.blood) launch the compiled
 server, exercise account flows across restarts and optionally open a hosted test checkout.
 Use disposable data on loopback. Blood 0.0.19's [cryptography is unaudited](https://github.com/anomalyco/blood/blob/v0.0.19/std/crypto/README.md).
-The example does not verify email ownership or implement password recovery, MFA or OAuth.
+[Account setup](../../examples/storefront/AUTH.md) covers the optional local mailbox,
+verification codes, password resets and authenticator sign-in with one-use recovery codes.
+The private mailbox simulates delivery and cannot prove ownership of an internet address.
+OAuth and passkeys are unavailable. [Order verification](../../examples/storefront/ORDERS.md)
+covers the hosted test provider, private receipts and payment status.
 
 Field Notes keeps a separate [middleware exercise](../../bloodstro-demo/src/middleware.blood).
 Its `/admin` page reads an unsigned `bs_user` cookie to match the Astro twin. Anyone can
