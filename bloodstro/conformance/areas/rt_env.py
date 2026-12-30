@@ -54,6 +54,13 @@ pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response {
 }
 """
 
+LIVE_EP = """namespace site.api.live
+pub const prerender: bool = false
+pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response {
+    http.Response.text(200, "alive")
+}
+"""
+
 GOOD_ENV = "API_URL=https://api.test/v1\nRATIO=0.25\nMODE=prod\nFLAG=true\nCODE=xabc\nSECRET_KEY=from-file-secret\n"
 # every kind of failure Astro reports, plus a missing secret (not validated without validateSecrets)
 BAD_ENV = "API_URL=not a url\nPORT=80.5\nRATIO=abc\nMODE=stage\nFLAG=yes\nCODE=yz\n"
@@ -66,7 +73,7 @@ class Proj:
         self.name, self.env_text, self.vs = name, env_text, validate_secrets
         self.adir = os.path.join(TMP, "astro-" + name)
         extra = BLOOD_SCHEMA + ("\n        env_validate_secrets: true" if validate_secrets else "")
-        self.site = Site(name, {"src/pages/api/env.blood": BLOOD_EP, ".env": env_text}, output="server", config_extra=extra)
+        self.site = Site(name, {"src/pages/api/env.blood": BLOOD_EP, "src/pages/api/live.blood": LIVE_EP, ".env": env_text}, output="server", config_extra=extra)
 
     def build_astro(self):
         shutil.rmtree(self.adir, ignore_errors=True)
@@ -79,6 +86,8 @@ class Proj:
             "export default { site: 'https://fixture.test', output: 'server', adapter: node({ mode: 'standalone' }), "
             "devToolbar: { enabled: false }, env: { schema: %s, validateSecrets: %s } };\n" % (ASTRO_SCHEMA, "true" if self.vs else "false"))
         open(os.path.join(self.adir, "src", "pages", "api", "env.ts"), "w").write(ASTRO_EP)
+        open(os.path.join(self.adir, "src", "pages", "api", "live.ts"), "w").write(
+            'export const prerender = false; export const GET = () => new Response("alive");')
         env = {k: v for k, v in ENV.items() if k not in ("API_URL", "PORT", "SECRET_KEY", "MODE", "OTHER_VAR")}
         r = subprocess.run(["node_modules/.bin/astro", "build"], cwd=self.adir, env=env, capture_output=True, text=True, timeout=600)
         return r.returncode == 0, r.stdout + r.stderr
@@ -156,6 +165,8 @@ class EnvSuite:
              {"SECRET_KEY": "runtime-secret-1", "OTHER_VAR": "raw value"}),
             ("public values stay as built when the server's environment changes; secrets follow the environment",
              {"SECRET_KEY": "runtime-secret-2", "API_URL": "https://changed.test", "MODE": "dev", "OTHER_VAR": ""}),
+            ("a missing required runtime secret fails only the route using it", {}),
+            ("an invalid required runtime secret fails only the route using it", {"SECRET_KEY": "short"}),
         ]
         for title, env_extra in cases:
             if not (a_ok and b_ok):
@@ -167,14 +178,22 @@ class EnvSuite:
                     url = "http://127.0.0.1:%d" % ASTRO_PORT
                     req = Site.req
                 theirs = A().req("/api/env")
+                alive = A().req("/api/live")
             finally:
                 kill(ap)
             bp = spawn([BIN, "preview", "--port", str(port)], s.dir, port, env_extra)
             try:
                 ours = s.req("/api/env")
+                blive = s.req("/api/live")
             finally:
                 kill(bp)
-                subprocess.run(["pkill", "-f", "--port %d" % port], capture_output=True)
+            if len(env_extra.get("SECRET_KEY", "")) < 8:
+                expected = (theirs.status, alive.status, alive.text.strip())
+                actual = (ours.status, blive.status, blive.text.strip())
+                ok = expected == actual == (500, 200, "alive") and "short" not in ours.text and "from-file-secret" not in ours.text
+                record(area, title, DOC + " (live Astro node server)", str(expected), ok, str(actual),
+                       s.dir, "rt/src/ctx.blood check_secret, rt/src/gate.blood State.seal")
+                continue
             ok = theirs.status == 200 and ours.status == 200 and ours.text.strip() == theirs.text.strip()
             record(area, title, DOC + " (live Astro node server)", theirs.text.strip().replace("\n", " | "), ok,
                    "%d %s" % (ours.status, ours.text.strip().replace("\n", " | ")), s.dir, "rt/src/server.blood load_env")

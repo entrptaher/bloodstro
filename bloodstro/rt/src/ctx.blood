@@ -64,6 +64,10 @@ pub struct Ctx {
     pub locale: str = ""
     /// Validated `astro:env` values.
     pub env: bloodstro.rt.env.Env = bloodstro.rt.env.Env { fields: [], values: [], raw: [] }
+    /// Failed production secret validations. Mark this request only when a typed
+    /// accessor reads one, even if an endpoint borrows the context immutably.
+    priv invalid_secrets: Vec<str> = []
+    priv env_failed: std.cell.Cell<bool> = std.cell.Cell.new(false)
     pub trust_proxy: bool = false
     /// Cache hints set by the page (`ctx.cache_set`), applied by the server to the response.
     pub cache_max_age: Option<u64> = .None
@@ -402,11 +406,17 @@ pub fn Ctx.locale_codes(c: Ctx) -> Vec<str> { bloodstro.rt.i18n.to_codes(c.i18n.
 /// `toPaths` for the configured locales.
 pub fn Ctx.locale_paths(c: Ctx) -> Vec<str> { bloodstro.rt.i18n.to_paths(c.i18n.locales) }
 
+priv fn Ctx.check_secret(c: Ctx, name: str) {
+    for key in c.invalid_secrets {
+        if key == name { c.env_failed.set(true); return }
+    }
+}
+
 /// Value of `astro:env` string/enum variable `name` (server context; secrets included).
-pub fn Ctx.env_str(c: Ctx, name: str) -> Option<str> { c.env.get_str(name) }
-pub fn Ctx.env_int(c: Ctx, name: str) -> Option<i64> { c.env.get_int(name) }
-pub fn Ctx.env_num(c: Ctx, name: str) -> Option<f64> { c.env.get_num(name) }
-pub fn Ctx.env_bool(c: Ctx, name: str) -> Option<bool> { c.env.get_bool(name) }
+pub fn Ctx.env_str(c: Ctx, name: str) -> Option<str> { c.check_secret(name); c.env.get_str(name) }
+pub fn Ctx.env_int(c: Ctx, name: str) -> Option<i64> { c.check_secret(name); c.env.get_int(name) }
+pub fn Ctx.env_num(c: Ctx, name: str) -> Option<f64> { c.check_secret(name); c.env.get_num(name) }
+pub fn Ctx.env_bool(c: Ctx, name: str) -> Option<bool> { c.check_secret(name); c.env.get_bool(name) }
 /// `getSecret(name)` from `astro:env/server`: the raw variable, not validated (any name).
 pub fn Ctx.get_secret(c: Ctx, name: str) -> Option<str> { c.env.get_secret(name) }
 
@@ -596,4 +606,15 @@ test "context headers redirect status" {
     assert c.status == 404
     assert c.redirect_to == "/to"
     assert c.redirect_status == 301
+}
+
+test "invalid secret failures stay local to the request that reads them" {
+    let c = Ctx.bare("/", "")
+    c.invalid_secrets = ["API_TOKEN"]
+    assert c.env_str("PUBLIC_NAME") is .None
+    assert !c.env_failed.get()
+    assert c.env_str("API_TOKEN") is .None
+    assert c.env_failed.get()
+    let fresh = Ctx.bare("/", "")
+    assert !fresh.env_failed.get()
 }

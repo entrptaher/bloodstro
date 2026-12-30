@@ -777,6 +777,9 @@ fn strip_base_path(path: str, base: str) -> str {
 /// The last step of every dispatched request: saves the session, queues cookies, stores the response in the route
 /// cache, sends `Set-Cookie` headers and writes the request log line.
 pub fn State.seal(st: State, mut ctx: Ctx, move res: http.Response) -> http.Response needs { std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Stdio } {
+    if ctx.env_failed.get() {
+        return st.server_error(ctx, "A required server secret is missing or invalid. See the startup diagnostics.")
+    }
     if !ctx.random_error.is_empty() {
         // fail closed: no response built on a failed random source leaves (no cookie, no sealed token)
         return st.server_error(ctx, ctx.random_error.clone())

@@ -341,7 +341,7 @@ pub fn stream_flush(mut ctx: Ctx, mut out: http.HtmlBuf) needs { Stream } {
 /// Whether the page of `ctx` may send its head now: nothing decided so far needs the whole document.
 pub fn may_stream(ctx: Ctx) -> bool {
     ctx.method == "GET" && !ctx.prerender && ctx.redirect_to.is_empty() && ctx.csp is .None
-        && ctx.cache_max_age is .None && !ctx.session.dirty
+        && ctx.cache_max_age is .None && !ctx.session.dirty && ctx.invalid_secrets.len() == 0
 }
 
 /// The headers of a streamed page: what the page set so far and its cookies.

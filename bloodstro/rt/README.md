@@ -11,6 +11,15 @@ Package `bloodstro.rt`, namespace `bloodstro.rt`; its only dependency is `http`.
 - Static serving: ETag/304, HEAD, `Cache-Control: immutable` on `/_bs/*`, `.br`/`.gz` negotiation, `application/wasm`.
 - Dev: `/_bs/dev` SSE stream carries the build id; the page reloads when it changes.
 
+## Validate production secrets
+
+Server startup reports missing or invalid secret fields. If a route reads one with
+`ctx.env_str`, `ctx.env_int`, `ctx.env_bool` or `ctx.env_num`, the runtime returns HTTP 500
+when finalizing the response. Routes that do not access the field still work. Responses
+are buffered while a configured secret is invalid, so a failed read cannot leave a partial
+success response. The handler still runs to completion. Check the returned option before
+performing work that requires the secret. Raw `ctx.get_secret` reads bypass validation.
+
 ## Stream a text endpoint
 
 A dynamic GET can send the first part of a text response while the handler prepares the rest.

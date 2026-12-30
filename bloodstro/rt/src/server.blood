@@ -16,6 +16,7 @@ pub struct State {
     pub key: str
     /// Validated `astro:env` values.
     pub env: bloodstro.rt.env.Env
+    priv invalid_secrets: Vec<str> = []
     /// Effective log level (`--verbose`/`--silent`, `BLOODSTRO_LOG`, `Config.log_level`).
     pub log: LogLevel
     /// `std.hot` handles of the in-process stores of the memory session driver (`Vec<MemSession>`) and the route
@@ -44,12 +45,12 @@ pub fn State.init(cfg: Config, given: RunOpts, defs: Vec<RouteDef>, heads: Vec<s
     let store = if opts.prerender { Store.empty() } else if emb is .Some(es) { es.clone() } else { Store.load_in(opts.client, cfg.build_assets)? }
     let router = Router.build_in(defs, cfg.redirects.clone(), cfg.trailing_slash, cfg.base.clone())
     let started = std.sys.Clock.wall().ns.to_u64()
-    let env = load_env(cfg, opts)
+    let (env, invalid_secrets) = checked_env(cfg, opts)
     let rules: Vec<RouteDef> = []
     for r in cfg.cache.rules { rules.push(RouteDef { pattern: join_base(cfg.base.clone(), r.pattern.clone()) }) }
     State {
         cfg: cfg.clone(), opts: opts.clone(), router, store, counter: std.sync.Atomic.new(0u64), started, heads: heads.clone(), sec_headers: ""
-        key: load_key(cfg, opts), env: env.clone(), log: effective_log_level(cfg, opts)
+        key: load_key(cfg, opts), env: env.clone(), invalid_secrets, log: effective_log_level(cfg, opts)
         sessions: std.hot.box_new_shared<Vec<MemSession>>([]), cache: std.hot.box_new_shared<Vec<CacheEntry>>([])
         cache_file: cache_file_path(opts), cache_stamp: std.hot.box_new_shared<u64>(0)
         rule_router: Router.build(rules, [], .Ignore),
@@ -69,8 +70,12 @@ fn env_file(dir: str) -> str { path_join(path_join(dir, ".."), ".bs-env.json") }
 /// validate the public variables (secrets too with `env_validate_secrets`); an invalid one stops with Astro's message.
 /// The build freezes the public values into `dist/.bs-env.json` (Astro inlines them into the server bundle). A
 /// production server takes public values from that file and secrets from its process environment; a secret that is
-/// missing or invalid there is unset and reported once at start.
+/// missing or invalid is reported at startup. Typed access to it in production makes the request fail at seal.
 pub fn load_env(cfg: Config, opts: RunOpts) -> bloodstro.rt.env.Env needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Process } {
+    checked_env(cfg, opts).0
+}
+
+priv fn checked_env(cfg: Config, opts: RunOpts) -> (bloodstro.rt.env.Env, Vec<str>) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Process } {
     let schema = cfg.env_schema.clone()
     let building = opts.prerender || opts.dev
     // `bloodstro --mode <m>` passes BLOODSTRO_MODE (Astro --mode); default development in dev, else production
@@ -99,9 +104,9 @@ pub fn load_env(cfg: Config, opts: RunOpts) -> bloodstro.rt.env.Env needs { std.
             for p in pairs { keys.push(p.0.clone()); vals.push(p.1.clone()) }
             let _ = try { std.sys.Fs.write_atomic(env_file(opts.out), std.json.encode(EnvFile { keys, vals }))? } catch { _ => () }
         }
-        return env.clone()
+        return (env.clone(), [])
     }
-    if opts.dev { return env.clone() }
+    if opts.dev { return (env.clone(), []) }
     // production server: public values as frozen by the build
     let frozen: Option<str> = if embedded_extra("env.json") is .Some(e) { .Some(e) } else { try { .Some(std.sys.Fs.read_text(env_file(opts.client))?) } catch { _ => .None } }
     let public_late: bool = true
@@ -116,9 +121,14 @@ pub fn load_env(cfg: Config, opts: RunOpts) -> bloodstro.rt.env.Env needs { std.
         }
     }
     let report: Vec<bloodstro.rt.env.EnvError> = []
-    for e in late { if schema_access(schema, e.key) == "secret" || public_late { report.push(e.clone()) } }
+    let invalid_secrets: Vec<str> = []
+    for e in late {
+        let secret = schema_access(schema, e.key) == "secret"
+        if secret { invalid_secrets.push(e.key.clone()) }
+        if secret || public_late { report.push(e.clone()) }
+    }
     if report.len() > 0 { std.sys.Stdio.eprintln(bloodstro.rt.env.format_errors(report)) }
-    out.clone()
+    (out.clone(), invalid_secrets)
 }
 
 fn schema_access(schema: Vec<bloodstro.rt.env.Field>, name: str) -> str {
@@ -343,6 +353,7 @@ pub fn State.make_ctx(st: State, req: http.Request, idx: u64) -> Ctx needs { std
         cookies: bloodstro.rt.cookies.Cookies.from_header(header_or(req, "cookie")),
         i18n: st.i18n_config(),
         env: st.env.clone(),
+        invalid_secrets: st.invalid_secrets.clone(),
         trust_proxy: st.cfg.trust_proxy,
         host: header_or(req, "host"),
         log_level: st.log,
