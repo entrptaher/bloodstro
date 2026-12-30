@@ -1,0 +1,87 @@
+---
+export prerender = false
+let page = site.lib.view.read(mut ctx)
+let register = page.mode == "register"
+let signed = !page.email.is_empty()
+let heading = if register { "Create an account" } else { "Welcome back" }
+let submit = if register { "Create account" } else { "Sign in" }
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{if signed { "Your account" } else { heading.clone() }} · Stillroom</title>
+    <link rel="stylesheet" href="/store.css" />
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/">Stillroom</a>
+      {signed && <nav><a href="/shop">Shop</a><a href="/account">Account</a>
+        <form method="post" action="/logout"><button class="link">Sign out</button></form>
+      </nav>}
+    </header>
+    <main>
+      {!page.message.is_empty() && <p role="alert">{page.message}</p>}
+      {(!signed && !page.mode.is_empty()) && <section class="entry">
+        <div class="print" aria-hidden="true"><div class="vessel"></div></div>
+        <form class="login" method="post" action={if register { "/register" } else { "/login" }}>
+          <small>Members</small><h1>{heading}</h1>
+          <label>Email<input type="email" name="email" autocomplete="email" maxlength="254" required /></label>
+          <label>Password<input type="password" name="password" minlength="15" maxlength="128" autocomplete={if register { "new-password" } else { "current-password" }} required /></label>
+          {register && <p>Use 15 to 128 characters. Use a unique password for this local demo.</p>}
+          <button>{submit}</button>
+          {register && <a href="/login">Already a member? Sign in</a>}
+          {!register && <a href="/register">Create an account</a>}
+        </form>
+      </section>}
+      {signed && <section>
+        <small>{if page.mode == "shop" { "Stillroom / Store" } else { "Membership" }}</small>
+        <h1>{if page.mode == "shop" { "Everyday objects" } else { "Your account" }}</h1>
+        <p>Signed in as <strong>{page.email}</strong></p>
+        {!page.connected && <p>The shop is offline. Your account is available.</p>}
+        {page.mode == "account" && <div class="split">
+          <form method="post" action="/password">
+            <h2>Change password</h2>
+            <input type="hidden" name="username" autocomplete="username" value={page.email} />
+            <label>Current password<input type="password" name="current" autocomplete="current-password" maxlength="128" required /></label>
+            <label>New password<input type="password" name="next" autocomplete="new-password" minlength="15" maxlength="128" required /></label>
+            <p>Use 15 to 128 characters. Changing your password signs out your other devices.</p>
+            <button>Update password</button>
+          </form>
+          <aside>
+            <h2>Sign-in activity</h2>
+            <p>Active sessions <strong>{page.sessions}</strong></p>
+            <p>Sessions expire after 24 hours. Sign out when you finish on a shared device.</p>
+            {page.connected && <a href="/shop">Visit the shop &rarr;</a>}
+          </aside>
+        </div>}
+        {(page.connected && page.mode == "shop") && <div class="split">
+          <div>
+            <h2>Collection</h2>
+            {page.products.map { item => <form method="post" action="/add" class="row">
+              <div><h3>{item.title}</h3><span>{item.detail}</span></div>
+              <strong>{item.price}</strong>
+              <button name="sku" value={item.id}>Add</button>
+            </form> }}
+            {page.products.len() == 0 && <p>No items available today.</p>}
+          </div>
+          <aside>
+            <h2>Your basket</h2>
+            {page.lines.len() == 0 && <p>Your basket is empty.</p>}
+            {page.lines.map { line => <form method="post" action="/remove" class="row">
+              <div><h3>{line.title}</h3><span>{line.detail}</span></div>
+              <strong>{line.price}</strong>
+              <button class="link" name="line" value={line.id}>Remove</button>
+            </form> }}
+            {page.lines.len() > 0 && <form method="post" action="/checkout">
+              <p class="sum">Total <strong>{page.total}</strong></p>
+              <button>Continue to test checkout</button>
+              <p>Blood Shop runs in test mode. No real payment.</p>
+            </form>}
+          </aside>
+        </div>}
+      </section>}
+    </main>
+  </body>
+</html>

@@ -1,0 +1,8 @@
+namespace site.config
+
+pub fn config() -> bloodstro.rt.Config {
+    bloodstro.rt.Config {
+        output: .Server
+        env_schema: [bloodstro.rt.env.Field { name: "RENDER_KEY", access: "secret", optional: true }]
+    }
+}

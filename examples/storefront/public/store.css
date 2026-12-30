@@ -1,0 +1,43 @@
+:root { color: #233930; background: #f9f7f0; font: 16px/1.5 system-ui, sans-serif }
+* { box-sizing: border-box }
+body { margin: auto; width: min(1120px, 91%) }
+header, nav, .row, .sum { display: flex; align-items: center; justify-content: space-between; gap: 1rem }
+header { padding: 1.25rem 0; border-bottom: 1px solid #bec5b9 }
+a, .link { color: inherit; text-underline-offset: .22em }
+.brand, h1, h2 { font: normal 2rem/1.08 Georgia, serif; letter-spacing: -.045em; text-decoration: none }
+main { margin: 6vh 0 }
+.entry, .split { display: grid; grid-template-columns: 1.15fr 1fr; gap: 6%; align-items: start }
+.entry { max-width: 950px; margin: auto; align-items: center }
+.print { min-height: 530px; overflow: hidden; position: relative; background: linear-gradient(160deg,#eab97a 64%,#ad4f32 64%) }
+.print::before { content: ''; position: absolute; background: #ffe4a0; width: 52%; aspect-ratio: 1; border-radius: 50%; left: 12%; top: 10% }
+.vessel { position: absolute; width: 45%; height: 45%; top: 35%; left: 30%; border-radius: 49% 49% 32% 32%; background: repeating-linear-gradient(165deg,#234b40 0 17px,#285244 18px 20px); box-shadow: 34px 46px 0 -12px #863e27 }
+.vessel::before { content: ''; position:absolute; width: 46%; left: 27%; height: 40%; top: -25%; background: #234b40; border-top: 12px solid #173b2f; border-radius: 6px }
+h1 { margin: .4em 0; font-size: clamp(2.5rem,5vw,4.1rem) }
+small { font: 650 .77rem system-ui; letter-spacing: .18em; text-transform: uppercase; color: #914429 }
+.login { padding: 1rem }
+label { display: block; margin-top: 1.3rem; font-weight: 500 }
+input, button { font: inherit; border: 1px solid #929f94; padding: .8rem 1rem; border-radius: .35rem; color: inherit }
+input { display: block; margin-top: .35rem; background: #fffdf9; width: 100% }
+button { cursor: pointer; background: #234b40; color: white; border: none }
+button:hover { background: #14332a }
+.login button, aside button:not(.link) { margin: 1.5rem 0 1rem; width: 100% }
+.link { background: none; padding: .5rem 0; text-decoration: underline }
+.link:hover { background: none; color: #914429 }
+p, span { font-size: .94rem; overflow-wrap: anywhere }
+[role=alert] { padding: 1em; background: #ffe4cd; color: #76290a }
+aside { padding: 0 1.5rem 1.5rem; background: #ebece2 }
+.row { padding: 1rem 0; border-top: 1px solid #bec5b9 }
+.row div { flex: 1; overflow-wrap: anywhere }
+h3 { margin: 0; font-size: 1rem }
+.sum { font-size: 1.15rem }
+@media (max-width: 740px) {
+  .entry, .split { grid-template-columns: 1fr; gap: 1.3rem }
+  .print { min-height: 155px }
+  .print::before { width: 36% }
+  .vessel { width: 85px; height: 84px; left: 48% }
+  main { margin-top: 1.5rem }
+  nav { gap: .7rem; font-size: .88rem }
+  .brand { font-size: 1.6rem }
+  .row { gap: .6rem }
+  aside { padding: .5rem 1rem 1rem }
+}

@@ -4,6 +4,9 @@ A content site built with Bloodstro. It serves the same URLs, text and equivalen
 `../astro-compare`, so the two can be compared page by page: rendered HTML, browser behavior and benchmarks.
 The posts in `src/content/blog` are copied unchanged from the twin.
 
+For real sign-in and a shop, see [Stillroom](../examples/storefront/README.md). Field Notes keeps
+the Astro twin's middleware exercise at `/admin`. Anyone can set its `bs_user` cookie.
+
 ## What it demonstrates
 
 - Content collections: 14 posts (12 Markdown, 2 MDX) with tags, reading time, a table of contents, RSS and sitemaps

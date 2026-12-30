@@ -93,6 +93,7 @@ See [Features, Astro parity, and known gaps](docs/guides/parity.md) and [`bloods
 
 ## Demos and examples
 
+- **[Stillroom storefront](examples/storefront/README.md)** uses Better Auth and SQLite for email and password accounts. Connect Blood Shop for live products, individual baskets and hosted test checkout. This optional example uses Node 22.13+ and a Bloodstro server.
 - **Standalone examples:** [`examples/`](examples) collects small buildable projects, including [`examples/minimal`](examples/minimal), [`examples/blog`](examples/blog) and [`examples/ssr`](examples/ssr), each with its own README. The four CLI presets (`minimal`, `blog`, `docs`, `app`) are also available through `bloodstro new <dir> --template <name>`.
 - **Field Notes demo:** [`bloodstro-demo/`](bloodstro-demo) is a full blog and showcase site with Markdown and MDX posts, content collections, tags, pagination, search and counter islands, theming, RSS and sitemaps, middleware, and SSR or static builds.
 - **Side-by-side twin:** [`astro-compare/`](astro-compare) builds the same site with Astro 7.5.3. Both demos serve a parity referee at `/compare` and a benchmark scorecard at `/compare/score`.

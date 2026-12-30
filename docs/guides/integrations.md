@@ -1,11 +1,12 @@
 # Integrations
 
-Bloodstro has no integration marketplace and no provider SDKs. Three things exist today: build-time loaders that
-read remote content into collections, a database layer for server output, and server-side sessions. This page
-states what each one does, what is tested and what is not, so a project knows where the framework stops.
+Bloodstro includes build-time content loaders, database support and server sessions. The
+[Stillroom storefront](../../examples/storefront/README.md) adds two optional integrations.
+Better Auth manages accounts and Blood Shop provides a catalog and hosted test checkout.
+Both dependencies stay outside the framework and its default install.
 
-Every snippet here is a listing: `docs/check.sh` does not execute it. The runnable versions are the files of
-`bloodstro-demo` named in each section, which the demo builds on every run.
+The snippets below are listings. See the [Field Notes demo](../../bloodstro-demo/README.md)
+for runnable loader and database examples.
 
 ## Remote content at build time
 
@@ -106,17 +107,24 @@ post twice, and lists the newest entries. It exists in server output only; a sta
 
 `ctx.session.get`, `.set`, `.destroy` and `.regenerate` work on a server-side store; the cookie carries a signed
 id and no data. `bloodstro-demo/ondemand/pages/session.bstro` is a visit counter that also shows a new id for the
-same data. The demo config sets `session: { enabled: true, driver: "file" }`; `driver: "redis"` makes the
-generator add `bloodstro.db.rsession` and the `redis` package, which this repository does not run against a live
-Redis.
+same data. The demo uses the file driver. SQL and Redis drivers are also implemented. The
+[SQL](../../bloodstro/conformance/areas/db_session.py) and [Redis](../../bloodstro/conformance/areas/db_redis.py)
+suites check restart persistence and logout. A session store by itself cannot verify a password.
 
-## Sign-in: what exists and what does not
+## Accounts and a storefront
 
-- What exists: a middleware gate. `bloodstro-demo/src/middleware.blood` reads `ctx.cookie("bs_user")` and answers
-  401 for `/admin` without it. That is a demonstration of middleware, not authentication: the cookie is not
-  signed, not checked against anything and can be set by hand.
-- What does not exist: user accounts, registration, password verification, password reset, email, OAuth or OIDC,
-  and CSRF tokens on forms (the guestbook form has none).
-- Password hashing: the Blood standard library has Argon2id (`std/crypto/argon2.blood`, RFC 9106) and it is used
-  nowhere in this repository. The crypto module is unaudited pre-alpha, so a project that needs accounts should
-  have its hashing path reviewed before it ships.
+Run [Stillroom](../../examples/storefront/README.md) to register, sign in, see active sessions,
+change a password and sign out. It uses a local Node gateway with Better Auth and SQLite.
+The gateway verifies the session before accessing a basket and passes a typed view to Bloodstro.
+Mark personalized pages `Cache-Control: private, no-store`. Keep account pages out of route
+cache rules and avoid prefetching pages with side effects.
+
+The optional [Blood Shop adapter](../../examples/storefront/shop.mjs) uses the upstream SDK
+for stock, prices, baskets and hosted checkout. Use a disposable store with test payments.
+The [tests](../../examples/storefront/test.mjs) exercise real HTTP calls, with additional checkout
+and Chromium checks when configured. The example has no email verification, password recovery
+or OAuth provider. Its dependencies and data belong to the example.
+
+Field Notes keeps a separate [middleware exercise](../../bloodstro-demo/src/middleware.blood).
+Its `/admin` page reads an unsigned `bs_user` cookie to match the Astro twin. Anyone can
+supply that cookie. Never rely on it for account access.

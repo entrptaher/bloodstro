@@ -1,0 +1,32 @@
+namespace site.lib.view
+
+// Only presentation data crosses this boundary. Credentials, session IDs and cart tokens stay at the gateway.
+@derive(std.Json)
+pub struct Item {
+    pub id: str
+    pub title: str
+    pub detail: str
+    pub price: str
+}
+
+@derive(std.Json)
+pub struct Page {
+    pub mode: str = ""
+    pub email: str = ""
+    pub message: str = ""
+    pub products: Vec<Item> = []
+    pub lines: Vec<Item> = []
+    pub total: str = ""
+    pub sessions: u64 = 0
+    pub connected: bool = false
+}
+
+pub fn read(mut ctx: bloodstro.rt.Ctx) -> Page {
+    ctx.add_header("Cache-Control", "private, no-store")
+    let key = ctx.get_secret("RENDER_KEY") ?? ""
+    if key.is_empty() || ctx.method != "POST" || (ctx.header("x-render-key") ?? "") != key {
+        ctx.set_status(403)
+        return Page {}
+    }
+    try { ctx.body_json<Page>()? } catch { _ => { ctx.set_status(400); Page {} } }
+}

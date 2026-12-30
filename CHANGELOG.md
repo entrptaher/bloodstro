@@ -5,6 +5,11 @@ All notable changes to Bloodstro are documented in this file. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- [Stillroom](examples/storefront/README.md), a server-rendered example with Better Auth accounts,
+  SQLite sessions and optional Blood Shop integration for a catalog, baskets and test checkout.
+
 ### Fixed
 
 - A restarted server ignores earlier route cache snapshots, including files written before the

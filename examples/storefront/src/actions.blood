@@ -1,0 +1,6 @@
+namespace site.actions
+
+// Opt into POST for server pages. The renderer accepts only the gateway's JSON, no public actions.
+pub fn server(mut ctx: bloodstro.rt.Ctx, name: str) -> bloodstro.rt.ActionResult {
+    bloodstro.rt.action_not_found()
+}
