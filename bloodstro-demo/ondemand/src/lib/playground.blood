@@ -1,0 +1,81 @@
+namespace site.lib.playground
+
+// A small literal grammar for the three precompiled components in pages/playground.
+// User input never reaches a compiler, a raw HTML slot or an arbitrary CSS property.
+pub struct Example {
+    pub kind: str
+    pub start: i64
+    pub variant: str
+    pub title: str
+    pub body: str
+    pub problem: str
+}
+
+pub fn preset(name: str) -> str {
+    if name == "ink" {
+        return "<Swatch color=\"#dc1f3a\" label=\"Arterial\" />\n<Swatch color=\"#8f0f22\" label=\"Venous\" />"
+    }
+    if name == "slot" {
+        return "<Callout type=\"tip\" title=\"First draft\">Put your own words in this slot.</Callout>"
+    }
+    "<Counter client:load start={7} />\n<Counter client:idle start={42} />"
+}
+
+fn parse(line: str) -> Example {
+    let ex = Example { kind: "", start: 0, variant: "", title: "", body: "", problem: "" }
+    if line.starts_with("<Counter ") {
+        ex.problem = "Choose client:load or client:idle and set start to an integer from -999 to 999."
+        let parts = line.split(" start={")
+        if parts.len() != 2 || !parts[1].ends_with("} />") { return ex }
+        if parts[0] == "<Counter client:load" { ex.variant = "load" }
+        else if parts[0] == "<Counter client:idle" { ex.variant = "idle" }
+        else { return ex }
+        let number = parts[1][0..parts[1].len() - 4].trim()
+        ex.start = std.num.parse_i64(number) ?? 1000
+        if ex.start < -999 || ex.start > 999 { return ex }
+        ex.kind = "counter"
+    } else if line.starts_with("<Swatch ") {
+        ex.problem = "Use color=\"#rrggbb\" followed by label=\"…\" and close with />."
+        let parts = line.split("\"")
+        if parts.len() != 5 || parts[0] != "<Swatch color=" || parts[2] != " label=" || parts[4].trim() != "/>" { return ex }
+        let color = parts[1]
+        if color.len() != 7 || !color.starts_with("#") { return ex }
+        for i in 1..7 {
+            let b = color.byte(i)
+            if !((b >= '0' && b <= '9') || (b >= 'A' && b <= 'F') || (b >= 'a' && b <= 'f')) { return ex }
+        }
+        ex.kind = "swatch"
+        ex.variant = color.clone()
+        ex.title = parts[3].clone()
+    } else if line.starts_with("<Callout ") {
+        ex.problem = "Use type=\"tip\", \"warning\" or \"info\", a quoted title and a closing </Callout>."
+        let cut = line.find(">") ?? line.len()
+        if !line.ends_with("</Callout>") || cut >= line.len() - 10 { return ex }
+        let parts = line[0..cut].clone().split("\"")
+        if parts.len() != 5 || parts[0] != "<Callout type=" || parts[2] != " title=" || !parts[4].is_empty() { return ex }
+        if parts[1] != "tip" && parts[1] != "warning" && parts[1] != "info" { return ex }
+        ex.kind = "callout"
+        ex.variant = parts[1].clone()
+        ex.title = parts[3].clone()
+        ex.body = line[cut + 1..line.len() - 10].clone()
+    } else {
+        ex.problem = "Start with Counter, Swatch or Callout. Pick a preset to see its syntax."
+        return ex
+    }
+    ex.problem = ""
+    ex
+}
+
+pub fn run(source: str) -> Vec<Example> {
+    let examples: Vec<Example> = []
+    let n: u64 = 0
+    for line in source.split("\n") {
+        n += 1
+        if line.trim().is_empty() { continue }
+        let ex = parse(line.trim())
+        if examples.len() == 6 { ex.problem = "Run up to six components at once." }
+        if !ex.problem.is_empty() { ex.problem = "Line $n — ${ex.problem}"; return [ex] }
+        examples.push(ex)
+    }
+    examples
+}

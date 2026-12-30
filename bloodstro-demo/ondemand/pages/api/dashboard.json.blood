@@ -1,0 +1,10 @@
+namespace site.api.dashboard
+
+pub const prerender: bool = false
+
+pub fn get(ctx: bloodstro.rt.Ctx) -> http.Response needs { sql.Db, std.sys.Clock } {
+    let data = try { site.lib.dashboard.read()? } catch {
+        _ => return http.Response.text(503, "Guestbook unavailable").with_added_header("Cache-Control", "no-store")
+    }
+    http.Response.json(200, data).with_added_header("Cache-Control", "no-store")
+}

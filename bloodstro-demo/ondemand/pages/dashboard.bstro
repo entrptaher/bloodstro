@@ -1,0 +1,36 @@
+---
+import "../styles/dashboard.css"
+import Base from "../layouts/Base.bstro"
+import Dashboard from "../islands/Dashboard.bstro"
+export prerender = false
+ctx.add_header("Cache-Control", "no-store")
+let report = bloodstro.db.page(try { site.lib.dashboard.read()? })?
+---
+<Base title="Guestbook dashboard" description="Watch new messages arrive in the Field Notes guestbook.">
+  <div class="dash">
+    <p class="dash-label">Field Notes / <a href="/playground">Playground</a></p>
+    <h1>Guestbook dashboard</h1>
+    <p>Leave a note in the <a href="/guestbook" target="_blank" rel="noopener">guestbook ↗</a> and watch it land here.</p>
+    <Dashboard client:load>
+      <div class="dash-tools">
+        <span class="dash-state" data-bs="status" role="status">Snapshot</span>
+        <span>Read at <b data-bs="checked">{report.checked}</b> UTC</span>
+        <div data-bs="controls" hidden>
+          <button type="button" data-bs="pause">Pause</button>
+          <button type="button" data-bs="refresh">Refresh</button>
+        </div>
+      </div>
+      <dl class="dash-totals">
+        <div><dt>Entries</dt><dd data-bs="total">{report.total}</dd></div>
+        <div><dt>Names</dt><dd data-bs="writers">{report.writers}</dd></div>
+        <div><dt>Characters</dt><dd data-bs="characters">{report.characters}</dd></div>
+      </dl>
+      <h2>Latest notes</h2>
+      <p class="meta">Six most recent, newest first. Each bar shows the message length out of 280 characters.</p>
+      <ol class="dash-notes" data-bs="notes">
+        {report.notes.map { n => <li><strong>{n.author}</strong><span>{n.message}</span><div><meter min="0" max="280" value={"${n.size}"} aria-label="Message length"></meter><b>{n.size}</b></div></li> }}
+      </ol>
+      <p class="dash-links"><a href="/api/dashboard.json">View JSON</a> <a href="/guestbook">Sign the guestbook →</a></p>
+    </Dashboard>
+  </div>
+</Base>

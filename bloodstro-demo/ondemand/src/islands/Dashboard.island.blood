@@ -1,0 +1,128 @@
+namespace dashboard
+
+const PAUSE: u32 = 1
+const REFRESH: u32 = 2
+const TICK: u32 = 3
+const PRESENT: u32 = 4
+const LOADED: u32 = 5
+const FAILED: u32 = 6
+
+pub struct Dashboard {
+    paused: bool
+    busy: bool
+    scheduled: bool
+    status: bsclient.Node
+    pause: bsclient.Node
+    refresh: bsclient.Node
+    checked: bsclient.Node
+    total: bsclient.Node
+    writers: bsclient.Node
+    characters: bsclient.Node
+    notes: bsclient.Node
+    mark: u32
+}
+
+priv fn schedule(mut isl: Dashboard, mut ctx: bsclient.Ctx) {
+    if isl.paused || isl.scheduled { return }
+    isl.scheduled = true
+    ctx.after(5000, TICK)
+}
+
+priv fn refresh(mut isl: Dashboard, mut ctx: bsclient.Ctx) {
+    if isl.busy { return }
+    isl.busy = true
+    ctx.set_attr(isl.refresh, "disabled", "")
+    ctx.fetch("/api/dashboard.json", LOADED, FAILED)
+}
+
+// Only the server's bounded feed enters the operation buffer. Text goes through textContent.
+priv fn render(mut isl: Dashboard, mut ctx: bsclient.Ctx, doc: [u8]) {
+    ctx.set_text_json(isl.checked, bsclient.raw_get(doc, "checked"))
+    ctx.set_text(isl.total, bsclient.raw_get(doc, "total"))
+    ctx.set_text(isl.writers, bsclient.raw_get(doc, "writers"))
+    ctx.set_text(isl.characters, bsclient.raw_get(doc, "characters"))
+    let notes = bsclient.raw_get(doc, "notes")
+    ctx.set_text(isl.notes, "")
+    ctx.reset(isl.mark)
+    let pos: u64 = 0
+    while pos < notes.len() {
+        let row = bsclient.raw_elem(notes, mut pos)
+        if row.len() == 0 { break }
+        let li = ctx.create("li")
+        let name = ctx.create("strong")
+        let message = ctx.create("span")
+        let chart = ctx.create("div")
+        let bar = ctx.create("meter")
+        let count = ctx.create("b")
+        let size = bsclient.raw_get(row, "size")
+        ctx.set_text_json(name, bsclient.raw_get(row, "author"))
+        ctx.set_text_json(message, bsclient.raw_get(row, "message"))
+        ctx.set_attr(bar, "min", "0")
+        ctx.set_attr(bar, "max", "280")
+        ctx.set_attr(bar, "aria-label", "Message length")
+        ctx.set_attr(bar, "value", size)
+        ctx.set_text(count, size)
+        ctx.append(chart, bar)
+        ctx.append(chart, count)
+        ctx.append(li, name)
+        ctx.append(li, message)
+        ctx.append(li, chart)
+        ctx.append(isl.notes, li)
+    }
+}
+
+impl bsclient.Island for Dashboard {
+    fn init(props: [u8]) -> Self {
+        let n = bsclient.Node.none()
+        Dashboard { paused: false, busy: false, scheduled: false, status: n, pause: n, refresh: n,
+                    checked: n, total: n, writers: n, characters: n, notes: n, mark: 0 }
+    }
+
+    fn view(mut isl: Self, mut ctx: bsclient.Ctx) {
+        let root = bsclient.root()
+        isl.status = ctx.el(root, "span", "status")
+        isl.pause = ctx.el(root, "button", "pause")
+        isl.refresh = ctx.el(root, "button", "refresh")
+        isl.checked = ctx.el(root, "b", "checked")
+        isl.total = ctx.el(root, "dd", "total")
+        isl.writers = ctx.el(root, "dd", "writers")
+        isl.characters = ctx.el(root, "dd", "characters")
+        isl.notes = ctx.el(root, "ol", "notes")
+        let controls = ctx.el(root, "div", "controls")
+        isl.mark = ctx.mark()
+        ctx.remove_attr(controls, "hidden")
+        ctx.on(isl.pause, "click", PAUSE)
+        ctx.on(isl.refresh, "click", REFRESH)
+        ctx.set_text(isl.status, "Live · 5s")
+        schedule(mut isl, mut ctx)
+    }
+
+    fn event(mut isl: Self, mut ctx: bsclient.Ctx, token: u32, payload: [u8]) {
+        if token == PAUSE {
+            isl.paused = !isl.paused
+            ctx.set_text(isl.pause, if isl.paused { "Resume" } else { "Pause" })
+            ctx.set_text(isl.status, if isl.paused { "Paused" } else { "Live · 5s" })
+            if !isl.paused { refresh(mut isl, mut ctx) }
+        } else if token == REFRESH {
+            refresh(mut isl, mut ctx)
+        } else if token == TICK {
+            isl.scheduled = false
+            // The lean loader leaves timers alive on client navigation.
+            if !isl.paused { ctx.count(bsclient.root(), ":root [data-bs=controls]", PRESENT) }
+        } else if token == PRESENT {
+            if !isl.paused && payload.len() > 0 && payload[0] == '1' { refresh(mut isl, mut ctx) }
+        } else if token == LOADED || token == FAILED {
+            isl.busy = false
+            ctx.remove_attr(isl.refresh, "disabled")
+            if token == LOADED && bsclient.raw_get(payload, "checked").len() == 10 {
+                render(mut isl, mut ctx, payload)
+                ctx.set_text(isl.status, if isl.paused { "Paused" } else { "Live · 5s" })
+            } else {
+                ctx.set_text(isl.status, "Stale · refresh failed")
+            }
+            schedule(mut isl, mut ctx)
+        }
+    }
+
+    fn props_changed(mut isl: Self, mut ctx: bsclient.Ctx, props: [u8]) {}
+}

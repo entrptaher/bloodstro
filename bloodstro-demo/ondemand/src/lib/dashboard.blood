@@ -1,0 +1,35 @@
+namespace site.lib.dashboard
+
+@derive(sql.Row)
+struct Row {
+    total: i64, writers: i64, characters: i64,
+    author: str, message: str, size: i64
+}
+
+@derive(std.Json)
+pub struct Note { pub author: str, pub message: str, pub size: i64 }
+
+@derive(std.Json)
+pub struct Snapshot {
+    pub checked: str
+    pub total: i64
+    pub writers: i64
+    pub characters: i64
+    pub notes: Vec<Note>
+}
+
+// One statement keeps the totals and the newest six notes on the same SQLite snapshot.
+// Bound the name in characters here, before it reaches either the JSON feed or the island.
+pub fn read() -> Snapshot needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    let totals = "SELECT count(*) AS total, count(DISTINCT author) AS writers, sum(length(message)) AS characters FROM Entry"
+    let note = "substr(author, 1, 36) AS author, substr(message, 1, 280) AS message, length(message) AS size"
+    let rows = sql.query_as<Row>("SELECT totals.*, $note FROM Entry CROSS JOIN ($totals) AS totals ORDER BY _id DESC LIMIT 6", [])?
+    let report = Snapshot { checked: bloodstro.db.now_iso()[11..19].clone(), total: 0, writers: 0, characters: 0, notes: [] }
+    for row in rows {
+        report.total = row.total
+        report.writers = row.writers
+        report.characters = row.characters
+        report.notes.push(Note { author: row.author.clone(), message: row.message.clone(), size: row.size })
+    }
+    report
+}

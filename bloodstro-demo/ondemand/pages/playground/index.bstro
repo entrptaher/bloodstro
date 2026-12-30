@@ -1,0 +1,53 @@
+---
+export prerender = false
+import "../../styles/playground.css"
+import Base from "../../layouts/Base.bstro"
+import Counter from "../../islands/Counter.bstro"
+import Swatch from "../../components/Swatch.bstro"
+import Callout from "../../components/Callout.bstro"
+let preset = ctx.query_param("example") ?? "island"
+let source = ctx.query_param("code") ?? site.lib.playground.preset(preset)
+let too_long = source.len() > 1600
+let examples = if too_long { [] } else { site.lib.playground.run(source) }
+let problem = if too_long { "Keep the source under 1,600 bytes." } else if examples.is_empty() { "Enter a component or choose a preset." } else { examples[0].problem.clone() }
+---
+<Base title="Component playground" description="Edit Field Notes components and try real Bloodstro props, slots and Wasm islands.">
+  <div class="play">
+    <p class="play-label">Field Notes / <a href="/dashboard">Dashboard</a></p>
+    <h1>Component playground</h1>
+    <p>Edit a prop or a slot, then run the snippet. Each run has a URL you can share.</p>
+    <nav aria-label="Load an example">
+      <a href="/playground?example=island">01 / Islands</a>
+      <a href="/playground?example=ink">02 / Scoped CSS</a>
+      <a href="/playground?example=slot">03 / Slots</a>
+    </nav>
+    <div class="play-work">
+      <form method="get" action="/playground">
+        <label for="code">Source <span>snippet.bstro</span></label>
+        <textarea name="code" id="code" spellcheck="false" autocapitalize="off" autocomplete="off" rows="8" maxlength="1600" aria-describedby="syntax">{source}</textarea>
+        <div class="play-actions">
+          <button type="submit">Run snippet →</button>
+          <a href="/playground">Reset</a>
+        </div>
+      </form>
+      <section aria-label="Preview" class="play-preview">
+        <div class="play-label">Preview <span>{if problem.is_empty() { "Rendered" } else { "Check source" }}</span></div>
+        {!problem.is_empty() && <p role="alert">{problem}</p>}
+        {problem.is_empty() && <div class="play-output">
+          {examples.map { ex => <div class="play-item">
+            {ex.kind == "counter" && ex.variant == "load" && <Counter client:load start={ex.start} />}
+            {ex.kind == "counter" && ex.variant == "idle" && <Counter client:idle start={ex.start} />}
+            {ex.kind == "swatch" && <Swatch color={ex.variant.clone()} label={ex.title.clone()} />}
+            {ex.kind == "callout" && <Callout type={ex.variant.clone()} title={ex.title.clone()}>{ex.body}</Callout>}
+          </div> }}
+        </div>}
+      </section>
+    </div>
+    <p class="meta" id="syntax">Use the preset syntax, one component per line, up to six. The server fills precompiled templates with literal values. Slot text stays plain text.</p>
+    <dl class="play-guide">
+      <div><dt>Counter</dt><dd>Try <code>client:load</code> or <code>client:idle</code> with a start from −999 to 999. Click + or − to change each Wasm island independently.</dd></div>
+      <div><dt>Swatch</dt><dd>Give each swatch a six-digit hex color and a label. <code>define:vars</code> keeps the color local to that instance.</dd></div>
+      <div><dt>Callout</dt><dd>Set the type to <code>info</code>, <code>tip</code> or <code>warning</code>. The title is a prop. The text between the tags fills the default slot.</dd></div>
+    </dl>
+  </div>
+</Base>
